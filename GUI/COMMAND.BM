@@ -219,6 +219,7 @@ SUB CMD_init ()
     CMD_register "LAYER: Convert to ANSI...", "", CMD_CAT_LAYER, 2830
     CMD_register "LAYER: Convert to ASCII...", "", CMD_CAT_LAYER, 2831
     CMD_register "LAYER: Convert to PETSCII...", "", CMD_CAT_LAYER, 2832
+    CMD_register "LAYER: Convert to Unicode...", "", CMD_CAT_LAYER, TC_ACT_UNICODE
     CMD_register "TEXTMODE: Character brush on / off (half blocks)", "", CMD_CAT_TOOL, 2833
     CMD_register "TEXTMODE: Unicode layer", "", CMD_CAT_TOOL, TMU_ACT_KIND
     CMD_register "Unicode: Draw Half Blocks", "", CMD_CAT_TOOL, TMU_ACT_RES
@@ -229,6 +230,8 @@ SUB CMD_init ()
     CMD_register "Unicode: Previous Page of Characters", "", CMD_CAT_TOOL, TMU_ACT_PREV
     CMD_register "Unicode: Next Page of Characters", "", CMD_CAT_TOOL, TMU_ACT_NEXT
     CMD_register "Unicode: Character by Number...", "", CMD_CAT_TOOL, TMU_ACT_CODE
+    CMD_register "Unicode: Smaller Characters on the Page", "", CMD_CAT_TOOL, TMU_ACT_ZOOM
+    CMD_register "Unicode: Bigger Characters on the Page", "", CMD_CAT_TOOL, TMU_ACT_ZOOM + 1
     CMD_register "TEXTMODE: Open in External Editor...", "", CMD_CAT_TOOL, 2815
     CMD_register "TEXTMODE: Settings... (SAUCE, editors, defaults)", "", CMD_CAT_EDIT, 2816
     CMD_register "TEXTMODE: Canvas Size... (any columns x rows)", "", CMD_CAT_TOOL, 2817
@@ -334,6 +337,7 @@ SUB CMD_init ()
     CMD_register "Next FG Color (palette)", "", CMD_CAT_COLOR, 521
     CMD_register "Previous BG Color (palette)", "", CMD_CAT_COLOR, 522
     CMD_register "Next BG Color (palette)", "", CMD_CAT_COLOR, 523
+    CMD_register "Create Palette from Image...", "", CMD_CAT_COLOR, 1515
     CMD_register "Remap to Palette...", "", CMD_CAT_COLOR, 1516
     CMD_register "One-Pixel Brush", "", CMD_CAT_BRUSH, 524
     CMD_register "Generate OKLCh Ramp from FG", "", CMD_CAT_COLOR, 2025
@@ -462,6 +466,8 @@ SUB CMD_init ()
     CMD_register "Actions: New Set", "", CMD_CAT_EDIT, ACTP_ACT_NEWSET
     CMD_register "Actions: New Action (records)", "", CMD_CAT_EDIT, ACTP_ACT_NEWACT
     CMD_register "Actions: Delete Selection", "", CMD_CAT_EDIT, ACTP_ACT_DELETE
+    CMD_register "Actions: Move Step / Action Up", "", CMD_CAT_EDIT, ACTP_ACT_UP
+    CMD_register "Actions: Move Step / Action Down", "", CMD_CAT_EDIT, ACTP_ACT_DOWN
     CMD_register "Actions: Insert Stop...", "", CMD_CAT_EDIT, ACTP_ACT_INSSTOP
     CMD_register "View: Canvas Recording (play / export)", "", CMD_CAT_VIEW, CREC_ACT_VIEW
     CMD_register "Canvas Recording: Pause / Resume", "", CMD_CAT_VIEW, CREC_ACT_PAUSE
@@ -786,6 +792,7 @@ SUB CMD_init ()
     CMD_register "Soundtrack... (animation: sounds that play with the frames; with sound already, on a new track)", "", CMD_CAT_EDIT, ANIM_ACT_SOUNDTRACK
     CMD_register "Remove Soundtrack (animation)", "", CMD_CAT_EDIT, ANIM_ACT_SOUND_REMOVE
     CMD_register "Full-Screen Preview (the frames playing)", "Num .", CMD_CAT_VIEW, ANIM_ACT_FULLSCREEN
+    CMD_register "Modem Preview (the art coming in at a modem's speed: text art, RIP, sixel, teletext)", "Num .", CMD_CAT_VIEW, MODEM_ACT_SHOW
     CMD_register "Export Animated GIF... (the frames)", "", CMD_CAT_FILE, ANIM_ACT_EXPORT_GIF
     CMD_register "Animation Export Scale 1x / 2x / 4x", "", CMD_CAT_FILE, ANIM_ACT_EXPORT_SCALE
     CMD_register "Export Animated PNG (APNG)... (the frames)", "", CMD_CAT_FILE, ANIM_ACT_EXPORT_APNG
@@ -1849,6 +1856,7 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             TMU_action action_id%
         CASE 2830 TO 2832 ' CONVERT TO > ANSI / ASCII / PETSCII (GUI/TEXTCONV.BM)
             TC_action action_id% - TC_ACT_ANSI
+        CASE TC_ACT_UNICODE: TC_action TC_UNICODE
         CASE TM_ACT_CHAR_BRUSH ' TEXTMODE: the character brush on / off (TOOLS/TEXTMODE-HB)
             TM_cb_toggle
         CASE 2025     ' Palette > Generate OKLCh Ramp from FG
@@ -2056,7 +2064,9 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
         CASE 2549, 2550, 2552 TO 2561 ' ANIM > Soundtrack... / Remove Soundtrack (TOOLS/ANIM-SOUND, L.1), the SOUND rows' commands (F6)
             ANIM_SND_action action_id%
         CASE 2539 ' ANIM > Full-Screen Preview (Num ., TOOLS/ANIM-FS)
-            ANIM_FS_show
+            MODEM_preview ANIM_has_frames%
+        CASE 4010 ' VIEW > MODEM PREVIEW (MODEM_ACT_SHOW, TOOLS/MODEM)
+            MODEM_preview 0
         CASE 2532, 2533, 2534, 2535, 2536, 2537, 2538, 2599 ' ANIM > Export Animated GIF... / Export Scale / PNG Sequence... / Sprite Sheet... / APNG... / ANSIMATION... (TOOLS/ANIM-EXPORT)
             ANIM_EXPORT_action action_id%
         CASE 2053     ' Toggle Char Grid
@@ -3333,27 +3343,11 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             FRAME_IDLE% = FALSE
 
         CASE KIT_ACT_EXPORT          ' Export DRAW Kit (.zip)
-            IF KIT_export_dialog% THEN
-                IF KIT_export_write% THEN
-                    SOUND_play SND_NEW_FILE
-                ELSE
-                    DRAW_alert "Export Kit", "Could not write the kit file."
-                END IF
-            END IF
-            MOUSE_cleanup_after_dialog TRUE
+            KITW_window 0
             FRAME_IDLE% = FALSE
 
         CASE KIT_ACT_INSTALL         ' Install DRAW Kit (.zip)
-            IF KIT_install_dialog% THEN
-                IF KIT_install_apply% THEN
-                    SOUND_play SND_NEW_FILE
-                    DRAW_alert "Install Kit", "Kit installed."
-                    POINTER_show_after_dialog
-                ELSE
-                    DRAW_alert "Install Kit", "Could not install the kit."
-                END IF
-            END IF
-            MOUSE_cleanup_after_dialog TRUE
+            KITW_window 1
             FRAME_IDLE% = FALSE
 
         CASE EXPORT_QB64_ACTION      ' Export QB64 Project
@@ -5322,7 +5316,7 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             CBAR_toggle CBAR_IO
         CASE HISTP_ACT_CLEAR ' Edit > Clear History (asks)
             HISTP_clear
-        CASE ACTP_ACT_PANEL, ACTP_ACT_RECORD, ACTP_ACT_STOP, ACTP_ACT_PLAY, ACTP_ACT_NEWSET, ACTP_ACT_NEWACT, ACTP_ACT_DELETE, ACTP_ACT_INSSTOP, ACTP_ACT_KEY1 TO ACTP_ACT_KEY1 + ACTP_KEY_SLOTS - 1 ' the Actions palette (+ its action keys) (GUI/ACTIONS-PANEL)
+        CASE ACTP_ACT_PANEL, ACTP_ACT_RECORD, ACTP_ACT_STOP, ACTP_ACT_PLAY, ACTP_ACT_NEWSET, ACTP_ACT_NEWACT, ACTP_ACT_DELETE, ACTP_ACT_INSSTOP, ACTP_ACT_UP, ACTP_ACT_DOWN, ACTP_ACT_KEY1 TO ACTP_ACT_KEY1 + ACTP_KEY_SLOTS - 1 ' the Actions palette (+ its action keys) (GUI/ACTIONS-PANEL)
             ACTP_command action_id%
         CASE CREC_ACT_VIEW, CREC_ACT_PAUSE, CREC_ACT_DELETE, CREC_ACT_TOGGLE, CREC_ACT_RESTART ' canvas recording (TOOLS/CANVAS-REC)
             CREC_command action_id%
@@ -5672,7 +5666,7 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
 
         CASE 1516 ' Remap to palette with dither dialog
             IF PAL_COLOR_COUNT% > 0 AND LAYER_COUNT% > 0 THEN
-                PALETTE_LOADER_remap_dialog
+                FXW_open 1516 ' (the effect window: GUI/FX-WINDOW)
             ELSE
                 ERR_info "Remap to Palette: no palette or no layers loaded"
             END IF
@@ -5709,7 +5703,7 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
         ' without warning and the LATER one is unreachable, so those five menu
         ' items did nothing. Grep this file for an ID literal before allocating.
         CASE 1820 ' New AI Layer...
-            IF CFG.AI_ENABLED% <> 0 THEN AI_cmd_new_layer
+            IF CFG.AI_ENABLED% <> 0 THEN AI_cmd_window 0
 
         CASE 1821 ' Regenerate the current AI layer
             IF CFG.AI_ENABLED% <> 0 THEN AI_cmd_regenerate
@@ -5724,13 +5718,13 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             END IF
 
         CASE 1823 ' AI > Settings — manage generator tools
-            IF CFG.AI_ENABLED% <> 0 THEN AI_DLG_manage_list 1
+            IF CFG.AI_ENABLED% <> 0 THEN AI_cmd_window 1
 
         CASE 1827 ' AI > Style Editor
-            IF CFG.AI_ENABLED% <> 0 THEN AI_DLG_manage_list 2
+            IF CFG.AI_ENABLED% <> 0 THEN AI_cmd_window 2
 
         CASE 1828 ' AI > Prompt Editor
-            IF CFG.AI_ENABLED% <> 0 THEN AI_DLG_manage_list 3
+            IF CFG.AI_ENABLED% <> 0 THEN AI_cmd_window 3
 
         CASE 1825 ' File > New from AI...
             IF CFG.AI_ENABLED% <> 0 THEN AI_cmd_new_document

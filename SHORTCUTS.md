@@ -116,6 +116,8 @@ Palette-Ops mode, over a specific panel). Context is noted in the row or section
 | `Tab` / `Shift+Tab` | Next / previous field (selects its text) |
 | Wheel over a number field | ±1 (`Shift`: ±10) |
 | Middle-click a number field | Back to the value it opened with |
+| Type in FIND · ONLY SET | Only the rows with those words · only the rows that are set |
+| Click a section's name | Fold it · open it again (remembered) |
 | Click the chain icon (beside WIDTH) · the flip icon (beside HEIGHT) | Link WIDTH and HEIGHT (one follows the other) · swap them |
 | Click / right-click FILL | Color picker / transparent (right-click the picker for its Scale) |
 | Click / right-click a setup color (FG / BG, grid, checks, outline, shadow) | Color picker / none (the theme's) |
@@ -129,20 +131,19 @@ Palette-Ops mode, over a specific panel). Context is noted in the row or section
 | GRID SHOW · SNAP checkboxes | The grid on / off for the new image · snap on / off |
 | `▼` (end of the name field) · SAVE · DELETE (PRESET row) | Pick a preset · save the settings under the typed name · delete that preset (asks) |
 | EXPORT… · IMPORT… (PRESET row) | Write a `.nip` to share (plus copies of the files it uses) · add a shared `.nip` to your presets (asks before replacing one) |
-| RESET (a column's header) · RESET ALL (PRESET row) · `R-Click` a row's name | That column · everything · that row back to DRAW's factory defaults (OK applies them); with `Shift`: left as DRAW has it. A mark beside a row = OK changes it |
+| RESET (a section's header) · RESET ALL · double-click / `R-Click` a row's name | That section · everything · that row back to DRAW's factory defaults (OK applies them); with `Shift`: left as DRAW has it. A mark beside a row = OK changes it |
 | `Enter` | OK — make the image (zoomed to fit) |
 | `Esc` / the title bar's close cross | Cancel |
 
-### EXPORT LAYERS dialog (File → EXPORT PART → Export Layers…)
+### EXPORT LAYERS window (File → EXPORT PART → Export Layers…)
 | Keys / mouse | Action |
 |------|--------|
-| Click a choice chip · a checkbox | Pick it · turn it on / off (greyed ones don't apply to the choices made: DRAW type, no sheet, no source) |
-| Click a VARS token (under CUSTOM / CSV DATA) | Add that var to the template |
-| Click a greyed field (CUSTOM name, CUSTOM %, CSV DATA) | Turn its option on and type in it |
-| `▼` on PRESET · SAVE · DELETE | Pick a preset · save the choices under the typed name · delete that preset (asks) |
-| `▼` on DESTINATION · BROWSE… | The last 9 folders · pick a folder |
-| `Tab` / `Shift+Tab` | Next / previous text field |
-| `Enter` | EXPORT (asks before replacing files that are there); in the PRESET name: SAVE |
+| Click a file under WHAT IT WILL WRITE | Leave it out of this export · take it back in |
+| Click a word (under CUSTOM / CSV) | Add it to the template |
+| Click a section's name | Fold it · open it again |
+| PRESET · SAVE… · DELETE | Load a preset · save the choices under a name · delete the picked one (asks) |
+| `Tab` / `Shift+Tab` | Next / previous control |
+| `Enter` | EXPORT (asks before replacing files that are there) |
 | `Esc` / CANCEL / the close cross | Close without writing (an open list closes first) |
 
 ### MAKE LEGAL dialog (Image → Make Legal for <System>…)
@@ -187,11 +188,11 @@ Opens by itself when the `[SYSTEM]` chip turns the rules on for a picture that b
 | `Backspace` | Fill with foreground color |
 | `Shift+Backspace` | Fill with background color |
 
-**History palette** (View → Panels → History): `Click` a row = go to that state (undo / redo until there) · `R-Click` Step Backward / Step Forward / Clear History · `Wheel` scroll (`Shift` 10 rows) · UNDO / REDO / CLEAR buttons. Edit → Clear History... removes every undo step (asks).
+**History palette** (View → Panels → History): `Click` a row = go to that state (undo / redo until there) · `R-Click` Step Backward / Step Forward / Only This Layer / Clear History · `Wheel` scroll (`Shift` 10 rows) · UNDO / REDO / CLEAR buttons · THIS LAYER = only the current layer's steps. Edit → Clear History... removes every undo step (asks).
 
-**Actions palette** (View → Panels → Actions): `Click` select · `Double-click` a set / action = rename · its triangle = fold · on box = play / skip · dialog box (steps) · `R-Click` Play / Record / Stop / New Set / New Action / Insert Stop / Assign Key / Clear Key / Batch / Rename / Duplicate / Delete / Reload (an action's key: its own bind, shown at the row's right and in Customize Controls; 20 action keys, actions 2740-2759) · `Wheel` scroll (`Shift` 10 rows) · STOP / REC / PLAY / NEW SET / NEW ACTION / DELETE buttons. Also in the command palette as *Actions: Record*, *Stop Recording*, *Play Selection*, *New Set*, *New Action*, *Delete Selection*, *Insert Stop...*.
+**Actions palette** (View → Panels → Actions): `Click` select · `Double-click` a name = rename in the row (`Enter` keeps, `Esc` does not) · `L-Drag` a name = put the step / action somewhere else (a line shows where; off the panel = nowhere) · ▲ / ▼ beside PLAY = one place up / down · its triangle = fold · on box = play / skip · dialog box (steps) · `R-Click` Play / Record / Stop / New Set / New Action / Insert Stop / Assign Key / Clear Key / Batch / Rename / Duplicate / Delete / Reload (an action's key: its own bind, shown at the row's right and in Customize Controls; 20 action keys, actions 2740-2759) · `Wheel` scroll (`Shift` 10 rows) · STOP / REC / PLAY / NEW SET / NEW ACTION / RENAME / DELETE buttons. Also in the command palette as *Actions: Record*, *Stop Recording*, *Play Selection*, *New Set*, *New Action*, *Delete Selection*, *Insert Stop...*.
 
-**TEXTMODE panel** (View → Panels → TEXTMODE; shows while a TEXTMODE layer is current or edited, or the Text tool is in TEXTMODE - the Text bar then keeps only TEXTMODE + KIND): every TEXTMODE control in sections GRID / COLORS / KEYS / BLOCK / BLOCKS / GRADIENT / PATTERN / TAKE / FILE · BLOCKS: `Click` a bin = its block as a stamp (`Click` the canvas stamps it, `Esc` ends) · `+ ADD` keeps the marked block, `+ FILE...` a text-art file · `R-Click` a bin: move / delete (UNDO DELETE) · `<` `>` step through the kind's sets, IMPORT SET... / EXPORT SET... share `.tmbk` files · STAMP MULTI-COLOR / SINGLE COLOR (`Alt+C`) · TAKE: REC TAKE records the layer's edits with their timing, EXPORT TAKE... / TO FRAMES... / DELETE · `Click` a section's triangle = open / close it (remembered) · palette chip: `Click` FG, `R-Click` BG · F-key chip types its character · `Wheel` scroll (`Shift` a page) · docks in a column or along the top / bottom (its sections side by side), floats and resizes, Scale from its handle menu, its [x] or the View item turns it off.
+**TEXTMODE panel** (View → Panels → TEXTMODE; shows while a TEXTMODE layer is current or edited, or the Text tool is in TEXTMODE - the Text bar then keeps only TEXTMODE + KIND): every TEXTMODE control in sections, FIND at the top (`Enter` keeps what is found, `Esc` shows everything) · GRID / COLORS / KEYS / BLOCK / BLOCKS / GRADIENT / PATTERN / TAKE / FILE · BLOCKS: `Click` a bin = its block as a stamp (`Click` the canvas stamps it, `Esc` ends) · `+ ADD` keeps the marked block, `+ FILE...` a text-art file · `R-Click` a bin: move / delete (UNDO DELETE) · `<` `>` step through the kind's sets, IMPORT SET... / EXPORT SET... share `.tmbk` files · STAMP MULTI-COLOR / SINGLE COLOR (`Alt+C`) · TAKE: REC TAKE records the layer's edits with their timing, EXPORT TAKE... / TO FRAMES... / DELETE · `Click` a section's triangle = open / close it (remembered) · palette chip: `Click` FG, `R-Click` BG · F-key chip types its character · `Wheel` scroll (`Shift` a page) · docks in a column or along the top / bottom (its sections side by side), floats and resizes, Scale from its handle menu, its [x] or the View item turns it off.
 
 **Canvas recording** (time-lapse, Edit → Record Canvas): `Click` the REC badge in the status bar = pause / resume · `R-Click` it = the viewer. **View → Canvas Recording...**: `Space` play / pause · `←` / `→` step a frame · `Home` / `End` first / last frame · drag the bar to scrub · the FPS field: `Click` it and type a rate (1–240; `Enter` or a click elsewhere takes it, `Esc` keeps the old one), `Wheel` ±1, `Shift+Wheel` ±10, `M-Click` = 10 · EXPORT APNG / GIF / PNGS at 1–8x · OPEN AFTER EXPORT opens the file in your system's app for it (a PNG sequence: the first file; kept in DRAW.cfg) · LOOP [n] TIMES | FOREVER: tick LOOP and an exported APNG / GIF loops forever or plays n times (unticked: once); the count field types like FPS (1–999, `M-Click` = 3) and PLAY loops the same way, holding the last frame 2 s; kept in DRAW.cfg · START HERE drops the frames before the one shown (asks) · `Esc` closes. Edit → RESTART CANVAS RECORDING HERE... starts the recording over from the picture now (asks). Batch: `DRAW pic.draw --export-recording out.apng|out.gif|out.png [--recording-fps N] [--recording-scale 1|2|4|8] [--option CANVAS_RECORDING_LOOP=TRUE]`.
 
@@ -882,7 +883,8 @@ Shows Frame, Onion Skin Tint, Clip Strokes...) show unchecked there and come bac
 | `Num *` | Lightbox panes: 3 → 5 → 7 |
 | `Num 8` | X-sheet on / off: the lightbox's top band shows frames × layers (opens the lightbox from sheet view) |
 | `Num /` | Onion skin on / off (in the lightbox) |
-| `Num .` | Full-screen Preview: the frames playing over the whole window. Inside: `Space` / `Num Enter` play · pause, `←` / `→` step, `Home` / `End` first / last, click / drag the seek bar to scrub, `Wheel` zoom, double `M-Click` 100%, `M-Drag` pan, `Esc` / `Num .` close on the frame shown |
+| `Num .` | Full-screen Preview: the frames playing over the whole window. Inside: `Space` / `Num Enter` play · pause, `←` / `→` step, `Home` / `End` first / last, click / drag the seek bar to scrub, `Wheel` zoom, double `M-Click` 100%, `M-Drag` pan, `Esc` / `Num .` close on the frame shown, `M` the modem preview |
+| `Num .` (no frames) | Modem Preview: text art, RIP and teletext layers or a 640 x 350 picture coming in at a modem's speed. Inside: `Space` play · pause, `←` / `→` one command, `Home` / `End`, `↑` / `↓` speed, `Z` compression, `L` loop, `W` whole, `C` code, `E` stop here and edit, `X` export, `M` back to the frames, `Wheel` zoom, `M-Drag` pan, `Esc` / `Num .` close |
 | `Ctrl+Z` / `Ctrl+Y` | Every frame operation, frame size / gutter / margin and FPS / hold change is one undo step |
 
 Main-row digits keep setting opacity; `Alt+Home` / `Alt+End` no longer flip.
@@ -1324,7 +1326,7 @@ Type to filter (subsequence/fuzzy) · `↑`/`↓` navigate · `Enter` execute ·
 
 ### Rebindable mouse controls (Customize Controls)
 Open **Customize Controls** (command palette → "customize controls") and look under
-the **MOUSE** category. These rows can be reassigned with **SET…** → press the button
+the **MOUSE** category. These rows can be reassigned with **SET** → press the button, then **OK**
 (the defaults above are what ships):
 
 | Row | Default | Notes |
@@ -1343,7 +1345,7 @@ overrides, so an action can keep both a key and a mouse trigger. **RESET ALL** r
 every default.
 
 **Horizontal wheel tilt** (mice with a tilt wheel): tilting the wheel left/right adjusts
-brush size by default, and is fully rebindable — **SET…** on a tilt row, then *tilt the
+brush size by default, and is fully rebindable — **SET** on a tilt row, then *tilt the
 wheel* to capture the direction. DRAW reads the tilt from `_WHEEL(4)` on a typical mouse;
 if yours differs, set `MOUSE_TILT_WHEEL` (see `--options-list`) to the right wheel index
 (`0` disables tilt). *(Vertical-wheel zoom / brush-size and Alt-pick / Ctrl-symmetry

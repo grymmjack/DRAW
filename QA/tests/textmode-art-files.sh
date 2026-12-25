@@ -104,6 +104,18 @@ done
 [[ -z "$SA_BAD" ]] && pass "OK: title + author typed, the rest kept, the flags iCE off / 8 px"
 [[ "$G_ICE $G_NINE $G_CW" == "0 0 8" ]] && pass "... and the layer follows: iCE off, 8 px cells" || fail "layer after OK: ice $G_ICE nine $G_NINE cell w $G_CW"
 tm_click 9; wait_for 1.0 "EDIT SAUCE again"
+sd_line() { grep -m1 "^$1 " "$SD_F" | cut -d' ' -f2-; }
+sd_click DATE; key ctrl+a; type_text "20260230"; wait_for 0.4 "a date there is not"
+[[ "$(sd_line SAUCEE)" == "DATE: "* ]] && pass "30 February: $(sd_line SAUCEE)" || fail "no word about the date: [$(sd_line SAUCEE)]"
+key Return; wait_for 0.4 "Enter"; [[ "$(sd_line SAUCED)" == "1 "* ]] && pass "Enter: the window waits" || fail "closed with a wrong date: $(sd_line SAUCED)"
+sd_click TODAY; [[ "$(sd_line SAUCEE)|$(sd_line SAUCEV)" == "|$(date +%Y-%m-%d)|"* ]] && pass "TODAY: right again, shown as $(sd_line SAUCEV)" || fail "TODAY: [$(sd_line SAUCEE)] [$(sd_line SAUCEV)]"
+sd_click COMMENTS; key ctrl+End; key Return; type_text "Second line, longer than the sixty four characters a record has room for in one"; wait_for 0.4 "typed"
+[[ "$(sd_line SAUCEN)" == "9/35 3 OF 255 LINES" ]] && pass "Enter is a new line, the long one goes on in the next: $(sd_line SAUCEN)" || fail "the counters: $(sd_line SAUCEN)"
+screenshot "textmode-sauce-comments"; key ctrl+Return; wait_for 0.6 "Ctrl+Enter"; dk_park; dk_settle; tm_read
+SA="$(grep -m1 '^TMSA ' "$DK_DUMP")|"
+[[ "$SA" == *"|COMMENT1=HELLO COMMENT|"* && "$SA" == *"|COMMENT2=Second line, longer than the sixty four characters a record has|"* && "$SA" == *"|COMMENT3=room for in one|"* && "$SA" == *"|COMMENTS=3|"* ]] && pass "Ctrl+Enter keeps them: 3 lines, capitals and small letters as typed" || fail "the comments: $SA"
+tkey ctrl+z
+tm_click 9; wait_for 1.0 "EDIT SAUCE once more"
 type_text "DISCARDED"; key Escape; wait_for 0.6 "cancelled"; dk_park; dk_settle; tm_read
 [[ "$(grep -m1 '^TMSA ' "$DK_DUMP")" == *"|TITLE=NEW TITLE|"* ]] && pass "Esc: nothing changes" || fail "after Esc: $(grep -m1 '^TMSA ' "$DK_DUMP")"
 tkey ctrl+z

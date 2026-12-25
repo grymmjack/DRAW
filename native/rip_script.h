@@ -44,6 +44,9 @@ struct State {
     std::string run, runkey; int lx, ly; // strokes with one style, collected
     bool cut;                            // something fell outside the viewport
     int objects;
+    std::vector<size_t> at;              // where in svg each object starts
+    std::vector<int> own;                // the object that drew each pixel last (-1 = none)
+    bool drew;                           // the marked places are not in own yet
     std::string areas;
     bool quiet;                          // only the picture
     std::string fst, lst, fnt;           // the fill, line and font commands in force
@@ -211,7 +214,7 @@ inline std::string fillink() { // the fill's colour, a pattern as its mix with c
 inline std::string f(const char *fmt, double a = 0, double b = 0, double c = 0, double d = 0, double e = 0, double g = 0) {
     char t[256]; snprintf(t, sizeof t, fmt, a, b, c, d, e, g); return t;
 }
-inline void out(const std::string &t) { State &s = st(); s.svg += t; s.svg += '\n'; s.objects++; }
+inline void out(const std::string &t) { State &s = st(); s.at.push_back(s.svg.size()); s.svg += t; s.svg += '\n'; s.objects++; }
 inline std::string pen(bool solid) { // the stroke's attributes
     State &s = st();
     std::string t = "stroke=\"" + ink(s.color, 32) + f("\" stroke-width=\"%g\"", s.thick);
@@ -234,8 +237,39 @@ inline void flush() {
     out(s.runkey[0] == 'X' ? "<path d=\"" + s.run + "\" fill=\"" + s.runkey.substr(1) + "\"/>" : "<path d=\"" + s.run + "\" fill=\"none\" " + s.runkey + "/>");
     s.run.clear();
 }
-inline void begin() { State &s = st(); for (size_t i = 0; i < s.list.size(); i++) s.mark[s.list[i]] = 0; s.list.clear(); s.cut = false; }
+inline void begin() { State &s = st(); for (size_t i = 0; i < s.list.size(); i++) s.mark[s.list[i]] = 0; s.list.clear(); s.cut = false; s.drew = true; }
 
+// The command's pixels are the last object's (or the strokes' being collected).
+inline void owned() { State &s = st(); if (s.quiet || !s.drew) return; s.drew = false; int k = s.run.empty() ? s.objects - 1 : s.objects; for (size_t i = 0; i < s.list.size(); i++) s.own[s.list[i]] = k; }
+// A flood fill as the outline of its pixels. A curve is a smooth one as a shape, up to a pixel off the
+// pixels the flood stopped at, and what was behind would show between them: so the fill goes under the lines
+// round it (before the first object that is drawn after all that it covers) and on by a pixel below them - as
+// it does into a border of its own colour.
+inline void flooded() {
+    State &s = st(); if (s.quiet || s.list.empty()) return;
+    s.drew = false; flush(); int from = -1, x0 = s.w, y0 = s.h, x1 = -1, y1 = -1; std::string col = fillink(); bool plain = (unsigned char)col[2] - 'A' == 32;
+    for (size_t i = 0; i < s.list.size(); i++) from = std::max(from, s.own[s.list[i]]);
+    from++;
+    std::vector<int> more;
+    for (size_t i = 0; i < s.list.size(); i++) {
+        int x = s.list[i] % s.w, y = s.list[i] / s.w;
+        for (int v = std::max(0, y - 1); v <= std::min(s.h - 1, y + 1); v++) for (int u = std::max(0, x - 1); u <= std::min(s.w - 1, x + 1); u++) {
+            int k = v * s.w + u; if (s.mark[k]) continue;
+            if (s.own[k] >= from || (plain && s.px[k] == s.fcol)) { s.mark[k] = 1; more.push_back(k); }
+        }
+    }
+    size_t own = s.list.size(); s.list.insert(s.list.end(), more.begin(), more.end());
+    for (size_t i = 0; i < s.list.size(); i++) { int x = s.list[i] % s.w, y = s.list[i] / s.w; x0 = std::min(x0, x); x1 = std::max(x1, x); y0 = std::min(y0, y); y1 = std::max(y1, y); }
+    std::vector<vtrace::Loop> v; std::string d;
+    vtrace::loops(x0, y0, x1, y1, [&](int x, int y) { return s.mark[(size_t)y * s.w + x] == 1; }, v);
+    vtrace::path(v, d); d = "<path d=\"" + d + "\" fill=\"" + col + "\" fill-rule=\"evenodd\"/>\n";
+    size_t p = from < s.objects ? s.at[from] : s.svg.size();
+    s.svg.insert(p, d); s.at.insert(s.at.begin() + from, p); s.objects++;
+    for (size_t i = from + 1; i < s.at.size(); i++) s.at[i] += d.size();
+    for (size_t i = 0; i < s.own.size(); i++) if (s.own[i] >= from) s.own[i]++;
+    for (size_t i = 0; i < more.size(); i++) s.mark[more[i]] = 0;
+    s.list.resize(own); for (size_t i = 0; i < own; i++) s.own[s.list[i]] = from;
+}
 // What the command drew with pen as the outline of its pixels.
 inline void traced(int which, const std::string &colour) {
     State &s = st(); int x0 = s.w, y0 = s.h, x1 = -1, y1 = -1; if (s.quiet) return;
@@ -411,7 +445,7 @@ inline void button(int x0, int y0, int x1, int y1, int hot, int how, const std::
 inline void wipe(bool all) { // the viewport (all: the screen) in colour 0
     State &s = st(); s.run.clear(); begin();
     if (all || (s.von && s.vx0 <= 0 && s.vy0 <= 0 && s.vx1 >= s.w - 1 && s.vy1 >= s.h - 1)) {
-        std::fill(s.px.begin(), s.px.end(), 0); std::fill(s.ever.begin(), s.ever.end(), 0); s.svg.clear(); s.objects = 0;
+        std::fill(s.px.begin(), s.px.end(), 0); std::fill(s.ever.begin(), s.ever.end(), 0); s.svg.clear(); s.objects = 0; s.at.clear(); s.own.assign(s.quiet ? 0 : s.px.size(), -1);
     } else if (s.von) {
         int k = s.fcol; unsigned char p[8]; memcpy(p, s.fpat, 8); memset(s.fpat, 255, 8); s.fcol = 0;
         for (int y = s.vy0; y <= s.vy1; y++) for (int x = s.vx0; x <= s.vx1; x++) fillpx(x, y);
@@ -496,10 +530,11 @@ inline void one(char level, char c, Args a) {
         begin(); line(x0, y0, x1, y1, false); joins(x0, y0, f("L%g %g", x1 + .5, y1 + .5), x1, y1); break;
     case 'Z': {
         Pt p[4]; for (int i = 0; i < 4; i++) { p[i].x = a.n() + ox; p[i].y = a.n() + oy; } int n = a.n(); if (p[0].x < 0 || !a.ok) return;
-        std::vector<Pt> v; if (n < 1) n = 1; // (whole pixels, cut off, not rounded: as the reference readers)
+        const double bend = -.15; std::vector<Pt> v; if (n < 1) n = 1; // (whole pixels, cut off, not rounded: as the reference readers)
         for (int i = 0; i <= n; i++) { double t = (double)i / n, u = 1 - t; Pt q = {u * u * u * p[0].x + 3 * u * u * t * p[1].x + 3 * u * t * t * p[2].x + t * t * t * p[3].x, u * u * u * p[0].y + 3 * u * u * t * p[1].y + 3 * u * t * t * p[2].y + t * t * t * p[3].y}; q.x = i == n ? p[3].x : floor(q.x + 1e-9); q.y = i == n ? p[3].y : floor(q.y + 1e-9); v.push_back(q); }
         begin(); polyline(v, false, false);
-        joins((int)p[0].x, (int)p[0].y, f("C%g %g %g %g %g %g", p[1].x + .5, p[1].y + .5, p[2].x + .5, p[2].y + .5, p[3].x + .5, p[3].y + .5), (int)p[3].x, (int)p[3].y); break;
+        // (its pixels are cut off to whole ones, half a pixel up and left on the way: the handles take the curve there)
+        joins((int)p[0].x, (int)p[0].y, f("C%.4g %.4g %.4g %.4g %g %g", p[1].x + (n > 1 ? bend : .5), p[1].y + (n > 1 ? bend : .5), p[2].x + (n > 1 ? bend : .5), p[2].y + (n > 1 ? bend : .5), p[3].x + .5, p[3].y + .5), (int)p[3].x, (int)p[3].y); break;
     }
     case 'R': case 'B':
         x0 = a.n() + ox; y0 = a.n() + oy; x1 = a.n() + ox; y1 = a.n() + oy; if (!a.ok) return;
@@ -546,7 +581,7 @@ inline void one(char level, char c, Args a) {
     }
     case 'F':
         x0 = a.n() + ox; y0 = a.n() + oy; x1 = a.n(); if (!a.ok) return;
-        begin(); flood(x0, y0, x1 & 15); traced(1, fillink()); break;
+        begin(); flood(x0, y0, x1 & 15); flooded(); break;
     default: break; // (text window: w e g H >; # = no more)
     }
 }
@@ -554,15 +589,22 @@ inline void one(char level, char c, Args a) {
 // ------------------------------------------------------------------ a picture as polygons (export)
 
 struct Way { int idx, share; };
-// Colour c as the nearest of the 16 colours, or one of them in a pattern over colour 0.
-inline Way nearest(uint32_t c, bool mix) {
+// Whether k parts of p in 32 over z are colour c (the sum rip_text_len does for a shape filled with a pattern).
+inline bool mixes(uint32_t c, uint32_t p, uint32_t z, int k) {
+    for (int j = 0; j < 24; j += 8) if ((((p >> j) & 255) * k + ((z >> j) & 255) * (32 - k) + 16) / 32 != ((c >> j) & 255)) return false;
+    return true;
+}
+// Colour c as the nearest of the 16 colours, or one of them in a pattern over colour 0: mix 0 never, 1 when
+// that is nearer, 2 only when it is exactly c (a pattern fill of an opened .rip going out again).
+inline Way nearest(uint32_t c, int mix) {
     State &s = st(); Way best = {0, 32}; double far_ = 1e18; uint32_t z = ega(s.pal[0]);
     for (int i = 0; i < 16; i++) for (int k = 32; k >= 4; k -= 4) {
-        if (k < 32 && (!mix || !i)) break;
+        if (k < 32 && (mix != 1 || !i)) break;
         uint32_t p = ega(s.pal[i]); double d = k < 32 ? 200 : 0; // (as good: rather plain)
         for (int j = 0; j < 24; j += 8) { double v = (((p >> j) & 255) * k + ((z >> j) & 255) * (32 - k)) / 32.0 - ((c >> j) & 255); d += v * v; }
         if (d < far_) { far_ = d; best.idx = i; best.share = k; }
     }
+    if (mix == 2 && far_ > 0) for (int i = 1; i < 16; i++) for (int k = 31; k > 0; k--) if (mixes(c, ega(s.pal[i]), z, k)) { best.idx = i; best.share = k; return best; }
     return best;
 }
 
@@ -686,7 +728,7 @@ inline int feed(const char *p, const char *e, bool in, bool bare = false) {
         if (q >= c.size()) continue;
         if (bare) { if (c[q] != '#') { plain() += '|'; plain() += raw; n++; } continue; }
         Args a = {c.data() + q + 1, c.data() + c.size(), true}; n++;
-        one(lv, c[q], a);
+        one(lv, c[q], a); owned();
     }
     if (!bare) flush();
     return n;
@@ -747,7 +789,12 @@ inline uint32_t rip_ega(int32_t v) { return rips::ega(v & 63); }
 inline int32_t rip_objects() { return rips::st().objects; }
 // Colour i of the 16 is v of the EGA's 64.
 inline void rip_setpal(int32_t i, int32_t v) { rips::st().pal[i & 15] = v & 63; }
-inline int32_t rip_near(uint32_t c, int32_t mix) { rips::Way w = rips::nearest(c, mix != 0); return w.idx * 64 + w.share; }
+inline int32_t rip_near(uint32_t c, int32_t mix) { rips::Way w = rips::nearest(c, mix); return w.idx * 64 + w.share; }
+// The EGA colour (1 - 63) that in a pattern over EGA colour back is exactly c. -1 = none.
+inline int32_t rip_unmix(uint32_t c, int32_t back) {
+    for (int e = 1; e < 64; e++) for (int k = 31; k > 0; k--) if (e != back && rips::mixes(c, rips::ega(e), rips::ega(back), k)) return e;
+    return -1;
+}
 // A 32 bit picture (its pixels over colour 0) as filled polygons in the 16 colours: lines
 // "INDEX SHARE COUNT x y x y ...", a share under 32 = that much of it in a pattern over
 // colour 0. The commonest first, under all of it, so nothing opens between them.
@@ -762,7 +809,7 @@ inline int32_t rip_areas(uintptr_t src, int32_t w, int32_t h, double tol) {
         if (f != known.end()) k = f->second;
         else {
             uint32_t v = 0; for (int j = 0; j < 24; j += 8) v |= ((((c >> j) & 255) * a + ((z >> j) & 255) * (255 - a) + 127) / 255) << j;
-            Way q = nearest(v, !flat || a < 255); k = q.idx * 64 + q.share; known[c] = k;
+            Way q = nearest(v, !flat || a < 255 ? 1 : 2); k = q.idx * 64 + q.share; known[c] = k;
         }
         cls[(size_t)y * w + x] = k; n[k]++;
         x0 = std::min(x0, x); x1 = std::max(x1, x); y0 = std::min(y0, y); y1 = std::max(y1, y);

@@ -32,6 +32,8 @@ bx PREVIEW; snap_region $BX $BY $BW $BH fine; P0="$SNAP_RESULT"; bc FINE 5; bx P
 bc UX_GB; screenshot "vector-trace-bitmap-ground"; bx UX_GW; bx UX_GM; bc UX_GT; w "$(tl TRB | cut -d' ' -f6)" 0 "another ground traces nothing again"
 bc c_STACK 80; w "$(tv STACK)" 0 "cut-out"; bc c_STACK 20; w "$(tv STACK)" 1 "layered"
 bx PREVIEW; drag $(( BX + BW / 2 )) $(( BY + BH / 2 )) $(( BX + BW * 3 / 4 )) $(( BY + BH / 2 )); wait_for 0.4 "the line"; S1="$(tl TRB | cut -d' ' -f5)"; (( S1 > 60 && S1 < 95 )) && pass "the line moves: $S1 %" || fail "the line is at $S1 %"
+# (yellow, with a handle, as in the effect windows - Rick, 2026-12-25: it could not be seen)
+bx PREVIEW; snap_region $(( BX + BW * 3 / 4 - 8 )) $BY 16 $BH "trace-line"; YL=$(magick "$SNAP_RESULT" -fill black +opaque '#ffc800' -threshold 1% -format '%[fx:int(mean*1000)]' info:); (( YL > 20 )) && pass "the line is yellow ($YL / 1000)" || fail "no yellow line ($YL / 1000)"
 bc OK; tshut; w "$(vx_objs)" "$N" "the layer has them"; info "$(grep '^VECO ' "$VX_DUMP" | cut -d' ' -f4-11 | tr '\n' '|')"; w "$(box 1)" "0 0 96 64" "white under it all"
 screenshot "vector-trace-bitmap-b"; undo; w "$(vx_objs)" 0 "one undo"
 topen; key Escape; tshut; w "$(vx_objs)" 0 "ESC makes nothing"
@@ -41,6 +43,7 @@ topen; bc c_MODE 10; w "$(tv MODE) $(tl TRB | cut -d' ' -f2)" "OUTLINE 1" "one s
 bc AUTO; A="$(tv LIGHT)"; (( A > 15 && A < 99 )) && pass "auto threshold: $A" || fail "auto threshold: $A"
 num LIGHT 20; key Return; tshut; w "$(box 1 | awk '{printf "%.0f %.0f %.0f %.0f", $1, $2, $3, $4}')" "10 12 51 53" "darker than 20 %: the disc alone, its speck left out"
 undo; topen; w "$(tv MODE) $(tv LIGHT)" "OUTLINE 20" "the last values"; bc INVERT 8; w "$(tv INVERT)" -1 "inverted"
+bc RESET; w "$(tv MODE) $(tv LIGHT) $(tv INVERT) $(tv SOURCE)" "COLORS 50 0 LAYER" "RESET: the defaults"
 bc c_MODE 60; w "$(tv MODE) $(tl TRB | cut -d' ' -f2,4)" "EXACT 4 3" "pixels: four areas, three colors"; screenshot "vector-trace-bitmap-c"
 bc c_MODE 90; w "$(tv MODE) $(tl TRB | cut -d' ' -f2,4)" "ART 4 3" "pixel art: as many"; screenshot "vector-trace-bitmap-d"; N="$(tl TRB | cut -d' ' -f3)"; bc SHARP 5; M="$(tl TRB | cut -d' ' -f3)"; (( M > N )) && pass "the box rounded: $N, then $M nodes" || fail "square corners: $N, without $M nodes"
 bc c_MODE 60; key Escape; tshut

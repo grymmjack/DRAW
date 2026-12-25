@@ -6,7 +6,39 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 ## Unreleased
 
+- **REMAP TO PALETTE matches colors your way** (manual Ch. 3): the picture's colors are listed with where each one goes. Drag a palette color onto a row, swap two rows, or click a color in the preview; pointing at a row lights up its pixels. **TO** remaps to any palette in the list and switches the strip to it, a preset keeps your matches, and `Ctrl+F` repeats the last remap.
+- **CONVERT TO UNICODE...** (manual Ch. 7): a picture becomes a UNICODE text layer, drawn with halves, quadrants, sextants, octants, Braille or letters, in any color, xterm's 256 or your palette. FILE > IMPORT IMAGE onto a UNICODE layer uses it too.
+- **UNICODE symbols two cells wide** (✂, ❄, Ⓐ, emoji ...) keep their whole drawing; they used to be squashed into one cell. The pages in the TEXTMODE panel show them whole too. Your older art opens up where the next cell is empty (manual Ch. 7).
+- **CONVERT TO UNICODE, LETTERS**: uses the wide symbols, two cells each, and **BEHIND LETTERS** puts the picture's color or black behind them.
+- **MAINTAIN ASPECT** in the CONVERT TO windows: a size like 80X50 keeps the picture's shape, centered. It used to be stretched to fill.
+- UNICODE layers: half blocks are exactly half a cell (they used the VGA font's 7 and 9 pixels). CONVERT TO: see-through parts of the preview no longer turn dark.
+- **Undoing a palette change** gives back the palette's name too, when its colors are that palette's again. It used to say [DOCUMENT].
 - **INSPECTOR** (View > INSPECTOR; manual Ch. 17): the QB64 SOURCE CODE panel now shows what any layer is made of, and follows the current layer. Text art as cells and as ANSI codes, a vector layer's SVG and CSS, RIP commands and teletext codes in words, a 3D scene, a shader's or live effect's GLSL, a code layer's files, how an AI layer was made. Click the picture and its code lights up; click the code and its object is selected. Your drawing as QB64 code is its HISTORY tab.
+- **MODEM PREVIEW** (`Num .`, View menu; manual Ch. 11): watch text art, RIP and teletext layers, or a sixel picture you opened come in at 300 baud and up. Step through the codes, stop and edit what was just drawn, export the loading as a GIF or PNG frames.
+- **UNICODE pages**: `-` and `+` (or `Ctrl+Wheel`) make the characters bigger, on a grid. Click a page's name, or right-click `<` or `>`, for a list of all the pages.
+- **Sums in number boxes**: type `16+4`, `320/3` or `(8+2)*4` wherever DRAW takes a number.
+- **The small box that asks for a value or a name** says what is wrong while you type, and OK waits until it is right. It used to drop a wrong value without a word. Saving a preset over another one no longer asks a second question: the box tells you before you press OK.
+- **EDIT SAUCE** is a new window: one text box for all the comments, counters for what fits, a font list, and the record as a viewer shows it.
+- **CUSTOMIZE CONTROLS** is a new window: click a key in its row and press the new one. A taken key asks SWAP, TAKE IT or ANOTHER KEY, FIND takes names and keys, BY KEY tells what a key does. Nothing counts until OK, and CANCEL takes it all back (manual Ch. 16).
+- **DRAW KIT** is a new window for Export Kit and Install Kit: pick what goes in from one list; things you already have are decided (OVERWRITE, SKIP, KEEP BOTH) before anything is written. A kit can no longer write outside of DRAW's folders (manual Ch. 10).
+- **AI window**: GENERATE, TOOLS, STYLES and PROMPTS are tabs of one window. SHOW COMMAND shows what will run, KEEP THIS ONE saves a prompt, and CANCEL takes back what you changed in the lists (manual Ch. 21).
+- **EXPORT LAYERS** is a new window: the files it will write are listed beside the options, with their sizes, and unticking one leaves it out of this export (manual Ch. 10).
+- **NEW IMAGE** is a new window: two wide columns of sections that fold, FIND, ONLY SET to see what a preset really sets, and a number beside every slider. It opens twice as fast (manual Ch. 10).
+- **CONVERT TO ANSI / ASCII / PETSCII** is a new window: all options in one column, a number box beside every slider, and a yellow line you drag across the preview, source on one side and text on the other. **LAST USED** brings back your last conversion's settings (manual Ch. 7).
+- **REMAP TO PALETTE** has the effect windows' preview, before and after a line you drag, and presets. It is also much faster. **CREATE PALETTE FROM IMAGE** shows the palette it will make. **TRACE BITMAP** and **EXPORT ANSIMATION** got the same look, with RESET.
+- **PEN CONTROL**: a number beside every slider, to read or to type. Drag the dots of the response graph to set TIP and CURVE, and RESET brings back the defaults of the tab you are on (manual Ch. 2).
+- **TEXTMODE panel**: FIND at the top. Type `rot` and only ROTATE is left, whichever section it is in (manual Ch. 7).
+- **HISTORY panel**: each step names its layer, and THIS LAYER shows only the steps of the current one (manual Ch. 17).
+- **ACTIONS panel**: rename a set, an action or a step right in its row (double-click or RENAME), and see a step's values under its name (manual Ch. 17).
+- **ACTIONS panel**: drag steps and actions into order, or use the two arrow buttons beside PLAY (manual Ch. 17).
+- **CONVERT TO ASCII** uses exactly the characters you picked: the grid, the switches and USE ONLY are one list. Black stays blank, and one flat shape no longer comes out empty. Four shipped ASCII presets were converted wrongly and are right now; if you saved over one, yours stays and the new one is beside it as KALEIDOTRON (manual Ch. 7).
+- **REMAP TO PALETTE** without a dither takes the palette color that looks nearest. It went by raw RGB numbers, which sent a khaki to gray beside a yellow. Picking a color that is not in the palette marks the right one too, also past the first 16.
+- **TRACE BITMAP**: the line between before and after is yellow and has a handle.
+- **NEW IMAGE**: ANSI, UNICODE and PETSCII start in the TEXTMODE workspace, as TELETEXT and RIPSCRIP do in theirs. A system without a workspace shows yours, not the last preset's. In a shorter window the rows move closer together, so there is no scroll bar.
+- **LIVE EFFECTS** and other layer panels: `Esc` or a click elsewhere closes an open list. It used to stay open.
+- A middle-click for a default no longer leaves the window scrolling with the mouse.
+- A quick double-click in a dialog counts even when DRAW is busy drawing.
+- DRAW again tells you when a file you save over is read-only.
 - **AI layers** remember the command and the date they were made with, in the `.draw`.
 - **EXPORT dialog** (File > EXPORT..., `Alt+Shift+E`; manual Ch. 27): one place for every file DRAW writes, with tabs for common formats, machines, QuickBASIC and text art, the picture before and after, and presets you can share (`.xep`, `--export-preset`). It opens on the machine the picture was made for. The File and Layer menus are regrouped: EXPORT PART, MORE EXPORTS and NEW LAYER OF KIND.
 - **Apple and C=64 files**: Apple ][ hi-res, double hi-res and lo-res, IIGS super hi-res and 3200 color, MacPaint; Koala, Art Studio, Advanced Art Studio, Doodle, Amica, SpritePad, and a program that shows the picture. Also straight onto a `.dsk` or `.d64` disk image. DRAW opens the picture formats too.
@@ -63,7 +95,7 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **Cutting**: drag part of an object away with any marquee or lasso and it is cut along the selection. The Eraser cuts objects too. VECT > PATH has UNION, SUBTRACT, INTERSECT, EXCLUDE, DIVIDE and OUTLINE STROKE.
 - **TRACE BITMAP**: a picture as smooth outlines, as colour shapes, as smoothed pixel art or as its exact pixels, with a before / after preview and presets. TEXT TO OUTLINES and TEXTMODE TO RECTANGLES make shapes from text and text art.
 - **Vector animation**: objects belong to the frame they lie in, and frame commands take them along. KEY POSITION, SCALE, ROTATION and OPACITY (VECT > ANIMATE) move one object over all frames from lanes on the X-sheet.
-- **SVG, PDF, EPS and RIPscrip**: opens `.svg` and `.rip` as editable shapes; File > EXPORT SVG / PDF / RIPSCRIP, and EPS under MORE EXPORTS. SVG goes through the clipboard both ways. EDIT SVG SOURCE opens the layer in your text editor and redraws it on every save. Export QB64 Project writes a vector layer as a SUB.
+- **SVG, PDF, EPS and RIPscrip**: opens `.svg` as editable shapes and `.rip` as a RIP layer with its own commands; File > EXPORT SVG / PDF / RIPSCRIP, and EPS under MORE EXPORTS. SVG goes through the clipboard both ways. EDIT SVG SOURCE opens the layer in your text editor and redraws it on every save. Export QB64 Project writes a vector layer as a SUB.
 - **Transparency tool** (`Alt+T`): fade a picture layer or vector objects along a line, and change or remove the fade later.
 - **Warp tool** (`Alt+W`): push, twirl, pinch, bloat, restore, or drag a mesh of points. HARD PIXELS makes no new colours. It bends pixels and vector paths.
 - **Slices** (`Alt+K`, TOOLS > SLICES): named boxes of the canvas, each exported as its own picture (File > EXPORT PART > EXPORT SLICES..., `--export-slices DIR`). The SLICES panel lists them, with name, place, size, format and scale. Right-click a slice to DIVIDE it into columns, rows or a grid. A slice can have a folder of its own, a slice in a group can go to a folder named for the group, and the document remembers its export folder, so the next export does not ask.

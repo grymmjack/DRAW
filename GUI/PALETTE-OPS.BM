@@ -643,6 +643,10 @@ FUNCTION PALETTE_snapshot$
     NEXT i%
     ' Color cycling ranges ride along so every palette undo step restores them
     s$ = s$ + "CYC1" + PCYC_serialize$
+    ' ... and which palette of the list it is (REMAP TO PALETTE changes it), read from the end
+    DIM k AS STRING
+    IF PALETTE_EMBEDDED_ACTIVE% THEN k = PALETTE_EMBEDDED_NAME$ ELSE IF PALETTE_LOADER_COUNT% > 0 THEN k = NEWIMG_palette_key$(PALETTE_LOADER_CURRENT_IDX%)
+    s$ = s$ + k + MKI$(LEN(k)) + MKI$(PALETTE_EMBEDDED_ACTIVE%) + "NAM1"
     PALETTE_snapshot$ = s$
 END FUNCTION
 
@@ -677,6 +681,27 @@ SUB PALETTE_restore (snap AS STRING)
     IF MID$(snap$, p&, 4) = "CYC1" THEN
         DIM cycUsed AS LONG
         cycUsed& = PCYC_deserialize&(snap$, p& + 4)
+    END IF
+    ' Which one of the list it is, when its colors are still that file's; else the document's own
+    DIM k AS STRING, at AS INTEGER, n AS INTEGER, c(0 TO 255) AS _UNSIGNED LONG, nm(0 TO 255) AS STRING
+    at = -1
+    IF RIGHT$(snap$, 4) = "NAM1" _ANDALSO CVI(MID$(snap$, LEN(snap$) - 5, 2)) = 0 THEN
+        n = CVI(MID$(snap$, LEN(snap$) - 7, 2))
+        k = MID$(snap$, LEN(snap$) - 7 - n, n)
+        at = NEWIMG_palette_index%(k)
+        IF at >= 0 THEN
+            IF PALETTE_LOADER_read%(at, c(), nm()) <> cnt% THEN at = -1
+        END IF
+        IF at >= 0 THEN
+            FOR i% = 0 TO cnt% - 1
+                IF (c(i%) AND &HFFFFFF) <> (PAL(i%).value~& AND &HFFFFFF) THEN at = -1: EXIT FOR
+            NEXT i%
+        END IF
+    END IF
+    IF at >= 0 THEN
+        PALETTE_LOADER_CURRENT_IDX% = at: PALETTE_EMBEDDED_ACTIVE% = FALSE: PALETTE_EMBEDDED_NAME$ = ""
+    ELSE
+        PALETTE_OPS_mark_document_palette
     END IF
 END SUB
 
@@ -1258,35 +1283,12 @@ END SUB
 ' Used for nearest-neighbor remapping when deleting a color.
 '
 FUNCTION PAL_find_closest_excluding% (c AS _UNSIGNED LONG, excludeIdx AS INTEGER)
-    DIM fi       AS INTEGER
-    DIM fr       AS INTEGER, fg AS INTEGER, fb AS INTEGER
-    DIM fpr      AS INTEGER, fpg AS INTEGER, fpb AS INTEGER
-    DIM fdr      AS INTEGER, fdg AS INTEGER, fdb AS INTEGER
-    DIM fdist    AS LONG, fmin_dist AS LONG
-    DIM fclosest AS INTEGER
-
-    fr% = _RED32(c~&)
-    fg% = _GREEN32(c~&)
-    fb% = _BLUE32(c~&)
-
-    fclosest%  = -1
-    fmin_dist& = 2147483647
-
-    FOR fi% = 0 TO PAL_COLOR_COUNT% - 1
-        IF fi% = excludeIdx% THEN _CONTINUE
-        fpr%   = _RED32(PAL(fi%).value~&)
-        fpg%   = _GREEN32(PAL(fi%).value~&)
-        fpb%   = _BLUE32(PAL(fi%).value~&)
-        fdr%   = fr% - fpr%
-        fdg%   = fg% - fpg%
-        fdb%   = fb% - fpb%
-        fdist& = fdr% * fdr% + fdg% * fdg% + fdb% * fdb%
-        IF fdist& < fmin_dist& THEN
-            fmin_dist& = fdist&
-            fclosest%  = fi%
+    DIM i AS INTEGER, n AS INTEGER, at(0 TO 255) AS INTEGER, p3(0 TO 767) AS LONG
+    FOR i = 0 TO _MIN(255, PAL_COLOR_COUNT% - 1)
+        IF i <> excludeIdx THEN
+            p3(3 * n) = _RED32(PAL(i).value~&): p3(3 * n + 1) = _GREEN32(PAL(i).value~&): p3(3 * n + 2) = _BLUE32(PAL(i).value~&)
+            at(n) = i: n = n + 1
         END IF
-    NEXT fi%
-
-    IF fclosest% < 0 THEN fclosest% = 0
-    PAL_find_closest_excluding% = fclosest%
+    NEXT i
+    IF n > 0 THEN PAL_find_closest_excluding% = at(gj_pal_look&(_RED32(c), _GREEN32(c), _BLUE32(c), _OFFSET(p3(0)), n))
 END FUNCTION

@@ -17,17 +17,20 @@ RON list of FxPreset in a JSON string. The text-art ones are convert_method
                FONT8 = shade_vga50, the half blocks (shade_half_on / _use: F5-F8
                = HB_UP / DN / LT / RT + USE_UP / DN / LT / RT), SWAP = shade_invert
   ASCII        the character set switches + colour / invert, COLUMNS / ROWS as
-               ANSI, ONLY = ascii_chars (as hex)
+               ANSI, ONLY = ascii_chars (as hex, CP437), MAP = the hand-picked
+               characters (ascii_mask) where the switches allow them, DETAIL = 0
+               (DRAW's matcher by ink alone is kaleidotron's), INVERT turned round:
+               kaleidotron puts ink where the picture is dark, DRAW where it is light
   PETSCII      GLYPHS = petscii_purity, AUTOSCREEN / SCREEN, LOWER = petscii_page,
                COLUMNS / ROWS = petscii_cols / rows, PALETTE = petscii_palette
                (kaleidotron's petmate / colodore / pepto / vice -> DRAW's 2 / 0 / 1 / 3)
   not at all   ANSI's palette (DRAW's ANSI layers are EGA), shade_f1-f3 (tone
                levels kaleidotron's matcher uses; DRAW's measures the glyphs), the
-               glyph masks (empty in every preset so far), post FX, pixelate, the
+               ANSI / PETSCII glyph masks (empty so far), post FX, pixelate, the
                operation order (DRAW's is kaleidotron's default)
 
-DRAW's ANSI / ASCII matchers are not kaleidotron's, so a preset's look is close,
-not the same; the adjustments are identical.
+DRAW's ANSI matcher is not kaleidotron's, so a preset's look is close, not the
+same; the adjustments are identical. ASCII's results are kaleidotron's.
 
     DEV/textconv/kaleidotron-presets.py                 # -> ASSETS/PRESETS/CONVERT/<KIND>/
     DEV/textconv/kaleidotron-presets.py --out DIR       # e.g. ~/.local/share/DRAW/CONVERT-PRESETS
@@ -113,7 +116,7 @@ def full(kind, over):
 
 
 def field(chunk, k):
-    m = re.search(r"\b" + k + r':(\([^)]*\)|"[^"]*"|[^,)]+)', chunk)
+    m = re.search(r"\b" + k + r':(\([^)]*\)|"(?:[^"\\]|\\.)*"|[^,)]+)', chunk)
     return m.group(1) if m else None
 
 
@@ -185,13 +188,22 @@ def from_kaleidotron(ron_path):
                 "COLUMNS": int(f(chunk, "shade_fit_cols", 80)) if fit else 0,
                 "FONT8": b(chunk, "shade_vga50"),
                 "COLOUR": b(chunk, "ascii_color"), "INVERTCH": b(chunk, "ascii_invert"),
+                "DETAIL": 0, "INVERT": 1 - over["INVERT"],
                 "UPPER": b(chunk, "ascii_high"), "BLOCKS": b(chunk, "ascii_blocks"),
                 "BOX": b(chunk, "ascii_box"), "CONTROL": b(chunk, "ascii_control"),
                 "ROWS": int(f(chunk, "shade_fit_rows", 25)) if fit else 0,
             })
             only = json.loads(field(chunk, "ascii_chars") or '""')
             if only:
-                over["ONLY"] = "".join("%02X" % (ord(c) & 255) for c in only)
+                over["ONLY"] = "".join("%02X" % c for c in only.encode("cp437", "ignore"))
+            mask = re.search(r"\bascii_mask:\[([^\]]+)\]", chunk)
+            if mask and not only:
+                on = [x.strip() == "true" for x in mask.group(1).split(",")]
+                sets = [(32, 126, True), (127, 255, over["UPPER"]), (179, 218, over["BOX"]), (1, 31, over["CONTROL"]),
+                        (176, 178, over["BLOCKS"]), (219, 223, over["BLOCKS"]), (254, 254, over["BLOCKS"])]
+                on = [i == 32 or (on[i] and any(lo <= i <= hi and s for lo, hi, s in sets)) for i in range(256)]
+                over["MAP"] = "".join("%X" % sum(8 >> k for k in range(4) if on[i + k]) for i in range(0, 256, 4))
+                over.update({"UPPER": 0, "BLOCKS": 0, "BOX": 0, "CONTROL": 0})  # (the grid says it all)
         else:
             over.update({
                 "COLUMNS": int(f(chunk, "petscii_cols", 40)),

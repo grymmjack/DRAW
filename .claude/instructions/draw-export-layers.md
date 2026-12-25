@@ -9,7 +9,7 @@ and the design decisions: `PLANS/EXPORT-LAYERS.md`. QA: `QA/tests/export-layers.
 | Part | Files | Prefix | Job |
 |---|---|---|---|
 | Engine | `OUTPUT/EXPORT-LAYERS.BI/BM` | `EXPLX_` | An `EXPL_SPEC` in, files out. No GUI: the dialog, the CLI and QA all drive it. |
-| Dialog | `GUI/EXPORT-LAYERS.BI/BM` | `EXPL_` | Fills an `EXPL_SPEC`, then `EXPLX_run`. Looks like Settings (Rick 2026-12-06): section headers with a line to the right, joined toggle groups (`EXPL_group%`), plain buttons, Settings checkboxes, 22 px rows / 18 px boxes (`EXPL_ROW` / `EXPL_BOX`), Settings' bottom bar; every box's text centred by its ink (draw-ui.md *Text in a box*). DIALOG_CTX + TEXT_INPUT fields. |
+| Dialog | `GUI/EXPORT-LAYERS.BI/BM` | `EXPL_` | Fills an `EXPL_SPEC`, then `EXPLX_run`. One UX form on `GUI/UX-WINDOW` (2026-12-25); the file also keeps the drawing helpers (`EXPL_group%`, `EXPL_check%`, `EXPL_button` ...) of dialogs that are not UX forms yet. |
 | CLI | `OUTPUT/BATCH.BI/BM` | `BATCH_EXPL_*` | `--export-layers DIR`, `--export-layers-preset NAME\|FILE`, `--export-layers-set KEY=VALUE` (repeatable). |
 | One-layer .draw | `TOOLS/DRW.BI/BM` | `DRW_ONLY_LAYER`, `DRW_saves%`, `DRW_save_layer` | The DRAW file type. |
 
@@ -82,32 +82,28 @@ updates them too. QB64 `PRINT #` writes CRLF on Linux as well, so read them with
 
 ## The dialog
 
-- `EXPL_layout` draws every section and registers each control (`EXPL_reg`: name, rect,
-  disabled) - the hit tests of the next frame and the QA dump both read that table. Names:
-  `WHICH:ALL|VISIBLE|NAMED TRIM SKIP_EMPTY RENDER_BLEND TYPE:PNG|GIF|DRAW|OTHER OTHER SOURCE
-  SRC:EMBED|DATA|SIDECAR NAME:LAYER|CUSTOM MAG:50|100|200|300|CUSTOM SHEET:OFF|H|V|PACKED POW2
-  JSON BAS_DATA BAS_UDT CSV RECENT BROWSE GROUP_DIRS PRESETS SAVE DELETE EXPORT CANCEL`, fields
-  `F:NAME F:TPL F:MAG F:CSV F:DEST`, var tokens `VAR:@X@` / `CVAR:@X@`, list rows `ROWn`.
-- Greyed (the choices make them moot): DRAW type greys TRIM, the magnifications and
-  EMBEDDED / SIDECAR (and RENDER BLEND MODES unless SOURCE is on); SOURCE off greys its modes; a sheet off greys POWER OF 2; a sheet on greys
-  GROUP FOLDERS; OTHER's list only with OTHER. DELETE is greyed unless the typed name is a saved
-  preset.
-- Clicking a field whose option is off turns the option on (CUSTOM name, CSV, CUSTOM %).
-- Keys: Tab / Shift+Tab cycle the fields, Enter = EXPORT (SAVE in the name field), Esc closes an
-  open list first, then cancels.
-- EXPORT: no folder / no layers -> a flash; files already there -> one Yes / No message box.
-  The dialog writes `.last.elp`; `EXPL_open` then runs the export and flashes the report.
-- Theme Edit: `THEMEED_seen` on the dropdowns / fields / toggles / checkboxes / headers (`@EXPL_*` tokens).
-- Colours: Settings' only - labels / hints `DIALOG_label_fg`, greyed text `DIALOG_button_disabled_fg`, buttons `DLG_BTN_PLAIN` (no red / green roles), toggles `DIALOG_toggle_*`. No `DIALOG_field_hint_fg` (Rick: too dark, too purple).
+- `EXPL_html$` makes the form; its fields are **named after the .elp keys**, so `EXPL_put` / `EXPL_take`
+  copy a spec in and out through `EXPLX_lines$` / `EXPLX_set` (on / off keys: `EXPL_FLAGS`).
+- Greyed (the choices make them moot): `enable-if` in the markup. DRAW type greys TRIM, the
+  magnifications and $EMBED / SIDECAR (`EXPL_draw_docs%`: SOURCE_MODE shows DATA then).
+- WHAT IT WILL WRITE = `EXPL_list` from `EXPLX_targets$`, made again when the spec changes. A file
+  unticked is in `EXPL_SKIP` (LF + path under the destination + LF): `EXPLX_drop_skipped` takes it off
+  the plan at the start of a run, so the data files and the program do not speak of it either;
+  `EXPLX_run` empties it - this time only, never saved.
+- PRESETS / RECENT are dropdowns: act on them only when `UXW_picking%` = 0 (the arrow keys change the
+  value at each step while the list is open).
+- What is wrong is `ERR` (no folder, no layers, every file left out): EXPORT waits. Files already
+  there -> one Yes / No box. The window writes `.last.elp`; `EXPL_open` runs the export.
 
 ## QA dump (`<DOCK_DUMP>.expl`, while the dialog is up and once after it closes)
 
 ```
-EXPL open result focusedField listOpen |presetName
+EXPL open result 0 listOpen |presetName
+EXPLF the field with the keyboard
 EXPLS |KEY=VALUE|KEY=VALUE...            (the spec, as the .elp keys)
-EXPLN |summary line
-EXPLC NAME x y w h disabled              (viewport px; one per control, + CLOSE)
-EXPLL list top rows |row|row...          (an open list; then EXPLC ROW1..)
+EXPLN |summary, or what is wrong
+EXPLC NAME x y w h disabled              (viewport px; a choice is KEY_VALUE)
+EXPLW n on size|file|x y w h             (the list of files)
 EXPLP n |preset|preset...
 ```
 
@@ -118,5 +114,5 @@ appear in `.recent` (`el_done` in the test) rather than for the dialog to close.
 
 1. A field in `EXPL_SPEC`, its default in `EXPLX_defaults`, its key in `EXPLX_lines$` and `EXPLX_set`.
 2. The engine reads it (`EXPLX_plan%` / `EXPLX_run%` / a writer).
-3. A control in `EXPL_layout` (`EXPL_group%` / `EXPL_check%` / `EXPL_button`), its click in `EXPL_dialog%`, its hint in `EXPL_hint$`.
+3. A control in `EXPL_html$` (`EXPL_seg$` / `EXPL_chk$` / `EXPL_line$`) named after its key (on / off: also in `EXPL_FLAGS`), its hint in `EXPL_hint$`.
 4. The manual (Ch. 10 *Export Layers*), SHORTCUTS.md if it has a key, the QA test.

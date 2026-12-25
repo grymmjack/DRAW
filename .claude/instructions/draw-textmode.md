@@ -49,7 +49,7 @@ built in. ANSI / ASCII / BIN / PETSCII files come in and go out, with SAUCE.
 | `TOOLS/TEXTMODE-IO.BI/BM` | files: `TM_import_file%` (ANSI importer `ANS_parse_raw%` → cells, SAUCE `TM_sauce_read`), `TM_export_file%` (`.ans` / `.asc` / `.bin` + `TM_sauce_build$`), PETSCII `.seq` in / out (`TM_import_seq%`, `TM_seq_stream$`), `.bas` (`TM_bas_stream$`) |
 | `GUI/TEXTMODE-BAR.BI/BM` | the Text bar's controls `[TEXTMODE] [kind v] CANVAS FONT [IMPORT] [EXPORT] [ICE COLOR] [9PX] [EDIT SAUCE]`, its dropdown (`TMB.dd`), tooltips (39000+), QA dump lines (`TMB_dump$`) |
 | `GUI/TEXTMODE-PANEL.BI/BM` | the TEXTMODE dock panel (`TXP_`, `DP_TEXTMODE`): every TEXTMODE control in collapsible sections; see "The TEXTMODE panel" below |
-| `GUI/TEXTMODE-SAUCE.BI/BM` | the EDIT SAUCE dialog (`TM_sauce_dialog`, Settings-styled; reuses the Export Layers control helpers `EXPL_reg` / `EXPL_at%` / ...) |
+| `GUI/TEXTMODE-SAUCE.BI/BM` | the EDIT SAUCE window (`TM_sauce_dialog`, a UX form on `GUI/UX-WINDOW`) |
 
 Hooks elsewhere:
 - `GUI/TEXT-LAYER.BM`: `TEXT_LAYER_render` hands a TEXTMODE slot to `TM_render`.
@@ -237,6 +237,11 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
     other than the screen colour goes out reversed: code XOR 128, FG = its BG) - Save / Ctrl+S /
     EXPORT. Browser thumbnails: `TM_petscii_file_image&` (via `gj_tc_render`). QA
     `textmode-open.sh` (`k-petscii.seq`, `l-work.petmate` two screens + write-back).
+- **ASCII's characters** (2026-12-25): the grid `TC_MASK(, TC_ASCII)` is the one truth; the four set switches put
+  characters in / out of it (`TC_in_set%` / `TC_set_on%`), USE ONLY overrides it until a grid click takes it over
+  (`TC_only_to_grid`). `gj_tc_ascii` uses exactly those. DETAIL 0 = `ink_grid()`, kaleidotron's matcher by ink. Presets:
+  `MAP=` 64 hex. `TCP_seed_fix` replaces an untouched old shipped preset, keeps a saved-over one and writes the new one
+  beside it as "<name> KALEIDOTRON". QA `textmode-convert-ascii.sh`.
 - **CONVERT TO > ANSI / ASCII / PETSCII** (R4-49, Rick 2026-12-08: "right click on the AI layer,
   convert to > ASCII, ANSI, PETSCII", like kaleidotron): `GUI/TEXTCONV.BI/BM` (`TC_`) + the matchers
   in `native/textconv.h` (-O3). `gj_tc_petscii` = kaleidotron's `petscii_grid` (`src/thumb.rs`) - one
@@ -279,16 +284,25 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
 - **The CONVERT dialog, round 4r** (Rick 2026-12-08: the buttons fell off the bottom; "zoom in to
   see the actual rendered ansi at 50% and 100% ... pan ... sliders with ... shift+wheel, wheel, and
   click to edit ... presets ... saved, overwritten, and deleted"):
-  - Size: `TC_layout` sets `TC_W` (`TC_want_w%`: window - 16, 820..1400) and `TC_H` every frame;
-    the dialog loop draws twice when they differ from the ctx (`TC_resize`). The preview takes
-    the window's spare height (`TC_FOOT` below it). Layout consts `TC_WA/WB/LWA/LWB`.
+  - **The window is a UX form since 2026-12-25** (`GUI/UX-WINDOW`; `TC_html$` builds it, one options
+    column `OPTS` that scrolls, tabs ADJUST | BLOCKS | CHARACTERS, preview `TCPV` and the grid
+    `TCGRID` as canvases). Ids are the QA names with `_` for `:` (`V:COLUMNS` = `V_COLUMNS`).
+    `TC_pull%` takes the form's changes, `TC_push` shows DRAW's: a frame in which a button changed
+    something pushes, it never pulls (else the old value comes straight back). `TC_place` finds the
+    canvases each frame, `TC_spot$` says what the mouse is on, `TC_mouse%` drags. `UXW.tabq`: Tab
+    with no field being typed in = the next kind. `TC_free_images` comes BEFORE `UXW_close`: the
+    preview image holds the dialog's font.
+  - Views (`TC_VIEW`, `VW:0-3`): YELLOW LINE (source | text, `TC_SPLIT` = the text's share, starts
+    0.5; the line drags anywhere, middle-click = the middle), BOTH, TEXT, SOURCE.
+  - Presets in the dropdown: `(CHANGED)`, DEFAULT, LAST USED (`.last.tcp`, written at CONVERT), then
+    the saved ones; RESET at the foot = the kind's defaults.
   - Sliders: one table `TC_SL*` (`TC_sl_setup`: key, label, range, step, default, `TC_F_*`
     format, `TC_K_*` kinds mask, column). One row per key AND kind (DITHER is ANSI's and ASCII's,
     each its own field). Every option is read / written by key: `TC_get!` / `TC_put` (also the
     switches: FONT8 LOWER HALVES LIGHT MEDIUM DARK ICE AUTOSCREEN COLOUR INVERTCH UPPER BLOCKS BOX
-    CONTROL); sliders, presets and QA all go through them. `TC_slider` registers `L:key` (the row,
-    for the wheel), `S:key` (track: drag / double-click), `V:key` (value: click to type,
-    `TC_sl_type%`); middle-click any = `TC_sl_reset%`. COLUMNS shows `TC_COLS` (FIT = `TC.cols`
+    CONTROL); sliders, presets and QA all go through them. A slider and its number
+    box share a name in the form; the wheel, Shift+wheel, middle-click and a double-click on the
+    slider or the name are the library's value keys. COLUMNS shows `TC_COLS` (FIT = `TC.cols`
     0), SCREEN shows the auto colour and setting it turns AUTOSCREEN off.
   - ADJUST: `gj_tc_adjust(img, w, h, prm[11])` = kaleidotron's default op order (brightness,
     contrast, gamma, shadows, highlights, posterize, invert, hue, saturation, vibrance, sharpen;
@@ -313,20 +327,19 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
     new option's default gives the old result exactly:
     - ROWS (`TC.rows`, 0 = the picture's shape; slider "ROWS" beside COLUMNS, handled like it in
       `TC_sl_set%` / `_type%` / `_reset%`): `TC_grid` - ROWS alone = the columns keep the shape,
-      both = that grid (stretched), FIT clears both. Size chips (`G:WxH`, `TC_chips%` wraps a
-      joined group into rows) set both.
+      both = that grid (stretched), FIT clears both. Size chips (`G:WxH`) set both.
     - Column B's views (`TC_PICK`: 0 ADJUST, 1 BLOCKS, 2 CHARS; tabs `W:n`, RESET per view).
-      BLOCKS (ANSI): `TC_block_row` = checkbox `BK:<key>` (LIGHT / MEDIUM / DARK / SQUARE /
+      BLOCKS (ANSI): `TC_block$` = checkbox `BK:<key>` (LIGHT / MEDIUM / DARK / SQUARE /
       HB_UP / HB_DN / HB_LT / HB_RT, + `BK:HALVES`: the same options as column A's) + the glyph
       (`TC_glyph` from the atlas) + a USE slider (`USE_*`, table column 3, drawn with lw 0).
       Native `gj_tc_ansi` prm 9-16 = the uses: bias (0.5 - u) x 2400 x cell px on the candidate's
       error (0.5 = none), 17 square on, 18-21 the halves, 22 swap (INVERT: FG / BG swapped; no
       iCE → BG & 7). CHARS: `TC_MASK(code, kind)` (1 = allowed), passed to all three matchers as
       `allowed` - only when < 256 allowed, so ALL is byte-for-byte the old path. The 16 x 16
-      grid (`TC_chars_view%`, sheet `TC_pick_sheet` via `gj_tc_render`, 8 x 8 fonts at 2x, cells
+      grid (`TC_grid_paint`, sheet `TC_pick_sheet` via `gj_tc_render`, 8 x 8 fonts at 2x, cells
       `TC_PK_CW` x `TC_PK_CH`), click / drag paints (`TC_DR_CHARS`, `TC_PICK_PAINT`), ALL / NONE
       / INVERT. Empty sets are safe: ANSI falls back to 32, ASCII always has 32, PETSCII 32.
-    - ASCII USE ONLY (`TC_ONLY`, `TC_only_field` / `TC_only_type%`) → `gj_tc_ascii` onlyP / onlyN
+    - ASCII USE ONLY (`TC_ONLY`, a text field) → `gj_tc_ascii` onlyP / onlyN
       (the four set switches greyed while set). PETSCII PALETTE (`TC.c64pal`, chips `PL:n`:
       COLODORE = `TM_HEX_C64`, `TC_HEX_PEPTO` / `_PETMATE` / `_VICE` - kaleidotron's, VIC order);
       `TC_make_layer` copies `TC_PAL` into the layer's `TM_PAL` when it is not Colodore.
@@ -338,12 +351,11 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
     - QA dump `TCM view allowed hex`, `TCG x y cw ch` (CHARS open), `TCO |hex`; test
       `textmode-convert.sh` section 7.
   - Round 4s (R4-66, Rick 2026-12-08 evening):
-    - B | A split preview (Photoshop's save-for-web): `TC_SPLIT` = A's share (1 = all text, the
-      start; the `SPLIT` slider's default 0.5 = middle-click), buttons `SPB` / `SPA`. `TC_panes`
-      gives `wB` / `wA`; one pan / zoom for both: the view is measured on the narrower pane
-      (`TC_pane_w%`), the hbar spans the box (`TC_hbar_len&`). B = `TC_SFULL` (the ADJUSTED source
-      at `TC_FULL`'s size, built once per `TC_RUN_N` by `TC_source_view`), its AA cache `TC_SPREV`;
-      `TC_pane_draw which`. Setting SPLIT never reconverts (`TC_sl_set%` returns FALSE).
+    - Split preview (Photoshop's save-for-web): `TC_panes` gives `wB` / `wA`; one pan / zoom for
+      both: the view is measured on the narrower pane (`TC_pane_w%`), the hbar spans the box
+      (`TC_hbar_len&`). The source = `TC_SFULL` (ADJUSTED, at `TC_FULL`'s size, cached by
+      `TC_SFULL_KEY`), its AA cache `TC_SPREV`; `TC_pane_draw which`. Moving the line never
+      reconverts.
     - Presets: `[<] combo [>]` (`P:PREV` / `P:NEXT`) + the wheel over any of the three →
       `TC_preset_step%(d)` (round the list; none loaded = first / last).
     - Image menu (parent 8): `---` + 2830-2832, enabled by `TC_can_convert%(CURRENT_LAYER%)` in
@@ -375,6 +387,22 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
     `TC_PRESET_MOD` (`TC_mod` on any hand change; cleared when the kind changes), the list
     `TC_list_box` / `TC_list_draw` under `P:LIST`, `TC_preset_save%` / `TC_preset_delete` ask via
     `DRAW_message_box%` / `DRAW_input_box_ex$`. The dialog registers ~100 controls (BLOCKS view): `EXPL_MAXC` 192.
+  - **MAINTAIN ASPECT** (`TC.aspect`, preset key ASPECT, on by default; 2026-12-25): COLUMNS and ROWS both set = `TC_framed&`
+    centres the source in whole cells of that grid, see-through around it (matcher and SOURCE pane both use it). A preset
+    saved before it has no key, so it keeps the shape too.
+  - **Wide symbols** (2026-12-25): nothing in the format says "wide". A character Unifont draws 16 px wide (`uc_wide`,
+    the DUF2 page file's wide bits + 32-byte glyphs) is OPEN when the cell right of it is a gap (`TM_gap%`: empty or a blank,
+    any BG): `TM_wide%(s,c,r)` = the head, `TM_tail%` = its right cell; else its squashed 8 px glyph is drawn. **Anything
+    that writes into a cell calls `TM_part` first** (a head whose right half it is goes), a character goes in through
+    `TM_put_wide%` (head + blank tail, FALSE in the last column). `TM_draw_cells` redraws one column more each side.
+    `TMU_wink%` = the ink over two cells. Files: a blank after it is written, not after `uc_two` ones (East Asian Width
+    W / F: emoji), and `INPUT/ANS-PARSE` steps two columns for those. QA `textmode-wide.sh`.
+  - **CONVERT TO UNICODE** (2026-12-25, action 2834, `TC_UNICODE` 3): `native/unicode_conv.h` (`uv_convert`) writes the
+    layer's 4-byte cells + palette in one go: DRAW WITH `TC.uway` 0-5 HALF / QUADRANT / SEXTANT / OCTANT (start) / BRAILLE /
+    LETTERS, COLORS `TC.ucol` 0 24-BIT / 1 xterm 256 / 2 the strip's. A layer's colors 0-15 stay the standard ones, so
+    24-BIT has 240 of the picture's own. LETTERS uses the pages ticked in the PAGES tab (`TC.upages`, start 1 + 13 = Latin,
+    box drawing) by ink. Preset keys FONT8 WAY COLORS PAGES. Preset key BEHIND (LETTERS: 0 BLACK, 1 COLOR). Dump `TCY way colors used letters pages...`, `TCYB behind wide` (wide = the ticked pages' characters that take two cells). Unit test
+    `DEV/textconv/unicode.cpp` (g++ from the repo root), QA `textmode-convert-unicode.sh`.
 - **Command line** (2026-12-17): `DRAW art.seq --export o.seq --export o.ans --export o.png` - `BATCH_export%` sends `.ans .asc .bin .xb .xbin .seq .petmate .txt .nfo .diz` to `TM_export_slot%` on `TM_save_slot%` (none: "the document has no TEXTMODE layer", exit 1). `BATCH_run%` first calls `BATCH_render_text_layers`: text layers draw in `SCREEN_render`, and a batch export runs before any frame, so the PNG of a text document was fully transparent. QA `textmode-cli-export.sh`; retro-lab's `retro-roundtrip c64-seq` prints the exported `.seq` on a VICE C64 and matches DRAW's render pixel for pixel.
 - **Save** (R4-47, Rick 2026-12-08): `SAVE_image` (Ctrl+S) on a document whose file is text art
   (`TM_is_text_save_ext%`: `.ans .asc .bin .xb .xbin .seq .txt .nfo .diz`) with a TEXTMODE layer
@@ -474,9 +502,12 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
 - **`.bas`** (any layer): a standalone QB64-PE program — `CONST`s, palette DATA, the used glyphs
   as hex bit rows taken from the font atlas (a 9 px cell's ninth column included), one DATA line
   per row (`ccfb`; `-` = clear BG, `----` = empty cell) — that redraws the grid and SLEEPs.
-- **EDIT SAUCE** (2814): TITLE 35, AUTHOR 20, GROUP 20, DATE 8 (TODAY), FONT 22, COMMENT1-5 (64);
-  ICE, LETTER SPACING 8 / 9 PX, LEGACY ASPECT. Comment lines past the fifth are kept but not shown.
-  OK writes the fields, rebuilds TFlags, and applies iCE / 9 px to the layer.
+- **EDIT SAUCE** (2814): one UX form on the shared window shell `GUI/UX-WINDOW` (`UXW_`): TITLE 35,
+  AUTHOR 20, GROUP 20, DATE 8 (TODAY; empty = the day of the export), FONT (a list, AUTO = by the cell
+  height; a font of the file's own is added to it), ICE, LETTERS 8 / 9 PX, LEGACY ASPECT, and COMMENTS:
+  one `<textarea>`, cut into the record's lines by `TMSD_lines$` (64, at a space). Text is CP437 on the
+  layer, UTF-8 in the form (`UXW_u8$` / `UXW_437$`). `ERR` (a wrong date, > 255 lines) disables OK.
+  OK writes the fields, rebuilds TFlags, and applies iCE / 9 px to the layer (`TMSD_store`).
 
 ## QA dumps (the dock dump, `TMB_dump$`)
 
@@ -671,7 +702,7 @@ ANIM > EXPORT > ANSIMATION (TEXTMODE)... (`ANIM_ACT_EXPORT_ANSI` 2599 → `ANSMX
 
 - **`TOOLS/ANSIMATE`** (`ANSM_`, pure, `QA/unit/ansimate-unit.bas`): `ANSM_begin%(cols, rows, n)` (FALSE past 80 x 50; `scrRows` 25, or 50 for a frame taller than 25), fill `ANSM_F(i)` (TM cells) + `ANSM_HOLD(i)` (ticks), set `ANSM.fps / baud / hideCursor / clearWhenSmaller / modern / utf8`, `ANSM_encode$`. Frame 1 on `ESC[0m ESC[2J`; then a diff against the encoder's own screen model (3 bytes a cell): cheapest move of absolute / CR / `ESC[nA/B` / CR+LF / `ESC[nC/D`, or re-print a gap of <= `ANSM_REPRINT_MAX` cells; minimal SGR (a reset only to turn bright / blink off; a blank keeps whichever FG is cheaper); a full redraw when shorter. **Never writes the screen's last cell** (80, scrRows) - it scrolls (`ANSM.lastCellSkipped`); after the last column the cursor is unknown (ANSI.SYS wraps at once, a VT100 later), so the next move is absolute. Baud padding = `ESC[s ESC[u` pairs to each frame's hold, the remainder carried; frames whose changes alone run longer are `ANSM.overruns` + `ANSM_REPORT`. **Every frame ends in at least one pair** (an overrun, or under 6 bytes left, too; that pair is not paid back) - the pause is what IMPORT ANSIMATION cuts at (without it, frames merged). `ANSM_DRAWN(i)` / `ANSM_END(i)` = stream offsets. Control chars 0/7/8/9/10/13/26/27 print as spaces. `ANSM_cast$` (asciinema v2: modern SGR 90-107, UTF-8 from CP437, one event a frame at its time) and `ANSM_bas$` (SCREEN 0 player, `DATA row, col, fg, bg, kind, "text"` runs, hex for runs with control / high / `"` chars, `CONST FPS, LOOPS`; a frame's `' frame N` comment on its own line - after DATA a `'` is data, READ got ERR 2 and the player drew nothing; unit `data_quote_ok$`).
 - **`TOOLS/ANSIMATE-IO`** (`ANSMX_`): `ANSMX_frames$(s)` builds the frames from the lightbox order (`ANIM_play_order%`), the frame cell offset by the layer's `startX/Y`, cells off the grid blank; refuses PETSCII and frames not whole cells / past 80 x 50. `ANSMX_body$` adds SAUCE for `.ans` (frame size, iCE when a bright BG was written). `ANSMX_batch%` for the CLI (`--export-ansim PATH`, format from the extension; the current layer, else the topmost visible TEXTMODE layer).
-- **`GUI/ANSIMATION`** (`ANSMD_dialog%`, EXPL widgets as EDIT SAUCE): FRAMES ALL / TAG (the X-sheet's selected tag of 2+ frames, which `ANIM_EXPORT_action` put in `ANIM_EXP_A/B`; `ANSMD_range%` switches and loads the frames again; the tag's name drawn as typed), FORMAT .ANS / .CAST / .BAS, BAUD (NONE 2400 ... 115200, .ANS only), HIDE CURSOR (not .BAS), LOOP (.BAS only), a summary from the real encode (frames, size, bytes, play time, overruns, last cell). EXPORT saves the options: `ANSIMATION_FORMAT$` / `_BAUD&` (14400) / `_HIDE_CURSOR%` / `_LOOP%`.
+- **`GUI/ANSIMATION`** (`ANSMD_dialog%`, a UX form in `UXW_` since 2026-12-25: `ANSMD_html$`, ids `R_ALL` `F_CAST` ..., `WAYS` greys TOWARD; its four siblings IMPORT / TAKE / TAKE TO FRAMES / TRANSITION are still EXPL widgets): FRAMES ALL / TAG (the X-sheet's selected tag of 2+ frames, which `ANIM_EXPORT_action` put in `ANIM_EXP_A/B`; `ANSMD_range%` switches and loads the frames again; the tag's name drawn as typed), FORMAT .ANS / .CAST / .BAS, BAUD (NONE 2400 ... 115200, .ANS only), HIDE CURSOR (not .BAS), LOOP (.BAS only), a summary from the real encode (frames, size, bytes, play time, overruns, last cell). EXPORT saves the options: `ANSIMATION_FORMAT$` / `_BAUD&` (14400) / `_HIDE_CURSOR%` / `_LOOP%`.
 - **IMPORT ANSIMATION** (ANIM > IMPORT ANSIMATION..., `ANSMI_ACT_IMPORT` 2910 → `ANSMI_action`): the other way. `ANSM_decode&` (pure, in `TOOLS/ANSIMATE`) cuts a stream with `ANSM_cuts&` - at its pauses (after an `ESC[s`/`ESC[u` run that follows a printed glyph; a run with nothing printed since makes the last frame longer; before an `ESC[2J` that follows a print), timed by bytes / (baud / 10 / fps), or every tick at a baud - then plays it **once** through `ANS_parse_stream%` with snapshots (`ANS_SNAP_AT` cuts → `ANS_SNAP` distinct screens, 9 bytes a cell, `ANS_SNAP_OF` cut → screen, `ANS_SNAP_MAX` cap) (a snapshot re-reads only the rows written since the last one - `ANS_SNAP_LAST` / `ANS_SNAP_LO` / `_HI`; once `ANS_SNAP_MAX` screens are kept and a new one comes, `ANS_SNAP_STOP` ends the parse: every tick of a 200 KB file took 6.3 s a decode, now 0.3 s, the same frames) and merges runs of one screen into holds (<= 99; a longer pause is several frames, so `ANSM_DS` / `ANSM_DH` grow past the cut count - they were sized to it: ERR 9). Glue `ANSMI_load%` (SAUCE: size, iCE, 8x8) / `ANSMI_decode&` (frame size: SAUCE's when <= 80 x 50, else 80 x 25, 50 when drawn below row 25; the stream wraps at the frame's width, as the ANSI importer - it wrapped at 80; at most `ANSMI_cap&` frames = a <= 4096 px sheet on a TEXTMODE grid) / `ANSMI_build%` (a new document: `DRW_create_canvas_at_size`, one TEXTMODE layer holding the sheet, `ANIM_set_layout%`, holds, fps). Dialog `ANSID_dialog%`: CUT AT ITS PAUSES / EVERY TICK (default: pauses when the file has `ESC[s`/`ESC[u`), BAUD, FPS, a real decode as the summary. Dumps `<dump>.ansid` (`ANSID open result pause baud fps frames`, `ANSIDS`, `ANSIDC`) and `<dump>.ansimi` (`ANSMI frames cols rows cellH cut`, `ANSMIH` holds). Unit "decode" checks compare tick by tick with the encoder's frames; QA `anim-ansimation-import.sh` (pauses, re-export played back, ticks). Not handled: a stream that scrolls (it is read on a growing grid, the top 50 rows kept); an overrun frame (no pause after it) merges with the next.
 - **Importer split:** the ANSI interpreter moved to `INPUT/ANS-PARSE` (`ANS_parse_stream%` ...) so the unit test plays streams back (and hostile ones: a lone ESC at the end, `ESC[32767B` twice, 32800 line feeds, 4200 tabs - the cursor's y / x now clamp at 8191 in LONG arithmetic, `_ANDALSO` before reading past the end); `ANS_PARSE_CLEAR` makes `ESC[2J` clear the grid (off for file import, which keeps the old behaviour).
 - QA dumps: `<dump>.ansim` (`ANSMD open result fmt baud hide loop`, `ANSMDR ALL|TAG tag frames`, `ANSMDS k text`, `ANSMDC name x y w h`) and `<dump>.ansimx` (`ANSMX fmt n cols rows bytes overruns lastCell ice`, `ANSMXE` frame ends, `ANSMXN` note). Test `anim-ansimation-export.sh` (dialog, .ans played by its own ANSI.SYS model, SAUCE, padding, CLI .cast / .bas, the .bas compiles and PLAYS: a console copy of it - sed: `$CONSOLE:ONLY`, each run PRINTed, no waits - must READ every run with no error).
@@ -706,6 +737,14 @@ Scale), docks in a column or a top / bottom row, floats and resizes, workspace k
   disclosure / swatch / FG-BG pair / F-key glyph) into `TXP_C()`; `TXP_layout` packs sections
   into masonry columns `TXP_COL_W` (200 units) wide - one in a side column, several in a row -
   and scrolls (wheel, Shift = page, the strip at the right).
+- **FIND** (Rick 2026-12-25) over the sections: a one-field UX form (`TXP.ff`, `TXP_find_*`), its
+  words in `TXP.find`; `TXP_layout` then lays out only what `TXP_find_in%` finds, in any section,
+  each under its section's header (a click on it goes there). Hooks: `TXP_key%` (DRAW.BAS,
+  KEYBOARD.BM: it also drains INKEY$), `TXP_find_frame%`, `CTX_TEXT_ACTIVE`. A press on the panel is
+  used up before the frame hook sees it, so `TXP_click%` ends the typing itself. Dump `TXPF`, QA
+  `textmode-panel-find.sh`. The rest of the panel stays drawn by DRAW: measured 2026-12-25 [Linux],
+  108 plain buttons as a form cost 11 ms to make at each change of kind or section and 2.0 ms to
+  redraw, the whole panel now 2.6 ms for either - and it would look the same.
 - **Controls reuse existing actions** (`TM_ACT_*`, `TC_ACT_*`, `TAKE_ACT_*`, 2050 / 2053 / 2054 /
   205 / 517 / 1530) or `TM_menu_do(TMM_*)`; palette chips: click FG, right-click BG
   (`TM_set_color` while editing, else DRAW's FG / BG from `TM_PAL`); F-key chips type

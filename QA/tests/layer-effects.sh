@@ -3,7 +3,7 @@
 # layer-effects.sh - QA test: live effects (TOOLS/LAYER-FX, GUI/LAYER-FX-PANEL): a shader on a picture
 #   layer, Shift+click on the row's fx badge (on / off), mix, blend mode, order, a code effect, a style, save and open, a group; in the program the
 #   panel adds, moves, switches off and deletes, the layer's own pixels stay, APPLY, MERGE DOWN, undo
-# Dump: LFX slot count builds stale job sel; LFXE n kind on mix blend name |error|
+# Dump: LFX slot count builds stale job sel; LFXE n kind on mix blend name |error|; LPPD 1 = a list of the form is open
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt VIEWPORT_ZOOM=1 LAYER_PROPS_PANEL=TRUE
 # QA-LAUNCH: self
 # =============================================================================
@@ -45,6 +45,14 @@ vx_cmd "Live Effects: On"; vx_settle; is "$(names)" "0INVERT 0STROKE" "off"; sna
 key ctrl+z; wait_for 0.6 "undo"; vx_settle; snap_region $(vx_xy 22 12) 30 30 "fx"; FX="$SNAP_RESULT"; assert_regions_differ "$OWN" "$FX" "with them again"
 vx_cmd "Live Effects: Apply"; vx_settle; is "$(names)" "" "APPLY: none left"; snap_region $(vx_xy 22 12) 30 30 "applied"; assert_regions_same "$FX" "$SNAP_RESULT" "it looks the same"
 key ctrl+z; wait_for 0.8 "undo"; vx_settle; is "$(names)" "1INVERT 1STROKE" "one undo step"
+info "--- an open list ---"
+lst() { grep -m1 '^LPPD ' "$VX_DUMP" | cut -d' ' -f2; }
+blends() { sed -n 's/^LFXE [0-9]* [0-9]* [0-9]* [0-9]* \([0-9]*\) .*/\1/p' "$VX_DUMP" | tr '\n' ' '; }
+BL="$(blends)"; is "$(lst)" 0 "no list is open"; press BLEND_1; is "$(lst)" 1 "a click opens the BLEND list"; screenshot "fx-list"
+key Escape; wait_for 0.5 "Esc"; vx_settle; is "$(lst)" 0 "Esc closes it"; is "$(blends)" "$BL" "nothing was picked"
+press BLEND_1; is "$(lst)" 1 "open again"
+click $(( VIEWPORT_W * 6 / 10 )) $(( VIEWPORT_H - 5 )); wait_for 0.5 "a click elsewhere"; vx_settle; is "$(lst)" 0 "a click elsewhere closes it"
+is "$(names)" "1INVERT 1STROKE" "the effects are as they were"
 info "--- the row's fx badge ---"
 badge() { read -r FXB_X FXB_Y <<< "$(lm_at ${1:-0} 3)"; } # its middle on row N
 badge; shift_click $FXB_X $FXB_Y; wait_for 0.6 "shift+click"; vx_settle; is "$(names)" "0INVERT 0STROKE" "Shift+click the badge: off"

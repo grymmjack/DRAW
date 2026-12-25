@@ -139,12 +139,27 @@ model as `CS3D`, with these hooks:
 - the `POINTER` arrow over it.
 
 **Tabs** (`CFG.PEN_PANEL_TAB`: 0 PRESSURE, 1 SMOOTHING, 2 SPEED, 3 MOUSE). The tab strip
-(`PENP_CTL_TABS`) sits in what was the status row. The backend status moved to
-the title bar, or to the bottom of the response graph when the title bar is too
-narrow. Every control has a tab in `PENP_ctlTab()` (-1 = every tab), and
-`PENP_hit%` skips the other tabs' controls. The SMOOTHING and SPEED rows are
-laid out in `PENP_layout_tabs` inside the PRESSURE tab's height, so switching
-tabs never resizes the panel or its dock slot.
+(`PENP_CTL_TABS`) is a segmented row. The backend status is in the title bar, or at
+the bottom of the response graph when the title bar is too narrow. A control's tab is
+`PENP_ctl_tab%` (-1 = every tab).
+
+**The controls are a UX form** (2026-12-25), made by `PENP_html$` for the panel's size and
+drawn into `PENP.panelImg&` under the title bar; the title bar, frame, meters, graphs,
+readout and hint are still BASIC, drawn at boxes the form leaves free (`M<tab>`, `F<tab>`,
+`RD`), so a stroke never makes the form draw itself again.
+- Names: `V<ctl>` a checkbox / mode row / the tabs, `R<ctl>` a slider's track (0..1000 of
+  `PENP_slider_frac!`), `N<ctl>` its number, `E<ctl>` "1" = not greyed (`PENP_on%`).
+- `PENP_push` = config -> form (each frame, only what differs), `PENP_poll` = form ->
+  config, saved when the button is up. `PENP_places` reads the boxes after a redraw
+  (`PENP_ctlX0/X1/Y/H/TX0/TX1`, for tooltips, wheel, middle / double-click).
+- A number being typed takes the keys: `PENP_key%` / `PENP_typing%` (DRAW.BAS, KEYBOARD.BM,
+  INPUT.BM).
+- `PENP.sliding`: `PENP_HELD` = the form has the mouse, `PENP_DOT_TIP` / `PENP_DOT_CURVE`
+  = a dot of the response graph is dragged (`PENP_dot_*`).
+- RESET = the shown tab's values (`PENP_defaults`); not in a row (no room).
+- A new control: its `PENP_CTL_*`, `PENP_limits`, `PENP_slider_*` / `PENP_val%` / `PENP_put`,
+  `PENP_on%`, a row in `PENP_rows$`'s lists (one column, and a row's five) and its label there.
+
 - **PRESSURE:**
   - a live pressure meter: the bar is raw pressure, the tick is after the curve;
   - a checkbox and a "LIGHT" (lightest-touch) slider each for size, opacity
@@ -152,7 +167,7 @@ tabs never resizes the panel or its dock slot.
   - a logarithmic curve slider (25–400, which snaps to 1.00), and TIP;
   - a response graph with the live point.
 - **SMOOTHING:**
-  - SMOOTH POSITION, a mode chip row (`PENP_draw_segs`), AMOUNT, CATCH UP,
+  - SMOOTH POSITION, a mode chip row (`PENP_seg$`), AMOUNT, CATCH UP,
     GUIDE LINE and GUIDE CURSOR;
   - SMOOTH PRESSURE, a mode chip row and AMOUNT;
   - a word-wrapped hint for the current mode (`PENP_wrap`).
@@ -176,7 +191,7 @@ columns:
 - the hint and the graph go in the graph column.
 
 Mode chips use the full labels when they all fit, else the short ones, else
-first letters. Disabled chips get a `CP_bg` wash at alpha 150.
+first letters (`PENP_seg$`); a column under 100 px has no number boxes.
 
 `PENP_needs_redraw%` keeps frames non-idle while the meter moves. On the SPEED
 tab it does the same while the speed or the last top speed changes. Values
@@ -185,9 +200,10 @@ save on slider release and on checkbox / chip / tab click.
 QA dumps (DOCK_DUMP):
 - `PENPL inRow panelW panelH gx0 gx1 yGraph graphH`;
 - `PENPC ctl x0 x1 y tx0 tx1`, for all 33 ctls (`PENP_CTL_COUNT`);
+- `PENPN ctl x y w h value` a number's box, `PENPD tipX tipY curveX curveY` the dots, `PENPR x y w h` RESET;
 - `PENPT tab tabH hint(x0 y0 x1 y1) graph(x0 y0 x1 y1) readout(x y x1) subX pad`.
 
-The tests are `pen-control-panel.sh` (its section 6 is the MOUSE tab), `dock-row-pen.sh` and
+The tests are `pen-control-panel.sh` (its section 6 is the MOUSE tab, 7-9 numbers, dots, RESET), `dock-row-pen.sh` and
 `dock-native-pen.sh`. The tab strip has 4 segments: tests click `seg 24 I 4`.
 
 Command palette actions 2030-2035 (`PENP_ACT_*`, handled by `PENP_command`):

@@ -79,7 +79,7 @@ sr_launch --new vga
 
 # -- 6. NEW IMAGE: FOLLOW THE RULES ------------------------------------------------------
 NI_F="$DK_DUMP.newimg"
-ni_xy() { local l; l=$(grep -m1 "^NEWIMGC $1 " "$NI_F" 2>/dev/null); read -r _ _ cx cy cw ch <<< "$l"
+ni_xy() { ni_reveal "$1"; local l; l=$(grep -m1 "^NEWIMGC $1 " "$NI_F" 2>/dev/null); read -r _ _ cx cy cw ch <<< "$l"
     NX=$(( ${cx:-0} + ${cw:-0} / 2 )); NY=$(( ${cy:-0} + ${ch:-0} / 2 )); }
 ni_click() { ni_xy "$1"; click "$NX" "$NY"; wait_for 0.4 "click $1"; }
 ni_sys() { read -r _ NS_ON _ <<< "$(grep -m1 '^NEWIMGS ' "$NI_F" 2>/dev/null)"; NS_NAME=$(grep -m1 '^NEWIMGS ' "$NI_F" 2>/dev/null | cut -d'|' -f2); }

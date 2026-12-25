@@ -5,8 +5,10 @@
 # close again on a second click.
 # Rick, 2026-11-06: "the dropdown menus in the NEW FROM AI are not working...
 # they don't open."
-# QA-OPTIONS: AI_ENABLED=-1
+# (since 2026-12-25 the AI window, AI/AI-DIALOG: the boxes come from its dump)
+# QA-OPTIONS: AI_ENABLED=-1 DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE
 # =============================================================================
+source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== AI dialog dropdowns Test ==="
 # The dialog needs a generator in DRAW.ai.cfg, else File > New from AI asks to write a starter
 # config instead. Linux + macOS tests get a copy of the user's config folder; Windows QA shares
@@ -18,6 +20,7 @@ if [[ -n "$CDIR" && ! -f "$CDIR/DRAW.ai.cfg" ]]; then
     skip "no DRAW.ai.cfg in $CDIR - the AI dialog would not open (it offers a starter config)"
     exit 0
 fi
+dk_begin; AI="$DK_DUMP.ai"; rm -f "$AI"
 canvas_focus v
 wait_for 0.3 "ready"
 click $(( WORK_LEFT + 12 )) 6; wait_for 0.6 "FILE menu"
@@ -27,18 +30,17 @@ click $(( WORK_LEFT + 12 )) 6; wait_for 0.6 "FILE menu"
 # (the capture backend is not confined to the test display). 2026-11-17.
 click $(( WORK_LEFT + 40 )) 92; wait_for 1.5 "AI dialog open"
 screenshot "ai-dlg-open"
-# the dialog (338x369 viewport px) is centred in the viewport; its Tool /
-# Style / Preset combos sit 33 / 55 / 77 px below its top, from x + 70
-DX=$(( (VIEWPORT_W - 338) / 2 )); DY=$(( (VIEWPORT_H - 369) / 2 ))
-for row in "Tool 33" "Style 55" "Preset 77"; do
-    set -- $row; name=$1; cy=$(( DY + $2 ))
-    snap_region $(( DX + 70 )) $(( cy + 12 )) 250 40 "ai-$name-closed"; CLOSED=$SNAP_RESULT
-    click $(( DX + 190 )) "$cy"; wait_for 0.6 "$name clicked"
-    snap_region $(( DX + 70 )) $(( cy + 12 )) 250 40 "ai-$name-open"; OPEN=$SNAP_RESULT
+for name in TOOL STYLE SAVED; do
+    read -r _ _ X Y W H <<< "$(grep -m1 "^AIWB $name " "$AI")"
+    [[ -n "$H" ]] || { fail "no $name in the AI window"; continue; }
+    CX=$(( X + W / 2 )); CY=$(( Y + H / 2 ))
+    snap_region "$X" $(( Y + H + 1 )) "$W" 14 "ai-$name-closed"; CLOSED=$SNAP_RESULT
+    click "$CX" "$CY"; park_mouse; wait_for 0.6 "$name clicked"
+    snap_region "$X" $(( Y + H + 1 )) "$W" 14 "ai-$name-open"; OPEN=$SNAP_RESULT
     screenshot "ai-dlg-$name-open"
     assert_regions_differ "$CLOSED" "$OPEN" "the $name dropdown opens a list"
-    click $(( DX + 190 )) "$cy"; wait_for 0.6 "$name clicked again"
-    snap_region $(( DX + 70 )) $(( cy + 12 )) 250 40 "ai-$name-reclosed"
+    click "$CX" "$CY"; park_mouse; wait_for 0.6 "$name clicked again"
+    snap_region "$X" $(( Y + H + 1 )) "$W" 14 "ai-$name-reclosed"
     assert_regions_same "$CLOSED" "$SNAP_RESULT" "a second click closes the $name list" 40
 done
 assert_no_crash

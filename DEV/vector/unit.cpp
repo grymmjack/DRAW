@@ -6,6 +6,7 @@
 #include "../../native/rip_script.h"
 #include "../../native/rip_words.h"
 #include "../../native/rip_edit.h"
+#include "../../native/modem.h"
 #include "../../native/sixel.h"
 #include "../../native/uni_cell.h"
 #include "../../native/teletext.h"
@@ -163,6 +164,11 @@ int main() {
     check("rip: none in it", rip_run("hello", 5, 640, 350) ? "some" : "none", "none");
     { const char *f = "!|*|c04|L0101\\\r\n0601\r\n!|@0505a\\|b|#|#\r\n"; int n = rip_strip(f, (int32_t)strlen(f)); // the recording of a layer
       check("rip: the commands without their lines", text(5), "|*|c04|L01010601|@0505a\\|b"); check("rip: and how many", std::to_string(n), "4"); }
+    { rip_run("!|*|S0104|B00000A0A", 19, 640, 350); // a pattern fill's mixed colour, out again (EGA 5 = AA00AA, half of it over black)
+      auto near_ = [](uint32_t c, int m) { int v = rip_near(c, m); return std::to_string(v / 64) + " " + std::to_string(v % 64); };
+      check("rip: a mixed colour as its pattern", near_(0xFF550055u, 2), "5 16"); check("rip: ... not for a line", near_(0xFF550055u, 0).substr(2), "32");
+      check("rip: what is no mix stays plain", near_(0xFF123457u, 2).substr(2), "32");
+      check("rip: the EGA colour of a mix", std::to_string(rip_unmix(0xFF550055u, 0)) + " " + std::to_string(rip_unmix(0xFF123457u, 0)), "5 -1"); }
     { auto live = [](const char *t, int keep) { rip_live(t, (int32_t)strlen(t), 640, 350, keep); }; // the state goes on from what was kept
       live("|c04|S0502", 1); check("rip: the state in force", text(4), "c04 W00 S0502 =00000001 Y00000100");
       live("|c04|S0502|B00000505|c0E", 0); check("rip: on from what was kept", text(4).substr(0, 3) + (rip_used(2) ? " drawn" : " not"), "c0E drawn");
@@ -207,6 +213,12 @@ int main() {
       std::vector<char> b(256 * 128); uc_bits(uc_code(0x1FB00) >> 8, 8, 16, b.data()); int n = 0; for (int i = 0; i < 128; i++) n += b[i]; check("unicode: a sextant is 4 x 6", std::to_string(n), "24");
       std::vector<uint32_t> px(16 * 16, 0); px[5 * 16 + 9] = 0xFFFF0000; px[6 * 16 + 9] = 0xFFFF0000;
       n = uc_hits(0, (intptr_t)px.data(), 16, 16, 0, 0, 8, 16, 2, 1, uc::OCT); check("unicode: a stroke's parts", std::to_string(n) + " " + std::to_string(uc_hit(0, 0)) + " " + std::to_string(uc_hit(0, 2)), "1 1 4");
+      auto W = [](int cp) { int c = uc_code(cp); return std::to_string(uc_wide(c)) + std::to_string(uc_two(cp)); };
+      check("unicode: two cells / two columns", W(0x2702) + " " + W(0x1F7E0) + " " + W(0x2192) + " " + W(0x259B) + " " + W(0x24B6) + " " + std::to_string(uc_wide(65)) + std::to_string(uc_two(0x4E00)) + std::to_string(uc_two(0x2502)), "10 11 00 00 10 010");
+      std::vector<char> big(256 * 256); int cd = uc_code(0x24B6); uc_bits_wide(cd >> 8, 16, 16, big.data()); const char *g = big.data() + (cd & 255) * 256;
+      n = 0; int lf = 0; for (int i = 0; i < 256; i++) { n += g[i]; lf += i % 16 < 8 && g[i]; }
+      std::vector<char> nar(256 * 128); uc_bits(cd >> 8, 8, 16, nar.data()); int nn = 0; for (int i = 0; i < 128; i++) nn += nar[(cd & 255) * 128 + i];
+      check("unicode: a circled A whole", n > 40 && lf * 3 > n && lf * 3 < n * 2 && nn < n ? "two halves" : std::to_string(n) + " " + std::to_string(lf) + " " + std::to_string(nn), "two halves");
     }
     { // teletext: codes to picture, picture to codes
       auto S = []() { std::string s(ttx_save(), 0); ttx_text(&s[0]); return s; };
@@ -343,6 +355,22 @@ int main() {
       wp_dab_at(0, 45, 20, 55, 20, 10, 0, 12, 1); snprintf(b, sizeof b, "%s", wp_x() > 50 && wp_x() < 55.1 && wp_y() == 20 ? "along" : "off"); check("warp: a place pushed", b, "along");
       wp_dab_at(1, 50, 20, 45, 20, 0, 0, 1e6, M_PI / 2); snprintf(b, sizeof b, "%.2f %.2f", wp_x(), wp_y()); check("warp: a place turned", b, "45.00 25.00");
       wp_open(0, 0, 0); wp_dab(0, 1, 1, 1, 1, 5, 1); wp_draw(D, 1); wp_mesh_draw(D, 1); wp_open(S, 60, 40); wp_dab(0, -50, 900, 1e5, -1e5, 30, 1); wp_mesh(0, 99, 5, 5, 0, 0); wp_mesh_draw(D, 0); wp_close(); check("warp: odd input", "alive", "alive"); }
+    // native/modem.h
+    auto sent = [](const std::string &t, int kind, int c, int r) { std::string o; int n = mdm_load(t.data(), (int)t.size(), kind, c, r); for (int i = 1; i <= n; i++) { std::string a(mdm_len(i, 0), 0), b(mdm_len(i, 1), 0); if (a.size()) mdm_text(i, 0, &a[0]); if (b.size()) mdm_text(i, 1, &b[0]); o += std::to_string(mdm_end(i)) + " " + std::to_string(mdm_cells(mdm_end(i))) + " " + a + " = " + b + "\n"; } return o; };
+    check("modem: ansi steps", sent("\x1b[0m\x1b[0;1;34;41mAB\x1b[0m\r\n\r\nC\x1aSAUCE00", mdm::ANSI, 4, 3),
+        "18 2 ^[[0m^[[0;1;34;41mAB = LIGHT BLUE ON RED, 2 CHARACTERS, ROW 1\n26 8 ^[[0m^M^J^M^J = COLORS BACK TO NORMAL, 2 ROWS DOWN\n27 9 C = 1 CHARACTER, ROW 3\n35 12 ^Z = THE END: WHAT FOLLOWS IS ABOUT THE FILE\n");
+    check("modem: a full row", sent("ABCD\r\nE", mdm::ANSI, 4, 3) + sent("ABCD\r\nE", mdm::ASCII, 4, 3), "6 8 ABCD^M^J = 4 CHARACTERS, ROW 1\n7 9 E = 1 CHARACTER, ROW 3\n6 4 ABCD^M^J = 4 CHARACTERS, ROW 1\n7 5 E = 1 CHARACTER, ROW 2\n");
+    check("modem: utf-8", sent("\x1b[48;2;1;2;3m\x1b[38;2;255;0;16m\xE2\x96\x80x\n", mdm::UTF8, 4, 3), "34 4 ^[[48;2;1;2;3m^[[38;2;255;0;16m?x^J = #FF0010 ON #010203, 2 CHARACTERS, ROW 1\n");
+    check("modem: petscii", sent("\x93\x8e\x1c\x12" "A\xC1\r", mdm::PETSCII, 4, 3), "7 4 [CLR][UPPERCASE][RED][RVS ON]A.[RETURN] = CLR, UPPERCASE, RED, RVS ON, 2 CHARACTERS, ROW 1\n");
+    { std::string z = "!|*|c0C\r\n!|L00000200|1K|c0A|X0001|#|#|#\r\n"; int n = mdm_load(z.data(), (int)z.size(), mdm::RIP, 1, 1); check("modem: rip steps", std::to_string(n) + " " + std::to_string(mdm_end(1)) + " " + std::to_string(mdm_through(mdm_end(3) - 1)) + " " + std::to_string(mdm_end(n)), "9 3 2 " + std::to_string(z.size()));
+      rip("!|c0E|B00000505"); auto look = [&](int k) { mdm_draw(k, 640, 350); std::vector<uint32_t> v(640 * 350); mdm_image((uintptr_t)&v[0]); char b[40]; snprintf(b, sizeof b, "%06X %06X", v[0] & 0xFFFFFF, v[640] & 0xFFFFFF); return std::string(b); };
+      check("modem: rip, forward and back", look(3) + ", " + look(6) + ", " + look(2), "FF5555 000000, FF5555 55FF55, 000000 000000"); check("modem: the interpreter as it was", std::to_string(rip_index(3, 3)), "15"); }
+    { std::string z(84, ' '); z[0] = 0x15 ; z[1] = 0x15; z[42] = 0x15; z[43] = 0x02; z[44] = 'H'; std::string o = sent(z, mdm::TELETEXT, 40, 25); check("modem: teletext", o.substr(0, 6) + std::to_string(mdm_cells(43)) + " " + std::to_string(mdm_cells(47)) + " " + std::to_string(mdm_cells(84)), "42 40 80 83 120"); }
+    { std::string z = "\x1bP0;1;0q\"1;1;4;8#0;2;100;0;0#1;2;0;0;100#0NN$#1oo-#1!4B\x1b\\"; int n = mdm_load(z.data(), (int)z.size(), mdm::SIXEL, 1, 1); std::string o = std::to_string(n); for (int i = 1; i <= n; i++) { std::string w(mdm_len(i, 1), 0); mdm_text(i, 1, &w[0]); o += "|" + w; }
+      check("modem: sixel steps", o, "7|A SIXEL PICTURE, ITS SIZE|WHAT COLOR 0 IS|WHAT COLOR 1 IS|COLOR 0, ROWS 1 - 6|COLOR 1, ROWS 1 - 6|COLOR 1, ROWS 7 - 12|THE END");
+      auto look = [&](int k) { std::vector<uint32_t> v(32); mdm_sixel(mdm_end(k), (uintptr_t)&v[0], 4, 8); char b[40]; snprintf(b, sizeof b, "%06X %06X %06X", v[0] & 0xFFFFFF, v[16] & 0xFFFFFF, v[24] & 0xFFFFFF); return std::string(b); };
+      check("modem: sixel, band by band", look(3) + "/" + look(4) + "/" + look(5) + "/" + look(6), "000000 000000 000000/FF0000 000000 000000/FF0000 0000FF 000000/FF0000 0000FF 0000FF"); }
+    { uint32_t a[12] = {0}, b[12] = {0}; b[5] = 0xFF010203; b[10] = 0xFF040506; int n = mdm_part((uintptr_t)a, (uintptr_t)b, 4, 3); std::string px(4, 0), pal(9, 0); mdm_part_px(&px[0]); mdm_part_pal(&pal[0]); check("modem: the changed part", std::to_string(n) + " " + std::to_string(mdm_part_n(0)) + std::to_string(mdm_part_n(1)) + std::to_string(mdm_part_n(2)) + std::to_string(mdm_part_n(3)) + " " + std::to_string(px[0]) + std::to_string(px[1]) + std::to_string(px[3]) + " " + std::to_string(pal[8]) + " " + std::to_string(mdm_part((uintptr_t)a, (uintptr_t)a, 4, 3)), "3 1122 012 6 0"); }
     printf("%d pass, %d fail\n", passes, fails);
     return fails != 0;
 }

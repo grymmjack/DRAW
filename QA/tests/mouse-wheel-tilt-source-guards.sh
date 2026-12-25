@@ -67,5 +67,9 @@ assert_grep "UI" "GUI/CONTROLS.BM" 'actionId <> 0 _ANDALSO INPUT_BINDS\(i%\).eve
 assert_grep "CONFIG" "CFG/CONFIG.BI"  'MOUSE_TILT_AXIS'                       "CFG TYPE field"
 assert_grep "CONFIG" "DRAW.cfg.default" 'MOUSE_TILT_AXIS=1'                   "default cfg entry (drives --options-list)"
 
+# The Customize Controls window (CTLW_): the same, right in the row.
+assert_grep "UI" "GUI/CONTROLS.BM" 'IF ctx.mtilt <> 0 THEN wd = SGN\(ctx.mtilt\) \* 2' "the window reads the captured tilt gesture"
+assert_grep "UI" "GUI/CONTROLS.BM" 'BINDINGS_set_wheel_override INPUT_BINDS\(i\).actionId, wd, m' "... and sets this row's wheel override"
+
 guard_footer "a wheel-tilt guard was removed"
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then [ "$fails" -eq 0 ] && exit 0 || exit 1; fi

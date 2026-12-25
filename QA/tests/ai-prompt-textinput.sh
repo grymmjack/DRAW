@@ -1,107 +1,29 @@
 #!/bin/bash
-# SKIP: needs AI_ENABLED=1; enabling it adds an AI root menu that shifts menubar coordinates for other tests
 # =============================================================================
-# ai-prompt-textinput.sh — QA test: AI prompt multiline text area
-#
-# Covers the QB64_GJ_LIB TEXT_INPUT fixes (submodule f141562) as they appear in
-# DRAW's File > New from AI dialog:
-#
-#   - proportional rendering (was forced MONOSPACE, text 50% too wide)
-#   - caret/selection height from the font (were hardcoded 14px/16px)
-#   - Home/End on the LOGICAL line, Ctrl+Home/Ctrl+End on the whole box
-#   - Shift+Down on the last row extends to end of text
-#   - Ctrl+Shift+Left stops at the line break
-#   - Shift+ENTER inserts a newline; plain ENTER generates
-#
-# Run manually with AI enabled:
-#   ./draw-qa.sh tests/ai-prompt-textinput.sh
-# after setting AI_ENABLED=-1 in QA/DRAW.qa.cfg (revert afterwards — an AI root
-# menu changes menubar hit coordinates for the rest of the suite).
+# ai-prompt-textinput.sh - QA test: the editing keys of the AI window's PROMPT box (a <textarea>
+#   of the UX library): Shift+Enter and Enter make a new line and do not generate, Ctrl+Shift+Left
+#   stays on its line, Home / End work on the line, Ctrl+Home / Ctrl+End on the whole box,
+#   Shift+Down on the last line reaches the text's end. What is typed next shows where the caret is.
+# QA-OPTIONS: AI_ENABLED=-1 DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
+# QA-OS: linux macos
 # =============================================================================
-
-info "=== AI Prompt Text Area ==="
-
-canvas_focus v
-wait_for 0.3 "Move tool ready"
-
-# -- Open File > New from AI (4th item: New, New from Template, New from Clipboard, New from AI) --
-info "Opening File > New from AI via keyboard menu navigation"
-key alt
-wait_for 0.6 "Menubar open on FILE"
-key Down
-wait_for 0.2 "New"
-key Down
-wait_for 0.2 "New from Template"
-key Down
-wait_for 0.2 "New from Clipboard"
-key Down
-wait_for 0.2 "New from AI"
-key Return
-wait_for 1.5 "AI dialog open"
+source "$DRAW_ROOT/QA/dock-lib.sh"
+info "=== AI prompt text box ==="
+if [[ -z "$QA_CONFIG_DIR" || ! -d "$QA_CONFIG_DIR" ]]; then fail "no scratch config folder (QA_CONFIG_DIR)"; exit 0; fi
+printf '[TOOL]\nNAME=None\nEXE=/bin/false\nDIR=/tmp\nARGS={prompt}\n' > "$QA_CONFIG_DIR/DRAW.ai.cfg" # (never the user's generator)
+draw_quit; draw_settle; draw_launch 15; wait_for 1.5 "DRAW"; dk_begin; AI="$DK_DUMP.ai"
+p_is() { wait_for 0.3 "typed"; local t; t="$(sed -n 's/^AIWP //p' "$AI")"; [[ "$t" == "$1" ]] && pass "$2: $t" || fail "$2: [$t], not [$1]"; }
+rm -f "$AI"; park_mouse; key question; wait_for 0.6 "palette"; type_text "new ai layer"; wait_for 0.4 "filter"; key Return; wait_for 0.9 "the AI window"
+type_text "one two"; key shift+Return; type_text "three four"; p_is "one two|three four" "Shift+Enter is a new line"
+grep -q "^AIW 1" "$AI" && pass "the window is still open" || fail "Shift+Enter closed it"
+key ctrl+shift+Left; type_text "five"; p_is "one two|three five" "Ctrl+Shift+Left takes the last word"
+key Home; key ctrl+shift+Left; type_text "x"; key End; type_text "y"
+wait_for 0.3 "typed"; T="$(sed -n 's/^AIWP //p' "$AI")"; [[ "$T" == *"three fivey" ]] && pass "Home / End on the line: $T" || fail "Home / End: [$T]"
+key ctrl+a; type_text "aa"; key Return; type_text "bb"; key Home; type_text "1"; p_is "aa|1bb" "Home is the line's start"
+key ctrl+Home; type_text "2"; p_is "2aa|1bb" "Ctrl+Home is the box's start"
+key End; type_text "3"; p_is "2aa3|1bb" "End is the line's end"; key ctrl+End; type_text "4"; p_is "2aa3|1bb4" "Ctrl+End is the box's end"
+key ctrl+Home; key shift+Down; key shift+Down; key shift+Down; type_text "z"; p_is "z" "Shift+Down reaches the end of the text"
+screenshot "ai-prompt"
+key Escape; wait_for 0.4 "Esc"; grep -q "^AIW 0" "$AI" && pass "Esc closes it" || fail "Esc did not close it"
 assert_no_crash
-screenshot "ai-dialog-open"
-
-# The prompt field takes focus when the dialog opens (TI_set_focus).
-
-# -- Typing: proportional layout --
-info "Typing a prompt (proportional spacing, no gapping)"
-type_text "a humanoid skull embelished with age and proportion to modern man"
-wait_for 0.5 "Text entered"
-screenshot "ai-prompt-typed"
-assert_no_crash
-
-# -- Shift+ENTER must insert a newline, NOT submit --
-info "Shift+ENTER should add a line, not generate"
-key shift+Return
-wait_for 0.4 "Newline inserted"
-type_text "second line here"
-wait_for 0.4 "Second line typed"
-screenshot "ai-prompt-shift-enter"
-# If ENTER had submitted, the dialog would be gone and the canvas resized.
-assert_no_crash
-
-# -- Ctrl+Shift+Left selects the last word only, not across the line break --
-info "Ctrl+Shift+Left from end selects one word on this line"
-key ctrl+shift+Left
-wait_for 0.4 "Word selected"
-screenshot "ai-prompt-ctrl-shift-left"
-assert_no_crash
-
-# -- Home/End on the logical line --
-info "End then Home on the logical line"
-key End
-wait_for 0.3 "End of logical line"
-screenshot "ai-prompt-end"
-key Home
-wait_for 0.3 "Start of logical line"
-screenshot "ai-prompt-home"
-assert_no_crash
-
-# -- Ctrl+Home / Ctrl+End span the whole box --
-key ctrl+End
-wait_for 0.3 "End of box"
-screenshot "ai-prompt-ctrl-end"
-key ctrl+Home
-wait_for 0.3 "Start of box"
-screenshot "ai-prompt-ctrl-home"
-assert_no_crash
-
-# -- Shift+Down repeatedly must reach the final line --
-info "Shift+Down to the last line"
-key shift+Down
-wait_for 0.2 "Extend"
-key shift+Down
-wait_for 0.2 "Extend"
-key shift+Down
-wait_for 0.3 "Should now include the last line"
-screenshot "ai-prompt-shift-down-last-line"
-assert_no_crash
-
-# -- Leave without generating --
-info "ESC out (first leaves the text area, then cancels)"
-key Escape
-wait_for 0.4 "Leave text area"
-key Escape
-wait_for 0.8 "Cancel dialog"
-assert_no_crash
-screenshot "ai-prompt-cancelled"
+info "=== AI prompt text box done ==="

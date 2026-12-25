@@ -26,6 +26,9 @@
 '   TAKE     REC TAKE, what is recorded, EXPORT TAKE... / TO FRAMES... / DELETE
 '   FILE     IMPORT... / EXPORT... / EXPORT SELECTION... / EDITOR..., SAUCE +
 '            EDIT SAUCE..., CONVERT TO ANSI / ASCII / PETSCII (a picture layer)
+' FIND, always above them (a one-field UX form; Rick 2026-12-25): what is typed leaves only the
+' controls with those words in their name, their group's, their section's or their key's,
+' whichever section they are in and open or not (TXP_found%).
 ' Each section under TOP opens / closes on its header (CFG.TEXTMODE_PANEL_OPEN,
 ' saved). The sections flow into columns when the panel is wide (a top / bottom
 ' dock row, a wide float); what does not fit scrolls (the wheel). Every button
@@ -91,6 +94,7 @@ CONST TXPO_MAT = 16  ' arg: the matrix bin
 CONST TXPO_PAT = 17  ' the pattern's picture
 CONST TXPO_CURVE = 18
 CONST TXPO_SHEET = 19 ' a click: the character under it
+CONST TXPO_PAGE = 20  ' the page's name: the menu of pages
 
 TYPE TXP_CTL
     kind AS INTEGER ' TXPK_*
@@ -105,6 +109,7 @@ TYPE TXP_CTL
     arg  AS INTEGER
     isOn AS INTEGER
     dis  AS INTEGER ' greyed: a click does nothing
+    brk  AS INTEGER ' it starts a line
     lbl  AS STRING  ' stored case; drawn upper-cased (UI text) except TXPK_TEXT's user data
     code AS STRING  ' QA's name for it ("KIND1", "SEC:GRID", "FKEY3" ...)
     tip  AS STRING
@@ -130,6 +135,14 @@ TYPE TXP_OBJ
     sheetFi  AS INTEGER
     sheetGW  AS INTEGER
     sheetGH  AS INTEGER
+    find     AS STRING  ' FIND's words, upper case ("" = everything shows)
+    ff       AS LONG    ' ...its form (UX_), 0 = none; ffGen = the theme it was made for
+    ffGen    AS LONG
+    ffY      AS INTEGER ' ...where it is, its height (TXP.x + 2, TXP.w - 4 wide)
+    ffH      AS INTEGER
+    ffHeld   AS INTEGER ' ...the mouse was pressed on it
+    ffOver   AS INTEGER
+    ffBusy   AS INTEGER ' ...frames it is still looked at
     seen     AS STRING  ' what it shows, last frame (TXP_watch): a change redraws it
 END TYPE
 DIM SHARED TXP AS TXP_OBJ

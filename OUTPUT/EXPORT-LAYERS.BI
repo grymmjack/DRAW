@@ -86,10 +86,12 @@ TYPE EXPL_ITEM
     rel        AS STRING * 520   ' that file relative to the destination (forward slashes)
     sx         AS INTEGER        ' its place in the sheet (scaled px)
     sy         AS INTEGER
+    blank      AS INTEGER        ' TRUE: the layer has no pixels
     idx        AS INTEGER        ' 1-based index among the layers exported (bottom first)
 END TYPE
 
 DIM SHARED EXPL_ITEMS(1 TO EXPL_MAX_ITEMS) AS EXPL_ITEM
+DIM SHARED EXPL_SKIP AS STRING               ' files left out of this export: LF + path under the destination + LF ... ("" = none)
 DIM SHARED EXPL_N AS INTEGER                 ' items planned
 DIM SHARED EXPL_NO_GROUP AS INTEGER          ' layers left out: @GROUP@ in the destination, and they are in no group
 DIM SHARED EXPL_LAST AS EXPL_SPEC            ' the spec of the last dialog / export (the dialog opens on it)

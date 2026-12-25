@@ -1,0 +1,729 @@
+''
+' DRAW - TOOLS/MODEM.BM
+' =============================================================================
+' The modem preview. See MODEM.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+' =============================================================================
+' WHAT IS SENT
+' =============================================================================
+
+''
+' The current art as the bytes EXPORT writes, cut into steps. FALSE: MODEM_ERR says why not.
+FUNCTION MODEM_load%
+    DIM s AS INTEGER, li AS INTEGER, t AS STRING, f AS STRING, n AS INTEGER, sl(1 TO 256) AS INTEGER, k AS LONG
+    MODEM_free
+    MODEM_ERR = "": MODEM.kind = 0: MODEM.slot = 0: MODEM.first = 0: MODEM.at = 0: MODEM.whole = 0
+    MODEM.cols = 1: MODEM.rows = 1: MODEM.bg = _RGB32(0, 0, 0)
+    s = TM_io_slot%
+    IF TTXL_is%(CURRENT_LAYER%) THEN
+        li = CURRENT_LAYER%
+    ELSEIF s = 0 THEN
+        s = MODEM_text_slot%
+        IF s = 0 _ANDALSO MODEM_rip% = 0 _ANDALSO SXL_DOC = 0 THEN n = TTXL_pages%(sl()): IF n THEN li = sl(n)
+    END IF
+    IF li THEN
+        MODEM_teletext li, t
+    ELSEIF s THEN
+        MODEM_textmode s, t
+    ELSEIF MODEM_rip% THEN
+        f = PATHS_cache$("modem-" + _TOSTR$(gj_getpid&) + ".rip")
+        IF VSV_rip%(f) = 0 THEN
+            MODEM_ERR = UCASE$(VSV_ERR)
+            EXIT FUNCTION
+        END IF
+        t = _READFILE$(f): KILL f
+        MODEM.kind = MODEM_K_RIP: MODEM.cw = VRP_W: MODEM.ch = VRP_H
+        li = RIPL_only%
+        IF li THEN
+            MODEM.slot = li: f = RIPL_src$(li)
+            IF LEFT$(f, 2) <> "|*" THEN MODEM.first = 3 ' (VRP_start's)
+        END IF
+        VRP_font
+    ELSEIF SXL_DOC THEN
+        f = PATHS_cache$("modem-" + _TOSTR$(gj_getpid&) + ".six")
+        IF SXL_export%(f) = 0 THEN MODEM_ERR = UCASE$(SXL_ERR): EXIT FUNCTION
+        t = _READFILE$(f): KILL f
+        IF sxl_decode&(t, LEN(t)) = 0 THEN MODEM_ERR = "THERE IS NOTHING TO SEND": EXIT FUNCTION
+        MODEM.kind = MODEM_K_SIXEL: MODEM.cw = sxl_w&: MODEM.ch = sxl_h&
+    ELSE
+        MODEM_ERR = MODEM_ONLY
+        EXIT FUNCTION
+    END IF
+    MODEM.bytes = LEN(t)
+    IF MODEM.bytes THEN MODEM.steps = mdm_load&(t, LEN(t), MODEM.kind, MODEM.cols, MODEM.rows) ELSE MODEM.steps = 0
+    IF MODEM.steps < 1 THEN MODEM_ERR = "THERE IS NOTHING TO SEND": EXIT FUNCTION
+    k = MODEM.rows * CLNG(MODEM.ch)
+    MODEM.pic = _NEWIMAGE(MODEM.cols * CLNG(MODEM.cw), k, 32)
+    IF MODEM.pic >= -1 THEN MODEM.pic = 0: MODEM_ERR = "NO MEMORY": EXIT FUNCTION
+    MODEM_load% = -1
+END FUNCTION
+
+''
+' Whether a RIP layer shows.
+FUNCTION MODEM_rip%
+    DIM i AS INTEGER
+    FOR i = 1 TO MAX_LAYERS
+        IF LAYERS(i).imgHandle& THEN IF RIPL_is%(i) THEN IF VSV_shows%(i) THEN MODEM_rip% = -1: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+''
+' Whether the document is of a kind that came over a modem: text art, RIP, sixel, teletext.
+FUNCTION MODEM_can%
+    DIM sl(1 TO 256) AS INTEGER
+    MODEM_can% = -1
+    IF SXL_DOC <> 0 _ORELSE TTXL_is%(CURRENT_LAYER%) <> 0 THEN EXIT FUNCTION
+    IF TM_io_slot% <> 0 _ORELSE MODEM_rip% <> 0 THEN EXIT FUNCTION
+    IF MODEM_text_slot% <> 0 THEN EXIT FUNCTION
+    MODEM_can% = (TTXL_pages%(sl()) <> 0)
+END FUNCTION
+
+SUB MODEM_free
+    SAFE_FREEIMAGE MODEM.src: MODEM.src = 0
+    SAFE_FREEIMAGE MODEM.pic: MODEM.pic = 0
+    mdm_free
+END SUB
+
+''
+' The topmost TEXTMODE layer that shows, when nothing else that shows has a picture on it but black.
+FUNCTION MODEM_text_slot%
+    DIM z AS INTEGER, i AS INTEGER, s AS INTEGER
+    FOR z = LAYER_COUNT% TO 1 STEP -1
+        FOR i = 1 TO MAX_LAYERS
+            IF LAYERS(i).imgHandle& <> 0 _ANDALSO LAYERS(i).zIndex% = z THEN EXIT FOR
+        NEXT i
+        IF i <= MAX_LAYERS THEN
+            IF VSV_shows%((i)) THEN
+                IF TM_ok%(LAYERS(i).textDataIdx%) THEN
+                    IF s = 0 THEN s = LAYERS(i).textDataIdx%
+                ELSEIF LAYERS(i).layerType% <> LAYER_TYPE_GROUP _ANDALSO VSV_blank%((i)) = 0 THEN
+                    IF RIPL_is_black%((i)) = 0 THEN EXIT FUNCTION
+                END IF
+            END IF
+        END IF
+    NEXT z
+    MODEM_text_slot% = s
+END FUNCTION
+
+''
+' Slot s with the other visible TEXTMODE layers on its grid: the stream, the finished picture.
+SUB MODEM_textmode (s AS INTEGER, t AS STRING)
+    DIM order AS STRING, keep AS STRING, od AS LONG
+    order = TM_export_order$(s): keep = TM_CELLS(s)
+    IF LEN(order) THEN TM_composite_into s, order
+    MODEM.cols = TM(s).cols: MODEM.rows = TM(s).rows: MODEM.cw = TM(s).cellW: MODEM.ch = TM(s).cellH
+    MODEM.bg = TM_PAL(s, 0)
+    SELECT CASE TM(s).kind
+        CASE TM_KIND_PETSCII
+            MODEM.kind = MODEM_K_PETSCII: t = TM_seq_stream$(s): MODEM.bg = TM_PAL(s, TM_main_bg%(s, _IIF(TM(s).palN > 2, 6, 0)))
+        CASE TM_KIND_UNICODE: MODEM.kind = MODEM_K_UTF8: t = TMU_stream$(s, TRUE): MODEM.bg = _RGB32(0, 0, 0)
+        CASE TM_KIND_ANSI: MODEM.kind = MODEM_K_ANSI: t = TM_ans_stream$(s)
+        CASE ELSE: MODEM.kind = MODEM_K_ASCII: t = TM_asc_stream$(s)
+    END SELECT
+    MODEM.src = _NEWIMAGE(MODEM.cols * CLNG(MODEM.cw), MODEM.rows * CLNG(MODEM.ch), 32)
+    IF MODEM.src < -1 THEN
+        od = _DEST: _DEST MODEM.src: CLS , 0: _DEST od
+        TM_draw_cells s, MODEM.src, 0, 0, 0, 0, MODEM.cols - 1, MODEM.rows - 1
+    ELSE
+        MODEM.src = 0: t = ""
+    END IF
+    TM_CELLS(s) = keep
+    MODEM.slot = TM_slot_layer%(s)
+END SUB
+
+SUB MODEM_teletext (li AS INTEGER, t AS STRING)
+    DIM k AS LONG
+    IF TTXL_use%(li) = 0 THEN EXIT SUB
+    MODEM.kind = MODEM_K_TELETEXT: MODEM.cols = 40: MODEM.rows = 25: MODEM.cw = TTXL_CW: MODEM.ch = TTXL_CH: MODEM.slot = li
+    k = ttx_solve&: t = TTXL_out$(ttx_export&(3, 0, 1, 0))
+    MODEM.src = TTXL_picture&(0)
+    IF MODEM.src >= -1 THEN MODEM.src = 0: t = ""
+END SUB
+
+' =============================================================================
+' THE PICTURE
+' =============================================================================
+
+''
+' Whether text art is too tall for a terminal's screen.
+FUNCTION MODEM_tall%
+    MODEM_tall% = (MODEM.kind <> MODEM_K_RIP _ANDALSO MODEM.kind <> MODEM_K_TELETEXT _ANDALSO MODEM.kind <> MODEM_K_SIXEL _ANDALSO MODEM.rows > MODEM_ROWS)
+END FUNCTION
+
+FUNCTION MODEM_pic_h& ' how much of MODEM.pic is the screen
+    MODEM_pic_h& = MODEM.ch * CLNG(_IIF(MODEM_tall% <> 0 _ANDALSO MODEM.whole = 0, MODEM_ROWS, MODEM.rows))
+END FUNCTION
+
+''
+' MODEM.pic = the screen when so many bytes are in.
+SUB MODEM_paint (byte AS LONG)
+    DIM m AS _MEM, od AS LONG, k AS LONG, r AS INTEGER, c AS INTEGER, top AS INTEGER, w AS LONG
+    IF MODEM.kind = MODEM_K_RIP THEN
+        k = mdm_draw&(mdm_through&(byte), VRP_W, VRP_H)
+        m = _MEMIMAGE(MODEM.pic): mdm_image m.OFFSET: _MEMFREE m
+        EXIT SUB
+    END IF
+    IF MODEM.kind = MODEM_K_SIXEL THEN
+        m = _MEMIMAGE(MODEM.pic): mdm_sixel byte, m.OFFSET, MODEM.cw, MODEM.ch: _MEMFREE m
+        EXIT SUB
+    END IF
+    od = _DEST: _DEST MODEM.pic
+    CLS , MODEM.bg
+    k = mdm_cells&(byte): r = k \ MODEM.cols: c = k MOD MODEM.cols: w = MODEM.cols * CLNG(MODEM.cw)
+    IF MODEM_tall% <> 0 _ANDALSO MODEM.whole = 0 THEN top = _MAX(0, _MIN(r, MODEM.rows - 1) - MODEM_ROWS + 1)
+    IF r > top THEN _PUTIMAGE (0, 0)-(w - 1, (r - top) * CLNG(MODEM.ch) - 1), MODEM.src, MODEM.pic, (0, top * CLNG(MODEM.ch))-(w - 1, r * CLNG(MODEM.ch) - 1)
+    IF c > 0 _ANDALSO r < MODEM.rows THEN _PUTIMAGE (0, (r - top) * CLNG(MODEM.ch))-(c * CLNG(MODEM.cw) - 1, (r - top + 1) * CLNG(MODEM.ch) - 1), MODEM.src, MODEM.pic, (0, r * CLNG(MODEM.ch))-(c * CLNG(MODEM.cw) - 1, (r + 1) * CLNG(MODEM.ch) - 1)
+    _DEST od
+END SUB
+
+' =============================================================================
+' SPEED
+' =============================================================================
+
+FUNCTION MODEM_speed_at& (i AS INTEGER) ' the i-th speed (from 1)
+    MODEM_speed_at& = VAL(VEC_word$(MODEM_SPEEDS, i - 1))
+END FUNCTION
+
+FUNCTION MODEM_speed_i% ' which one is set
+    DIM i AS INTEGER
+    MODEM_speed_i% = 4
+    FOR i = 1 TO MODEM_SPEED_N: IF MODEM_speed_at&(i) = CFG.MODEM_BAUD& THEN MODEM_speed_i% = i
+    NEXT i
+END FUNCTION
+
+FUNCTION MODEM_speed_name$ (b AS LONG)
+    IF b = 0 THEN
+        MODEM_speed_name$ = "NO MODEM"
+    ELSEIF b >= 10000 THEN
+        MODEM_speed_name$ = _TOSTR$(b \ 1000) + _IIF(b MOD 1000, "." + _TOSTR$((b MOD 1000) \ 100), "") + "K"
+    ELSE
+        MODEM_speed_name$ = _TOSTR$(b)
+    END IF
+END FUNCTION
+
+''
+' Characters a second (0 = all at once).
+FUNCTION MODEM_cps#
+    DIM b AS DOUBLE
+    b = CFG.MODEM_BAUD&: IF b <= 0 THEN EXIT FUNCTION
+    MODEM_cps# = b / 10 * _IIF(CFG.MODEM_COMPRESSION%, _MAX(1, _MIN(4, b / 3600)), 1)
+END FUNCTION
+
+FUNCTION MODEM_secs$ (n AS DOUBLE)
+    DIM t AS LONG
+    IF MODEM_cps# > 0 THEN t = INT(n / MODEM_cps# * 10 + .5)
+    MODEM_secs$ = _TOSTR$(t \ 10) + "." + _TOSTR$(t MOD 10)
+END FUNCTION
+
+' =============================================================================
+' THE VIEW
+' =============================================================================
+
+''
+' Num . and VIEW > MODEM PREVIEW: the frames or the modem, M from one to the other.
+SUB MODEM_preview (frames AS INTEGER)
+    DIM f AS INTEGER
+    f = frames
+    IF f = 0 THEN IF MODEM_load% = 0 THEN STATUS_flash MODEM_ERR: MODEM_free: SCENE_DIRTY% = TRUE: EXIT SUB
+    DO
+        MODEM.other = 0
+        IF f THEN ANIM_FS_show ELSE MODEM_show
+        IF MODEM.other = 0 THEN EXIT DO
+        f = (f = 0)
+    LOOP
+    MODEM_free
+END SUB
+
+FUNCTION MODEM_btn_label$ (b AS INTEGER)
+    SELECT CASE b
+        CASE MODEM_B_HOME: MODEM_btn_label$ = "|<"
+        CASE MODEM_B_BACK: MODEM_btn_label$ = "< STEP"
+        CASE MODEM_B_PLAY: MODEM_btn_label$ = _IIF(MODEM.playing, "PAUSE", "PLAY ")
+        CASE MODEM_B_NEXT: MODEM_btn_label$ = "STEP >"
+        CASE MODEM_B_END: MODEM_btn_label$ = ">|"
+        CASE MODEM_B_SPEED: MODEM_btn_label$ = LEFT$("BAUD: " + MODEM_speed_name$(CFG.MODEM_BAUD&) + SPACE$(8), 14) + CHR$(30)
+        CASE MODEM_B_COMP: MODEM_btn_label$ = "COMPRESSION"
+        CASE MODEM_B_LOOP: MODEM_btn_label$ = "LOOP"
+        CASE MODEM_B_WHOLE: IF MODEM_tall% THEN MODEM_btn_label$ = "WHOLE"
+        CASE MODEM_B_CODE: MODEM_btn_label$ = "CODE"
+        CASE MODEM_B_EDIT: IF MODEM.slot THEN MODEM_btn_label$ = "STOP HERE AND EDIT"
+        CASE MODEM_B_EXPORT: MODEM_btn_label$ = "EXPORT " + CHR$(30)
+        CASE MODEM_B_FRAMES: IF ANIM_has_frames% THEN MODEM_btn_label$ = "FRAMES"
+        CASE MODEM_B_CLOSE: MODEM_btn_label$ = "CLOSE"
+    END SELECT
+END FUNCTION
+
+FUNCTION MODEM_btn_on% (b AS INTEGER)
+    SELECT CASE b
+        CASE MODEM_B_COMP: MODEM_btn_on% = CFG.MODEM_COMPRESSION%
+        CASE MODEM_B_LOOP: MODEM_btn_on% = CFG.MODEM_LOOP%
+        CASE MODEM_B_WHOLE: MODEM_btn_on% = MODEM.whole
+        CASE MODEM_B_CODE: MODEM_btn_on% = CFG.MODEM_CODE%
+        CASE MODEM_B_SPEED, MODEM_B_EXPORT: MODEM_btn_on% = (MODEM.pop = b)
+    END SELECT
+END FUNCTION
+
+''
+' The buttons in lines w wide, from y. Returns where the last line ends.
+FUNCTION MODEM_layout% (w AS INTEGER, y AS INTEGER)
+    DIM b AS INTEGER, x AS INTEGER, atY AS INTEGER, bw AS INTEGER
+    x = 8: atY = y
+    FOR b = 1 TO MODEM_B_N
+        MODEM_BT(b).w = 0: bw = LEN(MODEM_btn_label$(b)) * 8
+        IF bw THEN
+            bw = bw + 10
+            IF x + bw > w - 8 _ANDALSO x > 8 THEN x = 8: atY = atY + 19
+            MODEM_BT(b).x = x: MODEM_BT(b).y = atY: MODEM_BT(b).w = bw
+            x = x + bw + _IIF(b = MODEM_B_END _ORELSE b = MODEM_B_CODE, 12, 4)
+        END IF
+    NEXT b
+    MODEM_layout% = atY + 16
+END FUNCTION
+
+''
+' The open list's rows.
+FUNCTION MODEM_pop_n%
+    IF MODEM.pop THEN MODEM_pop_n% = _IIF(MODEM.pop = MODEM_B_SPEED, MODEM_SPEED_N, 2)
+END FUNCTION
+FUNCTION MODEM_pop_label$ (i AS INTEGER)
+    IF MODEM.pop = MODEM_B_SPEED THEN MODEM_pop_label$ = MODEM_speed_name$(MODEM_speed_at&(i)) ELSE MODEM_pop_label$ = _IIF(i = 1, "ANIMATED GIF...", "PNG FRAMES...")
+END FUNCTION
+
+SUB MODEM_box (x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, fill AS _UNSIGNED LONG, edge AS _UNSIGNED LONG, t AS STRING)
+    LINE (x, y)-(x + w - 1, y + h - 1), fill, BF
+    LINE (x, y)-(x + w - 1, y + h - 1), edge, B
+    _PRINTSTRING (x + 5, y + (h - 8) \ 2), t
+END SUB
+
+''
+' Step i's code, or its words, as one line of n characters.
+FUNCTION MODEM_step$ (i AS LONG, which AS INTEGER, n AS INTEGER)
+    DIM t AS STRING, k AS LONG
+    IF i < 1 _ORELSE i > MODEM.steps _ORELSE n < 1 THEN EXIT FUNCTION
+    k = mdm_len&(i, which): IF k < 1 THEN EXIT FUNCTION
+    t = SPACE$(k): mdm_text i, which, t
+    IF k > n THEN t = LEFT$(t, _MAX(0, n - 3)) + "..."
+    MODEM_step$ = t
+END FUNCTION
+
+SUB MODEM_dump_write (status AS STRING, zoom AS SINGLE, x AS LONG, y AS LONG, w AS LONG, h AS LONG, hudY AS INTEGER, codeShown AS INTEGER)
+    DIM d AS STRING, b AS INTEGER, i AS INTEGER, lf AS STRING
+    IF LEN(DOCK_DUMP_PATH) = 0 THEN EXIT SUB
+    lf = CHR$(10)
+    d = "MODEM" + DOCK_n$(MODEM.playing) + DOCK_n$(INT(MODEM.at)) + DOCK_n$(MODEM.bytes) + DOCK_n$(mdm_through&(INT(MODEM.at))) + DOCK_n$(MODEM.steps) + DOCK_n$(CFG.MODEM_BAUD&) _
+      + DOCK_n$(CFG.MODEM_COMPRESSION%) + DOCK_n$(CFG.MODEM_LOOP%) + DOCK_n$(CFG.MODEM_CODE%) + DOCK_n$(codeShown) + DOCK_n$(MODEM.whole) + DOCK_n$(INT(zoom * 100 + .5)) _
+      + DOCK_n$(x) + DOCK_n$(y) + DOCK_n$(w) + DOCK_n$(h) + DOCK_n$(MODEM.kind) + lf
+    d = d + "MODEMB SEEK" + DOCK_n$(8) + DOCK_n$(hudY + 5) + DOCK_n$(_WIDTH(0) \ _MAX(1, SCRN.displayScale%) - 16) + DOCK_n$(8) + DOCK_n$(0) + lf
+    FOR b = 1 TO MODEM_B_N
+        IF MODEM_BT(b).w THEN d = d + "MODEMB " + VEC_word$(MODEM_BTN_NAMES, b - 1) + DOCK_n$(MODEM_BT(b).x) + DOCK_n$(hudY + MODEM_BT(b).y) + DOCK_n$(MODEM_BT(b).w) + DOCK_n$(16) + DOCK_n$(MODEM_btn_on%(b) <> 0) + lf
+    NEXT b
+    FOR i = 1 TO MODEM_pop_n%
+        d = d + "MODEMB LIST" + _TOSTR$(i) + DOCK_n$(MODEM_BT(MODEM.pop).x) + DOCK_n$(hudY + MODEM_BT(MODEM.pop).y - (MODEM_pop_n% - i + 1) * 14 - 2) + DOCK_n$(MODEM_BT(MODEM.pop).w) + DOCK_n$(14) + DOCK_n$(0) + lf
+    NEXT i
+    d = d + "MODEMS " + status + lf
+    IF d = MODEM_DUMP_LAST THEN EXIT SUB
+    MODEM_DUMP_LAST = d
+    DOCK_DUMP_SEQ = DOCK_DUMP_SEQ + 1
+    d = "SEQ" + DOCK_n$(DOCK_DUMP_SEQ) + lf + DOCK_DUMP_LAST + d
+    IF gj_qa_dump_put&(DOCK_DUMP_PATH + CHR$(0), d, LEN(d)) = 0 THEN MODEM_DUMP_LAST = ""
+END SUB
+
+SUB MODEM_seek (byte AS DOUBLE)
+    MODEM.at = _MAX(0, _MIN(MODEM.bytes, byte)): MODEM.playing = 0
+END SUB
+
+SUB MODEM_play
+    IF MODEM.playing THEN MODEM.playing = 0: EXIT SUB
+    IF MODEM.at >= MODEM.bytes THEN MODEM.at = 0
+    MODEM.playing = -1
+END SUB
+
+''
+' A press of button b. TRUE: the view closes.
+FUNCTION MODEM_press% (b AS INTEGER)
+    DIM n AS LONG, was AS INTEGER
+    was = MODEM.pop: MODEM.pop = 0: n = mdm_through&(INT(MODEM.at))
+    SELECT CASE b
+        CASE MODEM_B_HOME: MODEM_seek 0
+        CASE MODEM_B_BACK: IF mdm_end&(n) = INT(MODEM.at) THEN MODEM_seek mdm_end&(n - 1) ELSE MODEM_seek mdm_end&(n)
+        CASE MODEM_B_PLAY: MODEM_play
+        CASE MODEM_B_NEXT: MODEM_seek mdm_end&(n + 1)
+        CASE MODEM_B_END: MODEM_seek MODEM.bytes
+        CASE MODEM_B_SPEED, MODEM_B_EXPORT: IF was <> b THEN MODEM.pop = b
+        CASE MODEM_B_COMP: CFG.MODEM_COMPRESSION% = NOT CFG.MODEM_COMPRESSION%
+        CASE MODEM_B_LOOP: CFG.MODEM_LOOP% = NOT CFG.MODEM_LOOP%
+        CASE MODEM_B_WHOLE: IF MODEM_tall% THEN MODEM.whole = NOT MODEM.whole
+        CASE MODEM_B_CODE: CFG.MODEM_CODE% = NOT CFG.MODEM_CODE%
+        CASE MODEM_B_FRAMES: IF ANIM_has_frames% THEN MODEM.other = -1: MODEM_press% = -1
+        CASE MODEM_B_CLOSE: MODEM_press% = -1
+    END SELECT
+END FUNCTION
+
+''
+' The view: a loop of its own, as TOOLS/ANIM-FS. MODEM_load% was there.
+SUB MODEM_show
+    DIM dS AS INTEGER, sw AS LONG, sh AS LONG, logW AS INTEGER, logH AS INTEGER, availH AS LONG, bgSnap AS LONG, hud AS LONG, strip AS LONG, oldDest AS LONG, oldSrc AS LONG
+    DIM hudH AS INTEGER, lastW AS LONG, noteT AS DOUBLE, codeOn AS INTEGER, btnEnd AS INTEGER, changed AS INTEGER, quit AS INTEGER, byDot AS INTEGER, doEdit AS INTEGER
+    DIM z AS SINGLE, fitZ AS SINGLE, oz AS SINGLE, userZoom AS INTEGER, panX AS DOUBLE, panY AS DOUBLE, dw AS DOUBLE, dh AS DOUBLE, cx AS DOUBLE, cy AS DOUBLE, u AS DOUBLE, v AS DOUBLE
+    DIM mx AS LONG, my AS LONG, b1 AS INTEGER, b3 AS INTEGER, ob1 AS INTEGER, ob3 AS INTEGER, wheel AS INTEGER, lastMx AS LONG, lastMy AS LONG, eb AS INTEGER, pb1 AS INTEGER, pb3 AS INTEGER
+    DIM prs AS INTEGER, pX AS LONG, pY AS LONG, scrub AS INTEGER, mDownT AS DOUBLE, kh AS LONG, nowT AS DOUBLE, lastT AS DOUBLE, dt AS DOUBLE, held AS DOUBLE
+    DIM npDot AS INTEGER, npDotWas AS INTEGER, was AS LONG, i AS INTEGER, b AS INTEGER, n AS LONG, k AS LONG, s AS STRING, fh AS LONG, nc AS LONG, cc AS INTEGER, cw AS INTEGER, hov AS INTEGER, hovWas AS INTEGER
+    DIM keepBaud AS LONG, keepSw AS INTEGER, ink AS _UNSIGNED LONG, dimInk AS _UNSIGNED LONG, plate AS _UNSIGNED LONG, barY AS INTEGER, hp AS INTEGER, hpWas AS INTEGER
+    dS = _MAX(1, SCRN.displayScale%)
+    keepBaud = CFG.MODEM_BAUD&: keepSw = MODEM_switches%
+    ink = _RGB32(225, 225, 230): dimInk = _RGB32(160, 160, 172): plate = _RGB32(32, 32, 38)
+    oldDest = _DEST: oldSrc = _SOURCE
+    IF ANIM_PLAY.playing THEN ANIM_play_stop
+    bgSnap = _COPYIMAGE(0)
+    POINTER_hide_for_dialog
+    MODEM.isOpen = TRUE: MODEM_DUMP_LAST = "": MODEM.pop = 0
+    MODEM.at = 0: MODEM.playing = -1
+    DO WHILE _MOUSEINPUT: LOOP
+    DO WHILE _KEYHIT: LOOP
+    ob1 = _MOUSEBUTTON(1): ob3 = _MOUSEBUTTON(3)
+    npDotWas = NUMPAD_held%(11)
+    lastT = TIMER(.001): changed = TRUE: mDownT = -10: lastW = -1: MODEM_NOTE = "": was = -1
+    DO
+        sw = _WIDTH(0): sh = _HEIGHT(0): logW = sw \ dS: logH = sh \ dS
+        ' -- the bar: seek bar, buttons, status; over it room for the code, so nothing moves --
+        btnEnd = MODEM_layout%(logW, 19)
+        IF logW <> lastW _ORELSE btnEnd + 16 <> hudH THEN
+            SAFE_FREEIMAGE hud: SAFE_FREEIMAGE strip
+            lastW = logW: hudH = btnEnd + 16: changed = TRUE
+            hud = _NEWIMAGE(_MAX(1, logW), hudH, 32): strip = _NEWIMAGE(_MAX(1, logW), MODEM_STRIP_H, 32)
+        END IF
+        availH = sh - (hudH + MODEM_STRIP_H) * CLNG(dS): fh = MODEM_pic_h&
+        nc = _WIDTH(MODEM.pic)
+        fitZ = _MIN(sw / (nc * dS), availH / (fh * dS))
+        IF fitZ >= 1 THEN fitZ = INT(fitZ * 2) / 2 ' (whole and half steps: 1.5 is far better than 1 here)
+        IF userZoom = 0 THEN z = fitZ: panX = 0: panY = 0
+
+        ' -- the mouse --
+        wheel = 0: prs = 0: pb1 = ob1: pb3 = ob3
+        DO WHILE _MOUSEINPUT
+            wheel = wheel + _MOUSEWHEEL
+            eb = _MOUSEBUTTON(3)
+            IF eb _ANDALSO pb3 = 0 THEN
+                IF TIMER(.001) - mDownT < .4 THEN z = 1: panX = 0: panY = 0: userZoom = -1: changed = TRUE: mDownT = -10 ELSE mDownT = TIMER(.001)
+            END IF
+            pb3 = eb: eb = _MOUSEBUTTON(1)
+            IF eb _ANDALSO pb1 = 0 _ANDALSO prs = 0 THEN prs = -1: pX = MOUSE_px%(_MOUSEX): pY = MOUSE_px%(_MOUSEY)
+            pb1 = eb
+        LOOP
+        mx = MOUSE_px%(_MOUSEX): my = MOUSE_px%(_MOUSEY): b1 = _MOUSEBUTTON(1): b3 = _MOUSEBUTTON(3)
+        dw = nc * z * dS: dh = fh * z * dS: cx = (sw - dw) / 2 + panX: cy = (availH - dh) / 2 + panY
+        IF wheel <> 0 _ANDALSO my < availH THEN
+            oz = z
+            IF wheel < 0 THEN z = _IIF(z < 1, z * 2, INT(z) + 1) ELSE z = _IIF(z > 1, INT(z + .999) - 1, z / 2)
+            z = _MAX(.125, _MIN(32, z))
+            IF z <> oz THEN
+                u = (mx - cx) / dw: v = (my - cy) / dh
+                dw = nc * z * dS: dh = fh * z * dS
+                panX = (mx - u * dw) - (sw - dw) / 2: panY = (my - v * dh) - (availH - dh) / 2: userZoom = -1: changed = TRUE
+            END IF
+        END IF
+        IF b3 _ANDALSO ob3 _ANDALSO (mx <> lastMx _ORELSE my <> lastMy) THEN panX = panX + mx - lastMx: panY = panY + my - lastMy: userZoom = -1: changed = TRUE
+        b = 0
+        IF prs THEN
+            i = pX \ dS: barY = pY \ dS - (logH - hudH)
+            IF MODEM.pop THEN
+                hp = MODEM_pop_at%(i, barY)
+                IF hp THEN
+                    IF MODEM.pop = MODEM_B_SPEED THEN CFG.MODEM_BAUD& = MODEM_speed_at&(hp): MODEM.pop = 0 ELSE MODEM.pop = 0: MODEM.playing = 0: MODEM_export hp: lastT = TIMER(.001): noteT = lastT
+                    changed = TRUE: prs = 0
+                END IF
+            END IF
+            IF prs THEN
+                b = MODEM_btn_at%(i, barY)
+                IF b = 0 THEN MODEM.pop = 0: changed = TRUE
+                IF barY >= 1 _ANDALSO barY <= 16 THEN scrub = -1
+            END IF
+        END IF
+        IF scrub THEN
+            IF b1 THEN pX = mx
+            MODEM_seek INT((pX / dS - 8) / (logW - 16) * MODEM.bytes + .5): changed = TRUE
+            IF b1 = 0 THEN scrub = 0
+        END IF
+        ob1 = b1: ob3 = b3: lastMx = mx: lastMy = my
+        hov = MODEM_btn_at%(mx \ dS, my \ dS - (logH - hudH)): hp = 0
+        IF MODEM.pop THEN hp = MODEM_pop_at%(mx \ dS, my \ dS - (logH - hudH))
+        IF hov <> hovWas _ORELSE hp <> hpWas THEN hovWas = hov: hpWas = hp: changed = TRUE
+
+        ' -- keys --
+        npDot = NUMPAD_held%(11)
+        IF npDot _ANDALSO npDotWas = 0 THEN quit = -1: byDot = -1
+        npDotWas = npDot
+        DO
+            kh = _KEYHIT: IF kh = 0 THEN EXIT DO
+            IF kh >= 97 _ANDALSO kh <= 122 THEN kh = kh - 32
+            SELECT CASE kh
+                CASE 27: IF MODEM.pop THEN MODEM.pop = 0 ELSE quit = -1
+                CASE 46, 21248: quit = -1: byDot = -1 ' Num . (Num Lock on / off)
+                CASE 32, 13: b = MODEM_B_PLAY
+                CASE 19200, 52: b = MODEM_B_BACK
+                CASE 19712, 54, 53: b = MODEM_B_NEXT
+                CASE 18176, 49: b = MODEM_B_HOME
+                CASE 20224, 57: b = MODEM_B_END
+                CASE 18432, 56: CFG.MODEM_BAUD& = MODEM_speed_at&(_MIN(MODEM_SPEED_N, MODEM_speed_i% + 1))
+                CASE 20480, 50: CFG.MODEM_BAUD& = MODEM_speed_at&(_MAX(1, MODEM_speed_i% - 1))
+                CASE 90: b = MODEM_B_COMP
+                CASE 76: b = MODEM_B_LOOP
+                CASE 87: b = MODEM_B_WHOLE
+                CASE 67: b = MODEM_B_CODE
+                CASE 69: b = MODEM_B_EDIT
+                CASE 88: b = MODEM_B_EXPORT
+                CASE 77: b = MODEM_B_FRAMES
+            END SELECT
+            IF kh > 0 THEN changed = TRUE
+        LOOP
+        IF b THEN
+            changed = TRUE
+            IF b = MODEM_B_EDIT THEN
+                IF MODEM.slot THEN doEdit = -1: quit = -1
+            ELSEIF MODEM_press%(b) THEN
+                quit = -1
+            END IF
+        END IF
+
+        ' -- time --
+        nowT = TIMER(.001): dt = nowT - lastT: lastT = nowT
+        IF dt < 0 _ORELSE dt > 1 THEN dt = 0
+        IF MODEM.playing THEN
+            IF MODEM.at >= MODEM.bytes THEN ' (LOOP: a moment on the finished picture)
+                held = held + dt
+                IF CFG.MODEM_LOOP% = 0 THEN MODEM.playing = 0: changed = TRUE ELSE IF held > 1.5 THEN MODEM.at = 0: held = 0
+            ELSE
+                held = 0
+                IF MODEM_cps# > 0 THEN MODEM.at = _MIN(MODEM.bytes, MODEM.at + dt * MODEM_cps#) ELSE MODEM.at = MODEM.bytes
+            END IF
+        END IF
+        IF LEN(MODEM_NOTE) _ANDALSO (ABS(nowT - noteT) > 6 _ORELSE MODEM.playing) THEN MODEM_NOTE = "": changed = TRUE
+        IF INT(MODEM.at) <> was THEN was = INT(MODEM.at): changed = TRUE
+
+        ' -- draw --
+        fh = MODEM_pic_h&: dw = nc * z * dS: dh = fh * z * dS: cx = (sw - dw) / 2 + panX: cy = (availH - dh) / 2 + panY
+        IF changed THEN
+            codeOn = (CFG.MODEM_CODE% _ORELSE MODEM.playing = 0) ' (here: a key or the end of it just changed it)
+            MODEM_paint was
+            _DEST 0: CLS , _RGB32(20, 20, 24)
+            _PUTIMAGE (cx, cy)-(cx + dw - 1, cy + dh - 1), MODEM.pic, 0, (0, 0)-(nc - 1, fh - 1)
+            _DEST hud: CLS , plate
+            COLOR ink: _PRINTMODE _KEEPBACKGROUND: _FONT 8
+            LINE (8, 5)-(logW - 9, 12), _RGB32(60, 60, 70), BF
+            k = INT((logW - 16) * (was / MODEM.bytes)): IF k > 0 THEN LINE (8, 5)-(8 + k - 1, 12), _RGB32(90, 150, 230), BF
+            LINE (_MAX(8, 8 + k - 1), 3)-(_MAX(9, 8 + k), 14), ink, BF
+            FOR b = 1 TO MODEM_B_N
+                IF MODEM_BT(b).w THEN MODEM_box MODEM_BT(b).x, MODEM_BT(b).y, MODEM_BT(b).w, 16, _IIF(MODEM_btn_on%(b), _RGB32(70, 100, 140), _IIF(b = hov, _RGB32(86, 86, 100), _RGB32(60, 60, 70))), _IIF(MODEM_btn_on%(b), _RGB32(156, 196, 240), _RGB32(106, 106, 120)), MODEM_btn_label$(b)
+            NEXT b
+            n = mdm_through&(was)
+            IF was > mdm_end&(n) THEN n = n + 1 ' (the one coming in)
+            s = _IIF(MODEM.playing, "PLAYING", _IIF(was >= MODEM.bytes, "DONE   ", "PAUSED ")) + "  BYTE " + _TOSTR$(was) + " OF " + _TOSTR$(MODEM.bytes)
+            IF MODEM_cps# > 0 THEN s = s + "  " + MODEM_secs$(MODEM.at) + " OF " + MODEM_secs$(MODEM.bytes) + " S"
+            s = s + "  COMMAND " + _TOSTR$(n) + " OF " + _TOSTR$(MODEM.steps) + "  "
+            IF MODEM_cps# > 0 THEN s = s + _TOSTR$(INT(MODEM_cps# + .5)) + " CHARACTERS A SECOND" ELSE s = s + "ALL AT ONCE"
+            IF LEN(MODEM_NOTE) THEN s = MODEM_NOTE
+            _PRINTSTRING (8, btnEnd + 5), s
+            _DEST strip: CLS , _IIF(codeOn, _RGB32(16, 16, 20), _RGB32(20, 20, 24))
+            IF codeOn THEN
+                COLOR ink: _PRINTMODE _KEEPBACKGROUND: _FONT 8
+                cc = logW \ 8 - 11: cw = cc * 3 \ 5 ' (characters: the code gets three fifths, its words the rest)
+                FOR b = 0 TO 3
+                    k = _MAX(1, n) - 2 + b: barY = 4 + b * 10
+                    IF k >= 1 _ANDALSO k <= MODEM.steps THEN
+                        IF b = 2 THEN LINE (0, barY - 1)-(logW - 1, barY + 8), _RGB32(50, 70, 104), BF
+                        COLOR _IIF(b = 2, ink, dimInk)
+                        _PRINTSTRING (8, barY), RIGHT$("       " + _TOSTR$(k), 7)
+                        _PRINTSTRING (80, barY), MODEM_step$(k, 0, cw - 2)
+                        _PRINTSTRING (80 + cw * 8, barY), MODEM_step$(k, 1, cc - cw)
+                    END IF
+                NEXT b
+            END IF
+            _DEST 0
+            _PUTIMAGE (0, sh - hudH * CLNG(dS))-(sw - 1, sh - 1), hud, 0
+            _PUTIMAGE (0, sh - (hudH + MODEM_STRIP_H) * CLNG(dS))-(sw - 1, sh - hudH * CLNG(dS) - 1), strip, 0
+            IF MODEM.pop THEN MODEM_pop_draw hp, sh - hudH * CLNG(dS), dS
+            _DISPLAY
+            changed = 0
+            MODEM_dump_write s, z, INT(cx / dS), INT(cy / dS), INT(dw / dS + .5), INT(dh / dS + .5), logH - hudH, codeOn
+        END IF
+        _LIMIT 60
+    LOOP UNTIL quit
+
+    ' -- close --
+    MODEM.isOpen = FALSE
+    _DEST 0
+    IF bgSnap < -1 THEN _PUTIMAGE (0, 0)-(_WIDTH(0) - 1, _HEIGHT(0) - 1), bgSnap
+    SAFE_FREEIMAGE bgSnap: SAFE_FREEIMAGE hud: SAFE_FREEIMAGE strip
+    _DEST oldDest: _SOURCE oldSrc
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog FALSE
+    DO WHILE _KEYHIT: LOOP
+    DO WHILE LEN(INKEY$): LOOP
+    NUMPAD_resync
+    IF byDot THEN ANIM_SW_B = 11: ANIM_SW_MASK = 3: ANIM_SW_T = TIMER(.001)
+    KEYBOARD_SUPPRESS_FRAMES% = 3
+    IF keepBaud <> CFG.MODEM_BAUD& _ORELSE keepSw <> MODEM_switches% THEN CONFIG_save
+    IF doEdit THEN MODEM_edit_here
+    DOCK_DUMP_LAST = ""
+    SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+FUNCTION MODEM_switches%
+    MODEM_switches% = (CFG.MODEM_COMPRESSION% AND 1) OR (CFG.MODEM_LOOP% AND 2) OR (CFG.MODEM_CODE% AND 4)
+END FUNCTION
+
+FUNCTION MODEM_btn_at% (x AS INTEGER, y AS INTEGER) ' (in the bar)
+    DIM b AS INTEGER
+    FOR b = 1 TO MODEM_B_N
+        IF MODEM_BT(b).w > 0 _ANDALSO x >= MODEM_BT(b).x _ANDALSO x < MODEM_BT(b).x + MODEM_BT(b).w _ANDALSO y >= MODEM_BT(b).y _ANDALSO y < MODEM_BT(b).y + 16 THEN MODEM_btn_at% = b
+    NEXT b
+END FUNCTION
+
+FUNCTION MODEM_pop_w%
+    MODEM_pop_w% = _MAX(MODEM_BT(MODEM.pop).w, _IIF(MODEM.pop = MODEM_B_SPEED, 0, 130))
+END FUNCTION
+FUNCTION MODEM_pop_x% ' (it stays in the window)
+    MODEM_pop_x% = _MAX(0, _MIN(MODEM_BT(MODEM.pop).x, _WIDTH(0) \ _MAX(1, SCRN.displayScale%) - MODEM_pop_w% - 4))
+END FUNCTION
+
+''
+' The row of the open list at x, y of the bar (0 = none): it stands above its button.
+FUNCTION MODEM_pop_at% (x AS INTEGER, y AS INTEGER)
+    DIM i AS INTEGER, top AS INTEGER
+    top = MODEM_BT(MODEM.pop).y - MODEM_pop_n% * 14 - 2
+    IF x < MODEM_pop_x% _ORELSE x >= MODEM_pop_x% + MODEM_pop_w% _ORELSE y < top THEN EXIT FUNCTION
+    i = (y - top) \ 14 + 1
+    IF i <= MODEM_pop_n% THEN MODEM_pop_at% = i
+END FUNCTION
+
+SUB MODEM_pop_draw (hot AS INTEGER, hudTop AS LONG, dS AS INTEGER)
+    DIM img AS LONG, i AS INTEGER, h AS INTEGER, w AS INTEGER, cur AS INTEGER, y AS LONG
+    w = MODEM_pop_w%: h = MODEM_pop_n% * 14 + 2
+    img = _NEWIMAGE(w, h, 32): IF img >= -1 THEN EXIT SUB
+    _DEST img: CLS , _RGB32(40, 40, 48): _FONT 8: _PRINTMODE _KEEPBACKGROUND: COLOR _RGB32(225, 225, 230)
+    IF MODEM.pop = MODEM_B_SPEED THEN cur = MODEM_speed_i%
+    FOR i = 1 TO MODEM_pop_n%
+        IF i = hot _ORELSE i = cur THEN LINE (1, (i - 1) * 14 + 1)-(w - 2, i * 14), _IIF(i = hot, _RGB32(86, 86, 100), _RGB32(70, 100, 140)), BF
+        _PRINTSTRING (6, (i - 1) * 14 + 4), MODEM_pop_label$(i)
+    NEXT i
+    LINE (0, 0)-(w - 1, h - 1), _RGB32(156, 196, 240), B
+    _DEST 0
+    y = hudTop + (MODEM_BT(MODEM.pop).y - h) * CLNG(dS)
+    _PUTIMAGE (MODEM_pop_x% * CLNG(dS), y)-((MODEM_pop_x% + w) * CLNG(dS) - 1, y + h * CLNG(dS) - 1), img, 0
+    _FREEIMAGE img
+END SUB
+
+' =============================================================================
+' STOP HERE AND EDIT
+' =============================================================================
+
+''
+' The view is closed: what came in last is in hand. RIP Select has it picked; text art has the
+' text cursor on its last character. Nothing is cut off.
+SUB MODEM_edit_here
+    DIM n AS LONG, k AS LONG, c AS INTEGER, r AS INTEGER, i AS LONG
+    n = mdm_through&(INT(MODEM.at)): IF mdm_end&(n) < INT(MODEM.at) THEN n = n + 1
+    IF CURRENT_LAYER% <> MODEM.slot THEN LAYERS_select MODEM.slot
+    IF MODEM.kind = MODEM_K_RIP THEN
+        CMD_execute_action RIPL_ACT_SELECT
+        IF RIPS_read% = 0 THEN EXIT SUB
+        k = n - 1 - MODEM.first: i = rip_ed_of&(_MAX(0, k)): RIPS_none
+        IF i < 0 _ORELSE i >= RIPS.n THEN STATUS_flash "RIP SELECT: NOTHING WAS DRAWN YET AT COMMAND" + STR$(n): EXIT SUB
+        RIPS_SEL(i) = -1: RIPS_redraw
+        STATUS_flash "STOPPED AT COMMAND" + STR$(n) + " OF" + STR$(MODEM.steps) + ": " + RIPS_str$(i, RIPS_S_NAME) + " IS SELECTED"
+        EXIT SUB
+    END IF
+    k = _MAX(0, mdm_cells&(INT(MODEM.at)) - 1): c = k MOD MODEM.cols: r = _MIN(MODEM.rows - 1, k \ MODEM.cols)
+    IF MODEM.kind = MODEM_K_TELETEXT THEN
+        IF CURRENT_TOOL% <> TOOL_TEXT THEN CURRENT_TOOL% = TOOL_TEXT: TOOLS_reset_all FALSE
+        TTXL_type_at c, r
+    ELSE
+        TM_re_edit MODEM.slot
+        TM_set_cursor LAYERS(MODEM.slot).textDataIdx%, c, r
+    END IF
+    STATUS_flash "STOPPED AT ROW" + STR$(r + 1) + ", COLUMN" + STR$(c + 1) + ": THE TEXT CURSOR IS THERE"
+END SUB
+
+' =============================================================================
+' EXPORT
+' =============================================================================
+
+''
+' The loading as a file, at the speed set: 1 an animated GIF, 2 a PNG a frame. 15 frames a second,
+' the finished picture held 2 seconds. ESC stops it.
+SUB MODEM_export (which AS INTEGER)
+    DIM f AS STRING, n AS LONG, i AS LONG, cs AS LONG, wait1 AS LONG, prev AS LONG, od AS LONG, w AS LONG, h AS LONG, k AS LONG, ff AS INTEGER, t AS STRING, bits AS INTEGER
+    DIM a AS _MEM, b AS _MEM, pal AS STRING, px AS STRING, x AS INTEGER, y AS INTEGER, pw AS INTEGER, ph AS INTEGER, shownT AS DOUBLE, img AS LONG, nFiles AS LONG, at AS DOUBLE, stopped AS INTEGER
+    IF which = 1 THEN f = CYCX_save_dialog$("Export the Loading as an Animated GIF", "GIF (*.gif)|*.gif", ".gif") ELSE f = CYCX_save_dialog$("Export the Loading as PNG Frames (name_0001.png ...)", "PNG (*.png)|*.png", ".png")
+    POINTER_hide_for_dialog
+    IF LEN(f) = 0 THEN EXIT SUB
+    w = _WIDTH(MODEM.pic): h = MODEM_pic_h&: at = MODEM.at
+    IF MODEM_cps# > 0 THEN n = -INT(-(MODEM.bytes / MODEM_cps# * MODEM_FPS)) ' (rounded up: the last frame is all of it)
+    IF which = 1 THEN
+        IF _FILEEXISTS(f) THEN KILL f
+        ff = FREEFILE: OPEN f FOR BINARY AS #ff
+        t = "GIF89a" + GIF_le16$(w) + GIF_le16$(h) + CHR$(&H70) + CHR$(0) + CHR$(0) ' (each frame has its own colours)
+        IF CFG.MODEM_LOOP% THEN t = t + CHR$(&H21) + CHR$(&HFF) + CHR$(11) + "NETSCAPE2.0" + CHR$(3) + CHR$(1) + CHR$(0) + CHR$(0) + CHR$(0)
+        PUT #ff, , t: t = ""
+    END IF
+    DO WHILE _KEYHIT: LOOP
+    FOR i = 0 TO n
+        IF ABS(TIMER(.001) - shownT) > .2 THEN shownT = TIMER(.001): MODEM_say "WRITING FRAME " + _TOSTR$(i + 1) + " OF " + _TOSTR$(n + 1) + "   ESC STOPS"
+        IF _KEYHIT = 27 THEN stopped = -1: EXIT FOR
+        MODEM_paint _IIF(i = n, MODEM.bytes, INT(i * MODEM_cps# / MODEM_FPS))
+        IF which = 2 THEN
+            img = _NEWIMAGE(w, h, 32): od = _DEST: _DEST img: _PUTIMAGE (0, 0), MODEM.pic: _DEST od
+            k = ANIM_save_png%(img, MODEM_png_name$(f, i + 1, n + 1)): _FREEIMAGE img
+            IF k = 0 THEN EXIT FOR
+            nFiles = nFiles + 1: _CONTINUE
+        END IF
+        b = _MEMIMAGE(MODEM.pic)
+        IF prev THEN a = _MEMIMAGE(prev): k = mdm_part&(a.OFFSET, b.OFFSET, w, h): _MEMFREE a ELSE k = mdm_part&(0, b.OFFSET, w, h)
+        _MEMFREE b
+        cs = INT((i + 1) * 100 / MODEM_FPS + .5) - INT(i * 100 / MODEM_FPS + .5): IF i = n THEN cs = 200
+        IF k THEN
+            IF LEN(t) THEN t = GIF_gce$(wait1, -1, 1) + t: PUT #ff, , t
+            x = mdm_part_n&(0): y = mdm_part_n&(1): pw = mdm_part_n&(2): ph = mdm_part_n&(3)
+            k = _MIN(k, 256): bits = GIF_color_bits%((k))
+            px = SPACE$(CLNG(pw) * ph): mdm_part_px px: pal = STRING$(_SHL(1, bits) * 3, 0): mdm_part_pal pal
+            t = GIF_frame$(x, y, pw, ph, px, bits, pal): wait1 = cs: nFiles = nFiles + 1
+            SAFE_FREEIMAGE prev: prev = _COPYIMAGE(MODEM.pic, 32)
+        ELSE
+            wait1 = wait1 + cs ' (nothing new: the one before stays longer)
+        END IF
+    NEXT i
+    SAFE_FREEIMAGE prev
+    IF which = 1 THEN
+        IF LEN(t) THEN t = GIF_gce$(wait1, -1, 1) + t: PUT #ff, , t
+        t = CHR$(&H3B): PUT #ff, , t: CLOSE #ff
+    END IF
+    IF stopped THEN
+        MODEM_NOTE = "STOPPED AFTER " + _TOSTR$(nFiles) + " FRAMES"
+    ELSEIF nFiles = 0 _ORELSE (which = 2 _ANDALSO nFiles <= n) THEN
+        MODEM_NOTE = "COULD NOT WRITE " + f
+    ELSE
+        MODEM_NOTE = "WROTE " + RECENT_extract_filename$(f) + ": " + _TOSTR$(n + 1) + " FRAMES, " + MODEM_secs$(MODEM.bytes) + " SECONDS OF LOADING"
+        SOUND_play SND_NEW_FILE
+    END IF
+    _LOGINFO "MODEM_export: " + MODEM_NOTE
+    MODEM.at = at
+END SUB
+
+FUNCTION MODEM_png_name$ (f AS STRING, i AS LONG, n AS LONG)
+    DIM d AS INTEGER
+    d = _MAX(4, LEN(_TOSTR$(n))): MODEM_png_name$ = ANIM_path_base$(f) + "_" + RIGHT$(STRING$(d, "0") + _TOSTR$(i), d) + ".png"
+END FUNCTION
+
+SUB MODEM_say (t AS STRING) ' over the middle of the view
+    DIM img AS LONG, dS AS LONG, x AS LONG, y AS LONG
+    dS = _MAX(1, SCRN.displayScale%): img = _NEWIMAGE(LEN(t) * 8 + 24, 24, 32): IF img >= -1 THEN EXIT SUB
+    _DEST img: CLS , _RGB32(40, 40, 48): _FONT 8: _PRINTMODE _KEEPBACKGROUND: COLOR _RGB32(225, 225, 230)
+    LINE (0, 0)-(_WIDTH(img) - 1, 23), _RGB32(156, 196, 240), B: _PRINTSTRING (12, 8), t
+    _DEST 0: x = (_WIDTH(0) - _WIDTH(img) * dS) \ 2: y = _HEIGHT(0) \ 3
+    _PUTIMAGE (x, y)-(x + _WIDTH(img) * dS - 1, y + 24 * dS - 1), img, 0: _FREEIMAGE img
+    _DISPLAY
+END SUB

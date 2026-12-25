@@ -44,17 +44,33 @@ REDIM SHARED KIT_DRAIN_NAME(0) AS STRING
 DIM SHARED KIT_DRAIN_COUNT%
 
 ' Export/install dialog shared state.
-DIM SHARED KIT_TOTAL(0 TO KIT_TYPE_COUNT - 1) AS INTEGER      ' cached enumerate totals per type
 DIM SHARED KIT_EXPORT_MF AS KIT_MANIFEST                      ' metadata edited in the export dialog
 DIM SHARED KIT_OUT_PATH$                                      ' chosen export .zip path
 DIM SHARED KIT_SHOT_SRC$                                      ' full path of chosen screenshot (source on disk)
-DIM SHARED KIT_INSTALL_ON(0 TO KIT_TYPE_COUNT - 1) AS INTEGER ' install dialog: include this type?
+REDIM SHARED KIT_ITEM_ON(0) AS INTEGER                        ' install: this item too?
+REDIM SHARED KIT_ITEM_HERE(0) AS INTEGER                      ' install: TRUE = one of that name is here already
+REDIM SHARED KIT_ITEM_WHAT(0) AS INTEGER                      ' install: what then - KIT_DO_*
+CONST KIT_DO_ASK = -1, KIT_DO_OVER = 0, KIT_DO_SKIP = 1, KIT_DO_BOTH = 2
 DIM SHARED KIT_INSTALL_PATH$                                  ' chosen kit file to install
-DIM SHARED KIT_INSTALL_NONINTERACTIVE%                        ' TRUE = never open the conflict dialog (headless/scripted install)
-DIM SHARED KIT_INSTALL_AUTOCHOICE%                            ' conflict choice when non-interactive: 0 overwrite / 1 skip / 2 keep-both
 
-' Dev screenshot mode (--kit-screenshots): when KIT_SHOT_PATH$ is set, a dialog
-' saves its buffer to that PNG and closes after one frame; KIT_SHOT_SKIPPICK%
-' makes the install dialog use a preset KIT_INSTALL_PATH$ instead of a file dialog.
+' Dev screenshot mode (--kit-screenshots): the window saves a tab to this PNG and closes.
 DIM SHARED KIT_SHOT_PATH$
-DIM SHARED KIT_SHOT_SKIPPICK%
+
+' The window EXPORT KIT / INSTALL KIT (GUI/KIT-DIALOG, KITW_).
+CONST KITW_W = 600, KITW_H = 400
+TYPE KITW_OBJ
+    page   AS INTEGER ' 0 EXPORT KIT, 1 INSTALL KIT
+    n      AS INTEGER ' the things that can go in: KITW_TY / _NM / _ON (1 ... n)
+    find   AS STRING  ' FIND as it was used last
+    dirty  AS INTEGER ' a list has to be made again
+    pic    AS LONG    ' the picture of the kit to export / of the kit to install, scaled for its box
+    picIn  AS LONG
+    fnt    AS LONG    ' the font preview under the list (not ours: FONT_PREVIEW_IMG)
+    hover  AS STRING  ' the hint its last look was for
+    rev    AS INTEGER ' QA: the lists changed
+    qa     AS STRING
+END TYPE
+DIM SHARED KITW AS KITW_OBJ
+DIM SHARED KITW_OPEN(0 TO KIT_TYPE_COUNT - 1) AS INTEGER ' TRUE = the kind is open in the tree
+REDIM SHARED KITW_TY(0) AS INTEGER, KITW_NM(0) AS STRING, KITW_ON(0) AS INTEGER
+DIM SHARED KITW_MF AS KIT_MANIFEST                       ' the kit to install

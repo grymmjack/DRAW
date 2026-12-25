@@ -195,6 +195,34 @@ DIM SHARED AI_LAST_STYLE_IDX%
 DIM SHARED AI_LAST_TOOL_NAME$
 DIM SHARED AI_LAST_STYLE_NAME$
 
+' The AI window (AI/AI-DIALOG, AIW_).
+CONST AIW_W = 600, AIW_H = 400, AIW_WORDS = 14 ' (the macro words shown before MORE...)
+TYPE AIW_OBJ
+    page    AS INTEGER ' 0 GENERATE, 1 TOOLS, 2 STYLES, 3 PROMPTS
+    sel     AS INTEGER ' the one picked in the page's list
+    prompt  AS STRING
+    saved   AS INTEGER ' SAVED, TOOL, STYLE: numbers in their lists (0 = none)
+    tool    AS INTEGER
+    style   AS INTEGER
+    w       AS INTEGER
+    h       AS INTEGER
+    x       AS INTEGER
+    y       AS INTEGER
+    at      AS INTEGER ' AI_POS_*
+    seed    AS LONG
+    useSeed AS INTEGER
+    count   AS INTEGER
+    group   AS STRING
+    fold    AS INTEGER ' SHOW COMMAND is open (it stays as it was left)
+    more    AS INTEGER ' all macro words show
+    field   AS STRING  ' the field typed in last
+    dirty   AS INTEGER ' AIW_fill is due
+    stale   AS INTEGER ' the dropdowns name things that have changed
+    rev     AS INTEGER ' QA
+    qa      AS STRING
+END TYPE
+DIM SHARED AIW AS AIW_OBJ
+
 ' Results of the generate dialog (AI_DLG_generate%). Shared rather than BYREF
 ' params because QB64 passes by reference and the dialog calls into code that
 ' touches the same globals — copying out once, here, keeps that unambiguous.

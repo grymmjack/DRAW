@@ -802,7 +802,7 @@ END FUNCTION
 FUNCTION EXPLX_plan% (s AS EXPL_SPEC)
     DIM z AS INTEGER, L AS INTEGER, img AS LONG, bx AS INTEGER, by AS INTEGER, bw AS INTEGER, bh AS INTEGER
     DIM nM AS INTEGER, k AS INTEGER, n AS INTEGER, idx AS INTEGER, g AS INTEGER, guard AS INTEGER
-    DIM stem AS STRING, rel AS STRING, ext AS STRING, i AS INTEGER, j AS INTEGER, dup AS INTEGER, trimIt AS INTEGER
+    DIM stem AS STRING, rel AS STRING, ext AS STRING, i AS INTEGER, j AS INTEGER, dup AS INTEGER, trimIt AS INTEGER, blank AS INTEGER
     REDIM mags(1 TO 1) AS INTEGER
     nM = EXPLX_mags%(s, mags())
     ext = EXPLX_ext$(s)
@@ -819,6 +819,7 @@ FUNCTION EXPLX_plan% (s AS EXPL_SPEC)
             IF EXPLX_renders%(s, TRUE) THEN EXPLX_fade img, EXPLX_eff_op&(L) ' (as seen: an invisible layer is empty)
             EXPLX_content_box img, bx, by, bw, bh
             _FREEIMAGE img
+            blank = (bw = 0)
             IF bw = 0 THEN
                 IF s.skipEmpty THEN _CONTINUE
                 bx = 0: by = 0: bw = SCRN.canvasW&: bh = SCRN.canvasH&
@@ -844,7 +845,7 @@ FUNCTION EXPLX_plan% (s AS EXPL_SPEC)
                 EXPL_ITEMS(n).bx = bx: EXPL_ITEMS(n).by = by
                 EXPL_ITEMS(n).bw = bw: EXPL_ITEMS(n).bh = bh
                 EXPL_ITEMS(n).mag = mags(k)
-                EXPL_ITEMS(n).idx = idx
+                EXPL_ITEMS(n).idx = idx: EXPL_ITEMS(n).blank = blank
                 EXPL_ITEMS(n).sx = 0: EXPL_ITEMS(n).sy = 0
                 EXPL_ITEMS(n).file = "": EXPL_ITEMS(n).rel = ""
             NEXT k
@@ -1065,11 +1066,37 @@ FUNCTION EXPLX_existing% (s AS EXPL_SPEC)
     DO
         p = INSTR(t, CHR$(10))
         IF p = 0 THEN EXIT DO
-        IF _FILEEXISTS(LEFT$(t, p - 1)) THEN n = n + 1
+        IF _FILEEXISTS(LEFT$(t, p - 1)) THEN IF EXPLX_skips%(MID$(LEFT$(t, p - 1), LEN(EXPLX_dest$(s)) + 1)) = 0 THEN n = n + 1
         t = MID$(t, p + 1)
     LOOP
     EXPLX_existing% = n
 END FUNCTION
+
+
+''
+' TRUE: file f (its path under the destination) is left out of this export.
+FUNCTION EXPLX_skips% (f AS STRING)
+    IF LEN(EXPL_SKIP) THEN EXPLX_skips% = INSTR(EXPL_SKIP, CHR$(10) + f + CHR$(10)) > 0
+END FUNCTION
+
+''
+' The same for a file named after the document (a sheet, a data file, the program).
+FUNCTION EXPLX_skips_doc% (tail AS STRING, mag AS INTEGER, nMags AS INTEGER, ext AS STRING)
+    EXPLX_skips_doc% = EXPLX_skips%(EXPLX_mag_name$(EXPLX_doc_name$ + tail, mag, nMags) + ext)
+END FUNCTION
+
+''
+' Take the pictures left out off the plan (the names stay as listed); the data files and the
+' program then do not speak of them either.
+SUB EXPLX_drop_skipped (s AS EXPL_SPEC)
+    DIM i AS INTEGER, n AS INTEGER
+    IF LEN(EXPL_SKIP) = 0 _ORELSE s.sheet <> EXPL_SHEET_OFF THEN EXIT SUB
+    FOR i = 1 TO EXPL_N
+        IF EXPLX_skips%(EXPLX_os_path$(_TRIM$(EXPL_ITEMS(i).rel))) THEN _CONTINUE
+        n = n + 1: IF n < i THEN EXPL_ITEMS(n) = EXPL_ITEMS(i)
+    NEXT i
+    EXPL_N = n
+END SUB
 
 
 ''
@@ -1093,7 +1120,8 @@ FUNCTION EXPLX_run% (spec AS EXPL_SPEC)
     FOR k = 1 TO 6
         EXPL_SHEET_FILE(k) = "": EXPL_SHEET_W(k) = 0: EXPL_SHEET_H(k) = 0
     NEXT k
-    IF EXPLX_plan%(s) = 0 THEN EXPL_REPORT = "NO LAYERS TO EXPORT" + EXPLX_no_group$: EXPLX_seen_clear: EXIT FUNCTION
+    IF EXPLX_plan%(s) = 0 THEN EXPL_SKIP = "": EXPL_REPORT = "NO LAYERS TO EXPORT" + EXPLX_no_group$: EXPLX_seen_clear: EXIT FUNCTION
+    EXPLX_drop_skipped s
     IF EXPLX_dest$(s) <> "" THEN PATHS_ensure_dir EXPLX_dest$(s)
     nM = EXPLX_mags%(s, mags())
     _LOGINFO "EXPORT LAYERS:" + STR$(EXPL_N) + " items to " + _TRIM$(s.dest)
@@ -1126,7 +1154,7 @@ FUNCTION EXPLX_run% (spec AS EXPL_SPEC)
     FOR k = 1 TO nM
         IF s.sheet <> EXPL_SHEET_OFF THEN
             EXPLX_sheet_layout s, mags(k), sw, sh
-            IF sw > 0 _ANDALSO sh > 0 THEN
+            IF sw > 0 _ANDALSO sh > 0 _ANDALSO EXPLX_skips_doc%("-sheet", mags(k), nM, EXPLX_ext$(s)) = 0 THEN
                 sheet = _NEWIMAGE(sw, sh, 32)
                 IF sheet < -1 THEN
                     oldDest = _DEST: _DEST sheet: CLS , _RGBA32(0, 0, 0, 0): _DEST oldDest
@@ -1154,13 +1182,14 @@ FUNCTION EXPLX_run% (spec AS EXPL_SPEC)
                 END IF
             END IF
         END IF
-        IF s.jsonOn THEN EXPLX_write_json s, mags(k), nM, k, failed
-        IF s.csvOn THEN EXPLX_write_csv s, mags(k), nM, k, failed
-        IF s.basDataOn THEN EXPLX_write_bas_data s, mags(k), nM, k, failed
-        IF s.basUdtOn THEN EXPLX_write_bas_udt s, mags(k), nM, k, failed
-        IF s.srcOn THEN EXPLX_write_source s, mags(k), nM, k, failed
+        IF s.jsonOn _ANDALSO EXPLX_skips_doc%("", mags(k), nM, ".json") = 0 THEN EXPLX_write_json s, mags(k), nM, k, failed
+        IF s.csvOn _ANDALSO EXPLX_skips_doc%("", mags(k), nM, ".csv") = 0 THEN EXPLX_write_csv s, mags(k), nM, k, failed
+        IF s.basDataOn _ANDALSO EXPLX_skips_doc%("-data", mags(k), nM, ".bas") = 0 THEN EXPLX_write_bas_data s, mags(k), nM, k, failed
+        IF s.basUdtOn _ANDALSO EXPLX_skips_doc%("-sprites", mags(k), nM, ".bas") = 0 THEN EXPLX_write_bas_udt s, mags(k), nM, k, failed
+        IF s.srcOn _ANDALSO EXPLX_skips_doc%("", mags(k), nM, ".bas") = 0 THEN EXPLX_write_source s, mags(k), nM, k, failed
     NEXT k
 
+    EXPL_SKIP = "" ' (this time only)
     EXPLX_seen_clear
     EXPLX_recent_add _TRIM$(s.dest)
     EXPL_LAST = s

@@ -98,6 +98,7 @@ SUB FXW_def (act AS INTEGER)
         CASE 2279: FXW_is 69, "reptile-skin", "Reptile Skin", FXW_K_ADJUST, "whole mix=TEXMIX"
         CASE 2280: FXW_is 70, "diamond-plate", "Diamond Plate", FXW_K_ADJUST, "whole"
         CASE 2281: FXW_is 71, "lightning", "Lightning", FXW_K_ADJUST, "whole"
+        CASE 1516: FXW_is 72, "remap-to-palette", "Remap to Palette", FXW_K_ALL, "whole pick=PAIRS w=620 h=400 view=310"
     END SELECT
 END SUB
 
@@ -110,6 +111,7 @@ SUB FXW_is (idx AS INTEGER, f AS STRING, lbl AS STRING, kind AS INTEGER, flags A
     FXW.pad = _MAX(80, VAL(FXW_flag$(p, "pad")))
     FXW.pick = FXW_flag$(p, "pick"): FXW.oldMix = FXW_flag$(p, "mix")
     FXW.sIn = FXW_flag$(p, "in"): FXW.sOut = FXW_flag$(p, "out")
+    FXW.w = _MAX(FXW_W, VAL(FXW_flag$(p, "w"))): FXW.h = _MAX(FXW_H, VAL(FXW_flag$(p, "h"))): FXW.vw = _MAX(256, VAL(FXW_flag$(p, "view")))
 END SUB
 
 FUNCTION FXW_flag$ (p AS STRING, nm AS STRING)
@@ -128,6 +130,7 @@ FUNCTION FXW_render& (src AS LONG)
         CASE 2005: IF FXW_num%("BLURTYPE") >= 3 _ANDALSO ANIM_CV_rect%(x0, y0, x1, y1) = 0 THEN FXW_render& = FXW_blur_round&(src): EXIT FUNCTION ' (the lightbox: each frame round its own middle, below)
             FXW_render& = IMAGE_ADJ_blur_typed&(src, FXW_num%("BLURTYPE"), FXW_num%("RADIUS"), FXW_num%("BANGLE"))
         CASE 2124: FXW_render& = IMAGE_ADJ_dropshadow&(src, FXW_num%("DISTANCE"), FXW_num%("SOFT"), FXW_num%("ANGLE"), FXW_num%("OPAC"), FXW_color~&("COLOR"))
+        CASE 1516: FXW_render& = PALETTE_LOADER_remap_preview&(src, FXW_num%("DITHER"), FXW_num%("STRENGTH") / 100)
         CASE 2002: FXW_render& = FXW_hue_sat&(src)
         CASE 2003: FXW_render& = GJ_IMGADJ_Levels(src, FXW_num%("INMIN"), FXW_num%("INMAX"), FXW_num%("OUTMIN"), FXW_num%("OUTMAX"))
         CASE 2004: FXW_render& = GJ_IMGADJ_ColorBalance(src, FXW_num%("REDSHIFT"), FXW_num%("GREENSHIFT"), FXW_num%("BLUESHIFT"), FXW_num%("CBPRESERVEBLACKS"))
@@ -302,6 +305,8 @@ FUNCTION FXW_parse% (act AS INTEGER)
                 CASE "color": ty = FXW_T_COLOR
                 CASE "list": ty = FXW_T_LIST
                 CASE "point": ty = FXW_T_POINT
+                CASE "palette": ty = FXW_T_PALETTE
+                CASE "pairs": ty = FXW_T_PAIRS
                 CASE ELSE: ty = FXW_T_RANGE
             END SELECT
             lb = _TRIM$(MID$(l, 8, a - 8)) ' the label before the input, else after it
@@ -317,11 +322,12 @@ FUNCTION FXW_parse% (act AS INTEGER)
         END IF
     LOOP
     IF FXW.n = 0 _ORELSE LEN(FXW.id) = 0 THEN _LOGWARN "EFFECT WINDOW: cannot read " + FXW.file: EXIT FUNCTION
+    FXW.ownN = FXW.n: FXW_parse% = TRUE
+    IF FXW.kind = FXW_K_ALL THEN EXIT FUNCTION
     FXW_add "MIX", "MIX", FXW_T_RANGE, 0, 100, "100"
     FXW_XT(FXW.n) = "%": FXW_ST(FXW.n) = "HOW MUCH OF THE EFFECT: 0 = THE PICTURE AS IT WAS"
     FXW_add "BLEND", "BLEND", FXW_T_BLEND, 0, 0, "NORMAL"
     FXW_ST(FXW.n) = "HOW THE EFFECT GOES OVER THE PICTURE"
-    FXW_parse% = TRUE
 END FUNCTION
 
 ''
@@ -457,7 +463,7 @@ END SUB
 SUB FXW_acts_put ()
     DIM i AS INTEGER
     FOR i = 1 TO FXW.n
-        IF FXW_TY(i) = FXW_T_COLOR _ORELSE FXW_TY(i) = FXW_T_BLEND _ORELSE FXW_TY(i) = FXW_T_POINT THEN
+        IF FXW_TY(i) = FXW_T_COLOR _ORELSE FXW_TY(i) = FXW_T_BLEND _ORELSE FXW_TY(i) >= FXW_T_POINT THEN
             IF FXW_V(i) <> FXW_DF(i) THEN ACTS_prm_put_str FXW_NM(i), FXW_V(i)
         ELSEIF FXW_NM(i) <> "MIX" _ORELSE FXW_V(i) <> FXW_DF(i) THEN
             ACTS_prm_put FXW_NM(i), VAL(FXW_V(i))
@@ -536,11 +542,8 @@ END SUB
 SUB FXW_pr_save ()
     DIM nm AS STRING, dflt AS STRING
     IF LEN(FXW.prCur) _ANDALSO LEFT$(FXW.prCur, 1) <> "*" THEN dflt = FXW.prCur ELSE dflt = "Preset" + STR$(FXW.prN + 1)
-    nm = PENPR_clean$(LPPR_prompt$("Save Preset", "Name (an existing name is replaced):", dflt))
+    nm = PENPR_clean$(LPPR_prompt$("Save Preset", "Name:", dflt, "NAME NAME@" + FXW_dir$ + "*.uxp"))
     IF LEN(nm) = 0 THEN EXIT SUB
-    IF _FILEEXISTS(FXW_dir$ + nm + ".uxp") _ANDALSO LCASE$(nm) <> LCASE$(dflt) THEN
-        IF LPPR_confirm%("Replace Preset", "A preset named '" + nm + "' exists. Replace it?") = 0 THEN EXIT SUB
-    END IF
     IF UX_preset_write%(FXW_dir$ + nm + ".uxp", "DRAW effect preset: " + nm + " (" + FXW.id + ")", FXW_vals$) = 0 THEN STATUS_flash "PRESET NOT SAVED (CAN'T WRITE " + FXW_dir$ + ")"
     FXW_pr_scan
     FXW_form_make
@@ -566,9 +569,10 @@ FUNCTION FXW_row$ (i AS INTEGER)
     DIM h AS STRING, q AS STRING, n AS STRING, d AS STRING, st AS STRING, sh AS STRING, nameTag AS STRING, p AS LONG, e AS LONG, k AS INTEGER, l AS STRING
     q = CHR$(34): n = FXW_NM(i): d = FXW_DF(i)
     IF FXW_TY(i) = FXW_T_COLOR THEN d = "'" + FXW_hex$(d) + "'"
-    IF FXW_TY(i) = FXW_T_BLEND _ORELSE FXW_TY(i) = FXW_T_RADIO _ORELSE FXW_TY(i) = FXW_T_LIST _ORELSE FXW_TY(i) = FXW_T_POINT THEN d = "'" + d + "'"
+    IF FXW_TY(i) = FXW_T_BLEND _ORELSE FXW_TY(i) = FXW_T_RADIO _ORELSE FXW_TY(i) = FXW_T_LIST _ORELSE FXW_TY(i) >= FXW_T_POINT THEN d = "'" + d + "'"
     IF LEN(FXW_ST(i)) THEN st = " status=" + q + FXW_ST(i) + q
     IF LEN(FXW_IF(i)) THEN sh = " show-if=" + q + FXW_IF(i) + q
+    IF FXW_TY(i) = FXW_T_PAIRS THEN FXW_row$ = RMP_html$(FXW_V(i)): EXIT FUNCTION
     ' the name: yellow while the value is not its default; a double-click puts that back
     nameTag = "<span class='nm' style=" + q + "color: {IIF(" + n + " <> " + d + ", '#ffff80', '" + LEFT$(UX_css_color$(THEME.DIALOG_label_fg~&), 7) + "')}" + q + _
         " on-dblclick=" + q + n + " = " + d + q + ">" + FXW_LB(i) + "</span>"
@@ -605,6 +609,8 @@ FUNCTION FXW_row$ (i AS INTEGER)
                 p = e + 1: k = k + 1
             LOOP
             h = h + "</select>"
+        CASE FXW_T_PALETTE
+            h = h + nameTag + "<select id='S_" + n + "' name='" + n + "'>" + RMP_to_options$(FXW_V(i)) + "</select>"
         CASE FXW_T_POINT
             h = h + nameTag + "<input type='hidden' name='" + n + "' value='" + FXW_V(i) + "'><span class='pt'>{IIF(" + n + " = '', 'CLICK THE PICTURE', " + n + ")}</span>" + _
                 "<button id='USE_" + n + "' enable-if=" + q + n + " <> ''" + q + " on-click=" + q + n + " = ''" + q + ">" + FXW_XT(i) + "</button>"
@@ -626,7 +632,7 @@ FUNCTION FXW_html$ ()
     h = "<style>body { margin: 0; height: 100%; }" + _
         " form { display: flex; flex-direction: column; width: 100%; height: 100%; padding: 6px; }" + _
         " .main { display: flex; flex-direction: row; flex: 1 1 0; min-height: 0; }" + _
-        " .view { width: 256px; flex: 0 0 auto; display: flex; flex-direction: column; margin-right: 8px; }" + _
+        " .view { width: " + _TRIM$(STR$(FXW.vw)) + "px; flex: 0 0 auto; display: flex; flex-direction: column; margin-right: 8px; }" + _
         " .view .ux-canvas { flex: 1 1 0; min-height: 0; border: 0; padding: 0; margin: 0; }" + _
         " .tools { display: flex; flex-direction: row; align-items: center; flex: 0 0 auto; margin-top: 4px; }" + _
         " .tools button { margin-right: 3px; padding: 1px 7px; } .tools .zt { flex: 1 1 0; text-align: right; }" + _
@@ -641,17 +647,18 @@ FUNCTION FXW_html$ ()
         " .pre { display: flex; flex-direction: row; align-items: center; flex: 0 0 auto; margin-top: 6px; }" + _
         " .pre .nm { flex: 0 0 48px; } .pre select { flex: 1 1 0; } .pre button { margin-left: 4px; padding: 1px 8px; }" + _
         " .end { display: flex; flex-direction: row; flex: 0 0 auto; margin-top: 6px; } .end button { flex: 1 1 0; padding: 3px 0; margin: 0 3px; border-width: 1px; }" + _
-        FXW_button_css$("OK", DLG_BTN_PRIMARY) + FXW_button_css$("RESET", DLG_BTN_WARN) + FXW_button_css$("CANCEL", DLG_BTN_CANCEL) + "</style>"
+        FXW_button_css$("OK", DLG_BTN_PRIMARY) + FXW_button_css$("RESET", DLG_BTN_WARN) + FXW_button_css$("CANCEL", DLG_BTN_CANCEL) + _IIF(FXW.kind = FXW_K_ALL, RMP_css$, "") + "</style>"
     h = h + "<form id='FXWINDOW'><div class='main'><div class='view'>"
     h = h + "<canvas name='PREVIEW' width='256' height='200' style='width: auto; height: auto;' status='BEFORE | AFTER: DRAG THE YELLOW LINE, DRAG THE PICTURE TO MOVE IT, WHEEL ZOOMS'></canvas>"
     h = h + "<div class='tools'><button id='ZOUT' status='ZOOM OUT'>-</button><button id='ZIN' status='ZOOM IN'>+</button>" + _
             "<button id='BEFORE' status='HOLD IT TO SEE THE PICTURE WITHOUT THE EFFECT' on-mousedown='UX_BEFORE = 1' on-mouseup='UX_BEFORE = 0'>BEFORE</button>" + PVG_buttons$ + "<span class='zt'>{ZOOMTEXT}</span></div></div>"
     h = h + "<div class='rows'>"
-    FOR i = 1 TO FXW.n - 2
+    FOR i = 1 TO FXW.ownN
         h = h + FXW_row$(i)
         IF FXW_NM(i) = FXW.pick _ANDALSO FXW_TY(i) = FXW_T_COLOR THEN h = h + "<div class='note'>CLICK THE COLOR IN THE PICTURE</div>"
     NEXT i
-    h = h + "<details" + _IIF(FXW.mixOpen, " open", "") + "><summary id='MIXFOLD' status='MIX THE EFFECT WITH THE PICTURE AS IT WAS'>MIX AND BLEND</summary>" + FXW_row$(FXW.n - 1) + FXW_row$(FXW.n) + "</details></div></div>"
+    IF FXW.n > FXW.ownN THEN h = h + "<details" + _IIF(FXW.mixOpen, " open", "") + "><summary id='MIXFOLD' status='MIX THE EFFECT WITH THE PICTURE AS IT WAS'>MIX AND BLEND</summary>" + FXW_row$(FXW.n - 1) + FXW_row$(FXW.n) + "</details>"
+    h = h + "</div></div>"
     h = h + "<div class='pre'><span class='nm'>PRESET</span><select name='PRESET'><option value=''>(CHANGED)</option><option value='*DEFAULT'>DEFAULT</option>"
     IF LEN(FXW_last$) THEN h = h + "<option value='*LAST'>LAST USED</option>"
     FOR i = 1 TO FXW.prN: h = h + "<option value=" + q + FXW_PR(i) + q + ">" + UCASE$(FXW_PR(i)) + "</option>": NEXT i
@@ -699,6 +706,7 @@ SUB FXW_push ()
         UX_set FXW_NM(i), v
         IF FXW_TY(i) = FXW_T_ANGLE THEN FXW_dial i
     NEXT i
+    IF FXW.kind = FXW_K_ALL THEN RMP_take
     FXW.prCur = FXW_pr_match$
     UX_set "PRESET", FXW.prCur
     FXW.dirty = TRUE: FXW.changeT = 0
@@ -714,7 +722,7 @@ FUNCTION FXW_pull% ()
         IF FXW_TY(i) = FXW_T_COLOR THEN
             v = LEFT$(UCASE$(v), 7)
             IF v = FXW_hex$(FXW_DF(i)) THEN v = FXW_DF(i) ' (the paint colour itself: it goes on following it)
-        ELSEIF FXW_TY(i) <> FXW_T_BLEND _ANDALSO FXW_TY(i) <> FXW_T_POINT THEN
+        ELSEIF FXW_TY(i) <> FXW_T_BLEND _ANDALSO FXW_TY(i) < FXW_T_POINT THEN
             v = _TRIM$(STR$(CLNG(VAL(v))))
         END IF
         IF v <> FXW_V(i) THEN
@@ -723,6 +731,7 @@ FUNCTION FXW_pull% ()
         END IF
     NEXT i
     IF ch THEN
+        IF FXW.kind = FXW_K_ALL THEN RMP_take
         FXW.prCur = FXW_pr_match$
         UX_set "PRESET", FXW.prCur
         FXW.dirty = TRUE: FXW.changeT = TIMER(.001)
@@ -770,7 +779,7 @@ SUB FXW_view_start ()
     w = SCRN.canvasW&: h = SCRN.canvasH&
     FXW.px = w / 2: FXW.py = h / 2
     IF ANIM_CV_rect%(x0, y0, x1, y1) THEN w = x1: h = y1: FXW.px = x0 + w / 2: FXW.py = y0 + h / 2
-    IF IMGADJ_sel_active% THEN
+    IF IMGADJ_sel_active% <> 0 _ANDALSO FXW.kind <> FXW_K_ALL THEN
         IF IMGADJ_sel_bbox%(x0, y0, x1, y1) THEN w = x1 - x0 + 1: h = y1 - y0 + 1: FXW.px = x0 + w / 2: FXW.py = y0 + h / 2
     END IF
     FXW.z = FXW_Z_ONE
@@ -807,7 +816,7 @@ SUB FXW_capture (ctx AS DIALOG_CTX)
     DIM w AS LONG, h AS LONG, x AS LONG, y AS LONG
     IF FXW.whole THEN
         IF FXW.rw THEN EXIT SUB
-        IF ANIM_CV_rect%(x, y, w, h) = 0 _ANDALSO FXW.place <> 0 THEN
+        IF ANIM_CV_rect%(x, y, w, h) = 0 _ANDALSO FXW.place <> 0 _ANDALSO FXW.kind <> FXW_K_ALL THEN
             x = -LAYERS(CURRENT_LAYER%).apronW%: y = -LAYERS(CURRENT_LAYER%).apronH%
             w = SCRN.canvasW& - 2 * x: h = SCRN.canvasH& - 2 * y
         ELSEIF FXW.place = 0 THEN
@@ -820,8 +829,22 @@ SUB FXW_capture (ctx AS DIALOG_CTX)
         x = x - FXW.pad: y = y - FXW.pad: w = w + 2 * FXW.pad: h = h + 2 * FXW.pad
     END IF
     FXW.rx = x: FXW.ry = y: FXW.rw = w: FXW.rh = h
-    IMAGE_ADJ_capture_region ctx, x, y, w, h
+    IF FXW.kind = FXW_K_ALL THEN FXW_capture_all ctx, x, y, w, h ELSE IMAGE_ADJ_capture_region ctx, x, y, w, h
     FXW.dirty = TRUE: FXW.changeT = 0
+END SUB
+
+''
+' All that is visible, that part of it.
+SUB FXW_capture_all (ctx AS DIALOG_CTX, x AS LONG, y AS LONG, w AS LONG, h AS LONG)
+    DIM f AS LONG
+    f = LAYERS_flatten&
+    SAFE_FREEIMAGE ctx.origThumb
+    ctx.origThumb = _NEWIMAGE(w, h, 32)
+    IF f >= -1 _ORELSE ctx.origThumb >= -1 THEN EXIT SUB
+    _DONTBLEND f: _DONTBLEND ctx.origThumb
+    _PUTIMAGE (-x, -y), f, ctx.origThumb
+    _BLEND ctx.origThumb
+    _FREEIMAGE f
 END SUB
 
 ''
@@ -838,6 +861,7 @@ SUB FXW_compute (ctx AS DIALOG_CTX)
     ctx.previewThumb = FXW_render&(src)
     IMGADJ_PROGRESS_OFF = FALSE
     SELECT CASE FXW.kind
+        CASE FXW_K_ALL ' (as rendered)
         CASE FXW_K_EDGE: IMAGE_ADJ_fx_preview_finish ctx, 1
         CASE FXW_K_EDGE_IN
             IF src = ctx.origThumb THEN FXW_alpha_of src, ctx.previewThumb
@@ -874,6 +898,7 @@ END SUB
 ' sums of the live effect lanes (TOOLS/LAYER-FX).
 SUB FXW_mix (bef AS LONG, aft AS LONG)
     DIM mx AS INTEGER, bl AS INTEGER, r AS LONG, m1 AS _MEM, m2 AS _MEM
+    IF FXW.kind = FXW_K_ALL THEN EXIT SUB ' (it has none)
     mx = FXW_num%("MIX"): bl = FXW_blend%
     IF mx >= 100 _ANDALSO bl = BLEND_NORMAL THEN EXIT SUB
     IF bef >= -1 _ORELSE aft >= -1 THEN EXIT SUB
@@ -924,14 +949,19 @@ END SUB
 ''
 ' The preview box: before | after, the yellow line between them.
 SUB FXW_show (ctx AS DIALOG_CTX)
-    DIM m AS INTEGER, h2 AS INTEGER, i AS INTEGER, oldDest AS LONG, yel AS _UNSIGNED LONG
+    DIM m AS INTEGER, h2 AS INTEGER, i AS INTEGER, oldDest AS LONG, yel AS _UNSIGNED LONG, p AS LONG, aft AS LONG
     IF FXW.img < -1 _ANDALSO (_WIDTH(FXW.img) <> FXW.bw _ORELSE _HEIGHT(FXW.img) <> FXW.bh) THEN SAFE_FREEIMAGE FXW.img: SAFE_FREEIMAGE FXW.half: FXW.img = 0: FXW.half = 0
     IF FXW.img >= -1 THEN FXW.img = _NEWIMAGE(FXW.bw, FXW.bh, 32): FXW.half = _NEWIMAGE(FXW.bw, FXW.bh, 32)
     yel = THEME.DIALOG_preview_split~&
     m = INT(FXW.bw * FXW.split): h2 = FXW.bh \ 2
-    FXW_blit ctx.origThumb, FXW.img
+    p = RMP_lit&(ctx.origThumb, ctx.origThumb)
+    FXW_blit p, FXW.img
+    IF p <> ctx.origThumb THEN _FREEIMAGE p
     IF FXW.before = 0 _ANDALSO m < FXW.bw THEN
-        FXW_blit _IIF(ctx.previewThumb < -1, ctx.previewThumb, ctx.origThumb), FXW.half
+        aft = _IIF(ctx.previewThumb < -1, ctx.previewThumb, ctx.origThumb)
+        p = RMP_lit&(aft, ctx.origThumb)
+        FXW_blit p, FXW.half
+        IF p <> aft THEN _FREEIMAGE p
         _DONTBLEND FXW.half
         _PUTIMAGE (m, 0), FXW.half, FXW.img, (m, 0)-(FXW.bw - 1, FXW.bh - 1)
     END IF
@@ -994,6 +1024,10 @@ SUB FXW_pick_at (ctx AS DIALOG_CTX, mx AS INTEGER, my AS INTEGER)
     _SOURCE ctx.origThumb
     c = POINT(x - FXW.rx, y - FXW.ry)
     _SOURCE oldSrc
+    IF FXW_TY(i) = FXW_T_PAIRS THEN
+        IF _ALPHA32(c) > 0 THEN RMP_pick c AND &HFFFFFF
+        EXIT SUB
+    END IF
     IF _ALPHA32(c) > 0 THEN UX_set FXW.pick, "#" + RIGHT$("00000" + HEX$(c AND &HFFFFFF), 6)
 END SUB
 
@@ -1010,7 +1044,7 @@ SUB FXW_open (act AS INTEGER)
     IF FXW_parse%(act) = 0 THEN STATUS_flash "THIS EFFECT'S WINDOW COULD NOT BE READ (ASSETS/UI/EFFECTS)": EXIT SUB
     FXW_take FXW_last$
     FOR i = 1 TO FXW.n
-        IF FXW_TY(i) = FXW_T_POINT THEN FXW_V(i) = FXW_DF(i) ' (a place in the picture it was used on)
+        IF FXW_TY(i) >= FXW_T_POINT THEN FXW_V(i) = FXW_DF(i) ' (a place, a palette, pairs: of the picture it was used on)
     NEXT i
     FXW_acts_take
     ok = TRUE
@@ -1044,9 +1078,10 @@ FUNCTION FXW_run% ()
     FXW.img = 0: FXW.half = 0: FXW.drawn = 0: FXW.secs = 0: FXW.qaWas = "": FXW.bw = 0
     UX_host_status "" ' (not the hint of the form before)
     FXW_pr_scan
+    IF FXW.kind = FXW_K_ALL THEN RMP_open
     FXW_form_make
     IF FXW.frm <= 0 THEN STATUS_flash "THE EFFECT WINDOW COULD NOT BE MADE": EXIT FUNCTION
-    DIALOG_init ctx, FXW_W, FXW_H
+    DIALOG_init ctx, FXW.w, FXW.h
     th = THEME.DIALOG_title_height%: fw = ctx.w - 2: fh = ctx.h - th - 1
     first = TRUE
     DO
@@ -1070,11 +1105,13 @@ FUNCTION FXW_run% ()
                 IF FXW.secs <= FXW_QUICK _ORELSE wait1 < 0 _ORELSE wait1 >= FXW_REST THEN FXW_compute ctx
             END IF
             IF FXW.paint THEN FXW_show ctx
+            IF FXW.kind = FXW_K_ALL THEN RMP_tick ctx.fontH
             IF UXD_update%(FXW.frm, fw, fh) THEN _LOGTRACE "EFFECT WINDOW: form redrawn"
         END IF
         _DEST ctx.imgHandle
         DIALOG_draw_frame ctx, FXW.title
         UXD_put FXW.frm, 1, th
+        IF FXW.kind = FXW_K_ALL THEN RMP_ghost ctx.mx, ctx.my
         IF LEN(DOCK_DUMP_PATH) THEN FXW_qa ctx, th
         DIALOG_blit ctx
     LOOP UNTIL ctx.done
@@ -1132,6 +1169,7 @@ SUB FXW_mouse (ctx AS DIALOG_CTX, th AS INTEGER, fw AS INTEGER, fh AS INTEGER)
                     FXW.held = FXW_H_DIAL + i
                 END IF
             NEXT i
+            IF RMP_press%(mx, my, pressed) THEN FXW.held = FXW_H_PAIR: IF UX_typing% THEN UX_blur
         END IF
     END IF
     IF b THEN
@@ -1158,7 +1196,10 @@ SUB FXW_mouse (ctx AS DIALOG_CTX, th AS INTEGER, fw AS INTEGER, fh AS INTEGER)
     ELSE
         UXD_mouse FXW.frm, mx, my, 0
     END IF
+    UX_use FXW.frm
+    IF FXW.kind = FXW_K_ALL THEN RMP_mouse mx, my, (FXW.held = FXW_H_PAIR)
     IF b = 0 THEN
+        IF FXW.held = FXW_H_PAIR THEN RMP_drop mx, my
         IF FXW.held = FXW_H_PAN _ANDALSO FXW.pickB <> 0 _ANDALSO ABS(mx - FXW.gx) <= 2 _ANDALSO ABS(my - FXW.gy) <= 2 THEN FXW_pick_at ctx, mx - FXW.bx, my - FXW.by
         FXW.held = 0
         UX_use FXW.frm
@@ -1188,6 +1229,7 @@ SUB FXW_key (ctx AS DIALOG_CTX, k AS LONG)
         CASE 13: IF FXW_pull% THEN _LOGTRACE "EFFECT WINDOW: a typed value taken"
             ctx.done = TRUE: ctx.result = TRUE
         CASE 27: ctx.done = TRUE: ctx.result = FALSE
+        CASE 26, 90, 122: IF FXW.kind = FXW_K_ALL _ANDALSO (UX_mods% AND 1) <> 0 THEN RMP_undo_one
         CASE 34304: UXIN_open FXW.frm, "EFFECT " + FXW.title
         CASE ELSE: IF UXD_key%(FXW.frm, k) THEN _LOGTRACE "EFFECT WINDOW: key taken"
     END SELECT
@@ -1206,6 +1248,7 @@ SUB FXW_events (ctx AS DIALOG_CTX)
     LOOP
     UXD.inModal = FALSE
     IF LEN(pick) THEN FXW_pr_pick pick ELSE IF FXW_pull% THEN _LOGTRACE "EFFECT WINDOW: values changed"
+    IF FXW.kind = FXW_K_ALL _ANDALSO RMP_chips_h% <> RMP.ch THEN FXW_form_make: UX_use FXW.frm ' (a palette of another size)
     b4 = (UX_get$("UX_BEFORE") <> "0")
     IF PVG_pull% THEN FXW.paint = TRUE
     IF b4 <> FXW.before THEN FXW.before = b4: FXW.paint = TRUE
@@ -1216,6 +1259,8 @@ SUB FXW_events (ctx AS DIALOG_CTX)
         CASE "RESET": FXW_take FXW_defaults$: FXW_push
         CASE "ZIN": FXW_zoom_by 1, FXW.bw \ 2, FXW.bh \ 2
         CASE "ZOUT": FXW_zoom_by -1, FXW.bw \ 2, FXW.bh \ 2
+        CASE "NEAREST": RMP_set ""
+        CASE "PUNDO": RMP_undo_one
         CASE "SAVE": FXW_pr_save
         CASE "DEL": FXW_pr_delete
     END SELECT
@@ -1231,6 +1276,7 @@ END SUB
 SUB FXW_apply ()
     DIM tg(1 TO MAX_LAYERS) AS INTEGER, res(1 TO MAX_LAYERS) AS LONG, edge(1 TO MAX_LAYERS) AS LONG
     DIM n AS INTEGER, i AS INTEGER, saveCL AS INTEGER, bef AS LONG, mixed AS INTEGER, ahead AS INTEGER, L AS INTEGER, stopped AS INTEGER
+    IF FXW.kind = FXW_K_ALL THEN RMP_apply: EXIT SUB
     IMAGE_ADJ_collect_targets tg(), n
     IF n = 0 _ORELSE FXW_num%("MIX") = 0 THEN EXIT SUB ' (MIX 0 = none of it: no undo step)
     mixed = (FXW_num%("MIX") < 100 _ORELSE FXW_blend% <> BLEND_NORMAL)
@@ -1309,7 +1355,9 @@ SUB FXW_qa (ctx AS DIALOG_CTX, th AS INTEGER)
         n = FXW_NM(i)
         IF FXW_TY(i) = FXW_T_RADIO THEN
             FOR k = 0 TO FXW_HI(i): t = t + FXW_qa_box$(ctx, th, n + _TRIM$(STR$(k)), "#S_" + n + _TRIM$(STR$(k))): NEXT k
-        ELSEIF FXW_TY(i) = FXW_T_BLEND _ORELSE FXW_TY(i) = FXW_T_LIST THEN
+        ELSEIF FXW_TY(i) = FXW_T_PAIRS THEN
+            t = t + RMP_qa$ + FXW_qa_pairs$(ctx, th)
+        ELSEIF FXW_TY(i) = FXW_T_BLEND _ORELSE FXW_TY(i) = FXW_T_LIST _ORELSE FXW_TY(i) = FXW_T_PALETTE THEN
             t = t + FXW_qa_box$(ctx, th, n, "[name=" + n + "]")
         ELSE
             t = t + FXW_qa_box$(ctx, th, n, "#S_" + n)
@@ -1326,12 +1374,31 @@ SUB FXW_qa (ctx AS DIALOG_CTX, th AS INTEGER)
     FXW_qa_write t + "FXWT" + DOCK_n$(CLNG(FXW.secs * 1000))
 END SUB
 
+''
+' REMAP TO PALETTE's rows and palette colors in view: PAIRS, ROW<n>, CHIP<n>, NEAREST, PUNDO.
+FUNCTION FXW_qa_pairs$ (ctx AS DIALOG_CTX, th AS INTEGER)
+    DIM t AS STRING, i AS INTEGER, kind AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER
+    t = FXW_qa_box$(ctx, th, "PAIRS", "#PBOX") + FXW_qa_box$(ctx, th, "NEAREST", "#NEAREST") + FXW_qa_box$(ctx, th, "PUNDO", "#PUNDO")
+    FOR kind = 0 TO 1
+        FOR i = 0 TO _IIF(kind, REMAP_N, RMP.n) - 1
+            IF RMP_box%(kind, i, x, y, w, h) THEN t = t + FXW_qa_xy$(ctx, th, _IIF(kind, "CHIP", "ROW") + _TRIM$(STR$(i)), x, y, w, h)
+        NEXT i
+    NEXT kind
+    FXW_qa_pairs$ = t
+END FUNCTION
+
 FUNCTION FXW_qa_box$ (ctx AS DIALOG_CTX, th AS INTEGER, id AS STRING, sel AS STRING)
-    DIM x AS LONG, k AS SINGLE
+    DIM x AS LONG
     x = UX_box&(sel, 0)
     IF x < 0 _ORELSE UX_box&(sel, 2) <= 0 _ORELSE UX_box&(sel, 4) <= 0 THEN EXIT FUNCTION
+    FXW_qa_box$ = FXW_qa_xy$(ctx, th, id, x, UX_box&(sel, 1), UX_box&(sel, 2), UX_box&(sel, 3))
+END FUNCTION
+
+' Form px as a FXWB line.
+FUNCTION FXW_qa_xy$ (ctx AS DIALOG_CTX, th AS INTEGER, id AS STRING, x AS LONG, y AS LONG, w AS LONG, h AS LONG)
+    DIM k AS SINGLE
     k = ctx.fs / _MAX(1, SCRN.displayScale%) ' (window px over the display scale = viewport px)
-    FXW_qa_box$ = "FXWB " + id + DOCK_n$(CLNG((ctx.x + 1 + x) * k)) + DOCK_n$(CLNG((ctx.y + th + UX_box&(sel, 1)) * k)) + DOCK_n$(CLNG(UX_box&(sel, 2) * k)) + DOCK_n$(CLNG(UX_box&(sel, 3) * k)) + CHR$(10)
+    FXW_qa_xy$ = "FXWB " + id + DOCK_n$(CLNG((ctx.x + 1 + x) * k)) + DOCK_n$(CLNG((ctx.y + th + y) * k)) + DOCK_n$(CLNG(w * k)) + DOCK_n$(CLNG(h * k)) + CHR$(10)
 END FUNCTION
 
 SUB FXW_qa_write (t AS STRING)

@@ -44,8 +44,8 @@ assert_grep  "QB64" "OUTPUT/SHORTCUTS-DUMP.BM" '@media print'                   
 
 # CLI + dialog wiring.
 assert_grep "CLI" "DRAW.BAS"        'export-controls'                               "--export-controls CLI flag"
-assert_grep "UI"  "GUI/CONTROLS.BM" 'DIALOG_dropdown%\(CONTROLS.ctx, CTRL_DD_EXPORT' "reused dropdown widget (Export as)"
-assert_grep "UI"  "GUI/CONTROLS.BM" 'SHORTCUTS_export_fmt\$\(fmtSel'                 "dropdown pick exports the chosen format"
+assert_grep "UI"  "GUI/CONTROLS.BM" "<select name='EXPORT'" "the EXPORT AS dropdown of the form"
+assert_grep "UI"  "GUI/CONTROLS.BM" 'SHORTCUTS_export_fmt\$\(VAL\(v\)'               "dropdown pick exports the chosen format"
 
 guard_footer "an export-controls feature guard was removed"
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then [ "$fails" -eq 0 ] && exit 0 || exit 1; fi

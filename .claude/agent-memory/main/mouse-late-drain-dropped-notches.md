@@ -19,3 +19,11 @@ QA wheel-every-notch.sh. `--developer` logging hid the race (22 of 22 passes). S
 Dialogs have their own one drain (`DIALOG_poll_mouse`): it latched only button 1, so a right-click
 inside one frame was lost (0 of 12 taken, 2026-12-18, [Linux] measured, seen on [macOS]). Read `ctx.mb2raw` /
 `ctx.mb3raw` there, never `_MOUSEBUTTON(2)` / `(3)`. Test `dialog-quick-buttons.sh`.
+
+**Double-click inside one frame (fixed 2026-12-25, [Linux] measured 0 of 4 -> 4 of 4):** `DIALOG_poll_mouse` now
+stops its `_MOUSEINPUT` drain at a release of button 1, and shows a release it has read but not shown (`dlg_owed`)
+before it reads on: every press and release gets a frame. A dialog with a mouse loop of its own does not have this.
+
+**A middle-click left a UX form scrolling with the mouse** (RmlUi's autoscroll started on the same press as our
+"middle-click = default"): `ux_events.cpp` stops the press there when the value keys are on. The sign in a QA
+test: the click AFTER a middle-click misses, the screenshot shows the column moved.

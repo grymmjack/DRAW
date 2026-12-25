@@ -1,11 +1,11 @@
 $INCLUDEONCE
-'==============================================================================
-' KIT-DIALOG.BM - DRAW KITS export dialog + per-type item picker.
-' Install dialog is added in a later task. Uses GUI/DIALOG.BM framework, the
-' TOOLS/KIT* resolver/manifest, and the modal DRAW_input_box/open/save helpers.
-'==============================================================================
+' =============================================================================
+' GUI/KIT-DIALOG.BM - the DRAW KIT window (KITW_): EXPORT KIT | INSTALL KIT, one UX form on
+' GUI/UX-WINDOW. Everything that can go into a kit is one tree; everything in a kit is one list,
+' where a thing that is here already waits for OVERWRITE, SKIP or KEEP BOTH before anything is
+' written. The archive itself: TOOLS/KIT, KIT-IO, KIT-RESOLVE, KIT-ZIP.
+' =============================================================================
 
-' Basename of a path (after the last / or \).
 FUNCTION KIT_basename$ (pth AS STRING)
     DIM i AS LONG
     FOR i = LEN(pth) TO 1 STEP -1
@@ -13,71 +13,6 @@ FUNCTION KIT_basename$ (pth AS STRING)
     NEXT
     KIT_basename$ = pth
 END FUNCTION
-
-FUNCTION KIT_shot_label$
-    IF KIT_SHOT_SRC$ = "" THEN KIT_shot_label$ = "(CLICK TO CHOOSE)" ELSE KIT_shot_label$ = KIT_basename$(KIT_SHOT_SRC$)
-END FUNCTION
-
-' Left-aligned toggle (DIALOG_draw_toggle centers its label; kit rows read better
-' left-justified). Same look/colors, text pinned to the left with a small pad.
-SUB KIT_draw_toggle_l (ctx AS DIALOG_CTX, bx AS INTEGER, by AS INTEGER, bw AS INTEGER, bh AS INTEGER, label AS STRING, selected AS INTEGER)
-    DIM bg AS _UNSIGNED LONG, fg AS _UNSIGNED LONG, border AS _UNSIGNED LONG, fontH AS INTEGER
-    IF selected THEN
-        bg~& = THEME.DIALOG_toggle_sel_bg~&: fg~& = THEME.DIALOG_toggle_sel_fg~&: border~& = THEME.DIALOG_toggle_sel_border~&
-    ELSE
-        bg~& = THEME.DIALOG_toggle_bg~&: fg~& = THEME.DIALOG_toggle_fg~&: border~& = THEME.DIALOG_toggle_border~&
-    END IF
-    LINE (bx, by)-(bx + bw, by + bh), bg~&, BF
-    LINE (bx, by)-(bx + bw, by + bh), border~&, B
-    COLOR fg~&
-    fontH% = DIALOG_font_height%(ctx)
-    _UPRINTSTRING (bx + 6, by + (bh - fontH%) \ 2), label
-END SUB
-
-' Draw a "LABEL: [ value ]" field row (value clipped to the box).
-SUB KIT_dlg_field (ctx AS DIALOG_CTX, lx AS INTEGER, fx AS INTEGER, fy AS INTEGER, fw AS INTEGER, label AS STRING, txt AS STRING)
-    DIALOG_draw_label ctx, lx, fy + 1, label
-    LINE (fx, fy)-(fx + fw - 1, fy + 14), THEME.DIALOG_field_bg~&, BF
-    LINE (fx, fy)-(fx + fw - 1, fy + 14), THEME.DIALOG_field_border~&, B
-    DIM shown AS STRING  : shown = txt
-    DIM maxc  AS INTEGER : maxc = (fw - 8) \ 8
-    IF maxc < 2 THEN maxc = 2
-    IF LEN(shown) > maxc THEN shown = LEFT$(shown, maxc - 2) + ".."
-    COLOR THEME.DIALOG_field_fg~&
-    _UPRINTSTRING (fx + 4, fy + 3), shown
-END SUB
-
-' Edit one metadata field (0 name / 1 desc / 2 author) via a modal input box.
-SUB KIT_dlg_edit_field (which AS INTEGER)
-    DIM ttl AS STRING, msg AS STRING, cur AS STRING, r AS STRING
-    SELECT CASE which
-        CASE 0 : ttl = "Kit Name"        : msg = "Name for this kit:" : cur = KIT_EXPORT_MF.kitName
-        CASE 1 : ttl = "Kit Description" : msg = "Describe this kit:" : cur = KIT_EXPORT_MF.kitDesc
-        CASE 2 : ttl = "Kit Author"      : msg = "Author / credit:"   : cur = KIT_EXPORT_MF.kitAuthor
-    END SELECT
-    POINTER_hide_for_dialog
-    IF which = 1 THEN ' description = multi-line
-        r = DRAW_input_box_multiline$(ttl, msg, cur, "")
-    ELSE
-        r = DRAW_input_box_ex$(ttl, msg, cur, "", TRUE)
-    END IF
-    CALL POINTER_show_after_dialog: MOUSE_cleanup_after_dialog TRUE
-    IF r <> "" THEN
-        SELECT CASE which
-            CASE 0 : KIT_EXPORT_MF.kitName = r
-            CASE 1 : KIT_EXPORT_MF.kitDesc = r
-            CASE 2 : KIT_EXPORT_MF.kitAuthor = r
-        END SELECT
-    END IF
-END SUB
-
-SUB KIT_dlg_pick_shot
-    DIM p AS STRING
-    POINTER_hide_for_dialog
-    p = DRAW_open_file$("Kit Screenshot", "", "Images|*.png|*.jpg|*.jpeg|*.bmp|All Files|*.*", 0)
-    CALL POINTER_show_after_dialog: MOUSE_cleanup_after_dialog TRUE
-    IF p <> "" THEN KIT_SHOT_SRC$ = p
-END SUB
 
 ' Find the FONT_LIST index whose path ends with nm (the kit item's relative path),
 ' so a picked font can be previewed. -1 if not currently in the font list.
@@ -90,221 +25,6 @@ FUNCTION KIT_font_list_idx% (nm AS STRING)
             IF RIGHT$(p, LEN(nm)) = nm THEN KIT_font_list_idx% = j: EXIT FUNCTION
         END IF
     NEXT
-END FUNCTION
-
-'-- Per-type item picker ------------------------------------------------------
-SUB KIT_picker_dialog (ty AS INTEGER)
-    DIM ctx    AS DIALOG_CTX, k AS LONG, i AS INTEGER, idx AS INTEGER, hi AS INTEGER
-    DIM titleH AS INTEGER, listY AS INTEGER, rowH AS INTEGER, visRows AS INTEGER
-    DIM btnH   AS INTEGER, btnY AS INTEGER, scroll AS INTEGER, n AS INTEGER
-    DIM isFont AS INTEGER, showPrev AS INTEGER, shotFrames AS INTEGER, dw AS INTEGER
-    DIM pvImg  AS LONG, pvw AS INTEGER, pvh AS INTEGER, pw AS INTEGER, ph AS INTEGER, prx AS INTEGER, pry AS INTEGER
-
-    KIT_enumerate ty
-    n = KIT_ENUM_COUNT%
-    REDIM names(0) AS STRING
-    IF n > 0 THEN
-        REDIM names(0 TO n - 1) AS STRING
-        FOR i = 0 TO n - 1: names(i) = KIT_ENUM_NAME(i): NEXT
-    END IF
-
-    ' Font pickers render a live preview of each face when previews are enabled.
-    isFont   = (ty = KIT_TYPE_FONT_TTF OR ty = KIT_TYPE_FONT_BITMAP OR ty = KIT_TYPE_FONT_COLORBITMAP)
-    showPrev = (isFont AND CFG.FONT_PREVIEW_ENABLED)
-    REDIM flidx(0) AS INTEGER
-    IF showPrev AND n > 0 THEN
-        REDIM flidx(0 TO n - 1) AS INTEGER
-        FOR i = 0 TO n - 1: flidx(i) = -2 ' -2 = not yet looked up
-        NEXT
-    END IF
-
-    dw = 300: IF showPrev THEN dw = 384
-    DIALOG_init ctx, dw, 324
-    ctx.prevH = 0
-    titleH    = THEME.DIALOG_title_height%
-    listY     = titleH + 26 : rowH = 15 : IF showPrev THEN rowH = 22
-    btnH      = 20          : btnY = ctx.h - btnH - 8
-    visRows   = (btnY - listY - 6) \ rowH
-    scroll    = 0: shotFrames = 0
-
-    DO
-        DIALOG_poll_mouse ctx
-        k = _KEYHIT
-        IF k = 27 THEN ctx.done = TRUE
-
-        IF DIALOG_hit%(ctx, 10, titleH + 6, 52, 15) THEN ' All
-            FOR i = 0 TO n - 1
-                IF NOT KIT_sel_has%(ty, names(i)) THEN KIT_item_add ty, names(i)
-            NEXT
-        END IF
-        IF DIALOG_hit%(ctx, 66, titleH + 6, 52, 15) THEN KIT_sel_remove_type ty ' None
-
-        IF ctx.mwheel <> 0 THEN scroll = scroll + ctx.mwheel * 2
-        IF n - visRows < 0 THEN
-            scroll = 0
-        ELSE
-            IF scroll > n - visRows THEN scroll = n - visRows
-        END IF
-        IF scroll < 0 THEN scroll = 0
-
-        FOR i = 0 TO visRows - 1
-            idx = scroll + i
-            IF idx < n THEN
-                IF DIALOG_hit%(ctx, 10, listY + i * rowH, ctx.w - 20, rowH - 1) THEN KIT_sel_toggle ty, names(idx)
-            END IF
-        NEXT
-        IF DIALOG_hit%(ctx, ctx.w - 80, btnY, 70, btnH) THEN ctx.done = TRUE ' Done
-
-        _DEST ctx.imgHandle
-        DIALOG_draw_frame ctx, "PICK " + UCASE$(KIT_type_label$(ty))
-        DIALOG_draw_button_role ctx, 10, titleH + 6, 52, 15, "All", DLG_BTN_PLAIN
-        DIALOG_draw_button_role ctx, 66, titleH + 6, 52, 15, "None", DLG_BTN_PLAIN
-        IF n = 0 THEN DIALOG_draw_label ctx, 10, listY, "(no items of this type)"
-        IF showPrev THEN FONT_PREVIEW_frame_reset
-        FOR i = 0 TO visRows - 1
-            idx = scroll + i
-            IF idx < n THEN
-                DIM dispLbl AS STRING
-                dispLbl = names(idx)
-                IF KIT_item_is_factory%(ty, names(idx)) THEN dispLbl = dispLbl + "  (FACTORY)"
-                KIT_draw_toggle_l ctx, 10, listY + i * rowH, ctx.w - 20, rowH - 1, dispLbl, KIT_sel_has%(ty, names(idx))
-                IF showPrev THEN
-                    IF flidx(idx) = -2 THEN flidx(idx) = KIT_font_list_idx%(names(idx))
-                    IF flidx(idx) >= 0 THEN
-                        pvImg = FONT_PREVIEW_ensure&(flidx(idx))
-                        IF pvImg < -1 THEN
-                            pvw = _WIDTH(pvImg): pvh = _HEIGHT(pvImg)
-                            IF pvw > 0 AND pvh > 0 THEN
-                                ph = rowH - 5: pw = pvw * ph \ pvh
-                                IF pw > 150 THEN pw = 150
-                                prx = ctx.w - 12 - pw: pry = listY + i * rowH + 2
-                                _PUTIMAGE (prx, pry)-(prx + pw - 1, pry + ph - 1), pvImg, ctx.imgHandle
-                            END IF
-                        END IF
-                    END IF
-                END IF
-            END IF
-        NEXT
-        IF n > visRows THEN
-            hi = scroll + visRows: IF hi > n THEN hi = n
-            DIALOG_draw_label ctx, 10, btnY + 5, LTRIM$(STR$(scroll + 1)) + "-" + LTRIM$(STR$(hi)) + " / " + LTRIM$(STR$(n)) + "  (wheel)"
-        END IF
-        DIALOG_draw_button_role ctx, ctx.w - 80, btnY, 70, btnH, "DONE", DLG_BTN_ACCENT
-        DIALOG_blit ctx
-        IF KIT_SHOT_PATH$ <> "" THEN ' shot mode: let previews fill over a few frames
-            shotFrames = shotFrames + 1
-            IF shotFrames >= 40 OR NOT showPrev THEN _SAVEIMAGE KIT_SHOT_PATH$, ctx.imgHandle: ctx.done = TRUE
-        END IF
-    LOOP UNTIL ctx.done
-    DIALOG_cleanup ctx
-END SUB
-
-'-- Export dialog -------------------------------------------------------------
-' Collects metadata + per-type item selection into KIT_EXPORT_MF / KIT_ITEM_* and
-' the output path into KIT_OUT_PATH$. Returns TRUE when the user chose to export.
-FUNCTION KIT_export_dialog%
-    DIM ctx    AS DIALOG_CTX, k AS LONG, i AS INTEGER, ty AS INTEGER, ry AS INTEGER
-    DIM titleH AS INTEGER, fldX AS INTEGER, fldW AS INTEGER
-    DIM nameY  AS INTEGER, descY AS INTEGER, authY AS INTEGER, shotY AS INTEGER
-    DIM incY   AS INTEGER, row0Y AS INTEGER, rowH AS INTEGER, chkW AS INTEGER, itemsX AS INTEGER, itemsW AS INTEGER
-    DIM btnH   AS INTEGER, btnW AS INTEGER, btnY AS INTEGER, okX AS INTEGER, cxX AS INTEGER
-    DIM cnt    AS STRING
-
-    ' Fresh selection + metadata each open; cache per-type totals.
-    KIT_items_clear
-    KIT_EXPORT_MF.kitName = "" : KIT_EXPORT_MF.kitDesc = "" : KIT_EXPORT_MF.kitAuthor = "" : KIT_EXPORT_MF.kitShot = ""
-    KIT_SHOT_SRC$         = "" : KIT_OUT_PATH$ = ""
-    FOR ty = 0 TO KIT_TYPE_COUNT - 1
-        KIT_enumerate ty: KIT_TOTAL(ty) = KIT_ENUM_COUNT%
-    NEXT
-    IF KIT_SHOT_PATH$ <> "" THEN ' populate 1 of every available type for the screenshot
-        DIM sty AS INTEGER
-        FOR sty = 0 TO KIT_TYPE_COUNT - 1
-            KIT_enumerate sty
-            IF KIT_ENUM_COUNT% > 0 THEN KIT_item_add sty, KIT_ENUM_NAME(0)
-        NEXT
-    END IF
-
-    DIALOG_init ctx, 384, 408
-    ctx.prevH = 0
-    titleH    = THEME.DIALOG_title_height%
-    fldX      = 78         : fldW = ctx.w - fldX - 10
-    nameY     = titleH + 8 : descY = nameY + 20 : authY = descY + 20       : shotY = authY + 20
-    incY      = shotY + 24 : row0Y = incY + 14  : rowH = 17
-    chkW      = 150        : itemsW = 60        : itemsX = ctx.w - itemsW - 10
-    btnH      = 22         : btnW = 96          : btnY = ctx.h - btnH - 10 : okX = ctx.w - btnW * 2 - 16 : cxX = ctx.w - btnW - 10
-
-    DO
-        DIALOG_poll_mouse ctx
-        k = _KEYHIT
-        IF k = 27 THEN ctx.done = TRUE: ctx.result = FALSE
-
-        IF DIALOG_hit%(ctx, fldX, nameY, fldW, 15) THEN KIT_dlg_edit_field 0
-        IF DIALOG_hit%(ctx, fldX, descY, fldW, 15) THEN KIT_dlg_edit_field 1
-        IF DIALOG_hit%(ctx, fldX, authY, fldW, 15) THEN KIT_dlg_edit_field 2
-        IF DIALOG_hit%(ctx, fldX, shotY, fldW, 15) THEN KIT_dlg_pick_shot
-
-        FOR i = 0 TO KIT_TYPE_COUNT - 1
-            ry = row0Y + i * rowH
-            IF DIALOG_hit%(ctx, 10, ry, chkW, 15) THEN
-                IF KIT_item_count_of%(i) > 0 THEN KIT_sel_remove_type i ELSE KIT_sel_add_all_of i
-            END IF
-            IF KIT_TOTAL(i) > 0 THEN
-                IF DIALOG_hit%(ctx, itemsX, ry, itemsW, 15) THEN KIT_picker_dialog i
-            END IF
-        NEXT
-
-        IF DIALOG_hit%(ctx, okX, btnY, btnW, btnH) THEN
-            IF KIT_export_confirm% THEN ctx.done = TRUE: ctx.result = TRUE
-        END IF
-        IF DIALOG_hit%(ctx, cxX, btnY, btnW, btnH) THEN ctx.done = TRUE: ctx.result = FALSE
-
-        _DEST ctx.imgHandle
-        DIALOG_draw_frame ctx, "EXPORT DRAW KIT"
-        KIT_dlg_field ctx, 10, fldX, nameY, fldW, "NAME:", KIT_EXPORT_MF.kitName
-        KIT_dlg_field ctx, 10, fldX, descY, fldW, "DESC:", KIT_EXPORT_MF.kitDesc
-        KIT_dlg_field ctx, 10, fldX, authY, fldW, "AUTHOR:", KIT_EXPORT_MF.kitAuthor
-        KIT_dlg_field ctx, 10, fldX, shotY, fldW, "SHOT:", KIT_shot_label$
-        DIALOG_draw_label ctx, 10, incY, "INCLUDE  (check = all;  Items to pick):"
-        FOR i = 0 TO KIT_TYPE_COUNT - 1
-            ry = row0Y + i * rowH
-            KIT_draw_toggle_l ctx, 10, ry, chkW, 15, UCASE$(KIT_type_label$(i)), (KIT_item_count_of%(i) > 0)
-            cnt = "(" + LTRIM$(STR$(KIT_item_count_of%(i))) + "/" + LTRIM$(STR$(KIT_TOTAL(i))) + ")"
-            DIALOG_draw_label ctx, 10 + chkW + 6, ry + 1, cnt
-            IF KIT_TOTAL(i) > 0 THEN DIALOG_draw_button_role ctx, itemsX, ry, itemsW, 15, "Items", DLG_BTN_PLAIN
-        NEXT
-        DIALOG_draw_button_role ctx, okX, btnY, btnW, btnH, "EXPORT", DLG_BTN_PRIMARY
-        DIALOG_draw_button_role ctx, cxX, btnY, btnW, btnH, "CANCEL", DLG_BTN_CANCEL
-        DIALOG_blit ctx
-        IF KIT_SHOT_PATH$ <> "" THEN _SAVEIMAGE KIT_SHOT_PATH$, ctx.imgHandle: ctx.done = TRUE: ctx.result = FALSE
-    LOOP UNTIL ctx.done
-
-    KIT_export_dialog% = ctx.result
-    DIALOG_cleanup ctx
-END FUNCTION
-
-' Validate the export selection and prompt for an output path. Returns TRUE when
-' ready to write (name given, >=1 item, path chosen). Fills KIT_OUT_PATH$ + mf.
-FUNCTION KIT_export_confirm%
-    IF _TRIM$(KIT_EXPORT_MF.kitName) = "" THEN
-        CALL POINTER_hide_for_dialog: DRAW_alert "Export Kit", "Please enter a name for the kit.": POINTER_show_after_dialog: MOUSE_cleanup_after_dialog TRUE
-        EXIT FUNCTION
-    END IF
-    IF KIT_ITEM_COUNT% < 1 THEN
-        CALL POINTER_hide_for_dialog: DRAW_alert "Export Kit", "Select at least one item to include.": POINTER_show_after_dialog: MOUSE_cleanup_after_dialog TRUE
-        EXIT FUNCTION
-    END IF
-    KIT_EXPORT_MF.kitShot = "" ' resolved at write time (kit-internal name)
-    DIM defName AS STRING : defName = KIT_safe_filename$(_TRIM$(KIT_EXPORT_MF.kitName)) + ".zip"
-    DIM p       AS STRING, sd AS STRING
-    sd = CFG.LAST_DIR_KIT$: IF sd <> "" THEN sd = sd + "/"
-    POINTER_hide_for_dialog
-    p = DRAW_save_file$("Export Kit", sd, "DRAW Kit|*.zip|All Files|*.*", 0, defName, "zip")
-    CALL POINTER_show_after_dialog: MOUSE_cleanup_after_dialog TRUE
-    IF p = "" THEN EXIT FUNCTION
-    KIT_OUT_PATH$       = p
-    CFG.LAST_DIR_KIT$   = CONFIG_extract_dir$(p): CONFIG_save
-    KIT_export_confirm% = TRUE
 END FUNCTION
 
 ' Sanitize a kit name into a filename-safe base.
@@ -322,161 +42,454 @@ FUNCTION KIT_safe_filename$ (s AS STRING)
     KIT_safe_filename$ = r
 END FUNCTION
 
-' Word-wrap text into rows of at most `cols` chars, drawn from (x,y) down; caps
-' at maxLines rows (last row gets an ellipsis if truncated).
-SUB KIT_wrap_draw (ctx AS DIALOG_CTX, x AS INTEGER, y AS INTEGER, cols AS INTEGER, txt AS STRING, maxLines AS INTEGER, lineH AS INTEGER)
-    DIM words AS STRING, ln AS STRING, w AS STRING, sp AS LONG, row AS INTEGER
-    words = txt
-    row   = 0
-    DO WHILE LEN(words) > 0 AND row < maxLines
-        sp = INSTR(words, " ")
-        IF sp = 0 THEN w = words: words = "" ELSE w = LEFT$(words, sp - 1): words = MID$(words, sp + 1)
-        IF w = "" THEN _CONTINUE
-        IF LEN(ln) = 0 THEN
-            ln = w
-        ELSEIF LEN(ln) + 1 + LEN(w) <= cols THEN
-            ln = ln + " " + w
-        ELSE
-            DIALOG_draw_label_raw ctx, x, y + row * lineH, ln
-            row = row + 1: ln = w
-        END IF
+FUNCTION KITW_html$ ()
+    DIM h AS STRING, q AS STRING, e AS STRING, i AS INTEGER
+    q = CHR$(34)
+    e = " show-if=" + q + "PAGE = '0'" + q
+    h = "<style>" + UXW_css$ + " form { padding: 0; } #TABS { display: flex; flex-direction: row; padding: 5px 8px 0 8px; flex: 0 0 auto; }" + _
+        " .tab { padding: 3px 9px; margin-right: 2px; border: 1px solid var(--theme-dialog-divider); color: var(--theme-dialog-label-fg); text-decoration: none; background-color: var(--theme-dialog-field-bg); } .tab.on { color: #ffff80; background-color: var(--theme-dialog-bg); }" + _
+        " .list { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; min-height: 0; } .tree { flex: 1 1 0; min-height: 0; overflow: auto; background-color: var(--theme-dialog-field-bg); }" + _
+        " .side { flex: 0 0 236px; padding: 6px 10px; } .side textarea { height: 78px; width: 100%; margin: 3px 0 6px 0; }" + _
+        " .top { display: flex; flex-direction: row; align-items: center; padding: 6px 8px; flex: 0 0 auto; } .top input[type=text] { flex: 1 1 0; min-width: 0; margin: 0 6px; } .top button { margin-left: 4px; padding: 1px 8px; }" + _
+        " .kr { display: flex; flex-direction: row; align-items: center; padding: 2px 8px; border-bottom: 1px solid #ffffff14; color: var(--theme-dialog-label-fg); text-decoration: none; } .kr:hover { background-color: #ffffff14; } .kr.sub { padding-left: 34px; }" + _
+        " .kr a { color: var(--theme-dialog-label-fg); text-decoration: none; } .kr .t { flex: 1 1 0; min-width: 0; } .kr .n { color: var(--theme-dialog-toggle-fg); margin-left: 6px; } .tw { flex: 0 0 14px; }" + _
+        " .bx { flex: 0 0 11px; height: 11px; border: 1px solid var(--theme-dialog-checkbox-border); background-color: var(--theme-dialog-checkbox-bg); margin-right: 8px; padding: 2px; }" + _
+        " .bx.all { background-color: #7a78e0; } .bx.some { background-color: #7a78e0; padding: 4px 2px; } .bx i { display: block; width: 100%; height: 100%; } .bx.all i, .bx.some i { background-color: #ffffff; }"
+    h = h + " .gh { padding: 3px 8px; background-color: var(--theme-dialog-bg); color: #9fb4e0; } .new { color: #80e080; flex: 0 0 12px; } .old { color: #ffb060; flex: 0 0 12px; }" + _
+        " .d { padding: 1px 5px; border: 1px solid var(--theme-dialog-divider); margin-left: 2px; background-color: var(--theme-dialog-bg); } .kr .d.on { background-color: #46648c; color: #ffffff; } .cl .d { color: #ffffff; text-decoration: none; }" + _
+        " .cl { display: flex; flex-direction: row; align-items: center; padding: 4px 8px; background-color: #5a3a10; color: #ffd8a0; } .cl .t { flex: 1 1 0; min-width: 0; }" + _
+        " .none { padding: 14px; } .foot { margin: 0; padding: 7px 8px; } .pics { display: flex; flex-direction: row; } .pics button { display: block; margin: 0 0 4px 6px; padding: 2px 8px; }" + _
+        " .big { font-size: 1.4em; margin: 6px 0 2px 0; } .by { color: var(--theme-dialog-toggle-fg); margin-bottom: 6px; } .about { white-space: pre-wrap; flex: 1 1 0; min-height: 0; overflow: auto; } .fp { height: 26px; flex: 0 0 auto; padding: 3px 8px; }</style>"
+    h = h + "<form id='DRAW_KIT'><div id='TABS'></div><div class='main'>"
+    ' EXPORT KIT
+    h = h + "<div class='list'" + e + "><div class='top'><span>FIND</span><input type='text' name='FIND' placeholder='A KIND OR A NAME'><button id='ALL' status='EVERYTHING THAT IS LISTED'>ALL</button><button id='NONE' status='NOTHING OF WHAT IS LISTED'>NONE</button></div>" + _
+        "<div id='TREE' class='tree'></div>" + _IIF(CFG.FONT_PREVIEW_ENABLED, "<div class='fp'><canvas name='FONTPIC' width='340' height='20'></canvas></div>", "") + "</div>"
+    h = h + "<div class='col side'" + e + "><div class='row'><span class='lbl'>NAME</span><input type='text' name='KNAME' maxlength='60'></div><div class='row'><span class='lbl'>AUTHOR</span><input type='text' name='KAUTHOR' maxlength='60'></div>" + _
+        "<div>DESCRIPTION</div><textarea name='KABOUT' status='WHAT IS IN IT AND WHAT IT IS FOR. CTRL+ENTER EXPORTS'></textarea><div class='pics'><canvas name='PIC' width='112' height='84'></canvas>" + _
+        "<div><button id='PICFILE' status='A PICTURE FILE THAT SHOWS WHAT THE KIT IS LIKE'>PICTURE...</button><button id='PICCANVAS' status='THE PICTURE YOU HAVE OPEN'>USE CANVAS</button></div></div></div>"
+    ' INSTALL KIT
+    e = " show-if=" + q + "PAGE = '1'" + q
+    h = h + "<div class='list'" + e + "><div id='CLASH'></div><div id='ITEMS' class='tree'></div></div>" + _
+        "<div class='col side'" + e + "><canvas name='PICIN' width='216' height='110'></canvas><div class='big'>{INAME}</div><div class='by'>{IBY}</div><div class='about'>{IABOUT}</div><button id='OTHER' status='ANOTHER KIT FILE'>OTHER KIT...</button></div></div>"
+    h = h + "<div class='foot'><span class='say bad' show-if=" + q + "ERR <> ''" + q + ">{ERR}</span><span class='say' show-if=" + q + "ERR = '' AND HINT <> ''" + q + ">{HINT}</span><span class='say' show-if=" + q + "ERR = '' AND HINT = ''" + q + ">{SAY}</span>" + _
+        "<button id='OK' enable-if=" + q + "ERR = ''" + q + ">{OKT}</button><button id='CANCEL' status='NOTHING IS WRITTEN (ESC)'>CANCEL</button></div>"
+    DO
+        e = VEC_word$("ERR HINT SAY OKT INAME IBY IABOUT PAGE", i): i = i + 1
+        IF LEN(e) = 0 THEN EXIT DO
+        h = h + "<input type='hidden' name='" + e + "' value=''>"
     LOOP
-    IF row < maxLines AND LEN(ln) > 0 THEN DIALOG_draw_label_raw ctx, x, y + row * lineH, ln
-    IF LEN(words) > 0 AND row >= maxLines THEN DIALOG_draw_label_raw ctx, x, y + (maxLines - 1) * lineH, LEFT$(ln, cols - 2) + ".."
+    KITW_html$ = h + "</form>"
+END FUNCTION
+
+''
+' Everything that can go into a kit, once per opening.
+SUB KITW_collect ()
+    DIM ty AS INTEGER, i AS INTEGER
+    KITW.n = 0
+    REDIM KITW_TY(0) AS INTEGER, KITW_NM(0) AS STRING, KITW_ON(0) AS INTEGER
+    FOR ty = 0 TO KIT_TYPE_COUNT - 1
+        KITW_OPEN(ty) = FALSE
+        KIT_enumerate ty
+        IF KIT_ENUM_COUNT% > 0 THEN
+            REDIM _PRESERVE KITW_TY(0 TO KITW.n + KIT_ENUM_COUNT%) AS INTEGER, KITW_NM(0 TO KITW.n + KIT_ENUM_COUNT%) AS STRING, KITW_ON(0 TO KITW.n + KIT_ENUM_COUNT%) AS INTEGER
+            FOR i = 0 TO KIT_ENUM_COUNT% - 1
+                KITW.n = KITW.n + 1: KITW_TY(KITW.n) = ty: KITW_NM(KITW.n) = KIT_ENUM_NAME(i)
+            NEXT i
+        END IF
+    NEXT ty
 END SUB
 
-'-- Install dialog ------------------------------------------------------------
-' Pick a kit file, show its preview/description/author + per-type include
-' checkboxes, and let the user choose what to install. On TRUE, KIT_INSTALL_PATH$,
-' the parsed manifest (KIT_ITEM_*) and KIT_INSTALL_ON() drive the install (task 8).
-FUNCTION KIT_install_dialog%
-    DIM kp AS STRING, sd AS STRING
-    IF KIT_SHOT_SKIPPICK% THEN
-        kp = KIT_INSTALL_PATH$
-    ELSE
-        sd = CFG.LAST_DIR_KIT$: IF sd <> "" THEN sd = sd + "/"
-        POINTER_hide_for_dialog
-        kp = DRAW_open_file$("Install DRAW Kit", sd, "DRAW Kit|*.zip|All Files|*.*", 0)
-        CALL POINTER_show_after_dialog: MOUSE_cleanup_after_dialog TRUE
-        IF kp = "" THEN EXIT FUNCTION
-        CFG.LAST_DIR_KIT$ = CONFIG_extract_dir$(kp): CONFIG_save
-    END IF
+''
+' Is thing i listed (FIND: part of its name or of its kind's)?
+FUNCTION KITW_listed% (i AS INTEGER)
+    DIM f AS STRING
+    f = UCASE$(_TRIM$(KITW.find))
+    IF LEN(f) = 0 THEN KITW_listed% = TRUE: EXIT FUNCTION
+    KITW_listed% = (INSTR(UCASE$(KIT_type_label$(KITW_TY(i))) + " " + UCASE$(KITW_NM(i)), f) > 0)
+END FUNCTION
 
+FUNCTION KITW_box$ (id AS STRING, some AS INTEGER, every AS INTEGER)
+    KITW_box$ = _IIF(LEN(id) > 0, "<a id='" + id + "'", "<span") + " class='bx" + _IIF(every, " all", _IIF(some, " some", "")) + "'><i></i>" + _IIF(LEN(id) > 0, "</a>", "</span>")
+END FUNCTION
+
+''
+' The tree of what can go in, and how many are in.
+SUB KITW_fill_tree ()
+    DIM h AS STRING, r AS STRING, ty AS INTEGER, i AS INTEGER, n AS INTEGER, has AS INTEGER, listed AS INTEGER, shut AS INTEGER, at AS LONG, all AS INTEGER, t AS STRING
+    at = UX_scroll&("TREE", -1)
+    FOR ty = 0 TO KIT_TYPE_COUNT - 1
+        n = 0: has = 0: listed = 0: r = "": shut = (KITW_OPEN(ty) = 0 _ANDALSO LEN(_TRIM$(KITW.find)) = 0)
+        FOR i = 1 TO KITW.n
+            IF KITW_TY(i) = ty THEN
+                n = n + 1: IF KITW_ON(i) THEN has = has + 1
+                IF KITW_listed%(i) THEN
+                    listed = listed + 1
+                    IF shut = 0 THEN
+                        t = UX_html_text$(UXW_u8$(KITW_NM(i)))
+                        r = r + "<a id='I" + _TOSTR$(i) + "' class='kr sub' status='" + t + "'>" + KITW_box$("", 0, KITW_ON(i)) + "<span class='t'>" + t + "</span>" + _IIF(KIT_item_is_factory%(ty, KITW_NM(i)), "<span class='n'>DRAW'S OWN</span>", "") + "</a>"
+                    END IF
+                END IF
+            END IF
+        NEXT i
+        all = all + has
+        IF listed > 0 THEN
+            h = h + "<div class='kr'><a id='T" + _TOSTR$(ty) + "' class='tw'>" + _IIF(shut, "+", "-") + "</a>" + KITW_box$("B" + _TOSTR$(ty), has, has = n) + _
+                "<a id='L" + _TOSTR$(ty) + "' class='t'>" + UCASE$(KIT_type_label$(ty)) + "</a><span class='n'>" + _TOSTR$(has) + " OF " + _TOSTR$(n) + "</span></div>" + r
+        END IF
+    NEXT ty
+    IF LEN(h) = 0 THEN h = "<div class='none'>" + _IIF(KITW.n = 0, "THERE IS NOTHING TO SHARE YET", "NOTHING FOUND") + "</div>"
+    IF UX_html%("TREE", h) = 0 THEN _LOGWARN "DRAW KIT: its tree is missing"
+    IF at > 0 THEN at = UX_scroll&("TREE", at)
+    IF KITW.page = 0 THEN
+        UX_set "ERR", _IIF(all = 0, "PICK SOMETHING TO PUT IN", _IIF(LEN(_TRIM$(UX_get$("KNAME"))) = 0, "THE KIT NEEDS A NAME", ""))
+        UX_set "SAY", _TOSTR$(all) + _IIF(all = 1, " THING", " THINGS") + " IN THE KIT"
+    END IF
+END SUB
+
+''
+' The list of what is in the kit, and what is still to decide.
+SUB KITW_fill_items ()
+    DIM h AS STRING, ty AS INTEGER, i AS INTEGER, k AS INTEGER, head AS INTEGER, ask AS INTEGER, n AS INTEGER, clash AS INTEGER, at AS LONG, id AS STRING
+    at = UX_scroll&("ITEMS", -1)
+    FOR ty = 0 TO KIT_TYPE_COUNT - 1
+        head = 0
+        FOR i = 0 TO KIT_ITEM_COUNT% - 1
+            IF KIT_ITEM_TYPE(i) = ty THEN
+                IF head = 0 THEN h = h + "<div class='gh'>" + UCASE$(KIT_type_label$(ty)) + "</div>": head = TRUE
+                id = _TOSTR$(i)
+                h = h + "<div class='kr'>" + KITW_box$("P" + id, 0, KIT_ITEM_ON(i)) + "<span class='" + _IIF(KIT_ITEM_HERE(i), "old'>!", "new'>+") + "</span><a id='Q" + id + "' class='t'>" + UX_html_text$(UXW_u8$(KIT_ITEM_NAME(i))) + "</a>"
+                IF KIT_ITEM_ON(i) THEN
+                    IF KIT_ITEM_HERE(i) THEN
+                        clash = clash + 1: IF KIT_ITEM_WHAT(i) = KIT_DO_ASK THEN ask = ask + 1
+                        IF KIT_ITEM_WHAT(i) <> KIT_DO_SKIP THEN n = n + 1
+                        FOR k = 0 TO 2
+                            h = h + "<a id='D" + _TOSTR$(k) + "_" + id + "' class='d" + _IIF(KIT_ITEM_WHAT(i) = k, " on", "") + "' status='" + _IIF(k = 0, "THE ONE YOU HAVE IS REPLACED", _IIF(k = 1, "THE ONE YOU HAVE STAYS", "THE NEW ONE GETS A NUMBER IN ITS NAME")) + "'>" + KITW_do$(k) + "</a>"
+                        NEXT k
+                    ELSE
+                        n = n + 1
+                    END IF
+                END IF
+                h = h + "</div>"
+            END IF
+        NEXT i
+    NEXT ty
+    IF LEN(h) = 0 THEN h = "<div class='none'>" + _IIF(LEN(KIT_INSTALL_PATH$), "THIS KIT IS EMPTY", "PICK A KIT FILE FIRST: OTHER KIT...") + "</div>"
+    IF UX_html%("ITEMS", h) = 0 THEN _LOGWARN "DRAW KIT: its list is missing"
+    IF at > 0 THEN at = UX_scroll&("ITEMS", at)
+    h = ""
+    IF clash > 0 THEN
+        h = "<div class='cl'><span class='t'>" + _TOSTR$(clash) + _IIF(clash = 1, " IS", " ARE") + " ALREADY HERE. ALL OF THEM:</span>"
+        FOR k = 0 TO 2: h = h + "<a id='A" + _TOSTR$(k) + "' class='d'>" + KITW_do$(k) + "</a>": NEXT k
+        h = h + "</div>"
+    END IF
+    IF UX_html%("CLASH", h) = 0 THEN _LOGWARN "DRAW KIT: its line of clashes is missing"
+    IF KITW.page = 1 THEN
+        UX_set "ERR", _IIF(LEN(KIT_INSTALL_PATH$) = 0, "NO KIT PICKED", _IIF(ask > 0, _TOSTR$(ask) + " STILL TO DECIDE", _IIF(n = 0, "NOTHING TO INSTALL", "")))
+        UX_set "SAY", _TOSTR$(n) + " TO INSTALL"
+    END IF
+END SUB
+
+FUNCTION KITW_do$ (k AS INTEGER)
+    SELECT CASE k
+        CASE KIT_DO_OVER: KITW_do$ = "OVERWRITE"
+        CASE KIT_DO_SKIP: KITW_do$ = "SKIP"
+        CASE KIT_DO_BOTH: KITW_do$ = "KEEP BOTH"
+    END SELECT
+END FUNCTION
+
+''
+' img (it is freed) as large as fits into w x h, on the box's dark ground; with none, words.
+FUNCTION KITW_fit& (img AS LONG, w AS INTEGER, h AS INTEGER, nothing AS STRING)
+    DIM o AS LONG, d AS LONG, f AS SINGLE, iw AS INTEGER, ih AS INTEGER
+    d = _DEST
+    o = _NEWIMAGE(w, h, 32): _DEST o
+    LINE (0, 0)-(w - 1, h - 1), _RGB32(20, 22, 28), BF
+    IF img < -1 THEN
+        f = _MIN(w / _WIDTH(img), h / _HEIGHT(img)): iw = _MAX(1, INT(_WIDTH(img) * f)): ih = _MAX(1, INT(_HEIGHT(img) * f))
+        _PUTIMAGE ((w - iw) \ 2, (h - ih) \ 2)-((w - iw) \ 2 + iw - 1, (h - ih) \ 2 + ih - 1), img, o, , _SMOOTH
+        _FREEIMAGE img
+    ELSE
+        _FONT 8: _PRINTMODE _KEEPBACKGROUND: COLOR _RGB32(120, 126, 138)
+        _PRINTSTRING ((w - LEN(nothing) * 8) \ 2, h \ 2 - 4), nothing
+    END IF
+    LINE (0, 0)-(w - 1, h - 1), _RGB32(80, 88, 104), B
+    _DEST d
+    KITW_fit& = o
+END FUNCTION
+
+SUB KITW_pictures ()
+    DIM im AS LONG
+    IF KITW.pic < -1 THEN _FREEIMAGE KITW.pic: KITW.pic = 0
+    IF LEN(KIT_SHOT_SRC$) THEN IF _FILEEXISTS(KIT_SHOT_SRC$) THEN im = _LOADIMAGE(KIT_SHOT_SRC$, 32)
+    KITW.pic = KITW_fit&(im, 112, 84, "NO PICTURE")
+    IF KITW.picIn < -1 THEN _FREEIMAGE KITW.picIn: KITW.picIn = 0
+    im = 0: IF LEN(KIT_INSTALL_PATH$) THEN im = KIT_load_kit_preview&(KIT_INSTALL_PATH$, KITW_MF)
+    KITW.picIn = KITW_fit&(im, 216, 110, "NO PICTURE")
+    UX_use UXW.frm
+    UX_canvas "PIC", KITW.pic: UX_canvas "PICIN", KITW.picIn
+END SUB
+
+''
+' The font under the mouse, as its preview shows it (Settings: font previews).
+SUB KITW_font_preview ()
+    DIM i AS INTEGER, im AS LONG, o AS LONG, h AS INTEGER, w AS INTEGER
+    IF CFG.FONT_PREVIEW_ENABLED = 0 _ORELSE KITW.page <> 0 THEN EXIT SUB
+    IF UX_STATUS = KITW.hover _ANDALSO KITW.fnt <> -2 THEN EXIT SUB
+    KITW.hover = UX_STATUS
+    FOR i = 1 TO KITW.n
+        SELECT CASE KITW_TY(i)
+            CASE KIT_TYPE_FONT_TTF, KIT_TYPE_FONT_BITMAP, KIT_TYPE_FONT_COLORBITMAP
+                IF UXW_u8$(KITW_NM(i)) = KITW.hover THEN EXIT FOR
+        END SELECT
+    NEXT i
+    o = _NEWIMAGE(340, 20, 32)
+    IF i <= KITW.n THEN
+        FONT_PREVIEW_frame_reset
+        im = KIT_font_list_idx%(KITW_NM(i))
+        IF im >= 0 THEN im = FONT_PREVIEW_ensure&(im) ELSE im = 0
+        IF im < -1 THEN
+            h = _MIN(20, _HEIGHT(im)): w = _MIN(340, _WIDTH(im) * h \ _HEIGHT(im))
+            _PUTIMAGE (0, (20 - h) \ 2)-(w - 1, (20 - h) \ 2 + h - 1), im, o
+        END IF
+    END IF
+    UX_canvas "FONTPIC", o
+    IF KITW.fnt < -2 THEN _FREEIMAGE KITW.fnt
+    KITW.fnt = o
+END SUB
+
+''
+' The window's tab.
+SUB KITW_page (p AS INTEGER)
+    KITW.page = p
+    UX_set "PAGE", _TOSTR$(p): UX_set "OKT", _IIF(p, "INSTALL", "EXPORT...")
+    IF UX_html%("TABS", "<a id='PG0' class='tab" + _IIF(p = 0, " on", "") + "'>EXPORT KIT</a><a id='PG1' class='tab" + _IIF(p, " on", "") + "'>INSTALL KIT</a>") = 0 THEN _LOGWARN "DRAW KIT: its tabs are missing"
+    KITW.dirty = TRUE
+END SUB
+
+''
+' One of DRAW's file windows over this one.
+FUNCTION KITW_file$ (sv AS INTEGER, title AS STRING, filt AS STRING, defNm AS STRING)
+    DIM p AS STRING, d AS STRING
+    d = CFG.LAST_DIR_KIT$: IF LEN(d) THEN d = d + "/"
+    POINTER_hide_for_dialog
+    IF sv THEN p = DRAW_save_file$(title, d, filt, 0, defNm, "zip") ELSE p = DRAW_open_file$(title, d, filt, 0)
+    CALL POINTER_show_after_dialog: MOUSE_cleanup_after_dialog TRUE
+    IF UXW.frm > 0 THEN UX_use UXW.frm
+    KITW_file$ = p
+END FUNCTION
+
+''
+' Pick a kit to install and read what is in it. FALSE = none, or it is no kit.
+FUNCTION KITW_pick% ()
+    DIM p AS STRING
+    p = KITW_file$(0, "Install DRAW Kit", "DRAW Kit|*.zip|All Files|*.*", "")
+    IF LEN(p) = 0 THEN EXIT FUNCTION
+    CFG.LAST_DIR_KIT$ = CONFIG_extract_dir$(p): CONFIG_save
+    KITW_pick% = KITW_read%(p)
+END FUNCTION
+
+FUNCTION KITW_read% (p AS STRING)
     DIM mf AS KIT_MANIFEST
-    IF NOT KIT_load_kit_manifest%(kp, mf) THEN
-        CALL POINTER_hide_for_dialog: DRAW_alert "Install Kit", "This is not a valid DRAW kit (no manifest).": POINTER_show_after_dialog: MOUSE_cleanup_after_dialog TRUE
+    IF KIT_load_kit_manifest%(p, mf) = 0 THEN
+        KIT_items_clear: KIT_INSTALL_PATH$ = ""
+        POINTER_hide_for_dialog
+        DRAW_alert "Install Kit", "This is not a DRAW kit (there is no kit.ini in it):" + CHR$(10) + KIT_basename$(p)
+        CALL POINTER_show_after_dialog: MOUSE_cleanup_after_dialog TRUE
         EXIT FUNCTION
     END IF
-    KIT_INSTALL_PATH$ = kp
+    KITW_MF = mf: KIT_INSTALL_PATH$ = p
+    KIT_install_scan p
+    KITW_read% = TRUE
+END FUNCTION
 
-    ' Present-type list + default all present types ON.
-    DIM present(0 TO KIT_TYPE_COUNT - 1) AS INTEGER, pcount AS INTEGER, ty AS INTEGER
-    pcount = 0
-    FOR ty = 0 TO KIT_TYPE_COUNT - 1
-        KIT_INSTALL_ON(ty) = (KIT_item_count_of%(ty) > 0)
-        IF KIT_item_count_of%(ty) > 0 THEN present(pcount) = ty: pcount = pcount + 1
-    NEXT
+''
+' The kit's name, author and text into the INSTALL page.
+SUB KITW_show_kit ()
+    IF LEN(KIT_INSTALL_PATH$) = 0 THEN
+        UX_set "INAME", "": UX_set "IBY", "": UX_set "IABOUT", ""
+    ELSE
+        UX_set "INAME", UXW_u8$(_TRIM$(KITW_MF.kitName)): UX_set "IABOUT", UXW_u8$(_TRIM$(KITW_MF.kitDesc))
+        UX_set "IBY", _IIF(LEN(_TRIM$(KITW_MF.kitAuthor)), "by " + UXW_u8$(_TRIM$(KITW_MF.kitAuthor)), "")
+    END IF
+    KITW_pictures
+    KITW.dirty = TRUE
+END SUB
 
-    DIM prev AS LONG : prev = KIT_load_kit_preview&(kp, mf)
+''
+' EXPORT: where to, then the archive. TRUE = written.
+FUNCTION KITW_export% ()
+    DIM p AS STRING, i AS INTEGER, was AS STRING
+    KIT_EXPORT_MF.kitName = UXW_437$(_TRIM$(UX_get$("KNAME"))): KIT_EXPORT_MF.kitAuthor = UXW_437$(_TRIM$(UX_get$("KAUTHOR"))): KIT_EXPORT_MF.kitDesc = UXW_437$(_TRIM$(UX_get$("KABOUT")))
+    p = KITW_file$(TRUE, "Export Kit", "DRAW Kit|*.zip|All Files|*.*", KIT_safe_filename$(KIT_EXPORT_MF.kitName) + ".zip")
+    IF LEN(p) = 0 THEN EXIT FUNCTION
+    CFG.LAST_DIR_KIT$ = CONFIG_extract_dir$(p): CONFIG_save
+    was = KIT_INSTALL_PATH$: KIT_INSTALL_PATH$ = "" ' (the item list is the export's now)
+    KIT_items_clear
+    FOR i = 1 TO KITW.n
+        IF KITW_ON(i) THEN KIT_item_add KITW_TY(i), KITW_NM(i)
+    NEXT i
+    KIT_OUT_PATH$ = p
+    IF KIT_export_write% THEN
+        SOUND_play SND_NEW_FILE
+        STATUS_flash "KIT WRITTEN: " + KIT_basename$(p) + "," + STR$(KIT_ITEM_COUNT%) + _IIF(KIT_ITEM_COUNT% = 1, " THING", " THINGS")
+        KITW_export% = TRUE
+    ELSE
+        DRAW_alert "Export Kit", "Could not write " + p
+        IF LEN(was) THEN IF KITW_read%(was) THEN KITW.dirty = TRUE
+    END IF
+    IF UXW.frm > 0 THEN UX_use UXW.frm
+END FUNCTION
 
-    DIM ctx    AS DIALOG_CTX, k AS LONG, i AS INTEGER, ry AS INTEGER
-    DIM titleH AS INTEGER, metaX AS INTEGER, pvX AS INTEGER, pvY AS INTEGER, pvW AS INTEGER, pvH AS INTEGER
-    DIM descY  AS INTEGER, row0Y AS INTEGER, rowH AS INTEGER, btnH AS INTEGER, btnW AS INTEGER, btnY AS INTEGER, okX AS INTEGER, cxX AS INTEGER
+SUB KITW_click (ctx AS DIALOG_CTX, tg AS STRING)
+    DIM i AS INTEGER, j AS INTEGER, v AS INTEGER, p AS STRING, im AS LONG
+    i = VAL(MID$(tg, 2))
+    SELECT CASE tg
+        CASE "OK": UXW.ok = TRUE: EXIT SUB
+        CASE "CANCEL": ctx.done = TRUE: ctx.result = FALSE: EXIT SUB
+        CASE "PG0": KITW_page 0: EXIT SUB
+        CASE "PG1": KITW_page 1: IF LEN(KIT_INSTALL_PATH$) = 0 THEN IF KITW_pick% THEN KITW_show_kit
+            EXIT SUB
+        CASE "OTHER": IF KITW_pick% THEN KITW_show_kit ELSE KITW_show_kit
+            EXIT SUB
+        CASE "ALL", "NONE"
+            FOR i = 1 TO KITW.n
+                IF KITW_listed%(i) THEN KITW_ON(i) = (tg = "ALL")
+            NEXT i
+            KITW.dirty = TRUE: EXIT SUB
+        CASE "PICFILE"
+            p = KITW_file$(0, "Picture of the Kit", "Images|*.png|*.jpg|*.jpeg|*.bmp|All Files|*.*", "")
+            IF LEN(p) THEN KIT_SHOT_SRC$ = p: KITW_pictures
+            EXIT SUB
+        CASE "PICCANVAS"
+            im = LAYERS_flatten&
+            IF im < -1 THEN
+                p = INSTANCE_scratch$("kit_canvas.png"): IF _FILEEXISTS(p) THEN KILL p
+                _SAVEIMAGE p, im: _FREEIMAGE im
+                KIT_SHOT_SRC$ = p: KITW_pictures
+            END IF
+            EXIT SUB
+    END SELECT
+    SELECT CASE LEFT$(tg, 1)
+        CASE "T", "L": KITW_OPEN(i) = (KITW_OPEN(i) = 0)
+        CASE "B" ' (a kind: all of what is listed, or none when all are in)
+            v = FALSE
+            FOR j = 1 TO KITW.n: IF KITW_TY(j) = i _ANDALSO KITW_listed%(j) <> 0 _ANDALSO KITW_ON(j) = 0 THEN v = TRUE
+            NEXT j
+            FOR j = 1 TO KITW.n: IF KITW_TY(j) = i _ANDALSO KITW_listed%(j) <> 0 THEN KITW_ON(j) = v
+            NEXT j
+        CASE "I": IF i >= 1 _ANDALSO i <= KITW.n THEN KITW_ON(i) = (KITW_ON(i) = 0)
+        CASE "P", "Q": IF i >= 0 _ANDALSO i < KIT_ITEM_COUNT% THEN KIT_ITEM_ON(i) = (KIT_ITEM_ON(i) = 0)
+        CASE "D": j = VAL(MID$(tg, INSTR(tg, "_") + 1)): IF j >= 0 _ANDALSO j < KIT_ITEM_COUNT% THEN KIT_ITEM_WHAT(j) = i
+        CASE "A"
+            FOR j = 0 TO KIT_ITEM_COUNT% - 1: KIT_ITEM_WHAT(j) = i: NEXT j
+        CASE ELSE: EXIT SUB
+    END SELECT
+    KITW.dirty = TRUE
+END SUB
 
-    DIALOG_init ctx, 384, 404
-    ctx.prevH = 0
-    titleH    = THEME.DIALOG_title_height%
-    pvX       = 10: pvY = titleH + 8: pvW = 128: pvH = 96
-    metaX     = pvX + pvW + 10
-    descY     = pvY + pvH + 6
-    row0Y     = descY + 66 : rowH = 16
-    btnH      = 22         : btnW = 96 : btnY = ctx.h - btnH - 10 : okX = ctx.w - btnW * 2 - 16 : cxX = ctx.w - btnW - 10
-
+''
+' The window. page: 0 EXPORT KIT, 1 INSTALL KIT (its file is asked for first, as before).
+SUB KITW_window (page AS INTEGER)
+    DIM ctx AS DIALOG_CTX, f AS STRING, nm AS STRING, n AS INTEGER, frames AS INTEGER, made AS STRING
+    IF LEN(KIT_SHOT_PATH$) = 0 THEN
+        KIT_INSTALL_PATH$ = "": KIT_items_clear
+        KIT_SHOT_SRC$ = ""
+        IF page = 1 THEN IF KITW_pick% = 0 THEN EXIT SUB
+    END IF
+    BROWSER_suspend_for_modal
+    KITW.find = "": KITW.hover = "": KITW.fnt = -2: KITW.qa = "": KITW.pic = 0: KITW.picIn = 0
+    KITW_collect
+    IF LEN(KIT_SHOT_PATH$) THEN ' (the picture of it: one of each kind is in)
+        FOR n = 1 TO KITW.n: IF n = 1 _ORELSE KITW_TY(n) <> KITW_TY(_MAX(1, n - 1)) THEN KITW_ON(n) = TRUE
+        NEXT n
+        KITW_OPEN(KIT_TYPE_BRUSH) = TRUE
+    END IF
+    UXW_open ctx, KITW_html$, _MIN(KITW_W, SCRN.w& - 8), _MIN(KITW_H, SCRN.h& - 8), "DRAW KIT"
+    IF UXW.frm = 0 THEN BROWSER_resume_after_modal: EXIT SUB
+    UX_set "KNAME", UXW_u8$(KIT_EXPORT_MF.kitName): UX_set "KAUTHOR", UXW_u8$(KIT_EXPORT_MF.kitAuthor): UX_set "KABOUT", UXW_u8$(KIT_EXPORT_MF.kitDesc)
+    KITW_page page
+    KITW_show_kit
+    KITW_fill_tree: KITW_fill_items
+    UXW_show ctx
+    IF page = 0 THEN UXW_focus "KNAME"
+    _KEYCLEAR
     DO
-        DIALOG_poll_mouse ctx
-        k = _KEYHIT
-        IF k = 27 THEN ctx.done = TRUE: ctx.result = FALSE
-
-        FOR i = 0 TO pcount - 1
-            ry = row0Y + i * rowH
-            IF DIALOG_hit%(ctx, 10, ry, 220, 14) THEN KIT_INSTALL_ON(present(i)) = NOT KIT_INSTALL_ON(present(i))
-        NEXT
-        IF DIALOG_hit%(ctx, okX, btnY, btnW, btnH) THEN ctx.done = TRUE : ctx.result = TRUE
-        IF DIALOG_hit%(ctx, cxX, btnY, btnW, btnH) THEN ctx.done = TRUE : ctx.result = FALSE
-
-        _DEST ctx.imgHandle
-        DIALOG_draw_frame ctx, "INSTALL DRAW KIT"
-        ' Preview box
-        LINE (pvX, pvY)-(pvX + pvW - 1, pvY + pvH - 1), _RGB32(20, 22, 28), BF
-        LINE (pvX, pvY)-(pvX + pvW - 1, pvY + pvH - 1), _RGB32(80, 88, 104), B
-        IF prev < -1 THEN
-            _PUTIMAGE (pvX + 1, pvY + 1)-(pvX + pvW - 2, pvY + pvH - 2), prev, ctx.imgHandle
-        ELSE
-            COLOR _RGB32(120, 126, 138): _UPRINTSTRING (pvX + 24, pvY + pvH \ 2 - 4), "(NO PREVIEW)"
+        UXW_input ctx
+        DO WHILE UX_poll%
+            IF UX_EVENT.kind = UX_EV_CLICK THEN KITW_click ctx, UCASE$(UX_EVENT.target)
+        LOOP
+        f = UX_get$("FIND"): IF f <> KITW.find THEN KITW.find = f: n = UX_scroll&("TREE", 0): KITW.dirty = TRUE
+        IF UX_get$("KNAME") <> nm THEN nm = UX_get$("KNAME"): KITW.dirty = TRUE
+        IF KITW.dirty THEN KITW.dirty = 0: KITW_fill_tree: KITW_fill_items: KITW.rev = KITW.rev + 1
+        IF UXW.ok _ANDALSO UXW.from <> "FIND" _ANDALSO LEN(UX_get$("ERR")) = 0 THEN
+            IF KITW.page = 0 THEN
+                ctx.done = KITW_export%
+            ELSE
+                n = KIT_install_apply%
+                IF n < 0 THEN
+                    DRAW_alert "Install Kit", "Could not read " + KIT_INSTALL_PATH$: UX_use UXW.frm
+                ELSE
+                    SOUND_play SND_NEW_FILE
+                    made = _TOSTR$(n) + _IIF(n = 1, " THING", " THINGS") + " INSTALLED": ctx.done = TRUE
+                END IF
+            END IF
+            ctx.result = ctx.done
         END IF
-        ' Metadata
-        COLOR _RGB32(230, 234, 240): _UPRINTSTRING (metaX, pvY + 2), _TRIM$(mf.kitName)
-        DIALOG_draw_label_raw ctx, metaX, pvY + 20, "BY " + _TRIM$(mf.kitAuthor)
-        DIALOG_draw_label ctx, metaX, pvY + 36, LTRIM$(STR$(KIT_ITEM_COUNT%)) + " items"
-        ' Description (wrapped)
-        DIALOG_draw_label ctx, pvX, descY, "DESCRIPTION:"
-        KIT_wrap_draw ctx, pvX, descY + 11, (ctx.w - 14) \ 8, _TRIM$(mf.kitDesc), 4, 10
-        ' Include checkboxes
-        DIALOG_draw_label ctx, 10, row0Y - 13, "INSTALL:"
-        FOR i = 0 TO pcount - 1
-            ry = row0Y + i * rowH
-            KIT_draw_toggle_l ctx, 10, ry, 220, 14, UCASE$(KIT_type_label$(present(i))) + "  (" + LTRIM$(STR$(KIT_item_count_of%(present(i)))) + ")", KIT_INSTALL_ON(present(i))
-        NEXT
-        DIALOG_draw_button_role ctx, okX, btnY, btnW, btnH, "INSTALL", DLG_BTN_PRIMARY
-        DIALOG_draw_button_role ctx, cxX, btnY, btnW, btnH, "CANCEL", DLG_BTN_CANCEL
-        DIALOG_blit ctx
-        IF KIT_SHOT_PATH$ <> "" THEN _SAVEIMAGE KIT_SHOT_PATH$, ctx.imgHandle: ctx.done = TRUE: ctx.result = FALSE
+        KITW_font_preview
+        UXW_show ctx
+        IF LEN(DOCK_DUMP_PATH) THEN KITW_qa ctx
+        IF LEN(KIT_SHOT_PATH$) THEN frames = frames + 1: IF frames > 5 THEN _SAVEIMAGE KIT_SHOT_PATH$, ctx.imgHandle: ctx.done = TRUE
     LOOP UNTIL ctx.done
+    ' (what was typed is there again the next time)
+    KIT_EXPORT_MF.kitName = UXW_437$(UX_get$("KNAME")): KIT_EXPORT_MF.kitAuthor = UXW_437$(UX_get$("KAUTHOR")): KIT_EXPORT_MF.kitDesc = UXW_437$(UX_get$("KABOUT"))
+    UXW_close ctx
+    IF KITW.pic < -1 THEN _FREEIMAGE KITW.pic
+    IF KITW.picIn < -1 THEN _FREEIMAGE KITW.picIn
+    IF KITW.fnt < -2 THEN _FREEIMAGE KITW.fnt
+    IF LEN(DOCK_DUMP_PATH) THEN KITW_qa_write "KITW 0" + CHR$(10)
+    IF LEN(made) THEN STATUS_flash made
+    SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE
+    BROWSER_resume_after_modal
+END SUB
 
-    IF prev < -1 THEN _FREEIMAGE prev
-    KIT_install_dialog% = ctx.result
-    DIALOG_cleanup ctx
-END FUNCTION
-
-' Name-clash prompt. Returns 0 overwrite / 1 skip / 2 keep-both (1 on ESC).
-' Sets applyAll (BYREF) when the "apply to all remaining" box is ticked.
-FUNCTION KIT_conflict_dialog% (fname AS STRING, applyAll AS INTEGER)
-    DIM ctx    AS DIALOG_CTX, k AS LONG, choice AS INTEGER
-    DIM titleH AS INTEGER, bY AS INTEGER, bW AS INTEGER, aY AS INTEGER, shown AS STRING
-    choice = 1 ' default / ESC = skip
-    DIALOG_init ctx, 348, 158
-    ctx.prevH = 0
-    titleH    = THEME.DIALOG_title_height%
-    bW        = (ctx.w - 20 - 16) \ 3
-    bY        = titleH + 62
-    aY        = bY + 30
-    shown     = fname : IF LEN(shown) > 40 THEN shown = ".." + RIGHT$(shown, 38)
-
+''
+' QA (DOCK_DUMP): <dump>.kit - KITW open page; KITE what is wrong / KITS what it says; KITB ID x y w h
+' (viewport px); KITT n|kind|name|in|box of the things in sight, KITI n|kind|name|on|here|what|box.
+SUB KITW_qa (ctx AS DIALOG_CTX)
+    DIM sig AS STRING, t AS STRING, i AS INTEGER, id AS STRING, v AS STRING, lf AS STRING, y0 AS LONG, y1 AS LONG, y AS LONG
+    lf = CHR$(10)
+    sig = _TOSTR$(KITW.rev) + " " + _TOSTR$(UX_scroll&("TREE", -1)) + " " + _TOSTR$(UX_scroll&("ITEMS", -1)) + UX_get$("ERR") + UX_get$("SAY")
+    IF sig = KITW.qa THEN EXIT SUB
+    KITW.qa = sig
+    t = "KITW 1" + DOCK_n$(KITW.page) + lf + "KITE " + UX_get$("ERR") + lf + "KITS " + UX_get$("SAY") + lf
     DO
-        DIALOG_poll_mouse ctx
-        k = _KEYHIT
-        IF k = 27 THEN choice = 1                                          : ctx.done = TRUE
-        IF DIALOG_hit%(ctx, 10, bY, bW, 22) THEN choice = 0                : ctx.done = TRUE
-        IF DIALOG_hit%(ctx, 10 + bW + 8, bY, bW, 22) THEN choice = 1       : ctx.done = TRUE
-        IF DIALOG_hit%(ctx, 10 + (bW + 8) * 2, bY, bW, 22) THEN choice = 2 : ctx.done = TRUE
-        IF DIALOG_hit%(ctx, 10, aY, 220, 14) THEN applyAll = NOT applyAll
+        id = VEC_word$("PG0 PG1 FIND ALL NONE TREE KNAME KAUTHOR KABOUT PIC PICFILE PICCANVAS ITEMS A0 A1 A2 PICIN OTHER OK CANCEL T0 T1 T2 T3 T4 T5 T6 T7 T8 T9 B0 B1 B2 B3 B4 B5 B6 B7 B8 B9", i): i = i + 1
+        IF LEN(id) = 0 THEN EXIT DO
+        v = UXW_qa_box$(ctx, id): IF LEN(v) THEN t = t + "KITB " + id + v + lf
+    LOOP
+    IF KITW.page = 0 THEN
+        y0 = UX_box&("TREE", 1): y1 = y0 + UX_box&("TREE", 3)
+        FOR i = 1 TO KITW.n
+            id = "I" + _TOSTR$(i): y = UX_box&(id, 1)
+            IF y >= y0 _ANDALSO y + UX_box&(id, 3) <= y1 THEN t = t + "KITT " + _TOSTR$(i) + "|" + KIT_type_key$(KITW_TY(i)) + "|" + KITW_NM(i) + "|" + _TOSTR$(-(KITW_ON(i) <> 0)) + "|" + UXW_qa_box$(ctx, id) + lf
+        NEXT i
+    ELSE
+        FOR i = 0 TO KIT_ITEM_COUNT% - 1
+            t = t + "KITI " + _TOSTR$(i) + "|" + KIT_type_key$(KIT_ITEM_TYPE(i)) + "|" + KIT_ITEM_NAME(i) + "|" + _TOSTR$(-(KIT_ITEM_ON(i) <> 0)) + "|" + _TOSTR$(-(KIT_ITEM_HERE(i) <> 0)) + "|" + _TOSTR$(KIT_ITEM_WHAT(i)) + "|" + UXW_qa_box$(ctx, "P" + _TOSTR$(i)) + "|" + UXW_qa_box$(ctx, "D0_" + _TOSTR$(i)) + "|" + UXW_qa_box$(ctx, "D1_" + _TOSTR$(i)) + "|" + UXW_qa_box$(ctx, "D2_" + _TOSTR$(i)) + lf
+        NEXT i
+    END IF
+    KITW_qa_write t
+END SUB
 
-        _DEST ctx.imgHandle
-        DIALOG_draw_frame ctx, "FILE ALREADY EXISTS"
-        DIALOG_draw_label ctx, 10, titleH + 8, "This kit item already exists locally:"
-        COLOR _RGB32(240, 220, 120): _UPRINTSTRING (10, titleH + 26), shown
-        DIALOG_draw_label ctx, 10, titleH + 44, "What should DRAW do?"
-        DIALOG_draw_button_role ctx, 10, bY, bW, 22, "Overwrite", DLG_BTN_WARN
-        DIALOG_draw_button_role ctx, 10 + bW + 8, bY, bW, 22, "Skip", DLG_BTN_PLAIN
-        DIALOG_draw_button_role ctx, 10 + (bW + 8) * 2, bY, bW, 22, "Keep Both", DLG_BTN_PRIMARY
-        KIT_draw_toggle_l ctx, 10, aY, 220, 14, "APPLY TO ALL REMAINING", applyAll
-        DIALOG_blit ctx
-    LOOP UNTIL ctx.done
-    DIALOG_cleanup ctx
-    KIT_conflict_dialog% = choice
-END FUNCTION
+SUB KITW_qa_write (t AS STRING)
+    DIM f AS INTEGER
+    f = FREEFILE
+    OPEN DOCK_DUMP_PATH + ".kit" FOR OUTPUT AS #f
+    PRINT #f, t;
+    CLOSE #f
+END SUB
 
-'-- Dev screenshot mode (--kit-screenshots <dir>) -----------------------------
+'-- Dev flags (--kit-screenshots <dir>, --kit-export / --kit-install <zip>) ----
 ' Return the directory arg after --kit-screenshots on the command line ("" if absent).
 FUNCTION KIT_get_screenshot_arg$
     DIM i AS INTEGER
@@ -511,54 +524,21 @@ SUB KIT_dev_export (zipPath AS STRING)
     r             = KIT_export_write%
 END SUB
 
+''
+' --kit-screenshots: both tabs as PNGs, with a sample kit of one of each kind.
 SUB KIT_dev_screenshots (outdir AS STRING)
-    DIM r AS INTEGER, d AS STRING, ty AS INTEGER, i AS INTEGER, pickTy AS INTEGER
-    d = outdir : IF RIGHT$(d, 1) <> "/" AND RIGHT$(d, 1) <> "\" THEN d = d + "/"
-
-    ' Build a sample kit with 1 of every available type + a preview image.
+    DIM d AS STRING, ty AS INTEGER, r AS INTEGER
+    d = outdir: IF RIGHT$(d, 1) <> "/" _ANDALSO RIGHT$(d, 1) <> "\" THEN d = d + "/"
     KIT_items_clear
-    KIT_EXPORT_MF.kitName   = "Grymm's Retro Pack"
-    KIT_EXPORT_MF.kitDesc   = "CRT palettes, block brushes, gradients, fonts, text styles, a widescreen template, and the DARK theme. Drop it in and go."
-    KIT_EXPORT_MF.kitAuthor = "Rick Christy"
+    KIT_EXPORT_MF.kitName = "Retro Pack": KIT_EXPORT_MF.kitAuthor = "DRAW"
+    KIT_EXPORT_MF.kitDesc = "CRT palettes, block brushes, gradients, fonts, text styles, a widescreen template and a theme. Drop it in and go."
     FOR ty = 0 TO KIT_TYPE_COUNT - 1
         KIT_enumerate ty
         IF KIT_ENUM_COUNT% > 0 THEN KIT_item_add ty, KIT_ENUM_NAME(0)
-    NEXT
-    KIT_SHOT_SRC$ = "ASSETS/THEMES/DEFAULT/splash.png"
-    KIT_OUT_PATH$ = d + "sample-kit.zip"
-    r             = KIT_export_write%
-
-    ' Export dialog (fresh open; shot-mode pre-checks 1 of every type).
-    KIT_SHOT_PATH$ = d + "kit-export.png"
-    r              = KIT_export_dialog%
+    NEXT ty
+    KIT_SHOT_SRC$ = "ASSETS/THEMES/DEFAULT/splash.png": KIT_OUT_PATH$ = d + "sample-kit.zip"
+    r = KIT_export_write%
+    KIT_SHOT_PATH$ = d + "kit-export.png": KITW_window 0
+    IF r THEN IF KITW_read%(d + "sample-kit.zip") THEN KIT_SHOT_PATH$ = d + "kit-install.png": KITW_window 1
     KIT_SHOT_PATH$ = ""
-
-    ' Item picker: use the type with the most items; pre-check every other one
-    ' so the shot shows a mixed checked/unchecked list.
-    pickTy = KIT_TYPE_PALETTE
-    FOR ty = 0 TO KIT_TYPE_COUNT - 1
-        KIT_enumerate ty
-        IF KIT_ENUM_COUNT% > KIT_TOTAL(pickTy) THEN pickTy = ty
-        KIT_TOTAL(ty) = KIT_ENUM_COUNT%
-    NEXT
-    ' Demo font previews on the TrueType picker (well-supported for previews).
-    IF KIT_TOTAL(KIT_TYPE_FONT_TTF) > 0 THEN pickTy = KIT_TYPE_FONT_TTF
-    KIT_items_clear
-    KIT_enumerate pickTy
-    FOR i = 0 TO KIT_ENUM_COUNT% - 1 STEP 2
-        KIT_item_add pickTy, KIT_ENUM_NAME(i)
-    NEXT
-    ' Demo font previews in the picker.
-    CFG.FONT_PREVIEW_ENABLED = TRUE
-    IF _TRIM$(CFG.FONT_PREVIEW_SAMPLE$) = "" THEN CFG.FONT_PREVIEW_SAMPLE$ = "{Font} AaBb 123"
-    KIT_SHOT_PATH$ = d + "kit-picker.png"
-    KIT_picker_dialog pickTy
-    KIT_SHOT_PATH$ = ""
-
-    ' Install dialog read from the sample kit (skip the file picker).
-    KIT_INSTALL_PATH$  = d + "sample-kit.zip"
-    KIT_SHOT_SKIPPICK% = TRUE
-    KIT_SHOT_PATH$     = d + "kit-install.png"
-    r                  = KIT_install_dialog%
-    KIT_SHOT_PATH$     = "": KIT_SHOT_SKIPPICK% = FALSE
 END SUB

@@ -102,13 +102,13 @@ END FUNCTION
 ''
 ' The shortest it can be (its units): its header and the TOP section's rows.
 FUNCTION TXP_min_h% ()
-    TXP_min_h% = DOCK_own_header_u%(DP_TEXTMODE) + 4 + 4 * (TXP_row_h% + 2)
+    TXP_min_h% = DOCK_own_header_u%(DP_TEXTMODE) + 4 + 5 * (TXP_row_h% + 2)
 END FUNCTION
 
 ''
 ' The height it asks of a dock row (a top / bottom band).
 FUNCTION TXP_want_h% ()
-    TXP_want_h% = DOCK_own_header_u%(DP_TEXTMODE) + 4 + 7 * (TXP_row_h% + 2)
+    TXP_want_h% = DOCK_own_header_u%(DP_TEXTMODE) + 4 + 8 * (TXP_row_h% + 2)
 END FUNCTION
 
 ''
@@ -130,18 +130,25 @@ FUNCTION TXP_add% (kind AS INTEGER, lbl AS STRING, code AS STRING, act AS INTEGE
     DIM w AS INTEGER, i AS INTEGER
     IF TXP_N >= TXP_MAXC THEN EXIT FUNCTION
     w = wIn: IF w < 0 _ORELSE w > TXP_FW THEN w = TXP_FW
-    IF (brk _ANDALSO TXP_PX > TXP_FX0) _ORELSE TXP_PX + w > TXP_FX0 + TXP_FW THEN
-        IF TXP_PX > TXP_FX0 THEN TXP_PY = TXP_PY + TXP_LH + 2: TXP_PX = TXP_FX0: TXP_LH = 0
-    END IF
     TXP_N = TXP_N + 1: i = TXP_N
-    TXP_C(i).kind = kind: TXP_C(i).x = TXP_PX: TXP_C(i).y = TXP_PY: TXP_C(i).w = w: TXP_C(i).h = h
+    TXP_C(i).kind = kind: TXP_C(i).w = w: TXP_C(i).h = h: TXP_C(i).brk = brk
     TXP_C(i).sec = TXP_SEC: TXP_C(i).act = act: TXP_C(i).op = op: TXP_C(i).arg = arg
     TXP_C(i).isOn = (isOn <> 0): TXP_C(i).dis = (dis <> 0): TXP_C(i).lbl = lbl: TXP_C(i).code = code: TXP_C(i).tip = ""
     TXP_C(i).vis = TRUE
-    TXP_PX = TXP_PX + w + 2
-    IF h > TXP_LH THEN TXP_LH = h
+    TXP_place i, brk
     TXP_add% = i
 END FUNCTION
+
+''
+' Put control i at the pen (TXP_add%'s rule), and the pen after it.
+SUB TXP_place (i AS INTEGER, brk AS INTEGER)
+    IF (brk _ANDALSO TXP_PX > TXP_FX0) _ORELSE TXP_PX + TXP_C(i).w > TXP_FX0 + TXP_FW THEN
+        IF TXP_PX > TXP_FX0 THEN TXP_PY = TXP_PY + TXP_LH + 2: TXP_PX = TXP_FX0: TXP_LH = 0
+    END IF
+    TXP_C(i).x = TXP_PX: TXP_C(i).y = TXP_PY
+    TXP_PX = TXP_PX + TXP_C(i).w + 2
+    IF TXP_C(i).h > TXP_LH THEN TXP_LH = TXP_C(i).h
+END SUB
 
 ''
 ' A button sized to its label.
@@ -214,6 +221,43 @@ END FUNCTION
 ' The bottom of the section laid out (the pen's line).
 FUNCTION TXP_sec_end% ()
     TXP_sec_end% = TXP_PY + TXP_LH
+END FUNCTION
+
+''
+' FIND: section sec with only the controls it finds, under the section's header, a group's
+' name before its first one. Its bottom; y (nothing laid out) when there are none.
+FUNCTION TXP_found% (sec AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER)
+    DIM n0 AS INTEGER, n1 AS INTEGER, i AS INTEGER, was AS INTEGER, head AS INTEGER, grp AS INTEGER, grpIn AS INTEGER, g AS STRING, t AS STRING, p AS INTEGER, r AS INTEGER
+    n0 = TXP_N: was = TXP_OPEN(sec): TXP_OPEN(sec) = TRUE
+    r = TXP_section%(sec, x, y, w)
+    TXP_OPEN(sec) = was
+    n1 = TXP_N: TXP_N = n0: TXP_found% = y
+    TXP_FX0 = x: TXP_FW = w: TXP_PX = x: TXP_PY = y: TXP_LH = 0
+    FOR i = n0 + 1 TO n1 ' (what is kept moves down the table: never past where it is read)
+        IF TXP_C(i).kind = TXPK_DISC THEN head = i: _CONTINUE
+        IF TXP_C(i).kind = TXPK_TEXT THEN _CONTINUE
+        IF TXP_C(i).kind = TXPK_LABEL _ANDALSO LEN(TXP_C(i).code) = 0 THEN grp = i: grpIn = 0: g = TXP_C(i).lbl: _CONTINUE
+        IF TXP_C(i).brk _ANDALSO TXP_C(i).kind <> TXPK_LABEL THEN grp = 0: g = ""
+        t = TXP_C(i).tip: p = INSTR(t, CHR$(10)): IF p THEN t = LEFT$(t, p - 1)
+        IF INSTR(t, "(") = 0 THEN t = t + " " + TXP_act_key$(TXP_C(i).act)
+        IF TXP_find_in%(TXP_sec_name$(sec) + " " + g + " " + TXP_C(i).lbl + " " + t) = 0 THEN _CONTINUE
+        IF head THEN TXP_N = TXP_N + 1: TXP_C(TXP_N) = TXP_C(head): head = 0: TXP_C(TXP_N).isOn = TRUE: TXP_C(TXP_N).tip = TXP_sec_name$(sec) + CHR$(10) + "CLICK: GO TO THIS SECTION": TXP_place TXP_N, TRUE
+        IF grp > 0 _ANDALSO grpIn = 0 THEN TXP_N = TXP_N + 1: TXP_C(TXP_N) = TXP_C(grp): TXP_place TXP_N, TRUE: grpIn = TRUE
+        TXP_N = TXP_N + 1: TXP_C(TXP_N) = TXP_C(i): TXP_place TXP_N, FALSE
+        TXP_found% = TXP_PY + TXP_LH
+    NEXT i
+END FUNCTION
+
+''
+' Every word of FIND is in t.
+FUNCTION TXP_find_in% (t AS STRING)
+    DIM k AS INTEGER, w AS STRING, u AS STRING
+    u = UCASE$(t)
+    DO
+        w = VEC_word$(TXP.find, k): k = k + 1
+        IF LEN(w) = 0 THEN TXP_find_in% = TRUE: EXIT FUNCTION
+        IF INSTR(u, w) = 0 THEN EXIT FUNCTION
+    LOOP
 END FUNCTION
 
 ''
@@ -338,11 +382,14 @@ FUNCTION TXP_section% (sec AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER)
             END IF
         CASE TXP_SEC_KEYS
             IF s > 0 _ANDALSO TM(_MAX(1, s)).kind = TM_KIND_UNICODE THEN
-                i = TXP_chip%("<", "PAGEPREV", TMU_ACT_PREV, 0, 0, 0, 0, TRUE): TXP_tip i, "THE PAGE OF CHARACTERS BEFORE"
-                i = TXP_chip%(">", "PAGENEXT", TMU_ACT_NEXT, 0, 0, 0, 0, FALSE): TXP_tip i, "THE NEXT PAGE OF CHARACTERS"
+                i = TXP_chip%("<", "PAGEPREV", TMU_ACT_PREV, 0, 0, 0, 0, TRUE): TXP_tip i, "THE PAGE OF CHARACTERS BEFORE" + CHR$(10) + "RIGHT-CLICK: ALL THE PAGES"
+                i = TXP_chip%(">", "PAGENEXT", TMU_ACT_NEXT, 0, 0, 0, 0, FALSE): TXP_tip i, "THE NEXT PAGE OF CHARACTERS" + CHR$(10) + "RIGHT-CLICK: ALL THE PAGES"
                 i = TXP_chip%("U+...", "CODE", TMU_ACT_CODE, 0, 0, 0, 0, FALSE): TXP_tip i, "U+..." + CHR$(10) + "A CHARACTER BY ITS UNICODE NUMBER, OR PASTED"
-                i = TXP_add%(TXPK_TEXT, TMU_page_name$(TMU_PAGE), "PAGE", 0, 0, 0, 0, 0, -1, rh, TRUE)
-                i = TXP_add%(TXPK_SHEET, "", "SHEET", 0, TXPO_SHEET, 0, 0, 0, 16 * 8, 16 * 16, TRUE)
+                i = TXP_chip%("-", "SHEETOUT", TMU_ACT_ZOOM, 0, 0, 0, (CFG.TEXTMODE_UNICODE_ZOOM% <= 1), FALSE): TXP_tip i, "SMALLER CHARACTERS" + CHR$(10) + "CTRL+WHEEL OVER THEM TOO"
+                i = TXP_chip%("+", "SHEETIN", TMU_ACT_ZOOM + 1, 0, 0, 0, (CFG.TEXTMODE_UNICODE_ZOOM% >= 4), FALSE): TXP_tip i, "BIGGER CHARACTERS, " + _TOSTR$(CFG.TEXTMODE_UNICODE_ZOOM%) + "X NOW" + CHR$(10) + "CTRL+WHEEL OVER THEM TOO"
+                i = TXP_chip%(TMU_page_name$(TMU_PAGE) + "...", "PAGE", 0, TXPO_PAGE, 0, 0, 0, TRUE): TXP_tip i, "CLICK OR RIGHT-CLICK: ALL THE PAGES"
+                TMU_sheet_fit w
+                i = TXP_add%(TXPK_SHEET, "", "SHEET", 0, TXPO_SHEET, 0, 0, 0, TMU_sheet_w%, TMU_sheet_h%, TRUE)
                 TXP_tip i, "A CLICK TYPES THE CHARACTER AT THE CURSOR AND MAKES IT THE BRUSH; A RIGHT CLICK ONLY THE BRUSH" + _IIF(LEN(TMU_page_note$(TMU_PAGE)), CHR$(10) + TMU_page_note$(TMU_PAGE), "")
             END IF
             i = TXP_label%("SET", TRUE)
@@ -474,9 +521,9 @@ FUNCTION TXP_section% (sec AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER)
             i = TXP_chip%("EDIT SAUCE...", "SAUCE", TM_ACT_SAUCE, 0, 0, 0, 0, TRUE)
             TXP_tip i, "EDIT SAUCE..." + CHR$(10) + "TITLE, AUTHOR, GROUP, DATE, COMMENTS SAVED WITH THE FILE"
             i = TXP_label%("CONVERT TO", TRUE)
-            FOR k = 0 TO 2
-                t = _TRIM$(MID$("ANSI   ASCII  PETSCII", k * 7 + 1, 7))
-                i = TXP_chip%(t, "CONV" + _TRIM$(STR$(k)), TC_ACT_ANSI + k, 0, 0, 0, (s <> 0), FALSE)
+            FOR k = 0 TO TC_KINDS - 1
+                t = TC_kind_name$(k)
+                i = TXP_chip%(t, "CONV" + _TRIM$(STR$(k)), _IIF(k = TC_UNICODE, TC_ACT_UNICODE, TC_ACT_ANSI + k), 0, 0, 0, (s <> 0), FALSE)
                 TXP_tip i, "CONVERT TO " + t + "..." + CHR$(10) + "A PICTURE LAYER INTO A NEW TEXTMODE LAYER (PICK A PICTURE LAYER FIRST)"
             NEXT k
     END SELECT
@@ -487,7 +534,7 @@ END FUNCTION
 ' Lay the sections out in the rect (TXP.x / y / w / h), into as many columns as
 ' fit TXP_COL_W, each section in the shortest column; then the scroll.
 SUB TXP_layout_w (w AS INTEGER)
-    DIM cols AS INTEGER, c AS INTEGER, sec AS INTEGER, best AS INTEGER, cw AS INTEGER, top AS INTEGER
+    DIM cols AS INTEGER, c AS INTEGER, sec AS INTEGER, best AS INTEGER, cw AS INTEGER, top AS INTEGER, at AS INTEGER
     DIM bot(1 TO 8) AS INTEGER
     TXP_N = 0
     top = TXP.viewY
@@ -501,8 +548,19 @@ SUB TXP_layout_w (w AS INTEGER)
         FOR c = 2 TO cols
             IF bot(c) < bot(best) THEN best = c
         NEXT c
-        bot(best) = TXP_section%(sec, TXP.x + 2 + (best - 1) * (cw + 6), bot(best) + _IIF(bot(best) > top, 4, 0), cw)
+        at = bot(best) + _IIF(bot(best) > top, 4, 0)
+        IF LEN(TXP.find) THEN
+            c = TXP_found%(sec, TXP.x + 2 + (best - 1) * (cw + 6), at, cw)
+            IF c > at THEN bot(best) = c
+        ELSE
+            bot(best) = TXP_section%(sec, TXP.x + 2 + (best - 1) * (cw + 6), at, cw)
+        END IF
     NEXT sec
+    IF LEN(TXP.find) > 0 _ANDALSO TXP_N = 0 THEN
+        TXP_FX0 = TXP.x + 2: TXP_FW = cw: TXP_PX = TXP_FX0: TXP_PY = top: TXP_LH = 0
+        c = TXP_add%(TXPK_TEXT, "NOTHING IS CALLED " + TXP.find, "FOUNDNONE", 0, 0, 0, 0, TRUE, -1, TXP_row_h%, TRUE)
+        bot(1) = TXP_PY + TXP_LH
+    END IF
     TXP.contentH = 0
     FOR c = 1 TO cols
         IF bot(c) - top > TXP.contentH THEN TXP.contentH = bot(c) - top
@@ -512,7 +570,8 @@ END SUB
 SUB TXP_layout ()
     DIM i AS INTEGER, mx AS INTEGER
     TXP_open_sync
-    TXP.viewY = TXP.y + DOCK_own_header_u%(DP_TEXTMODE) + 2
+    TXP.ffY = TXP.y + DOCK_own_header_u%(DP_TEXTMODE) + 2: TXP.ffH = TXP_row_h% + 1
+    TXP.viewY = TXP.ffY + TXP.ffH + 2
     TXP.viewH = TXP.y + TXP.h - 2 - TXP.viewY
     IF TXP.viewH < 1 THEN TXP.viewH = 1
     TXP_layout_w TXP.w
@@ -605,8 +664,7 @@ SUB TXP_render ()
                     gx = _DEST
                     c = TMU_sheet_img&(s, THEME.PANEL_value_fg~&, THEME.PANEL_list_bg~&, THEME.PANEL_disabled_fg~&)
                     IF TMU_SHEET < -1 THEN
-                        _PUTIMAGE (TXP_C(i).x, TXP_C(i).y)-(TXP_C(i).x + TXP_C(i).w - 1, TXP_C(i).y + TXP_C(i).h - 1), TMU_SHEET, gx
-                        IF TM_CHAR_BRUSH >= 0 _ANDALSO TM_CHAR_BRUSH \ 256 = TMU_PAGE THEN LINE (TXP_C(i).x + (TM_CHAR_BRUSH AND 15) * 8, TXP_C(i).y + ((TM_CHAR_BRUSH AND 255) \ 16) * 16)-STEP(7, 15), THEME.PANEL_button_on_bg~&, B
+                        TMU_sheet_draw TXP_C(i).x, TXP_C(i).y, gx
                     END IF
                 END IF
             CASE TXPK_SWATCH
@@ -659,6 +717,7 @@ SUB TXP_render ()
         DOCK_header_draw DP_TEXTMODE, TXP.x, TXP.y, TXP.w
         IF MENU_BAR.fontHandle& > 0 THEN _FONT MENU_BAR.fontHandle&
     END IF
+    TXP_find_draw
     IF TXP.viewY + TXP.viewH < TXP.y + TXP.h THEN LINE (TXP.x, TXP.viewY + TXP.viewH)-(TXP.x + TXP.w - 1, TXP.y + TXP.h - 1), THEME.PANEL_bg~&, BF
     ' the scroll strip
     IF TXP.contentH > TXP.viewH THEN
@@ -708,7 +767,116 @@ SUB TXP_track (inX AS INTEGER, inY AS INTEGER)
     DIM h AS INTEGER
     IF TXP_is_over_area%(inX, inY) THEN h = TXP_hit%(PSURF_mx%(DP_TEXTMODE, inX), PSURF_my%(DP_TEXTMODE, inY))
     IF h <> TXP.hover THEN TXP.hover = h: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+    IF TXP.ffHeld = 0 THEN
+        IF h = 0 _ANDALSO TXP_on_find%(inX, inY) THEN
+            TXP.ffOver = TRUE: UXD_mouse TXP.ff, PSURF_mx%(DP_TEXTMODE, inX) - TXP.x - 2, PSURF_my%(DP_TEXTMODE, inY) - TXP.ffY, 0
+        ELSEIF TXP.ffOver THEN
+            TXP.ffOver = FALSE: TXP.ffBusy = 6: UXD_mouse TXP.ff, -1, -1, 0
+        END IF
+    END IF
 END SUB
+
+' =============================================================================
+' FIND
+' =============================================================================
+
+''
+' Its form at its place; made when there is none, or for another theme.
+SUB TXP_find_draw ()
+    DIM keep AS LONG, d AS LONG, fnt AS LONG, r AS INTEGER, h AS STRING, q AS STRING
+    IF UXD_theme_changed%(TXP.ffGen) _ANDALSO TXP.ff > 0 THEN keep = UX_CUR: UX_use TXP.ff: UX_free: TXP.ff = 0: UX_use keep
+    IF TXP.ff <= 0 THEN
+        h = _TOSTR$(TXP_row_h%)
+        q = "<style>body { margin: 0; background-color: transparent; } form { display: flex; flex-direction: row; align-items: center; width: 100%; height: " + h + "px; }" + _
+            " span { flex: 0 0 auto; margin-right: 5px; } form > input { flex: 1 1 0; width: 1px; min-width: 20px; height: " + h + "px; padding: 0 4px; } #X { flex: 0 0 auto; margin-left: 2px; height: " + h + "px; padding: 0 5px; }</style>" + _
+            "<form id='TXP_FIND'><span>FIND</span><input type='text' name='Q' placeholder='ROTATE, SNAP, RED ...'><button id='X' show-if=" + CHR$(34) + "Q <> ''" + CHR$(34) + ">X</button></form>"
+        keep = UX_CUR: d = _DEST: fnt = _FONT
+        _DEST 0
+        TXP.ff = UX_load_string%(q)
+        _DEST d: _FONT fnt
+        IF TXP.ff <= 0 THEN _LOGWARN "TEXTMODE PANEL: FIND did not load: " + UX_LAST_ERROR: TXP.ff = 0: EXIT SUB
+        IF LEN(TXP.find) THEN UX_set "Q", TXP.find
+        IF keep > 0 THEN UX_use keep
+    END IF
+    r = UXD_update%(TXP.ff, TXP.w - 4, TXP.ffH)
+    UXD_put TXP.ff, TXP.x + 2, TXP.ffY
+END SUB
+
+''
+' The pointer (window px) is on it.
+FUNCTION TXP_on_find% (inX AS INTEGER, inY AS INTEGER)
+    DIM mx AS INTEGER, my AS INTEGER
+    IF TXP.ff <= 0 _ORELSE TXP_is_over_area%(inX, inY) = 0 THEN EXIT FUNCTION
+    mx = PSURF_mx%(DP_TEXTMODE, inX): my = PSURF_my%(DP_TEXTMODE, inY)
+    TXP_on_find% = (mx >= TXP.x + 2 _ANDALSO mx < TXP.x + TXP.w - 2 _ANDALSO my >= TXP.ffY _ANDALSO my < TXP.ffY + TXP.ffH)
+END FUNCTION
+
+FUNCTION TXP_find_typing% ()
+    DIM keep AS LONG
+    IF TXP.ff <= 0 _ORELSE TXP.visible = 0 THEN EXIT FUNCTION
+    keep = UX_CUR: UX_use TXP.ff
+    TXP_find_typing% = UX_typing%
+    IF keep > 0 THEN UX_use keep
+END FUNCTION
+
+''
+' What is in the field: the panel laid out for it. X: everything again.
+SUB TXP_find_poll ()
+    DIM keep AS LONG, t AS STRING
+    IF TXP.ff <= 0 THEN EXIT SUB
+    keep = UX_CUR: UX_use TXP.ff
+    DO WHILE UX_poll%
+        IF UX_EVENT.kind = UX_EV_CLICK _ANDALSO UCASE$(UX_EVENT.target) = "X" THEN UX_set "Q", ""
+    LOOP
+    t = UCASE$(_TRIM$(UX_get$("Q")))
+    IF keep > 0 THEN UX_use keep
+    IF t <> TXP.find THEN TXP.find = t: TXP.scroll = 0: TXP.hover = 0
+    TXP.ffBusy = 6: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' Done typing (wipe: and nothing is looked for any more).
+SUB TXP_find_leave (wipe AS INTEGER)
+    DIM keep AS LONG
+    IF TXP.ff <= 0 THEN EXIT SUB
+    keep = UX_CUR: UX_use TXP.ff
+    UX_blur: IF wipe THEN UX_set "Q", ""
+    IF keep > 0 THEN UX_use keep
+    TXP_find_poll
+END SUB
+
+''
+' A key from the main loop (a _KEYHIT value): TRUE when FIND is being typed in - then every
+' other waiting key is its too. Enter: done, what was found stays; Esc: everything again.
+FUNCTION TXP_key% (k AS LONG)
+    DIM kk AS LONG, r AS INTEGER, ends AS INTEGER
+    IF k = 0 _ORELSE TXP_find_typing% = 0 THEN EXIT FUNCTION
+    TXP_key% = TRUE
+    kk = k
+    DO
+        IF kk = 13 _ORELSE kk = 27 THEN ends = kk ELSE r = UXD_key%(TXP.ff, kk)
+        kk = _KEYHIT
+    LOOP UNTIL kk = 0
+    DO WHILE LEN(INKEY$): LOOP ' (the same presses wait in INKEY$: the TEXTMODE layer would be typed on)
+    IF ends THEN TXP_find_leave (ends = 27) ELSE TXP_find_poll
+END FUNCTION
+
+''
+' Each frame (DRAW.BAS): a press elsewhere ends the typing; its caret blinks. TRUE = it looks
+' different. Nothing on it, nothing new: it costs nothing.
+FUNCTION TXP_find_frame% ()
+    STATIC wasB AS INTEGER ' (MOUSE.OLD_B1% has caught up by now)
+    DIM ty AS INTEGER, pr AS INTEGER
+    pr = (MOUSE.B1% <> 0 _ANDALSO wasB = 0): wasB = MOUSE.B1%
+    IF TXP.ff <= 0 _ORELSE TXP.visible = 0 THEN EXIT FUNCTION
+    ty = TXP_find_typing%
+    IF ty <> 0 _ANDALSO pr <> 0 _ANDALSO TXP.ffHeld = 0 THEN
+        IF TXP_on_find%(MOUSE.RAW_X%, MOUSE.RAW_Y%) = 0 THEN TXP_find_leave FALSE: ty = 0
+    END IF
+    IF ty = 0 _ANDALSO TXP.ffBusy = 0 _ANDALSO TXP.ffOver = 0 _ANDALSO TXP.ffHeld = 0 THEN EXIT FUNCTION
+    IF TXP.ffBusy > 0 THEN TXP.ffBusy = TXP.ffBusy - 1
+    TXP_find_frame% = UXD_update%(TXP.ff, TXP.w - 4, TXP.ffH)
+END FUNCTION
 
 SUB TXP_scroll_to (my AS INTEGER)
     DIM mx AS INTEGER
@@ -726,7 +894,18 @@ SUB TXP_do (i AS INTEGER, bg AS INTEGER)
     IF i < 1 _ORELSE i > TXP_N THEN EXIT SUB
     IF TXP_C(i).dis THEN EXIT SUB
     SELECT CASE TXP_C(i).op
-        CASE TXPO_SEC: TXP_sec_toggle TXP_C(i).arg
+        CASE TXPO_SEC
+            IF LEN(TXP.find) THEN ' (a section FIND shows: go there)
+                s = TXP_C(i).arg
+                TXP_find_leave TRUE
+                IF TXP_OPEN(s) = 0 THEN TXP_sec_toggle s
+                TXP_layout
+                FOR n = 1 TO TXP_N
+                    IF TXP_C(n).op = TXPO_SEC _ANDALSO TXP_C(n).arg = s THEN TXP.scroll = _MAX(0, TXP_C(n).y - TXP.viewY): EXIT FOR
+                NEXT n
+            ELSE
+                TXP_sec_toggle TXP_C(i).arg
+            END IF
         CASE TXPO_MENU
             IF TXP_C(i).arg = TMM_STAMP_MULTI _ORELSE TXP_C(i).arg = TMM_STAMP_SINGLE THEN ' (a setting: no layer needed)
                 TM_stamp_colors_set TXP_C(i).arg = TMM_STAMP_SINGLE
@@ -795,9 +974,11 @@ FUNCTION TXP_click% (inX AS INTEGER, inY AS INTEGER)
     TXP_click% = TRUE
     mx = PSURF_mx%(DP_TEXTMODE, inX): my = PSURF_my%(DP_TEXTMODE, inY)
     IF TXP_on_strip%(mx, my) THEN TXP.sbDrag = TRUE: TXP_scroll_to my: EXIT FUNCTION
+    IF TXP_on_find%(inX, inY) THEN TXP.ffHeld = TRUE: UXD_mouse TXP.ff, mx - TXP.x - 2, my - TXP.ffY, 1: TXP_find_poll: EXIT FUNCTION
+    IF TXP_find_typing% THEN TXP_find_leave FALSE ' (what is found stays)
     i = TXP_hit%(mx, my)
     IF i = 0 THEN EXIT FUNCTION
-    IF TXP_C(i).op = TXPO_CURVE THEN TXP.cvDrag = TRUE: TXP.cvK = -1: TXP_curve_set mx, my ELSE IF TXP_C(i).op = TXPO_SHEET THEN TXP_sheet_pick i, mx, my, TRUE ELSE TXP_do i, FALSE
+    IF TXP_C(i).op = TXPO_CURVE THEN TXP.cvDrag = TRUE: TXP.cvK = -1: TXP_curve_set mx, my ELSE IF TXP_C(i).op = TXPO_PAGE THEN TMU_page_menu inX, inY ELSE IF TXP_C(i).op = TXPO_SHEET THEN TXP_sheet_pick i, mx, my, TRUE ELSE TXP_do i, FALSE
 END FUNCTION
 
 ''
@@ -809,6 +990,7 @@ FUNCTION TXP_right% (inX AS INTEGER, inY AS INTEGER)
     i = TXP_hit%(PSURF_mx%(DP_TEXTMODE, inX), PSURF_my%(DP_TEXTMODE, inY))
     IF i = 0 THEN EXIT FUNCTION
     IF TXP_C(i).op = TXPO_COLOR THEN TXP_do i, TRUE
+    IF TXP_C(i).op = TXPO_PAGE _ORELSE TXP_C(i).act = TMU_ACT_PREV _ORELSE TXP_C(i).act = TMU_ACT_NEXT THEN TMU_page_menu inX, inY
     IF TXP_C(i).op = TXPO_BIN THEN TMBK_menu_open TXP_C(i).arg, inX, inY
     SELECT CASE TXP_C(i).op
         CASE TXPO_RAMP, TXPO_GRAD, TXPO_MAT: TGRB_menu_open TXP_list_of%(TXP_C(i).op), TXP_C(i).arg, inX, inY
@@ -820,13 +1002,20 @@ END FUNCTION
 ''
 ' A character of the UNICODE page clicked.
 SUB TXP_sheet_pick (i AS INTEGER, mx AS INTEGER, my AS INTEGER, typeIt AS INTEGER)
-    TMU_pick TMU_sheet_at%(TXP_C(i).x, TXP_C(i).y, TXP_C(i).w, TXP_C(i).h, mx, my), typeIt
+    TMU_pick TMU_sheet_at%(TXP_C(i).x, TXP_C(i).y, mx, my), typeIt
     GUI_NEEDS_REDRAW% = TRUE: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
 END SUB
 
 ''
 ' The scroll strip dragged (each frame while the button is held; FALSE when not).
 FUNCTION TXP_drag_frame% (inX AS INTEGER, inY AS INTEGER, held AS INTEGER)
+    IF TXP.ffHeld THEN ' FIND has the mouse (text being marked) until the button is up
+        TXP_drag_frame% = (held <> 0)
+        UXD_mouse TXP.ff, PSURF_mx%(DP_TEXTMODE, inX) - TXP.x - 2, PSURF_my%(DP_TEXTMODE, inY) - TXP.ffY, _IIF(held, 1, 0)
+        IF held = 0 THEN TXP.ffHeld = FALSE
+        TXP_find_poll
+        EXIT FUNCTION
+    END IF
     IF TXP.cvDrag THEN
         TXP_drag_frame% = (held <> 0)
         IF held THEN TXP_curve_set PSURF_mx%(DP_TEXTMODE, inX), PSURF_my%(DP_TEXTMODE, inY) ELSE TXP.cvDrag = FALSE: TGRX_settings_save
@@ -844,6 +1033,13 @@ FUNCTION TXP_wheel% (inX AS INTEGER, inY AS INTEGER, delta AS INTEGER)
     DIM stp AS INTEGER
     IF delta = 0 _ORELSE TXP_is_over_area%(inX, inY) = 0 THEN EXIT FUNCTION
     TXP_wheel% = TRUE
+    stp = TXP_hit%(PSURF_mx%(DP_TEXTMODE, inX), PSURF_my%(DP_TEXTMODE, inY))
+    IF stp THEN
+        IF TXP_C(stp).op = TXPO_SHEET THEN ' the characters: Ctrl = bigger / smaller; bigger ones move first, at their end the panel does
+            IF MODIFIERS.ctrl% THEN TMU_action TMU_ACT_ZOOM + _IIF(delta < 0, 1, 0): EXIT FUNCTION
+            IF TMU_sheet_scroll%(SGN(delta) * _IIF(MODIFIERS.shift%, TMU_ROWS, 1)) THEN GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE: EXIT FUNCTION
+        END IF
+    END IF
     IF TXP.contentH <= TXP.viewH THEN EXIT FUNCTION
     stp = TXP_row_h% + 2
     IF MODIFIERS.shift% THEN stp = _MAX(stp, TXP.viewH - stp)
@@ -862,7 +1058,7 @@ SUB TXP_watch ()
     k = STR$(s) + STR$(TM_edit_slot%) + TMB_key$ + STR$(TM_cur_ice%) + STR$(TM_cur_nine%) + STR$(TM_cur_fontsel%)
     k = k + STR$(CFG.TEXTMODE_FKEY_SET%) + STR$(CFG.TEXTMODE_FKEY_ROW%) + STR$(TM_INSERT_MODE) + STR$(TMSEL.state) + STR$(TMFLT.active) + STR$(TMFLT.blend)
     k = k + STR$(PAINT_COLOR~&) + STR$(PAINT_BG_COLOR~&) + STR$(PAL_BG_IS_TRANSPARENT%) + STR$(CHARMAP.charGridShow%) + STR$(CHARMAP.charGridSnap%) + STR$(SCRN.showCharMap%)
-    IF s THEN k = k + STR$(TAKE(s).n) + STR$(TAKE(s).rec) + STR$(TM(s).palN) + STR$(TMU_RES) + STR$(TMU_PAGE) + STR$(TM_CHAR_BRUSH) + TM_SAUCE(s)
+    IF s THEN k = k + STR$(TAKE(s).n) + STR$(TAKE(s).rec) + STR$(TM(s).palN) + STR$(TMU_RES) + STR$(TMU_PAGE) + STR$(CFG.TEXTMODE_UNICODE_ZOOM%) + STR$(TM_CHAR_BRUSH) + TM_SAUCE(s)
     k = k + STR$(TMBK.kind) + STR$(TMBK.n) + TMBK.setName + STR$(TM_cur_kind%) ' (the block bins)
     k = k + STR$(CFG.TEXTMODE_PETSCII_ORDER%) ' (the colour order)
     IF k = TXP.seen THEN EXIT SUB
@@ -920,12 +1116,14 @@ END FUNCTION
 ' QA dump lines (the dock dump), its units:
 '   TXP vis x y w h scroll contentH viewY viewH cols hover |open sections
 '   TXPC i x y w h vis on dis kind code |label
+'   TXPF x y w h typing |FIND's words
 FUNCTION TXP_dump$ ()
     DIM d AS STRING, lf AS STRING, i AS INTEGER
     lf = CHR$(10)
     d = "TXP" + DOCK_n$(TXP.visible) + DOCK_n$(TXP.x) + DOCK_n$(TXP.y) + DOCK_n$(TXP.w) + DOCK_n$(TXP.h) + DOCK_n$(TXP.scroll) + DOCK_n$(TXP.contentH)
     d = d + DOCK_n$(TXP.viewY) + DOCK_n$(TXP.viewH) + DOCK_n$(TXP.cols) + DOCK_n$(TXP.hover) + " |" + CFG.TEXTMODE_PANEL_OPEN + lf
     IF TXP.visible = 0 THEN TXP_dump$ = d: EXIT FUNCTION
+    d = d + "TXPF" + DOCK_n$(TXP.x + 2) + DOCK_n$(TXP.ffY) + DOCK_n$(TXP.w - 4) + DOCK_n$(TXP.ffH) + DOCK_n$(-(TXP_find_typing% <> 0)) + " |" + TXP.find + lf
     FOR i = 1 TO TXP_N
         d = d + "TXPC" + DOCK_n$(i) + DOCK_n$(TXP_C(i).x) + DOCK_n$(TXP_C(i).y) + DOCK_n$(TXP_C(i).w) + DOCK_n$(TXP_C(i).h)
         d = d + DOCK_n$(TXP_C(i).vis) + DOCK_n$(TXP_C(i).isOn) + DOCK_n$(TXP_C(i).dis) + DOCK_n$(TXP_C(i).kind) + " " + _IIF(LEN(TXP_C(i).code), TXP_C(i).code, "-") + " |" + TXP_C(i).lbl + lf

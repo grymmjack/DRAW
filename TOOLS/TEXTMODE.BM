@@ -220,6 +220,54 @@ FUNCTION TM_cell_blank% (cell AS STRING)
 END FUNCTION
 
 ''
+' TRUE: cell shows no character, whatever its BG: room for the right half of a wide one.
+FUNCTION TM_gap% (cell AS STRING)
+    DIM ch AS INTEGER
+    IF ASC(cell, 4) AND TM_F_EMPTY THEN TM_gap% = TRUE: EXIT FUNCTION
+    IF ASC(cell, 4) AND TM_F_SHADE THEN EXIT FUNCTION
+    ch = TM_code%(cell): TM_gap% = (ch = 32 _ORELSE ch = 0 _ORELSE ch = 255)
+END FUNCTION
+
+''
+' TRUE: a wide character (native/uni_cell.h) fills cell (c, r) and the blank one right of it. With no
+' blank there it is one cell, its drawing halved. Nothing is stored for it: the blank is the room.
+FUNCTION TM_wide% (slot AS INTEGER, c AS INTEGER, r AS INTEGER)
+    DIM cell AS STRING
+    IF TM(slot).kind <> TM_KIND_UNICODE _ORELSE c < 0 _ORELSE c > TM(slot).cols - 2 THEN EXIT FUNCTION
+    cell = TM_cell$(slot, c, r)
+    IF ASC(cell, 4) < 8 _ORELSE (ASC(cell, 4) AND TM_F_EMPTY) <> 0 THEN EXIT FUNCTION
+    IF uc_wide&(TM_code%(cell)) THEN TM_wide% = TM_gap%(TM_cell$(slot, c + 1, r))
+END FUNCTION
+
+''
+' TRUE: cell (c, r) is the right half of one.
+FUNCTION TM_tail% (slot AS INTEGER, c AS INTEGER, r AS INTEGER)
+    IF c > 0 THEN TM_tail% = TM_wide%(slot, c - 1, r)
+END FUNCTION
+
+''
+' Before something goes into cell (c, r): a wide character whose right half it is goes (its BG stays).
+SUB TM_part (slot AS INTEGER, c AS INTEGER, r AS INTEGER)
+    DIM cell AS STRING
+    IF TM_tail%(slot, c, r) = 0 THEN EXIT SUB
+    cell = TM_cell$(slot, c - 1, r)
+    TM_put_cell slot, c - 1, r, TM_make_cell$(32, ASC(cell, 2), ASC(cell, 3), ASC(cell, 4) AND 7)
+END SUB
+
+''
+' cell in (c, r): a wide character takes the next one too, blank in the same colours. FALSE = no room
+' (the last column).
+FUNCTION TM_put_wide% (slot AS INTEGER, c AS INTEGER, r AS INTEGER, cell AS STRING)
+    DIM two AS INTEGER
+    IF ASC(cell, 4) > 7 _ANDALSO (ASC(cell, 4) AND TM_F_EMPTY) = 0 THEN two = uc_wide&(TM_code%(cell))
+    IF two _ANDALSO c >= TM(slot).cols - 1 THEN EXIT FUNCTION
+    TM_part slot, c, r
+    TM_put_cell slot, c, r, cell
+    IF two THEN TM_put_cell slot, c + 1, r, TM_make_cell$(32, ASC(cell, 2), ASC(cell, 3), ASC(cell, 4) AND 7)
+    TM_put_wide% = TRUE
+END FUNCTION
+
+''
 ' Every cell blank (TM_cell_blank%): the grid shows nothing.
 FUNCTION TM_is_blank% (slot AS INTEGER)
     DIM p AS LONG, n AS LONG
@@ -334,6 +382,7 @@ SUB TM_fill_rect (slot AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, 
     DIM l AS INTEGER, t AS INTEGER, rr AS INTEGER, b AS INTEGER, c AS INTEGER, r AS INTEGER, cell AS STRING
     IF TM_rect_clip%(slot, c1, r1, c2, r2, l, t, rr, b) = FALSE THEN EXIT SUB
     FOR r = t TO b
+        IF which AND 1 THEN TM_part slot, l, r
         FOR c = l TO rr
             cell = TM_cell$(slot, c, r)
             IF which AND 1 THEN MID$(cell, 1, 1) = CHR$(ch AND 255)
@@ -352,6 +401,7 @@ SUB TM_clear_rect (slot AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER,
     DIM l AS INTEGER, t AS INTEGER, rr AS INTEGER, b AS INTEGER, r AS INTEGER
     IF TM_rect_clip%(slot, c1, r1, c2, r2, l, t, rr, b) = FALSE THEN EXIT SUB
     FOR r = t TO b
+        TM_part slot, l, r
         MID$(TM_CELLS(slot), TM_ofs&(slot, l, r), (rr - l + 1) * TM_CELL_BYTES) = TM_fill_cells$(TM_blank_cell$, rr - l + 1)
     NEXT r
 END SUB
@@ -424,7 +474,7 @@ END FUNCTION
 ' blend: TM_BLEND_OVER replaces, TRANSPARENT skips blank block cells, UNDER
 ' lands only on blank grid cells.
 SUB TM_paste_block (slot AS INTEGER, blk AS STRING, c AS INTEGER, r AS INTEGER, blend AS INTEGER)
-    DIM w AS INTEGER, h AS INTEGER, x AS INTEGER, y AS INTEGER, cell AS STRING, shaped AS INTEGER
+    DIM w AS INTEGER, h AS INTEGER, x AS INTEGER, y AS INTEGER, cell AS STRING, shaped AS INTEGER, putLeft AS INTEGER
     IF TM_ok%(slot) = FALSE THEN EXIT SUB
     w = TM_block_w%(blk): h = TM_block_h%(blk)
     ' a block with a drop shadow has a shape: its empty corners never erase
@@ -434,6 +484,7 @@ SUB TM_paste_block (slot AS INTEGER, blk AS STRING, c AS INTEGER, r AS INTEGER, 
         NEXT x
     NEXT y
     FOR y = 0 TO h - 1
+        putLeft = FALSE
         IF r + y >= 0 _ANDALSO r + y < TM(slot).rows THEN
             FOR x = 0 TO w - 1
                 IF c + x >= 0 _ANDALSO c + x < TM(slot).cols THEN
@@ -445,12 +496,18 @@ SUB TM_paste_block (slot AS INTEGER, blk AS STRING, c AS INTEGER, r AS INTEGER, 
                     IF shaped _ANDALSO (ASC(cell, 4) AND TM_F_EMPTY) <> 0 THEN _CONTINUE
                     SELECT CASE blend
                         CASE TM_BLEND_TRANSPARENT
-                            IF TM_cell_blank%(cell) = FALSE THEN TM_put_cell slot, c + x, r + y, cell
+                            IF TM_cell_blank%(cell) THEN
+                                ' (the right half of a wide one just laid: what was there goes)
+                                IF putLeft = 0 _ORELSE x = 0 THEN putLeft = FALSE: _CONTINUE
+                                IF ASC(TM_block_cell$(blk, x - 1, y), 4) < 8 THEN putLeft = FALSE: _CONTINUE
+                                IF uc_wide&(TM_code%(TM_block_cell$(blk, x - 1, y))) = 0 THEN putLeft = FALSE: _CONTINUE
+                            END IF
                         CASE TM_BLEND_UNDER
-                            IF TM_cell_blank%(TM_cell$(slot, c + x, r + y)) THEN TM_put_cell slot, c + x, r + y, cell
-                        CASE ELSE
-                            TM_put_cell slot, c + x, r + y, cell
+                            IF TM_cell_blank%(TM_cell$(slot, c + x, r + y)) = FALSE THEN putLeft = FALSE: _CONTINUE
+                            IF putLeft = 0 _ANDALSO TM_tail%(slot, c + x, r + y) THEN _CONTINUE
                     END SELECT
+                    IF putLeft = 0 THEN TM_part slot, c + x, r + y
+                    TM_put_cell slot, c + x, r + y, cell: putLeft = TRUE
                 END IF
             NEXT x
         END IF
@@ -479,7 +536,7 @@ SUB TM_shade (slot AS INTEGER, c AS INTEGER, r AS INTEGER, shCell AS STRING)
     IF ASC(was, 4) AND (TM_F_EMPTY OR TM_F_SHADE) THEN
         TM_put_cell slot, c, r, shCell
     ELSE
-        TM_put_cell slot, c, r, TM_make_cell$(ASC(was, 1), ASC(shCell, 2), ASC(shCell, 3), 0)
+        TM_put_cell slot, c, r, TM_make_cell$(TM_code%(was), ASC(shCell, 2), ASC(shCell, 3), 0)
     END IF
 END SUB
 
@@ -586,6 +643,9 @@ FUNCTION TM_block_flip_x$ (blk AS STRING, glyphs AS INTEGER)
             cell = TM_block_cell$(blk, x, y)
             IF glyphs THEN cell = TM_make_cell$(TM_flip_code%(TM_code%(cell), 0), ASC(cell, 2), ASC(cell, 3), ASC(cell, 4) AND 7)
             s = s + cell
+            IF ASC(cell, 4) > 7 _ANDALSO x < w - 1 THEN ' (a wide one stays left of its other cell)
+                IF uc_wide&(TM_code%(cell)) _ANDALSO TM_gap%(TM_block_cell$(blk, x + 1, y)) THEN s = LEFT$(s, LEN(s) - 2 * TM_CELL_BYTES) + cell + MID$(s, LEN(s) - 2 * TM_CELL_BYTES + 1, TM_CELL_BYTES)
+            END IF
         NEXT x
     NEXT y
     TM_block_flip_x$ = TM_block_make$(w, h, s)
@@ -1008,6 +1068,7 @@ END SUB
 ' shows dimmed, as on a real screen).
 SUB TM_hb_put (slot AS INTEGER, c AS INTEGER, r AS INTEGER, up AS INTEGER, dn AS INTEGER)
     IF TM_in%(slot, c, r) = FALSE THEN EXIT SUB
+    TM_part slot, c, r
     TM_put_cell slot, c, r, TM_hb_cell$(slot, up, dn)
 END SUB
 

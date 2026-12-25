@@ -127,50 +127,17 @@ END SUB
 
 
 ''
-' Let the user pick one of the configured tools.
-' Returns the previously-used tool without prompting when only one exists.
-' @return INTEGER - 1-based tool index, or 0 if cancelled
+' AI > New AI Layer... (page 0), Tools... (1), Style Editor... (2), Prompt Editor... (3): the AI
+' window on that tab. GENERATE there makes a new layer and starts the run.
 '
-FUNCTION AI_pick_tool% ()
-    AI_pick_tool% = 0
-    IF AI_TOOL_COUNT% = 1 THEN
-        AI_pick_tool% = 1
-        EXIT FUNCTION
-    END IF
-
-    DIM listTxt AS STRING
-    DIM i       AS INTEGER
-    listTxt$ = "Which generator?" + CHR$(10) + CHR$(10)
-    FOR i% = 1 TO AI_TOOL_COUNT%
-        listTxt$ = listTxt$ + _TRIM$(STR$(i%)) + " = " + RTRIM$(AI_TOOLS(i%).toolName) + CHR$(10)
-    NEXT i%
-
-    DIM defIdx AS INTEGER
-    defIdx% = AI_LAST_TOOL%
-    IF defIdx% < 1 OR defIdx% > AI_TOOL_COUNT% THEN defIdx% = 1
-
-    DIM ans AS STRING
-    ans$ = DRAW_input_box$("AI - Generator", listTxt$, _TRIM$(STR$(defIdx%)), "1")
-    IF LEN(_TRIM$(ans$)) = 0 THEN EXIT FUNCTION
-
-    DIM pick AS INTEGER
-    pick% = VAL(_TRIM$(ans$))
-    IF pick% < 1 OR pick% > AI_TOOL_COUNT% THEN EXIT FUNCTION
-    AI_pick_tool% = pick%
-END FUNCTION
-
-
-''
-' AI > New AI Layer... — collect prompt/size/seed, create the layer, launch.
-'
-SUB AI_cmd_new_layer ()
-    IF AI_JOB_is_running% THEN
+SUB AI_cmd_window (page AS INTEGER)
+    IF page = 0 _ANDALSO AI_JOB_is_running% <> 0 THEN
         DIM busyRes AS INTEGER
         busyRes% = DRAW_message_box%("AI", "A generation is already running." + CHR$(10) + _
             "Wait for it to finish, or AI > Cancel Generation.", MB_BTN_OK, MB_ICON_WARNING)
         EXIT SUB
     END IF
-    IF NOT AI_require_tool% THEN EXIT SUB
+    IF page = 0 THEN IF NOT AI_require_tool% THEN EXIT SUB
 
     ' Default the size to the selection when there is one, else the canvas
     DIM defW AS INTEGER, defH AS INTEGER
@@ -197,7 +164,8 @@ SUB AI_cmd_new_layer ()
         defY% = MARQUEE.BOX.y
     END IF
 
-    IF NOT AI_DLG_generate%("AI - New Layer", defW%, defH%, defX%, defY%) THEN EXIT SUB
+    IF AI_DLG_window%(page, "AI - New Layer", defW%, defH%, defX%, defY%) = 0 THEN EXIT SUB
+    IF AI_JOB_is_running% THEN STATUS_flash "A GENERATION IS ALREADY RUNNING": EXIT SUB
 
     ' More than one? Queue them into a layer group instead of a single layer.
     IF AI_DLG_COUNT% > 1 THEN
@@ -383,39 +351,4 @@ SUB AI_cmd_new_document ()
     DRW_create_canvas_at_size AI_DLG_W%, AI_DLG_H%
 
     AI_start_from_dialog 0, 0, AI_TARGET_NEW_LAYER
-END SUB
-
-
-''
-' AI > Settings... — show the configured tools and where to edit them.
-'
-SUB AI_cmd_settings ()
-    DIM msg AS STRING
-    DIM i   AS INTEGER
-
-    IF AI_TOOL_COUNT% = 0 THEN
-        IF NOT AI_require_tool% THEN EXIT SUB
-    END IF
-
-    msg$ = "Configured generators:" + CHR$(10) + CHR$(10)
-    FOR i% = 1 TO AI_TOOL_COUNT%
-        msg$ = msg$ + _TRIM$(STR$(i%)) + ". " + RTRIM$(AI_TOOLS(i%).toolName) + CHR$(10)
-        msg$ = msg$ + "   " + RTRIM$(AI_TOOLS(i%).exePath) + CHR$(10)
-    NEXT i%
-    msg$ = msg$ + CHR$(10) + "Edit:" + CHR$(10) + AI_config_path$ + CHR$(10) + CHR$(10) + _
-           "Reload it now?"
-
-    DIM res AS INTEGER
-    res% = DRAW_message_box%("AI - Settings", msg$, MB_BTN_YES_NO, MB_ICON_INFO)
-    IF res% = MB_RESULT_1 THEN
-        AI_TOOL_COUNT% = 0
-        DIM k     AS INTEGER
-        FOR k% = 1 TO AI_MAX_TOOLS
-            AI_TOOLS(k%).used = FALSE
-        NEXT k%
-        AI_config_load
-        DIM okRes AS INTEGER
-        okRes% = DRAW_message_box%("AI - Settings", _
-            "Reloaded " + _TRIM$(STR$(AI_TOOL_COUNT%)) + " generator(s).", MB_BTN_OK, MB_ICON_INFO)
-    END IF
 END SUB

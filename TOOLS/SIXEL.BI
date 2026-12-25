@@ -22,4 +22,5 @@ DECLARE LIBRARY "../native/sixel"
     SUB sxl_image (BYVAL dst AS _OFFSET)
 END DECLARE
 
+DIM SHARED SXL_DOC AS INTEGER ' the open document was a sixel file (the modem preview sends it as one)
 DIM SHARED SXL_INFO AS STRING, SXL_ERR AS STRING

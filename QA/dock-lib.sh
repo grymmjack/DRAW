@@ -765,3 +765,16 @@ dk_seams() {
 }
 # lm_at ROW WHAT: the middle of a mark in a Layers panel row (0 = top) as "x y" (GUI/LAYER-MARKS: 1 kind / code button, 2 blend, 3 fx, 4 no-paint)
 lm_at() { awk -v r="$1" -v k="$2" '$1 == "LMARK" && $8 == r && $3 == k {print $4 + int($6 / 2), $5 + int($7 / 2); exit}' "$DK_DUMP"; }
+# ni_reveal CONTROL: scroll the NEW IMAGE dialog's options until CONTROL shows (its NEWIMGH line
+# says how far below (+) / above (-) the shown part it is); the wheel turns over the rows' left edge
+ni_reveal() {
+    local f="${NI_F:-$DK_DUMP.newimg}" n d x y h
+    for n in 1 2 3 4 5 6 7 8 9 10 11 12; do
+        d=$(grep -m1 "^NEWIMGH $1 " "$f" 2>/dev/null | awk '{print $3}'); [[ -n "$d" ]] || return 0
+        read -r _ _ x y _ h <<< "$(grep -m1 '^NEWIMGC COL1 ' "$f")"
+        x=$(( x + 3 )); y=$(( y + h / 2 ))
+        if (( d < 0 )); then scroll_up "$x" "$y"; (( d < -120 )) && scroll_up "$x" "$y"
+        else scroll_down "$x" "$y"; (( d > h + 120 )) && scroll_down "$x" "$y"; fi
+        wait_for 0.3 "scroll to $1"
+    done
+}

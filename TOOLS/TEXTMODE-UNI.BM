@@ -76,6 +76,18 @@ FUNCTION TMU_ink% (a AS INTEGER, code AS INTEGER, gx AS INTEGER, gy AS INTEGER)
     TMU_ink% = (ASC(TMU_GLY(p), CLNG(code AND 255) * w * h + CLNG(gy) * w + x + 1) = 1)
 END FUNCTION
 
+''
+' TRUE: pixel (gx, gy) of wide character code over two cells of cw x h is ink.
+FUNCTION TMU_wink% (code AS INTEGER, cw AS INTEGER, h AS INTEGER, gx AS INTEGER, gy AS INTEGER)
+    DIM p AS INTEGER
+    p = code \ 256
+    IF TMU_WW(p) <> cw _ORELSE TMU_WH(p) <> h THEN
+        TMU_WGLY(p) = SPACE$(512& * cw * h): uc_bits_wide p, cw * 2, h, TMU_WGLY(p)
+        TMU_WW(p) = cw: TMU_WH(p) = h
+    END IF
+    TMU_wink% = (ASC(TMU_WGLY(p), (CLNG(code AND 255) * h + gy) * cw * 2 + gx + 1) = 1)
+END FUNCTION
+
 ' ---------------------------------------------------------------------------
 ' Painting parts of a cell
 ' ---------------------------------------------------------------------------
@@ -91,7 +103,7 @@ END FUNCTION
 ' cells changed: (cl, ct) - (cr, cb). lockA: what is clear stays clear.
 FUNCTION TMU_stroke% (s AS INTEGER, beforeImg AS LONG, nowImg AS LONG, ox AS LONG, oy AS LONG, lockA AS INTEGER, cl AS INTEGER, ct AS INTEGER, cr AS INTEGER, cb AS INTEGER)
     DIM mb AS _MEM, ma AS _MEM, n AS LONG, i AS LONG, k AS INTEGER, c AS INTEGER, r AS INTEGER, mk AS LONG, idx AS STRING, cell AS STRING
-    DIM col AS _UNSIGNED LONG, lastCol AS _UNSIGNED LONG, v AS INTEGER, anyInk AS INTEGER
+    DIM col AS _UNSIGNED LONG, lastCol AS _UNSIGNED LONG, v AS INTEGER, anyInk AS INTEGER, onTail AS INTEGER
     ma = _MEMIMAGE(nowImg)
     IF beforeImg < -1 THEN
         mb = _MEMIMAGE(beforeImg)
@@ -104,6 +116,7 @@ FUNCTION TMU_stroke% (s AS INTEGER, beforeImg AS LONG, nowImg AS LONG, ox AS LON
     v = -2
     FOR i = 0 TO n - 1
         c = uc_hit&(i, 0): r = uc_hit&(i, 1): mk = uc_hit&(i, 2): idx = STRING$(16, 255)
+        onTail = TM_tail%(s, c, r): IF onTail _ANDALSO lockA THEN _CONTINUE
         cell = TM_cell$(s, c, r)
         FOR k = 0 TO 7
             IF mk AND _SHL(1, k) THEN
@@ -117,7 +130,8 @@ FUNCTION TMU_stroke% (s AS INTEGER, beforeImg AS LONG, nowImg AS LONG, ox AS LON
             END IF
         NEXT k
         IF mk THEN
-            IF uc_paint&(cell, TMU_RES, mk, idx) THEN
+            IF uc_paint&(cell, TMU_RES, mk, idx) _ORELSE onTail THEN
+                TM_part s, c, r ' (paint on a wide character: both its cells)
                 TM_put_cell s, c, r, cell
                 IF anyInk = 0 THEN cl = c: cr = c: ct = r: cb = r: anyInk = -1
                 cl = _MIN(cl, c): cr = _MAX(cr, c): ct = _MIN(ct, r): cb = _MAX(cb, r)
@@ -174,6 +188,7 @@ FUNCTION TMU_fill% (s AS INTEGER, gx AS LONG, gy AS LONG, idx AS INTEGER, hasSel
     TMU_parts w, h
     cols = CLNG(TM(s).cols) * w: rows = CLNG(TM(s).rows) * h
     x = gx * w \ TM(s).cellW: y = gy * h \ TM(s).cellH
+    IF TM_tail%(s, CINT(x \ w), CINT(y \ h)) THEN EXIT FUNCTION
     IF x < 0 _ORELSE y < 0 _ORELSE x >= cols _ORELSE y >= rows THEN EXIT FUNCTION
     v0 = uc_sub&(TM_cell$(s, CINT(x \ w), CINT(y \ h)), TMU_RES, (y MOD h) * w + x MOD w)
     IF v0 = -2 THEN EXIT FUNCTION
@@ -192,6 +207,7 @@ FUNCTION TMU_fill% (s AS INTEGER, gx AS LONG, gy AS LONG, idx AS INTEGER, hasSel
         u = q(head): head = head + 1: x = u MOD cols: y = u \ cols: c = x \ w: r = y \ h: k = (y MOD h) * w + x MOD w
         cell = MID$(TM_CELLS(s), TM_ofs&(s, c, r), TM_CELL_BYTES)
         IF uc_sub&(cell, TMU_RES, k) <> v0 THEN _CONTINUE
+        IF TM_tail%(s, c, r) THEN _CONTINUE ' (a wide character's: a wall, as its other half)
         IF hasSel THEN IF SELECTION_touches%(TEXT_LAYER_DATA(s).startX + (x * 2 + 1) * TM(s).cellW \ (w * 2), TEXT_LAYER_DATA(s).startY + (y * 2 + 1) * TM(s).cellH \ (h * 2)) = 0 THEN _CONTINUE
         i = CLNG(r) * TM(s).cols + c + 1: ASC(marks, i) = ASC(marks, i) OR _SHL(1, k)
         IF CFG.FILL_CONTIGUOUS% THEN
@@ -313,6 +329,9 @@ FUNCTION TMU_stream$ (s AS INTEGER, withColour AS INTEGER)
                 curFg = fg: curBg = bg
             END IF
             t = t + ANS_utf8$(_IIF(code = 0 _ORELSE code = 255, 32, TMU_cp&(code)))
+            IF code > 255 _ANDALSO c < last THEN ' (two columns in a terminal: the blank after it is one of them)
+                IF uc_two&(uc_cp&(code)) THEN IF TM_gap%(TM_cell$(s, c + 1, r)) THEN c = c + 1
+            END IF
         NEXT c
         IF withColour <> 0 _ANDALSO (curFg >= 0 _ORELSE curBg >= 0) THEN t = t + e + "0m"
         t = t + CHR$(10)
@@ -369,6 +388,9 @@ SUB TMU_action (id AS INTEGER)
             STATUS_flash "THE TOOLS DRAW: " + VEC_word$(TMU_RES_NAMES, TMU_RES - 1) + "S"
         CASE TMU_ACT_PREV: TMU_PAGE = (TMU_PAGE + 31) MOD 32
         CASE TMU_ACT_NEXT: TMU_PAGE = (TMU_PAGE + 1) MOD 32
+        CASE TMU_ACT_ZOOM, TMU_ACT_ZOOM + 1
+            CFG.TEXTMODE_UNICODE_ZOOM% = _MAX(1, _MIN(4, CFG.TEXTMODE_UNICODE_ZOOM% + _IIF(id = TMU_ACT_ZOOM, -1, 1)))
+            STATUS_flash "UNICODE CHARACTERS " + _TOSTR$(CFG.TEXTMODE_UNICODE_ZOOM%) + "X"
         CASE TMU_ACT_CODE
             POINTER_hide_for_dialog
             t = UCASE$(_TRIM$(DRAW_input_box_ex$("CHARACTER", "Its Unicode number (2588, U+1FB00) or the character itself:", "", "U+", TRUE)))
@@ -412,19 +434,22 @@ END SUB
 ''
 ' The shown page as a 16 x 16 picture of glyphs, for the panel; made again when what it shows changed.
 FUNCTION TMU_sheet_img& (s AS INTEGER, fg AS _UNSIGNED LONG, bg AS _UNSIGNED LONG, dimC AS _UNSIGNED LONG)
-    DIM k AS STRING, a AS INTEGER, i AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, code AS INTEGER, d AS LONG
+    DIM k AS STRING, a AS INTEGER, i AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, code AS INTEGER, d AS LONG, cw AS INTEGER, ink AS INTEGER, two AS INTEGER
     a = TM_atlas%(TM_font_idx%(s)): IF a = 0 _ORELSE TMU_ready% = 0 THEN EXIT FUNCTION
     w = TM_ATLAS_W(a): h = TM_ATLAS_H(a)
+    cw = w: IF uc_page_wide&(TMU_PAGE) THEN cw = w * 2
     k = STR$(TMU_PAGE) + TM_ATLAS_PATH(a) + STR$(w) + STR$(h) + STR$(fg) + STR$(bg)
     IF k = TMU_SHEET_KEY _ANDALSO TMU_SHEET < -1 THEN TMU_sheet_img& = TMU_SHEET: EXIT FUNCTION
     IF TMU_SHEET < -1 THEN _FREEIMAGE TMU_SHEET
-    TMU_SHEET = _NEWIMAGE(16 * w, 16 * h, 32): IF TMU_SHEET >= -1 THEN TMU_SHEET = 0: EXIT FUNCTION
+    TMU_SHEET = _NEWIMAGE(16 * cw, 16 * h, 32): IF TMU_SHEET >= -1 THEN TMU_SHEET = 0: EXIT FUNCTION
     d = _DEST: _DEST TMU_SHEET: CLS , bg
     FOR i = 0 TO 255
         code = TMU_PAGE * 256 + i
-        IF uc_has&(code) = 0 THEN PSET ((i AND 15) * w + w \ 2, (i \ 16) * h + h \ 2), dimC: _CONTINUE
-        FOR y = 0 TO h - 1: FOR x = 0 TO w - 1
-                IF TMU_ink%(a, code, x, y) THEN PSET ((i AND 15) * w + x, (i \ 16) * h + y), fg
+        IF uc_has&(code) = 0 THEN PSET ((i AND 15) * cw + cw \ 2, (i \ 16) * h + h \ 2), dimC: _CONTINUE
+        two = uc_wide&(code)
+        FOR y = 0 TO h - 1: FOR x = 0 TO _IIF(two, cw, w) - 1
+                IF two THEN ink = TMU_wink%(code, w, h, x, y) ELSE ink = TMU_ink%(a, code, x, y)
+                IF ink THEN PSET ((i AND 15) * cw + _IIF(two, 0, (cw - w) \ 2) + x, (i \ 16) * h + y), fg
         NEXT x, y
     NEXT i
     _DEST d
@@ -457,7 +482,86 @@ FUNCTION TMU_spaced$ (t AS STRING) ' "_" as a space (VEC_word$ lists)
 END FUNCTION
 
 ''
-' The panel's sheet of characters: the box at (x, y) w x h, (mx, my) in it -> its code.
-FUNCTION TMU_sheet_at% (x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, mx AS INTEGER, my AS INTEGER)
-    TMU_sheet_at% = TMU_PAGE * 256 + _MAX(0, _MIN(15, (mx - x) * 16 \ w)) + 16 * _MAX(0, _MIN(15, (my - y) * 16 \ h))
+' A character's box on the panel's page, its line with it: twice as wide on a page with wide ones.
+FUNCTION TMU_box_w%
+    TMU_box_w% = 8 * CFG.TEXTMODE_UNICODE_ZOOM% * _IIF(uc_page_wide&(TMU_PAGE), 2, 1) + 1
 END FUNCTION
+
+''
+' How many of the page's characters go in a row w wide at the zoom set.
+FUNCTION TMU_cols_in% (w AS INTEGER)
+    DIM n AS INTEGER
+    n = 16
+    DO WHILE n > 4 _ANDALSO n * TMU_box_w% + 1 > w: n = n \ 2: LOOP
+    TMU_cols_in% = n
+END FUNCTION
+
+''
+' The panel's page of characters at (x, y): each in a box of its own on a grid, the brush's marked.
+SUB TMU_sheet_draw (x AS INTEGER, y AS INTEGER, dest AS LONG)
+    DIM i AS INTEGER, w AS INTEGER, h AS INTEGER, sw AS INTEGER, sh AS INTEGER, cx AS INTEGER, cy AS INTEGER, n AS INTEGER, r AS INTEGER
+    w = TMU_box_w%: h = 16 * CFG.TEXTMODE_UNICODE_ZOOM% + 1: sw = _WIDTH(TMU_SHEET) \ 16: sh = _HEIGHT(TMU_SHEET) \ 16
+    LINE (x, y)-(x + TMU_COLS * w, y + TMU_ROWS * h), THEME.CHARMAP_GRID_FG~&, BF
+    FOR n = 0 TO TMU_ROWS * TMU_COLS - 1
+        i = TMU_TOP + n: cx = x + (n MOD TMU_COLS) * w + 1: cy = y + (n \ TMU_COLS) * h + 1
+        _PUTIMAGE (cx, cy)-(cx + w - 2, cy + h - 2), TMU_SHEET, dest, ((i AND 15) * sw, (i \ 16) * sh)-((i AND 15) * sw + sw - 1, (i \ 16) * sh + sh - 1)
+    NEXT n
+    IF TM_CHAR_BRUSH >= 0 _ANDALSO TM_CHAR_BRUSH \ 256 = TMU_PAGE THEN
+        n = (TM_CHAR_BRUSH AND 255) - TMU_TOP
+        IF n >= 0 _ANDALSO n < TMU_ROWS * TMU_COLS THEN LINE (x + (n MOD TMU_COLS) * w, y + (n \ TMU_COLS) * h)-STEP(w, h), THEME.PANEL_button_on_bg~&, B
+    END IF
+    r = 256 \ TMU_COLS
+    IF TMU_ROWS < r THEN ' how far down it is
+        cx = x + TMU_COLS * w + 2: n = TMU_ROWS * h
+        LINE (cx, y)-(cx + 2, y + n), THEME.PANEL_list_bg~&, BF
+        cy = CLNG(n) * (TMU_TOP \ TMU_COLS) \ r
+        LINE (cx, y + cy)-(cx + 2, y + cy + CLNG(n) * TMU_ROWS \ r), THEME.PANEL_button_border~&, BF
+    END IF
+END SUB
+
+''
+' The page fitted into a panel w wide: how many characters a row, how many rows (no taller than the
+' whole page at 1x: the wheel moves it), the first that shows. TMU_sheet_w% / _h% = its size.
+SUB TMU_sheet_fit (w AS INTEGER)
+    IF TMU_TOP_PAGE <> TMU_PAGE THEN TMU_TOP_PAGE = TMU_PAGE: TMU_TOP = 0
+    DIM big AS INTEGER
+    big = TMU_box_w% > 9 ' (more rows than fit: a scroll bar)
+    TMU_COLS = TMU_cols_in%(w - _IIF(big, 5, 0))
+    TMU_ROWS = 256 \ TMU_COLS
+    IF big THEN TMU_ROWS = _MIN(TMU_ROWS, 273 \ (16 * CFG.TEXTMODE_UNICODE_ZOOM% + 1))
+    TMU_TOP = _MAX(0, _MIN(256 - TMU_ROWS * TMU_COLS, (TMU_TOP \ TMU_COLS) * TMU_COLS))
+END SUB
+
+FUNCTION TMU_sheet_w%
+    TMU_sheet_w% = TMU_COLS * TMU_box_w% + 1 + _IIF(TMU_ROWS < 256 \ TMU_COLS, 4, 0)
+END FUNCTION
+
+FUNCTION TMU_sheet_h%
+    TMU_sheet_h% = TMU_ROWS * (16 * CFG.TEXTMODE_UNICODE_ZOOM% + 1) + 1
+END FUNCTION
+
+' The wheel over it: rows down (up: negative). FALSE = it all shows, or is at that end already.
+FUNCTION TMU_sheet_scroll% (rows AS INTEGER)
+    DIM t AS INTEGER
+    t = _MAX(0, _MIN(256 - TMU_ROWS * TMU_COLS, TMU_TOP + rows * TMU_COLS))
+    IF t <> TMU_TOP THEN TMU_TOP = t: TMU_sheet_scroll% = TRUE
+END FUNCTION
+
+''
+' ... and the code of the character at (mx, my).
+FUNCTION TMU_sheet_at% (x AS INTEGER, y AS INTEGER, mx AS INTEGER, my AS INTEGER)
+    TMU_sheet_at% = TMU_PAGE * 256 + TMU_TOP + _MAX(0, _MIN(TMU_COLS - 1, (mx - x) \ TMU_box_w%)) + TMU_COLS * _MAX(0, _MIN(TMU_ROWS - 1, (my - y) \ (16 * CFG.TEXTMODE_UNICODE_ZOOM% + 1)))
+END FUNCTION
+
+''
+' All the pages, to go to one.
+SUB TMU_page_menu (inX AS INTEGER, inY AS INTEGER)
+    DIM i AS INTEGER, v AS INTEGER, ds AS INTEGER
+    ds = _MAX(1, SCRN.displayScale%)
+    POPUP_MENU_clear_items
+    FOR i = 0 TO 31: POPUP_MENU_set_item i, TMU_page_name$(i), "", i, _IIF(i = TMU_PAGE, POPUP_MENU_FLAG_CHECKED, 0): NEXT i
+    v = DRAW_modal_menu%(32, inX * ds, inY * ds, "tmupages")
+    MOUSE_cleanup_after_dialog TRUE
+    IF v >= 0 _ANDALSO v <= 31 THEN TMU_PAGE = v
+    GUI_NEEDS_REDRAW% = TRUE: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB

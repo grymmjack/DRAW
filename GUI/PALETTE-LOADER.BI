@@ -12,6 +12,26 @@
 '
 $INCLUDEONCE
 
+' the nearest two palette colors (REMAP TO PALETTE)
+DECLARE LIBRARY "../native/pal_near"
+    FUNCTION gj_pal_look& (BYVAL r AS LONG, BYVAL g AS LONG, BYVAL b AS LONG, BYVAL pal AS _OFFSET, BYVAL n AS LONG)
+    FUNCTION gj_pal_near& (BYVAL r AS SINGLE, BYVAL g AS SINGLE, BYVAL b AS SINGLE, BYVAL pal AS _OFFSET, BYVAL n AS LONG)
+    FUNCTION gj_pal_second& ()
+    FUNCTION gj_pal_dist& (BYVAL which AS LONG)
+    FUNCTION gj_pal_count& (BYVAL img AS _OFFSET, BYVAL n AS LONG, BYVAL col AS _OFFSET, BYVAL cnt AS _OFFSET, BYVAL most AS LONG)
+    FUNCTION gj_pal_seen& (BYVAL which AS LONG)
+    SUB gj_pal_lit (BYVAL img AS _OFFSET, BYVAL src AS _OFFSET, BYVAL n AS LONG, BYVAL c AS LONG)
+END DECLARE
+
+' What PALETTE_LOADER_remap_image% maps onto: the palette in use (PALETTE_LOADER_remap_current)
+' or the one picked in REMAP TO PALETTE's window with its color pairs (GUI/FX-REMAP).
+DIM SHARED REMAP_N AS INTEGER                       ' its colors
+DIM SHARED REMAP_C(0 TO 255) AS _UNSIGNED LONG
+DIM SHARED REMAP_NAME(0 TO 255) AS STRING           ' ... names
+DIM SHARED REMAP_PAIRS AS INTEGER                   ' pairs: this color goes to that one, no dither
+DIM SHARED REMAP_FROM(0 TO 255) AS LONG             ' ... RRGGBB of the picture
+DIM SHARED REMAP_TO(0 TO 255) AS INTEGER            ' ... REMAP_C()'s index
+
 ' Palette info structure
 TYPE PALETTE_INFO
     pname    AS STRING * 64

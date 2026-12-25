@@ -36,6 +36,11 @@ Photoshop's History panel over DRAW's unified history (`TOOLS/HISTORY`).
 - A new step while back in history drops the dimmed rows (already how history works).
 - Later: snapshots, history brush (not planned now).
 
+2026-12-25 (Rick, docked panels mockup): the layer's name at the right of each row (`HISTP_LID`,
+`HISTP_layer$`), THIS LAYER (`HISTPB_ONLY`, `HISTP.only`, not saved; menu 9004) lists only the
+current layer's steps - going to one still undoes everything after it. A narrow panel has it on
+a row of its own (`HISTP_BY`). Dump `HISTPO only here`, `HISTPL row |layer`, QA `history-palette-layer.sh`.
+
 ## 2. Actions palette (`GUI/ACTIONS-PANEL` + `TOOLS/ACTIONS`, `DP_ACTIONS`) - phase 1 DONE 2026-11-22
 
 Built (QA `actions-palette.sh`, 74 checks with phase 2, stops, keys and Batch): the tree with ON / DIALOG boxes and fold triangles,
@@ -97,6 +102,12 @@ names, dirty flag, zoom / pan restored; undo history lost - noted in the manual)
 `--action SET/NAME` (or NAME) plays on the FILE before its exports; with `--batch-in DIR
 [--batch-out OUT] [--batch-format EXT]` the folder instead (exit 1 if any failed or none).
 QA actions-palette.sh 5e (GUI), actions-batch.sh (CLI, 9 checks). Dump ACTP ... batchFail.
+2026-12-25 (Rick, docked panels mockup): a step's values are a row of their own under it
+(`ACTP_VIS` = -node, `ACTP_values$`; a tool step: color + size, its name says where), and names
+are typed in the row: a one-field UX form (`ACTP.rf`, `ACTP_rename`, `ACTP_ren_*`, `ACTP_key%`,
+`ACTP_ren_frame%`, `CTX_TEXT_ACTIVE`), RENAME button (`ACTPB_RENAME` 7; three button rows when
+narrow, `ACTP_btn_rows%`). Dump `ACTPV`, `ACTPN`, QA `actions-rename.sh`. Not decided: dragging
+steps into order, UP / DOWN.
 Phase 3, first slice (2026-11-22): tool steps. `STEP -2` (`ACTS_CMD_TOOL`), PARAM TOOL= X1= Y1=
 X2= Y2= (rect / ellipse FILLED=, ellipse SLICES= RINGS=) COLOR= (DRAW_COLOR, the colour it drew
 with - FG or BG by button) SIZE= (BRUSH_SIZE.CURRENT index); a brush stroke PTS="x,y x,y ..." (up

@@ -147,14 +147,14 @@ Every shortcut in DRAW is now **rebindable** — keyboard *and* mouse. Open **Ed
 
 **Rebinding a control**
 
-1. Type in the **FIND** box to filter the list by command name.
-2. Click **SET…** on a row to open the capture dialog.
-3. Press the new key, click a **mouse button**, spin the **wheel**, or **tilt** the wheel left/right — whatever you press is captured. Toggle the Ctrl/Shift/Alt checkboxes to require modifiers.
-4. If the input is already bound elsewhere, DRAW **warns and steals** it (the old binding is unbound). Click **OK** to apply — changes take effect immediately.
+1. Type in **FIND**: part of a name, or a key as it is written (`ctrl+z`). **BY KEY** does the reverse: press a key and see what has it. The list at the left keeps to one kind.
+2. Click the key in a row, or **SET**. The row waits: press the new key, a **mouse button**, spin the **wheel** or **tilt** it. `Esc` leaves it as it was, **NONE** takes the key away.
+3. If the key is taken, the row says by what and asks: **SWAP** (the two change places), **TAKE IT** (the other one has none then) or **ANOTHER KEY**.
+4. Nothing counts until **OK**. **CANCEL** takes back everything you did in the window, presets and RESET ALL too.
 
 The **TEXTMODE** section holds the keys used while you edit a TEXTMODE layer (Chapter 7): the block keys, the colour keys, the F-key sets, typing the F-keys' characters, rows and columns, copy / paste / undo inside the grid. They only meet each other: a TEXTMODE key on Ctrl+C does not take Ctrl+C from DRAW's own Copy, because it only holds the key while you edit the text.
 
-Rows you've changed from the factory default show a marker and a "= changed from default" legend. **RESET ALL** restores every control to the shipped defaults instantly.
+Rows you have changed are yellow, and **ONLY CHANGED** lists just those. Double-click a row's name to give it DRAW's own key back; **RESET ALL** does that for all of them.
 
 **Mouse controls you can bind**
 

@@ -1,0 +1,421 @@
+''
+' DRAW - GUI/FX-REMAP.BM
+' =============================================================================
+' REMAP TO PALETTE's palette and color pairs in the effect window (GUI/FX-REMAP.BI).
+' =============================================================================
+$INCLUDEONCE
+
+' =============================================================================
+' The palette and the pairs
+' =============================================================================
+
+''
+' REMAP_* (what the remap goes by) from the window's values TO and PAIRS, and where each
+' listed color goes.
+SUB RMP_take ()
+    DIM k AS STRING, i AS INTEGER, p AS LONG, e AS LONG, t AS STRING, c AS LONG, j AS INTEGER, p3(0 TO 767) AS LONG
+    k = FXW_V(FXW_find%("TO"))
+    IF k <> RMP.toKey THEN
+        PALETTE_LOADER_remap_current
+        IF LEN(k) THEN
+            i = PALETTE_LOADER_read%(NEWIMG_palette_index%(k), REMAP_C(), REMAP_NAME())
+            IF i > 0 THEN REMAP_N = i ELSE PALETTE_LOADER_remap_current: STATUS_flash "THIS PALETTE IS NOT HERE: " + UCASE$(NEWIMG_palette_label$(k)) + " - USING THE CURRENT ONE"
+        END IF
+        RMP.toKey = k
+    END IF
+    REMAP_PAIRS = 0
+    t = FXW_V(FXW_find%("PAIRS")) + ",": p = 1
+    DO WHILE p < LEN(t) _ANDALSO REMAP_PAIRS < 256
+        e = INSTR(p, t, ",")
+        IF e - p = 13 THEN
+            c = VAL("&H" + MID$(t, p + 7, 6))
+            FOR j = 0 TO REMAP_N - 1
+                IF (REMAP_C(j) AND &HFFFFFF) = c THEN
+                    REMAP_FROM(REMAP_PAIRS) = VAL("&H" + MID$(t, p, 6)): REMAP_TO(REMAP_PAIRS) = j: REMAP_PAIRS = REMAP_PAIRS + 1
+                    EXIT FOR
+                END IF
+            NEXT j
+        END IF
+        p = e + 1
+    LOOP
+    FOR j = 0 TO REMAP_N - 1
+        p3(3 * j) = _RED32(REMAP_C(j)): p3(3 * j + 1) = _GREEN32(REMAP_C(j)): p3(3 * j + 2) = _BLUE32(REMAP_C(j))
+    NEXT j
+    FOR i = 0 TO RMP.n - 1
+        j = PALETTE_LOADER_remap_pair%(RMP_C(i))
+        RMP_MINE(i) = (j >= 0)
+        IF j < 0 _ANDALSO REMAP_N > 0 THEN j = gj_pal_look&(RMP_C(i) \ 65536, (RMP_C(i) \ 256) AND 255, RMP_C(i) AND 255, _OFFSET(p3(0)), REMAP_N)
+        RMP_TO(i) = _MAX(0, j)
+    NEXT i
+    ' the palette's boxes: as big as fit in 4 lines or so
+    SELECT CASE REMAP_N
+        CASE IS <= 32: RMP.cs = 18
+        CASE IS <= 64: RMP.cs = 15
+        CASE IS <= 128: RMP.cs = 12
+        CASE ELSE: RMP.cs = 9
+    END SELECT
+    RMP.cols = RMP_W \ RMP.cs
+    IF REMAP_N <= 32 THEN RMP.cols = _MIN(RMP.cols, 16) ' (16 and 32 as they are known)
+    IF RMP.cols > 15 _ANDALSO RMP.cols * RMP.cs > RMP_W THEN RMP.cs = RMP_W \ RMP.cols
+    RMP.paint = TRUE
+END SUB
+
+FUNCTION RMP_chips_h% ()
+    RMP_chips_h% = RMP.cs * _MAX(1, (REMAP_N + RMP.cols - 1) \ RMP.cols)
+END FUNCTION
+
+''
+' The window opens: the picture's colors counted.
+SUB RMP_open ()
+    DIM f AS LONG, m AS _MEM
+    RMP.n = 0: RMP.all = 0: RMP.px = 0: RMP.hot = -1: RMP.chip = -1: RMP.sel = -1: RMP.dragP = -1: RMP.dragR = -1: RMP.dragOn = FALSE
+    RMP.toKey = CHR$(0): RMP.undoN = 0
+    f = LAYERS_flatten&
+    IF f < -1 THEN
+        m = _MEMIMAGE(f)
+        RMP.n = gj_pal_count&(m.OFFSET, _WIDTH(f) * _HEIGHT(f), _OFFSET(RMP_C(0)), _OFFSET(RMP_CNT(0)), RMP_MAX)
+        _MEMFREE m
+        RMP.all = gj_pal_seen&(0): RMP.px = gj_pal_seen&(1)
+        _FREEIMAGE f
+    END IF
+    RMP_take
+    RMP.ch = RMP_chips_h%
+END SUB
+
+FUNCTION RMP_hex$ (c AS LONG)
+    RMP_hex$ = RIGHT$("00000" + HEX$(c AND &HFFFFFF), 6)
+END FUNCTION
+
+''
+' Value PAIRS v, color c going to color t (-1 = no pair for it).
+FUNCTION RMP_with$ (v AS STRING, c AS LONG, t AS LONG)
+    DIM s AS STRING, p AS LONG
+    s = "," + v + ","
+    IF LEN(v) = 0 THEN s = ","
+    p = INSTR(s, "," + RMP_hex$(c) + ">")
+    IF p THEN s = LEFT$(s, p) + MID$(s, p + 15)
+    IF t >= 0 THEN s = s + RMP_hex$(c) + ">" + RMP_hex$(t) + ","
+    IF LEN(s) > 2 THEN RMP_with$ = MID$(s, 2, LEN(s) - 2)
+END FUNCTION
+
+''
+' The pairs are v now, one step for UNDO. The first pair names the palette in use, where the
+' list has it: a preset or an Action with pairs is about that palette.
+SUB RMP_set (v AS STRING)
+    DIM i AS INTEGER, k AS INTEGER, was AS STRING, same AS INTEGER, key1 AS STRING
+    UX_use FXW.frm
+    was = FXW_V(FXW_find%("PAIRS"))
+    IF v = was THEN EXIT SUB
+    IF RMP.undoN = RMP_UNDO THEN
+        FOR i = 2 TO RMP_UNDO: RMP_UN(i - 1) = RMP_UN(i): NEXT i
+        RMP.undoN = RMP_UNDO - 1
+    END IF
+    RMP.undoN = RMP.undoN + 1: RMP_UN(RMP.undoN) = was
+    UX_set "PAIRS", v
+    IF LEN(FXW_V(FXW_find%("TO"))) > 0 _ORELSE PALETTE_EMBEDDED_ACTIVE% <> 0 _ORELSE LEN(v) = 0 THEN EXIT SUB
+    DIM c(0 TO 255) AS _UNSIGNED LONG, nm(0 TO 255) AS STRING
+    k = PALETTE_LOADER_CURRENT_IDX%
+    same = (PALETTE_LOADER_read%(k, c(), nm()) = REMAP_N)
+    IF same THEN
+        FOR i = 0 TO REMAP_N - 1
+            IF (c(i) AND &HFFFFFF) <> (REMAP_C(i) AND &HFFFFFF) THEN same = FALSE ' (changed since it was loaded)
+        NEXT i
+    END IF
+    IF same THEN key1 = NEWIMG_palette_key$(k): UX_set "TO", key1
+END SUB
+
+''
+' Row r goes to palette color p.
+SUB RMP_pair (r AS INTEGER, p AS INTEGER)
+    IF r < 0 _ORELSE r >= RMP.n _ORELSE p < 0 _ORELSE p >= REMAP_N THEN EXIT SUB
+    RMP_set RMP_with$(FXW_V(FXW_find%("PAIRS")), RMP_C(r), REMAP_C(p) AND &HFFFFFF)
+    UX_host_status "#" + RMP_hex$(RMP_C(r)) + " GOES TO " + UCASE$(REMAP_NAME(p))
+END SUB
+
+SUB RMP_undo_one ()
+    UX_use FXW.frm
+    IF RMP.undoN = 0 THEN UX_host_status "NOTHING TO UNDO": EXIT SUB
+    UX_set "PAIRS", RMP_UN(RMP.undoN): RMP.undoN = RMP.undoN - 1
+    UX_host_status "UNDONE"
+END SUB
+
+''
+' The effect on the layers (OK, Ctrl+F, an Actions step), and the palette strip shows the
+' palette it went to: one undo step for both.
+SUB RMP_apply ()
+    DIM own AS INTEGER, before AS STRING, k AS STRING, i AS INTEGER, same AS INTEGER
+    RMP.toKey = CHR$(0): RMP.n = 0
+    RMP_take
+    IF REMAP_N = 0 THEN EXIT SUB
+    IF HISTORY_IN_PROGRESS% = 0 _ANDALSO HISTORY_GROUP_ACTIVE% = 0 THEN HISTORY_begin_group: own = TRUE
+    PALETTE_LOADER_remap_to_palette_ex FXW_num%("DITHER"), FXW_num%("STRENGTH") / 100
+    ' Ctrl+F does it again; it is every layer's, so BLEND LAST EFFECT has nothing to go on
+    SAFE_FREEIMAGE LAST_FX_BEFORE&: SAFE_FREEIMAGE LAST_FX_AFTER&
+    LAST_FX_LAYER% = 0: LAST_FX_ACTION% = FXW.act: LAST_FX_LABEL$ = "Remap to Palette"
+    k = FXW_V(FXW_find%("TO"))
+    IF LEN(k) THEN i = NEWIMG_palette_index%(k) ELSE i = -1
+    IF i >= 0 THEN
+        same = (REMAP_N = PAL_COLOR_COUNT%)
+        IF same THEN
+            DIM j AS INTEGER
+            FOR j = 0 TO REMAP_N - 1
+                IF (PAL(j).value~& AND &HFFFFFF) <> (REMAP_C(j) AND &HFFFFFF) THEN same = FALSE
+            NEXT j
+        END IF
+        IF same = 0 THEN
+            before = PALETTE_snapshot$
+            IF PALETTE_LOADER_load_by_index%(i) > 0 THEN HISTORY_record_palette before, PALETTE_snapshot$, "Remap to Palette": HISTORY_saved_this_frame% = TRUE
+            GUI_NEEDS_REDRAW% = TRUE: SCENE_DIRTY% = TRUE
+        END IF
+    END IF
+    IF own THEN HISTORY_end_group
+END SUB
+
+' =============================================================================
+' The form's rows
+' =============================================================================
+
+''
+' The TO row's list: the palette in use, then DRAW's.
+FUNCTION RMP_to_options$ (v AS STRING)
+    DIM h AS STRING, i AS INTEGER, k AS STRING, q AS STRING
+    q = CHR$(34)
+    h = "<option value=''>CURRENT (" + UX_html_text$(UCASE$(PALETTE_LOADER_get_name$)) + ")</option>"
+    FOR i = 0 TO PALETTE_LOADER_COUNT% - 1
+        IF PALETTE_LIST_SOURCE(i) = -1 THEN _CONTINUE
+        k = NEWIMG_palette_key$(i)
+        IF LEN(k) THEN h = h + "<option value=" + q + UX_html_text$(k) + q + _IIF(k = v, " selected", "") + ">" + UX_html_text$(UCASE$(NEWIMG_palette_label$(k))) + "</option>"
+    NEXT i
+    RMP_to_options$ = h
+END FUNCTION
+
+''
+' The PAIRS row: the picture's colors and where they go, the palette, the two buttons.
+FUNCTION RMP_html$ (v AS STRING)
+    DIM w AS STRING
+    w = "width='" + _TRIM$(STR$(RMP_W)) + "'"
+    RMP.ch = RMP_chips_h%
+    RMP.paint = TRUE
+    RMP_html$ = "<div class='pairs' id='R_PAIRS'><input type='hidden' name='PAIRS' value='" + v + "'>" + _
+        "<div class='ph'><span class='nm'>PICTURE</span><span>GOES TO</span></div>" + _
+        "<div id='PBOX'><canvas name='PAIRS' " + w + " height='" + _TRIM$(STR$(RMP_RH * _MAX(1, (RMP.n + 1) \ 2))) + "'></canvas></div>" + _
+        "<div class='ph'><span class='nm'>PALETTE</span><span>DRAG A COLOR ONTO A ROW</span></div>" + _
+        "<canvas name='CHIPS' " + w + " height='" + _TRIM$(STR$(RMP.ch)) + "'></canvas>" + _
+        "<div class='pb'><button id='NEAREST' status='EVERY COLOR BACK TO THE ONE THAT LOOKS NEAREST'>ALL TO NEAREST</button><button id='PUNDO' status='TAKE BACK THE LAST PAIR (CTRL+Z)'>UNDO</button><span class='pt'>{PAIRTEXT}</span></div>" + _
+        "<input type='hidden' name='PAIRTEXT' value=''></div>"
+END FUNCTION
+
+FUNCTION RMP_css$ ()
+    RMP_css$ = " .rows { display: flex; flex-direction: column; } .rows .row { flex: 0 0 auto; }" + _
+        " .pairs { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }" + _
+        " .ph { flex: 0 0 auto; display: flex; flex-direction: row; margin: 3px 0; } #PBOX { flex: 1 1 0; min-height: 0; overflow-y: auto; }" + _
+        " .pairs .ux-canvas { flex: 0 0 auto; border: 0; padding: 0; margin: 0; background: transparent; }" + _
+        " .pb { flex: 0 0 auto; display: flex; flex-direction: row; align-items: center; margin-top: 5px; } .pb button { margin-right: 4px; padding: 1px 6px; } .pb .pt { text-align: right; }"
+END FUNCTION
+
+''
+' Each frame: the two canvases drawn again when something in them changed.
+SUB RMP_tick (fontH AS LONG)
+    DIM im AS LONG, oldDest AS LONG, i AS INTEGER, x AS INTEGER, y AS INTEGER, t AS STRING, p AS SINGLE, own AS INTEGER, yel AS _UNSIGNED LONG, fg AS _UNSIGNED LONG, bd AS _UNSIGNED LONG
+    IF RMP.paint = 0 THEN EXIT SUB
+    RMP.paint = FALSE
+    yel = _RGB32(255, 255, 128): fg = THEME.DIALOG_label_fg~&: bd = THEME.DIALOG_border_inner~&
+    oldDest = _DEST
+    im = _NEWIMAGE(RMP_W, RMP_RH * _MAX(1, (RMP.n + 1) \ 2), 32)
+    _DEST im: _FONT fontH: _PRINTMODE _KEEPBACKGROUND
+    FOR i = 0 TO RMP.n - 1
+        x = (i AND 1) * (RMP_W \ 2): y = (i \ 2) * RMP_RH
+        IF i = RMP.hot THEN LINE (x, y)-(x + RMP_W \ 2 - 3, y + RMP_RH - 1), THEME.DIALOG_list_hover_bg~&, BF
+        IF i = RMP.sel THEN LINE (x, y)-(x + RMP_W \ 2 - 3, y + RMP_RH - 1), yel, B
+        LINE (x + 4, y + 3)-(x + 22, y + RMP_RH - 4), &HFF000000 OR RMP_C(i), BF
+        LINE (x + 4, y + 3)-(x + 22, y + RMP_RH - 4), bd, B
+        p = 100! * RMP_CNT(i) / _MAX(1, RMP.px)
+        IF p < 1 THEN t = "<1%" ELSE t = _TRIM$(STR$(CINT(p))) + "%"
+        COLOR fg
+        _UPRINTSTRING (x + 27, DIALOG_ink_y%(y, RMP_RH)), t
+        _UPRINTSTRING (x + 62, DIALOG_ink_y%(y, RMP_RH)), ">"
+        LINE (x + 76, y + 3)-(x + 106, y + RMP_RH - 4), REMAP_C(RMP_TO(i)), BF
+        LINE (x + 76, y + 3)-(x + 106, y + RMP_RH - 4), bd, B
+        IF RMP_MINE(i) THEN own = own + 1: LINE (x + 113, y + RMP_RH \ 2 - 2)-(x + 116, y + RMP_RH \ 2 + 1), yel, BF
+    NEXT i
+    UX_use FXW.frm
+    UX_canvas "PAIRS", im
+    _FREEIMAGE im
+    im = _NEWIMAGE(RMP_W, RMP.ch, 32)
+    _DEST im
+    FOR i = 0 TO REMAP_N - 1
+        x = (i MOD RMP.cols) * RMP.cs: y = (i \ RMP.cols) * RMP.cs
+        LINE (x, y)-(x + RMP.cs - 2, y + RMP.cs - 2), REMAP_C(i), BF
+        IF i = RMP.chip THEN
+            LINE (x, y)-(x + RMP.cs - 2, y + RMP.cs - 2), yel, B
+        ELSE
+            IF RMP.cs > 9 THEN LINE (x, y)-(x + RMP.cs - 2, y + RMP.cs - 2), bd, B
+        END IF
+    NEXT i
+    UX_canvas "CHIPS", im
+    _FREEIMAGE im
+    _DEST oldDest
+    IF RMP.all > RMP.n THEN t = _TRIM$(STR$(RMP.n)) + " OF" + STR$(RMP.all) ELSE t = _TRIM$(STR$(RMP.n)) + " COLORS"
+    IF own THEN t = t + "," + STR$(own) + " YOURS"
+    UX_set "PAIRTEXT", t
+END SUB
+
+' =============================================================================
+' The mouse
+' =============================================================================
+
+''
+' Row (kind 0) or palette color (kind 1) i's box in the form. FALSE = not in view.
+FUNCTION RMP_box% (kind AS INTEGER, i AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER)
+    DIM t AS LONG
+    IF kind THEN
+        x = UX_box&("[data-canvas=CHIPS]", 0) + (i MOD RMP.cols) * RMP.cs: y = UX_box&("[data-canvas=CHIPS]", 1) + (i \ RMP.cols) * RMP.cs
+        w = RMP.cs - 1: h = w: RMP_box% = TRUE
+    ELSE
+        x = UX_box&("[data-canvas=PAIRS]", 0) + (i AND 1) * (RMP_W \ 2): y = UX_box&("[data-canvas=PAIRS]", 1) + (i \ 2) * RMP_RH
+        w = RMP_W \ 2 - 2: h = RMP_RH: t = UX_box&("#PBOX", 1)
+        RMP_box% = (y + h \ 2 >= t _ANDALSO y + h \ 2 < t + UX_box&("#PBOX", 3))
+    END IF
+END FUNCTION
+
+''
+' The row (kind 0) / palette color (kind 1) at form px (mx, my); -1 = none.
+FUNCTION RMP_at% (kind AS INTEGER, mx AS INTEGER, my AS INTEGER)
+    DIM x AS LONG, y AS LONG, i AS INTEGER, t AS LONG
+    RMP_at% = -1
+    IF kind THEN
+        x = mx - UX_box&("[data-canvas=CHIPS]", 0): y = my - UX_box&("[data-canvas=CHIPS]", 1)
+        IF x < 0 _ORELSE y < 0 _ORELSE x >= RMP.cols * RMP.cs _ORELSE y >= RMP.ch THEN EXIT FUNCTION
+        i = (y \ RMP.cs) * RMP.cols + x \ RMP.cs
+        IF i < REMAP_N THEN RMP_at% = i
+    ELSE
+        t = UX_box&("#PBOX", 1)
+        IF my < t _ORELSE my >= t + UX_box&("#PBOX", 3) THEN EXIT FUNCTION
+        x = mx - UX_box&("[data-canvas=PAIRS]", 0): y = my - UX_box&("[data-canvas=PAIRS]", 1)
+        IF x < 0 _ORELSE y < 0 _ORELSE x >= RMP_W THEN EXIT FUNCTION
+        i = (y \ RMP_RH) * 2 + _MIN(1, x \ (RMP_W \ 2))
+        IF i < RMP.n THEN RMP_at% = i
+    END IF
+END FUNCTION
+
+''
+' Status line: what row r does.
+SUB RMP_say (r AS INTEGER)
+    DIM t AS STRING, j AS INTEGER
+    j = PALETTE_LOADER_remap_pair%(RMP_C(r))
+    t = "#" + RMP_hex$(RMP_C(r)) + " GOES TO " + UCASE$(REMAP_NAME(RMP_TO(r))) + " #" + RMP_hex$(REMAP_C(RMP_TO(r)) AND &HFFFFFF)
+    IF j >= 0 THEN t = t + " (YOURS, RIGHT-CLICK: BACK TO THE NEAREST)" ELSE t = t + " (THE NEAREST)"
+    UX_host_status t
+END SUB
+
+''
+' A button goes down over the form: TRUE = on a row or a palette color, it is ours.
+FUNCTION RMP_press% (mx AS INTEGER, my AS INTEGER, b AS INTEGER)
+    DIM r AS INTEGER, c AS INTEGER
+    IF FXW.kind <> FXW_K_ALL THEN EXIT FUNCTION
+    r = RMP_at%(0, mx, my): c = RMP_at%(1, mx, my)
+    IF r < 0 _ANDALSO c < 0 THEN EXIT FUNCTION
+    RMP_press% = TRUE
+    RMP.dragP = -1: RMP.dragR = -1: RMP.dragOn = FALSE: RMP.gx = mx: RMP.gy = my
+    IF b AND 1 THEN
+        IF r >= 0 THEN RMP.sel = r: RMP.dragR = r: RMP.dragP = RMP_TO(r) ELSE RMP.dragP = c
+    ELSEIF (b AND 2) <> 0 _ANDALSO r >= 0 THEN
+        RMP_set RMP_with$(FXW_V(FXW_find%("PAIRS")), RMP_C(r), -1)
+        UX_host_status "BACK TO THE NEAREST"
+    END IF
+    RMP.paint = TRUE
+END FUNCTION
+
+''
+' Each frame, the button held (b) on one of ours or not: what is under the mouse, the drag.
+SUB RMP_mouse (mx AS INTEGER, my AS INTEGER, held AS INTEGER)
+    DIM r AS INTEGER, c AS INTEGER
+    r = RMP_at%(0, mx, my): c = RMP_at%(1, mx, my)
+    IF UX_drop_box&(0) >= 0 THEN r = -1: c = -1
+    IF held <> 0 _ANDALSO RMP.dragP >= 0 _ANDALSO ABS(mx - RMP.gx) + ABS(my - RMP.gy) > 4 THEN RMP.dragOn = TRUE
+    IF r <> RMP.hot _ORELSE c <> RMP.chip THEN
+        IF r <> RMP.hot THEN FXW.paint = TRUE
+        RMP.hot = r: RMP.chip = c: RMP.paint = TRUE
+        IF r >= 0 THEN
+            RMP_say r
+        ELSEIF c >= 0 THEN
+            UX_host_status UCASE$(REMAP_NAME(c)) + " #" + RMP_hex$(REMAP_C(c) AND &HFFFFFF) + _IIF(RMP.sel >= 0, ": CLICK = THE MARKED ROW GOES HERE, OR DRAG IT ONTO A ROW", ": DRAG IT ONTO A ROW")
+        ELSE
+            UX_host_status ""
+        END IF
+    END IF
+END SUB
+
+''
+' Let go of what RMP_press% took.
+SUB RMP_drop (mx AS INTEGER, my AS INTEGER)
+    DIM r AS INTEGER, v AS STRING
+    r = RMP_at%(0, mx, my)
+    IF RMP.dragOn THEN
+        IF r >= 0 THEN
+            IF RMP.dragR < 0 THEN
+                RMP.sel = r
+                RMP_pair r, RMP.dragP
+            ELSEIF r <> RMP.dragR THEN
+                v = RMP_with$(FXW_V(FXW_find%("PAIRS")), RMP_C(r), REMAP_C(RMP.dragP) AND &HFFFFFF)
+                RMP_set RMP_with$(v, RMP_C(RMP.dragR), REMAP_C(RMP_TO(r)) AND &HFFFFFF)
+                UX_host_status "SWAPPED"
+            END IF
+        END IF
+    ELSEIF RMP.dragP >= 0 _ANDALSO RMP.dragR < 0 THEN
+        IF RMP.sel >= 0 THEN RMP_pair RMP.sel, RMP.dragP ELSE UX_host_status "CLICK A ROW FIRST, OR DRAG THE COLOR ONTO ONE"
+    END IF
+    RMP.dragP = -1: RMP.dragR = -1: RMP.dragOn = FALSE: RMP.paint = TRUE
+END SUB
+
+''
+' The color being dragged, at dialog px (x, y) of the image drawn on.
+SUB RMP_ghost (x AS INTEGER, y AS INTEGER)
+    IF RMP.dragOn = 0 _ORELSE RMP.dragP < 0 THEN EXIT SUB
+    LINE (x + 4, y + 4)-(x + 25, y + 19), _RGB32(0, 0, 0), BF
+    LINE (x + 5, y + 5)-(x + 24, y + 18), _RGB32(255, 255, 255), BF
+    LINE (x + 6, y + 6)-(x + 23, y + 17), REMAP_C(RMP.dragP), BF
+END SUB
+
+''
+' A click on the picture: the row of that color.
+SUB RMP_pick (c AS LONG)
+    DIM i AS INTEGER, y AS LONG, h AS LONG, s AS LONG
+    FOR i = 0 TO RMP.n - 1
+        IF RMP_C(i) = c THEN
+            RMP.sel = i: RMP.paint = TRUE
+            y = (i \ 2) * RMP_RH: h = UX_box&("#PBOX", 3): s = UX_scroll&("PBOX", -1)
+            IF y < s _ORELSE y + RMP_RH > s + h THEN s = UX_scroll&("PBOX", _MAX(0, y - (h - RMP_RH) \ 2))
+            UX_host_status "#" + RMP_hex$(c) + ": NOW CLICK A PALETTE COLOR, OR DRAG ONE ONTO ITS ROW"
+            EXIT SUB
+        END IF
+    NEXT i
+    UX_host_status "#" + RMP_hex$(c) + " IS NOT ONE OF THE" + STR$(RMP_MAX) + " MOST USED: IT GOES TO THE NEAREST"
+END SUB
+
+''
+' Picture p with only the pixels lit that src has in the hovered row's color: a copy (the
+' caller frees it), or p itself.
+FUNCTION RMP_lit& (p AS LONG, src AS LONG)
+    DIM r AS LONG, m1 AS _MEM, m2 AS _MEM
+    RMP_lit& = p
+    IF FXW.kind <> FXW_K_ALL _ORELSE RMP.hot < 0 _ORELSE p >= -1 _ORELSE src >= -1 THEN EXIT FUNCTION
+    IF _WIDTH(p) <> _WIDTH(src) _ORELSE _HEIGHT(p) <> _HEIGHT(src) THEN EXIT FUNCTION
+    r = _COPYIMAGE(p, 32)
+    m1 = _MEMIMAGE(r): m2 = _MEMIMAGE(src)
+    gj_pal_lit m1.OFFSET, m2.OFFSET, _WIDTH(p) * _HEIGHT(p), RMP_C(RMP.hot)
+    _MEMFREE m1: _MEMFREE m2
+    RMP_lit& = r
+END FUNCTION
+
+''
+' QA: RMP rows colors all pairs hovered selected undo steps palette colors / RMPC i RRGGBB
+' pixels RRGGBB mine (the first ones).
+FUNCTION RMP_qa$ ()
+    DIM t AS STRING, i AS INTEGER
+    t = "RMP" + DOCK_n$(RMP.n) + DOCK_n$(RMP.all) + DOCK_n$(REMAP_PAIRS) + DOCK_n$(RMP.hot) + DOCK_n$(RMP.sel) + DOCK_n$(RMP.undoN) + DOCK_n$(REMAP_N) + CHR$(10)
+    FOR i = 0 TO RMP.n - 1
+        t = t + "RMPC" + DOCK_n$(i) + " " + RMP_hex$(RMP_C(i)) + DOCK_n$(RMP_CNT(i)) + " " + RMP_hex$(REMAP_C(RMP_TO(i)) AND &HFFFFFF) + DOCK_n$(ABS(RMP_MINE(i))) + CHR$(10)
+    NEXT i
+    RMP_qa$ = t
+END FUNCTION

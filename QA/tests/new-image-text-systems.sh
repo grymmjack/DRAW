@@ -41,6 +41,7 @@ NI_F="$DK_DUMP.newimg"
 
 ni_read() { read -r _ NI_OPEN NI_RES NI_W NI_H NI_BG _ <<< "$(grep -m1 '^NEWIMG ' "$NI_F" 2>/dev/null)"; }
 ni_xy() { # CONTROL -> NX NY, its centre (viewport px)
+    ni_reveal "$1"
     local l; l=$(grep -m1 "^NEWIMGC $1 " "$NI_F" 2>/dev/null)
     read -r _ _ cx cy cw ch <<< "$l"
     NX=$(( ${cx:-0} + ${cw:-0} / 2 )); NY=$(( ${cy:-0} + ${ch:-0} / 2 ))

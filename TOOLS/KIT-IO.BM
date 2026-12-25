@@ -58,7 +58,7 @@ FUNCTION KIT_find_style_slot% (nm AS STRING)
     DIM i AS INTEGER
     FOR i = 1 TO TEXT_STYLE_MAX
         IF TEXT_STYLES(i).used THEN
-            IF _TRIM$(TEXT_STYLES(i).label) = nm THEN KIT_find_style_slot% = i: EXIT FUNCTION
+            IF UCASE$(_TRIM$(TEXT_STYLES(i).label)) = UCASE$(nm) THEN KIT_find_style_slot% = i: EXIT FUNCTION
         END IF
     NEXT
 END FUNCTION
@@ -165,6 +165,7 @@ END FUNCTION
 ' metadata (KIT_EXPORT_MF) and screenshot (KIT_SHOT_SRC$). Returns TRUE on success.
 FUNCTION KIT_export_write% ()
     IF KIT_OUT_PATH$ = "" THEN EXIT FUNCTION
+    IF PATHS_can_write_file%(KIT_OUT_PATH$) = 0 THEN EXIT FUNCTION
     DIM fnum AS INTEGER, i AS INTEGER, ty AS INTEGER, nm AS STRING, ok AS INTEGER
 
     fnum = FREEFILE
@@ -264,75 +265,144 @@ SUB KIT_write_file (pth AS STRING, blob AS STRING)
     CLOSE #fh
 END SUB
 
-' Merge an incoming styles.dstyle blob into the user's text styles.
-SUB KIT_install_textstyles (blob AS STRING)
-    DIM tmp AS STRING
-    tmp = INSTANCE_scratch$("kit_install_styles.dstyle")
-    KIT_write_file tmp, blob
-    TEXT_STYLE_import tmp
-    IF _FILEEXISTS(tmp) THEN KILL tmp
+''
+' A kit's path that stays inside its folder: no "..", no drive, no backslash, not from the root
+' (a kit is a file from someone else).
+FUNCTION KIT_safe_rel% (rel AS STRING)
+    IF LEN(rel) = 0 _ORELSE LEFT$(rel, 1) = "/" _ORELSE INSTR(rel, "\") > 0 _ORELSE INSTR(rel, ":") > 0 _ORELSE INSTR(rel, CHR$(0)) > 0 THEN EXIT FUNCTION
+    KIT_safe_rel% = (INSTR("/" + rel + "/", "/../") = 0)
+END FUNCTION
+
+''
+' The kit's list (KIT_ITEM_*) made ready for installing: what lies in the archive but not in its
+' manifest is added, and each item gets whether one of that name is here already.
+SUB KIT_install_scan (kitPath AS STRING)
+    DIM fh AS INTEGER, i AS INTEGER, ty AS INTEGER, rel AS STRING
+    IF _FILEEXISTS(kitPath) = 0 THEN EXIT SUB
+    fh = FREEFILE
+    OPEN kitPath FOR BINARY ACCESS READ AS #fh
+    IF ZIP_read_open%(fh) THEN
+        FOR i = 0 TO ZIP_READ_COUNT% - 1
+            rel = ZIP_READ_ENTRIES(i).label: ty = KIT_type_from_prefix%(rel)
+            IF ty >= 0 _ANDALSO ty <> KIT_TYPE_TEXTSTYLE THEN
+                rel = MID$(rel, LEN(KIT_type_zip_prefix$(ty)) + 1)
+                IF ty = KIT_TYPE_THEME _ANDALSO INSTR(rel, "/") > 0 THEN rel = LEFT$(rel, INSTR(rel, "/") - 1)
+                IF LEN(rel) > 0 _ANDALSO RIGHT$(rel, 1) <> "/" _ANDALSO KIT_safe_rel%(rel) THEN IF KIT_item_find%(ty, rel) < 0 THEN KIT_item_add ty, rel
+            END IF
+        NEXT i
+    END IF
+    CLOSE #fh
+    FOR i = 0 TO KIT_ITEM_COUNT% - 1
+        ty = KIT_ITEM_TYPE(i)
+        SELECT CASE ty
+            CASE KIT_TYPE_TEXTSTYLE: KIT_ITEM_HERE(i) = (KIT_find_style_slot%(KIT_ITEM_NAME(i)) > 0)
+            CASE KIT_TYPE_THEME: KIT_ITEM_HERE(i) = (_DIREXISTS(KIT_user_dir$(ty) + KIT_ITEM_NAME(i)) <> 0)
+            CASE ELSE: KIT_ITEM_HERE(i) = (_FILEEXISTS(KIT_user_dir$(ty) + KIT_ITEM_NAME(i)) <> 0)
+        END SELECT
+    NEXT i
 END SUB
 
-' Extract the checked types from the chosen kit to their install targets,
-' prompting on conflicts (overwrite/skip/keep-both, apply-to-all), then refresh
-' the affected in-app lists. Returns TRUE on completion.
+''
+' A text style's name that is free: "X (2)", "X (3)" ...
+FUNCTION KIT_unique_style$ (nm AS STRING)
+    DIM i AS INTEGER
+    FOR i = 2 TO 999
+        IF KIT_find_style_slot%(nm + " (" + _TOSTR$(i) + ")") = 0 THEN EXIT FOR
+    NEXT i
+    KIT_unique_style$ = nm + " (" + _TOSTR$(i) + ")"
+END FUNCTION
+
+''
+' The kit's text styles (one file of NAME= sections) into the user's, each as its item says.
+' How many came in.
+FUNCTION KIT_install_textstyles% (blob AS STRING)
+    DIM tmp AS STRING, r AS STRING, ln AS STRING, at AS LONG, p AS LONG, i AS INTEGER, keep AS INTEGER, nm AS STRING, k AS INTEGER, n AS INTEGER
+    at = 1
+    DO WHILE at <= LEN(blob)
+        p = INSTR(at, blob, CHR$(10)): IF p = 0 THEN p = LEN(blob) + 1
+        ln = MID$(blob, at, p - at): at = p + 1
+        IF RIGHT$(ln, 1) = CHR$(13) THEN ln = LEFT$(ln, LEN(ln) - 1)
+        IF UCASE$(LEFT$(_TRIM$(ln), 5)) = "NAME=" THEN
+            nm = _TRIM$(MID$(_TRIM$(ln), 6)): i = KIT_item_find%(KIT_TYPE_TEXTSTYLE, nm): keep = TRUE
+            IF i >= 0 THEN
+                keep = KIT_ITEM_ON(i)
+                IF keep _ANDALSO KIT_ITEM_HERE(i) THEN
+                    SELECT CASE KIT_ITEM_WHAT(i)
+                        CASE KIT_DO_BOTH: ln = "NAME=" + KIT_unique_style$(nm)
+                        CASE KIT_DO_OVER: k = KIT_find_style_slot%(nm): IF k > 0 THEN TEXT_STYLES(k).used = FALSE
+                        CASE ELSE: keep = FALSE
+                    END SELECT
+                END IF
+            END IF
+            IF keep THEN n = n + 1
+        END IF
+        IF keep THEN r = r + ln + CHR$(10)
+    LOOP
+    IF n = 0 THEN EXIT FUNCTION
+    tmp = INSTANCE_scratch$("kit_install_styles.dstyle")
+    KIT_write_file tmp, r
+    TEXT_STYLE_import tmp
+    IF _FILEEXISTS(tmp) THEN KILL tmp
+    KIT_install_textstyles% = n
+END FUNCTION
+
+''
+' The items that are on (KIT_ITEM_ON) out of the kit KIT_INSTALL_PATH$ to where they belong, each
+' that is here already as KIT_ITEM_WHAT says; the lists in DRAW are read again.
+' KIT_install_scan comes first. How many items were installed, -1 = the file cannot be read.
 FUNCTION KIT_install_apply% ()
-    IF KIT_INSTALL_PATH$ = "" THEN EXIT FUNCTION
-    DIM fh       AS INTEGER, i AS INTEGER, ty AS INTEGER, cnt AS INTEGER, choice AS INTEGER
-    DIM nm       AS STRING, rel AS STRING, blob AS STRING, tgt AS STRING
-    DIM applyAll AS INTEGER, allChoice AS INTEGER
-    REDIM instd(0 TO KIT_TYPE_COUNT - 1) AS INTEGER
-    applyAll = FALSE: allChoice = 0
-
+    DIM fh AS INTEGER, i AS INTEGER, ty AS INTEGER, j AS INTEGER, nm AS STRING, rel AS STRING, blob AS STRING, tgt AS STRING, n AS INTEGER, thm AS STRING
+    REDIM instd(0 TO KIT_TYPE_COUNT - 1) AS INTEGER, came(0 TO KIT_ITEM_COUNT%) AS INTEGER, asName(0 TO KIT_ITEM_COUNT%) AS STRING
+    KIT_install_apply% = -1
+    IF KIT_INSTALL_PATH$ = "" _ORELSE _FILEEXISTS(KIT_INSTALL_PATH$) = 0 THEN EXIT FUNCTION
     fh = FREEFILE
-    IF _FILEEXISTS(KIT_INSTALL_PATH$) = 0 THEN EXIT FUNCTION ' (ACCESS READ: a missing file is an error, not an empty new one)
     OPEN KIT_INSTALL_PATH$ FOR BINARY ACCESS READ AS #fh
-    IF NOT ZIP_read_open%(fh) THEN CLOSE #fh: EXIT FUNCTION
-    cnt = ZIP_READ_COUNT%
-
-    FOR i = 0 TO cnt - 1
-        nm = ZIP_READ_ENTRIES(i).label
-        IF nm = "kit.ini" THEN _CONTINUE
-        IF LEFT$(nm, 8) = "preview." THEN _CONTINUE
-        ty = KIT_type_from_prefix%(nm)
+    IF ZIP_read_open%(fh) = 0 THEN CLOSE #fh: EXIT FUNCTION
+    FOR i = 0 TO ZIP_READ_COUNT% - 1
+        nm = ZIP_READ_ENTRIES(i).label: ty = KIT_type_from_prefix%(nm)
         IF ty < 0 THEN _CONTINUE
-        IF NOT KIT_INSTALL_ON(ty) THEN _CONTINUE
         rel = MID$(nm, LEN(KIT_type_zip_prefix$(ty)) + 1)
-        IF rel = "" THEN _CONTINUE ' the prefix "folder" entry itself, if any
-
-        blob = ZIP_read_entry$(fh, i)
-        IF ZIP_READ_ERR% THEN _CONTINUE
-
+        IF LEN(rel) = 0 _ORELSE RIGHT$(rel, 1) = "/" THEN _CONTINUE ' (a folder's own entry)
+        IF KIT_safe_rel%(rel) = 0 THEN _LOGWARN "kit: left out, its path leaves the folder: " + nm: _CONTINUE
         IF ty = KIT_TYPE_TEXTSTYLE THEN
-            KIT_install_textstyles blob
-            instd(ty) = TRUE
+            blob = ZIP_read_entry$(fh, i): IF ZIP_READ_ERR% THEN _CONTINUE
+            j = KIT_install_textstyles%(blob): n = n + j: IF j > 0 THEN instd(ty) = TRUE
             _CONTINUE
         END IF
-
-        tgt = KIT_user_dir$(ty) + rel
-        PATHS_ensure_dir KIT_parent_dir$(tgt)
-
-        IF _FILEEXISTS(tgt) THEN
-            IF KIT_INSTALL_NONINTERACTIVE% THEN
-                choice = KIT_INSTALL_AUTOCHOICE% ' headless/scripted: no dialog
-            ELSEIF applyAll THEN
-                choice = allChoice
-            ELSE
-                choice = KIT_conflict_dialog%(rel, applyAll)
-                IF applyAll THEN allChoice = choice
-            END IF
-            IF choice = 1 THEN _CONTINUE                    ' skip
-            IF choice = 2 THEN tgt = KIT_unique_path$(tgt)  ' keep both
-            ' choice 0 = overwrite -> fall through
+        IF ty = KIT_TYPE_THEME _ANDALSO INSTR(rel, "/") > 0 THEN
+            thm = LEFT$(rel, INSTR(rel, "/") - 1): j = KIT_item_find%(ty, thm)
+        ELSE
+            thm = "": j = KIT_item_find%(ty, rel)
         END IF
-
+        IF j < 0 THEN _CONTINUE
+        IF KIT_ITEM_ON(j) = 0 THEN _CONTINUE
+        IF KIT_ITEM_HERE(j) _ANDALSO KIT_ITEM_WHAT(j) <> KIT_DO_OVER _ANDALSO KIT_ITEM_WHAT(j) <> KIT_DO_BOTH THEN _CONTINUE
+        blob = ZIP_read_entry$(fh, i): IF ZIP_READ_ERR% THEN _CONTINUE
+        tgt = KIT_user_dir$(ty) + rel
+        IF KIT_ITEM_HERE(j) _ANDALSO KIT_ITEM_WHAT(j) = KIT_DO_BOTH THEN
+            IF LEN(thm) THEN ' (a theme is a folder: all its files go to the same new one)
+                IF LEN(asName(j)) = 0 THEN asName(j) = KIT_unique_dir$(KIT_user_dir$(ty) + thm)
+                tgt = asName(j) + MID$(rel, LEN(thm) + 1)
+            ELSE
+                tgt = KIT_unique_path$(tgt)
+            END IF
+        END IF
+        PATHS_ensure_dir KIT_parent_dir$(tgt)
         KIT_write_file tgt, blob
         instd(ty) = TRUE
-    NEXT
+        IF came(j) = 0 THEN came(j) = TRUE: n = n + 1
+    NEXT i
     CLOSE #fh
-
     FOR ty = 0 TO KIT_TYPE_COUNT - 1
         IF instd(ty) THEN KIT_refresh ty
-    NEXT
-    KIT_install_apply% = TRUE
+    NEXT ty
+    KIT_install_apply% = n
+END FUNCTION
+
+FUNCTION KIT_unique_dir$ (d AS STRING)
+    DIM i AS INTEGER
+    FOR i = 2 TO 999
+        IF _DIREXISTS(d + " (" + _TOSTR$(i) + ")") = 0 THEN EXIT FOR
+    NEXT i
+    KIT_unique_dir$ = d + " (" + _TOSTR$(i) + ")"
 END FUNCTION

@@ -10,9 +10,11 @@
 
 ### New image (File → New…, `Ctrl+N`)
 
-File → New first asks about unsaved changes, then opens the **NEW IMAGE** dialog. The tabs of tiles are on the left; on the right are the CANVAS settings and three columns that set up how you will draw (see *Setting up the drawing* below). A preset can hold all of it. If the dialog doesn't fit your window, the columns scroll. The tile list scrolls too: its last row peeks in at the edge to show there is more.
+File → New first asks about unsaved changes, then opens the **NEW IMAGE** dialog. The tabs of tiles are on the left; on the right are two columns of sections: CANVAS, and how you will draw (see *Setting up the drawing* below). A preset can hold all of it. If the dialog doesn't fit your window, the columns scroll. The tile list scrolls too: its last row peeks in at the edge to show there is more.
 
-The dialog opens by itself when DRAW starts (with no file to open). Untick **SHOW ON STARTUP**, beside OK, to start on a blank canvas instead; it is also in Settings → General (*Show New Image on Startup*, `NEW_IMAGE_ON_STARTUP` in DRAW.cfg).
+**Finding your way:** type in **FIND** (`grid`, `font`, `snap`, or two words such as `grid opacity`) and only the rows with those words stay. **ONLY SET** leaves the rows that are set, to see what a preset really changes; the PRESET bar counts them (`320 X 200, 0 SET`). Click a section's name to fold it; DRAW remembers which ones you folded.
+
+The dialog opens by itself when DRAW starts (with no file to open). Untick **SHOW ON STARTUP**, at the top, to start on a blank canvas instead; it is also in Settings → General (*Show New Image on Startup*, `NEW_IMAGE_ON_STARTUP` in DRAW.cfg).
 
 | Part | What it does |
 | --- | --- |
@@ -26,7 +28,7 @@ The dialog opens by itself when DRAW starts (with no file to open). Untick **SHO
 | FG / BG | The paint colors the new image starts with (right-click: none). |
 | PALETTE | The palette to switch to with the new image: click for the list (each with its first colors), or turn the wheel over it to step through them; a middle-click puts it back. **CURRENT** keeps the palette you have; **RANDOM** picks a different one every time you make an image. A C64 or DOS EGA setup is a preset with the palette, size and grid together. |
 | PIXEL | **1X1**: square pixels. **2X1**: wide pixels, the old double-width look: the image starts with a 2×1 custom brush painting in the FG color (the Brush tool), on a 2×1 grid snapped to the cell centers, so every stroke lands on whole wide pixels. Picking 2X1 fills in the GRID settings for it and turns SHOW off (a grid every 2 pixels is mostly noise; tick SHOW to have it anyway); picking 1X1 again puts the grid and SHOW back. Any tool that uses the custom brush paints wide pixels; clear the custom brush to draw single pixels again. |
-| # FRAMES | More than 1 makes a sprite sheet of frames that size: as many to a row as fit in 4096 pixels, then more rows. The sheet's size shows above OK. |
+| # FRAMES | More than 1 makes a sprite sheet of frames that size: as many to a row as fit in 4096 pixels, then more rows. The sheet's size shows beside the number. |
 | # LAYERS | Layer 1 is the Background; the others start clear. The top one is selected. |
 | GRID | SHOW (a checkbox): whether the grid is on for the new image. TYPE (square, isometric, 45°, hex), cell WIDTH / HEIGHT (1 – 512), and SNAP: a checkbox for snap on/off, then snap to the cell edges or the cell centers. |
 | GRID OFFSET | Where the grid starts, X / Y in pixels. |
@@ -34,19 +36,19 @@ The dialog opens by itself when DRAW starts (with no file to open). Untick **SHO
 
 **Lists** (palette, tool, font, MyPaint brush, workspace): Home / End / PgUp / PgDn move through them, typing jumps to the first entry starting with what you typed, Enter picks, Esc closes; in long lists (1000+ fonts) the wheel moves 4 rows a notch.
 
-**Number fields:** type in them, Tab / Shift+Tab to move between them, the wheel nudges by 1 (Shift: 10), and a middle-click puts a field back to the value it opened with. Values out of range are pulled into range when you leave the field.
+**Number fields:** type in them, Tab / Shift+Tab to move between them, the wheel nudges by 1 (Shift: 10), and a middle-click puts a field back to the value it opened with. Sums work too (`16*20`). Values out of range are pulled into range when you leave the field.
 
-**Presets:** type a name in the PRESET field and click **SAVE** to keep every setting under that name: the canvas and the whole setup (every option in the three columns, as set or as DRAW has it now). The **▼** at the end of the name field lists your presets, and so does the **USER** tab: pick one to fill the dialog. Picking a SYSTEMS tile puts its name in the field, so SAVE keeps your own copy of it (with your BG, frames and layers). **DELETE** deletes the named preset (it asks first). A preset named **DEFAULT** is what the dialog opens with, so save your usual setup under DEFAULT to make it the starting point; delete it to go back to DRAW's own defaults (`DEFAULT_CANVAS_SIZE_W/H`, `DEFAULT_LAYER_BG_COLOR`). Presets are small text files in the `NEW-IMAGE-PRESETS` folder of DRAW's data folder (`DRAW --dir-data`). The SYSTEMS and QB tiles are the same kind of file, shipped in `ASSETS/PRESETS/NEW-IMAGE/SYSTEMS/` and `.../QB/` (with a `NAME=` and a `NOTE=` line for the tile and its hint, and for SYSTEMS a `SHORT=` line for the tile's caption and an `ICON=` line naming its picture in the theme's `IMAGES/NEW-IMAGE/SYSTEMS/` folder).
+**Presets:** type a name in the PRESET field and click **SAVE** to keep every setting under that name: the canvas and the whole setup (every option in the columns, as set or as DRAW has it now). The **▼** at the end of the name field lists your presets, and so does the **USER** tab: pick one to fill the dialog. Picking a SYSTEMS tile puts its name in the field, so SAVE keeps your own copy of it (with your BG, frames and layers). **DELETE** deletes the named preset (it asks first). A preset named **DEFAULT** is what the dialog opens with, so save your usual setup under DEFAULT to make it the starting point; delete it to go back to DRAW's own defaults (`DEFAULT_CANVAS_SIZE_W/H`, `DEFAULT_LAYER_BG_COLOR`). Presets are small text files in the `NEW-IMAGE-PRESETS` folder of DRAW's data folder (`DRAW --dir-data`). The SYSTEMS and QB tiles are the same kind of file, shipped in `ASSETS/PRESETS/NEW-IMAGE/SYSTEMS/` and `.../QB/` (with a `NAME=` and a `NOTE=` line for the tile and its hint, and for SYSTEMS a `SHORT=` line for the tile's caption and an `ICON=` line naming its picture in the theme's `IMAGES/NEW-IMAGE/SYSTEMS/` folder).
 
 The grid settings apply to the grid itself (as if you had set them from the Drawer or Settings) and are remembered; SHOW turns the grid on or off for the new image (View → Grid, `'`, still toggles it afterwards). A preset keeps all of it: palette (by its file name, e.g. `PALETTE=EGA (16)`), `PIXEL=1X1` / `2X1` and `GRID_SHOW=1` / `0` are lines of the preset file like the rest.
 
 #### Setting up the drawing
 
-The three columns on the right set up how you will draw, not just the canvas. An option you leave alone shows what DRAW has now and stays that way. An option you change, or one a preset sets, is applied when you click OK. A middle-click puts an option back to the value the dialog opened with; a right-click sets a color to none / the theme's.
+The sections on the right set up how you will draw, not just the canvas. Every slider has its number beside it, to type in. An option you leave alone shows what DRAW has now and stays that way. An option you change, or one a preset sets, is applied when you click OK. A middle-click puts an option back to the value the dialog opened with; a right-click sets a color to none / the theme's.
 
 A small mark beside a row's name means OK will change something there (a value you or a preset set that differs from what DRAW has now). Point at a row's name to see the hint.
 
-**Back to the defaults:** **RESET** on each column's header puts that column back to DRAW's factory defaults: what a fresh DRAW starts with (the Brush tool at size 1, white on clear, Tiny5 at 8, text styles off, Character Mode off, DRAW.cfg.default's grid, checks and CRT, the Default 2 workspace, no reference image). **RESET ALL** (on the PRESET row) does every column. Right-click a row's name to reset just that row. OK then applies them, like Settings' RESET ALL TO DEFAULT. Hold **Shift** to clear instead: Shift+click RESET / RESET ALL, or Shift+right-click a row's name, and that part goes back to showing what DRAW has now, which OK leaves alone. The palette stays CURRENT either way.
+**Back to the defaults:** **RESET** on each section's header puts that section back to DRAW's factory defaults: what a fresh DRAW starts with (the Brush tool at size 1, white on clear, Tiny5 at 8, text styles off, Character Mode off, DRAW.cfg.default's grid, checks and CRT, the Default 2 workspace, no reference image). **RESET ALL** (at the top) does every section. Double-click or right-click a row's name to reset just that row. OK then applies them, like Settings' RESET ALL TO DEFAULT. Hold **Shift** to clear instead: Shift+click RESET / RESET ALL, or Shift+right-click a row's name, and that part goes back to showing what DRAW has now, which OK leaves alone. The palette stays CURRENT either way.
 
 | Section | Options |
 | --- | --- |
@@ -93,7 +95,7 @@ Some SYSTEMS presets (the ZX Spectrum, for one) also bring the machine's **rules
 | DeluxePaint (`.lbm` / `.iff`, ILBM or PBM) with cycle ranges | `Ctrl+O`, or File → Color Cycling → Open DeluxePaint / GrafX2 File |
 | GrafX2 GIF with cycle ranges | `Ctrl+O` (the ranges come along automatically) |
 | QuickBASIC BSAVE files (`.bsv`, `.put`, or any name), and `.bas` files with GET / PUT arrays in `DATA` | `Ctrl+O` (see *QuickBASIC formats* below) |
-| Vector art: `.svg`, and BBS RIPscrip `.rip` | `Ctrl+O` (the shapes stay editable on a vector layer; see [Ch. 25](25-vector-layers.md)). File → Export SVG / PDF / RIPscrip writes them (EPS: MORE EXPORTS) |
+| Vector art: `.svg`, and BBS RIPscrip `.rip` | `Ctrl+O` (an `.svg`'s shapes stay editable on a vector layer, a `.rip` is a RIP layer with its own commands; see [Ch. 25](25-vector-layers.md)). File → Export SVG / PDF / RIPscrip writes them (EPS: MORE EXPORTS) |
 | Import Image (oversized, interactive placement) | File → Import Image (on a TEXTMODE layer: a stamp of cells — see *TEXTMODE art* in chapter 7) |
 | Drag a file onto the window | See *Drag and drop* below |
 | Command-line argument | `DRAW path/to/file.draw` |
@@ -211,7 +213,7 @@ The signature feature: export your artwork as a self-contained `.bas` program. T
 
 > 🎯 **Goal:** Get each layer out as a separate image named after the layer — for a game's sprites, a web page, or another program — with the files that describe where each one goes.
 
-**File → EXPORT PART → Export Layers…** opens a dialog set out top to bottom:
+**File → EXPORT PART → Export Layers…** opens a window with the options at the left and **WHAT IT WILL WRITE** at the right: every file by name, with its size, as you change things. Untick one to leave it out of this export; a click on a section's name folds it.
 
 <div align="center">
   <img src="images/ch10-export-layers.png" alt="Chapter 10 - the Export Layers dialog: a packed sprite sheet with JSON, CSV, BAS data and source" style="max-width: 6.0in; width: 90%; height: auto;" />
@@ -219,17 +221,17 @@ The signature feature: export your artwork as a self-contained `.bas` program. T
 
 | Section | Choices |
 | --- | --- |
-| **PRESET** | Type a name and **SAVE** to keep every choice below; the arrow lists your presets (pick one to load it); **DELETE** removes the preset named (it asks first, and is red only when that name is a saved preset). |
-| **LAYERS TO EXPORT** | **ALL LAYERS**, **VISIBLE LAYERS** (its eye on and every group above it shown) or **NAMED LAYERS** (only layers you renamed — not the automatic `Layer 3`). Group rows have no pixels of their own: their layers are exported, and the group gives `@GROUP@` and folders. **TRIM TO CONTENT** (on) makes each file just the layer's pixels, and `@POS_X@` / `@POS_Y@` say where it sat; off, every file is the whole canvas. **SKIP EMPTY** (on) writes nothing for a layer with no pixels. **RENDER BLEND MODES** (on) exports each layer as you see it: its opacity, and its groups', in the file's transparency, and its blend mode worked out against the layers below it. Stacked in order with no blend mode — in a game engine, a web page, or the generated `.bas` — the files look exactly like your picture. Off, each file holds the layer's own pixels. |
+| **PRESET** | Pick one of your presets to load it; **SAVE…** asks for a name and keeps every choice below; **DELETE** removes the one picked (it asks first). |
+| **LAYERS TO EXPORT** | **ALL**, **VISIBLE** (its eye on and every group above it shown) or **NAMED** (only layers you renamed — not the automatic `Layer 3`). Group rows have no pixels of their own: their layers are exported, and the group gives `@GROUP@` and folders. **TRIM TO CONTENT** (on) makes each file just the layer's pixels, and `@POS_X@` / `@POS_Y@` say where it sat; off, every file is the whole canvas. **SKIP EMPTY** (on) writes nothing for a layer with no pixels. **RENDER BLEND MODES** (on) exports each layer as you see it: its opacity, and its groups', in the file's transparency, and its blend mode worked out against the layers below it. Stacked in order with no blend mode — in a game engine, a web page, or the generated `.bas` — the files look exactly like your picture. Off, each file holds the layer's own pixels. |
 | **FILE TYPE** | **PNG**, **GIF**, **DRAW** (a `.draw` holding that layer alone, the whole canvas, at 100 %) or **OTHER**: BMP, JPG, TGA, HDR, ICO, QOI. |
-| **EXPORT SOURCE CODE (.BAS)** | Also writes `@DOC_NAME@.bas`, a QB64-PE program that puts the picture back together, each layer at its place, bottom up. **EMBEDDED ($EMBED)** builds the images into the program, **EMBEDDED (DATA)** holds the pixels in DATA lines (no image files needed — the only choice for the DRAW type), **SIDECAR (_PUTIMAGE)** loads the exported files from beside it. |
-| **FILE NAMING** | **LAYER NAME AS-IS**, or **CUSTOM** with a template. Click a var under it to add it: `@DOC_NAME@ @GROUP@ @LAYER@ @WIDTH@ @HEIGHT@ @POS_X@ @POS_Y@ @MAG_PERC@ @INDEX@`. Characters a file name can't hold become `_`; a name used twice gets `-2`, `-3`. |
+| **SOURCE** (under FILE TYPE) | **A QB64 PROGRAM (.BAS)** also writes `@DOC_NAME@.bas`, a QB64-PE program that puts the picture back together, each layer at its place, bottom up. **$EMBED** builds the images into the program, **DATA** holds the pixels in DATA lines (no image files needed — the only choice for the DRAW type), **SIDECAR** loads the exported files from beside it. |
+| **FILE NAMING** | **LAYER NAME**, or **CUSTOM** with a template. Click a word under it to add it: `@DOC_NAME@ @GROUP@ @LAYER@ @WIDTH@ @HEIGHT@ @POS_X@ @POS_Y@ @MAG_PERC@ @INDEX@`. Characters a file name can't hold become `_`; a name used twice gets `-2`, `-3`. |
 | **MAGNIFICATION** | Any number of 50 %, 100 %, 200 %, 300 % and a CUSTOM 25–1000 % (nearest neighbour, so pixels stay sharp). Each one is a full set of files; with more than one, and no `@MAG_PERC@` in the name, `-100`, `-200`… is added. |
-| **PACK AS SPRITE SHEET** | **OFF** (separate files), **HORIZONTAL**, **VERTICAL** or **PACKED** (rows, tallest first). A sheet `@DOC_NAME@-sheet` replaces the separate files, one per magnification. **POWER OF 2 SIZE** rounds its width and height up to 16, 32, 64… |
-| **DATA FILES** | **JSON SIDE CAR** (`@DOC_NAME@.json`, the TexturePacker "hash" layout most engines read), **BAS DATA** (`@DOC_NAME@-data.bas`: the rectangles in DATA lines and a reader), **BAS UDT SPRITESHEET** (`@DOC_NAME@-sprites.bas`: a `TYPE`, the rectangles, a draw SUB and a demo), **CSV DATA** (`@DOC_NAME@.csv`, one line per file from the template; the vars above plus `@FILE@ @SHEET_X@ @SHEET_Y@`). They describe what was written, with or without a sheet. |
-| **DESTINATION** | The folder (made if it isn't there). The arrow lists the last 9 folders you exported to, and the dialog opens on the last one; **BROWSE…** picks one. **STORE LAYER GROUPS IN FOLDERS** puts a grouped layer in a folder named after its group (nested groups nest; names cut to `A-Z a-z 0-9 _ -`). **`@GROUP@` in the folder** stands for each layer's group: `ASSETS/THEMES/@GROUP@/IMAGES/TOOLBOX` sends the layers of a group `DARK` to `ASSETS/THEMES/DARK/IMAGES/TOOLBOX`. Layers in no group are left out (the bottom line counts them), and a sheet and the data files go in the folder above, here `ASSETS/THEMES`. |
+| **SPRITE SHEET** | **OFF** (separate files), **HORIZONTAL**, **VERTICAL** or **PACKED** (rows, tallest first). A sheet `@DOC_NAME@-sheet` replaces the separate files, one per magnification. **POWER OF 2** rounds its width and height up to 16, 32, 64… |
+| **DATA FILES** | **JSON** (`@DOC_NAME@.json`, the TexturePacker "hash" layout most engines read), **BAS DATA** (`@DOC_NAME@-data.bas`: the rectangles in DATA lines and a reader), **BAS UDT** (`@DOC_NAME@-sprites.bas`: a `TYPE`, the rectangles, a draw SUB and a demo), **CSV** (`@DOC_NAME@.csv`, one line per file from the template; the vars above plus `@FILE@ @SHEET_X@ @SHEET_Y@`). They describe what was written, with or without a sheet. |
+| **DESTINATION** | The folder (made if it isn't there). **RECENT** lists the last 9 folders you exported to, and the window opens on the last one; **BROWSE…** picks one. **A FOLDER PER LAYER GROUP** puts a grouped layer in a folder named after its group (nested groups nest; names cut to `A-Z a-z 0-9 _ -`). **`@GROUP@` in the folder** stands for each layer's group: `ASSETS/THEMES/@GROUP@/IMAGES/TOOLBOX` sends the layers of a group `DARK` to `ASSETS/THEMES/DARK/IMAGES/TOOLBOX`. Layers in no group are left out (the bottom line counts them), and a sheet and the data files go in the folder above, here `ASSETS/THEMES`. |
 
-The line at the bottom says how many layers and files the choices make (or, under the mouse, what a control does). **EXPORT** writes them — if any are already there it asks before replacing them — and the status bar says how many were written. `Esc` or **CANCEL** closes without writing; `Tab` moves between the text fields; `Enter` exports (in the PRESET name it saves). The dialog opens next time with the choices you last exported with.
+The line at the bottom says how many layers and files the choices make, what is still missing (**EXPORT** waits for it), or what the control under the mouse does. **EXPORT** writes them — if any are already there it asks before replacing them — and the status bar says how many were written. `Esc` or **CANCEL** closes without writing; `Enter` exports. The window opens next time with the choices you last exported with, and with every file ticked again.
 
 With RENDER BLEND MODES on, a layer's file is how it looks over the layers below it; layers above it don't cover it. A hidden layer (ALL LAYERS) is exported as it would look if shown. The DRAW type keeps opacity and blend mode as the layer's own settings in each `.draw`, so the checkbox is greyed for it unless the source code is on (the program draws the layers as seen).
 
@@ -472,7 +474,7 @@ Sixel is how terminals show real pixels: a DEC VT340 from 1987, and today xterm,
 | **SCALE** | Each pixel as 1 – 8, for screens with small pixels |
 | **TRANSPARENT** | See-through pixels stay the terminal's background |
 
-Sixel files (`.six`, `.sixel`) open like any picture, also when they sit in the middle of other terminal output. From the command line: `DRAW art.png --export art.six --export-set COLORS=16 --export-set SCALE=2`.
+Sixel files (`.six`, `.sixel`) open like any picture (**View → MODEM PREVIEW** then plays them as they came in), also when they sit in the middle of other terminal output. From the command line: `DRAW art.png --export art.six --export-set COLORS=16 --export-set SCALE=2`.
 
 > 💡 **Round-trip tip:** `PER-PIXEL` keeps every pixel but renders ~8× larger in a terminal/viewer; `1:1 8PX` maps 8×16-pixel blocks to one cell, so exported terminal art re-imports at its original size.
 
@@ -499,3 +501,14 @@ There is a related command, **Extract From Grid…**, which slices a regular gri
 ---
 
 ➡️ Next: [Chapter 11 — Canvas & View Controls](11-canvas-view.md)
+
+---
+
+## Draw kits: share your brushes, palettes and presets
+
+A kit is one `.zip` with things of yours in it: palettes, brushes, patterns, gradients, fonts, text styles, themes and more. Find both commands in the Command Palette (`?`).
+
+- **Export Kit** lists what you have, by kind. Tick a whole kind or open it and tick things; **FIND** narrows the list, and **ALL** / **NONE** then take only what is listed. Give the kit a name, and a picture if you like (**USE CANVAS** takes the one you have open).
+- **Install Kit** opens a kit and lists what is in it before anything is written. Something you already have waits for your choice: **OVERWRITE**, **SKIP** or **KEEP BOTH** (the new one gets a `(2)`). Untick what you do not want.
+
+A kit can only write into DRAW's own folders for these things. On the command line, `--kit-install` skips what you already have.

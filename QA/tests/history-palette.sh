@@ -3,7 +3,7 @@
 # history-palette.sh — QA test: the History palette (GUI/HISTORY-PANEL; Rick 2026-11-22:
 # "and a history palette for undo" / "the palettes need scale, resize, dock, etc." /
 # "common red x to close, and recall support for workspaces, universal controls").
-#   1. View > History shows a docked panel: one row (the document), UNDO / REDO / CLEAR
+#   1. View > History shows a docked panel: one row (the document), THIS LAYER / UNDO / REDO / CLEAR
 #   2. three brush dabs: four rows, the last one current
 #   3. a click on row 1 goes back there (the 2nd and 3rd dabs gone from the canvas), a
 #      click on row 3 forward again (they are back)
@@ -58,7 +58,7 @@ dk_begin
 hp_read
 (( H_VIS != 0 && H_W > 0 )) && pass "the palette shows (${H_W}x$H_H at $H_X,$H_Y)" || fail "the palette is not shown (HISTP '$H_VIS')"
 dk_docked history && pass "docked (slot $P_SLOT)" || fail "not docked [$(grep -m1 '^P history ' "$DK_DUMP")]"
-(( $(grep -c '^HISTPB ' "$DK_DUMP") == 3 )) && pass "3 buttons" || fail "$(grep -c '^HISTPB ' "$DK_DUMP") buttons"
+(( $(grep -c '^HISTPB ' "$DK_DUMP") == 4 )) && pass "4 buttons" || fail "$(grep -c '^HISTPB ' "$DK_DUMP") buttons"
 R0=$H_RA
 info "rows at start: $R0 (current $H_CUR)"
 (( H_CUR == H_RA - 1 )) && pass "the last row is the current state" || fail "current $H_CUR of $H_RA rows"

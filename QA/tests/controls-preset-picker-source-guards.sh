@@ -15,10 +15,9 @@ source "$HERE/lib/source-guard.sh"
 echo "=== Preset picker + loader source guards ==="
 
 # Picker UI.
-assert_grep "UI" "GUI/CONTROLS.BI" 'CONST CTRL_DD_PRESET'                        "preset-dropdown id constant"
-assert_grep "UI" "GUI/CONTROLS.BM" 'DIALOG_dropdown%\(CONTROLS.ctx, CTRL_DD_PRESET' "Load-preset dropdown widget"
-assert_grep "UI" "GUI/CONTROLS.BM" 'BINDINGS_load_preset pname\$'                "picker loads the chosen preset live"
-assert_grep "UI" "GUI/CONTROLS.BM" 'CASE 5 *: *pname\$ = "krita"'                "picker lists the new apps (krita)"
+assert_grep "UI" "GUI/CONTROLS.BM" "<select name='PRESET'"                         "the LOAD PRESET dropdown of the form"
+assert_grep "UI" "GUI/CONTROLS.BM" 'BINDINGS_load_preset v$'                      "picker loads the chosen preset live"
+assert_grep "UI" "GUI/CONTROLS.BM" '"draw-default .* krita '                      "picker lists the new apps (krita)"
 
 # Loader: clean switch (restore defaults before applying).
 assert_grep "LOADER" "CFG/BINDINGS.BM" 'SUB BINDINGS_restore_live_defaults'      "DRY restore-defaults helper"

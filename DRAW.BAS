@@ -426,12 +426,13 @@ IF kitExportZip$ <> "" THEN KIT_dev_export kitExportZip$ : SYSTEM
 ' Dev: --kit-install <zip> installs a kit non-interactively (all types, skip conflicts) and exits.
 DIM kitInstallZip AS STRING : kitInstallZip$ = KIT_get_flag_arg$("--kit-install")
 IF kitInstallZip$ <> "" THEN
-    DIM kiMf AS KIT_MANIFEST, kiTy AS INTEGER
+    DIM kiMf AS KIT_MANIFEST, kiN AS INTEGER
     IF KIT_load_kit_manifest%(kitInstallZip$, kiMf) THEN
         KIT_INSTALL_PATH$ = kitInstallZip$
-        FOR kiTy% = 0 TO KIT_TYPE_COUNT - 1 : KIT_INSTALL_ON(kiTy%) = TRUE : NEXT
-        KIT_INSTALL_NONINTERACTIVE% = TRUE  : KIT_INSTALL_AUTOCHOICE% = 1 ' skip conflicts
-        IF KIT_install_apply% THEN _LOGINFO "kit-install: done" ELSE _LOGINFO "kit-install: FAILED"
+        KIT_install_scan kitInstallZip$
+        FOR kiN% = 0 TO KIT_ITEM_COUNT% - 1: KIT_ITEM_WHAT(kiN%) = KIT_DO_SKIP: NEXT kiN%
+        kiN% = KIT_install_apply%
+        IF kiN% >= 0 THEN _LOGINFO "kit-install: done," + STR$(kiN%) + " installed" ELSE _LOGINFO "kit-install: FAILED"
     ELSE
         _LOGINFO "kit-install: invalid kit " + kitInstallZip$
     END IF
@@ -644,6 +645,9 @@ DO
     END IF
     IF k& <> 0 THEN
         IF LPP_key%(k&) THEN k& = 0 ' a text field of the Layer Properties form is edited: it takes the keys (GUI/LAYER-PROPS)
+        IF PENP_key%(k&) THEN k& = 0 ' ...a number of the Pen Control panel (GUI/PEN-PANEL)
+        IF TXP_key%(k&) THEN k& = 0 ' ...FIND of the TEXTMODE panel (GUI/TEXTMODE-PANEL)
+        IF ACTP_key%(k&) THEN k& = 0 ' ...a name typed in a row of the Actions palette (GUI/ACTIONS-PANEL)
         IF DSP_key%(k&) THEN k& = 0 ' the DRAW STRING panel's editor has the focus: it takes the keys (GUI/DRAW-STR-PANEL)
     END IF
     LAST_KEYHIT_RAW& = k&
@@ -831,6 +835,8 @@ DO
     IF SCENE_DIRTY% THEN FRAME_IDLE% = FALSE
     IF STATUS_NEEDS_REDRAW% THEN FRAME_IDLE% = FALSE
     IF PENP_needs_redraw% THEN FRAME_IDLE% = FALSE: GUI_NEEDS_REDRAW% = TRUE ' Pen Control panel live meter
+    IF TXP_find_frame% THEN FRAME_IDLE% = FALSE: GUI_NEEDS_REDRAW% = TRUE ' the TEXTMODE panel's FIND
+    IF ACTP_ren_frame% THEN FRAME_IDLE% = FALSE: GUI_NEEDS_REDRAW% = TRUE ' a name typed in the Actions palette
     IF ANIMP_needs_redraw% THEN FRAME_IDLE% = FALSE: GUI_NEEDS_REDRAW% = TRUE ' Animation panel: a held stepper repeats
     IF AB_bin_needs_redraw% THEN FRAME_IDLE% = FALSE: GUI_NEEDS_REDRAW% = TRUE ' a hovered AnimBrush bin plays (TOOLS/ANIM-BRUSH)
     IF BROWSER_pv_needs_redraw% THEN FRAME_IDLE% = FALSE ' the Browser's preview plays an animation (GUI/BROWSER)

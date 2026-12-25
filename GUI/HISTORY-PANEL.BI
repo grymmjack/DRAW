@@ -8,10 +8,12 @@
 ' CFG.HISTORY_PANEL; plan PLANS/HISTORY-ACTIONS-PALETTES.md):
 '   row 0         the document as opened / created
 '   a row a step  the records of one undo step (one sequence: a HISTORY_begin_group
-'                 group is one row), named by the record's label, else by its kind
+'                 group is one row), named by the record's label, else by its kind, the
+'                 layer it was on at the right (Rick 2026-12-25)
 '   the current state highlighted, the redo states after it dimmed; a click goes to
 '   that state (undo / redo until there); the wheel scrolls (Shift: 10 rows); the
-'   list follows the current state. Buttons: UNDO / REDO / CLEAR (asks). Right-click:
+'   list follows the current state. Buttons: UNDO / REDO / CLEAR (asks), and THIS
+'   LAYER: only the steps of the current layer (not saved: the whole list at each start). Right-click:
 '   the same as a menu.
 ' Colours: the [PANEL] list keys (PANEL_LIST_*, PANEL_DISABLED_FG, PANEL_SCROLLBAR_*,
 ' PANEL_BUTTON_*).
@@ -26,6 +28,8 @@ CONST HISTP_SB_W = 4     ' the scroll strip at the right
 CONST HISTPB_UNDO = 1
 CONST HISTPB_REDO = 2
 CONST HISTPB_CLEAR = 3
+CONST HISTPB_ONLY = 4 ' THIS LAYER (the first of the row, or a row of its own)
+CONST HISTPB_N = 4
 CONST HISTPB_SCROLL = 9
 CONST HISTPB_ROW0 = 100
 
@@ -36,6 +40,7 @@ CONST HISTP_ACT_CLEAR = 2701 ' Edit > Clear History (asks)
 CONST HISTP_MV_UNDO = 9001
 CONST HISTP_MV_REDO = 9002
 CONST HISTP_MV_CLEAR = 9003
+CONST HISTP_MV_ONLY = 9004
 
 TYPE HISTP_OBJ
     x       AS INTEGER ' the rect it was given (its units)
@@ -52,11 +57,15 @@ TYPE HISTP_OBJ
     listY   AS INTEGER ' the list's top, its height
     listH   AS INTEGER
     btnY    AS INTEGER ' the button row's top
-    cur     AS INTEGER ' the row of the current state
+    cur     AS INTEGER ' the row of the current state (THIS LAYER: the last one shown up to it)
+    curHere AS INTEGER ' ...and it is that very state
+    only    AS INTEGER ' THIS LAYER: only the current layer's steps
     seen    AS STRING  ' the history as last listed (count, current, next sequence): a change relists it
 END TYPE
 DIM SHARED HISTP AS HISTP_OBJ
 DIM SHARED HISTP_LAST(0 TO HISTORY_MAX_RECORDS) AS INTEGER ' a row's last record (row 0: 0)
 DIM SHARED HISTP_NAME(0 TO HISTORY_MAX_RECORDS) AS STRING  ' a row's name (stored case: upper-cased where drawn)
-DIM SHARED HISTP_BX(1 TO 3) AS INTEGER, HISTP_BW(1 TO 3) AS INTEGER ' the buttons (its units)
+DIM SHARED HISTP_CNT(0 TO HISTORY_MAX_RECORDS) AS INTEGER ' a row's records
+DIM SHARED HISTP_LID(0 TO HISTORY_MAX_RECORDS) AS LONG ' a row's layer (its historyId), 0 = none, < 0 = that many
+DIM SHARED HISTP_BX(1 TO HISTPB_N) AS INTEGER, HISTP_BW(1 TO HISTPB_N) AS INTEGER, HISTP_BY(1 TO HISTPB_N) AS INTEGER ' the buttons (its units)
 DIM SHARED HISTP_MENU_NEXT AS INTEGER ' DOCK_menu_open: the right-click menu, not the dock's (GUI/DOCK)

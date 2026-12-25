@@ -138,9 +138,19 @@ FUNCTION VRP_ega% (c AS _UNSIGNED LONG)
     NEXT k
 END FUNCTION
 
-SUB VRP_use_paint (k AS INTEGER, c AS _UNSIGNED LONG, g AS STRING)
+''
+' The EGA colour a plain paint c needs: the nearest - or the one a pattern makes exactly c of (an
+' opened .rip's pattern fill, which is a mixed colour in a vector layer).
+FUNCTION VRP_paint_ega% (c AS _UNSIGNED LONG)
+    DIM e AS INTEGER, x AS INTEGER
+    e = VRP_ega%(c)
+    IF (rip_ega~&(e) AND &HFFFFFF~&) <> (c AND &HFFFFFF~&) THEN x = rip_unmix&(c, VRP_ZERO): IF x > 0 THEN e = x
+    VRP_paint_ega% = e
+END FUNCTION
+
+SUB VRP_use_paint (k AS INTEGER, c AS _UNSIGNED LONG, g AS STRING, fills AS INTEGER)
     DIM i AS INTEGER, e AS INTEGER, p AS LONG
-    IF k = VEC_P_FLAT THEN e = VRP_ega%(c): VRP_USE(e) = VRP_USE(e) + 8
+    IF k = VEC_P_FLAT THEN e = _IIF(fills, VRP_paint_ega%(c), VRP_ega%(c)): VRP_USE(e) = VRP_USE(e) + 8
     IF k = VEC_P_PAT THEN
         IF VPT_get%(g) THEN
             FOR p = 1 TO LEN(VPT_PX) STEP 4 * _MAX(1, LEN(VPT_PX) \ 1024)
@@ -157,8 +167,8 @@ SUB VRP_count
     DIM i AS LONG
     FOR i = 1 TO VEC_N
         IF VEC_O(i).hid = 0 _ANDALSO VEC_O(i).kind <> VEC_GROUP THEN
-            VRP_use_paint VEC_O(i).fk, VEC_O(i).fc, VEC_O(i).fg
-            IF VEC_O(i).sw > 0 THEN VRP_use_paint VEC_O(i).sk, VEC_O(i).sc, VEC_O(i).sg
+            VRP_use_paint VEC_O(i).fk, VEC_O(i).fc, VEC_O(i).fg, -1
+            IF VEC_O(i).sw > 0 THEN VRP_use_paint VEC_O(i).sk, VEC_O(i).sc, VEC_O(i).sg, 0
         END IF
     NEXT i
 END SUB
@@ -265,22 +275,22 @@ END FUNCTION
 ' Object j (its nodes are used up). w, h: the size of what is drawn on.
 SUB VRP_object (j AS LONG, w AS LONG, h AS LONG)
     DIM fil AS INTEGER, stk AS INTEGER, fi AS INTEGER, si AS INTEGER, wide AS INTEGER, id AS INTEGER, k AS LONG, i AS LONG, n AS LONG, x AS DOUBLE, y AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, pat AS LONG
-    DIM c(0 TO 7) AS DOUBLE, curved AS INTEGER, subs AS LONG, s AS STRING, a AS DOUBLE, st AS LONG, q AS LONG, l AS DOUBLE, ax AS DOUBLE, ay AS DOUBLE, bx AS DOUBLE, by2 AS DOUBLE, d AS DOUBLE, closes AS INTEGER, ar AS DOUBLE
+    DIM c(0 TO 7) AS DOUBLE, curved AS INTEGER, subs AS LONG, s AS STRING, a AS DOUBLE, st AS LONG, q AS LONG, l AS DOUBLE, ax AS DOUBLE, ay AS DOUBLE, bx AS DOUBLE, by2 AS DOUBLE, d AS DOUBLE, closes AS INTEGER, ar AS DOUBLE, share AS INTEGER
     fil = (VEC_O(j).fk <> VEC_P_NONE): stk = (VEC_O(j).sk <> VEC_P_NONE _ANDALSO VEC_O(j).sw > 0)
     IF fil = 0 _ANDALSO stk = 0 THEN EXIT SUB
     IF VEC_O(j).fk >= VEC_P_GRAD _ORELSE (stk _ANDALSO (VEC_O(j).sk >= VEC_P_GRAD _ORELSE VEC_align%(j) <> 0)) _ORELSE LEN(VEC_O(j).tg + VEC_O(j).tf + VEC_O(j).ts) > 0 _ORELSE VEC_O(j).op < 0.9999 _ORELSE (fil _ANDALSO _ALPHA32(VEC_O(j).fc) < 255) _ORELSE (stk _ANDALSO (_ALPHA32(VEC_O(j).sc) < 255 _ORELSE VEC_O(j).sw > 4)) THEN VRP_as_pixels j, w, h: EXIT SUB
-    fi = rip_near&(VEC_O(j).fc, 0) \ 64: si = rip_near&(VEC_O(j).sc, 0) \ 64
+    fi = rip_near&(VEC_O(j).fc, 2): share = fi MOD 64: fi = fi \ 64: si = rip_near&(VEC_O(j).sc, 0) \ 64
     wide = _IIF(VEC_O(j).sw < 2, 1, 3): pat = _IIF(stk, VRP_dashes&(VEC_O(j).dash), 65535)
     id = VEC_mat_is_id%(j)
     x = VEC_O(j).p1: y = VEC_O(j).p2: x2 = VEC_O(j).p3: y2 = VEC_O(j).p4
     IF id _ANDALSO VEC_O(j).kind = VEC_RECT _ANDALSO VEC_O(j).p5 * VEC_O(j).p6 = 0 _ANDALSO x > -0.5 _ANDALSO y > -0.5 THEN
-        IF fil THEN VRP_fillstyle fi, 32: VRP_cmd "B" + VRP_xy$(-INT(0.5 - x), -INT(0.5 - y)) + VRP_xy$(-INT(0.5 - x - x2) - 1, -INT(0.5 - y - y2) - 1)
+        IF fil THEN VRP_fillstyle fi, share: VRP_cmd "B" + VRP_xy$(-INT(0.5 - x), -INT(0.5 - y)) + VRP_xy$(-INT(0.5 - x - x2) - 1, -INT(0.5 - y - y2) - 1)
         IF stk THEN VRP_color si: VRP_linestyle wide, pat: VRP_cmd "R" + VRP_xy$(x - 0.5, y - 0.5) + VRP_xy$(x + x2 - 0.5, y + y2 - 0.5)
         EXIT SUB
     END IF
-    IF id _ANDALSO VEC_O(j).kind = VEC_ELLIPSE _ANDALSO x > x2 _ANDALSO y > y2 THEN
+    IF id _ANDALSO VEC_O(j).kind = VEC_ELLIPSE _ANDALSO x > x2 _ANDALSO y > y2 _ANDALSO (share = 32 _ORELSE fil = 0 _ORELSE stk) THEN
         IF fil THEN
-            VRP_fillstyle fi, 32: VRP_color _IIF(stk, si, fi): VRP_linestyle _IIF(stk, wide, 1), 65535: a = _IIF(stk, 0, 0.5)
+            VRP_fillstyle fi, share: VRP_color _IIF(stk, si, fi): VRP_linestyle _IIF(stk, wide, 1), 65535: a = _IIF(stk, 0, 0.5)
             VRP_cmd "o" + VRP_xy$(x - 0.5, y - 0.5) + VRP_xy$(x2 - a, y2 - a)
         ELSE
             VRP_color si: VRP_linestyle wide, 65535
@@ -288,8 +298,8 @@ SUB VRP_object (j AS LONG, w AS LONG, h AS LONG)
         END IF
         EXIT SUB
     END IF
-    IF id _ANDALSO VEC_O(j).kind = VEC_SMART _ANDALSO VEC_word$(VEC_O(j).nm2, 0) = "pacman" _ANDALSO VEC_O(j).p6 = 0 _ANDALSO fil THEN ' (a wedge)
-        VRP_fillstyle fi, 32: VRP_color _IIF(stk, si, fi): VRP_linestyle _IIF(stk, wide, 1), 65535: a = _IIF(stk, 0, 0.5)
+    IF id _ANDALSO VEC_O(j).kind = VEC_SMART _ANDALSO VEC_word$(VEC_O(j).nm2, 0) = "pacman" _ANDALSO VEC_O(j).p6 = 0 _ANDALSO fil <> 0 _ANDALSO (share = 32 _ORELSE stk) THEN ' (a wedge)
+        VRP_fillstyle fi, share: VRP_color _IIF(stk, si, fi): VRP_linestyle _IIF(stk, wide, 1), 65535: a = _IIF(stk, 0, 0.5)
         n = INT(VEC_O(j).p5 / 2 - VEC_O(j).p7 + 0.5) MOD 360: IF n < 0 THEN n = n + 360
         k = n + 360 - CLNG(VEC_O(j).p5)
         VRP_cmd "i" + VRP_xy$(x - 0.5, y - 0.5) + VRP_m$(n, 2) + VRP_m$(k, 2) + VRP_xy$(x2 - a, y2 - a)
@@ -358,8 +368,8 @@ SUB VRP_object (j AS LONG, w AS LONG, h AS LONG)
             FOR i = 0 TO q - 1: px(i) = nx(i): py(i) = ny(i): NEXT i
         END IF
         s = VRP_m$(q, 2): FOR i = 0 TO q - 1: s = s + VRP_xy$(px(i) - 0.5, py(i) - 0.5): NEXT i
-        VRP_color _IIF(stk, si, fi): VRP_linestyle _IIF(stk, wide, 1), pat
-        IF fil THEN VRP_fillstyle fi, 32: VRP_cmd "p" + s ELSE IF closes THEN VRP_cmd "P" + s ELSE VRP_cmd _IIF(q = 2, "L" + MID$(s, 3), "l" + s)
+        VRP_color _IIF(stk, si, fi): VRP_linestyle _IIF(stk, wide, 1), _IIF(stk = 0 _ANDALSO fil <> 0 _ANDALSO share < 32, 0, pat)
+        IF fil THEN VRP_fillstyle fi, share: VRP_cmd "p" + s ELSE IF closes THEN VRP_cmd "P" + s ELSE VRP_cmd _IIF(q = 2, "L" + MID$(s, 3), "l" + s)
     LOOP
 END SUB
 
@@ -383,10 +393,11 @@ END SUB
 ' The lowest object when it is the background: one plain colour all over w x h (0 = there is none).
 FUNCTION VRP_backdrop& (w AS LONG, h AS LONG)
     DIM i AS LONG
+    VRP_ZERO = 0
     FOR i = 1 TO VEC_N
         IF VEC_O(i).kind = VEC_GROUP _ORELSE VEC_O(i).hid <> 0 THEN _CONTINUE
         IF VEC_O(i).kind = VEC_RECT _ANDALSO VEC_O(i).fk = VEC_P_FLAT _ANDALSO VEC_mat_is_id%(i) <> 0 THEN
-            IF _ALPHA32(VEC_O(i).fc) = 255 _ANDALSO VEC_O(i).op > 0.9999 _ANDALSO LEN(VEC_O(i).tg + VEC_O(i).tf) = 0 _ANDALSO VEC_O(i).sk = VEC_P_NONE _ANDALSO VEC_O(i).p1 <= 0 _ANDALSO VEC_O(i).p2 <= 0 _ANDALSO VEC_O(i).p1 + VEC_O(i).p3 >= w _ANDALSO VEC_O(i).p2 + VEC_O(i).p4 >= h THEN VRP_backdrop& = i
+            IF _ALPHA32(VEC_O(i).fc) = 255 _ANDALSO VEC_O(i).op > 0.9999 _ANDALSO LEN(VEC_O(i).tg + VEC_O(i).tf) = 0 _ANDALSO VEC_O(i).sk = VEC_P_NONE _ANDALSO VEC_O(i).p1 <= 0 _ANDALSO VEC_O(i).p2 <= 0 _ANDALSO VEC_O(i).p1 + VEC_O(i).p3 >= w _ANDALSO VEC_O(i).p2 + VEC_O(i).p4 >= h THEN VRP_backdrop& = i: VRP_ZERO = VRP_ega%(VEC_O(i).fc)
         END IF
         EXIT FUNCTION
     NEXT i
@@ -408,8 +419,8 @@ END FUNCTION
 ' The model as its RIPscrip export would show it (VECT > RIPSCRIP PREVIEW), w x h. 0 = no.
 FUNCTION VRP_preview& (w AS LONG, h AS LONG)
     DIM t AS STRING, i AS LONG
-    VRP_start: VRP_count: i = VRP_backdrop&(w, h)
-    IF i THEN VRP_palette VRP_ega%(VEC_O(i).fc) ELSE VRP_palette 0
+    VRP_start: i = VRP_backdrop&(w, h): VRP_count
+    VRP_palette VRP_ZERO
     VRP_model w, h, 0
     t = VRP_done$
     VRP_preview& = VRP_picture&(t, w, h, -1)
