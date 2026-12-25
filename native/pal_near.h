@@ -8,8 +8,15 @@
 //   pal: n colours, three int32 each. gj_pal_near returns the nearest one's number,
 //   gj_pal_second the next one's, gj_pal_dist(0 / 1) their distances (INT32_MAX = none).
 // -----------------------------------------------------------------------------
+//   gj_pal_look: the one that LOOKS nearest (CIEDE2000), for a colour that is taken as it
+//   is. RGB distance sent a khaki (208,221,141) to a light gray though the palette had a
+//   yellow. The dithers keep gj_pal_near: there the RGB average has to come out right.
+//   DEV/pal/unit.cpp checks it against the published CIEDE2000 pairs.
+// -----------------------------------------------------------------------------
 #include <stdint.h>
 #include <math.h>
+#include <string.h>
+#include <vector>
 static int32_t gj_pal_sec = 0, gj_pal_d0 = INT32_MAX, gj_pal_d1 = INT32_MAX;
 extern "C" int32_t gj_pal_near(float r, float g, float b, uintptr_t pal, int32_t n) {
     const int32_t *p = (const int32_t *)pal;
@@ -30,4 +37,75 @@ extern "C" int32_t gj_pal_near(float r, float g, float b, uintptr_t pal, int32_t
 }
 extern "C" int32_t gj_pal_second(void) { return gj_pal_sec; }
 extern "C" int32_t gj_pal_dist(int32_t which) { return which ? gj_pal_d1 : gj_pal_d0; }
+
+struct gj_pal_lab { double L, a, b, ok[3]; };
+static double gj_pal_lin(int32_t c) {
+    static double t[256];
+    if (t[255] == 0) for (int32_t i = 0; i < 256; i++) { double v = i / 255.0; t[i] = v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4); }
+    return t[c < 0 ? 0 : c > 255 ? 255 : c];
+}
+static double gj_pal_f(double t) { return t > 0.008856 ? cbrt(t) : 7.787 * t + 16.0 / 116.0; }
+static gj_pal_lab gj_pal_tolab(int32_t ir, int32_t ig, int32_t ib) {
+    gj_pal_lab o;
+    double r = gj_pal_lin(ir), g = gj_pal_lin(ig), b = gj_pal_lin(ib);
+    double x = gj_pal_f((0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047), y = gj_pal_f(0.2126729 * r + 0.7151522 * g + 0.0721750 * b),
+           z = gj_pal_f((0.0193339 * r + 0.1191920 * g + 0.9503041 * b) / 1.08883);
+    o.L = 116 * y - 16; o.a = 500 * (x - y); o.b = 200 * (y - z);
+    double l = cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b),
+           s = cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    o.ok[0] = 0.7 * (0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s); // (lightness counts half: nearer to CIEDE2000)
+    o.ok[1] = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s;
+    o.ok[2] = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s;
+    return o;
+}
+// CIEDE2000, squared
+static double gj_pal_de(const gj_pal_lab &p, const gj_pal_lab &q) {
+    const double R = 3.14159265358979323846 / 180, P7 = 6103515625.0; // 25^7
+    double cm = (hypot(p.a, p.b) + hypot(q.a, q.b)) / 2, c7 = cm * cm * cm * cm * cm * cm * cm, g = 1.5 - 0.5 * sqrt(c7 / (c7 + P7));
+    double a1 = p.a * g, a2 = q.a * g, c1 = hypot(a1, p.b), c2 = hypot(a2, q.b);
+    double h1 = c1 == 0 ? 0 : atan2(p.b, a1) / R, h2 = c2 == 0 ? 0 : atan2(q.b, a2) / R;
+    if (h1 < 0) h1 += 360;
+    if (h2 < 0) h2 += 360;
+    double dh = 0, h = h1 + h2;
+    if (c1 * c2 != 0) {
+        dh = h2 - h1;
+        if (dh > 180) dh -= 360; else if (dh < -180) dh += 360;
+        h = fabs(h1 - h2) <= 180 ? h / 2 : h < 360 ? (h + 360) / 2 : (h - 360) / 2;
+    }
+    double dL = q.L - p.L, dC = c2 - c1, dH = 2 * sqrt(c1 * c2) * sin(dh / 2 * R), L = (p.L + q.L) / 2 - 50, C = (c1 + c2) / 2;
+    double T = 1 - 0.17 * cos((h - 30) * R) + 0.24 * cos(2 * h * R) + 0.32 * cos((3 * h + 6) * R) - 0.20 * cos((4 * h - 63) * R);
+    double e = (h - 275) / 25, C7 = C * C * C * C * C * C * C, RT = -sin(60 * exp(-e * e) * R) * 2 * sqrt(C7 / (C7 + P7));
+    double x = dL / (1 + 0.015 * L * L / sqrt(20 + L * L)), y = dC / (1 + 0.045 * C), z = dH / (1 + 0.015 * C * T);
+    return x * x + y * y + z * z + RT * y * z;
+}
+extern "C" int32_t gj_pal_look(int32_t r, int32_t g, int32_t b, uintptr_t pal, int32_t n) {
+    static std::vector<int32_t> was;
+    static std::vector<gj_pal_lab> lab;
+    const int32_t *p = (const int32_t *)pal;
+    if (n < 1) return 0;
+    for (int32_t i = 0; i < n; i++) if (p[3 * i] == r && p[3 * i + 1] == g && p[3 * i + 2] == b) return i;
+    if ((int32_t)was.size() != 3 * n || memcmp(was.data(), p, 12u * n) != 0) {
+        was.assign(p, p + 3 * n); lab.resize(n);
+        for (int32_t i = 0; i < n; i++) lab[i] = gj_pal_tolab(p[3 * i], p[3 * i + 1], p[3 * i + 2]);
+    }
+    gj_pal_lab c = gj_pal_tolab(r, g, b);
+    // the 8 nearest by a quick measure (OKLab), then the exact one among them
+    const int32_t K = 8;
+    int32_t at[K], k = 0;
+    double d[K];
+    for (int32_t i = 0; i < n; i++) {
+        double x = lab[i].ok[0] - c.ok[0], y = lab[i].ok[1] - c.ok[1], z = lab[i].ok[2] - c.ok[2], q = x * x + y * y + z * z;
+        if (k == K && q >= d[K - 1]) continue;
+        int32_t j = k < K ? k++ : K - 1;
+        for (; j > 0 && d[j - 1] > q; j--) { d[j] = d[j - 1]; at[j] = at[j - 1]; }
+        d[j] = q; at[j] = i;
+    }
+    int32_t best = at[0];
+    double bd = 1e300;
+    for (int32_t j = 0; j < k; j++) {
+        double q = gj_pal_de(c, lab[at[j]]);
+        if (q < bd || (q == bd && at[j] < best)) { bd = q; best = at[j]; }
+    }
+    return best;
+}
 #endif

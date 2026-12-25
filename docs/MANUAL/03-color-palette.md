@@ -139,7 +139,7 @@ Palette workflows DRAW supports natively:
 - **Download from Lospec** — DRAW can fetch palettes from [Lospec's online database](https://lospec.com/palette-list) directly.
 - **Create palette from existing image** (PALETTE menu, *Create Palette from Image...* in the command palette) — the colors you see in the picture, as a new palette. Set **MAX COLORS** and the window shows the palette it will make. If the picture has more, the first ones from the top left are taken.
 - **Import / Export `.gpl`** — interchange with GIMP, Aseprite, Krita.
-- **Remap existing artwork** (*Remap to Palette...*) — recolor a finished piece into the current palette. Pick a **DITHER** and its **STRENGTH**, and drag the line across the preview to compare before and after. It remaps every visible layer, and one undo takes it back.
+- **Remap existing artwork** (*Remap to Palette...*) — recolor a finished piece into the current palette. With the dither off, each color goes to the palette color that looks nearest to the eye. Pick a **DITHER** and its **STRENGTH**, and drag the line across the preview to compare before and after. It remaps every visible layer, and one undo takes it back.
 
 <div align="center">
   <img src="images/ch03-palette-picker.png" alt="Chapter 3 - Palette Picker" style="max-width: 2.0in; width: 20%; height: auto;" />
