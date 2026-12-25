@@ -8,7 +8,6 @@ picture: until it exists DRAW shows a word, a name or what it shows today.
 |---|---|---|
 | Snapping bar and cursor marks | 8 | 16 x 16, 7 x 7 |
 | Layers panel: types and marks | 16 | 8 x 9 |
-| 3D buttons | 4 | 11 x 11 |
 | NEW IMAGE > SYSTEMS (and EXPORT) | 22 | up to 32 x 32 |
 
 ## Snapping bar and cursor marks (2026-12-24)
@@ -74,15 +73,7 @@ bars (a text tile until then). Idea: `deselect.png` with an arrow that comes bac
 
 ## 3D buttons
 
-**Where:** `ASSETS/THEMES/DEFAULT/IMAGES/COMMANDS/TOOLBOX/<name>.png`, 11 x 11, for the 3D
-workspace's toolbox. A 16 x 16 one in `IMAGES/COMMANDS/` is optional, for the other bars.
-
-| File | Button |
-|---|---|
-| `rotate-3d.png` | A drag turns the model |
-| `scale-3d.png` | A drag scales the model |
-| `orbit-camera.png` | A drag turns the camera |
-| `light-3d.png` | Add a light |
+Done 2026-12-24 (`IMAGES/TOOLBOX`, DEFAULT and DARK).
 
 ## NEW IMAGE > SYSTEMS (and EXPORT)
 
