@@ -64,9 +64,9 @@ screenshot "uconv-pages"
 tc_click C:2; screenshot "uconv-palette"; is "$(tcy 2)" 2 "COLORS: PALETTE"; (( $(tcy 3) < 60 )) && pass "the strip's colours only: $(tcy 3)" || fail "PALETTE: $(tcy 3) colours"
 
 # --- 3. a preset ---
-tc_click P:SAVEAS; wait_for 0.5 "its name"; key ctrl+a; type_text "mine"; key Return; wait_for 0.8 "saved"
+tc_click ASPECT; tc_click P:SAVEAS; wait_for 0.5 "its name"; key ctrl+a; type_text "mine"; key Return; wait_for 0.8 "saved"
 F="$FX_DATA/DRAW/CONVERT-PRESETS/UNICODE/mine.tcp"
-grep -q '^WAY=5' "$F" && grep -q '^COLORS=2' "$F" && grep -q '^PAGES=1 13 16' "$F" && pass "the preset file" || fail "the preset: $(cat "$F" 2>&1)"
+grep -q '^WAY=5' "$F" && grep -q '^COLORS=2' "$F" && grep -q '^ASPECT=0' "$F" && grep -q '^PAGES=1 13 16' "$F" && pass "the preset file" || fail "the preset: $(cat "$F" 2>&1)"
 tc_click RESET; is "$(tcy 1) $(tcy 2) $(grep -m1 '^TCY ' "$TC_F" | cut -d' ' -f6-)" "3 0 1 13" "RESET"
 tc_click P:NEXT; is "$(tcy 1) $(tcy 2) $(grep -m1 '^TCY ' "$TC_F" | cut -d' ' -f6-)" "5 2 1 13 16" "the preset again"
 tc_click RESET

@@ -387,6 +387,9 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
     `TC_PRESET_MOD` (`TC_mod` on any hand change; cleared when the kind changes), the list
     `TC_list_box` / `TC_list_draw` under `P:LIST`, `TC_preset_save%` / `TC_preset_delete` ask via
     `DRAW_message_box%` / `DRAW_input_box_ex$`. The dialog registers ~100 controls (BLOCKS view): `EXPL_MAXC` 192.
+  - **MAINTAIN ASPECT** (`TC.aspect`, preset key ASPECT, on by default; 2026-12-25): COLUMNS and ROWS both set = `TC_framed&`
+    centres the source in whole cells of that grid, see-through around it (matcher and SOURCE pane both use it). A preset
+    saved before it has no key, so it keeps the shape too.
   - **CONVERT TO UNICODE** (2026-12-25, action 2834, `TC_UNICODE` 3): `native/unicode_conv.h` (`uv_convert`) writes the
     layer's 4-byte cells + palette in one go: DRAW WITH `TC.uway` 0-5 HALF / QUADRANT / SEXTANT / OCTANT (start) / BRAILLE /
     LETTERS, COLORS `TC.ucol` 0 24-BIT / 1 xterm 256 / 2 the strip's. A layer's colors 0-15 stay the standard ones, so

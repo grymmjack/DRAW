@@ -22,6 +22,7 @@ END SUB
 ''
 ' One kind's own options as they start (tuned on Rick's pictures 2026-12-08).
 SUB TC_kind_defaults (kind AS INTEGER)
+    TC.aspect = TRUE
     SELECT CASE kind
         CASE TC_ANSI
             TC.dither = 0.3: TC.smooth = 0.5: TC.detail = 1: TC.allGl = 0
@@ -261,6 +262,7 @@ FUNCTION TC_get! (k AS STRING)
     SELECT CASE k
         CASE "COLUMNS": r = TC_COLS
         CASE "ROWS": r = TC_ROWS
+        CASE "ASPECT": r = TC.aspect
         CASE "DITHER": r = _IIF(TC.kind = TC_ASCII, TC.adither, TC.dither)
         CASE "SMOOTH": r = TC.smooth
         CASE "DETAIL": r = _IIF(TC.kind = TC_ASCII, TC.adetail, TC.detail)
@@ -324,6 +326,7 @@ SUB TC_put (k AS STRING, v AS SINGLE)
     SELECT CASE k
         CASE "COLUMNS": IF v <= 0 THEN TC.cols = 0 ELSE TC.cols = TM_clamp%(CINT(v), 4, TM_MAX_COLS)
         CASE "ROWS": IF v <= 0 THEN TC.rows = 0 ELSE TC.rows = TM_clamp%(CINT(v), 2, TM_MAX_ROWS)
+        CASE "ASPECT": TC.aspect = b
         CASE "SQUARE": TC.sqOn = b
         CASE "HB_UP": TC.hbUp = b
         CASE "HB_DN": TC.hbDn = b
@@ -556,6 +559,31 @@ FUNCTION TC_adjusted&
 END FUNCTION
 
 ''
+' The source as it is matched: the adjusted picture, and with MAINTAIN ASPECT (COLUMNS and ROWS both
+' set) centred in the grid - whole cells wide and high, see-through around it.
+FUNCTION TC_framed&
+    DIM src AS LONG, w AS LONG, h AS LONG, a AS LONG, b AS LONG, fw AS LONG, fh AS LONG, ox AS LONG, oy AS LONG, k AS STRING
+    src = TC_adjusted&
+    TC_framed& = src
+    IF TC.aspect = 0 _ORELSE TC.cols = 0 _ORELSE TC.rows = 0 THEN EXIT FUNCTION
+    w = _WIDTH(src): h = _HEIGHT(src)
+    a = _MAX(1, CLNG(CDBL(TC_ROWS) * TC_GH * w / h / TC_cw%)): b = TC_ROWS
+    IF a >= TC_COLS THEN a = TC_COLS: b = _MAX(1, _MIN(TC_ROWS, CLNG(CDBL(TC_COLS) * TC_cw% * h / w / TC_GH)))
+    IF a = TC_COLS _ANDALSO b = TC_ROWS THEN EXIT FUNCTION
+    k = TC_adj_sig$ + STR$(TC_COLS) + STR$(TC_ROWS) + STR$(a) + STR$(b)
+    IF TC_FRM < -1 _ANDALSO TC_FRM_KEY = k THEN TC_framed& = TC_FRM: EXIT FUNCTION
+    IF TC_FRM < -1 THEN _FREEIMAGE TC_FRM
+    fw = _MAX(w, CLNG(CDBL(w) * TC_COLS / a)): fh = _MAX(h, CLNG(CDBL(h) * TC_ROWS / b))
+    TC_FRM = _NEWIMAGE(fw, fh, 32): TC_FRM_KEY = k
+    IF TC_FRM >= -1 THEN TC_FRM = -1: TC_FRM_KEY = "": EXIT FUNCTION
+    ox = CLNG(CDBL(w) * ((TC_COLS - a) \ 2) / a): oy = CLNG(CDBL(h) * ((TC_ROWS - b) \ 2) / b)
+    _DONTBLEND TC_FRM
+    _PUTIMAGE (ox, oy), src, TC_FRM
+    _BLEND TC_FRM
+    TC_framed& = TC_FRM
+END FUNCTION
+
+''
 ' Drop the cached images (the dialog closes / a new source).
 SUB TC_free_images
     IF TC_PREV < -1 THEN _FREEIMAGE TC_PREV
@@ -567,7 +595,8 @@ SUB TC_free_images
     TC_SFULL = -1: TC_SPREV = -1: TC_SPREV_KEY = "": TC_SFULL_KEY = ""
     IF TC_PVIMG < -1 THEN _FREEIMAGE TC_PVIMG
     IF TC_PVHALF < -1 THEN _FREEIMAGE TC_PVHALF
-    TC_PVIMG = -1: TC_PVHALF = -1
+    IF TC_FRM < -1 THEN _FREEIMAGE TC_FRM
+    TC_PVIMG = -1: TC_PVHALF = -1: TC_FRM = -1: TC_FRM_KEY = ""
 END SUB
 
 ''
@@ -585,7 +614,7 @@ SUB TC_run
     n = CLNG(TC_COLS) * TC_ROWS
     REDIM TC_OUT(0 TO n - 1) AS LONG
     t = TIMER(0.001)
-    src = TC_adjusted&
+    src = TC_framed&
     ms = _MEMIMAGE(src)
     mg = _MEMNEW(LEN(TM_ATLAS_BITS(a)))
     _MEMPUT mg, mg.OFFSET, TM_ATLAS_BITS(a)
@@ -709,14 +738,14 @@ SUB TC_source_view
     DIM src AS LONG, fw AS LONG, fh AS LONG, m1 AS _MEM, m2 AS _MEM, k AS STRING
     IF TC_FULL >= -1 _ORELSE TC_SRC >= -1 THEN EXIT SUB
     fw = _WIDTH(TC_FULL): fh = _HEIGHT(TC_FULL)
-    k = TC_adj_sig$ + STR$(fw) + STR$(fh)
+    k = TC_adj_sig$ + STR$(fw) + STR$(fh) + STR$(TC.aspect) + STR$(TC_COLS) + STR$(TC_ROWS)
     IF TC_SFULL < -1 _ANDALSO TC_SFULL_KEY = k THEN EXIT SUB
     IF TC_SFULL < -1 THEN _FREEIMAGE TC_SFULL
     IF TC_SPREV < -1 THEN _FREEIMAGE TC_SPREV
     TC_SPREV = -1: TC_SPREV_KEY = ""
     TC_SFULL = _NEWIMAGE(fw, fh, 32)
     IF TC_SFULL >= -1 THEN TC_SFULL = -1: EXIT SUB
-    src = TC_adjusted&
+    src = TC_framed&
     IF _WIDTH(src) >= fw _ANDALSO _HEIGHT(src) >= fh THEN
         m1 = _MEMIMAGE(src): m2 = _MEMIMAGE(TC_SFULL)
         gj_tc_shrink m1.OFFSET, _WIDTH(src), _HEIGHT(src), m2.OFFSET, fw, fh
@@ -1076,7 +1105,7 @@ FUNCTION TCP_keys$ (kind AS INTEGER)
             r = "COLUMNS ROWS FONT8 DITHER SMOOTH DETAIL GLYPHS LIGHT MEDIUM DARK HALVES ICE SWAP"
             r = r + " SQUARE HB_UP HB_DN HB_LT HB_RT USE_LIGHT USE_MEDIUM USE_DARK USE_SQUARE USE_UP USE_DN USE_LT USE_RT"
     END SELECT
-    TCP_keys$ = r + " BRIGHTNESS CONTRAST GAMMA SHADOWS HIGHLIGHTS POSTERIZE HUE SATURATION VIBRANCE SHARPEN INVERT"
+    TCP_keys$ = r + " ASPECT BRIGHTNESS CONTRAST GAMMA SHADOWS HIGHLIGHTS POSTERIZE HUE SATURATION VIBRANCE SHARPEN INVERT"
 END FUNCTION
 
 ''
@@ -1337,7 +1366,7 @@ FUNCTION TC_html$ ()
     ' --- the size, the font, the kind's own options ---
     h = h + TC_row$("COLUMNS", "") + TC_row$("ROWS", "") + TC_row$("DITHER", "") + TC_row$("SMOOTH", "") + TC_row$("DETAIL", "") + TC_row$("GLYPHS", "")
     IF TC.kind = TC_UNICODE THEN h = h + TC_ways$
-    h = h + TC_line$("", TC_btn$("FIT", "FIT THE PICTURE", "NCOLUMNS <> '1' OR NROWS <> '1'") + TC_chk$("AUTOH", "AUTOH", "AUTO HEIGHT", ""))
+    h = h + TC_line$("", TC_btn$("FIT", "FIT THE PICTURE", "NCOLUMNS <> '1' OR NROWS <> '1'") + TC_chk$("AUTOH", "AUTOH", "AUTO HEIGHT", "") + TC_chk$("ASPECT", "ASPECT", "MAINTAIN ASPECT", ""))
     t = _IIF(TC.kind = TC_PETSCII, "40X25", "40X25|50X15|60X20|80X25|80X50|132X50|160X80"): i = 0
     h = h + "<div class='wrap'>"
     DO
@@ -1439,7 +1468,7 @@ END SUB
 ''
 ' The switches of the forms (key = the form's name; not every kind has every one).
 FUNCTION TC_switches$ ()
-    TC_switches$ = "ICE SWAP HALVES LIGHT MEDIUM DARK SQUARE HB_UP HB_DN HB_LT HB_RT AUTOSCREEN COLOUR INVERTCH UPPER BLOCKS BOX CONTROL AUTOH AA NINE"
+    TC_switches$ = "ICE SWAP HALVES LIGHT MEDIUM DARK SQUARE HB_UP HB_DN HB_LT HB_RT AUTOSCREEN COLOUR INVERTCH UPPER BLOCKS BOX CONTROL AUTOH ASPECT AA NINE"
 END FUNCTION
 
 FUNCTION TC_switch% (k AS STRING)
@@ -2109,7 +2138,7 @@ FUNCTION TC_hint$ (nm AS STRING)
     IF TC_is_slider%(nm) THEN
         SELECT CASE k
             CASE "COLUMNS": r = "THE COLUMNS; THE ROWS KEEP THE PICTURE'S SHAPE (UNLESS ROWS IS SET)"
-            CASE "ROWS": r = "THE ROWS (MIDDLE-CLICK: THE PICTURE'S SHAPE); WITH COLUMNS TOO THE PICTURE IS STRETCHED TO THAT GRID"
+            CASE "ROWS": r = "THE ROWS (MIDDLE-CLICK: THE PICTURE'S SHAPE); WITH COLUMNS TOO: THAT GRID EXACTLY"
             CASE "USE_LIGHT", "USE_MEDIUM", "USE_DARK", "USE_SQUARE", "USE_UP", "USE_DN", "USE_LT", "USE_RT"
                 r = "HOW OFTEN THIS BLOCK IS PICKED: HIGHER MORE, LOWER LESS (50% = AS THE MATCHER SEES IT)"
             CASE "DITHER": r = "HIGHER: EACH CELL'S LEFT-OVER COLOUR CARRIED TO THE NEXT (SMOOTHER BLENDS, MORE TEXTURE)"
@@ -2151,6 +2180,7 @@ FUNCTION TC_hint$ (nm AS STRING)
         CASE "P:SAVEAS": r = "SAVE THESE SETTINGS AS A PRESET BY A NAME"
         CASE "P:DELETE": r = "DELETE THE PRESET"
         CASE "AUTOH": r = "ON: FIT KEEPS THE COLUMNS YOU CHOSE (80X25, 80X50 ...) AND GIVES ROWS TO THE PICTURE'S SHAPE; FIT AGAIN = THE CANVAS"
+        CASE "ASPECT": r = "ON: A GRID OF YOUR OWN (80X50 ...) KEEPS THE PICTURE'S SHAPE, CENTRED, SEE-THROUGH AROUND IT; OFF: STRETCHED TO FILL IT"
         CASE "FIT": r = _IIF(TC_STAMP, "THE PICTURE AT THE FONT'S SIZE, SMALLER WHEN IT IS BIGGER THAN THE LAYER", "AS MANY COLUMNS AND ROWS AS FIT THE CANVAS AT THE FONT'S SIZE")
         CASE "F:16", "F:8": r = "THE CELL: 8 X 16 (VGA) OR 8 X 8 (80 X 50)"
         CASE "F:UP", "F:LO": r = "THE C=64 SET: UPPER CASE + GRAPHICS, OR LOWER CASE"
@@ -2197,7 +2227,7 @@ FUNCTION TC_hint$ (nm AS STRING)
         CASE "CANCEL": r = _IIF(TC_STAMP, "IMPORT NOTHING (ESC)", "LEAVE THE LAYERS AS THEY ARE (ESC)")
         CASE ELSE
             r = "THE PREVIEW FOLLOWS EVERY CHANGE"
-            IF LEFT$(nm, 2) = "G:" THEN r = "A GRID OF " + MID$(nm, 3) + " CELLS: THE PICTURE STRETCHED TO IT"
+            IF LEFT$(nm, 2) = "G:" THEN r = "A GRID OF " + MID$(nm, 3) + " CELLS: THE PICTURE " + _IIF(TC.aspect, "CENTRED IN IT AT ITS OWN SHAPE", "STRETCHED TO IT")
             IF LEFT$(nm, 3) = "PG:" THEN r = _IIF(LEN(TMU_page_note$(VAL(k))), TMU_page_note$(VAL(k)), "LETTERS MAY USE THIS PAGE'S CHARACTERS")
             IF LEFT$(nm, 3) = "PL:" THEN r = "THE C=64 PALETTE THE NEW LAYER GETS: COLODORE (DRAW'S), PEPTO, PETMATE OR VICE"
     END SELECT
@@ -2440,12 +2470,12 @@ FUNCTION TC_qa_name$ (i AS LONG)
     DIM n AS STRING
     n = VEC_word$("K:ANSI K:ASCII K:PETSCII K:UNICODE P:LIST P:PREV P:NEXT P:SAVE P:SAVEAS P:DELETE FIT AUTOH G:40X25 G:50X15 G:60X20 G:80X25 G:80X50 G:132X50 G:160X80 F:16 F:8 F:UP F:LO PL:0 PL:1 PL:2 PL:3 ICE SWAP BGAUTO " + _
         "A:COLOUR A:INVERT A:UPPER A:BLOCKS A:BOX A:CONTROL ONLY ONLYX W:0 W:1 W:2 ARESET BRESET PK:GRID PK:ALL PK:NONE PK:INV BK:LIGHT BK:MEDIUM BK:DARK BK:SQUARE BK:HALVES BK:HB_UP BK:HB_DN BK:HB_LT BK:HB_RT " + _
-        "LK:0 LK:1 LK:2 LK:3 LK:4 LK:5 LK:6 LK:7 LK:8 LK:NONE VW:0 VW:1 VW:2 VW:3 Z:FIT Z:50 Z:100 Z:200 AA NINE RESET CONVERT CANCEL U:0 U:1 U:2 U:3 U:4 U:5 C:0 C:1 C:2 PG:START PG:1 PG:2 PG:13 PG:16", i)
+        "LK:0 LK:1 LK:2 LK:3 LK:4 LK:5 LK:6 LK:7 LK:8 LK:NONE VW:0 VW:1 VW:2 VW:3 Z:FIT Z:50 Z:100 Z:200 AA NINE RESET CONVERT CANCEL U:0 U:1 U:2 U:3 U:4 U:5 C:0 C:1 C:2 PG:START PG:1 PG:2 PG:13 PG:16 ASPECT", i)
     IF LEN(n) = 0 THEN
-        i = i - 93
+        i = i - 94
         IF i \ 3 + 1 > TC_SLN THEN EXIT FUNCTION
         n = MID$("L:S:V:", (i MOD 3) * 2 + 1, 2) + TC_SLK(i \ 3 + 1)
-        i = i + 93
+        i = i + 94
     END IF
     TC_qa_name$ = n
 END FUNCTION

@@ -95,6 +95,7 @@ TYPE TC_OPTS
     uDn     AS SINGLE
     uLt     AS SINGLE
     uRt     AS SINGLE
+    aspect  AS INTEGER ' MAINTAIN ASPECT: COLUMNS and ROWS both set = the picture's shape kept, centred in that grid
     autoH   AS INTEGER ' FIT's AUTO HEIGHT: FIT keeps the columns chosen, the rows to the picture's shape (dialog state)
     swap    AS INTEGER ' ANSI: INVERT - FG / BG swapped in every cell (kaleidotron's shade_invert)
     c64pal  AS INTEGER ' PETSCII: TC_PAL_C64 / PEPTO / PETMATE / VICE (kaleidotron's palettes)
@@ -146,6 +147,8 @@ DIM SHARED TC_LAST_RESULT AS INTEGER ' 1 = the last one converted (QA)
 DIM SHARED TC_SRC AS LONG            ' the source layer's pixels, canvas-sized (-1 = none)
 DIM SHARED TC_SRC_LAYER AS INTEGER   ' ...its layer
 DIM SHARED TC_COLS AS INTEGER        ' the grid the options give
+DIM SHARED TC_FRM AS LONG ' the source centred in the grid (MAINTAIN ASPECT, TC_framed&), -1 = none
+DIM SHARED TC_FRM_KEY AS STRING
 DIM SHARED TC_ROWS AS INTEGER
 DIM SHARED TC_GW AS INTEGER          ' ...its font's cell
 DIM SHARED TC_GH AS INTEGER
@@ -257,5 +260,5 @@ DIM SHARED TC_WAS(1 TO TC_SL_MAX) AS STRING ' the sliders' values in the form
 DIM SHARED TC_ONLY_WAS AS STRING
 DIM SHARED TC_PR_WAS AS STRING
 CONST TCP_LAST = ".last"             ' the settings of the last CONVERT, a preset file of its own
-TC_PREV = -1: TC_SRC = -1: TC_FULL = -1: TC_ADJ = -1: TC_AA = TRUE: TC_PICK_IMG = -1: TC_PICK_HOT = -1: TC_SFULL = -1: TC_SPREV = -1: TC_SPLIT = 0.5
+TC_PREV = -1: TC_SRC = -1: TC_FULL = -1: TC_ADJ = -1: TC_AA = TRUE: TC_PICK_IMG = -1: TC_PICK_HOT = -1: TC_SFULL = -1: TC_SPREV = -1: TC_FRM = -1: TC_SPLIT = 0.5
 TC_PVIMG = -1: TC_PVHALF = -1

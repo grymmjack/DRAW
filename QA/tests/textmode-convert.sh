@@ -191,6 +191,11 @@ cmd "Convert to ANSI"
 [[ "$(tcd | cut -d' ' -f4-5)" == "40 12" ]] && pass "ANSI: FIT 40 x 12 (9PX off)" || fail "added: start TCD [$(tcd)]"
 tc_click G:80X25
 [[ "$(tcd | cut -d' ' -f4-5)|$(tck ROWS)" == "80 25|2500" ]] && pass "the 80X25 chip: 80 x 25 cells, ROWS 25" || fail "80x25 chip: TCD [$(tcd)] ROWS [$(tck ROWS)]"
+# MAINTAIN ASPECT (Rick 2026-12-25: 80x50 with the 8x16 font came out squished): 320 x 192 is 80 x 24 cells of the 80 x 50
+tc_click G:80X50; screenshot "conv-aspect-on"; CL1=$(tcs | cut -d' ' -f3); tc_click ASPECT; screenshot "conv-aspect-off"; CL2=$(tcs | cut -d' ' -f3)
+[[ "$(tcd | cut -d' ' -f4-5)" == "80 50" ]] && (( CL1 >= 80 * 26 && CL2 < 80 * 26 )) && pass "MAINTAIN ASPECT: 80 x 50, $CL1 clear cells round the picture; off: stretched, $CL2" || fail "aspect: TCD [$(tcd)] clear on $CL1 off $CL2"
+tc_click ASPECT; is_on=$(tcs | cut -d' ' -f3); [[ "$is_on" == "$CL1" ]] && pass "on again" || fail "aspect on again: $is_on, was $CL1"
+tc_click G:80X25
 tc_click FIT
 [[ "$(tcd | cut -d' ' -f4-5)" == "80 24" ]] && pass "AUTO HEIGHT: FIT keeps the 80 columns, the rows the picture's shape (24)" || fail "autoh fit: TCD [$(tcd)] (want 80 24)"
 tc_click FIT
