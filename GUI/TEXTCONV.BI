@@ -26,10 +26,19 @@ DECLARE LIBRARY "../native/textconv"
     SUB gj_tc_shrink (BYVAL src AS _OFFSET, BYVAL sw AS LONG, BYVAL sh AS LONG, BYVAL dst AS _OFFSET, BYVAL dw AS LONG, BYVAL dh AS LONG)
     SUB gj_tc_render (BYVAL cells AS _OFFSET, BYVAL cols AS LONG, BYVAL rows AS LONG, BYVAL glyphs AS _OFFSET, BYVAL gw AS LONG, BYVAL gh AS LONG, BYVAL pal AS _OFFSET, BYVAL palN AS LONG, BYVAL dst AS _OFFSET, BYVAL dw AS LONG, BYVAL dh AS LONG, BYVAL nine AS LONG)
 END DECLARE
+DECLARE LIBRARY "../native/unicode_conv"
+    FUNCTION uv_convert& (BYVAL src AS _OFFSET, BYVAL sw AS LONG, BYVAL sh AS LONG, BYVAL cols AS LONG, BYVAL rows AS LONG, BYVAL gw AS LONG, BYVAL gh AS LONG, BYVAL atlas AS _OFFSET, BYVAL way AS LONG, BYVAL colours AS LONG, BYVAL fix AS _OFFSET, BYVAL fixN AS LONG, BYVAL codes AS _OFFSET, BYVAL codeN AS LONG, BYVAL cells AS _OFFSET, BYVAL pal AS _OFFSET)
+    SUB uv_render (BYVAL cells AS _OFFSET, BYVAL cols AS LONG, BYVAL rows AS LONG, BYVAL atlas AS _OFFSET, BYVAL gw AS LONG, BYVAL gh AS LONG, BYVAL pal AS _OFFSET, BYVAL dst AS _OFFSET, BYVAL dw AS LONG, BYVAL dh AS LONG)
+END DECLARE
 
 CONST TC_ANSI = 0
 CONST TC_ASCII = 1
 CONST TC_PETSCII = 2
+CONST TC_UNICODE = 3        ' TC_OUT is the layer's own cells then (native/unicode_conv.h), TC_PAL its colours
+CONST TC_KINDS = 4
+CONST TC_ACT_UNICODE = 2834
+CONST TC_WAY_LETTERS = 5    ' uway: HALF QUADRANT SEXTANT OCTANT BRAILLE LETTERS
+CONST TC_PAGES_START = 4097 ' upages: LATIN (1) and BOX DRAWING + BLOCKS (13)
 CONST TC_ACT_ANSI = 2830    ' 2830-2832: CONVERT TO > ANSI... / ASCII... / PETSCII... (+ TC_*)
 CONST TC_CELL_CLEAR = 16777216 ' native out: bit 24, the source was see-through there
 
@@ -93,12 +102,15 @@ TYPE TC_OPTS
     bgAuto  AS INTEGER ' PETSCII: the screen colour picked
     bg      AS INTEGER ' PETSCII: ...else this one (C=64 order)
     aflags  AS LONG    ' ASCII: TC_AF_*
+    uway    AS INTEGER ' UNICODE: what a cell is drawn with, 0-5
+    ucol    AS INTEGER ' UNICODE: 0 any colour (24-BIT), 1 xterm's 256, 2 the palette strip's
+    upages  AS LONG    ' UNICODE, LETTERS: the pages used, bit 0 = page 1 (TMU_NAMES)
 END TYPE
 DIM SHARED TC AS TC_OPTS
 DIM SHARED TC_ONLY AS STRING ' ASCII: USE ONLY these characters ("" = the grid's) - kaleidotron's "Use only chars"
 ' CHARACTERS (R4-64): which glyphs each kind may use, 1 = allowed (kaleidotron's glyph picker);
 ' TC_MASK(code, kind) - every one allowed = as before
-DIM SHARED TC_MASK(0 TO 255, 0 TO 2) AS _UNSIGNED _BYTE
+DIM SHARED TC_MASK(0 TO 255, 0 TO 3) AS _UNSIGNED _BYTE
 DIM SHARED TC_PICK AS INTEGER     ' column B's view: 0 ADJUST, 1 BLOCKS (ANSI: each block on + its USE), 2 CHARS (the grid)
 DIM SHARED TC_PICK_HOT AS INTEGER ' the code under the pointer on the grid last frame (-1 = none)
 ' BLOCKS locks (Rick 2026-12-08): a locked block keeps its on / off and USE when a
@@ -123,11 +135,12 @@ DIM SHARED TC_INITED AS INTEGER
 ' Each kind keeps its own options and preset (Rick 2026-12-08: "it should use the last used preset
 ' or the default for each type, never a ASCII preset for ANSI"): TC_kind_to saves the kind left
 ' and brings back the one switched to (its defaults the first time)
-DIM SHARED TC_KOPT(0 TO 2) AS TC_OPTS
-DIM SHARED TC_KPRESET(0 TO 2) AS STRING
-DIM SHARED TC_KMOD(0 TO 2) AS INTEGER
-DIM SHARED TC_KSEEN(0 TO 2) AS INTEGER
+DIM SHARED TC_KOPT(0 TO 3) AS TC_OPTS
+DIM SHARED TC_KPRESET(0 TO 3) AS STRING
+DIM SHARED TC_KMOD(0 TO 3) AS INTEGER
+DIM SHARED TC_KSEEN(0 TO 3) AS INTEGER
 
+DIM SHARED TC_LET(0 TO 7999) AS INTEGER, TC_LETN AS LONG ' UNICODE: the characters LETTERS may use (TC_letters)
 DIM SHARED TC_IS_OPEN AS INTEGER     ' TRUE while the dialog is up
 DIM SHARED TC_LAST_RESULT AS INTEGER ' 1 = the last one converted (QA)
 DIM SHARED TC_SRC AS LONG            ' the source layer's pixels, canvas-sized (-1 = none)
@@ -199,7 +212,8 @@ CONST TC_SL_MAX = 40
 CONST TC_K_ANSI = 1                  ' kinds masks
 CONST TC_K_ASCII = 2
 CONST TC_K_PETSCII = 4
-CONST TC_K_ALL = 7
+CONST TC_K_UNICODE = 8
+CONST TC_K_ALL = 15
 CONST TC_F_NUM = 0                   ' how a value shows: 0.25
 CONST TC_F_PCT = 1                   ' 25%
 CONST TC_F_INT = 2                   ' 25
@@ -227,7 +241,7 @@ DIM SHARED TC_PRESET AS STRING       ' the preset last loaded / saved for the ki
 DIM SHARED TC_PRESET_MOD AS INTEGER  ' ...changed since
 DIM SHARED TC_FLASH AS STRING        ' a message in the hint line for a moment
 DIM SHARED TC_FLASH_T AS DOUBLE
-DIM SHARED TC_PAL(0 TO 15) AS _UNSIGNED LONG
+DIM SHARED TC_PAL(0 TO 255) AS _UNSIGNED LONG
 ' File > IMPORT IMAGE... onto a TEXTMODE layer (R4-50): the dialog converts the
 ' picture for that layer - its kind, font, palette (iCE / the screen colour) -
 ' and the cells come in as a stamp (TC_stamp_picture%)

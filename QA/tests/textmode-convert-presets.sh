@@ -79,7 +79,7 @@ N0=$(nlayers)
 cmd "Convert to PETSCII"
 [[ "$(tcd | cut -d' ' -f1,3)" == "1 2" ]] && pass "the dialog: PETSCII" || fail "petscii: TCD [$(tcd)]"
 fits "PETSCII"
-key Tab; wait_for 0.8 "Tab: ANSI"
+key Tab; key Tab; wait_for 0.8 "Tab Tab: UNICODE, ANSI"
 [[ "$(tcd | cut -d' ' -f3)" == 0 ]] && pass "Tab: ANSI" || fail "tab: TCD [$(tcd)]"
 fits "PETSCII then ANSI"
 screenshot "convert-presets-ansi"

@@ -46,6 +46,7 @@ inline maps &M() {
   auto put = [&](int code, int mask) { if (code < 0) return; m.to[code] = mask; m.from.emplace(mask, code); };
   auto cp = [&](int c, int mask) { put(code_of(c), mask); };
   put(32, 0); put(0, 0); put(255, 0); put(219, 0xFFFFFF);
+  cp(0x2580, widen(1, 1, 2)); cp(0x2584, widen(2, 1, 2)); // (first: the VGA font's 223 / 220 are 7 and 9 px high)
   put(223, widen(1, 1, 2)); put(220, widen(2, 1, 2)); put(221, widen(5, 2, 2)); put(222, widen(10, 2, 2));
   const int q[] = {4, 8, 1, 13, 9, 7, 11, 2, 6, 14};  // U+2596 - 259F
   for (int i = 0; i < 10; i++) cp(0x2596 + i, widen(q[i], 2, 2));

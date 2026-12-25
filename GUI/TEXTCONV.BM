@@ -11,7 +11,7 @@ $INCLUDEONCE
 SUB TC_defaults
     TC_sl_setup
     TC.kind = TC_ANSI: TC.cols = 0: TC.rows = 0: TC.font8 = FALSE: TC.shifted = FALSE
-    TC_kind_defaults TC_ANSI: TC_kind_defaults TC_ASCII: TC_kind_defaults TC_PETSCII
+    TC_kind_defaults TC_ANSI: TC_kind_defaults TC_ASCII: TC_kind_defaults TC_PETSCII: TC_kind_defaults TC_UNICODE
     TC_adjust_reset
     TC_ZOOM = TC_Z_FIT: TC_AA = TRUE
     TC.nine = (CFG.TEXTMODE_9PX <> 0) ' (as a new TEXTMODE layer: Settings > TEXTMODE)
@@ -36,6 +36,8 @@ SUB TC_kind_defaults (kind AS INTEGER)
             TC_ONLY = ""
         CASE TC_PETSCII
             TC.purity = 1: TC.bgAuto = TRUE: TC.bg = 0: TC.c64pal = TC_PAL_C64
+        CASE TC_UNICODE
+            TC.uway = 3: TC.ucol = 0: TC.upages = TC_PAGES_START ' (OCTANT, 24-BIT: Rick 2026-12-25)
     END SELECT
     TC_mask_set kind, 1
     IF kind = TC_ASCII THEN ' (printable ASCII only: 128-255 brings CP437's blocks)
@@ -212,9 +214,9 @@ END SUB
 ' switches stay as they are.
 SUB TC_kind_to (k AS INTEGER)
     DIM nine AS INTEGER, autoH AS INTEGER, old AS INTEGER
-    IF k < 0 _ORELSE k > 2 THEN EXIT SUB
+    IF k < 0 _ORELSE k >= TC_KINDS THEN EXIT SUB
     old = TC.kind
-    IF old >= 0 _ANDALSO old <= 2 THEN
+    IF old >= 0 _ANDALSO old < TC_KINDS THEN
         TC_KOPT(old) = TC: TC_KPRESET(old) = TC_PRESET: TC_KMOD(old) = TC_PRESET_MOD: TC_KSEEN(old) = TRUE
     END IF
     IF k = old THEN EXIT SUB
@@ -236,6 +238,7 @@ FUNCTION TC_kmask% (kind AS INTEGER)
     SELECT CASE kind
         CASE TC_ASCII: TC_kmask% = TC_K_ASCII
         CASE TC_PETSCII: TC_kmask% = TC_K_PETSCII
+        CASE TC_UNICODE: TC_kmask% = TC_K_UNICODE
         CASE ELSE: TC_kmask% = TC_K_ANSI
     END SELECT
 END FUNCTION
@@ -300,6 +303,8 @@ FUNCTION TC_get! (k AS STRING)
         CASE "USE_LT": r = TC.uLt
         CASE "USE_RT": r = TC.uRt
         CASE "PALETTE": r = TC.c64pal
+        CASE "WAY": r = TC.uway
+        CASE "COLORS": r = TC.ucol
     END SELECT
     TC_get! = r
 END FUNCTION
@@ -333,6 +338,8 @@ SUB TC_put (k AS STRING, v AS SINGLE)
         CASE "USE_DN": TC.uDn = v
         CASE "USE_LT": TC.uLt = v
         CASE "USE_RT": TC.uRt = v
+        CASE "WAY": TC.uway = TM_clamp%(CINT(v), 0, TC_WAY_LETTERS)
+        CASE "COLORS": TC.ucol = TM_clamp%(CINT(v), 0, 2)
         CASE "PALETTE": TC.c64pal = TM_clamp%(CINT(v), TC_PAL_C64, TC_PAL_VICE)
         CASE "DITHER": IF TC.kind = TC_ASCII THEN TC.adither = v ELSE TC.dither = v
         CASE "SMOOTH": TC.smooth = v
@@ -455,7 +462,7 @@ END FUNCTION
 ''
 ' 9 px cells (Rick 2026-12-08): ANSI / ASCII with 9PX on - a stamp, the layer's.
 FUNCTION TC_nine_on%
-    IF TC.kind = TC_PETSCII THEN EXIT FUNCTION
+    IF TC.kind = TC_PETSCII _ORELSE TC.kind = TC_UNICODE THEN EXIT FUNCTION ' (halves and quarters need even cells)
     IF TC_STAMP THEN TC_nine_on% = (TM(TC_STAMP).nineCol <> 0) ELSE TC_nine_on% = (TC.nine <> 0)
 END FUNCTION
 
@@ -569,7 +576,7 @@ END SUB
 SUB TC_run
     DIM a AS INTEGER, ms AS _MEM, mg AS _MEM, mp AS _MEM, n AS LONG, t AS DOUBLE, bgOut AS LONG, src AS LONG
     DIM prm(0 TO 22) AS SINGLE, al(0 TO 255) AS _UNSIGNED _BYTE, alP AS _OFFSET, i AS INTEGER
-    DIM ob(0 TO 255) AS _UNSIGNED _BYTE, obN AS LONG
+    DIM ob(0 TO 255) AS _UNSIGNED _BYTE, obN AS LONG, fx(0 TO 255) AS _UNSIGNED LONG
     IF TC_SRC >= -1 THEN EXIT SUB
     a = TC_atlas%
     IF a = 0 THEN EXIT SUB
@@ -601,6 +608,12 @@ SUB TC_run
             bgOut = 0
             gj_tc_petscii ms.OFFSET, _WIDTH(src), _HEIGHT(src), TC_COLS, TC_ROWS, TC_GW, TC_GH, mg.OFFSET, _OFFSET(TC_PAL(0)), TC_PALN, TC.purity, _IIF(TC.bgAuto, -1, TC.bg), alP, _OFFSET(TC_OUT(0)), _OFFSET(bgOut)
             TC_BG = bgOut
+        CASE TC_UNICODE
+            IF TMU_ready% THEN
+                IF TC.uway = TC_WAY_LETTERS THEN TC_letters
+                FOR i = 0 TO PAL_COLOR_COUNT% - 1: fx(i) = PAL(i).value~&: NEXT i
+                TC_PALN = uv_convert&(ms.OFFSET, _WIDTH(src), _HEIGHT(src), TC_COLS, TC_ROWS, TC_GW, TC_GH, mg.OFFSET, TC.uway, TC.ucol, _OFFSET(fx(0)), PAL_COLOR_COUNT%, _OFFSET(TC_LET(0)), TC_LETN, _OFFSET(TC_OUT(0)), _OFFSET(TC_PAL(0)))
+            END IF
         CASE ELSE
             prm(0) = TC.adither: prm(1) = TC.adetail
             obN = _MIN(256, LEN(TC_ONLY)) ' (USE ONLY: these characters, not the grid's)
@@ -618,7 +631,11 @@ SUB TC_run
     TC_FULL = _NEWIMAGE(CLNG(TC_COLS) * TC_cw%, CLNG(TC_ROWS) * TC_GH, 32)
     IF TC_FULL < -1 THEN
         mp = _MEMIMAGE(TC_FULL)
-        gj_tc_render _OFFSET(TC_OUT(0)), TC_COLS, TC_ROWS, mg.OFFSET, TC_GW, TC_GH, _OFFSET(TC_PAL(0)), TC_PALN, mp.OFFSET, _WIDTH(TC_FULL), _HEIGHT(TC_FULL), -(TC_nine_on% <> 0)
+        IF TC.kind = TC_UNICODE THEN
+            uv_render _OFFSET(TC_OUT(0)), TC_COLS, TC_ROWS, mg.OFFSET, TC_GW, TC_GH, _OFFSET(TC_PAL(0)), mp.OFFSET, _WIDTH(TC_FULL), _HEIGHT(TC_FULL)
+        ELSE
+            gj_tc_render _OFFSET(TC_OUT(0)), TC_COLS, TC_ROWS, mg.OFFSET, TC_GW, TC_GH, _OFFSET(TC_PAL(0)), TC_PALN, mp.OFFSET, _WIDTH(TC_FULL), _HEIGHT(TC_FULL), -(TC_nine_on% <> 0)
+        END IF
         _MEMFREE mp
     ELSE
         TC_FULL = -1
@@ -832,7 +849,7 @@ SUB TC_preview_draw
     IF TC_VIEW = TC_V_LINE THEN
         IF wB > 0 THEN TC_pane_draw 1, 0, vw, vh, sc, zw, zh
         IF wA > 0 THEN
-            d = _DEST: _DEST TC_PVHALF
+            d = _DEST: _DEST TC_PVHALF: _BLEND TC_PVHALF ' (see-through parts show the box, as on the source's side)
             LINE (0, 0)-(TC_PVW - 1, TC_PVH - 1), THEME.DIALOG_list_bg~&, BF
             TC_pane_draw 0, 0, vw, vh, sc, zw, zh
             _DEST d
@@ -934,10 +951,10 @@ END FUNCTION
 ' name, ever (the names copied go in TCP_SEEDED there): a deleted one stays
 ' deleted, ones a later DRAW adds still arrive. Once a session per kind.
 SUB TCP_seed (kind AS INTEGER)
-    STATIC done(0 TO 2) AS INTEGER
+    STATIC done(0 TO 3) AS INTEGER
     DIM src AS STRING, d AS STRING, mk AS STRING, seen AS STRING, added AS STRING, entry AS STRING, nm AS STRING
     DIM fh AS INTEGER, ln AS STRING, lf AS STRING, p AS LONG, q AS LONG
-    IF kind < 0 _ORELSE kind > 2 THEN EXIT SUB
+    IF kind < 0 _ORELSE kind >= TC_KINDS THEN EXIT SUB
     IF done(kind) THEN EXIT SUB
     done(kind) = TRUE
     src = TCP_EXAMPLES_DIR + TC_kind_name$(kind) + "/"
@@ -1054,6 +1071,7 @@ FUNCTION TCP_keys$ (kind AS INTEGER)
     SELECT CASE kind
         CASE TC_ASCII: r = "COLUMNS ROWS FONT8 DITHER DETAIL COLOUR INVERTCH UPPER BLOCKS BOX CONTROL"
         CASE TC_PETSCII: r = "COLUMNS ROWS LOWER GLYPHS AUTOSCREEN SCREEN PALETTE"
+        CASE TC_UNICODE: r = "COLUMNS ROWS FONT8 WAY COLORS"
         CASE ELSE
             r = "COLUMNS ROWS FONT8 DITHER SMOOTH DETAIL GLYPHS LIGHT MEDIUM DARK HALVES ICE SWAP"
             r = r + " SQUARE HB_UP HB_DN HB_LT HB_RT USE_LIGHT USE_MEDIUM USE_DARK USE_SQUARE USE_UP USE_DN USE_LT USE_RT"
@@ -1082,7 +1100,9 @@ FUNCTION TCP_text$
     LOOP
     ' CHARACTERS / USE ONLY: written when set (a preset without them = every glyph)
     ' (ASCII: MAP, when its grid is not just the switches' sets. Before 2026-12-25 it was CHARS too)
-    IF TC.kind <> TC_ASCII THEN
+    IF TC.kind = TC_UNICODE THEN
+        r = r + "PAGES=" + TC_pages$ + lf
+    ELSEIF TC.kind <> TC_ASCII THEN
         IF TC_mask_n%(TC.kind) < 256 THEN r = r + "CHARS=" + TC_mask_hex$(TC.kind) + lf
     ELSEIF LEN(TC_ONLY) > 0 THEN
         r = r + "ONLY=" + TC_hex_of$(TC_ONLY) + lf
@@ -1151,6 +1171,8 @@ FUNCTION TCP_load% (nm AS STRING)
                         IF (INSTR("0123456789ABCDEF", MID$(was, i \ 4 + 1, 1)) - 1 AND 2 ^ (3 - i MOD 4)) = 0 THEN TC_MASK(i, TC_ASCII) = 0
                     NEXT i
                 END IF
+            ELSEIF k = "PAGES" THEN
+                IF TC.kind = TC_UNICODE THEN TC_pages_set v
             ELSEIF k = "ONLY" THEN
                 IF TC.kind = TC_ASCII THEN TC_ONLY = TC_unhex$(v)
             ELSEIF k <> "KIND" _ANDALSO INSTR(" " + TCP_keys$(TC.kind) + " ", " " + k + " ") > 0 THEN
@@ -1299,12 +1321,13 @@ FUNCTION TC_html$ ()
         " .bl .ck { flex: 0 0 82px; margin-right: 0; } .bl .in .ck { flex: 0 0 82px; } .gl { flex: 0 0 10px; width: 10px; height: 18px; border: 0; padding: 0; margin: 0 7px 0 0; } .row > .lk { flex: 0 0 18px; width: 18px; min-width: 0; height: 17px; min-height: 0; padding: 2px 0 0 0; margin: 0 0 0 4px; text-align: center; } .say2 { flex: 1 1 0; min-width: 0; color: var(--theme-dialog-toggle-fg); white-space: nowrap; overflow: hidden; }" + _
         " .grid { width: " + _TOSTR$(16 * TC_PK_CW) + "px; height: " + _TOSTR$(16 * TC_PK_CH) + "px; border: 0; padding: 0; margin: 2px 0; } .row > input[type=text] { flex: 1 1 0; min-width: 0; margin-right: 6px; }" + _
         " .view { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; } .pv { flex: 1 1 0; min-height: 0; border: 0; padding: 0; margin: 0; } .tools { display: flex; flex-direction: row; align-items: center; flex: 0 0 auto; padding: 5px 10px 0 8px; } .tools .ck { margin: 0 0 0 12px; } .info { flex: 1 1 0; min-width: 0; text-align: right; white-space: nowrap; overflow: hidden; color: var(--theme-dialog-toggle-fg); }" + _
+        " .ways button { display: flex; flex-direction: column; align-items: center; padding: 4px 4px 2px 4px; height: auto; } .way { display: block; width: 12px; height: 24px; border: 0; padding: 0; margin: 0 0 3px 0; }" + _
         " .foot { margin: 6px 0 0 0; padding: 6px 10px; border-top: 1px solid var(--theme-dialog-divider); } .foot .say { margin: 0 8px; } #RESET { background-color: #6b4a1c; border-color: #a87a34; color: #ffe0a8; margin-left: 0; }" + FXW_button_css$("CONVERT", DLG_BTN_PRIMARY) + FXW_button_css$("CANCEL", DLG_BTN_CANCEL) + "</style>"
 
     ' --- the kind, the presets ---
     n = TCP_list%(names())
     FOR i = 1 TO n: t = t + "<option value='" + UX_html_text$(names(i)) + "'>" + UX_html_text$(names(i)) + "</option>": NEXT i ' (a preset name keeps its case)
-    h = h + "<form id='CONVERT_TO'><div class='top'>" + TC_seg$("KIND", "K:", "0|1|2", "ANSI|ASCII|PETSCII", "ANSI|ASCII|PETSCII", st)
+    h = h + "<form id='CONVERT_TO'><div class='top'>" + TC_seg$("KIND", "K:", "0|1|2|3", "ANSI|ASCII|PETSCII|UNICODE", "ANSI|ASCII|PETSCII|UNICODE", st)
     h = h + "<span class='ps' style=" + q + "color: {IIF(STAR = '1', '#ffff80', '" + LEFT$(UX_css_color$(THEME.DIALOG_label_fg~&), 7) + "')}" + q + ">PRESET{IIF(STAR = '1', ' *', '')}</span><select name='PRESETS'" + TC_at$("P:LIST") + "><option value=''>(CHANGED)</option><option value='*DEFAULT'>DEFAULT</option>"
     IF _FILEEXISTS(TCP_file$(TC.kind, TCP_LAST)) THEN h = h + "<option value='*LAST'>LAST USED</option>"
     h = h + t + "</select>" + TC_btn$("P:PREV", "&lt;", "") + TC_btn$("P:NEXT", "&gt;", "")
@@ -1313,6 +1336,7 @@ FUNCTION TC_html$ ()
 
     ' --- the size, the font, the kind's own options ---
     h = h + TC_row$("COLUMNS", "") + TC_row$("ROWS", "") + TC_row$("DITHER", "") + TC_row$("SMOOTH", "") + TC_row$("DETAIL", "") + TC_row$("GLYPHS", "")
+    IF TC.kind = TC_UNICODE THEN h = h + TC_ways$
     h = h + TC_line$("", TC_btn$("FIT", "FIT THE PICTURE", "NCOLUMNS <> '1' OR NROWS <> '1'") + TC_chk$("AUTOH", "AUTOH", "AUTO HEIGHT", ""))
     t = _IIF(TC.kind = TC_PETSCII, "40X25", "40X25|50X15|60X20|80X25|80X50|132X50|160X80"): i = 0
     h = h + "<div class='wrap'>"
@@ -1337,12 +1361,13 @@ FUNCTION TC_html$ ()
             h = h + TC_line$("PALETTE", TC_seg$("PALETTE", "PL:", "0|1|2|3", "0|1|2|3", "COLODORE|PEPTO|PETMATE|VICE", st))
             v = _IIF(TC_stamp_one_bg%, "0", "")
             h = h + TC_line$("", TC_chk$("BGAUTO", "AUTOSCREEN", "PICK THE SCREEN COLOUR", v) + "<span class='sw' style='width: 24px; height: 13px; border: 1px solid var(--theme-dialog-swatch-border); background-color: {SCRCOL};'></span>") + TC_row$("SCREEN", v)
+        CASE TC_UNICODE
         CASE ELSE
             h = h + TC_line$("", TC_chk$("A:COLOUR", "COLOUR", "COLOUR", "") + TC_chk$("A:INVERT", "INVERTCH", "INVERT CHARACTERS", ""))
     END SELECT
 
     ' --- ADJUST | BLOCKS | CHARACTERS ---
-    h = h + "<div class='row tabs'>" + TC_seg$("TAB", "W:", "0|1|2", "0|1|2", "ADJUST|BLOCKS|CHARACTERS", _IIF(TC.kind = TC_ANSI, "", "010")) + "<span class='x'></span>"
+    h = h + "<div class='row tabs'>" + TC_seg$("TAB", "W:", "0|1|2", "0|1|2", "ADJUST|BLOCKS|" + _IIF(TC.kind = TC_UNICODE, "PAGES", "CHARACTERS"), _IIF(TC.kind = TC_ANSI, "", "010")) + "<span class='x'></span>"
     h = h + "<button" + TC_at$("ARESET") + " show-if=" + q + "TAB = '0'" + q + " enable-if=" + q + "ADJN = '0'" + q + ">RESET</button><button" + TC_at$("BRESET") + " show-if=" + q + "TAB = '1'" + q + " enable-if=" + q + "BLKN = '0'" + q + ">RESET</button></div>"
     h = h + "<div show-if=" + q + "TAB = '0'" + q + ">"
     FOR i = 1 TO TC_SLN
@@ -1360,17 +1385,23 @@ FUNCTION TC_html$ ()
         h = h + TC_line$("", TC_chk$("A:BLOCKS", "BLOCKS", "BLOCKS AND SHADES", "ONLY = ''") + TC_chk$("A:BOX", "BOX", "BOX DRAWING", "ONLY = ''"))
         h = h + TC_line$("", TC_chk$("A:UPPER", "UPPER", "CODES 128-255", "ONLY = ''") + TC_chk$("A:CONTROL", "CONTROL", "CODES 0-31", "ONLY = ''"))
     END IF
+    IF TC.kind = TC_UNICODE THEN
+        h = h + "<div class='row'><span class='say2'>{IIF(WAY = '5', 'LETTERS COME FROM THESE PAGES', 'ONLY LETTERS USES THE PAGES')}</span>" + TC_btn$("PG:START", "RESET", "WAY = '5'") + "</div>"
+        FOR i = 1 TO 31: h = h + "<div class='row'>" + TC_chk$("PG:" + _TOSTR$(i), "PG" + _TOSTR$(i), TMU_page_name$(i), "WAY = '5'") + "</div>": NEXT i
+        h = h + "</div></div>"
+    ELSE
     h = h + "<canvas class='grid' name='TCGRID' width='" + _TOSTR$(16 * TC_PK_CW) + "' height='" + _TOSTR$(16 * TC_PK_CH) + "'" + TC_at$("PK:GRID") + "></canvas>"
     h = h + "<div class='row'>" + TC_btn$("PK:ALL", "ALL", "") + TC_btn$("PK:NONE", "NONE", "") + TC_btn$("PK:INV", "INVERT", "") + "<span class='say2'>{GRIDTXT}</span></div></div></div>"
+    END IF
 
     ' --- the preview ---
     h = h + "<div class='view'><canvas class='pv' name='TCPV' width='300' height='200' style='width: auto; height: auto;'" + TC_at$("PV") + "></canvas>"
     h = h + "<div class='tools'>" + TC_seg$("VIEW", "VW:", "0|1|2|3", "0|1|2|3", "YELLOW LINE|BOTH|TEXT|SOURCE", "") + "<span class='info'>{INFO}</span></div>"
-    h = h + "<div class='tools'>" + TC_seg$("ZOOM", "Z:", "0|1|2|3", "FIT|50|100|200", "FIT|50%|100%|200%", "") + TC_chk$("AA", "AA", "SMOOTH", "") + TC_chk$("NINE", "NINE", "9PX", _IIF(TC_STAMP <> 0 _ORELSE TC.kind = TC_PETSCII, "0", "")) + "</div></div></div>"
+    h = h + "<div class='tools'>" + TC_seg$("ZOOM", "Z:", "0|1|2|3", "FIT|50|100|200", "FIT|50%|100%|200%", "") + TC_chk$("AA", "AA", "SMOOTH", "") + TC_chk$("NINE", "NINE", "9PX", _IIF(TC_STAMP <> 0 _ORELSE TC.kind >= TC_PETSCII, "0", "")) + "</div></div></div>"
     h = h + "<div class='foot'>" + TC_btn$("RESET", "RESET", "") + "<span class='say'>{IIF(FLASH <> '', FLASH, IIF(HINT <> '', HINT, IDLE))}</span>" + TC_btn$("CONVERT", _IIF(TC_STAMP, "STAMP", "CONVERT"), "") + TC_btn$("CANCEL", "CANCEL", "") + "</div>"
     i = 0
     DO
-        v = VEC_word$("HINT FLASH IDLE INFO STAR GRIDTXT LOCKTXT NLOCK ADJN BLKN NCOLUMNS NROWS SCRCOL LK0 LK1 LK2 LK3 LK4 LK5 LK6 LK7 LK8", i): i = i + 1
+        v = VEC_word$("WAYTXT HINT FLASH IDLE INFO STAR GRIDTXT LOCKTXT NLOCK ADJN BLKN NCOLUMNS NROWS SCRCOL LK0 LK1 LK2 LK3 LK4 LK5 LK6 LK7 LK8", i): i = i + 1
         IF LEN(v) = 0 THEN EXIT DO
         h = h + "<input type='hidden' name='" + v + "' value='" + _IIF(v = "SCRCOL", "#000000", "") + "'>"
     LOOP
@@ -1401,6 +1432,7 @@ SUB TC_form_new ()
             END IF
         NEXT i
     END IF
+    IF TC.kind = TC_UNICODE THEN FOR i = 0 TO 5: TC_way_pic i: NEXT i
     TC_push
 END SUB
 
@@ -1452,6 +1484,10 @@ SUB TC_push ()
         TC_var "PALETTE", _TOSTR$(TC.c64pal)
         TC_var "SCRCOL", LEFT$(UX_css_color$(TC_PAL(_IIF(TC.bgAuto, TC_BG, TC.bg) AND 15)), 7)
     END IF
+    IF TC.kind = TC_UNICODE THEN
+        TC_var "WAYTXT", TC_way_hint$(TC.uway): TC_var "WAY", _TOSTR$(TC.uway): TC_var "COLORS", _TOSTR$(TC.ucol)
+        FOR i = 1 TO 31: TC_var "PG" + _TOSTR$(i), _IIF(TC.upages AND _SHL(1&, i - 1), "-1", "0"): NEXT i
+    END IF
     IF TC.kind = TC_ASCII _ANDALSO ty <> "ONLY" _ANDALSO TC_ONLY <> TC_ONLY_WAS THEN UX_set "ONLY", UXW_u8$(TC_ONLY): TC_ONLY_WAS = TC_ONLY
     IF UXW_picking% = 0 THEN
         v = TC_preset_value$
@@ -1468,6 +1504,7 @@ SUB TC_push ()
     IF TC_PICK_HOT >= 0 THEN v = "CODE " + _TOSTR$(TC_PICK_HOT) + " (" + RIGHT$("0" + HEX$(TC_PICK_HOT), 2) + "H)"
     TC_var "GRIDTXT", v
     v = _TOSTR$(TC_COLS) + " X " + _TOSTR$(TC_ROWS) + " CELLS, " + _TOSTR$(CLNG(TC_COLS) * TC_cw%) + " X " + _TOSTR$(CLNG(TC_ROWS) * TC_GH) + " PX, " + _TOSTR$(TC_MS) + " MS"
+    IF TC.kind = TC_UNICODE THEN v = _TOSTR$(TC_COLS) + " X " + _TOSTR$(TC_ROWS) + " CELLS, " + _IIF(TC.uway = TC_WAY_LETTERS, _TOSTR$(TC_LETN) + " CHARACTERS", _TOSTR$(CLNG(TC_COLS) * _IIF(TC.uway = 0, 1, 2)) + " X " + _TOSTR$(CLNG(TC_ROWS) * VAL(MID$("223440", TC.uway + 1, 1))) + " PIECES") + ", " + _TOSTR$(TC_PALN) + " COLORS"
     TC_var "INFO", v
     IF LEN(TC_FLASH) THEN IF TIMER(0.001) - TC_FLASH_T > 2.5 _ORELSE TIMER(0.001) < TC_FLASH_T THEN TC_FLASH = ""
     TC_var "FLASH", TC_FLASH
@@ -1530,6 +1567,13 @@ FUNCTION TC_pull% ()
     IF TC.kind = TC_PETSCII THEN
         v = UX_get$("PALETTE")
         IF VAL(v) <> TC.c64pal THEN TC_put "PALETTE", VAL(v): r = TRUE: TC_mod
+    ELSEIF TC.kind = TC_UNICODE THEN
+        v = UX_get$("WAY"): IF VAL(v) <> TC.uway THEN TC.uway = VAL(v): r = TRUE: TC_mod
+        v = UX_get$("COLORS"): IF VAL(v) <> TC.ucol THEN TC.ucol = VAL(v): r = TRUE: TC_mod
+        FOR i = 1 TO 31
+            b = (VAL(UX_get$("PG" + _TOSTR$(i))) <> 0)
+            IF b <> ((TC.upages AND _SHL(1&, i - 1)) <> 0) THEN TC.upages = TC.upages XOR _SHL(1&, i - 1): r = TRUE: TC_mod
+        NEXT i
     ELSEIF TC.kind = TC_ASCII THEN
         v = LEFT$(UXW_437$(UX_get$("ONLY")), 255)
         IF v <> TC_ONLY_WAS THEN
@@ -1732,7 +1776,7 @@ FUNCTION TC_dialog% (li AS INTEGER)
             END IF
             IF autoBg THEN TC.bgAuto = TRUE: dirty = TRUE: TC_mod
             IF TC_STAMP = 0 THEN
-                IF UXW.tab THEN k = (TC.kind + 1) MOD 3 ELSE k = VAL(UX_get$("KIND"))
+                IF UXW.tab THEN k = (TC.kind + 1) MOD TC_KINDS ELSE k = VAL(UX_get$("KIND"))
                 IF k <> TC.kind THEN TC_kind_to k: dirty = TRUE: again = TRUE ' (its own options and preset)
             END IF
             IF TC_PICK = 1 _ANDALSO TC.kind <> TC_ANSI THEN TC_PICK = 0
@@ -1894,6 +1938,7 @@ FUNCTION TC_kind_name$ (kind AS INTEGER)
     SELECT CASE kind
         CASE TC_ASCII: TC_kind_name$ = "ASCII"
         CASE TC_PETSCII: TC_kind_name$ = "PETSCII"
+        CASE TC_UNICODE: TC_kind_name$ = "UNICODE"
         CASE ELSE: TC_kind_name$ = "ANSI"
     END SELECT
 END FUNCTION
@@ -1933,6 +1978,7 @@ FUNCTION TC_click% (nm AS STRING)
             CASE "PK_INV"
                 TC_only_to_grid
                 FOR i = 0 TO 255: TC_MASK(i, TC.kind) = 1 - TC_MASK(i, TC.kind): NEXT i
+            CASE "PG_START": r = (TC.upages <> TC_PAGES_START): TC.upages = TC_PAGES_START
             CASE "ONLYX": r = (LEN(TC_ONLY) > 0): TC_ONLY = ""
             CASE "LK_NONE": FOR i = 0 TO TC_LOCKS: TC_BLOCK_LOCK(i) = FALSE: NEXT i: r = FALSE
             CASE "RESET": TC_reset_all: TC_click% = TRUE: EXIT FUNCTION
@@ -2031,7 +2077,7 @@ END SUB
 ' ones left out dimmed. Drawn when it changed.
 SUB TC_grid_paint ()
     DIM im AS LONG, d AS LONG, i AS INTEGER, dx AS INTEGER, dy AS INTEGER, sc AS INTEGER, gw AS INTEGER, gh AS INTEGER, sig AS STRING
-    IF TC_PICK <> 2 THEN EXIT SUB
+    IF TC_PICK <> 2 _ORELSE TC.kind = TC_UNICODE THEN EXIT SUB
     TC_pick_sheet
     sig = TC_mask_hex$(TC.kind) + TC_PICK_KEY + STR$(TC_PICK_HOT)
     IF sig = TC_GRID_SIG THEN EXIT SUB
@@ -2091,6 +2137,12 @@ FUNCTION TC_hint$ (nm AS STRING)
     SELECT CASE nm
         CASE "K:ANSI": r = "ANSI: SHADES AND HALF BLOCKS IN 16 COLOURS, A FOREGROUND AND BACKGROUND A CELL (TAB: NEXT KIND)"
         CASE "K:ASCII": r = "ASCII: CHARACTERS BY HOW MUCH INK THEY HAVE, IN THE PICTURE'S HUES (TAB: NEXT KIND)"
+        CASE "K:UNICODE": r = "UNICODE: UP TO EIGHT PIECES A CELL, BRAILLE OR LETTERS, IN ANY COLOR (TAB: NEXT KIND)"
+        CASE "U:0", "U:1", "U:2", "U:3", "U:4", "U:5": r = TC_way_hint$(VAL(k))
+        CASE "C:0": r = "ANY COLOR, THE BEST ONES IF THERE ARE TOO MANY (A LAYER HAS ROOM FOR 256)"
+        CASE "C:1": r = "THE 256 COLORS OLDER TERMINALS HAVE"
+        CASE "C:2": r = "ONLY THE COLORS OF THE PALETTE STRIP"
+        CASE "PG:START": r = "LATIN AND BOX DRAWING + BLOCKS, AS IT STARTS"
         CASE "K:PETSCII": r = "PETSCII: C=64 GLYPHS AND COLOURS ON ONE SCREEN COLOUR (TAB: NEXT KIND)"
         CASE "P:LIST": r = "THIS KIND'S PRESETS: PICK ONE TO LOAD IT, OR THE WHEEL: THE NEXT / PREVIOUS (* = CHANGED SINCE)"
         CASE "P:PREV": r = "THE PREVIOUS PRESET (THE WHEEL ON THE PRESET TOO)"
@@ -2112,7 +2164,7 @@ FUNCTION TC_hint$ (nm AS STRING)
         CASE "Z:50", "Z:100", "Z:200": r = "THE RESULT AT " + MID$(nm, 3) + "% - DRAG / WHEEL TO PAN, SHIFT+WHEEL SIDEWAYS, CTRL+WHEEL ZOOMS"
         CASE "W:0": r = "THE PICTURE'S ADJUSTMENTS BEFORE MATCHING"
         CASE "W:1": r = "EACH SHADE, THE SMALL SQUARE AND EACH HALF BLOCK: ON / OFF AND HOW OFTEN IT IS USED (ANSI)"
-        CASE "W:2": r = "WHICH CHARACTERS THE CONVERTER MAY USE: CLICK / DRAG ON THE GRID"
+        CASE "W:2": r = _IIF(TC.kind = TC_UNICODE, "WHICH PAGES OF CHARACTERS LETTERS MAY USE", "WHICH CHARACTERS THE CONVERTER MAY USE: CLICK / DRAG ON THE GRID")
         CASE "BK:SQUARE": r = "THE SMALL SQUARE (254): OFF AT THE START, NOT AN ANSI ARTIST'S BLOCK - TICK IT TO MIX IT IN"
         CASE "BK:LIGHT", "BK:MEDIUM", "BK:DARK", "BK:HB_UP", "BK:HB_DN", "BK:HB_LT", "BK:HB_RT"
             r = "USE THIS BLOCK OR NOT; ITS SLIDER: HOW OFTEN"
@@ -2146,6 +2198,7 @@ FUNCTION TC_hint$ (nm AS STRING)
         CASE ELSE
             r = "THE PREVIEW FOLLOWS EVERY CHANGE"
             IF LEFT$(nm, 2) = "G:" THEN r = "A GRID OF " + MID$(nm, 3) + " CELLS: THE PICTURE STRETCHED TO IT"
+            IF LEFT$(nm, 3) = "PG:" THEN r = _IIF(LEN(TMU_page_note$(VAL(k))), TMU_page_note$(VAL(k)), "LETTERS MAY USE THIS PAGE'S CHARACTERS")
             IF LEFT$(nm, 3) = "PL:" THEN r = "THE C=64 PALETTE THE NEW LAYER GETS: COLODORE (DRAW'S), PEPTO, PETMATE OR VICE"
     END SELECT
     TC_hint$ = r
@@ -2174,6 +2227,7 @@ SUB TC_make_layer
     SELECT CASE TC.kind
         CASE TC_PETSCII: kind = TM_KIND_PETSCII
         CASE TC_ASCII: kind = TM_KIND_ASCII
+        CASE TC_UNICODE: kind = TM_KIND_UNICODE
         CASE ELSE: kind = TM_KIND_ANSI
     END SELECT
     nm = RTRIM$(LAYERS(TC_SRC_LAYER).label) + " " + TC_kind_name$(TC.kind)
@@ -2184,6 +2238,10 @@ SUB TC_make_layer
     IF kind = TM_KIND_PETSCII _ANDALSO TC.c64pal <> TC_PAL_C64 THEN ' (PALETTE: the one it was matched in)
         FOR i = 0 TO 15: TM_PAL(s, i) = TC_PAL(i): NEXT i
     END IF
+    IF kind = TM_KIND_UNICODE THEN
+        TM(s).palN = TC_PALN: TM(s).bgMode = TM_BG_FREE
+        FOR i = 0 TO TC_PALN - 1: TM_PAL(s, i) = TC_PAL(i) OR &HFF000000~&: NEXT i
+    END IF
     TM(s).nineCol = TC_nine_on% ' (TM_img_ensure makes the cells 9 px wide)
     cells = SPACE$(n * TM_CELL_BYTES)
     p = 1
@@ -2192,11 +2250,11 @@ SUB TC_make_layer
         fl = 0: IF c AND TC_CELL_CLEAR THEN fl = TM_F_EMPTY
         bgc = _SHR(c, 16) AND 255
         IF fl = 0 _ANDALSO bgc >= 8 _ANDALSO kind = TM_KIND_ANSI THEN bright = TRUE
-        MID$(cells, p, TM_CELL_BYTES) = TM_make_cell$(c AND 255, _SHR(c, 8) AND 255, bgc, fl)
+        IF kind = TM_KIND_UNICODE THEN MID$(cells, p, TM_CELL_BYTES) = MKL$(c) ELSE MID$(cells, p, TM_CELL_BYTES) = TM_make_cell$(c AND 255, _SHR(c, 8) AND 255, bgc, fl)
         p = p + TM_CELL_BYTES
     NEXT i
     TM_CELLS(s) = cells
-    TM(s).ice = bright
+    TM(s).ice = bright _ORELSE kind = TM_KIND_UNICODE
     IF kind = TM_KIND_PETSCII THEN
         TM(s).bgMode = TM_BG_ONE
         MID$(TM(s).scrBg, 1, 1) = CHR$(TC_BG)
@@ -2245,6 +2303,7 @@ FUNCTION TC_stamp_picture% (s AS INTEGER, fn AS STRING)
     SELECT CASE TM(s).kind
         CASE TM_KIND_PETSCII: TC.kind = TC_PETSCII
         CASE TM_KIND_ASCII: TC.kind = TC_ASCII
+        CASE TM_KIND_UNICODE: TC.kind = TC_UNICODE
         CASE ELSE: TC.kind = TC_ANSI
     END SELECT
     TC.cols = 0: TC.rows = 0
@@ -2260,6 +2319,7 @@ FUNCTION TC_stamp_picture% (s AS INTEGER, fn AS STRING)
             FOR i = 0 TO n - 1
                 c = TC_OUT(i)
                 fl = 0: IF c AND TC_CELL_CLEAR THEN fl = TM_F_EMPTY
+                IF TC.kind = TC_UNICODE THEN MID$(blk, 5 + i * TM_CELL_BYTES, TM_CELL_BYTES) = TC_stamp_cell$(s, c): _CONTINUE
                 MID$(blk, 5 + i * TM_CELL_BYTES, TM_CELL_BYTES) = TM_make_cell$(c AND 255, _SHR(c, 8) AND 255, _SHR(c, 16) AND 255, fl)
             NEXT i
         END IF
@@ -2286,6 +2346,7 @@ END FUNCTION
 '   TCG x y cellw cellh                               (while open on CHARS: the grid's top left, viewport px)
 '   TCU code ...                                     (the characters in the result)
 '   TCO |only                                         (ASCII's USE ONLY, as hex)
+'   TCY way colours paln letters pages ...            (UNICODE: DRAW WITH 0-5, COLORS 0-2, the layer's colours, LETTERS' characters)
 FUNCTION TC_qa_lines$ (ctx AS DIALOG_CTX)
     DIM r AS STRING, lf AS STRING, i AS LONG, n AS LONG, nClear AS LONG, nGlyph AS INTEGER, wB AS LONG, wA AS LONG
     DIM ks AS STRING, k AS STRING, p AS INTEGER, q AS INTEGER, id AS STRING, kf AS SINGLE
@@ -2296,7 +2357,7 @@ FUNCTION TC_qa_lines$ (ctx AS DIALOG_CTX)
     n = CLNG(TC_COLS) * TC_ROWS
     IF n > 0 _ANDALSO UBOUND(TC_OUT) >= n - 1 THEN
         FOR i = 0 TO n - 1
-            IF TC_OUT(i) AND TC_CELL_CLEAR THEN
+            IF TC_OUT(i) AND _IIF(TC.kind = TC_UNICODE, TC_CELL_CLEAR * 2, TC_CELL_CLEAR) THEN
                 nClear = nClear + 1
             ELSEIF seen(TC_OUT(i) AND 255) = 0 THEN
                 seen(TC_OUT(i) AND 255) = TRUE: nGlyph = nGlyph + 1
@@ -2315,6 +2376,7 @@ FUNCTION TC_qa_lines$ (ctx AS DIALOG_CTX)
     r = r + "TCM" + DOCK_n$(TC_PICK) + DOCK_n$(TC_mask_n%(TC.kind)) + " " + TC_mask_hex$(TC.kind) + lf
     IF TC_IS_OPEN _ANDALSO TC_PICK = 2 THEN r = r + "TCG" + DOCK_n$(CLNG((ctx.x + TC_PGX) * ctx.fs / _MAX(1, SCRN.displayScale%))) + DOCK_n$(CLNG((ctx.y + TC_PGY) * ctx.fs / _MAX(1, SCRN.displayScale%))) + DOCK_n$(TC_PK_CW) + DOCK_n$(TC_PK_CH) + lf
     r = r + "TCO |" + TC_hex_of$(TC_ONLY) + lf
+    IF TC.kind = TC_UNICODE THEN r = r + "TCY" + DOCK_n$(TC.uway) + DOCK_n$(TC.ucol) + DOCK_n$(TC_PALN) + DOCK_n$(TC_LETN) + " " + TC_pages$ + lf
     ks = "": FOR i = 0 TO TC_LOCKS: ks = ks + _IIF(TC_BLOCK_LOCK(i), "1", "0"): NEXT i
     r = r + "TCLK " + ks + lf
     ks = TCP_keys$(TC.kind) + " "
@@ -2338,7 +2400,7 @@ FUNCTION TC_qa_lines$ (ctx AS DIALOG_CTX)
             FOR i = 1 TO LEN(id): IF MID$(id, i, 1) = ":" THEN MID$(id, i, 1) = "_"
             NEXT i
             IF UX_box&(id, 4) > 0 _ANDALSO UX_box&(id, 2) > 0 THEN
-                IF UX_box&(id, 0) < TC_COL_W _ANDALSO UX_box&(id, 1) >= 0 _ANDALSO INSTR(" K:ANSI K:ASCII K:PETSCII P:LIST RESET ", " " + k + " ") = 0 THEN ' (in the column: how far it is out of sight)
+                IF UX_box&(id, 0) < TC_COL_W _ANDALSO INSTR(" K:ANSI K:ASCII K:PETSCII K:UNICODE P:LIST RESET ", " " + k + " ") = 0 THEN ' (in the column: how far it is out of sight)
                     IF UX_box&(id, 1) < p THEN r = r + "TCH " + k + DOCK_n$(UX_box&(id, 1) - p) + lf
                     IF UX_box&(id, 1) + UX_box&(id, 3) > q THEN r = r + "TCH " + k + DOCK_n$(UX_box&(id, 1) + UX_box&(id, 3) - q) + lf
                 END IF
@@ -2376,14 +2438,115 @@ END SUB
 ' The controls in the QA dump, one by one ("" = no more).
 FUNCTION TC_qa_name$ (i AS LONG)
     DIM n AS STRING
-    n = VEC_word$("K:ANSI K:ASCII K:PETSCII P:LIST P:PREV P:NEXT P:SAVE P:SAVEAS P:DELETE FIT AUTOH G:40X25 G:50X15 G:60X20 G:80X25 G:80X50 G:132X50 G:160X80 F:16 F:8 F:UP F:LO PL:0 PL:1 PL:2 PL:3 ICE SWAP BGAUTO " + _
+    n = VEC_word$("K:ANSI K:ASCII K:PETSCII K:UNICODE P:LIST P:PREV P:NEXT P:SAVE P:SAVEAS P:DELETE FIT AUTOH G:40X25 G:50X15 G:60X20 G:80X25 G:80X50 G:132X50 G:160X80 F:16 F:8 F:UP F:LO PL:0 PL:1 PL:2 PL:3 ICE SWAP BGAUTO " + _
         "A:COLOUR A:INVERT A:UPPER A:BLOCKS A:BOX A:CONTROL ONLY ONLYX W:0 W:1 W:2 ARESET BRESET PK:GRID PK:ALL PK:NONE PK:INV BK:LIGHT BK:MEDIUM BK:DARK BK:SQUARE BK:HALVES BK:HB_UP BK:HB_DN BK:HB_LT BK:HB_RT " + _
-        "LK:0 LK:1 LK:2 LK:3 LK:4 LK:5 LK:6 LK:7 LK:8 LK:NONE VW:0 VW:1 VW:2 VW:3 Z:FIT Z:50 Z:100 Z:200 AA NINE RESET CONVERT CANCEL", i)
+        "LK:0 LK:1 LK:2 LK:3 LK:4 LK:5 LK:6 LK:7 LK:8 LK:NONE VW:0 VW:1 VW:2 VW:3 Z:FIT Z:50 Z:100 Z:200 AA NINE RESET CONVERT CANCEL U:0 U:1 U:2 U:3 U:4 U:5 C:0 C:1 C:2 PG:START PG:1 PG:2 PG:13 PG:16", i)
     IF LEN(n) = 0 THEN
-        i = i - 78
+        i = i - 93
         IF i \ 3 + 1 > TC_SLN THEN EXIT FUNCTION
         n = MID$("L:S:V:", (i MOD 3) * 2 + 1, 2) + TC_SLK(i \ 3 + 1)
-        i = i + 78
+        i = i + 93
     END IF
     TC_qa_name$ = n
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' UNICODE (mockup + answers Rick, 2026-12-25): native/unicode_conv.h does the matching
+' ---------------------------------------------------------------------------
+
+''
+' The characters LETTERS may use (TC_LET, TC_LETN): the ticked pages', and a space.
+SUB TC_letters ()
+    STATIC was AS LONG
+    DIM p AS INTEGER, i AS INTEGER, k AS INTEGER, cp AS LONG
+    IF was = TC.upages _ANDALSO TC_LETN > 0 THEN EXIT SUB
+    was = TC.upages
+    TC_LETN = 1: TC_LET(0) = 32
+    FOR p = 1 TO 31
+        IF TC.upages AND _SHL(1&, p - 1) THEN
+            FOR i = 0 TO 255
+                k = p * 256 + i
+                IF uc_has&(k) THEN
+                    cp = uc_cp&(k)
+                    IF cp > 32 _ANDALSO (cp < 127 _ORELSE cp > 160) _ANDALSO cp <> 173 THEN ' (no control codes, no soft hyphen)
+                        k = TMU_code%(cp) ' (CP437's own when it has it: as typed ones)
+                        IF k > 0 THEN TC_LET(TC_LETN) = k: TC_LETN = TC_LETN + 1
+                    END IF
+                END IF
+            NEXT i
+        END IF
+    NEXT p
+END SUB
+
+''
+' The ticked pages by number, "1 13", and back.
+FUNCTION TC_pages$ ()
+    DIM i AS INTEGER, r AS STRING
+    FOR i = 1 TO 31
+        IF TC.upages AND _SHL(1&, i - 1) THEN r = r + " " + _TOSTR$(i)
+    NEXT i
+    TC_pages$ = MID$(r, 2)
+END FUNCTION
+
+SUB TC_pages_set (t AS STRING)
+    DIM i AS INTEGER, w AS STRING
+    TC.upages = 0
+    DO
+        w = VEC_word$(t, i): i = i + 1
+        IF LEN(w) = 0 THEN EXIT DO
+        IF VAL(w) >= 1 _ANDALSO VAL(w) <= 31 THEN TC.upages = TC.upages OR _SHL(1&, VAL(w) - 1)
+    LOOP
+END SUB
+
+''
+' DRAW WITH and COLORS.
+FUNCTION TC_ways$ ()
+    DIM l AS STRING, i AS INTEGER
+    FOR i = 0 TO 5: l = l + "<canvas class='way' name='TCW" + _TOSTR$(i) + "' width='12' height='24'></canvas>" + EXPL_item$("HALF|QUADRANT|SEXTANT|OCTANT|BRAILLE|LETTERS", i + 1) + "|": NEXT i
+    TC_ways$ = "<div class='row'><span class='nm'>DRAW WITH</span></div><div class='row ways'>" + TC_seg$("WAY", "U:", "0|1|2|3|4|5", "0|1|2|3|4|5", l, "") + "</div><div class='row'><span class='say2'>{WAYTXT}</span></div>" + _
+        TC_line$("COLORS", TC_seg$("COLORS", "C:", "0|1|2", "0|1|2", "24-BIT|256|PALETTE", ""))
+END FUNCTION
+
+''
+' DRAW WITH's button w: what a cell of it looks like.
+SUB TC_way_pic (w AS INTEGER)
+    DIM im AS LONG, d AS LONG, k AS INTEGER, sx AS INTEGER, sy AS INTEGER, x AS INTEGER, y AS INTEGER, ink AS _UNSIGNED LONG
+    im = _NEWIMAGE(12, 24, 32): IF im >= -1 THEN EXIT SUB
+    d = _DEST: _DEST im: ink = _RGB32(255, 255, 128)
+    CLS , _RGB32(64, 64, 160)
+    IF w = TC_WAY_LETTERS THEN
+        TC_glyph 65, 2, (24 - TC_GH) \ 2, ink
+    ELSE
+        sx = _IIF(w = 0, 1, 2): sy = VAL(MID$("22344", w + 1, 1))
+        FOR k = 0 TO sx * sy - 1
+            IF MID$("10010110", k + 1, 1) = "1" THEN
+                x = (k MOD sx) * 12 \ sx: y = (k \ sx) * 24 \ sy
+                IF w = 4 THEN LINE (x + 2, y + 2)-STEP(2, 2), ink, BF ELSE LINE (x, y)-STEP(12 \ sx - 1, 24 \ sy - 1), ink, BF
+            END IF
+        NEXT k
+    END IF
+    UX_canvas "TCW" + _TOSTR$(w), im
+    _DEST d: _FREEIMAGE im
+END SUB
+
+FUNCTION TC_way_hint$ (w AS INTEGER)
+    SELECT CASE w
+        CASE 0: TC_way_hint$ = "TWO HALVES. EVERY TERMINAL HAS THEM"
+        CASE 1: TC_way_hint$ = "FOUR PIECES. NEARLY EVERY TERMINAL HAS THEM"
+        CASE 2: TC_way_hint$ = "SIX PIECES. UNICODE 13: MOST NEW TERMINALS"
+        CASE 3: TC_way_hint$ = "EIGHT PIECES, THE SHARPEST. UNICODE 16: ONLY THE NEWEST FONTS"
+        CASE 4: TC_way_hint$ = "EIGHT DOTS IN ONE COLOR ON BLACK. EVERY TERMINAL HAS THEM"
+        CASE 5: TC_way_hint$ = "ONE CHARACTER BY HOW MUCH INK IT HAS, FROM THE PAGES YOU TICK (PAGES)"
+    END SELECT
+END FUNCTION
+
+''
+' A converted cell for the UNICODE layer of slot s: its colours are the layer's (new ones added).
+FUNCTION TC_stamp_cell$ (s AS INTEGER, c AS LONG)
+    DIM r AS STRING
+    r = MKL$(c)
+    IF (ASC(r, 4) AND TM_F_EMPTY) = 0 THEN
+        ASC(r, 2) = TM_nearest%(s, TC_PAL(ASC(r, 2))): ASC(r, 3) = TM_nearest%(s, TC_PAL(ASC(r, 3)))
+    END IF
+    TC_stamp_cell$ = r
 END FUNCTION
