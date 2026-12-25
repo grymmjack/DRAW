@@ -157,6 +157,10 @@ Every adjustment with values, and every effect of the EFFECTS menu, opens in the
 - The window opens with the values you **used last**, also after DRAW was closed. **CANCEL** and `Esc` do not change them. `Ctrl+F` applies the last effect again with these values, without a window.
 - `Enter` is **OK**. With several layers selected, all of them get the effect in one undo step.
 
+### Blend Last Effect
+
+`Ctrl+Shift+F` changes how much of the effect you used last stays: **OPACITY** (0 = the picture before it) and **MODE** (any blend mode), shown on the picture. Hold **HOLD TO SEE BEFORE** to compare. **ISOLATE ONTO NEW LAYER** puts the effect on a layer of its own and the layer below back as it was.
+
 ### One-shot
 
 - **Invert** (RGB negative)

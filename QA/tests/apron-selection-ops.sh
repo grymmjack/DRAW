@@ -21,6 +21,7 @@
 # QA-OPTIONS: DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
 
+source "$DRAW_ROOT/QA/canvas-window-lib.sh"
 info "=== Selection actions on an apron-promoted layer ==="
 
 canvas_focus b
@@ -108,9 +109,7 @@ assert_regions_differ "$BLANK_B" "$SNAP_RESULT" "Fill FG filled the polygon sele
 # -- Stroke Selection (dialog defaults, OK) ----------------------------------
 info "Stroke Selection around a rectangle selection"
 rsel C 9
-palette_run "Stroke Selection"
-wait_for 0.5 "Stroke dialog"
-click 414 337; wait_for 0.8 "OK"
+cw_open "Stroke Selection" STROKE; cw_close OK
 key ctrl+d; wait_for 0.2 "Deselect"; park_mouse
 snap C "ops-C-after"
 assert_regions_differ "$BLANK_C" "$SNAP_RESULT" "Stroke Selection drew around the selection where it was drawn"

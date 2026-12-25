@@ -23,10 +23,6 @@ $INCLUDEONCE
 ' to restore original pixels where the layer is transparent.
 DIM SHARED IMGADJ_LAYER_MASK AS LONG
 
-' Set TRUE for one frame when the shared RESET-to-default button is clicked in an
-' effect dialog; the dialog restores its defaults.
-DIM SHARED IMGDLG_RESET_CLICKED AS INTEGER
-
 ' ---- Effect / selection interaction -----------------------------------------
 ' When a marquee/lasso selection is active, effects can either CLIP to it (only
 ' pixels inside the selection change) or use it as the SHAPE (edge effects like

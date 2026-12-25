@@ -99,6 +99,8 @@ View menu shows the modem, and `M` there goes back to the frames.
 - **Grayscale Preview** — `Ctrl+Alt+Shift+G`. Inspect value structure without color distraction.
 - **Reference Image** — `Ctrl+R`. See [Chapter 15](15-reference-import.md).
 
+- **CRT effect** (`Ctrl+Alt+O` on / off, **View → CRT Effect Settings...**): lines, phosphor, dark corners and a tint over the canvas, never in your exports. The settings show on the canvas while you change them. **PRESET** starts from DEFAULT, TV, AMBER or GREEN SCREEN; **SAVE** keeps your own. **CANCEL** puts every value back.
+
 ### Canvas fill & clear
 
 - `Delete` — clear (Edit → Clear). Removes the active selection's pixels (or the whole layer if no selection). No prompt.
@@ -112,6 +114,7 @@ View menu shows the modem, and `M` there goes back to the frames.
   - Drag handles **outward past a canvas edge** to **grow** the canvas in that direction — new pixels are transparent on all layers. This is a quick alternative to the canvas resize dialog when you just need to add space on one side.
   - Arrow keys nudge the crop box 1px; `Shift+Arrow` nudges 10px.
 - **Image → Canvas Resize…** — dialog with anchor selection and pixel/percent toggle.
+- **Image → Resize Image with Content** scales the picture itself, every layer, with hard pixels. Type the size in **PIXELS** or **PERCENT** (sums like `320*2` work), or press **X2** and **/2**. **KEEP SHAPE** changes width and height together. The new size shows beside the window, with a yellow frame for the size now.
 
 ---
 

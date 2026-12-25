@@ -6,6 +6,8 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 ## Unreleased
 
+- **CRT EFFECT SETTINGS, STROKE SELECTION, RESIZE IMAGE WITH CONTENT and BLEND LAST EFFECT** are new windows that sit beside the picture and show the result on it. CRT: presets (TV, AMBER, GREEN SCREEN and your own), and CANCEL puts everything back. STROKE: any color. RESIZE: percent and KEEP SHAPE. BLEND: hold a button to see the picture before the effect.
+- **`Ctrl+Z` after BLEND LAST EFFECT** gives back the whole effect. It used to jump past it, to the picture before the effect.
 - **Right-click the MyPaint brush in the toolbox** to show or hide the MyPaint brushes. The tool in use stays.
 - **View > PANELS lists the panels of the layer kinds by name**: 3D, FILL AND STROKE (vector), RIP, TELETEXT, SHADER, CODE, LIVE EFFECTS and SLICES, beside TEXTMODE and DRAW STRING. They were all behind LAYER PROPERTIES. With another layer selected, a click goes to the topmost layer of that kind.
 - **USED in the TEXTMODE panel** (manual Ch. 7): the characters, colors and color pairs a layer or a marked block uses, counted. Point at a row to light up its cells; paint with it, select its cells, replace it everywhere, or export the list as text or CSV.
