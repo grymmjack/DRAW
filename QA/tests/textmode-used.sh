@@ -5,10 +5,11 @@
 #   click; SELECT ITS CELLS, MAKE IT THE BRUSH, REPLACE WITH... + undo; a marked block; EXPORT LIST
 # Dump: TXU slot inBlk tab byCode rows top pin hot art lit cells ink characters colors; TXUR k n fg bg |name
 # QA-LAUNCH: self
-# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE TEXTMODE_PANEL=TRUE TEXTMODE_PANEL_OPEN=USED
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE TEXTMODE_PANEL=TRUE TEXTMODE_PANEL_TAB=INFO
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 source "$DRAW_ROOT/QA/vector-lib.sh"
+source "$DRAW_ROOT/QA/textmode-panel-lib.sh"
 info "=== USED: characters and colors ==="
 is() { [[ "$1" == $2 ]] && pass "$3: ${1:-none}" || { fail "$3: '$1', wanted '$2'"; screenshot "used-fail"; }; }
 python3 - "$VX" <<'PY'
@@ -19,12 +20,6 @@ PY
 txu() { grep -m1 '^TXU ' "$DK_DUMP" | cut -d' ' -f"$1"; }
 row() { grep "^TXUR $1 " "$DK_DUMP" | head -1 | cut -d' ' -f3; }
 keys() { awk '$1=="TXUR" {printf "%s ", $2}' "$DK_DUMP"; }
-txc() { read -r _ _ C_X C_Y C_W C_H C_VIS C_ON C_DIS _ <<< "$(awk -v c="$1" '$1=="TXPC" && $11==c {print; exit}' "$DK_DUMP")"; [[ -n "$C_H" ]]; }
-pc() { # CODE [dx dy]: click the panel's control
-    dk_park; dk_settle; txc "$1" || { fail "no control $1"; return 1; }
-    [[ "$C_VIS" == -1 ]] || { fail "$1 is not in view"; screenshot "used-view"; return 1; }
-    click $(( C_X + ${2:-$(( C_W / 2 ))} )) $(( C_Y + ${3:-$(( C_H / 2 ))} )); wait_for 0.6 "$1"; dk_park; dk_settle
-}
 nth() { awk -v k="$1" '$1=="TXUR" {if ($2==k) {print n+0; exit} n++}' "$DK_DUMP"; }
 at() { local n; n="$(nth "$1")"; txc USEDLIST; RH=$(( (C_H - 2) / $(grep -c '^TXUR ' "$DK_DUMP") )); echo "$(( C_X + 30 )) $(( C_Y + 1 + n * RH + RH / 2 ))"; }
 pin() { local p; p="$(at "$1")"; click $p; wait_for 0.6 "row $1"; dk_park; dk_settle; }

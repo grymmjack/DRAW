@@ -6,7 +6,18 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 ## Unreleased
 
+- **The TEXTMODE panel is new** (manual Ch. 7): the colors and F-keys stay at the top, everything else is on five tabs, DRAW, BLOCK, FILL, PAGE and (i). Marking a block brings up BLOCK. Lists, pictures for shapes, curves and frames, and boxes to type numbers in replace the rows of chips.
+- **TEXTMODE HELP**: HELP on the panel opens every TEXTMODE key on one sheet. It stays open while you draw, has its own scale, and lays itself out to the size you give it. At 1x it fits beside your art.
+- **IMPORT ANSI and EXPORT ANSI are new windows** (manual Ch. 10): the art at the left with zoom, buttons for the usual sizes and a box for any other. IMPORT can take just a region, and really draws with the file's own font and colors, or without them. EXPORT opens as wide as your picture, and a line you drag compares the two.
+- **EXPORT and IMPORT ANSIMATION, EXPORT TAKE, TAKE TO FRAMES and TRANSITION TO FRAMES play what they make** (manual Ch. 7). FPS, STEPS and times are typed. IMPORT and TAKE TO FRAMES show the frames in a strip; EXPORT TAKE is trimmed by dragging the two ends of the take.
+- **GRADIENT EDITOR, F-KEY CHARACTER SETS, KEY FOR AN ACTION and MAKE LEGAL are new windows**. GRADIENT EDITOR (manual Ch. 9): a bar you click and drag colors on, FLIP, SPACE EVENLY, alpha as 0 to 100 %, and the shapes shown in your colors. F-KEY CHARACTER SETS: all twelve sets as buttons, a character's number to type, defaults for one set or all.
+- **CONFIGURE WORKSPACES is a new window** (manual Ch. 22): buttons and ticks for everything, a hotkey that says whether it is free, and it asks before changes are lost. **Quitting with a changed layout** has a third button, BACK TO DRAW.
+- **LOAD FROM LOSPEC is a new window** (manual Ch. 3): click a palette to see its colors and its maker, tick as many as you like, one DOWNLOAD button. USE IT RIGHT AWAY makes it the palette at once. It is in the command palette too.
+- Fixed: downloading a palette without using it, or turning the LOSPEC / CREATED palettes on or off in the list, put the default palette and its FG / BG in place of yours.
+- **MYPAINT BRUSH SETTINGS** (manual Ch. 9) shows a stroke painted by the brush as you set it, has a box to type each number, and marks what you changed in yellow. One button moves it along the bottom or back into a column.
+- **ANSI layers in any color** (manual Ch. 7): pick a color that is not one of the 16 and it is used as it is. The layer moves to 256 or 24-bit color by itself, an .ans is written that way, and an .ans that has such colors keeps them when it is opened. Stay with the 16 and nothing changes.
 - **CRT EFFECT SETTINGS, STROKE SELECTION, RESIZE IMAGE WITH CONTENT and BLEND LAST EFFECT** are new windows that sit beside the picture and show the result on it. CRT: presets (TV, AMBER, GREEN SCREEN and your own), and CANCEL puts everything back. STROKE: any color. RESIZE: percent and KEEP SHAPE. BLEND: hold a button to see the picture before the effect.
+- **REMAP TO PALETTE twice in a row** (from the menu, `Ctrl+F` or an action) is safe. The second one freed a picture DRAW no longer owned.
 - **`Ctrl+Z` after BLEND LAST EFFECT** gives back the whole effect. It used to jump past it, to the picture before the effect.
 - **Right-click the MyPaint brush in the toolbox** to show or hide the MyPaint brushes. The tool in use stays.
 - **View > PANELS lists the panels of the layer kinds by name**: 3D, FILL AND STROKE (vector), RIP, TELETEXT, SHADER, CODE, LIVE EFFECTS and SLICES, beside TEXTMODE and DRAW STRING. They were all behind LAYER PROPERTIES. With another layer selected, a click goes to the topmost layer of that kind.

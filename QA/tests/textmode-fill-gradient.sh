@@ -14,32 +14,14 @@
 #   6 SOLID again: a click fills the way it did before (no gradient)
 # Dump: TMCR row |cells (code FG BG hex, "...." never written); SELBARC / SELBARF; TGRX.
 # QA-TIMEOUT: 200
-# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE SELECTION_BAR=TRUE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE TEXTMODE_PANEL=TRUE TEXTMODE_PANEL_OPEN=COLORS ANTIALIAS=FALSE FILL_CONTIGUOUS=TRUE FILL_TOLERANCE=0 FILL_TEXTMODE_STOP=BOTH FILL_TEXTMODE_PUT=BOTH TEXTMODE_GRADIENT=SHAPE=LINEAR,REPEAT=CLAMP,REVERSE=FALSE,CURVE=NONE,RULE=NONE,EDGE=0,COLORS=FGBG,MEASURE=FALSE,MODE=FILL
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE SELECTION_BAR=TRUE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE TEXTMODE_PANEL=TRUE TEXTMODE_PANEL_TAB=DRAW ANTIALIAS=FALSE FILL_CONTIGUOUS=TRUE FILL_TOLERANCE=0 FILL_TEXTMODE_STOP=BOTH FILL_TEXTMODE_PUT=BOTH TEXTMODE_GRADIENT=SHAPE=LINEAR,REPEAT=CLAMP,REVERSE=FALSE,CURVE=NONE,RULE=NONE,EDGE=0,COLORS=FGBG,MEASURE=FALSE,MODE=FILL
 # QA-DISPLAY-SCALE: 2
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 
 ROW_H=14 # THEME.TEXT_BAR_ROW_HEIGHT (the stock theme)
 ID_Y0=195 # GUI/SEL-BAR.BI: SBC_FL_Y0 (SOLID, +1 GRADIENT, +2 PATTERN)
-DP_TEXTMODE=$(awk '$1=="CONST" && $2=="DP_TEXTMODE" {print $4; exit}' "$DRAW_ROOT/GUI/DOCK.BI")
-txp_read() { dk_settle; read -r _ T_VIS T_X T_Y T_W T_H T_SC T_CH T_VY T_VH T_COLS T_HOV T_OPEN <<< "$(grep -m1 '^TXP ' "$DK_DUMP")"; T_OPEN=${T_OPEN#|}; }
-surf() { read -r _ _ S_ON S_K S_VX S_VY S_VW S_VH S_UW S_UH S_RDY <<< "$(grep "^PSURF $1 " "$DK_DUMP")"; }
-vx() { surf "$DP_TEXTMODE"; if [[ "$S_ON" == -1 && "$S_UW" -gt 0 ]]; then echo $(( S_VX + ($1 - S_VX) * S_VW / S_UW )); else echo "$1"; fi; }
-vy() { surf "$DP_TEXTMODE"; if [[ "$S_ON" == -1 && "$S_UH" -gt 0 ]]; then echo $(( S_VY + ($1 - S_VY) * S_VH / S_UH )); else echo "$1"; fi; }
-txc() { local l; l=$(awk -v c="$1" '$1=="TXPC" && $11==c {print; exit}' "$DK_DUMP"); [[ -n "$l" ]] || return 1; read -r _ _ C_X C_Y C_W C_H C_VIS C_ON C_DIS _ <<< "$l"; }
-txp_click() { # CODE [right]
-    txp_read
-    if ! txc "$1"; then fail "no control $1 in the panel"; return 1; fi
-    local n=0 dir
-    while [[ "$C_VIS" != -1 && $n -lt 30 ]]; do
-        if (( C_Y > T_VY )); then dir=down; else dir=up; fi
-        "scroll_$dir" "$(vx $(( T_X + T_W / 2 )))" "$(vy $(( T_VY + T_VH / 2 )))"; sleep 0.25; txp_read; txc "$1"; n=$(( n + 1 ))
-    done
-    if [[ "$C_VIS" != -1 ]]; then fail "control $1 is not in view"; return 1; fi
-    local x y; x=$(vx $(( C_X + C_W / 2 ))); y=$(vy $(( C_Y + C_H / 2 )))
-    if [[ "${2:-}" == right ]]; then right_click "$x" "$y"; else click "$x" "$y"; fi
-    wait_for 0.6 "click $1"; dk_park; dk_settle
-}
+source "$DRAW_ROOT/QA/textmode-panel-lib.sh"
 settle() { wait_for "${1:-0.5}" "${2:-settle}"; dk_park; dk_settle; }
 sf_style() { local a; read -r -a a <<< "$(grep -m1 '^SELBARF ' "$DK_DUMP")"; echo "${a[17]}"; }
 sbc() { C_ID=""; read -r _ C_ID C_X C_Y C_W _ <<< "$(grep -m1 "^SELBARC $1 " "$DK_DUMP")"; [[ -n "$C_ID" ]]; }

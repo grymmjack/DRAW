@@ -10,7 +10,7 @@
 #   3. MULTI-COLOR chip: the block's own colours again; Alt+C back to SINGLE
 # Dump: TMFLC fg bg (the float's first drawn cell, as placed on the grid); TMFL; TXPC.
 # QA-TIMEOUT: 200
-# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_PANEL=TRUE TEXTMODE_PANEL_OPEN=BLOCKS ANTIALIAS=FALSE
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_PANEL=TRUE TEXTMODE_PANEL_TAB=BLOCK ANTIALIAS=FALSE
 # =============================================================================
 # QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
@@ -26,27 +26,8 @@ draw_quit; draw_settle
 draw_launch 15
 wait_for 1.2 "DRAW up with a scratch data folder"
 
-DP_TEXTMODE=$(awk '$1=="CONST" && $2=="DP_TEXTMODE" {print $4; exit}' "$DRAW_ROOT/GUI/DOCK.BI")
-txp_read() { dk_settle; read -r _ T_VIS T_X T_Y T_W T_H T_SC T_CH T_VY T_VH T_COLS T_HOV T_OPEN <<< "$(grep -m1 '^TXP ' "$DK_DUMP")"; }
-surf() { read -r _ _ S_ON S_K S_VX S_VY S_VW S_VH S_UW S_UH S_RDY <<< "$(grep "^PSURF $1 " "$DK_DUMP")"; }
-vx() { surf "$DP_TEXTMODE"; if [[ "$S_ON" == -1 && "$S_UW" -gt 0 ]]; then echo $(( S_VX + ($1 - S_VX) * S_VW / S_UW )); else echo "$1"; fi; }
-vy() { surf "$DP_TEXTMODE"; if [[ "$S_ON" == -1 && "$S_UH" -gt 0 ]]; then echo $(( S_VY + ($1 - S_VY) * S_VH / S_UH )); else echo "$1"; fi; }
-txc() { local l; l=$(awk -v c="$1" '$1=="TXPC" && $11==c {print; exit}' "$DK_DUMP"); [[ -n "$l" ]] || return 1; read -r _ _ C_X C_Y C_W C_H C_VIS C_ON C_DIS _ <<< "$l"; }
-txp_at() { # CODE -> PX PY (scrolled into view)
-    txp_read; txc "$1" || return 1
-    local n=0 dir
-    while [[ "$C_VIS" != -1 && $n -lt 30 ]]; do
-        if (( C_Y > T_VY )); then dir=down; else dir=up; fi
-        "scroll_$dir" "$(vx $(( T_X + T_W / 2 )))" "$(vy $(( T_VY + T_VH / 2 )))"; sleep 0.25; txp_read; txc "$1"; n=$(( n + 1 ))
-    done
-    [[ "$C_VIS" == -1 ]] || return 1
-    PX=$(vx $(( C_X + C_W / 2 ))); PY=$(vy $(( C_Y + C_H / 2 )))
-}
-txp_click() { # CODE [right]
-    if ! txp_at "$1"; then fail "no control $1 in view"; return 1; fi
-    if [[ "${2:-}" == right ]]; then right_click "$PX" "$PY"; else click "$PX" "$PY"; fi
-    wait_for 0.6 "click $1"; dk_settle
-}
+source "$DRAW_ROOT/QA/textmode-panel-lib.sh"
+TXP_STAY=1 # (a parked pointer would take the float along)
 bk() { read -r _ BK_KIND BK_N _ _ BK_SET <<< "$(grep -m1 '^TMBK ' "$DK_DUMP")"; BK_SET=${BK_SET#|}; }
 menu_pick() { # VALUE: a row of the open dock menu
     local ry rh

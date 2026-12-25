@@ -627,17 +627,6 @@ SUB ANS_resolve_dims (cols AS INTEGER, rows AS INTEGER)
 END SUB
 
 ''
-' Auto column count for a given cell mode (used to reset the dialog stepper).
-'
-FUNCTION ANS_auto_cols% (cellMode AS INTEGER)
-    DIM cw AS INTEGER, r AS INTEGER
-    cw = SCRN.canvasW: IF cw < 1 THEN cw = 1
-    IF cellMode = ANS_CELLMODE_BLOCK THEN r = cw \ ANS_CELL_W ELSE r = cw
-    IF r < 1 THEN r = 1
-    ANS_auto_cols% = r
-END FUNCTION
-
-''
 ' Serialize the current canvas to an ANSI byte stream (content + optional SAUCE)
 ' using ANS_EXPORT settings. Shared by disk export and the dialog preview.
 '
@@ -731,7 +720,7 @@ SUB EXPORT_ansi
 END SUB
 
 ' =============================================================================
-' Export options dialog (modal). Built on the shared DIALOG_CTX infrastructure.
+' The cells as a picture (the preview of IMPORT / EXPORT ANSI, GUI/ANSI-WINDOWS, and the import).
 ' =============================================================================
 
 ''
@@ -742,12 +731,13 @@ FUNCTION ANS_render_cells_image& (mode AS INTEGER, font8x8 AS INTEGER, cellW AS 
     DIM cellH AS INTEGER, w AS INTEGER, h AS INTEGER, cwUse AS INTEGER, sc AS INTEGER
     DIM img   AS LONG, oldDest AS LONG, finalW AS INTEGER, finalH AS INTEGER, scaled AS LONG
     DIM cx    AS INTEGER, cy AS INTEGER
-    DIM fg    AS _UNSIGNED LONG, bg AS _UNSIGNED LONG
+    DIM fg    AS _UNSIGNED LONG, bg AS _UNSIGNED LONG, own AS INTEGER, m AS _MEM
 
     IF ANS_GRID_COLS <= 0 OR ANS_GRID_ROWS <= 0 THEN EXIT FUNCTION
     cwUse = cellW : IF cwUse < 8 THEN cwUse = 8
     sc    = scale : IF sc < 1 THEN sc = 1
-    cellH = ANS_glyph_cell_h%(font8x8)
+    own   = (ANS_IMP_OWNFONT <> 0 _ANDALSO ANS_IMPORT_FONTH > 0 _ANDALSO LEN(ANS_IMPORT_FONTDATA) >= 256& * ANS_IMPORT_FONTH)
+    cellH = _IIF(own, ANS_IMPORT_FONTH, ANS_glyph_cell_h%(font8x8))
     w     = ANS_GRID_COLS * cwUse
     h     = ANS_GRID_ROWS * cellH
     img&  = _NEWIMAGE(w, h, 32)
@@ -755,6 +745,7 @@ FUNCTION ANS_render_cells_image& (mode AS INTEGER, font8x8 AS INTEGER, cellW AS 
 
     oldDest& = _DEST
     _DEST img&
+    IF own THEN m = _MEMIMAGE(img&)
     FOR cy% = 0 TO ANS_GRID_ROWS - 1
         FOR cx% = 0 TO ANS_GRID_COLS - 1
             SELECT CASE mode
@@ -768,9 +759,15 @@ FUNCTION ANS_render_cells_image& (mode AS INTEGER, font8x8 AS INTEGER, cellW AS 
                     fg = ANS_CELLS(cx%, cy%).fg
                     bg = ANS_CELLS(cx%, cy%).bg
             END SELECT
-            ANS_draw_glyph ANS_CELLS(cx%, cy%).ch, cx% * cwUse, cy% * cellH, fg, bg, font8x8, cwUse
+            IF ANS_IMP_STDPAL THEN fg = ANS_std_color~&(fg): bg = ANS_std_color~&(bg)
+            IF own THEN
+                ANS_draw_own m, ANS_CELLS(cx%, cy%).ch, cx% * cwUse, cy% * cellH, fg, bg, cwUse, cellH
+            ELSE
+                ANS_draw_glyph ANS_CELLS(cx%, cy%).ch, cx% * cwUse, cy% * cellH, fg, bg, font8x8, cwUse
+            END IF
         NEXT cx%
     NEXT cy%
+    IF own THEN _MEMFREE m
     _DEST oldDest&
 
     ' Apply DOS aspect (vertical stretch) + integer scale, if any.
@@ -792,317 +789,33 @@ FUNCTION ANS_render_cells_image& (mode AS INTEGER, font8x8 AS INTEGER, cellW AS 
 END FUNCTION
 
 ''
-' Build a thumbnail of the flattened canvas stretched into tw x th (RGB32).
-' Caller frees the returned handle.
-'
-FUNCTION ANS_make_canvas_thumb& (tw AS INTEGER, th AS INTEGER)
-    DIM flat AS LONG, thumb AS LONG, oldDest AS LONG
-    IF tw < 1 OR th < 1 THEN EXIT FUNCTION
-    flat& = LAYERS_flatten&
-    IF flat& = 0 OR flat& = -1 THEN EXIT FUNCTION
-    thumb& = _NEWIMAGE(tw, th, 32)
-    IF thumb& = 0 OR thumb& = -1 THEN
-        IF flat& < -1 THEN SAFE_FREEIMAGE flat&
-        EXIT FUNCTION
-    END IF
-    oldDest& = _DEST
-    _DEST thumb&
-    CLS , _RGB32(0, 0, 0)
-    _DONTBLEND thumb&
-    _PUTIMAGE (0, 0)-(tw - 1, th - 1), flat&, thumb&
-    _BLEND thumb&
-    _DEST oldDest&
-    IF flat& < -1 THEN SAFE_FREEIMAGE flat&
-    ANS_make_canvas_thumb& = thumb&
+' The height of a cell of the art being imported: its own font's, else 16 / 8.
+FUNCTION ANS_import_cell_h% ()
+    ANS_import_cell_h% = _IIF(ANS_IMP_OWNFONT <> 0 _ANDALSO ANS_IMPORT_FONTH > 0 _ANDALSO LEN(ANS_IMPORT_FONTDATA) >= 256& * ANS_IMPORT_FONTH, ANS_IMPORT_FONTH, ANS_glyph_cell_h%(ANS_IMPORT_FONT8X8))
 END FUNCTION
 
 ''
-' Scale an existing image into a fresh tw x th thumbnail (caller frees).
-'
-FUNCTION ANS_thumb_from& (img AS LONG, tw AS INTEGER, th AS INTEGER)
-    DIM t  AS LONG, oldDest AS LONG
-    IF tw < 1 OR th < 1 OR img = 0 OR img = -1 THEN EXIT FUNCTION
-    DIM iw AS INTEGER, ih AS INTEGER
-    iw% = _WIDTH(img): ih% = _HEIGHT(img)
-    IF iw% < 1 OR ih% < 1 THEN EXIT FUNCTION
-    t& = _NEWIMAGE(tw, th, 32)
-    IF t& = 0 OR t& = -1 THEN EXIT FUNCTION
-    oldDest& = _DEST: _DEST t&: CLS , _RGB32(0, 0, 0): _DONTBLEND t&
-    ' Fit img into tw x th PRESERVING ASPECT RATIO, centered (letterbox). A hard
-    ' stretch to fill wrecks any art whose aspect differs from the box — e.g. an
-    ' 80x506 ANSI colly crushed into a short-wide box aliases into pure noise.
-    DIM sc AS SINGLE
-    sc! = tw / iw%
-    IF th / ih% < sc! THEN sc! = th / ih%
-    DIM dw AS INTEGER, dh AS INTEGER
-    dw% = INT(iw% * sc!) : IF dw% < 1 THEN dw% = 1
-    dh% = INT(ih% * sc!) : IF dh% < 1 THEN dh% = 1
-    DIM dx AS INTEGER, dy AS INTEGER
-    dx% = (tw - dw%) \ 2: dy% = (th - dh%) \ 2
-    _PUTIMAGE (dx%, dy%)-(dx% + dw% - 1, dy% + dh% - 1), img, t&
-    _BLEND t&: _DEST oldDest&
-    ANS_thumb_from& = t&
+' One of the file's own 16 colours as the standard one with its number.
+FUNCTION ANS_std_color~& (c AS _UNSIGNED LONG)
+    DIM i AS INTEGER
+    ANS_std_color~& = c
+    FOR i = 0 TO 15
+        IF ANS_IMPORT_PAL(i) = c THEN ANS_std_color~& = ANS_VGA_PAL(i): EXIT FUNCTION
+    NEXT i
 END FUNCTION
 
 ''
-' Interactive preview viewport: render img into a fresh pw x ph buffer (caller
-' frees) at (fit-scale * zmul), offset by panX/panY from centered. zmul=1 shows
-' the whole art (fit); larger zooms in. Clipped to the buffer, so it is safe to
-' blit straight into a dialog's preview pane. Powers pan (drag) + zoom (wheel).
-'
-FUNCTION ANS_viewport& (img AS LONG, pw AS INTEGER, ph AS INTEGER, zmul AS SINGLE, panX AS INTEGER, panY AS INTEGER)
-    DIM t   AS LONG, oldDest AS LONG
-    IF pw < 1 OR ph < 1 OR img = 0 OR img = -1 THEN EXIT FUNCTION
-    DIM iw  AS INTEGER, ih AS INTEGER
-    iw% = _WIDTH(img): ih% = _HEIGHT(img)
-    IF iw% < 1 OR ih% < 1 THEN EXIT FUNCTION
-    t& = _NEWIMAGE(pw, ph, 32)
-    IF t& = 0 OR t& = -1 THEN EXIT FUNCTION
-    oldDest& = _DEST  : _DEST t& : CLS , _RGB32(0, 0, 0) : _DONTBLEND t&
-    DIM fit AS SINGLE : fit! = pw / iw%
-    IF ph / ih% < fit! THEN fit! = ph / ih%
-    DIM sc  AS SINGLE : sc! = fit! * zmul
-    DIM dw  AS INTEGER, dh AS INTEGER
-    dw% = INT(iw% * sc!) : IF dw% < 1 THEN dw% = 1
-    dh% = INT(ih% * sc!) : IF dh% < 1 THEN dh% = 1
-    DIM dx  AS INTEGER, dy AS INTEGER
-    dx% = (pw - dw%) \ 2 + panX
-    dy% = (ph - dh%) \ 2 + panY
-    _PUTIMAGE (dx%, dy%)-(dx% + dw% - 1, dy% + dh% - 1), img, t&
-    _BLEND t&: _DEST oldDest&
-    ANS_viewport& = t&
-END FUNCTION
-
-''
-' Clamp panX/panY (BYREF) so a zoomed viewport can't be dragged fully off-pane.
-' When the scaled image fits a given axis, that axis locks to centered (pan 0).
-'
-SUB ANS_viewport_clamp (img AS LONG, pw AS INTEGER, ph AS INTEGER, zmul AS SINGLE, panX AS INTEGER, panY AS INTEGER)
-    IF img = 0 OR img = -1 THEN EXIT SUB
-    DIM iw   AS INTEGER, ih AS INTEGER : iw% = _WIDTH(img): ih% = _HEIGHT(img)
-    IF iw% < 1 OR ih% < 1 THEN EXIT SUB
-    DIM fit  AS SINGLE : fit! = pw / iw%
-    IF ph / ih% < fit! THEN fit! = ph / ih%
-    DIM sc   AS SINGLE                 : sc! = fit! * zmul
-    DIM dw   AS INTEGER, dh AS INTEGER : dw% = INT(iw% * sc!) : dh% = INT(ih% * sc!)
-    DIM limX AS INTEGER, limY AS INTEGER
-    IF dw% > pw THEN limX% = (dw% - pw) \ 2 + 8 ELSE limX% = 0
-    IF dh% > ph THEN limY% = (dh% - ph) \ 2 + 8 ELSE limY% = 0
-    IF panX > limX% THEN panX = limX%
-    IF panX < -limX% THEN panX = -limX%
-    IF panY > limY% THEN panY = limY%
-    IF panY < -limY% THEN panY = -limY%
+' Character ch of the font in the file, into image memory m (32-bit), its cell filled.
+SUB ANS_draw_own (m AS _MEM, ch AS INTEGER, atX AS LONG, atY AS LONG, fg AS _UNSIGNED LONG, bg AS _UNSIGNED LONG, cellW AS INTEGER, cellH AS INTEGER)
+    DIM y AS LONG, x AS INTEGER, bits AS INTEGER, o AS _OFFSET, stride AS LONG, b AS _UNSIGNED LONG
+    b = bg: IF b = 0 THEN b = _RGB32(0, 0, 0)
+    stride = ANS_GRID_COLS * CLNG(cellW) * 4
+    FOR y = 0 TO cellH - 1
+        o = m.OFFSET + (atY + y) * stride + atX * 4
+        bits = ASC(ANS_IMPORT_FONTDATA, (ch AND 255) * CLNG(cellH) + y + 1) * 2
+        IF cellW > 8 _ANDALSO ch >= 192 _ANDALSO ch <= 223 _ANDALSO (bits AND 2) <> 0 THEN bits = bits + 1
+        FOR x = 0 TO cellW - 1
+            IF bits AND _SHR(256, x) THEN _MEMPUT m, o + x * 4, fg ELSE _MEMPUT m, o + x * 4, b
+        NEXT x
+    NEXT y
 END SUB
-
-''
-' Show the ANSI export options dialog. Returns TRUE if the user pressed OK.
-' Controls: SOURCE (document / current layer / selection), COLOR mode,
-' CELLS mapping, FONT, and SIZE columns — all with a live split preview.
-'
-FUNCTION ANSI_export_dialog%
-    DIM ctx         AS DIALOG_CTX
-    DIM tw          AS INTEGER, th AS INTEGER
-    DIM k           AS LONG
-    DIM btnW        AS INTEGER, btnH AS INTEGER, btnY AS INTEGER, okX AS INTEGER, cxX AS INTEGER
-    DIM nativeImg   AS LONG, srcImg AS LONG
-    DIM selSrc      AS INTEGER, selMode AS INTEGER, selCell AS INTEGER, selFont8 AS INTEGER, selCols AS INTEGER, i AS INTEGER
-    DIM cols        AS INTEGER, rows AS INTEGER, cellH AS INTEGER, cw AS INTEGER, ch AS INTEGER, stp AS INTEGER
-    DIM autoC       AS INTEGER, isAuto AS INTEGER, sizeInfo AS STRING, hasSel AS INTEGER
-    DIM srcY        AS INTEGER, modeY AS INTEGER, cellY AS INTEGER, fontY AS INTEGER, encY AS INTEGER, sizeY AS INTEGER, selUtf8 AS INTEGER
-    DIM tgX         AS INTEGER, tgW AS INTEGER, tgH AS INTEGER, tgGap AS INTEGER
-    DIM twoX        AS INTEGER, twoW AS INTEGER, twoGap AS INTEGER
-    DIM srcX        AS INTEGER, srcW AS INTEGER, srcGap AS INTEGER
-    DIM mnX         AS INTEGER, plX AS INTEGER, stW AS INTEGER, numX AS INTEGER, infoX AS INTEGER
-    DIM srcDirty    AS INTEGER, cellsDirty AS INTEGER, previewDirty AS INTEGER
-    DIM viewDirty   AS INTEGER, selZoom AS SINGLE, panX AS INTEGER, panY AS INTEGER
-    DIM prevY       AS INTEGER, inPane AS INTEGER
-    DIM expDragging AS INTEGER, expDSX AS INTEGER, expDSY AS INTEGER, expDPX AS INTEGER, expDPY AS INTEGER
-    STATIC modeName(0 TO 3) AS STRING
-    STATIC srcName(0 TO 2) AS STRING
-    modeName(0) = "16"       : modeName(1) = "ICE"  : modeName(2) = "256" : modeName(3) = "RGB"
-    srcName(0)  = "DOCUMENT" : srcName(1) = "LAYER" : srcName(2) = "SELECTION"
-
-    hasSel = SELECTION_has_active%
-    IF hasSel THEN selSrc = ANS_SRC_SELECTION ELSE selSrc = ANS_SRC_FLAT
-    selCell  = ANS_EXPORT.cellMode
-    selFont8 = ANS_EXPORT.font8x8: selUtf8 = ANS_EXPORT.utf8
-    cw       = 1: ch = 1: selCols = 1
-
-    DIALOG_init ctx, 344, 371
-    ctx.prevH     = 112
-    tw            = ctx.w - 2 : th = ctx.prevH
-    ctx.origThumb = 0         : ctx.previewThumb = 0
-    ctx.splitX    = ctx.w \ 2
-    selZoom!      = 1.0: panX = 0: panY = 0: viewDirty = -1
-    prevY         = THEME.DIALOG_title_height% + 2
-
-    srcY  = THEME.DIALOG_title_height% + 2 + ctx.prevH + 8
-    modeY = srcY + 21
-    cellY = modeY + 21
-    fontY = cellY + 21
-    encY  = fontY + 21
-    sizeY = encY + 21
-    srcX  = 52 : srcW = 74 : srcGap = 78
-    tgX   = 52 : tgW = 56  : tgH = 15             : tgGap = 60
-    twoX  = 52 : twoW = 88 : twoGap = 92
-    mnX   = 52 : stW = 18  : numX = mnX + stW + 8 : plX = numX + 40 : infoX = plX + stW + 8
-
-    btnW = 96: btnH = 22
-    btnY = ctx.h - btnH - 12
-    okX  = ctx.w - btnW * 2 - 16
-    cxX  = ctx.w - btnW - 10
-
-    srcDirty = -1: cellsDirty = -1: previewDirty = -1
-    DO
-        DIALOG_poll_mouse ctx
-        k& = _KEYHIT
-        IF k& = 13 THEN ctx.done = TRUE : ctx.result = TRUE
-        IF k& = 27 THEN ctx.done = TRUE : ctx.result = FALSE
-
-        ' --- Source radios (rebuild source image + grid) ---
-        FOR i = 0 TO 2
-            IF DIALOG_hit%(ctx, srcX + i * srcGap, srcY, srcW, tgH) THEN
-                IF selSrc <> i THEN selSrc = i: srcDirty = -1
-            END IF
-        NEXT i
-        ' --- Colour mode radios (recolour only) ---
-        FOR i = 0 TO 3
-            IF DIALOG_hit%(ctx, tgX + i * tgGap, modeY, tgW, tgH) THEN
-                IF selMode <> i THEN selMode = i: previewDirty = -1
-            END IF
-        NEXT i
-        ' --- Cell-size mode (rebuild grid) ---
-        IF DIALOG_hit%(ctx, twoX, cellY, twoW, tgH) THEN
-            IF selCell <> ANS_CELLMODE_BLOCK THEN selCell = ANS_CELLMODE_BLOCK: selCols = ANS_auto_cols%(selCell): cellsDirty = -1
-        END IF
-        IF DIALOG_hit%(ctx, twoX + twoGap, cellY, twoW, tgH) THEN
-            IF selCell <> ANS_CELLMODE_PERPIXEL THEN selCell = ANS_CELLMODE_PERPIXEL: selCols = ANS_auto_cols%(selCell): cellsDirty = -1
-        END IF
-        ' --- Font (rebuild grid) ---
-        IF DIALOG_hit%(ctx, twoX, fontY, twoW, tgH) THEN
-            IF selFont8 <> 0 THEN selFont8 = 0: cellsDirty = -1
-        END IF
-        IF DIALOG_hit%(ctx, twoX + twoGap, fontY, twoW, tgH) THEN
-            IF selFont8 = 0 THEN selFont8 = -1: cellsDirty = -1
-        END IF
-        IF DIALOG_hit%(ctx, twoX, encY, twoW, tgH) THEN selUtf8 = 0
-        IF DIALOG_hit%(ctx, twoX + twoGap, encY, twoW, tgH) THEN selUtf8 = -1
-        ' --- Column steppers (rebuild grid) ---
-        stp = 1: IF selCell = ANS_CELLMODE_PERPIXEL THEN stp = 8
-        IF DIALOG_hit%(ctx, mnX, sizeY, stW, tgH) THEN
-            selCols = selCols - stp: IF selCols < 1 THEN selCols = 1
-            cellsDirty = -1
-        END IF
-        IF DIALOG_hit%(ctx, plX, sizeY, stW, tgH) THEN
-            selCols = selCols + stp: IF selCols > cw THEN selCols = cw
-            cellsDirty = -1
-        END IF
-
-        IF DIALOG_hit%(ctx, okX, btnY, btnW, btnH) THEN ctx.done = TRUE : ctx.result = TRUE
-        IF DIALOG_hit%(ctx, cxX, btnY, btnW, btnH) THEN ctx.done = TRUE : ctx.result = FALSE
-
-        ' Rebuild the source image (sets ANS_SRC_W/H) + orig thumb + detect + dims.
-        IF srcDirty THEN
-            ANS_EXPORT.source = selSrc
-            IF srcImg& < -1 THEN SAFE_FREEIMAGE srcImg&
-            srcImg& = ANS_get_source_image&(selSrc)
-            cw      = ANS_SRC_W: ch = ANS_SRC_H
-            IF cw < 1 THEN cw = 1
-            IF ch < 1 THEN ch = 1
-            selMode  = ANS_detect_palette%(srcImg&)
-            selCols  = ANS_auto_cols%(selCell)
-            panX     = 0 : panY = 0        : selZoom! = 1.0                      ' reset the view to fit on a new source
-            srcDirty = 0 : cellsDirty = -1 : viewDirty = -1
-        END IF
-
-        ' Resolve current cols/rows from the selections + source dims.
-        IF selFont8 THEN cellH = ANS_CELL_H8 ELSE cellH = ANS_CELL_H16
-        cols  = selCols                                            : IF cols < 1 THEN cols = 1
-        rows  = INT(cols * (ch / cw) * (ANS_CELL_W / cellH) + 0.5) : IF rows < 1 THEN rows = 1
-        autoC = ANS_auto_cols%(selCell)                            : isAuto = (selCols = autoC)
-
-        IF cellsDirty THEN
-            IF srcImg& < -1 THEN ANS_build_cells srcImg&, cols, rows
-            cellsDirty = 0: previewDirty = -1
-        END IF
-        IF previewDirty THEN
-            IF nativeImg& < -1 THEN SAFE_FREEIMAGE nativeImg&
-            nativeImg&   = ANS_render_cells_image&(selMode, selFont8, 8, 100, 1) ' converted raster (kept for the viewport)
-            previewDirty = 0: viewDirty = -1
-        END IF
-
-        ' --- Preview zoom (wheel) + pan (left-drag away from the split handle) ---
-        ' Both halves share one zoom/pan so the before/after split stays aligned.
-        inPane% = (ctx.mx >= 1 AND ctx.mx < ctx.w - 1 AND ctx.my >= prevY AND ctx.my < prevY + ctx.prevH)
-        IF inPane% AND ctx.mwheel <> 0 THEN
-            IF ctx.mwheel < 0 THEN selZoom! = selZoom! * 1.25 ELSE selZoom! = selZoom! / 1.25
-            IF selZoom! < 1.0 THEN selZoom! = 1.0
-            IF selZoom! > 24.0 THEN selZoom! = 24.0
-            viewDirty = -1
-        END IF
-        IF inPane% AND ctx.mb1 AND NOT ctx.splitDrag AND NOT ctx.moveDrag THEN
-            IF NOT expDragging% THEN expDragging% = TRUE: expDSX% = ctx.mx: expDSY% = ctx.my: expDPX% = panX: expDPY% = panY
-            panX      = expDPX% + (ctx.mx - expDSX%)
-            panY      = expDPY% + (ctx.my - expDSY%)
-            viewDirty = -1
-        END IF
-        IF NOT ctx.mb1 THEN expDragging% = FALSE
-
-        IF viewDirty THEN
-            ANS_viewport_clamp srcImg&, tw, th, selZoom!, panX, panY
-            IF ctx.origThumb < -1 THEN SAFE_FREEIMAGE ctx.origThumb
-            ctx.origThumb = ANS_viewport&(srcImg&, tw, th, selZoom!, panX, panY)
-            IF ctx.previewThumb < -1 THEN SAFE_FREEIMAGE ctx.previewThumb
-            ctx.previewThumb = ANS_viewport&(nativeImg&, tw, th, selZoom!, panX, panY)
-            viewDirty        = 0
-        END IF
-
-        _DEST ctx.imgHandle
-        DIALOG_draw_frame ctx, "EXPORT ANSI"
-        DIALOG_draw_preview ctx
-
-        DIALOG_draw_label ctx, 8, srcY + 2, "FROM:"
-        FOR i = 0 TO 2
-            DIALOG_draw_toggle srcX + i * srcGap, srcY, srcW, tgH, srcName(i), (selSrc = i)
-        NEXT i
-        DIALOG_draw_label ctx, 8, modeY + 2, "COLOR:"
-        FOR i = 0 TO 3
-            DIALOG_draw_toggle tgX + i * tgGap, modeY, tgW, tgH, modeName(i), (selMode = i)
-        NEXT i
-        DIALOG_draw_label ctx, 8, cellY + 2, "CELLS:"
-        DIALOG_draw_toggle twoX, cellY, twoW, tgH, "1:1 8PX", (selCell            = ANS_CELLMODE_BLOCK)
-        DIALOG_draw_toggle twoX + twoGap, cellY, twoW, tgH, "PER-PIXEL", (selCell = ANS_CELLMODE_PERPIXEL)
-        DIALOG_draw_label ctx, 8, fontY + 2, "FONT:"
-        DIALOG_draw_toggle twoX, fontY, twoW, tgH, "VGA 8X16", (selFont8 = 0)
-        DIALOG_draw_toggle twoX + twoGap, fontY, twoW, tgH, "VGA50 8X8", (selFont8 <> 0)
-        DIALOG_draw_label ctx, 8, encY + 2, "TEXT:"
-        DIALOG_draw_toggle twoX, encY, twoW, tgH, "DOS CP437", (selUtf8 = 0)
-        DIALOG_draw_toggle twoX + twoGap, encY, twoW, tgH, "UTF-8", (selUtf8 <> 0)
-        DIALOG_draw_label ctx, 8, sizeY + 2, "SIZE:"
-        DIALOG_draw_button_role ctx, mnX, sizeY, stW, tgH, "-", DLG_BTN_PLAIN
-        DIALOG_draw_label ctx, numX, sizeY + 2, LTRIM$(STR$(cols))
-        DIALOG_draw_button_role ctx, plX, sizeY, stW, tgH, "+", DLG_BTN_PLAIN
-        sizeInfo = "X " + LTRIM$(STR$(rows)) + " CELLS"
-        IF isAuto THEN sizeInfo = sizeInfo + "  [AUTO]"
-        DIALOG_draw_label ctx, infoX, sizeY + 2, sizeInfo
-
-        DIALOG_draw_button_role ctx, okX, btnY, btnW, btnH, "OK", DLG_BTN_PRIMARY
-        DIALOG_draw_button_role ctx, cxX, btnY, btnW, btnH, "CANCEL", DLG_BTN_CANCEL
-        DIALOG_blit ctx
-    LOOP UNTIL ctx.done
-
-    IF srcImg& < -1 THEN SAFE_FREEIMAGE srcImg&
-    IF nativeImg& < -1 THEN SAFE_FREEIMAGE nativeImg&
-    IF ctx.result THEN
-        ANS_EXPORT.source   = selSrc
-        ANS_EXPORT.mode     = selMode
-        ANS_EXPORT.cellMode = selCell
-        ANS_EXPORT.font8x8  = selFont8
-        ANS_EXPORT.utf8     = selUtf8
-        ANS_EXPORT.cols     = selCols
-        ANS_EXPORT.autoSize = isAuto
-        IF selMode = ANS_MODE_ICE THEN ANS_EXPORT.ice = -1 ELSE ANS_EXPORT.ice = 0
-    END IF
-    ANSI_export_dialog% = ctx.result
-    DIALOG_cleanup ctx
-END FUNCTION

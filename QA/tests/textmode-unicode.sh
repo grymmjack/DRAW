@@ -5,10 +5,11 @@
 #   CP437 cells; the panel: which parts of a cell the tools draw, pages of characters; undo
 # Dump: TMU parts page colours; TMUR row |codepoints in hex, "." blank. TXPC = the panel's controls.
 # QA-LAUNCH: self
-# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE TEXTMODE_PANEL=TRUE TEXTMODE_PANEL_OPEN=KEYS ANTIALIAS=FALSE
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE TEXTMODE_PANEL=TRUE TEXTMODE_PANEL_TAB=DRAW ANTIALIAS=FALSE
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 source "$DRAW_ROOT/QA/vector-lib.sh"
+source "$DRAW_ROOT/QA/textmode-panel-lib.sh"
 info "=== UNICODE TEXTMODE layers ==="
 is() { [[ "$1" == $2 ]] && pass "$3: ${1:-none}" || { fail "$3: '$1', wanted '$2'"; screenshot "unicode-fail"; }; }
 info "--- files ---"
@@ -39,19 +40,13 @@ vx_run m "$VX/many.utf8ans" --export "$VX/m.png"; read -r M1 M2 <<< "$(vx_px "$V
 info "--- the panel, drawing ---"
 rowu() { sed -n "s/^TMUR $1 |//p" "$DK_DUMP" | head -1; }
 tmu() { grep -m1 '^TMU ' "$DK_DUMP" | cut -d' ' -f$1; }
-txc() { read -r _ _ C_X C_Y C_W C_H C_VIS C_ON C_DIS _ <<< "$(awk -v c="$1" '$1=="TXPC" && $11==c {print; exit}' "$DK_DUMP")"; [[ -n "$C_H" ]]; }
-pc() { # CODE [dx dy]: click the panel's control
-    dk_park; dk_settle; txc "$1" || { fail "no control $1"; return 1; }
-    [[ "$C_VIS" == -1 ]] || { fail "$1 is not in view"; screenshot "unicode-view"; return 1; }
-    click $(( C_X + ${2:-$(( C_W / 2 ))} )) $(( C_Y + ${3:-$(( C_H / 2 ))} )); wait_for 0.6 "$1"; dk_park; dk_settle
-}
 DRAW_EXTRA_ARGS="--textmode ansi"; draw_launch 15; DRAW_EXTRA_ARGS=""
 wait_for 1.5 "launched"; assert_no_crash; dk_begin; key t; wait_for 0.6 "Text tool"; dk_park; dk_settle; screenshot "unicode-start"
 read -r _ _ _ _ CW CH X0 Y0 _ <<< "$(grep -m1 '^TMHG ' "$DK_DUMP")"; px() { vx_xy $(( X0 + $1 )) $(( Y0 + $2 )); }
 click $(px 2 $(( CH * 5 + 2 ))); wait_for 0.6 "editing"
-pc KIND3 && is "$(tmu 2) $(tmu 4)" "4 16" "UNICODE: octants, 16 colours so far"
+txp_pick KIND 3 && is "$(tmu 2) $(tmu 4)" "4 16" "UNICODE: octants, 16 colours so far"
 screenshot "unicode-panel"
-pc RES3 && is "$(tmu 2)" 3 "SEXTANTS"
+txp_pick RES 2 && is "$(tmu 2)" 3 "SEXTANTS"
 read -r _ _ _ _ CW CH X0 Y0 _ <<< "$(grep -m1 '^TMHG ' "$DK_DUMP")"
 key Escape; wait_for 0.4 "done"; park_mouse; key r; wait_for 0.6 "Rect"; dk_park; dk_settle; read -r _ _ _ _ CW CH X0 Y0 _ <<< "$(grep -m1 '^TMHG ' "$DK_DUMP")"
 info "cells ${CW}x$CH at $X0,$Y0"
@@ -72,6 +67,6 @@ txc PAGEPREV; right_click $(( C_X + 3 )) $(( C_Y + 3 )); wait_for 0.6 "the list"
 is "$(sed -n 's/^MODAL \([a-z]*\) .*/\1/p' "$DK_DUMP.modal")" tmupages "a right-click on <: the pages"
 read -r _ _ RX RY RW RH <<< "$(grep -m1 '^ROW 9 ' "$DK_DUMP.modal")"; click $(( RX + RW / 2 )) $(( RY + RH / 2 )); wait_for 0.6 "page 9"; dk_park; dk_settle; is "$(tmu 3)" 9 "its tenth row"
 pc PAGE && key Escape; wait_for 0.4 "ESC"; dk_park; dk_settle; is "$(tmu 3)" 9 "the name opens it too, ESC keeps the page"
-pc KIND1 && is "$(tmu 2)" "" "back to ANSI"; key ctrl+z; wait_for 0.6 "undo"; dk_park; dk_settle; is "$(tmu 2)" 3 "Ctrl+Z: UNICODE"
+txp_pick KIND 1 && is "$(tmu 2)" "" "back to ANSI"; key ctrl+z; wait_for 0.6 "undo"; dk_park; dk_settle; is "$(tmu 2)" 3 "Ctrl+Z: UNICODE"
 assert_no_crash
 vx_done

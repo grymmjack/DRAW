@@ -5,8 +5,9 @@
 # prompt; exiting while CURRENT has changes asks for a name instead:
 #   change   float the edit bar in Default -> CURRENT, no prompt
 #   prompt   Alt+X -> the "Save Your Workspace" prompt keeps DRAW open
+#   back     a built-in name is refused; BACK TO DRAW: DRAW does not quit
 #   save     type a name + Enter -> DRAW exits; <name>.workspace holds the layout
-#            and ("Make this my default workspace", on by default) DRAW.cfg's
+#            and ("DRAW STARTS IN IT FROM NOW ON", ticked at first) DRAW.cfg's
 #            WORKSPACE= is the new one
 #   reopen   DRAW starts in it, edit bar floating
 # The prompt is off for every other test (harness override
@@ -15,6 +16,7 @@
 # =============================================================================
 
 source "$DRAW_ROOT/QA/tbed-lib.sh"
+source "$DRAW_ROOT/QA/art-window-lib.sh"
 tb_reset_ws
 
 info "=== CURRENT workspace + exit prompt ==="
@@ -35,6 +37,12 @@ sleep 1.2
 screenshot "current-exit-prompt"
 if kill -0 "$DRAW_PID" 2>/dev/null; then pass "the exit prompt holds DRAW open"; else fail "DRAW exited without the prompt"; fi
 
+aw_wait SAVE_YOUR_WORKSPACE
+type_text "Photoshop"; key Tab; wait_for 0.4 "typed"; aw_read
+[[ "$(aw_err)" == *"BUILT IN"* ]] && pass "a built-in name is refused: $(aw_err)" || fail "Photoshop: err '$(aw_err)'"
+aw_click CANCEL "BACK TO DRAW"; wait_for 1.0 "back"
+if kill -0 "$DRAW_PID" 2>/dev/null && [[ "$AW_ON" == 0 ]]; then pass "BACK TO DRAW: DRAW stays"; else fail "BACK TO DRAW: window open $AW_ON"; fi
+dk_park; dk_settle; key alt+x; aw_wait SAVE_YOUR_WORKSPACE
 type_text "My Panels"
 sleep 0.3
 key Return

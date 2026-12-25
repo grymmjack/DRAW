@@ -22,6 +22,39 @@ END SUB
 
 
 ''
+' The palette list read again (a file came or went), the palette in use left as it is.
+' (PALETTE_LOADER_scan_folder loads the default one: a download not taken into use put its
+' colors, FG and BG in place of yours, 2026-12-25.) The list is sorted, so the one in use may
+' have another index now: anything keyed by index is stale - PALETTE_PREVIEW_invalidate_all.
+'
+SUB PALETTE_LOADER_rescan ()
+    DIM keep(0 TO 255) AS COLOR_OBJ, n AS INTEGER, i AS LONG, f AS STRING, nm AS STRING, cnt AS INTEGER
+    DIM fg AS INTEGER, bg AS INTEGER, fgC AS _UNSIGNED LONG, bgC AS _UNSIGNED LONG, bgT AS INTEGER
+    n = PAL_COLOR_COUNT%
+    IF PALETTE_LOADER_CURRENT_IDX% >= 0 _ANDALSO PALETTE_LOADER_CURRENT_IDX% < PALETTE_LOADER_COUNT% THEN
+        f = RTRIM$(PALETTE_LIST(PALETTE_LOADER_CURRENT_IDX%).filename)
+        nm = PALETTE_LIST(PALETTE_LOADER_CURRENT_IDX%).pname: cnt = PALETTE_LIST(PALETTE_LOADER_CURRENT_IDX%).count
+    END IF
+    FOR i = 0 TO 255: keep(i) = PAL(i): NEXT i
+    fg = PAL_FG_IDX%: bg = PAL_BG_IDX%: fgC = PAINT_COLOR~&: bgC = PAINT_BG_COLOR~&: bgT = PAL_BG_IS_TRANSPARENT%
+    PALETTE_LOADER_COUNT% = 0
+    PALETTE_LOADER_scan_folder "./ASSETS/PALETTES"
+    PALETTE_LOADER_scan_user_folders
+    IF n < 1 THEN EXIT SUB
+    FOR i = 0 TO 255: PAL(i) = keep(i): NEXT i
+    PAL_COLOR_COUNT% = n
+    PAL_FG_IDX% = fg: PAL_BG_IDX% = bg: PAINT_COLOR~& = fgC: PAINT_BG_COLOR~& = bgC: PAL_BG_IS_TRANSPARENT% = bgT
+    IF LEN(f) = 0 THEN EXIT SUB
+    FOR i = 0 TO PALETTE_LOADER_COUNT% - 1
+        IF RTRIM$(PALETTE_LIST(i).filename) = f THEN
+            PALETTE_LOADER_CURRENT_IDX% = i: PALETTE_LIST(i).pname = nm: PALETTE_LIST(i).count = cnt
+            EXIT FOR
+        END IF
+    NEXT i
+END SUB
+
+
+''
 ' Scan a folder for .GPL palette files
 ' @param folder STRING - Path to scan
 '
@@ -722,9 +755,7 @@ SUB PALETTE_LOADER_create_from_image (maxColors AS INTEGER)
     _LOGINFO "PALETTE_LOADER_create_from_image: saved " + _TRIM$(STR$(colorFound%)) + " colors to " + newFilePath$
 
     ' Reload the palette list
-    PALETTE_LOADER_COUNT% = 0
-    PALETTE_LOADER_scan_folder "./ASSETS/PALETTES"
-    PALETTE_LOADER_scan_user_folders
+    PALETTE_LOADER_rescan
     ' Indices shifted — the index-keyed chip cache must go with them
     PALETTE_PREVIEW_invalidate_all
 
@@ -849,9 +880,7 @@ END SUB
 '
 SUB PALETTE_LOADER_switch_to_file (filePath AS STRING)
     DIM wanted AS STRING : wanted$ = filePath$ ' BYREF: copy before the rescan
-    PALETTE_LOADER_COUNT% = 0
-    PALETTE_LOADER_scan_folder "./ASSETS/PALETTES"
-    PALETTE_LOADER_scan_user_folders
+    PALETTE_LOADER_rescan
     PALETTE_PREVIEW_invalidate_all
     DIM newIdx AS INTEGER : newIdx% = -1
     DIM pi     AS INTEGER

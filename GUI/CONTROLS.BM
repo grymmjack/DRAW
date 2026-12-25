@@ -4,7 +4,7 @@
 ' CUSTOMIZE CONTROLS (Edit menu): every key and mouse binding by category, found
 ' by name, by the key's text or by pressing the key (BY KEY), changed right in its
 ' row; nothing counts until OK. One UX form on GUI/UX-WINDOW (CTLW_). Under it the
-' text of a binding (CTRL_) and the small REBIND KEY box the ACTIONS panel opens
+' text of a binding (CTRL_) and the KEY FOR AN ACTION window the ACTIONS panel opens
 ' (CTRL_assign_key%).
 '
 ' @author Rick Christy <grymmjack@gmail.com>
@@ -189,280 +189,65 @@ END FUNCTION
 
 
 ''
-' Clip a label to fit within maxW pixels, adding an ellipsis if truncated.
-'
-FUNCTION CTRL_clip_label$ (s AS STRING, maxW AS INTEGER)
-    IF _PRINTWIDTH(s$) <= maxW THEN CTRL_clip_label$ = s$: EXIT FUNCTION
-    DIM t AS STRING
-    t$ = s$
-    DO WHILE LEN(t$) > 1 AND _PRINTWIDTH(t$ + "...") > maxW
-        t$ = LEFT$(t$, LEN(t$) - 1)
-    LOOP
-    CTRL_clip_label$ = t$ + "..."
-END FUNCTION
-
-
-
-''
-' Draw a labelled bar button with a hover state.
-'
-SUB CTRL_draw_bar_btn (bx AS INTEGER, by AS INTEGER, bw AS INTEGER, bh AS INTEGER, lbl AS STRING, hov AS INTEGER)
-    DIM bg AS _UNSIGNED LONG
-    IF hov THEN bg~& = THEME.DIALOG_button_hover_bg~& ELSE bg~& = THEME.DIALOG_button_bg~&
-    LINE (bx, by)-(bx + bw, by + bh), bg~&, BF
-    LINE (bx, by)-(bx + bw, by + bh), THEME.DIALOG_button_border~&, B
-    COLOR THEME.DIALOG_button_fg~&
-    _UPRINTSTRING (bx + (bw - _PRINTWIDTH(lbl$)) \ 2, by + (bh - 8) \ 2), lbl$
-END SUB
-
-
-
-''
-' Draw a labelled checkbox (drawn to the current _DEST).
-'
-SUB CTRL_draw_check (cx AS INTEGER, cy AS INTEGER, lbl AS STRING, checked AS INTEGER)
-    LINE (cx, cy)-(cx + 11, cy + 11), THEME.DIALOG_checkbox_bg~&, BF
-    LINE (cx, cy)-(cx + 11, cy + 11), THEME.DIALOG_checkbox_border~&, B
-    IF checked THEN
-        COLOR THEME.DIALOG_checkbox_mark~&
-        _UPRINTSTRING (cx + 2, cy + 1), "x"
-    END IF
-    COLOR THEME.DIALOG_label_fg~&
-    _UPRINTSTRING (cx + 16, cy + 1), UCASE$(lbl$)
-END SUB
-
-
-
-''
-' Rebind capture modal for one keyboard binding (nested on DIALOG_CTX). The user
-' toggles Ctrl/Shift/Alt and presses a base key (letters normalised to lowercase to
-' match the registry). A conflicting binding is shown as a warning; on OK the new
-' binding is applied via BINDINGS_set_override and, per Rick's "warn + steal" choice,
-' the conflicting action is unbound (if it is dispatched and can be freed).
-' Returns TRUE if a change was applied (caller rebuilds the visible list).
-'
-FUNCTION CTRL_assign_key% (bindIdx AS INTEGER)
-    DIM aCtx AS DIALOG_CTX
-    DIALOG_init aCtx, 344, 188
-
-    DIM actId  AS INTEGER, lbl AS STRING
-    DIM reqCtx AS _UNSIGNED _INTEGER64, forCtx AS _UNSIGNED _INTEGER64
-    actId% = INPUT_BINDS(bindIdx%).actionId
-    lbl$   = _TRIM$(RTRIM$(INPUT_BINDS(bindIdx%).label))
-    reqCtx = INPUT_BINDS(bindIdx%).requireCtx
-    forCtx = INPUT_BINDS(bindIdx%).forbidCtx
-
-    ' Mouse bindings capture a BUTTON instead of a keycode; WHEEL binds capture a
-    ' tilt/scroll DIRECTION. isMouse covers both (device=MOUSE); isWheel selects the
-    ' wheel-capture path (sample _WHEEL) over the button-capture path.
-    DIM isMouse AS INTEGER : isMouse% = (INPUT_BINDS(bindIdx%).device = DEVICE_MOUSE)
-    DIM isWheel AS INTEGER : isWheel% = (INPUT_BINDS(bindIdx%).eventType = EVT_MOUSE_WHEEL)
-
-    DIM selCtrl AS INTEGER, selShift AS INTEGER, selAlt AS INTEGER, capKey AS LONG, capBtn AS INTEGER, capWheel AS INTEGER
-    selCtrl%  = ((INPUT_BINDS(bindIdx%).requireMods AND MOD_CTRL) <> 0)
-    selShift% = ((INPUT_BINDS(bindIdx%).requireMods AND MOD_SHIFT) <> 0)
-    selAlt%   = ((INPUT_BINDS(bindIdx%).requireMods AND MOD_ALT) <> 0)
-    capKey&   = INPUT_BINDS(bindIdx%).keycode
-    capBtn%   = INPUT_BINDS(bindIdx%).button
-    capWheel% = INPUT_BINDS(bindIdx%).wheelDir
-
-    DIM applied AS INTEGER, k AS LONG, mods AS INTEGER, confAct AS INTEGER
-    DIM prevMX  AS INTEGER, prevMY AS INTEGER, idle AS INTEGER, redraw AS INTEGER
-    DIM pad     AS INTEGER, ty AS INTEGER, cbY AS INTEGER
-    DIM cbCtrlX AS INTEGER, cbShiftX AS INTEGER, cbAltX AS INTEGER
-    DIM btnY    AS INTEGER, btnH AS INTEGER, btnW AS INTEGER, clrX AS INTEGER, okX AS INTEGER, canX AS INTEGER
-    DIM capY    AS INTEGER, shownKey AS STRING, warn AS STRING
-    DIM rb      AS INTEGER, rbNow AS INTEGER
-    DIM capBtnLast(1 TO MOUSE_MAX_BTN) AS INTEGER ' raw button edge tracking for mouse capture
-    DIM qaGeo AS INTEGER
-    applied% = FALSE : prevMX% = -1 : prevMY% = -1 : redraw% = TRUE : pad% = 12
-
+' KEY FOR AN ACTION (the ACTIONS panel's ASSIGN KEY): one keyboard binding gets a key, title and
+' what say what for. The key box waits for a press after a click; a key another command has says
+' so first: TAKE IT frees it there, ANOTHER KEY waits again. TRUE = OK, and the key is set.
+FUNCTION CTRL_assign_key% (bindIdx AS INTEGER, title AS STRING, what AS STRING)
+    DIM ctx AS DIALOG_CTX, h AS STRING, q AS STRING, hit AS STRING, k AS LONG, m AS INTEGER, nk AS LONG, nm AS INTEGER, wait4 AS INTEGER, other AS INTEGER, taken AS INTEGER, t AS STRING, note AS STRING, d AS LONG
+    d = _DEST: q = CHR$(34)
+    h = "<style>" + ARTW_css$ + " #KB { flex: 0 0 150px; width: 150px; margin-left: 0; } .cl { color: #ffb060; } .cl button { margin-left: 4px; padding: 1px 6px; }</style><form id='ACTION_KEY'>"
+    h = h + ARTW_row$("ACTION", "<span>" + UX_html_text$(UCASE$(what)) + "</span>", "", "")
+    h = h + ARTW_row$("KEY", "<button id='KB' style=" + q + "color: {IIF(WAITS = '1', '#ffff55', '" + LEFT$(UX_css_color$(THEME.DIALOG_button_fg~&), 7) + "')};" + q + " status='CLICK IT, THEN PRESS THE KEY, WITH CTRL, SHIFT OR ALT IF YOU LIKE'>{KEYT}</button><button id='CLEAR' status='NO KEY'>CLEAR</button>", "", "")
+    h = h + "<div class='row cl' style='min-height: 20px;'><span class='nm'></span><div show-if=" + q + "CLASH <> ''" + q + "><div>{CLASH}</div><div style='margin-top: 4px;'><button id='TAKE' style='margin-left: 0;' status='THE OTHER COMMAND LOSES IT'>TAKE IT</button><button id='OTHERKEY' status='PRESS ANOTHER ONE'>ANOTHER KEY</button></div></div></div><div class='fill'></div>"
+    h = h + ARTW_foot$("OK", "KEEP IT", "THE KEY IT HAD WHEN THIS WINDOW OPENED", "CLICK THE KEY BOX, THEN PRESS THE KEY YOU WANT") + "<input type='hidden' name='KEYT' value=''><input type='hidden' name='CLASH' value=''><input type='hidden' name='WAITS' value='0'></form>"
+    UXW_open ctx, h, 320, 176, title
+    IF UXW.frm = 0 THEN _DEST d: EXIT FUNCTION
+    ARTW_start
+    nk = INPUT_BINDS(bindIdx).keycode: nm = INPUT_BINDS(bindIdx).requireMods: note = "CLICK THE KEY BOX, THEN PRESS THE KEY YOU WANT"
     _KEYCLEAR
-    DO WHILE _MOUSEINPUT: LOOP
-
     DO
-        idle% = TRUE
-        DIALOG_poll_mouse aCtx
-
-        ' --- key capture (Esc always cancels; keys capture only for KEYBOARD binds) ---
-        k& = _KEYHIT
-        DO WHILE k& <> 0
-            IF k& = 27 THEN
-                aCtx.done = TRUE : aCtx.result = FALSE
-            ELSEIF isMouse% THEN
-                ' a mouse bind never captures a key — ignore printable/extended keys
-            ELSEIF k& >= 1 AND k& <= 26 THEN
-                capKey& = k& + 96 : selCtrl% = TRUE : redraw% = TRUE ' Ctrl+letter
-            ELSEIF k& >= 65 AND k& <= 90 THEN
-                capKey& = k& + 32 : redraw% = TRUE                   ' A-Z -> a-z
-            ELSEIF k& >= 32 AND k& < 127 THEN
-                capKey& = k& : redraw% = TRUE
-            ELSEIF k& >= KEY_RSHIFT& _ANDALSO k& <= KEY_RSUPER& THEN
-                ' a bare Shift / Ctrl / Alt / Super is no key to bind (the boxes above
-                ' set modifiers), and it must not replace the key already caught: the
-                ' Windows QA driver taps Left Alt to take the foreground, which turned
-                ' a captured F9 into KEY#100308 (2026-12-09)
-            ELSEIF k& > 127 THEN
-                capKey& = k& : redraw% = TRUE                        ' extended (Home/F-keys)
+        UXW_input ctx
+        IF UXW.grab THEN
+            IF CTLW_press%(k, m) THEN
+                wait4 = FALSE: _KEYCLEAR
+                IF k <> 27 THEN
+                    nk = k: nm = m: taken = FALSE: other = CTLW_conflict%(bindIdx, k, m)
+                    note = UCASE$(CTRL_render_key$(k, m)) + _IIF(other = 0, " IS FREE", "")
+                END IF
             END IF
-            k& = _KEYHIT
+        END IF
+        hit = ""
+        DO WHILE UX_poll%
+            IF UX_EVENT.kind = UX_EV_CLICK THEN hit = UCASE$(UX_EVENT.target)
         LOOP
-
-        ' --- geometry ---
-        ty%      = THEME.DIALOG_title_height% + 6
-        cbY%     = ty% + 26
-        cbCtrlX% = pad% : cbShiftX% = pad% + 92 : cbAltX% = pad% + 184
-        capY%    = cbY% + 22
-        btnY%    = aCtx.h - 26 : btnH% = 18                  : btnW% = 92
-        clrX%    = pad%        : okX% = (aCtx.w - btnW%) \ 2 : canX% = aCtx.w - btnW% - pad%
-        IF qaGeo% = 0 _ANDALSO LEN(DOCK_DUMP_PATH) THEN ' (QA: a modal writes no dock dump - its buttons, dialog px)
-            qaGeo% = FREEFILE
-            OPEN DOCK_DUMP_PATH + ".ctrlkey" FOR OUTPUT AS #qaGeo%
-            PRINT #qaGeo%, "CTRLKEY" + DOCK_n$(aCtx.x) + DOCK_n$(aCtx.y) + DOCK_n$(aCtx.scale) + DOCK_n$(clrX%) + DOCK_n$(okX%) + DOCK_n$(canX%) + DOCK_n$(btnY%) + DOCK_n$(btnW%) + DOCK_n$(btnH%)
-            CLOSE #qaGeo%
-        END IF
-
-        ' --- WHEEL capture (wheel binds): tilt or scroll to set the direction.
-        '     DIALOG_poll_mouse (above) owns the ONLY _MOUSEINPUT drain this frame and
-        '     already accumulated BOTH axes into ctx.mwheel (vertical ±1) and ctx.mtilt
-        '     (horizontal tilt). Read those — a second drain here would find the queue
-        '     empty (the old bug: wheel/tilt rebind captured nothing). Tilt is encoded
-        '     ±2. No pointer-in-box gate — a wheel has no press location. ---
-        IF isWheel% THEN
-            IF aCtx.mtilt <> 0 THEN
-                capWheel% = SGN(aCtx.mtilt) * 2 : redraw% = TRUE     ' tilt wins if both moved
-            ELSEIF aCtx.mwheel <> 0 THEN
-                capWheel% = SGN(aCtx.mwheel) : redraw% = TRUE
-            END IF
-        ELSEIF isMouse% THEN
-            ' --- mouse-button capture: press a button while the pointer is over the
-            '     capture box. Bounded by MOUSE_BTN_AVAIL so we never call
-            '     _MOUSEBUTTON past the device count (ERR 5). ---
-            FOR rb% = 1 TO MOUSE_BTN_AVAIL%
-                rbNow% = (_MOUSEBUTTON(rb%) <> 0)
-                IF rbNow% AND capBtnLast(rb%) = 0 THEN
-                    IF DIALOG_point_in%(aCtx, pad%, capY% + 14, aCtx.w - pad% * 2, 18) THEN capBtn% = rb% : redraw% = TRUE
-                END IF
-                capBtnLast(rb%) = rbNow%
-            NEXT rb%
-        END IF
-
-        ' --- checkbox clicks ---
-        IF DIALOG_hit%(aCtx, cbCtrlX%, cbY%, 52, 12) THEN selCtrl% = NOT selCtrl%    : redraw% = TRUE
-        IF DIALOG_hit%(aCtx, cbShiftX%, cbY%, 56, 12) THEN selShift% = NOT selShift% : redraw% = TRUE
-        IF DIALOG_hit%(aCtx, cbAltX%, cbY%, 44, 12) THEN selAlt% = NOT selAlt%       : redraw% = TRUE
-
-        ' --- current mods + live conflict ---
-        mods% = 0
-        IF selCtrl% THEN mods% = mods% OR MOD_CTRL
-        IF selShift% THEN mods% = mods% OR MOD_SHIFT
-        IF selAlt% THEN mods% = mods% OR MOD_ALT
-        confAct% = 0
-        IF capKey& <> 0 THEN confAct% = BINDINGS_find_conflict%(actId%, capKey&, mods%, reqCtx, forCtx)
-
-        ' --- button clicks ---
-        IF DIALOG_hit%(aCtx, clrX%, btnY%, btnW%, btnH%) THEN
-            capKey& = 0 : capBtn% = 0 : capWheel% = 0 : selCtrl% = FALSE : selShift% = FALSE : selAlt% = FALSE : redraw% = TRUE
-        END IF
-        IF DIALOG_hit%(aCtx, canX%, btnY%, btnW%, btnH%) THEN
-            aCtx.done = TRUE : aCtx.result = FALSE
-        END IF
-        IF DIALOG_hit%(aCtx, okX%, btnY%, btnW%, btnH%) THEN
-            IF isWheel% THEN
-                ' A wheel bind needs a real direction (0 = "any" — never intended).
-                ' Pass this bind's compiled default dir so an action that has BOTH a
-                ' tilt and a vertical wheel bind rebinds THIS row's trigger only.
-                IF capWheel% <> 0 THEN
-                    BINDINGS_set_wheel_override actId%, capWheel%, mods%, INPUT_BINDS(bindIdx%).defWheelDir
-                    applied%  = TRUE
-                    aCtx.done = TRUE : aCtx.result = TRUE
-                END IF
-            ELSEIF isMouse% THEN
-                ' A mouse bind needs a real button (button 0 = "any" in the matcher,
-                ' which is never what the user means) — require one before applying.
-                IF capBtn% >= 1 THEN
-                    BINDINGS_set_mouse_override actId%, capBtn%, mods%
-                    applied%  = TRUE
-                    aCtx.done = TRUE : aCtx.result = TRUE
-                END IF
-            ELSE
-                BINDINGS_set_override actId%, capKey&, mods%, 0
-                ' Steal: unbind the conflicting action if it is dispatched (can be freed).
-                IF confAct% <> 0 AND confAct% <> actId% THEN
-                    IF CTRL_action_dispatched%(confAct%) THEN BINDINGS_set_override confAct%, BIND_KEY_NONE, 0, 0
-                END IF
-                applied%  = TRUE
-                aCtx.done = TRUE : aCtx.result = TRUE
-            END IF
-        END IF
-
-        ' --- idle detection ---
-        IF aCtx.mx <> prevMX% OR aCtx.my <> prevMY% THEN idle% = FALSE
-        IF aCtx.justClicked THEN idle% = FALSE
-        IF redraw% THEN idle% = FALSE : redraw% = FALSE
-        prevMX% = aCtx.mx             : prevMY% = aCtx.my
-
-        IF NOT idle% THEN
-            _DEST aCtx.imgHandle
-            _FONT aCtx.fontH
-            _PRINTMODE _KEEPBACKGROUND
-            IF isMouse% THEN DIALOG_draw_frame aCtx, "REBIND MOUSE" ELSE DIALOG_draw_frame aCtx, "REBIND KEY"
-
-            COLOR THEME.DIALOG_label_fg~&
-            _UPRINTSTRING (pad%, ty%), CTRL_clip_label$(UCASE$(lbl$), aCtx.w - pad% * 2)
-
-            CTRL_draw_check cbCtrlX%, cbY%, "Ctrl", selCtrl%
-            CTRL_draw_check cbShiftX%, cbY%, "Shift", selShift%
-            CTRL_draw_check cbAltX%, cbY%, "Alt", selAlt%
-
-            COLOR THEME.DIALOG_label_fg~&
-            IF isWheel% THEN
-                _UPRINTSTRING (pad%, capY%), "TILT OR SCROLL THE WHEEL (ESC CANCELS):"
-                IF capWheel% <> 0 THEN
-                    shownKey$ = SHORTCUTS_modstr$(mods%) + CTRL_wheel_dir_name$(capWheel%)
-                ELSE
-                    shownKey$ = "(tilt or scroll)"
-                END IF
-            ELSEIF isMouse% THEN
-                _UPRINTSTRING (pad%, capY%), "PRESS A MOUSE BUTTON BELOW (ESC CANCELS):"
-                IF capBtn% >= 1 THEN
-                    shownKey$ = SHORTCUTS_modstr$(mods%) + CTRL_mouse_button_name$(capBtn%)
-                ELSE
-                    shownKey$ = "(press a button)"
-                END IF
-            ELSE
-                _UPRINTSTRING (pad%, capY%), "PRESS A KEY (ESC CANCELS):"
-                shownKey$ = CTRL_render_key$(capKey&, mods%)
-            END IF
-            LINE (pad%, capY% + 14)-(aCtx.w - pad%, capY% + 32), THEME.DIALOG_field_active_bg~&, BF
-            LINE (pad%, capY% + 14)-(aCtx.w - pad%, capY% + 32), THEME.DIALOG_field_active_border~&, B
-            COLOR THEME.DIALOG_field_active_fg~&
-            _UPRINTSTRING (pad% + 6, capY% + 18), UCASE$(shownKey$)
-
-            IF confAct% <> 0 AND confAct% <> actId% THEN
-                COLOR _RGB32(240, 120, 90)
-                IF CTRL_action_dispatched%(confAct%) THEN
-                    warn$ = "! " + shownKey$ + " is " + CTRL_action_label$(confAct%) + " - it will be unbound"
-                ELSE
-                    warn$ = "! " + shownKey$ + " is " + CTRL_action_label$(confAct%) + " (built-in; may still fire)"
-                END IF
-                _UPRINTSTRING (pad%, capY% + 36), CTRL_clip_label$(UCASE$(warn$), aCtx.w - pad% * 2)
-            END IF
-
-            CTRL_draw_bar_btn clrX%, btnY%, btnW%, btnH%, "CLEAR", DIALOG_point_in%(aCtx, clrX%, btnY%, btnW%, btnH%)
-            CTRL_draw_bar_btn okX%, btnY%, btnW%, btnH%, "OK", DIALOG_point_in%(aCtx, okX%, btnY%, btnW%, btnH%)
-            CTRL_draw_bar_btn canX%, btnY%, btnW%, btnH%, "CANCEL", DIALOG_point_in%(aCtx, canX%, btnY%, btnW%, btnH%)
-
-            DIALOG_blit aCtx
-        ELSE
-            _LIMIT 15
-        END IF
-    LOOP UNTIL aCtx.done
-
-    DIALOG_cleanup aCtx
-    CTRL_assign_key% = applied%
+        SELECT CASE hit
+            CASE "OK": UXW.ok = TRUE
+            CASE "CANCEL": ctx.done = TRUE: ctx.result = FALSE
+            CASE "KB": wait4 = _NEGATE wait4: note = "PRESS THE KEY. ESC LEAVES IT"
+            CASE "OTHERKEY": wait4 = TRUE: note = "PRESS THE KEY. ESC LEAVES IT"
+            CASE "CLEAR": nk = 0: nm = 0: other = 0: wait4 = FALSE: note = "NO KEY"
+            CASE "RESET": nk = INPUT_BINDS(bindIdx).keycode: nm = INPUT_BINDS(bindIdx).requireMods: other = 0: wait4 = FALSE: note = ""
+            CASE "TAKE": taken = TRUE: note = UCASE$(CTRL_render_key$(nk, nm)) + " PLAYS THE ACTION. " + UCASE$(RTRIM$(INPUT_BINDS(other).label)) + _IIF(CTRL_bind_rebindable%(other), " HAS NO KEY THEN", " KEEPS IT TOO: IT IS BUILT IN")
+        END SELECT
+        IF UXW.grab <> wait4 THEN UXW.grab = wait4: UX_blur: ARTW_put "WAITS", _IIF(wait4, "1", "0")
+        IF other > 0 _ANDALSO taken = 0 THEN t = UCASE$(CTRL_render_key$(nk, nm) + " is " + RTRIM$(INPUT_BINDS(other).label)) + " NOW" ELSE t = ""
+        ARTW_put "CLASH", t: ARTW_put "ERR", _IIF(LEN(t) > 0, "THAT KEY IS TAKEN", "")
+        ARTW_put "KEYT", _IIF(wait4, "PRESS A KEY...", _IIF(nk > 0, UCASE$(CTRL_render_key$(nk, nm)), "NO KEY")): ARTW_put "REST", note
+        IF UXW.ok _ANDALSO ctx.done = 0 _ANDALSO LEN(t) = 0 THEN ctx.done = TRUE: ctx.result = TRUE
+        ARTW_show ctx
+        ARTW_dump ctx, "ACTION_KEY", (ctx.done = 0), "KEYT|CLASH|REST", "KB|CLEAR|TAKE|OTHERKEY"
+    LOOP UNTIL ctx.done
+    IF ctx.result THEN
+        k = INPUT_BINDS(bindIdx).actionId: m = 0
+        IF other > 0 THEN IF CTRL_action_dispatched%(INPUT_BINDS(other).actionId) THEN m = INPUT_BINDS(other).actionId
+        BINDINGS_set_override k, nk, nm, 0
+        IF m > 0 _ANDALSO m <> k THEN BINDINGS_set_override m, BIND_KEY_NONE, 0, 0
+        CTRL_assign_key% = TRUE
+    END IF
+    ARTW_end
+    UXW_close ctx
+    _DEST d
 END FUNCTION
-
 
 
 ' =============================================================================

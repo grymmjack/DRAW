@@ -19,14 +19,15 @@
 #     (--option ANSIMATION_BAUD=0): the .cast has 9 timed events, the .bas
 #     compiles, the .ans has no padding
 #
-# Dumps: ANIM (active count current frameW frameH), <dump>.ansim (ANSMD /
-# ANSMDS / ANSMDC), <dump>.ansimx (ANSMX fmt frames cols rows bytes overruns
+# Dumps: ANIM (active count current frameW frameH), <dump>.artw (the window:
+# QA/art-window-lib.sh), <dump>.ansimx (ANSMX fmt frames cols rows bytes overruns
 # lastCell ice, ANSMXE the frame end offsets).
 # QA-TIMEOUT: 220
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE GRID_SIZE_X=160 GRID_SIZE_Y=48 ONION_SKIN=0 LIGHTBOX=0 XSHEET=0 ANSIMATION_FORMAT=ANS ANSIMATION_BAUD=14400 ANSIMATION_HIDE_CURSOR=FALSE ANSIMATION_LOOP=TRUE
 # =============================================================================
 # QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
+source "$DRAW_ROOT/QA/art-window-lib.sh"
 
 info "=== ANSIMATION export: a TEXTMODE layer's frames, only what changes ==="
 AX_DIR="/tmp/draw-qa-ansim-$$"
@@ -111,14 +112,12 @@ else: base = int(sys.argv[4]) if len(sys.argv) > 4 else 0; check(sys.argv[2], sy
 PY
 python3 "$AX_DIR/ax.py" fixture "$AX_DIR/art.ans"
 
-AX_D="$DK_DUMP.ansim"; AX_X="$DK_DUMP.ansimx"
+AX_X="$DK_DUMP.ansimx"
 settle() { wait_for 0.5 "$1"; dk_park; dk_settle; }
 pal_cmd() { park_mouse; key question; wait_for 1.0 "palette"; type_text "$1"; wait_for 0.6 "filtered"; key Return; wait_for 1.2 "$1"; }
-ctl() { local l x y w h; l=$(grep -m1 "^ANSMDC $1 " "$AX_D"); CX=""; [[ -n "$l" ]] || return 1; read -r _ _ x y w h <<< "$l"; CX=$(( x + w / 2 )); CY=$(( y + h / 2 )); }
-ctl_click() { ctl "$1" && { click "$CX" "$CY"; wait_for 0.5 "$1"; } || fail "no control $1: $(grep -c ANSMDC "$AX_D" 2>/dev/null) controls"; }
-sumline() { grep -m1 "^ANSMDS $1 " "$AX_D" | cut -d' ' -f3-; }
+vals() { echo "$(aw_v FMT) $(aw_v BAUD) $(aw_v HIDEC) $(aw_v LOOPS)"; }
 
-draw_quit; draw_settle; rm -f "$DK_DUMP" "$AX_D" "$AX_X"
+draw_quit; draw_settle; rm -f "$DK_DUMP" "$AW_DUMPF" "$AX_X"
 DRAW_EXTRA_ARGS="$AX_DIR/art.ans"; draw_launch 15; DRAW_EXTRA_ARGS=""
 wait_for 1.5 "opened art.ans"; assert_no_crash
 settle "opened"
@@ -132,26 +131,28 @@ read -r _ A_ON A_N _ A_FW A_FH _ <<< "$(grep -m1 '^ANIM ' "$DK_DUMP")"
 [[ "$A_ON $A_N $A_FW $A_FH" == "-1 8 160 48" ]] && pass "Create Frames from Grid: 8 frames of 160 x 48 px (20 x 3 characters)" || fail "ANIM: [$(grep -m1 '^ANIM ' "$DK_DUMP")]"
 
 # --- the dialog ---
-pal_cmd "export ansimation"; settle "the dialog"
-[[ "$(grep -m1 '^ANSMD ' "$AX_D" | cut -d' ' -f2-)" == "1 0 ANS 14400 0 1" ]] && pass "ANIM > EXPORT > ANSIMATION: the dialog (ANS, 14400 baud, from Settings)" || fail "ANSMD: [$(grep -m1 '^ANSMD ' "$AX_D")]"
-S1=$(sumline 1); S2=$(sumline 2)
+pal_cmd "export ansimation"; aw_wait EXPORT_ANSIMATION; settle "the window"; aw_read
+[[ "$(vals)" == "ANS 14400 0 -1" ]] && pass "ANIM > EXPORT > ANSIMATION: the dialog (ANS, 14400 baud, from Settings)" || fail "values: [$(vals)]"
+S1=$(aw_s 1); S2=$(aw_s 2)
 [[ "$S1" == "8 FRAMES OF 20 X 3 CHARACTERS AT "* ]] && pass "summary: $S1" || fail "summary 1: [$S1]"
 [[ "$S2" == *" BYTES; PLAYS "*" S AT 14400 BAUD" ]] && pass "summary: $S2" || fail "summary 2: [$S2]"
 AX_FPS=$(sed -n 's/.* AT \([0-9]*\) FPS.*/\1/p' <<< "$S1")
 screenshot "anim-ansimation-dialog"
-ctl_click F:CAST
-[[ "$(grep -m1 '^ANSMD ' "$AX_D" | cut -d' ' -f4)" == CAST && "$(sumline 2)" == *"EXACT TIMES"* ]] && pass ".CAST: picked, the summary says exact times" || fail ".CAST: [$(grep -m1 '^ANSMD ' "$AX_D")] [$(sumline 2)]"
-ctl B:2400 && click "$CX" "$CY"; wait_for 0.4 "a greyed baud"
-[[ "$(grep -m1 '^ANSMD ' "$AX_D" | cut -d' ' -f5)" == 14400 ]] && pass "... BAUD is greyed for .CAST (a click does nothing)" || fail "baud changed under .CAST: [$(grep -m1 '^ANSMD ' "$AX_D")]"
-ctl_click F:ANS; ctl_click B:2400
-S3=$(sumline 3)
-[[ "$(grep -m1 '^ANSMD ' "$AX_D" | cut -d' ' -f5)" == 2400 && "$S3" == *"RUN LONG AT THIS BAUD: FRAME 1:"* ]] && pass "2400 baud: frames run long, named: ${S3:0:90}" || fail "2400: [$(grep -m1 '^ANSMD ' "$AX_D")] [$S3]"
-ctl_click B:14400
-[[ -z "$(sumline 3)" ]] && pass "14400 baud: none run long" || fail "14400: [$(sumline 3)]"
-ctl_click EXPORT; wait_for 1.0 "the save dialog"
+aw_shot "playing"; P1=$SNAP_RESULT; wait_real 0.9 "it plays"; aw_shot "later"; assert_regions_differ "$P1" "$SNAP_RESULT" "the preview plays"
+aw_click PLAY; aw_shot "paused"; P1=$SNAP_RESULT; wait_real 0.9 "it waits"; aw_shot "still"; assert_regions_same "$P1" "$SNAP_RESULT" "PAUSE: it waits"
+aw_click FMT_CAST
+[[ "$(aw_v FMT)" == CAST && "$(aw_s 2)" == *"EXACT TIMES"* ]] && pass ".CAST: picked, the summary says exact times" || fail ".CAST: [$(vals)] [$(aw_s 2)]"
+aw_click BAUD_2400 "a greyed baud"
+[[ "$(aw_v BAUD)" == 14400 ]] && pass "... BAUD is greyed for .CAST (a click does nothing)" || fail "baud changed under .CAST: [$(vals)]"
+aw_click FMT_ANS; aw_click BAUD_2400
+S3=$(aw_s 3)
+[[ "$(aw_v BAUD)" == 2400 && "$S3" == *"RUN LONG AT THIS BAUD: FRAME 1:"* ]] && pass "2400 baud: frames run long, named: ${S3:0:90}" || fail "2400: [$(vals)] [$S3]"
+aw_click BAUD_14400
+[[ -z "$(aw_s 3)" ]] && pass "14400 baud: none run long" || fail "14400: [$(aw_s 3)]"
+aw_click OK; wait_for 1.0 "the save dialog"
 for (( i = 0; i < 40; i++ )); do key BackSpace; done
 type_text "$AX_DIR/out.ans"; wait_for 0.3 "typed"; key Return; wait_for 1.5 "exported"; settle "exported"
-[[ "$(grep -m1 '^ANSMD ' "$AX_D" | cut -d' ' -f2-3)" == "0 1" ]] && pass "EXPORT: the dialog closed, exported" || fail "after EXPORT: [$(grep -m1 '^ANSMD ' "$AX_D")]"
+aw_read; [[ "$AW_ON $AW_OK" == "0 1" ]] && pass "EXPORT: the dialog closed, exported" || fail "after EXPORT: $AW_ON $AW_OK"
 read -r _ X_FMT X_N X_C X_R X_B X_OV _ <<< "$(grep -m1 '^ANSMX ' "$AX_X")"
 X_ENDS=$(grep -m1 '^ANSMXE' "$AX_X" | cut -d' ' -f2-)
 [[ -s "$AX_DIR/out.ans" && "$X_FMT $X_N $X_C $X_R $X_OV" == "ANS 8 20 3 0" && "$(qa_fsize "$AX_DIR/out.ans")" == "$X_B" ]] && pass "out.ans written: 8 frames of 20 x 3, $X_B bytes, no overruns" || fail "out.ans: [$(grep -m1 '^ANSMX ' "$AX_X")] file $(qa_fsize "$AX_DIR/out.ans" 2>/dev/null)"
@@ -186,14 +187,14 @@ click "$(xs_hx 2)" "$(xs_hy)"; wait_for 0.4 "frame 2"
 with_mods shift click "$(xs_hx 4)" "$(xs_hy)"; wait_for 0.4 "shift+click frame 4"
 pal_cmd "tag frames"; type_text walk; wait_for 0.3 "typed"; key Return; wait_for 0.8 "tagged"; xs_read
 [[ "$TG_N $TG_SEL $TG_LIST" == "1 1 walk 2 4" ]] && pass "X-sheet: frames 2-4 tagged 'walk', selected" || fail "tag: [$TG_N $TG_SEL $TG_LIST] x-sheet on $XS_ON"
-pal_cmd "export ansimation"; settle "the dialog"
-[[ "$(grep -m1 '^ANSMDR ' "$AX_D" | cut -d' ' -f2-)" == "TAG 1 3" && "$(sumline 1)" == "3 FRAMES OF 20 X 3 "* ]] && pass "FRAMES: the selected tag by default (3 frames)" || fail "ANSMDR: [$(grep -m1 '^ANSMDR ' "$AX_D")] [$(sumline 1)]"
-ctl_click R:ALL
-[[ "$(grep -m1 '^ANSMDR ' "$AX_D" | cut -d' ' -f2-)" == "ALL 1 8" && "$(sumline 1)" == "8 FRAMES OF "* ]] && pass "FRAMES > ALL: 8 frames, measured again" || fail "ALL: [$(grep -m1 '^ANSMDR ' "$AX_D")] [$(sumline 1)]"
-ctl_click R:TAG
-[[ "$(grep -m1 '^ANSMDR ' "$AX_D" | cut -d' ' -f2-)" == "TAG 1 3" ]] && pass "FRAMES > TAG: back to 3" || fail "TAG: [$(grep -m1 '^ANSMDR ' "$AX_D")]"
+pal_cmd "export ansimation"; aw_wait EXPORT_ANSIMATION; settle "the window"; aw_read
+[[ "$(aw_v RNG)" == TAG && "$(aw_s 1)" == "3 FRAMES OF 20 X 3 "* ]] && pass "FRAMES: the selected tag by default (3 frames)" || fail "FRAMES: [$(aw_v RNG)] [$(aw_s 1)]"
+aw_click RNG_ALL
+[[ "$(aw_v RNG)" == ALL && "$(aw_s 1)" == "8 FRAMES OF "* ]] && pass "FRAMES > ALL: 8 frames, measured again" || fail "ALL: [$(aw_v RNG)] [$(aw_s 1)]"
+aw_click RNG_TAG
+[[ "$(aw_v RNG)" == TAG && "$(aw_s 1)" == "3 FRAMES OF "* ]] && pass "FRAMES > TAG: back to 3" || fail "TAG: [$(aw_v RNG)] [$(aw_s 1)]"
 screenshot "anim-ansimation-tag"
-ctl_click EXPORT; wait_for 1.0 "the save dialog"
+aw_click OK; wait_for 1.0 "the save dialog"
 for (( i = 0; i < 40; i++ )); do key BackSpace; done
 type_text "$AX_DIR/tag.ans"; wait_for 0.3 "typed"; key Return; wait_for 1.5 "exported"; settle "exported"
 read -r _ X_FMT X_N _ <<< "$(grep -m1 '^ANSMX ' "$AX_X")"

@@ -238,7 +238,7 @@ DRAW's flood fill is unusual in two ways:
 - **RULE** — NONE for clean edges, or an ordered dither where two bands meet (STAGGER, BAYER 2, BAYER 4, USER).
 - **COLORS** — FG > BG, or the gradient picked in the Drawer. BLEND sets how the colours mix.
 
-SHAPE, RULE and COLORS are shared with the TEXTMODE panel's GRADIENT section (Chapter 7), which also has the repeat and curve settings. BANDS fills one layer: with SAMPLE set to ALL LAYERS or REPLACE ALL, with symmetry on, or with GRID CELL on, the fill is solid.
+SHAPE, RULE and COLORS are shared with GRADIENT on the TEXTMODE panel's FILL tab (where RULE is called DITHER) (Chapter 7), which also has the repeat and curve settings. BANDS fills one layer: with SAMPLE set to ALL LAYERS or REPLACE ALL, with symmetry on, or with GRID CELL on, the fill is solid.
 
 Press `F8` to enable **Fill Adjustment overlay**. Now when you fill using pattern mode or gradient mode, or with custom brushes in color mode (loaded from the bins), a box lies around some of the tiles, the same box patterns on vector layers have: drag its far corner to size the tiles, the ends of its sides to stretch them one way, and its round handle to turn them (hold `Ctrl` for 15° steps). Drag anywhere else to move the tiles; the mouse wheel scales them. `Enter` applies, `Esc` cancels. Tap `D` to dither the fill (any gradient: a pixel dither between its stop colors; a pattern or brush fill is thinned), `D`+wheel sets the amount (for a gradient, how wide the dithered band between two stops is), `D`+drag moves the pattern, `D`+`Shift`+`1`–`9` saves a preset and `D`+`1`–`9` recalls it. While you adjust, the pointer is a plain crosshair: a custom brush comes back to it when you are done.
 

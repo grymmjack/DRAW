@@ -106,7 +106,7 @@ SUB ANSMX_fx (s AS INTEGER)
     n = ANSM.n
     IF st <= TMFX_CUT _ORELSE n < 2 THEN EXIT SUB
     d = TMFX_dir_of%(CFG.ANSIMATION_FX_DIR$): IF d < 0 _ORELSE d >= TMFX_dirs%(st) THEN d = TMFX_RIGHT
-    steps = _MAX(2, _MIN(32, CFG.ANSIMATION_FX_STEPS%))
+    steps = _MAX(2, _MIN(40, CFG.ANSIMATION_FX_STEPS%))
     m = n + CLNG(n - 1) * (steps - 1)
     IF m > 32000 THEN EXIT SUB
     DIM f(1 TO n) AS STRING, h(1 TO n) AS INTEGER
@@ -137,8 +137,11 @@ END SUB
 ' The file's body for fmt (ANS / CAST / BAS) from the loaded frames: .ans gets
 ' SAUCE from slot s's record (the frame's size, iCE when a bright BG is used).
 FUNCTION ANSMX_body$ (s AS INTEGER, fmt AS STRING, nm AS STRING)
-    DIM b AS STRING, keepT AS TM_OBJ
+    DIM b AS STRING, keepT AS TM_OBJ, k AS LONG
     ANSMX_options fmt
+    IF TM_rich%(s) THEN ' (an ANSIMATION is the 16 colours)
+        FOR k = 1 TO ANSM.n: ANSM_F(k) = TM_plain16$(s, ANSM_F(k)): NEXT k
+    END IF
     SELECT CASE fmt
         CASE "CAST": b = ANSM_cast$(nm, 0)
         CASE "BAS": b = ANSM_bas$(ANIM_bas_name$(nm), _IIF(CFG.ANSIMATION_LOOP%, 0, 1))
@@ -367,6 +370,11 @@ FUNCTION ANSMI_sheet% (n AS LONG, fc AS INTEGER, fr AS INTEGER, cellH AS INTEGER
         TM_FONT(s) = TM_fontsel_name$(TM_FONTSEL_16)
     END IF
     TM(s).fontIdx = -1
+    IF fromSnap = FALSE _ANDALSO LEN(ANSMI_COLORS) THEN ' (the source layer's own colours)
+        FOR k = 0 TO LEN(ANSMI_COLORS) \ 4 - 1: TM_PAL(s, k) = _CV(_UNSIGNED LONG, MID$(ANSMI_COLORS, k * 4 + 1, 4)): NEXT k
+        TM(s).palN = LEN(ANSMI_COLORS) \ 4
+    END IF
+    ANSMI_COLORS = ""
     IF fromSnap THEN TM_sauce_read s, sauce ELSE TM_SAUCE(s) = sauce
     gc = sc * fc: gr = sr * fr
     cells = SPACE$(gc * gr * TM_CELL_BYTES)
@@ -380,8 +388,8 @@ FUNCTION ANSMI_sheet% (n AS LONG, fc AS INTEGER, fr AS INTEGER, cellH AS INTEGER
                 q = (CLNG(r) * ANS_SNAP_W) * ANS_SNAP_CELL + 1
                 FOR c = 0 TO fc - 1
                     fg = _CV(_UNSIGNED LONG, MID$(sn, q + 1, 4)): bg = _CV(_UNSIGNED LONG, MID$(sn, q + 5, 4))
-                    bgI = TM_nearest%(s, bg): IF bgI >= 8 THEN bright = TRUE
-                    MID$(cells, p, TM_CELL_BYTES) = TM_make_cell$(ASC(sn, q), TM_nearest%(s, fg), bgI, 0)
+                    bgI = ANSMI_color%(s, bg): IF bgI >= 8 _ANDALSO bgI < TM_PAL_N THEN bright = TRUE
+                    MID$(cells, p, TM_CELL_BYTES) = TM_make_cell$(ASC(sn, q), ANSMI_color%(s, fg), bgI, 0)
                     p = p + TM_CELL_BYTES: q = q + ANS_SNAP_CELL
                 NEXT c
             ELSE
@@ -406,6 +414,20 @@ FUNCTION ANSMI_sheet% (n AS LONG, fc AS INTEGER, fr AS INTEGER, cellH AS INTEGER
     _LOGINFO "ANSMI_sheet: " + nm + " ->" + STR$(n) + " frames of" + STR$(fc) + " x" + STR$(fr) + ", sheet" + STR$(sc) + " x" + STR$(sr)
     ANSMI_sheet% = TRUE
 END FUNCTION
+
+''
+' TM_color% while the sheet's cells are not the layer's yet: with 256 colours, the nearest.
+FUNCTION ANSMI_color% (s AS INTEGER, c AS _UNSIGNED LONG)
+    IF TM(s).palN >= TM_PAL_MAX THEN ANSMI_color% = TM_near%(s, c) ELSE ANSMI_color% = TM_color%(s, c)
+END FUNCTION
+
+''
+' The next ANSMI_sheet% of ready cells takes slot s's colours (s goes with its document).
+SUB ANSMI_colors_of (s AS INTEGER)
+    DIM i AS INTEGER
+    ANSMI_COLORS = ""
+    FOR i = 0 TO TM(s).palN - 1: ANSMI_COLORS = ANSMI_COLORS + _MK$(_UNSIGNED LONG, TM_PAL(s, i)): NEXT i
+END SUB
 
 ''
 ' QA (DOCK_DUMP): <dump>.ansimi - ANSMI frames cols rows cellH cut, ANSMIH the
@@ -444,7 +466,7 @@ SUB TRFX_action
         IF ans <> MB_RESULT_1 THEN EXIT SUB
     END IF
     ' (the source layer goes with this document: what the sheet needs, first)
-    kind = TM(s).kind: cellH = TM(s).cellH: ice = TM(s).ice: fnt = TM_FONT(s): sau = TM_SAUCE(s)
+    kind = TM(s).kind: cellH = TM(s).cellH: ice = TM(s).ice: fnt = TM_FONT(s): sau = TM_SAUCE(s): ANSMI_colors_of s
     IF ANSMI_sheet%(ANSM.n, ANSM.cols, ANSM.rows, cellH, TRFX_FPS, "TRANSITION", FALSE, kind, ice, fnt, sau) = FALSE THEN
         POINTER_hide_for_dialog
         DRAW_alert "TRANSITION TO FRAMES", "The frames could not be made (" + _TRIM$(STR$(ANSM.n)) + " of" + STR$(ANSM.cols) + " x" + STR$(ANSM.rows) + " characters)."
@@ -496,7 +518,7 @@ FUNCTION TRFX_frames$ (s AS INTEGER)
     NEXT p
     TMFX_window s, under, keepC, cols, rows
     IF TMFX.c2 < TMFX.c1 THEN TRFX_frames$ = "This layer is empty: draw the window on it (a frame, its shadow - Alt+W), over the screen on the layers below.": EXIT FUNCTION
-    TRFX_STEPS = _MAX(2, _MIN(32, TRFX_STEPS)): TRFX_HOLD = _MAX(1, _MIN(ANSM_HOLD_MAX, TRFX_HOLD)): TRFX_FPS = _MAX(1, TRFX_FPS)
+    TRFX_STEPS = _MAX(2, _MIN(40, TRFX_STEPS)): TRFX_HOLD = _MAX(1, _MIN(ANSM_HOLD_MAX, TRFX_HOLD)): TRFX_FPS = _MAX(1, TRFX_FPS)
     SELECT CASE TRFX_WAY
         CASE "OPEN", "CLOSE": n = TRFX_STEPS + 1
         CASE ELSE: TRFX_WAY = "BOTH": n = TRFX_STEPS * 2 + 1

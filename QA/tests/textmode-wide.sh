@@ -6,10 +6,11 @@
 #   flipped, the brush, a fill, painting on half of one; undo
 # Dump: TMUR row |codepoints in hex, "." blank; TMG ... curCol curRow. TXPC = the panel's controls.
 # QA-LAUNCH: self
-# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE TEXTMODE_PANEL=TRUE TEXTMODE_PANEL_OPEN=KEYS ANTIALIAS=FALSE
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE TEXTMODE_PANEL=TRUE TEXTMODE_PANEL_TAB=DRAW ANTIALIAS=FALSE
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 source "$DRAW_ROOT/QA/vector-lib.sh"
+source "$DRAW_ROOT/QA/textmode-panel-lib.sh"
 info "=== UNICODE symbols two cells wide ==="
 is() { [[ "$1" == $2 ]] && pass "$3: ${1:-none}" || { fail "$3: '$1', wanted '$2'"; screenshot "wide-fail"; }; }
 info "--- files ---"
@@ -32,17 +33,11 @@ info "--- typing ---"
 rowu() { sed -n "s/^TMUR $1 |//p" "$DK_DUMP" | head -1; }
 tmu() { grep -m1 '^TMU ' "$DK_DUMP" | cut -d' ' -f$1; }
 cur() { grep -m1 '^TMG ' "$DK_DUMP" | cut -d' ' -f10,11; }
-txc() { read -r _ _ C_X C_Y C_W C_H C_VIS C_ON C_DIS _ <<< "$(awk -v c="$1" '$1=="TXPC" && $11==c {print; exit}' "$DK_DUMP")"; [[ -n "$C_H" ]]; }
-pc() { # CODE [dx dy]: click the panel's control
-    dk_park; dk_settle; txc "$1" || { fail "no control $1"; return 1; }
-    [[ "$C_VIS" == -1 ]] || { fail "$1 is not in view"; screenshot "wide-view"; return 1; }
-    click $(( C_X + ${2:-$(( C_W / 2 ))} )) $(( C_Y + ${3:-$(( C_H / 2 ))} )); wait_for 0.6 "$1"; dk_park; dk_settle
-}
 k() { local i; for i in "$@"; do key "$i"; wait_for 0.3 "$i"; done; dk_park; dk_settle; }
 DRAW_EXTRA_ARGS="--textmode ansi"; draw_launch 15; DRAW_EXTRA_ARGS=""
 wait_for 1.5 "launched"; assert_no_crash; dk_begin; key t; wait_for 0.5 "Text"; dk_park; dk_settle
 read -r _ _ _ _ CW CH X0 Y0 _ <<< "$(grep -m1 '^TMHG ' "$DK_DUMP")"; px() { vx_xy $(( X0 + $1 )) $(( Y0 + $2 )); }
-click $(px 2 $(( CH * 5 + 2 ))); wait_for 0.6 "editing"; pc KIND3
+click $(px 2 $(( CH * 5 + 2 ))); wait_for 0.6 "editing"; txp_pick KIND 3
 P0="$(tmu 3)"; pc PAGENEXT; txc SHEET; W1=$C_W; pc PAGENEXT; pc PAGENEXT; pc PAGEPREV; is "$(tmu 3)" $(( P0 + 2 )) "DINGBATS"; txc SHEET; (( C_VIS == -1 )) && pass "its page, all in the panel ($C_W px, box drawing $W1)" || fail "the page is not in view"; screenshot "wide-page"
 sheet() { pc SHEET 25 8; } # (its second box: 16 px a character, a line between)
 read -r _ _ _ _ CW CH X0 Y0 _ <<< "$(grep -m1 '^TMHG ' "$DK_DUMP")"
@@ -61,7 +56,7 @@ info "--- brush and fill ---"
 k Escape Escape
 key l; wait_for 0.5 "Line"; drag $(px 3 $(( CH * 6 + 8 ))) $(px $(( CW * 6 - 3 )) $(( CH * 6 + 8 ))); wait_for 0.6 "a line"; dk_park; dk_settle
 is "$(rowu 6)" "2701 . 2701 . 2701 . . .*" "the brush: three side by side"; screenshot "wide-line"
-pc RES1 && { key r; wait_for 0.4 "Rect"; drag $(px $(( CW * 3 + 1 )) $(( CH * 6 + 1 ))) $(px $(( CW * 3 + 5 )) $(( CH * 6 + 2 ))); wait_for 0.6 "over a right half"; dk_park; dk_settle; }
+txp_pick RES 0 && { key r; wait_for 0.4 "Rect"; drag $(px $(( CW * 3 + 1 )) $(( CH * 6 + 1 ))) $(px $(( CW * 3 + 5 )) $(( CH * 6 + 2 ))); wait_for 0.6 "over a right half"; dk_park; dk_settle; }
 is "$(rowu 6)" "2701 . . 25* 2701 . . .*" "painting on a right half: both halves go"; screenshot "wide-painted"
 k ctrl+z; is "$(rowu 6)" "2701 . 2701 . 2701 . . .*" "Ctrl+Z"
 assert_no_crash

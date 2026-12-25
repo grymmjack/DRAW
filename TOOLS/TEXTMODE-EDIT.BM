@@ -253,13 +253,13 @@ SUB TM_draw_cells (slot AS INTEGER, img AS LONG, ox AS LONG, oy AS LONG, c1 AS I
     DIM px AS INTEGER, py AS INTEGER, cell AS STRING, ch AS INTEGER, fl AS INTEGER, bgi AS INTEGER
     DIM fgC AS _UNSIGNED LONG, bgC AS _UNSIGNED LONG, col AS _UNSIGNED LONG, gBase AS LONG, ink AS INTEGER
     DIM rowOff AS _OFFSET, stk AS STRING, keyed AS INTEGER, pg AS INTEGER, cMask AS INTEGER
-    DIM two AS INTEGER, wCode AS INTEGER, wCol AS INTEGER
-    cMask = _IIF(TM(slot).kind = TM_KIND_UNICODE, 255, 15)
+    DIM two AS INTEGER, wCode AS INTEGER, wCol AS INTEGER, uni AS INTEGER
+    cMask = _IIF(TM_any_color%(slot), 255, 15): uni = (TM(slot).kind = TM_KIND_UNICODE)
     IF img >= -1 THEN EXIT SUB
     IF TM_rect_clip%(slot, c1, r1, c2, r2, l, t, rr, b) = FALSE THEN EXIT SUB
     a = TM_atlas%(TM_font_idx%(slot))
     IF a = 0 THEN EXIT SUB
-    IF cMask = 255 THEN ' (a wide character is two cells: what changed next to it changes it)
+    IF uni THEN ' (a wide character is two cells: what changed next to it changes it)
         IF TMU_ready% THEN l = _MAX(0, l - 1): rr = _MIN(TM(slot).cols - 1, rr + 1)
     END IF
     keyed = (slot = TM_KEY_SLOT _ANDALSO img = TM_IMG(slot))
@@ -277,11 +277,11 @@ SUB TM_draw_cells (slot AS INTEGER, img AS LONG, ox AS LONG, oy AS LONG, c1 AS I
             cell = TM_look_cell$(slot, TM_legal_cell$(slot, cell)) ' (legal: as saved; PETSCII ONE / ECM: the screen colours)
             ch = ASC(cell, 1): fl = ASC(cell, 4): pg = fl \ 8
             fgC = TM_PAL(slot, ASC(cell, 2) AND cMask)
-            bgi = ASC(cell, 3) AND cMask: IF TM(slot).ice = FALSE _ANDALSO TM(slot).kind <> TM_KIND_PETSCII THEN bgi = bgi AND 7
+            bgi = ASC(cell, 3) AND cMask: IF TM(slot).ice = FALSE _ANDALSO TM(slot).kind <> TM_KIND_PETSCII _ANDALSO bgi < TM_PAL_N THEN bgi = bgi AND 7
             bgC = TM_PAL(slot, bgi)
             IF fl AND (TM_F_CLEARBG OR TM_F_EMPTY) THEN bgC = 0
             two = 0
-            IF cMask = 255 THEN
+            IF uni THEN
                 IF TM_wide%(slot, c, r) THEN
                     two = 1: wCode = TM_code%(TM_cell$(slot, c, r))
                 ELSEIF TM_tail%(slot, c, r) THEN
@@ -998,8 +998,8 @@ END FUNCTION
 ' the grid resized, the font kept. Then the
 ' cell size and the canvas refitted (asking first when that would cut pixels).
 SUB TM_apply_grid (s AS INTEGER, mode AS INTEGER)
-    DIM ocw AS INTEGER, och AS INTEGER, stampUp AS INTEGER, sc AS INTEGER, sr AS INTEGER
-    ocw = TM(s).cellW: och = TM(s).cellH
+    DIM ocw AS INTEGER, och AS INTEGER, stampUp AS INTEGER, sc AS INTEGER, sr AS INTEGER, was AS INTEGER
+    ocw = TM(s).cellW: och = TM(s).cellH: was = TM(s).kind
     ' a stamp loaded stays loaded (a brush): off the grid for the change, then
     ' floated again where it was (Rick: "i clicked 9px ... and it stamped it down")
     stampUp = (TMFLT.active _ANDALSO TMFLT.stamp _ANDALSO TMFLT.slot = s): sc = TMFLT.c: sr = TMFLT.r
@@ -1007,10 +1007,13 @@ SUB TM_apply_grid (s AS INTEGER, mode AS INTEGER)
     TEXT_UNDO_push
     TM_sel_clear
     IF mode = 2 THEN TM(s).nineCol = TMS.nineCol
-    IF mode = 2 THEN IF TM(s).kind = TM_KIND_UNICODE _ORELSE TMS.kind = TM_KIND_UNICODE THEN TMU_switch s, TMS.kind ELSE TM(s).kind = TMS.kind
+    IF mode = 2 THEN IF TM(s).kind = TM_KIND_UNICODE _ORELSE TMS.kind = TM_KIND_UNICODE _ORELSE TM_rich%(s) THEN TMU_switch s, TMS.kind ELSE TM(s).kind = TMS.kind
     IF mode = 2 _ORELSE mode = 4 THEN TM_resize s, TM_canvas_cols%(TMS.canvas), TM_canvas_rows%(TMS.canvas) ' (from the top left: cells past a new edge go, new ones are blank)
     IF mode = 1 _ORELSE mode = 2 THEN TM_FONT(s) = TM_fontsel_name$(TMS.fontSel): TM(s).fontIdx = -1
     TM_pal_switch s ' (PETSCII: the C=64 / PET colours; ASCII / ANSI: EGA)
+    IF was = TM_KIND_PETSCII _ANDALSO TM(s).kind = TM_KIND_ANSI THEN ' (its FG / BG were C=64 colours: as the 16 have them, not two more of its own)
+        TM_set_color s, TM_near16%(s, PAINT_COLOR~&), FALSE: TM_set_color s, TM_near16%(s, PAINT_BG_COLOR~&), TRUE
+    END IF
     TM_changed s, 0, 0, 0, 0, TRUE
     TM_img_ensure s
     TM_fit_canvas s
@@ -1664,7 +1667,7 @@ SUB TM_block_copy (s AS INTEGER, cut AS INTEGER)
     TM_float_drop
     TM_CLIP = TM_copy_rect$(s, c1, r1, c2, r2)
     TMU_CLIP_PAL = "": FOR i = 0 TO TM_PAL_MAX - 1: TMU_CLIP_PAL = TMU_CLIP_PAL + MKL$(TM_PAL(s, i)): NEXT i
-    TMU_CLIP_KIND = TM(s).kind
+    TMU_CLIP_KIND = TM(s).kind: TMU_CLIP_RICH = TM_rich%(s)
     TM_CLIP_TEXT = TM_block_text$(TM_CLIP)
     _CLIPBOARD$ = TM_CLIP_TEXT
     IF cut THEN
@@ -2272,6 +2275,7 @@ FUNCTION TM_keyboard%
     IF TM_rep%(3, TM_hot%(3)) THEN TM_rows_cols s, 4
     TM_color_keys s
     TM_ice_follow_bg s
+    TM_rich_follow s
     TM_fkey_set_keys
     IF TM_edge%(26, TM_hot%(26)) THEN ' Alt+B: start / end a block
         IF TMSEL.state = TM_SEL_MARKING THEN TM_sel_fix ELSE TM_sel_start s, FALSE
@@ -2611,11 +2615,51 @@ SUB TM_ice_follow_bg (s AS INTEGER)
     IF s <> lastS THEN lastS = s: lastBg = bg: EXIT SUB
     IF bg = lastBg THEN EXIT SUB
     lastBg = bg
-    IF bg < 8 _ORELSE TM(s).ice _ORELSE TM(s).kind <> TM_KIND_ANSI THEN EXIT SUB
+    IF bg < 8 _ORELSE bg >= TM_PAL_N _ORELSE TM(s).ice _ORELSE TM(s).kind <> TM_KIND_ANSI THEN EXIT SUB
     TM(s).ice = TRUE: TMS.ice = TRUE
     TM_changed s, 0, 0, 0, 0, TRUE
     STATUS_flash "TEXTMODE: ICE COLORS ON - " + TM_color_name$(s, bg) + " IS A BRIGHT BG"
     GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' A colour as ANSI writes it: "5;202" when it is one of the 256, else "2;R;G;B" (after 38; / 48;).
+FUNCTION TM_sgr_color$ (c AS _UNSIGNED LONG)
+    DIM n AS INTEGER
+    n = ANS_rgb_to_256%(c)
+    IF ((ANS_256_to_rgb~&(n) XOR c) AND &HFFFFFF~&) = 0 THEN TM_sgr_color$ = "5;" + _TOSTR$(n) ELSE TM_sgr_color$ = "2;" + TMU_rgb$(c)
+END FUNCTION
+
+''
+' The colours ANSI layer s's cells use: 16, 256 or 24 (bits).
+FUNCTION TM_depth% (s AS INTEGER)
+    DIM used AS STRING, i AS INTEGER, d AS INTEGER
+    d = 16
+    IF TM(s).palN > TM_PAL_N THEN
+        used = TM_colors_used$(s)
+        FOR i = TM_PAL_N TO TM(s).palN - 1
+            IF ASC(used, i + 1) THEN IF LEFT$(TM_sgr_color$(TM_PAL(s, i)), 1) = "2" THEN TM_depth% = 24: EXIT FUNCTION ELSE d = 256
+        NEXT i
+    END IF
+    TM_depth% = d
+END FUNCTION
+
+''
+' The FG / BG of an ANSI layer became a colour that is not one of its 16: said once.
+SUB TM_rich_follow (s AS INTEGER)
+    STATIC lastS AS INTEGER, lastFg AS _UNSIGNED LONG, lastBg AS _UNSIGNED LONG
+    DIM c AS _UNSIGNED LONG, bg AS _UNSIGNED LONG
+    bg = PAINT_BG_COLOR~&: IF PAL_BG_IS_TRANSPARENT% THEN bg = 0
+    IF s <> lastS THEN lastS = s: lastFg = PAINT_COLOR~&: lastBg = bg: EXIT SUB
+    IF PAINT_COLOR~& <> lastFg THEN
+        c = PAINT_COLOR~&
+    ELSEIF bg <> lastBg THEN
+        c = bg
+    END IF
+    lastFg = PAINT_COLOR~&: lastBg = bg
+    IF c = 0 _ORELSE TM(s).kind <> TM_KIND_ANSI THEN EXIT SUB
+    IF TM_color%(s, c) < TM_PAL_N THEN EXIT SUB
+    STATUS_flash _IIF(LEFT$(TM_sgr_color$(c), 1) = "5", "256 COLORS", "24-BIT COLOR") + ": #" + RIGHT$("00000" + HEX$(c AND &HFFFFFF~&), 6) + " IS NOT ONE OF THE 16"
 END SUB
 
 ''
@@ -3023,13 +3067,14 @@ FUNCTION TM_line_rows%
     IF f >= 0 THEN TM_line_rows% = _MAX(1, TDF_FACE(f).cellsH)
 END FUNCTION
 
-' DRAW's FG / BG as the layer's palette indices.
+' DRAW's FG / BG as the layer's palette indices (an ANSI layer takes one that is not of its 16 as
+' it is: Rick 2026-12-25 "automatically goes to 256 or 24bit mode").
 FUNCTION TM_fg_index% (s AS INTEGER)
-    TM_fg_index% = TM_nearest%(s, PAINT_COLOR~&)
+    TM_fg_index% = TM_color%(s, PAINT_COLOR~&)
 END FUNCTION
 
 FUNCTION TM_bg_index% (s AS INTEGER)
-    TM_bg_index% = TM_nearest%(s, PAINT_BG_COLOR~&)
+    TM_bg_index% = TM_color%(s, PAINT_BG_COLOR~&)
 END FUNCTION
 
 ''

@@ -12,7 +12,7 @@
 #     here: DRAW never writes an overridden key)
 # Dump: TGRP kind w h anchor x y stagger mirrorx mirrory clear; TMCR.
 # QA-TIMEOUT: 240
-# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE SELECTION_BAR=TRUE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE TEXTMODE_PANEL=TRUE TEXTMODE_PANEL_OPEN=COLORS,PATTERN,BLOCKS,GRADIENT ANTIALIAS=FALSE FILL_CONTIGUOUS=TRUE FILL_TEXTMODE_STOP=BOTH FILL_TEXTMODE_STYLE=SOLID
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE SELECTION_BAR=TRUE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE TEXTMODE_PANEL=TRUE TEXTMODE_PANEL_TAB=FILL ANTIALIAS=FALSE FILL_CONTIGUOUS=TRUE FILL_TEXTMODE_STOP=BOTH FILL_TEXTMODE_STYLE=SOLID
 # QA-DISPLAY-SCALE: 2
 # =============================================================================
 # QA-LAUNCH: self   (its own data folder)
@@ -37,9 +37,9 @@ if tm_layer; then
     screenshot "textmode-pattern"
     undo; [[ "$(cellv 0 0)" == "...." ]] && pass "one undo step" || fail "after Ctrl+Z: $(cellv 0 0)"
     # --- 3 ---
-    txp_click PXUP; txp_click PSTAG1; txp_click PTILE
+    txp_num PX 1; txp_click PSTAG1; txp_click PTILE
     [[ "$(codes 0 0 5)|$(codes 1 0 5)" == "B2 B0 B1 B2 B0|B1 B2 B0 B1 B2" ]] && pass "X +1, BRICK: the next row one cell (3 \\ 2) on" || fail "brick: $(codes 0 0 5)|$(codes 1 0 5)"
-    undo; txp_click PXDN; txp_click PSTAG0; txp_click PMIRX
+    undo; txp_num PX 0; txp_click PSTAG0; txp_click PMIRX
     mark 7 5 8 2; txp_click PANCH1; txp_click PTILE
     [[ "$(codes 5 7 8)" == "B0 B1 B2 B2 B1 B0 B0 B1" && "$(cellv 6 5)$(cellv 15 5)" == "........" ]] && pass "ANCHOR REGION + MIRROR X, only the marked block" || fail "mirrored: $(codes 5 7 8) / $(cellv 6 5) $(cellv 15 5)"
     # --- 4: cols 13 14 written, 15 never ---

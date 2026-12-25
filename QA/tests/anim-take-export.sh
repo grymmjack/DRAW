@@ -9,21 +9,21 @@
 # through the ANSIMATION encoder:
 #   - the dialog: 4 frames (the screen as the take began + one a change);
 #     REAL plays longer than CAPPED (the pause capped at 1 s), EVEN and X2
-#     shorter; TRIM TO leaves the last change out; CANCEL keeps nothing
+#     shorter; the strip's yellow end dragged leaves the last change out; CANCEL keeps nothing
 #   - EXPORT .cast: the frames on a 10 FPS clock, no gap over the cap, the
 #     letters in order
 #   - the take saved in a .draw, then --export-take t.ans (--option
 #     TAKE_TIMING=EVEN): written, the changes in order, SAUCE
 #
-# Dumps: <dump>.take (TAKE slot rec events ...), <dump>.taked (TAKED open
-# result timing cap even speed fps from to fmt baud frames used cut,
-# TAKEDS summary, TAKEDC name x y w h), <dump>.ansimx (ANSMX fmt frames ...).
+# Dumps: <dump>.take (TAKE slot rec events ...), <dump>.artw (the window:
+# QA/art-window-lib.sh), <dump>.ansimx (ANSMX fmt frames ...).
 #
 # QA-TIMEOUT: 240
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE TAKE_CURSOR_MOVES=FALSE TAKE_TIMING=CAPPED TAKE_IDLE_CAP=1 TAKE_EVEN=0.1 TAKE_SPEED=1 TAKE_FPS=10 ANSIMATION_FORMAT=ANS ANSIMATION_BAUD=0 ANSIMATION_HIDE_CURSOR=FALSE ANSIMATION_LOOP=TRUE
 # =============================================================================
 # QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
+source "$DRAW_ROOT/QA/art-window-lib.sh"
 
 info "=== EXPORT TAKE: a TEXTMODE layer's edits played back ==="
 TX_DIR="/tmp/draw-qa-takex-$$"
@@ -34,20 +34,15 @@ rows = [b"TAKE TWO" + b" " * 12, b" " * 20, b"=" * 20]
 open(sys.argv[1], "wb").write(b"\x1b[0m" + b"\r\n".join(rows) + b"\r\n")
 PY
 
-TK_T="$DK_DUMP.take"; TX_D="$DK_DUMP.taked"; TX_X="$DK_DUMP.ansimx"
+TK_T="$DK_DUMP.take"; TX_X="$DK_DUMP.ansimx"
 settle() { wait_for 0.5 "$1"; dk_park; dk_settle; }
 pal_cmd() { park_mouse; key question; wait_for 1.0 "palette"; type_text "$1"; wait_for 0.6 "filtered"; key Return; wait_for 1.2 "$1"; }
 type_path() { local i; for (( i = 0; i < 40; i++ )); do key BackSpace; done; type_text "$1"; wait_for 0.3 "typed"; key Return; wait_for 1.5 "$1"; }
 take() { read -r _ TK_S TK_REC TK_N _ <<< "$(grep -m1 '^TAKE ' "$TK_T" 2>/dev/null | tr -d '\r')"; }
-txd() { read -r _ D_OPEN D_RES D_TIM D_CAP D_EVEN D_SPEED D_FPS D_FROM D_TO D_FMT D_BAUD D_N D_USED D_CUT _ <<< "$(grep -m1 '^TAKED ' "$TX_D" 2>/dev/null | tr -d '\r')"; }
-txd_s() { echo "[$(grep -m1 '^TAKED ' "$TX_D" 2>/dev/null | tr -d '\r')] [$(grep -m1 '^TAKEDS 2' "$TX_D" 2>/dev/null | tr -d '\r')]"; }
-plays() { grep -m1 '^TAKEDS 2' "$TX_D" 2>/dev/null | tr -d '\r' | sed -n 's/.*PLAYS \([0-9.]*\) S.*/\1/p'; } # the summary's play time (.cast)
-tx_click() { # CONTROL: click it in the open dialog
-    local x y w h
-    read -r _ _ x y w h _ <<< "$(grep -m1 "^TAKEDC $1 " "$TX_D" | tr -d '\r')"
-    [[ -n "$h" ]] || { fail "control $1 not shown"; return 1; }
-    click $(( x + w / 2 )) $(( y + h / 2 )); wait_for 0.5 "click $1"; txd
-}
+txd() { aw_read; D_TIM=$(aw_v TIMING); D_N=$(aw_s 1 | sed -n 's/^\([0-9]*\) FRAME.*/\1/p'); D_USED=$(aw_s 5 | sed -n "s/^\([0-9]*\) OF THE TAKE.*/\1/p"); D_USED=${D_USED:-3}; D_FMT=$(aw_v FMT); }
+txd_s() { echo "$D_TIM $D_N $D_USED $D_FMT [$(aw_s 1)] [$(aw_s 2)] [$(aw_s 5)] $(aw_err)"; }
+plays() { aw_s 2 | sed -n 's/.*PLAYS \([0-9.]*\) S.*/\1/p'; } # the summary's play time (.cast)
+tx_click() { aw_click "$1"; txd; }
 tg_read() { read -r _ G_SLOT G_COLS G_ROWS G_CW G_CH _ <<< "$(grep -m1 '^TMG ' "$DK_DUMP")"; }
 edit_at() { # COL ROW: click that cell of the TEXTMODE grid (at the canvas origin)
     local cx cy
@@ -59,7 +54,7 @@ edit_at() { # COL ROW: click that cell of the TEXTMODE grid (at the canvas origi
 }
 gt() { python3 -c "import sys; print(1 if float(sys.argv[1] or 0) > float(sys.argv[2] or 0) else 0)" "$1" "$2"; }
 
-draw_quit; draw_settle; rm -f "$DK_DUMP" "$TK_T" "$TX_D" "$TX_X"
+draw_quit; draw_settle; rm -f "$DK_DUMP" "$TK_T" "$AW_DUMPF" "$TX_X"
 DRAW_EXTRA_ARGS="$TX_DIR/art.ans"; draw_launch 15; DRAW_EXTRA_ARGS=""
 wait_for 1.5 "opened art.ans"; assert_no_crash
 settle "opened"
@@ -74,28 +69,26 @@ pal_cmd "record take"; settle "stopped"; take
 [[ "$TK_REC $TK_N" == "0 3" ]] && pass "the take: 3 changes, stopped" || fail "take: [$(grep -m1 '^TAKE ' "$TK_T" | tr -d '\r')]"
 
 # --- the dialog ---
-pal_cmd "export take"; settle "the dialog"; txd
-[[ "$D_OPEN $D_TIM $D_CAP $D_FPS $D_N $D_USED" == "1 CAPPED 1 10 4 3" ]] && pass "EXPORT TAKE: CAPPED at 1 s, 10 FPS: 4 frames (the start + one a change)" || fail "dialog: $(txd_s)"
-tx_click F:CAST; P_CAP=$(plays)
-tx_click T:REAL; P_REAL=$(plays)
+pal_cmd "export take"; aw_wait EXPORT_TAKE; settle "the window"; txd
+[[ "$AW_ON $D_TIM $(aw_v CAPS) $(aw_v FPS) $D_N $D_USED" == "1 CAPPED 1 10 4 3" ]] && pass "EXPORT TAKE: CAPPED at 1 s, 10 FPS: 4 frames (the start + one a change)" || fail "dialog: $(txd_s)"
+tx_click FMT_CAST; P_CAP=$(plays)
+tx_click TIMING_REAL; P_REAL=$(plays)
 [[ "$D_TIM" == REAL && $(gt "$P_REAL" "$(python3 -c "print(${P_CAP:-0} + 1)")") == 1 ]] && pass "REAL plays the pause as recorded: $P_REAL s, CAPPED $P_CAP s" || fail "REAL $P_REAL vs CAPPED $P_CAP: $(txd_s)"
-tx_click T:EVEN; P_EVEN=$(plays)
+tx_click TIMING_EVEN; P_EVEN=$(plays)
 [[ "$D_TIM $D_N" == "EVEN 4" && $(gt "$P_CAP" "$P_EVEN") == 1 ]] && pass "EVEN 0.1 s a change: $P_EVEN s" || fail "EVEN $P_EVEN: $(txd_s)"
-tx_click T:CAPPED; tx_click S:2; P_X2=$(plays)
-[[ "$D_SPEED" == 2 && $(gt "$P_CAP" "$P_X2") == 1 ]] && pass "X2: $P_X2 s (x1 $P_CAP s)" || fail "X2 $P_X2: $(txd_s)"
-tx_click S:1
-for (( i = 0; i < 30; i++ )); do
-    [[ "${D_USED:-3}" -lt 3 ]] && break
-    tx_click TO- || break
-done
-[[ "$D_USED" == 2 && "$D_TO" -gt 0 ]] && pass "TRIM TO $D_TO ms: the last change left out ($D_USED of 3)" || fail "trim: $(txd_s)"
+tx_click TIMING_CAPPED; aw_type SPEED 2; txd; P_X2=$(plays)
+[[ "$(aw_v SPEED)" == 2 && $(gt "$P_CAP" "$P_X2") == 1 ]] && pass "X2: $P_X2 s (x1 $P_CAP s)" || fail "X2 $P_X2: $(txd_s)"
+aw_type SPEED 0; [[ "$(aw_err)" == "SPEED: 0.25 TO 8" ]] && pass "SPEED 0: it says 0.25 TO 8" || fail "SPEED 0: [$(aw_err)]"
+aw_type SPEED 1
+aw_box STRIP; drag $(( BX + BW - 3 )) $(( BY + BH / 2 )) $(( BX + BW / 2 )) $(( BY + BH / 2 )); wait_for 0.5 "trimmed"; txd
+[[ "$D_USED" == 2 ]] && pass "the yellow end dragged to the middle: the last change left out ($D_USED of 3)" || fail "trim: $(txd_s)"
 screenshot "anim-take-export-dialog"
 key Escape; settle "cancelled"
-pal_cmd "export take"; settle "again"; txd
-[[ "$D_TIM $D_FMT $D_TO $D_USED" == "CAPPED ANS 0 3" ]] && pass "CANCEL kept nothing: CAPPED, .ANS, the whole take again" || fail "after cancel: $(txd_s)"
+pal_cmd "export take"; aw_wait EXPORT_TAKE; settle "again"; txd
+[[ "$D_TIM $D_FMT $D_USED" == "CAPPED ANS 3" ]] && pass "CANCEL kept nothing: CAPPED, .ANS, the whole take again" || fail "after cancel: $(txd_s)"
 
 # --- EXPORT .cast ---
-tx_click F:CAST; key Return; wait_for 1.2 "the save dialog"
+tx_click FMT_CAST; key Return; wait_for 1.2 "the save dialog"
 type_path "$TX_DIR/t.cast"; settle "exported"
 read -r _ X_FMT X_N X_C X_R _ <<< "$(grep -m1 '^ANSMX ' "$TX_X" 2>/dev/null | tr -d '\r')"
 [[ -s "$TX_DIR/t.cast" && "$X_FMT $X_N $X_C $X_R" == "CAST 4 80 3" ]] && pass "t.cast: 4 frames of 80 x 3 (the layer's grid)" || fail "t.cast: [$(grep -m1 '^ANSMX ' "$TX_X" 2>/dev/null)]"

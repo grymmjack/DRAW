@@ -56,17 +56,18 @@ BIGGER, SMALLER, RESET. Command palette names start "MyPaint" / "View: MyPaint B
 
 ## The MyPaint Brush Settings panel (2026-11-18)
 
+One UX form (`MPS_html$`, 2026-12-25): fixed row heights, so `MPS_h_for%` follows from the width; `MPS_frame` (DRAW.BAS) gives it the
+mouse, `MPS_key%` the keys while a number is typed, `MPS_sync` moves values both ways, `MPS_stroke` paints the sample with the brush,
+`MPS_place` = SHOW IT ALONG THE BOTTOM / IN A COLUMN. Dump `MPS` / `MPSS` / `MPSC`, QA `mypaint-settings.sh`.
 `GUI/MYPAINT-SET` (`MPS_`, dock panel `DP_MYPSET` = 12, `REGION_MYPSET`, DP_H_FIXED: `MPS_h_for%(w)`),
-View > Panels > MyPaint Brush Settings = action 2687 (`MPS_ACT_PANEL`), 2688 = Reset All. Eight sliders:
+View > Panels > MyPaint Brush Settings = action 2687 (`MPS_ACT_PANEL`), 2688 = Reset All. Eight settings:
 SIZE (`CFG.MYPAINT_SIZE`), OPAQUE / SHARP / GAIN / PIGMENT (`opaque` / `hardness` /
 `pressure_gain_log` / `paint_mode` x 100), SMOOTH (`slow_tracking` x 10) through `mp_set_base`,
 PRESSURE (`CFG.MYPAINT_MOUSE_PRESSURE`, replaces the mouse's fixed 0.5 in `MYPAINT_stroke_step`),
 TWIST (`CFG.MYPAINT_TWIST` degrees -> native `mp_set_twist` turns = `barrel_rotation`, the last
 `stroke_to_2` arg). The file's values are captured by `MPS_capture` in `MYPAINT_load%` /
-`MYPAINT_save%` / `MYPAINT_init` and are each slider's reset. Sliders are `GUI/PANEL-SLIDER`
-(`PSL_`, shared with the brush palette `GUI/BRUSH-PANEL`): one row (label | track | value) or
-stacked when narrow; columns side by side in a wide dock. Dumps `MPS` / `MPSS` / `MPSB`.
-Test `mypaint-settings.sh`. Placed under DP_MYPAINT's column when an arrangement has none
+`MYPAINT_save%` / `MYPAINT_init` and are each slider's reset. (`GUI/PANEL-SLIDER`, `PSL_`,
+is the brush palette's only now.) Test `mypaint-settings.sh`. Placed under DP_MYPAINT's column when an arrangement has none
 (`DOCK_mypset_place`).
 
 - **Blank first stroke (fixed 2026-12-17).** libmypaint `malloc`s the brush and reads

@@ -7,9 +7,8 @@ SUB TXU_action (act AS INTEGER)
     SELECT CASE act
         CASE TXU_ACT_SHOW
             IF CFG.TEXTMODE_PANEL% = 0 THEN TXP_toggle
-            TXP_open_sync
-            IF TXP_OPEN(TXP_SEC_USED) = 0 THEN TXP_sec_toggle TXP_SEC_USED
-            TXP.scroll = 32000 ' (the layout brings it back to the last that shows it)
+            IF LEN(TXP.find) THEN TXP_find_leave TRUE
+            TXP_tab_go TXPT_INFO, TRUE
             IF TM_io_slot% = 0 THEN STATUS_flash "USED: PICK A TEXTMODE LAYER"
         CASE TXU_ACT_EXPORT: TXU_export
     END SELECT
@@ -17,9 +16,9 @@ SUB TXU_action (act AS INTEGER)
 END SUB
 
 ''
-' It shows: the panel is up, the section open and not hidden by FIND.
+' It shows: the panel is up on the (i) tab, not hidden by FIND.
 FUNCTION TXU_on% ()
-    TXU_on% = (TXP.visible <> 0 _ANDALSO TXP_OPEN(TXP_SEC_USED) <> 0 _ANDALSO LEN(TXP.find) = 0)
+    TXU_on% = (TXP.visible <> 0 _ANDALSO TXP_TAB = TXPT_INFO _ANDALSO LEN(TXP.find) = 0)
 END FUNCTION
 
 ' ---------------------------------------------------------------------------
@@ -103,39 +102,41 @@ FUNCTION TXU_row_h% ()
 END FUNCTION
 
 SUB TXU_section ()
-    DIM i AS INTEGER, s AS INTEGER, rh AS INTEGER, d AS INTEGER, t AS STRING, one AS STRING
-    TXU_sync: s = TXU.s: rh = TXP_row_h%
-    IF s THEN t = _TOSTR$(TXU_NCH) + _IIF(TXU_NCH = 1, " CHARACTER, ", " CHARACTERS, ") + _TOSTR$(TXU_NCO) + _IIF(TXU_NCO = 1, " COLOR", " COLORS") ELSE t = "PICK A TEXTMODE LAYER"
-    i = TXP_add%(TXPK_TEXT, t, "USEDTOT", 0, 0, 0, 0, (s = 0), -1, rh, TRUE)
-    IF s = 0 THEN EXIT SUB
-    i = TXP_label%("COUNT IN", TRUE)
-    i = TXU_chip%("THIS LAYER", "USEDLAYER", TXU_DO_LAYER, (TXU.inBlk = 0), 0, FALSE): TXP_tip i, "COUNT IN: THIS LAYER"
+    DIM i AS INTEGER, s AS INTEGER, d AS INTEGER, one AS STRING
+    TXU_sync: s = TXU.s
+    IF s = 0 THEN TXP_say "PICK A TEXTMODE LAYER", "USEDTOT", TRUE: EXIT SUB
+    TXP_say _TOSTR$(TXU_NCH) + _IIF(TXU_NCH = 1, " CHARACTER, ", " CHARACTERS, ") + _TOSTR$(TXU_NCO) + _IIF(TXU_NCO = 1, " COLOR", " COLORS"), "USEDTOT", FALSE
+    TXP_pills "SHOW"
+    i = TXU_chip%("CHARACTERS", "USEDCH", TXU_DO_TAB, (TXU.tabNo = TXU_CHARS), 0): TXP_tip i, "SHOW: CHARACTERS" + CHR$(10) + "CELLS THAT SHOW NONE ARE THE ROW BLANK"
+    i = TXU_chip%("COLORS", "USEDCO", TXU_DO_TAB + 1, (TXU.tabNo = TXU_COLORS), 0): TXP_tip i, "SHOW: COLORS" + CHR$(10) + "FG: CELLS WITH TEXT OF THAT COLOR. BG: CELLS WITH IT BEHIND"
+    i = TXU_chip%("PAIRS", "USEDPA", TXU_DO_TAB + 2, (TXU.tabNo = TXU_PAIRS), 0): TXP_tip i, "SHOW: PAIRS" + CHR$(10) + "WHICH TEXT COLOR IS ON WHICH BACKGROUND"
+    TXP_pills "SORT"
+    i = TXU_chip%("MOST USED", "USEDMOST", TXU_DO_MOST, (TXU.byCode = 0), 0): TXP_tip i, "SORT: MOST USED FIRST"
+    i = TXU_chip%("BY CODE", "USEDCODE", TXU_DO_CODE, TXU.byCode, 0): TXP_tip i, "SORT: BY CODE"
+    TXP_pills "COUNT IN"
+    i = TXU_chip%("THIS LAYER", "USEDLAYER", TXU_DO_LAYER, (TXU.inBlk = 0), 0): TXP_tip i, "COUNT IN: THIS LAYER"
     d = (TXU.inBlk = 0): IF d THEN d = _NEGATE TXU_in_edit%(s)
-    i = TXU_chip%("MARKED BLOCK", "USEDBLOCK", TXU_DO_BLOCK, TXU.inBlk, d, FALSE): TXP_tip i, "COUNT IN: MARKED BLOCK" + CHR$(10) + "ONLY THE CELLS OF THE BLOCK YOU MARKED. WITHOUT ONE, THE LAYER"
-    i = TXP_label%("SHOW", TRUE)
-    i = TXU_chip%("CHARACTERS", "USEDCH", TXU_DO_TAB, (TXU.tabNo = TXU_CHARS), 0, FALSE): TXP_tip i, "SHOW: CHARACTERS" + CHR$(10) + "CELLS THAT SHOW NONE ARE THE ROW BLANK"
-    i = TXU_chip%("COLORS", "USEDCO", TXU_DO_TAB + 1, (TXU.tabNo = TXU_COLORS), 0, FALSE): TXP_tip i, "SHOW: COLORS" + CHR$(10) + "FG: CELLS WITH TEXT OF THAT COLOR. BG: CELLS WITH IT BEHIND"
-    i = TXU_chip%("PAIRS", "USEDPA", TXU_DO_TAB + 2, (TXU.tabNo = TXU_PAIRS), 0, FALSE): TXP_tip i, "SHOW: PAIRS" + CHR$(10) + "WHICH TEXT COLOR IS ON WHICH BACKGROUND"
-    i = TXP_label%("SORT", TRUE)
-    i = TXU_chip%("MOST USED", "USEDMOST", TXU_DO_MOST, (TXU.byCode = 0), 0, FALSE): TXP_tip i, "SORT: MOST USED FIRST"
-    i = TXU_chip%("BY CODE", "USEDCODE", TXU_DO_CODE, TXU.byCode, 0, FALSE): TXP_tip i, "SORT: BY CODE"
-    i = TXP_add%(TXPK_USED, "", "USEDLIST", 0, TXPO_USEDLIST, 0, 0, 0, -1, TXU_shown% * TXU_row_h% + 2, TRUE)
+    i = TXU_chip%("MARKED BLOCK", "USEDBLOCK", TXU_DO_BLOCK, TXU.inBlk, d): TXP_tip i, "COUNT IN: MARKED BLOCK" + CHR$(10) + "ONLY THE CELLS OF THE BLOCK YOU MARKED. WITHOUT ONE, THE LAYER"
+    TXP_slot "", 1, 0, TXU_shown% * TXU_row_h% + 2, 0
+    i = TXP_add%(TXPK_USED, "", "USEDLIST", 0, TXPO_USEDLIST, 0, 0, 0)
     TXP_tip i, "POINT AT A ROW: ITS CELLS LIGHT UP. A CLICK KEEPS THEM LIT, ANOTHER LETS GO"
-    i = TXP_add%(TXPK_TEXT, TXU_say$, "USEDSAY", 0, 0, 0, 0, 0, -1, rh, TRUE)
+    TXP_say TXU_say$, "USEDSAY", FALSE
     d = (TXU.pin < 0): one = CHR$(10) + "CLICK A ROW FIRST"
+    TXP_buttons ""
+    i = TXU_chip%("SELECT CELLS", "USEDSEL", TXU_DO_SELECT, 0, d): TXP_tip i, "SELECT CELLS" + CHR$(10) + "A SELECTION OF THEM: THE TOOLS STAY INSIDE" + _IIF(d, one, "")
     SELECT CASE TXU.tabNo
-        CASE TXU_CHARS: i = TXU_chip%("MAKE IT THE BRUSH", "USEDBRUSH", TXU_DO_BRUSH, 0, d, TRUE): TXP_tip i, "MAKE IT THE BRUSH" + CHR$(10) + "THE TOOLS PAINT THAT CHARACTER" + _IIF(d, one, "")
-        CASE TXU_COLORS: i = TXU_chip%("MAKE IT THE FG", "USEDBRUSH", TXU_DO_BRUSH, 0, d, TRUE): TXP_tip i, "MAKE IT THE FG" + _IIF(d, one, "")
-        CASE ELSE: i = TXU_chip%("MAKE THEM FG + BG", "USEDBRUSH", TXU_DO_BRUSH, 0, d, TRUE): TXP_tip i, "MAKE THEM FG + BG" + _IIF(d, one, "")
+        CASE TXU_CHARS: i = TXU_chip%("MAKE BRUSH", "USEDBRUSH", TXU_DO_BRUSH, 0, d): TXP_tip i, "MAKE BRUSH" + CHR$(10) + "THE TOOLS PAINT THAT CHARACTER" + _IIF(d, one, "")
+        CASE TXU_COLORS: i = TXU_chip%("MAKE FG", "USEDBRUSH", TXU_DO_BRUSH, 0, d): TXP_tip i, "MAKE IT THE FG" + _IIF(d, one, "")
+        CASE ELSE: i = TXU_chip%("MAKE FG + BG", "USEDBRUSH", TXU_DO_BRUSH, 0, d): TXP_tip i, "MAKE THEM FG + BG" + _IIF(d, one, "")
     END SELECT
-    i = TXU_chip%("SELECT ITS CELLS", "USEDSEL", TXU_DO_SELECT, 0, d, FALSE): TXP_tip i, "SELECT ITS CELLS" + CHR$(10) + "A SELECTION OF THEM: THE TOOLS STAY INSIDE" + _IIF(d, one, "")
+    TXP_buttons ""
     d = (d _ORELSE TXU.tabNo = TXU_PAIRS)
-    i = TXU_chip%("REPLACE WITH...", "USEDREPL", TXU_DO_REPLACE, 0, d, FALSE): TXP_tip i, "REPLACE WITH..." + CHR$(10) + "ANOTHER CHARACTER OR COLOR IN ALL ITS CELLS" + _IIF(TXU.tabNo = TXU_PAIRS, CHR$(10) + "PICK A COLOR UNDER COLORS TO REPLACE IT", _IIF(d, one, ""))
-    i = TXU_chip%("EXPORT LIST...", "USEDEXP", TXU_DO_EXPORT, 0, 0, FALSE): TXP_tip i, "EXPORT LIST..." + CHR$(10) + "AS TEXT TO READ OR .CSV FOR A SPREADSHEET"
+    i = TXU_chip%("REPLACE WITH...", "USEDREPL", TXU_DO_REPLACE, 0, d): TXP_tip i, "REPLACE WITH..." + CHR$(10) + "ANOTHER CHARACTER OR COLOR IN ALL ITS CELLS" + _IIF(TXU.tabNo = TXU_PAIRS, CHR$(10) + "PICK A COLOR UNDER COLORS TO REPLACE IT", _IIF(d, one, ""))
+    i = TXU_chip%("EXPORT LIST...", "USEDEXP", TXU_DO_EXPORT, 0, 0): TXP_tip i, "EXPORT LIST..." + CHR$(10) + "AS TEXT TO READ OR .CSV FOR A SPREADSHEET"
 END SUB
 
-FUNCTION TXU_chip% (lbl AS STRING, code AS STRING, what AS INTEGER, isOn AS INTEGER, dis AS INTEGER, brk AS INTEGER)
-    TXU_chip% = TXP_chip%(lbl, code, 0, TXPO_USED, what, isOn, dis, brk)
+FUNCTION TXU_chip% (lbl AS STRING, code AS STRING, what AS INTEGER, isOn AS INTEGER, dis AS INTEGER)
+    TXU_chip% = TXP_chip%(lbl, code, 0, TXPO_USED, what, isOn, dis)
 END FUNCTION
 
 FUNCTION TXU_in_edit% (s AS INTEGER) ' slot s is edited and has a marked block
@@ -437,7 +438,7 @@ SUB TXU_replace_menu ()
         POPUP_MENU_set_item n, "ANOTHER CHARACTER...", "", 30000, 0: n = n + 1
     ELSE
         used = TM_colors_used$(s)
-        IF TM(s).kind = TM_KIND_UNICODE THEN POPUP_MENU_set_item n, "THE FG COLOR", "", 30001, 0: n = n + 1
+        IF TM_any_color%(s) THEN POPUP_MENU_set_item n, "THE FG COLOR", "", 30001, 0: n = n + 1
         FOR i = 0 TO TM(s).palN - 1
             IF i = k _ORELSE n > 60 THEN _CONTINUE
             IF i < TM_PAL_N _ORELSE ASC(used, i + 1) <> 0 THEN POPUP_MENU_set_item n, _TOSTR$(i) + " " + TXU_color_name$(s, i) + " #" + TXU_rgb$(s, i), "", i, 0: n = n + 1
@@ -452,7 +453,7 @@ SUB TXU_replace_menu ()
         IF LEN(t) = 0 THEN EXIT SUB
         v = TXU_parse&(s, t): IF v < 0 THEN STATUS_flash "NO SUCH CHARACTER: " + t: EXIT SUB
     ELSEIF v = 30001 THEN
-        v = TM_nearest%(s, PAINT_COLOR~&)
+        v = TM_fg_index%(s)
     END IF
     IF v >= 0 _ANDALSO v <> k THEN TXU_replace v
     SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE

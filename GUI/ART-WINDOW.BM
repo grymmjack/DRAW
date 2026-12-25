@@ -1,0 +1,389 @@
+$INCLUDEONCE
+' =============================================================================
+' GUI/ART-WINDOW.BM - a picture at the left, its options at the right (ARTW_). See ART-WINDOW.BI.
+' =============================================================================
+
+' =============================================================================
+' The markup
+' =============================================================================
+
+''
+' The styles of the option rows and of the foot, for a window that lays itself out.
+FUNCTION ARTW_css$ ()
+    ARTW_css$ = UXW_css$ + " .row { min-height: 20px; } .row > .nm { flex: 0 0 66px; white-space: nowrap; } .row > .un { margin-left: 6px; } .row.tall { align-items: flex-start; } .row.tall > .nm { margin-top: 4px; }" + _
+        " .row > input.num { flex: 0 0 52px; width: 52px; } .row > .tk { flex: 0 0 auto; width: auto; margin: 0 2px 0 6px; } .ck { margin-right: 16px; } .row > button.first { margin-left: 0; }" + _
+        " .row > input[type=range] { flex: 1 1 0; min-width: 0; margin-right: 5px; } .row > .ux-number { flex: 0 0 60px; width: 60px; margin-right: 4px; }" + _
+        " .plain { border: 0; padding: 0; margin: 0; }" + _
+        " .sec { margin: 8px 0 3px 0; padding-bottom: 2px; border-bottom: 1px solid var(--theme-dialog-divider); color: var(--theme-dialog-section-fg); }" + _
+        " .sum { margin: 3px 0; min-height: 12px; } .late { color: #ffb060; }" + _
+        " .say { margin-top: 6px; padding-top: 5px; height: 20px; line-height: 14px; border-top: 1px solid var(--theme-dialog-divider); white-space: nowrap; overflow: hidden; flex: 0 0 auto; }" + _
+        " .end { display: flex; flex-direction: row; flex: 0 0 auto; margin-top: 5px; } .end button { flex: 1 1 0; padding: 3px 0; margin: 0 3px; border-width: 1px; }" + _
+        FXW_button_css$("OK", DLG_BTN_PRIMARY) + FXW_button_css$("RESET", DLG_BTN_WARN) + FXW_button_css$("CANCEL", DLG_BTN_CANCEL)
+END FUNCTION
+
+''
+' The foot: what is wrong ({ERR}, OK waits), else the hint under the mouse, else rest; OK / RESET / CANCEL.
+FUNCTION ARTW_foot$ (okText AS STRING, okHint AS STRING, resetHint AS STRING, rest AS STRING)
+    ARTW_foot$ = ARTW_foot2$(okText, okHint, "ERR = ''", "RESET", resetHint, "", "CANCEL", "NOTHING IS DONE (ESC)", rest)
+END FUNCTION
+
+''
+' ... with other words on the middle (#RESET) and the last (#CANCEL) button; okIf / midIf = their enable-if.
+FUNCTION ARTW_foot2$ (okText AS STRING, okHint AS STRING, okIf AS STRING, midText AS STRING, midHint AS STRING, midIf AS STRING, endText AS STRING, endHint AS STRING, rest AS STRING)
+    DIM q AS STRING
+    q = CHR$(34)
+    ARTW_foot2$ = "<div class='say bad' show-if=" + q + "ERR <> ''" + q + ">{ERR}</div><div class='say' show-if=" + q + "ERR = ''" + q + ">" + _IIF(LEN(rest) > 0, "{IIF(HINT <> '', HINT, REST)}", "{HINT}") + "</div>" + _
+        "<div class='end'><button id='OK' enable-if=" + q + okIf + q + " status=" + q + okHint + " (ENTER)" + q + ">" + okText + "</button><button id='RESET'" + _IIF(LEN(midIf) > 0, " enable-if=" + q + midIf + q, "") + " status=" + q + midHint + q + ">" + midText + "</button><button id='CANCEL' status=" + q + endHint + q + ">" + endText + "</button></div>" + _
+        "<input type='hidden' name='ERR' value=''><input type='hidden' name='HINT' value=''><input type='hidden' name='REST' value=" + q + rest + q + ">"
+END FUNCTION
+
+''
+' The form: rows (ARTW_*_row$), nSum lines SUM1.. under head, OK / RESET / CANCEL. opts: "PLAY"
+' the player, "REOPEN": RESET is as it opened, "STRIP" a second picture under it, "WIDE" a wider picture; cap = the line under it.
+FUNCTION ARTW_html$ (id AS STRING, rowsH AS STRING, head AS STRING, nSum AS INTEGER, okText AS STRING, okHint AS STRING, cap AS STRING, opts AS STRING)
+    DIM h AS STRING, i AS INTEGER
+    h = "<style>" + ARTW_css$ + _
+        " .view { width: " + _IIF(INSTR(opts, "WIDE"), "320", "280") + "px; flex: 0 0 auto; display: flex; flex-direction: column; margin-right: 10px; }" + _
+        " .view .ux-canvas { border: 0; padding: 0; margin: 0; } .view #SHOWN { flex: 1 1 0; min-height: 0; }" + _
+        " .cap { margin-top: 4px; white-space: nowrap; overflow: hidden; color: var(--theme-dialog-toggle-fg); }" + _
+        " .play { display: flex; flex-direction: row; align-items: center; margin-top: 4px; } .play button { flex: 0 0 48px; padding: 1px 0; margin-right: 5px; } .play input { flex: 1 1 0; min-width: 0; } .play .tm { flex: 0 0 76px; text-align: right; }" + _
+        " .opts { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; overflow-y: auto; }</style>"
+    h = h + "<form id='" + id + "'><div class='main'><div class='view'><canvas id='SHOWN' name='PREVIEW' width='256' height='200' style='width: auto; height: auto;' status='WHEEL ZOOMS, DRAG MOVES IT'></canvas>"
+    IF INSTR(opts, "PLAY") THEN
+        h = h + "<div class='play'><button id='PLAY' status='PLAY IT / STOP IT'>{IIF(PLAYING = 1, 'PAUSE', 'PLAY')}</button><input type='range' id='SEEK' name='SEEK' min='0' max='1000' value='0' status='WHERE IT IS: DRAG'><span class='tm'>{TIMETEXT}</span></div>" + _
+            "<input type='hidden' name='PLAYING' value='1'><input type='hidden' name='TIMETEXT' value=''>"
+    END IF
+    IF INSTR(opts, "STRIP") THEN h = h + "<canvas id='STRIP' name='STRIP' width='256' height='34' style='width: auto; height: 34px; flex: 0 0 34px; margin-top: 5px;'></canvas><input type='hidden' name='STRIPTEXT' value=''>"
+    IF LEN(cap) THEN h = h + "<div class='cap'>" + cap + "</div>"
+    h = h + "</div><div class='opts'>" + rowsH
+    IF LEN(head) THEN h = h + "<div class='sec'>" + head + "</div>"
+    FOR i = 1 TO nSum: h = h + "<div class='sum" + _IIF(i > 2, " late", "") + "'>{SUM" + _TOSTR$(i) + "}</div>": NEXT i
+    h = h + "</div></div>" + ARTW_foot$(okText, okHint, _IIF(INSTR(opts, "REOPEN"), "AS IT WAS WHEN THIS WINDOW OPENED", "EVERY OPTION AS IT WAS WHEN DRAW WAS NEW"), "")
+    FOR i = 1 TO nSum: h = h + "<input type='hidden' name='SUM" + _TOSTR$(i) + "' value=''>": NEXT i
+    ARTW_html$ = h + "</form>"
+END FUNCTION
+
+''
+' A row: its label, what is in it. cond = its enable-if, show = its show-if ("" = always).
+FUNCTION ARTW_row$ (lb AS STRING, inner AS STRING, cond AS STRING, show AS STRING)
+    DIM q AS STRING
+    q = CHR$(34)
+    ARTW_row$ = "<div class='row'" + _IIF(LEN(cond), " enable-if=" + q + cond + q, "") + _IIF(LEN(show), " show-if=" + q + show + q, "") + "><span class='nm'>" + lb + "</span>" + inner + "</div>"
+END FUNCTION
+
+''
+' Joined buttons: value n, vals / labels / hints "a|b|c", dis "01" = the second greyed. Ids n_VALUE.
+FUNCTION ARTW_seg$ (n AS STRING, vals AS STRING, labels AS STRING, hints AS STRING, dis AS STRING)
+    DIM r AS STRING, i AS INTEGER, v AS STRING, q AS STRING, t AS STRING
+    q = CHR$(34)
+    r = "<div role='segmented' name='" + n + "'>"
+    DO
+        i = i + 1: v = EXPL_item$(vals, i)
+        IF LEN(v) = 0 THEN EXIT DO
+        t = EXPL_item$(hints, i): IF LEN(t) = 0 THEN t = EXPL_item$(hints, 1)
+        r = r + "<button id='" + n + "_" + v + "' value='" + v + "'" + _IIF(MID$(dis, i, 1) = "1", " disabled", "") + " status=" + q + t + q + ">" + EXPL_item$(labels, i) + "</button>"
+    LOOP
+    ARTW_seg$ = r + "</div>"
+END FUNCTION
+
+FUNCTION ARTW_seg_row$ (n AS STRING, lb AS STRING, vals AS STRING, labels AS STRING, hints AS STRING, dis AS STRING, cond AS STRING)
+    ARTW_seg_row$ = ARTW_row$(lb, ARTW_seg$(n, vals, labels, hints, dis), cond, "")
+END FUNCTION
+
+''
+' Buttons for the usual numbers, then a tick and a box for any other (nX, nN): ticking it turns
+' the box on and the buttons go off. One such row a window (ARTW_pick_sync).
+FUNCTION ARTW_pick_row$ (n AS STRING, lb AS STRING, vals AS STRING, labels AS STRING, hint AS STRING, cond AS STRING)
+    ARTW_pick_row$ = ARTW_row$(lb, ARTW_seg$(n, vals, labels, hint, "") + "<label class='tk' status='TICK IT TO TYPE ANOTHER NUMBER'><input type='checkbox' id='" + n + "X' name='" + n + "X'></label>" + _
+        "<input type='text' class='num' id='" + n + "N' name='" + n + "N' maxlength='8' enable-if=" + CHR$(34) + n + "X" + CHR$(34) + " status='A NUMBER, OR A SUM LIKE 80+4'>", cond, "")
+END FUNCTION
+
+''
+' A typed number, a unit after it.
+FUNCTION ARTW_num_row$ (n AS STRING, lb AS STRING, unit AS STRING, hint AS STRING, cond AS STRING, show AS STRING)
+    ARTW_num_row$ = ARTW_row$(lb, "<input type='text' class='num' id='" + n + "' name='" + n + "' maxlength='8' status=" + CHR$(34) + hint + CHR$(34) + "><span class='un'>" + unit + "</span>", cond, show)
+END FUNCTION
+
+FUNCTION ARTW_check$ (n AS STRING, lb AS STRING, hint AS STRING, cond AS STRING)
+    DIM q AS STRING
+    q = CHR$(34)
+    ARTW_check$ = "<label class='ck'" + _IIF(LEN(cond), " enable-if=" + q + cond + q, "") + " status=" + q + hint + q + "><input type='checkbox' id='" + n + "' name='" + n + "'> " + lb + "</label>"
+END FUNCTION
+
+' =============================================================================
+' Values
+' =============================================================================
+
+SUB ARTW_put (n AS STRING, v AS STRING)
+    IF UX_get$(n) <> v THEN UX_set n, v
+END SUB
+
+FUNCTION ARTW_on% (n AS STRING)
+    ARTW_on% = (UX_get$(n) = "-1")
+END FUNCTION
+
+''
+' A pick row set to v: its button, else the tick and the box. vals = its buttons' values.
+SUB ARTW_pick_put (n AS STRING, vals AS STRING, v AS LONG)
+    DIM t AS STRING, has AS INTEGER
+    t = _TOSTR$(v): has = INSTR("|" + vals + "|", "|" + t + "|") > 0
+    ARTW_put n, _IIF(has, t, ""): ARTW_put n + "X", _IIF(has, "0", "-1"): ARTW_put n + "N", t
+    ARTW.tick = (has = 0)
+END SUB
+
+''
+' Every frame: the tick, the box and the buttons agree.
+SUB ARTW_pick_sync (n AS STRING, vals AS STRING, dflt AS LONG)
+    DIM v AS STRING, x AS INTEGER, t AS STRING
+    v = UX_get$(n): x = ARTW_on%(n + "X"): IF v = "0" THEN v = "" ' (no button: a row of numbers reads 0)
+    IF x _ANDALSO ARTW.tick = 0 THEN ' (ticked now)
+        IF LEN(v) THEN UX_set n, "": ARTW_put n + "N", v
+        ARTW.focus = n + "N"
+    ELSEIF x _ANDALSO LEN(v) > 0 THEN ' (a button)
+        UX_set n + "X", "0": ARTW_put n + "N", v: x = 0
+    ELSEIF x = 0 _ANDALSO LEN(v) = 0 THEN ' (the tick taken off)
+        t = _TRIM$(UX_get$(n + "N"))
+        IF LEN(t) = 0 _ORELSE INSTR("|" + vals + "|", "|" + t + "|") = 0 THEN t = _TOSTR$(dflt)
+        UX_set n, t: ARTW_put n + "N", t
+    ELSEIF x = 0 THEN
+        ARTW_put n + "N", v
+    END IF
+    ARTW.tick = x
+END SUB
+
+FUNCTION ARTW_pick_val& (n AS STRING)
+    DIM v AS DOUBLE
+    v = VAL(UX_get$(n))
+    IF ARTW_on%(n + "X") THEN v = GJ_val#(UX_get$(n + "N"))
+    ARTW_pick_val& = CLNG(_MAX(-2000000, _MIN(2000000, v)))
+END FUNCTION
+
+''
+' What is wrong with field n (its label lb): a number from lo to hi, "" = nothing.
+FUNCTION ARTW_num_err$ (n AS STRING, lb AS STRING, lo AS DOUBLE, hi AS DOUBLE)
+    DIM v AS DOUBLE, okV AS INTEGER, t AS STRING
+    t = _TRIM$(UX_get$(n))
+    IF LEN(t) THEN okV = (GJ_sum%(t, v) = 1)
+    IF okV THEN okV = (v >= lo - 0.0000001 _ANDALSO v <= hi + 0.0000001)
+    IF okV = 0 THEN ARTW_num_err$ = lb + ": " + ARTW_num$(lo) + " TO " + ARTW_num$(hi)
+END FUNCTION
+
+FUNCTION ARTW_num$ (v AS DOUBLE)
+    DIM t AS STRING
+    t = _TRIM$(STR$(CLNG(v * 100) / 100))
+    IF LEFT$(t, 1) = "." THEN t = "0" + t
+    ARTW_num$ = t
+END FUNCTION
+
+' =============================================================================
+' The picture
+' =============================================================================
+
+SUB ARTW_start ()
+    DIM z AS ARTW_OBJ
+    z.zoom = 1: z.split = -1: z.paint = TRUE: z.playing = TRUE: z.last = TIMER(.001)
+    ARTW = z
+END SUB
+
+SUB ARTW_end ()
+    SAFE_FREEIMAGE ARTW.img: ARTW.img = 0
+END SUB
+
+SUB ARTW_fit ()
+    ARTW.zoom = 1: ARTW.panX = 0: ARTW.panY = 0: ARTW.paint = TRUE
+END SUB
+
+''
+' The mouse and the keys of this frame: the picture's, the rest is the form's.
+SUB ARTW_input (ctx AS DIALOG_CTX)
+    DIM b AS INTEGER, b1 AS INTEGER, mx AS INTEGER, my AS INTEGER, inPv AS INTEGER, pressed AS INTEGER, w AS INTEGER, h AS INTEGER, z AS SINGLE, r1 AS INTEGER, r2 AS INTEGER, r3 AS INTEGER
+    DIALOG_poll_mouse ctx
+    UX_use UXW.frm
+    ARTW.bx = UX_box&("SHOWN", 0): ARTW.by = UX_box&("SHOWN", 1)
+    w = _MAX(8, UX_box&("SHOWN", 2)): h = _MAX(8, UX_box&("SHOWN", 3))
+    ARTW.sx = UX_box&("STRIP", 0): ARTW.sy = UX_box&("STRIP", 1): ARTW.sw = UX_box&("STRIP", 2): ARTW.sh = UX_box&("STRIP", 3)
+    IF w <> ARTW.bw _ORELSE h <> ARTW.bh THEN ARTW.bw = w: ARTW.bh = h: ARTW.paint = TRUE
+    IF ctx.inputArmed _ANDALSO ctx.moveDrag = 0 THEN b1 = (ctx.mb1raw <> 0): b = (b1 _ORELSE ctx.mb2raw <> 0 _ORELSE ctx.mb3raw <> 0)
+    pressed = (b <> 0 _ANDALSO ARTW.oldB = 0): ARTW.oldB = b
+    mx = ctx.mx - 1 - ARTW.bx: my = ctx.my - UXW.th - ARTW.by
+    IF UXW.held = 0 _ANDALSO pressed _ANDALSO b1 _ANDALSO ARTW.sw > 0 _ANDALSO mx + ARTW.bx >= ARTW.sx _ANDALSO mx + ARTW.bx < ARTW.sx + ARTW.sw _ANDALSO my + ARTW.by >= ARTW.sy _ANDALSO my + ARTW.by < ARTW.sy + ARTW.sh _ANDALSO UX_drop_box&(0) < 0 THEN
+        IF UX_typing% THEN UX_blur
+        ARTW.held = ARTW_H_STRIP: ARTW.sNew = TRUE
+    ELSE
+        ARTW.sNew = FALSE
+    END IF
+    inPv = (UXW.held = 0 _ANDALSO mx >= 0 _ANDALSO my >= 0 _ANDALSO mx < ARTW.bw _ANDALSO my < ARTW.bh _ANDALSO UX_drop_box&(0) < 0)
+    IF pressed _ANDALSO inPv THEN
+        IF UX_typing% THEN UX_blur
+        ARTW.held = ARTW_H_PAN: ARTW.gx = mx: ARTW.gy = my: ARTW.gpx = ARTW.panX: ARTW.gpy = ARTW.panY
+        IF b1 _ANDALSO ARTW.split >= 0 THEN IF ARTW.zoom <= 1 _ORELSE ABS(mx - ARTW.bw * ARTW.split) <= 6 THEN ARTW.held = ARTW_H_SPLIT
+        IF b1 _ANDALSO ARTW.boxOn THEN ARTW.held = ARTW_H_BOX
+    END IF
+    IF b = 0 THEN ARTW.held = 0
+    SELECT CASE ARTW.held
+        CASE ARTW_H_STRIP: ARTW.sAt = _MAX(0, _MIN(1, (mx + ARTW.bx - ARTW.sx) / _MAX(1, ARTW.sw - 1)))
+        CASE ARTW_H_SPLIT: ARTW.split = _MAX(0, _MIN(1, mx / ARTW.bw)): ARTW.paint = TRUE
+        CASE ARTW_H_PAN
+            IF ARTW.gpx + mx - ARTW.gx <> ARTW.panX _ORELSE ARTW.gpy + my - ARTW.gy <> ARTW.panY THEN ARTW.panX = ARTW.gpx + mx - ARTW.gx: ARTW.panY = ARTW.gpy + my - ARTW.gy: ARTW.paint = TRUE
+        CASE ARTW_H_BOX
+            IF ARTW.dw > 0 _ANDALSO ARTW.dh > 0 _ANDALSO (pressed _ORELSE ABS(mx - ARTW.gx) + ABS(my - ARTW.gy) > 2) THEN
+                ARTW.x0 = _MAX(0, _MIN(0.99999, (ARTW.gx - ARTW.dx) / ARTW.dw)): ARTW.y0 = _MAX(0, _MIN(0.99999, (ARTW.gy - ARTW.dy) / ARTW.dh))
+                ARTW.x1 = _MAX(0, _MIN(0.99999, (mx - ARTW.dx) / ARTW.dw)): ARTW.y1 = _MAX(0, _MIN(0.99999, (my - ARTW.dy) / ARTW.dh))
+                ARTW.boxHas = TRUE: ARTW.paint = TRUE
+            END IF
+    END SELECT
+    IF inPv _ANDALSO ctx.mwheel <> 0 THEN ' (what is under the pointer stays there)
+        z = _MAX(1, _MIN(24, ARTW.zoom * _IIF(ctx.mwheel < 0, 1.25, 0.8)))
+        ARTW.panX = CINT((ARTW.panX - (mx - ARTW.bw / 2)) * z / ARTW.zoom + (mx - ARTW.bw / 2)): ARTW.panY = CINT((ARTW.panY - (my - ARTW.bh / 2)) * z / ARTW.zoom + (my - ARTW.bh / 2))
+        ARTW.zoom = z: ARTW.paint = TRUE: ctx.mwheel = 0
+    END IF
+    r1 = ctx.mb1raw: r2 = ctx.mb2raw: r3 = ctx.mb3raw
+    IF ARTW.held THEN ctx.mb1raw = 0: ctx.mb2raw = 0: ctx.mb3raw = 0
+    UXW_feed ctx
+    ctx.mb1raw = r1: ctx.mb2raw = r2: ctx.mb3raw = r3
+END SUB
+
+''
+' Where a picture iw x ih goes in the box, for the zoom and the pan.
+SUB ARTW_view (iw AS LONG, ih AS LONG)
+    DIM s AS SINGLE, lx AS LONG, ly AS LONG
+    ARTW.iw = iw: ARTW.ih = ih
+    s = _MIN(ARTW.bw / iw, ARTW.bh / ih)
+    IF s > 1 _ANDALSO ARTW.zoom = 1 THEN s = INT(s) ' (whole pixels)
+    s = s * ARTW.zoom
+    ARTW.dw = _MAX(1, CLNG(iw * s)): ARTW.dh = _MAX(1, CLNG(ih * s))
+    IF ARTW.dw > ARTW.bw THEN lx = (ARTW.dw - ARTW.bw) \ 2 + 8
+    IF ARTW.dh > ARTW.bh THEN ly = (ARTW.dh - ARTW.bh) \ 2 + 8
+    ARTW.panX = _MAX(-lx, _MIN(lx, ARTW.panX)): ARTW.panY = _MAX(-ly, _MIN(ly, ARTW.panY))
+    ARTW.dx = (ARTW.bw - ARTW.dw) \ 2 + ARTW.panX: ARTW.dy = (ARTW.bh - ARTW.dh) \ 2 + ARTW.panY
+END SUB
+
+SUB ARTW_blit (img AS LONG, dest AS LONG)
+    IF img >= -1 THEN EXIT SUB
+    IF ARTW.dw < _WIDTH(img) THEN
+        _PUTIMAGE (ARTW.dx, ARTW.dy)-(ARTW.dx + ARTW.dw - 1, ARTW.dy + ARTW.dh - 1), img, dest, , _SMOOTH
+    ELSE
+        _PUTIMAGE (ARTW.dx, ARTW.dy)-(ARTW.dx + ARTW.dw - 1, ARTW.dy + ARTW.dh - 1), img, dest
+    END IF
+END SUB
+
+''
+' The picture drawn into the form when something about it changed: a, and right of the line b
+' (0 = none). Its box in cols x grows cells when there is one (0 = no cells).
+SUB ARTW_draw (a AS LONG, b AS LONG, cols AS LONG, grows AS LONG)
+    DIM d AS LONG, m AS INTEGER, t AS LONG, i AS INTEGER, h2 AS INTEGER, yel AS _UNSIGNED LONG, c0 AS LONG, r0 AS LONG, c1 AS LONG, r1 AS LONG, x0 AS LONG, y0 AS LONG, x1 AS LONG, y1 AS LONG
+    IF ARTW.paint = 0 _ORELSE ARTW.bw < 1 _ORELSE a >= -1 THEN EXIT SUB
+    IF ARTW.img < -1 THEN IF _WIDTH(ARTW.img) <> ARTW.bw _ORELSE _HEIGHT(ARTW.img) <> ARTW.bh THEN SAFE_FREEIMAGE ARTW.img: ARTW.img = 0
+    IF ARTW.img >= -1 THEN ARTW.img = _NEWIMAGE(ARTW.bw, ARTW.bh, 32)
+    ARTW.paint = FALSE
+    d = _DEST
+    _DEST ARTW.img: CLS , _RGB32(0, 0, 0)
+    ARTW_view _WIDTH(a), _HEIGHT(a)
+    ARTW_blit a, ARTW.img
+    IF b < -1 _ANDALSO ARTW.split >= 0 THEN
+        yel = THEME.DIALOG_preview_split~&: m = INT(ARTW.bw * ARTW.split): h2 = ARTW.bh \ 2
+        IF m < ARTW.bw THEN
+            t = _NEWIMAGE(ARTW.bw, ARTW.bh, 32)
+            _DEST t: CLS , _RGB32(0, 0, 0)
+            ARTW_blit b, t
+            _PUTIMAGE (m, 0), t, ARTW.img, (m, 0)-(ARTW.bw - 1, ARTW.bh - 1)
+            _DEST ARTW.img: _FREEIMAGE t
+        END IF
+        LINE (m, 0)-(m, ARTW.bh - 1), yel
+        FOR i = 0 TO 5
+            LINE (m - i, h2 - 5 + i)-(m + i, h2 - 5 + i), yel: LINE (m - i, h2 + 5 - i)-(m + i, h2 + 5 - i), yel
+        NEXT i
+    END IF
+    IF ARTW.boxOn _ANDALSO ARTW.boxHas _ANDALSO cols > 0 _ANDALSO grows > 0 THEN
+        ARTW_cells_of cols, grows, c0, r0, c1, r1
+        x0 = ARTW.dx + (c0 * ARTW.dw) \ cols: x1 = ARTW.dx + ((c1 + 1) * ARTW.dw) \ cols - 1
+        y0 = ARTW.dy + (r0 * ARTW.dh) \ grows: y1 = ARTW.dy + ((r1 + 1) * ARTW.dh) \ grows - 1
+        LINE (x0 - 1, y0 - 1)-(x1 + 1, y1 + 1), _RGB32(0, 0, 0), B
+        LINE (x0, y0)-(x1, y1), THEME.DIALOG_preview_split~&, B
+    END IF
+    _DEST d
+    UX_use UXW.frm
+    UX_canvas "PREVIEW", ARTW.img
+END SUB
+
+''
+' The dragged box as cells of a cols x grows picture.
+SUB ARTW_cells_of (cols AS LONG, grows AS LONG, c0 AS LONG, r0 AS LONG, c1 AS LONG, r1 AS LONG)
+    c0 = INT(_MIN(ARTW.x0, ARTW.x1) * cols): c1 = INT(_MAX(ARTW.x0, ARTW.x1) * cols)
+    r0 = INT(_MIN(ARTW.y0, ARTW.y1) * grows): r1 = INT(_MAX(ARTW.y0, ARTW.y1) * grows)
+END SUB
+
+''
+' The player: time goes on, the slider and the time follow. TRUE = another moment to show.
+FUNCTION ARTW_player% ()
+    DIM n AS DOUBLE, dt AS DOUBLE, was AS DOUBLE, s AS LONG
+    n = TIMER(.001): dt = (n - ARTW.last) * 1000: ARTW.last = n: was = ARTW.t
+    IF dt < 0 _ORELSE dt > 250 THEN dt = 250 ' (midnight, a slow frame)
+    s = VAL(UX_get$("SEEK"))
+    IF s <> ARTW.seek THEN ' (dragged)
+        ARTW.playing = FALSE: ARTW.t = s / 1000 * ARTW.span
+    ELSEIF ARTW.playing THEN
+        ARTW.t = ARTW.t + dt
+    END IF
+    IF ARTW.t >= ARTW.span _ANDALSO ARTW.playing THEN ARTW.t = 0
+    ARTW.t = _MAX(0, _MIN(ARTW.span, ARTW.t))
+    IF ARTW.span > 0 THEN s = CLNG(ARTW.t / ARTW.span * 1000) ELSE s = 0
+    IF s <> ARTW.seek THEN ARTW.seek = s: ARTW_put "SEEK", _TOSTR$(s)
+    ARTW_put "PLAYING", _IIF(ARTW.playing, "1", "0")
+    ARTW_put "TIMETEXT", ARTW_secs$(ARTW.t) + " / " + ARTW_secs$(ARTW.span) + " S"
+    ARTW_player% = (was <> ARTW.t)
+END FUNCTION
+
+''
+' The pointer over element id: its px in there (px, py). FALSE = not over it, or a list is open.
+FUNCTION ARTW_over% (ctx AS DIALOG_CTX, id AS STRING, px AS INTEGER, py AS INTEGER)
+    UX_use UXW.frm
+    px = ctx.mx - 1 - UX_box&(id, 0): py = ctx.my - UXW.th - UX_box&(id, 1)
+    IF UX_box&(id, 2) < 1 _ORELSE UX_drop_box&(0) >= 0 THEN EXIT FUNCTION
+    ARTW_over% = (px >= 0 _ANDALSO py >= 0 _ANDALSO px < UX_box&(id, 2) _ANDALSO py < UX_box&(id, 3))
+END FUNCTION
+
+SUB ARTW_play_click ()
+    ARTW.playing = _NEGATE ARTW.playing
+END SUB
+
+FUNCTION ARTW_secs$ (ms AS DOUBLE)
+    DIM t AS STRING
+    t = _TOSTR$(CLNG(ms / 100))
+    IF LEN(t) < 2 THEN t = "0" + t
+    ARTW_secs$ = LEFT$(t, LEN(t) - 1) + "." + RIGHT$(t, 1)
+END FUNCTION
+
+SUB ARTW_show (ctx AS DIALOG_CTX)
+    UXW_show ctx
+    IF LEN(ARTW.focus) THEN UXW_focus ARTW.focus: ARTW.focus = ""
+    _LIMIT CFG.FPS_DIALOG%
+END SUB
+
+''
+' QA (DOCK_DUMP): <dump>.artw - ARTW id open result zoom% split% t span playing err, ARTWV NAME=value
+' for names, ARTWS the summary lines, ARTWX what the owner says (ARTW.qx), ARTWC id x y w h (viewport px) for ids and the shared ones.
+SUB ARTW_dump (ctx AS DIALOG_CTX, id AS STRING, isOpen AS INTEGER, names AS STRING, ids AS STRING)
+    DIM r AS STRING, lf AS STRING, i AS INTEGER, k AS STRING, f AS INTEGER, all AS STRING
+    IF LEN(DOCK_DUMP_PATH) = 0 THEN EXIT SUB
+    lf = CHR$(10)
+    r = "ARTW " + id + DOCK_n$(-(isOpen <> 0)) + DOCK_n$(-(ctx.result <> 0)) + DOCK_n$(CINT(ARTW.zoom * 100)) + DOCK_n$(CINT(ARTW.split * 100)) + DOCK_n$(-(ARTW.playing <> 0)) + DOCK_n$(CLNG(ARTW.span)) + lf
+    IF isOpen THEN
+        r = r + "ARTWE " + UX_get$("ERR") + lf
+        FOR i = 1 TO 6: k = UX_get$("SUM" + _TOSTR$(i)): r = r + "ARTWS" + STR$(i) + " " + k + lf: NEXT i
+        r = r + "ARTWX " + ARTW.qx + lf
+        i = 1: k = EXPL_item$(names, i)
+        DO WHILE LEN(k): r = r + "ARTWV " + k + "=" + UX_get$(k) + lf: i = i + 1: k = EXPL_item$(names, i): LOOP
+        all = ids + "|SHOWN|PLAY|SEEK|STRIP|OK|RESET|CANCEL": i = 1: k = EXPL_item$(all, i)
+        DO WHILE LEN(k)
+            r = r + "ARTWC " + k + UXW_qa_box$(ctx, k) + lf
+            i = i + 1: k = EXPL_item$(all, i)
+        LOOP
+    END IF
+    IF r = ARTW.qa THEN EXIT SUB
+    ARTW.qa = r
+    f = FREEFILE
+    OPEN DOCK_DUMP_PATH + ".artw" FOR OUTPUT AS #f
+    PRINT #f, r;
+    CLOSE #f
+END SUB

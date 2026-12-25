@@ -743,7 +743,7 @@ END SUB
 SUB TM_pal_switch (slot AS INTEGER)
     DIM old(0 TO TM_PAL_N - 1) AS _UNSIGNED LONG, map(0 TO TM_PAL_N - 1) AS INTEGER
     DIM i AS INTEGER, k AS LONG, n AS LONG, p AS LONG, same AS INTEGER
-    IF TM_ok%(slot) = FALSE _ORELSE TM(slot).kind = TM_KIND_UNICODE THEN EXIT SUB
+    IF TM_ok%(slot) = FALSE _ORELSE TM(slot).kind = TM_KIND_UNICODE _ORELSE TM_rich%(slot) THEN EXIT SUB
     FOR i = 0 TO TM_PAL_N - 1: old(i) = TM_PAL(slot, i): NEXT i
     n = TM(slot).palN
     TM_pal_kind slot
@@ -763,27 +763,72 @@ END SUB
 
 ''
 ' The layer colour nearest an RGB (a FG / BG picked outside the layer's palette).
+' On a UNICODE layer a new colour is added (TM_color%).
 FUNCTION TM_nearest% (slot AS INTEGER, rgb AS _UNSIGNED LONG)
+    IF TM(slot).kind = TM_KIND_UNICODE THEN TM_nearest% = TM_color%(slot, rgb) ELSE TM_nearest% = TM_near%(slot, rgb)
+END FUNCTION
+
+''
+' Can slot's cells use colours past the first 16? UNICODE and ANSI: 24-bit ones, up to 256.
+FUNCTION TM_any_color% (slot AS INTEGER)
+    TM_any_color% = (TM(slot).kind = TM_KIND_UNICODE _ORELSE TM(slot).kind = TM_KIND_ANSI)
+END FUNCTION
+
+''
+' An ANSI layer that has been given colours past the 16.
+FUNCTION TM_rich% (slot AS INTEGER)
+    TM_rich% = (TM(slot).kind = TM_KIND_ANSI _ANDALSO TM(slot).palN > TM_PAL_N)
+END FUNCTION
+
+FUNCTION TM_near% (slot AS INTEGER, rgb AS _UNSIGNED LONG)
     DIM i AS INTEGER, best AS INTEGER, d AS LONG, bestD AS LONG, n AS INTEGER
-    n = TM(slot).palN: IF n < 1 _ORELSE n > _IIF(TM(slot).kind = TM_KIND_UNICODE, TM_PAL_MAX, TM_PAL_N) THEN n = TM_PAL_N
+    n = TM(slot).palN: IF n < 1 _ORELSE n > _IIF(TM_any_color%(slot), TM_PAL_MAX, TM_PAL_N) THEN n = TM_PAL_N
     bestD = &H7FFFFFFF
     FOR i = 0 TO n - 1
         d = (_RED32(rgb) - _RED32(TM_PAL(slot, i))) ^ 2 + (_GREEN32(rgb) - _GREEN32(TM_PAL(slot, i))) ^ 2 + (_BLUE32(rgb) - _BLUE32(TM_PAL(slot, i))) ^ 2
         IF d < bestD THEN bestD = d: best = i
+        IF d = 0 THEN EXIT FOR
     NEXT i
-    ' a UNICODE layer has any colour: a new one takes the next free place (the first 16 stay)
-    IF bestD > 0 _ANDALSO TM(slot).kind = TM_KIND_UNICODE THEN
-        IF n >= TM_PAL_MAX THEN
-            DIM used AS STRING
-            used = TM_colors_used$(slot)
-            FOR i = TM_PAL_N TO TM_PAL_MAX - 1: IF ASC(used, i + 1) = 0 THEN n = i: EXIT FOR
-            NEXT i
-        ELSE
-            TM(slot).palN = n + 1
-        END IF
-        IF n < TM_PAL_MAX THEN TM_PAL(slot, n) = rgb OR &HFF000000~&: best = n
+    TM_near% = best
+END FUNCTION
+
+''
+' The nearest of slot's first 16 colours.
+FUNCTION TM_near16% (slot AS INTEGER, rgb AS _UNSIGNED LONG)
+    DIM keepN AS INTEGER
+    keepN = TM(slot).palN: IF keepN > TM_PAL_N THEN TM(slot).palN = TM_PAL_N
+    TM_near16% = TM_near%(slot, rgb)
+    TM(slot).palN = keepN
+END FUNCTION
+
+''
+' Colour i of slot as one of its first 16 (what holds only those).
+FUNCTION TM_16% (slot AS INTEGER, i AS INTEGER)
+    IF i < TM_PAL_N THEN TM_16% = i ELSE TM_16% = TM_near16%(slot, TM_PAL(slot, i))
+END FUNCTION
+
+''
+' An RGB as slot's colour: itself where the layer can have any (UNICODE, ANSI: a new one takes the
+' next free place, the first 16 stay), else - or with 256 in use - the nearest.
+FUNCTION TM_color% (slot AS INTEGER, rgb AS _UNSIGNED LONG)
+    STATIC lastFree AS INTEGER
+    DIM i AS INTEGER, k AS INTEGER, n AS INTEGER, used AS STRING
+    i = TM_near%(slot, rgb): TM_color% = i
+    IF TM_any_color%(slot) = FALSE THEN EXIT FUNCTION
+    IF ((TM_PAL(slot, i) XOR rgb) AND &HFFFFFF~&) = 0 THEN EXIT FUNCTION
+    n = _MAX(TM_PAL_N, TM(slot).palN)
+    IF n >= TM_PAL_MAX THEN ' (full: one no cell uses - not the one just given out, its cell may be on its way)
+        used = TM_colors_used$(slot): n = TM_PAL_MAX
+        FOR i = 1 TO TM_PAL_MAX - TM_PAL_N
+            k = TM_PAL_N + (lastFree + i) MOD (TM_PAL_MAX - TM_PAL_N)
+            IF ASC(used, k + 1) = 0 THEN n = k: EXIT FOR
+        NEXT i
+        IF n >= TM_PAL_MAX THEN EXIT FUNCTION
+    ELSE
+        TM(slot).palN = n + 1
     END IF
-    TM_nearest% = best
+    lastFree = n - TM_PAL_N
+    TM_PAL(slot, n) = rgb OR &HFF000000~&: TM_color% = n
 END FUNCTION
 
 ''
@@ -840,11 +885,12 @@ FUNCTION TM_serialize$ (slot AS INTEGER)
     s = s + MKL$(LEN(TM_FONT(slot))) + TM_FONT(slot) + MKL$(LEN(TM_SAUCE(slot))) + TM_SAUCE(slot)
     FOR i = 0 TO TM_PAL_N - 1: s = s + MKL$(TM_PAL(slot, i)): NEXT i
     s = s + MKL$(LEN(TM_CELLS(slot))) + TM_CELLS(slot)
-    IF TM(slot).kind = TM_KIND_UNICODE THEN ' the colours past 16 that its cells use (the others 0: a colour only looked at is no change)
+    IF TM(slot).kind = TM_KIND_UNICODE _ORELSE TM_rich%(slot) THEN ' the colours past 16 that its cells use (the others 0: a colour only looked at is no change)
         DIM used AS STRING, n AS INTEGER
         used = TM_colors_used$(slot)
         FOR i = TM_PAL_N TO TM_PAL_MAX - 1: IF ASC(used, i + 1) THEN n = i - TM_PAL_N + 1
         NEXT i
+        IF n = 0 _ANDALSO TM(slot).kind = TM_KIND_ANSI THEN MID$(s, 19, 2) = MKI$(TM_PAL_N): TM_serialize$ = s: EXIT FUNCTION ' (none: the block it always was)
         s = s + "TMXP" + MKI$(n)
         FOR i = TM_PAL_N TO TM_PAL_N + n - 1: s = s + MKL$(_IIF(ASC(used, i + 1), TM_PAL(slot, i), 0)): NEXT i
         MID$(s, 19, 2) = MKI$(TM_PAL_N + n)
@@ -890,7 +936,7 @@ FUNCTION TM_deserialize& (slot AS INTEGER, d AS STRING, p AS LONG)
     IF n <> CLNG(v(0)) * v(1) * TM_CELL_BYTES _ORELSE q + n > LEN(d) + 1 THEN TM_off slot: EXIT FUNCTION
     TM_CELLS(slot) = MID$(d, q, n)
     q = q + n
-    IF TM(slot).kind = TM_KIND_UNICODE _ANDALSO MID$(d, q, 4) = "TMXP" THEN
+    IF TM_any_color%(slot) _ANDALSO MID$(d, q, 4) = "TMXP" THEN
         n = CVI(MID$(d, q + 4, 2)): q = q + 6
         IF n < 0 _ORELSE n > TM_PAL_MAX - TM_PAL_N _ORELSE q + n * 4 > LEN(d) + 1 THEN TM_off slot: EXIT FUNCTION
         FOR i = 0 TO n - 1: TM_PAL(slot, TM_PAL_N + i) = CVL(MID$(d, q + i * 4, 4)): NEXT i
@@ -1032,7 +1078,7 @@ END SUB
 ''
 ' A BG cell colour i can be: 0-7, or any with iCE colours / PETSCII.
 FUNCTION TM_hb_bg_ok% (slot AS INTEGER, i AS INTEGER)
-    TM_hb_bg_ok% = (i >= 0 _ANDALSO i < 8) _ORELSE TM(slot).ice _ORELSE TM(slot).kind = TM_KIND_PETSCII
+    TM_hb_bg_ok% = (i >= 0 _ANDALSO i < 8) _ORELSE i >= TM_PAL_N _ORELSE TM(slot).ice _ORELSE TM(slot).kind = TM_KIND_PETSCII
 END FUNCTION
 
 ''
@@ -1108,23 +1154,23 @@ FUNCTION TM_legal_cell$ (s AS INTEGER, cell AS STRING)
     IF LEN(cell) <> TM_CELL_BYTES _ORELSE TM(s).ice _ORELSE TM(s).kind = TM_KIND_PETSCII THEN EXIT FUNCTION
     fl = ASC(cell, 4)
     IF fl AND (TM_F_EMPTY OR TM_F_CLEARBG) THEN EXIT FUNCTION
-    bg = ASC(cell, 3) AND 15
-    IF bg < 8 THEN EXIT FUNCTION
-    ch = ASC(cell, 1): fg = ASC(cell, 2) AND 15
+    bg = ASC(cell, 3)
+    IF bg < 8 _ORELSE bg >= TM_PAL_N THEN EXIT FUNCTION ' (a 256 / 24-bit BG has no blink bit)
+    ch = ASC(cell, 1): fg = ASC(cell, 2)
     SELECT CASE ch
         CASE 0, 32, 255
             ch = TM_HB_G(s, TM_HB_FULL): fg = bg: bg = 0
         CASE TM_HB_G(s, TM_HB_FULL)
             bg = 0
         CASE TM_HB_G(s, TM_HB_UP), TM_HB_G(s, TM_HB_DN)
-            IF fg < 8 THEN
+            IF fg < 8 _ORELSE fg >= TM_PAL_N THEN
                 IF ch = TM_HB_G(s, TM_HB_UP) THEN ch = TM_HB_G(s, TM_HB_DN) ELSE ch = TM_HB_G(s, TM_HB_UP)
                 SWAP fg, bg
             ELSE
                 bg = bg AND 7
             END IF
         CASE 176, 177, 178 ' light / medium / dark shade
-            IF fg < 8 THEN ch = 354 - ch: SWAP fg, bg ELSE bg = bg AND 7
+            IF fg < 8 _ORELSE fg >= TM_PAL_N THEN ch = 354 - ch: SWAP fg, bg ELSE bg = bg AND 7
         CASE ELSE
             IF fg = bg THEN ch = TM_HB_G(s, TM_HB_FULL): bg = 0 ELSE bg = bg AND 7 ' (a glyph in its BG colour is a solid cell)
     END SELECT
@@ -1207,7 +1253,12 @@ FUNCTION TM_comp_cells$ (s AS INTEGER, order AS STRING, stk AS STRING)
     FOR k = 1 TO n
         sl = CVI(MID$(order, k * 2 - 1, 2))
         cell = MID$(stk, (k - 1) * TM_CELL_BYTES + 1, TM_CELL_BYTES)
-        IF TM(sl).kind = TM_KIND_UNICODE _ANDALSO TM(s).kind <> TM_KIND_UNICODE _ANDALSO LEN(cell) = TM_CELL_BYTES THEN cell = TM_make_cell$(uc_classic&(TM_code%(cell)), TM_nearest%(s, TM_PAL(sl, ASC(cell, 2))), TM_nearest%(s, TM_PAL(sl, ASC(cell, 3))), ASC(cell, 4) AND 7)
+        IF TM(sl).kind = TM_KIND_UNICODE _ANDALSO TM(s).kind <> TM_KIND_UNICODE _ANDALSO LEN(cell) = TM_CELL_BYTES THEN
+            cell = TM_make_cell$(uc_classic&(TM_code%(cell)), TM_color%(s, TM_PAL(sl, ASC(cell, 2))), TM_color%(s, TM_PAL(sl, ASC(cell, 3))), ASC(cell, 4) AND 7)
+        ELSEIF sl <> s _ANDALSO LEN(cell) = TM_CELL_BYTES THEN ' (a colour of that layer's own: this one's number for it)
+            IF ASC(cell, 2) >= TM_PAL_N THEN ASC(cell, 2) = TM_color%(s, TM_PAL(sl, ASC(cell, 2)))
+            IF ASC(cell, 3) >= TM_PAL_N THEN ASC(cell, 3) = TM_color%(s, TM_PAL(sl, ASC(cell, 3)))
+        END IF
         ch = TM_code%(cell): fl = ASC(cell, 4)
         IF fl AND TM_F_EMPTY THEN _CONTINUE
         IF fl AND TM_F_SHADE THEN

@@ -706,6 +706,8 @@ TYPE DRAW_CONFIG
     DRAW_STRING_PANEL_SCALE         AS SINGLE         ' its own Scale (0 = the UI Scale)
     CODE_VIEW_PANEL                 AS INTEGER        ' TRUE = View > Inspector: CODE MODE's panel (GUI/CODE-VIEW)
     CODE_VIEW_PANEL_SCALE           AS SINGLE         ' its own Scale (0 = the UI Scale)
+    TEXTMODE_HELP                   AS INTEGER        ' TRUE = TEXTMODE HELP is open (GUI/TEXTMODE-HELP)
+    TEXTMODE_HELP_SCALE             AS SINGLE         ' its own Scale (0 = the UI Scale)
     CODE_VIEW_EXACT                 AS INTEGER        ' TRUE = its statements are the pixels each step changed (EXACT), not QB64's shapes
     CODE_VIEW_FONT                  AS INTEGER        ' its font: 8 / 14 / 16 = QB64's built-in 8x8 / 8x14 / 8x16, 0 = CODE_VIEW_FONT_FILE
     CODE_VIEW_FONT_FILE             AS STRING         ' a TTF / OTF font file (CODE_VIEW_FONT = 0), loaded monospaced
@@ -717,7 +719,7 @@ TYPE DRAW_CONFIG
     CODE_VIEW_FONT_MONO             AS INTEGER        ' that file loaded MONOSPACE (every character one width); FALSE = its own spacing
     DRAW_STRING_STEP_SPEED          AS INTEGER        ' the panel's step-through PLAY: steps a second (1-60)
     LAYER_PROPS_RANDOM              AS INTEGER        ' its bar's RANDOM AMOUNT, 0-100 % (GUI/LAYER-PROPS)
-    TEXTMODE_PANEL_OPEN             AS STRING         ' its open sections: GRID,COLORS,KEYS,BLOCK,TAKE,FILE (comma joined; NONE = all closed)
+    TEXTMODE_PANEL_TAB              AS STRING         ' its tab: DRAW, BLOCK, FILL, PAGE, INFO
     TEXTMODE_GRADIENT               AS STRING         ' the TEXTMODE gradient's settings: SHAPE=,REPEAT=,REVERSE=,CURVE=,GAMMA=,RULE=,EDGE=,COLORS=,MEASURE=,MODE= (TOOLS/TM-GRAD-RUN)
     TEXTMODE_GRADIENT_RAMPS         AS STRING         ' its ramp per kind, hex glyph codes: ANSI=20B0B1B2DB,ASCII=...,PETSCII=... ("" = the factory ramps)
     TEXTMODE_PATTERN                AS STRING         ' TEXTMODE patterns (TOOLS/TM-GRAD-PAT): ANCHOR=,X=,Y=,STAGGER=,MIRRORX=,MIRRORY=,CLEAR=
@@ -768,7 +770,7 @@ TYPE DRAW_CONFIG
     ANSIMATION_LOOP                 AS INTEGER        ' ... the .bas player loops (FALSE: plays once)
     ANSIMATION_FX                   AS STRING         ' ... a transition between frames: NONE / EXPLODE / WIPE / DISSOLVE / SLIDE / FADE (TOOLS/TEXTMODE-FX)
     ANSIMATION_FX_DIR               AS STRING         ' ... its direction (WIPE: RIGHT LEFT DOWN UP OUT IN; SLIDE: the first four)
-    ANSIMATION_FX_STEPS             AS INTEGER        ' ... its steps (frames of one tick each), 2-32
+    ANSIMATION_FX_STEPS             AS INTEGER        ' ... its steps (frames of one tick each), 2-40
     TAKE_CURSOR_MOVES               AS INTEGER        ' RECORD TAKE (TEXTMODE): a cursor move that changes nothing is in the take too
     TAKE_IDLE_CAP                   AS SINGLE         ' ... EXPORT TAKE's CAPPED timing shortens a pause to this many seconds (0 = never)
     TAKE_TIMING                     AS STRING         ' ... EXPORT TAKE's timing: REAL / CAPPED / EVEN

@@ -14,15 +14,12 @@
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 
-DP_TEXTMODE=$(awk '$1=="CONST" && $2=="DP_TEXTMODE" {print $4; exit}' "$DRAW_ROOT/GUI/DOCK.BI")
+source "$DRAW_ROOT/QA/textmode-panel-lib.sh"
 txp_read() {
-    dk_settle; read -r _ T_VIS T_X T_Y T_W T_H T_SC T_CH T_VY T_VH T_COLS T_HOV T_OPEN <<< "$(grep -m1 '^TXP ' "$DK_DUMP")"; T_OPEN=${T_OPEN#|}
+    dk_settle; read -r _ T_VIS T_X T_Y T_W T_H T_SC T_CH T_VY T_VH T_COLS T_HOV T_TAB <<< "$(grep -m1 '^TXP ' "$DK_DUMP")"; T_TAB=${T_TAB#|}
     read -r _ F_X F_Y F_W F_H F_TY F_Q <<< "$(grep -m1 '^TXPF ' "$DK_DUMP")"; F_Q=${F_Q#|}
 }
-surf() { read -r _ _ S_ON S_K S_VX S_VY S_VW S_VH S_UW S_UH S_RDY <<< "$(grep "^PSURF $1 " "$DK_DUMP")"; }
-vx() { surf "$DP_TEXTMODE"; if [[ "$S_ON" == -1 && "$S_UW" -gt 0 ]]; then echo $(( S_VX + ($1 - S_VX) * S_VW / S_UW )); else echo "$1"; fi; }
-vy() { surf "$DP_TEXTMODE"; if [[ "$S_ON" == -1 && "$S_UH" -gt 0 ]]; then echo $(( S_VY + ($1 - S_VY) * S_VH / S_UH )); else echo "$1"; fi; }
-codes() { awk '$1=="TXPC" && $11!="-" {printf "%s ", $11}' "$DK_DUMP"; }
+codes() { awk '$1=="TXPC" && $11!="-" && $11 !~ /^(TAB:|PAL|FKEY|FSET|KIND$|FGBG$)/ {printf "%s ", $11}' "$DK_DUMP"; } # (not what every tab has)
 labels() { grep '^TXPC ' "$DK_DUMP" | cut -d'|' -f2 | tr '\n' ' '; }
 cclick() { # CODE
     local l; l=$(awk -v c="$1" '$1=="TXPC" && $11==c {print; exit}' "$DK_DUMP")
@@ -43,27 +40,27 @@ click $(( CR_X + 2 )) $(( CR_Y + 2 )); wait_for 0.8 "a TEXTMODE layer"; dk_park
 txp_read
 [[ -n "$F_Y" ]] && (( F_Y > T_Y && F_Y + F_H <= T_VY )) && pass "FIND is above the sections (y $F_Y, sections from $T_VY)" || { fail "no FIND (TXPF '$F_Y', view $T_VY)"; exit 0; }
 screenshot "textmode-find-empty"
-N_ALL=$(codes | wc -w); C0=$(cell); OPEN0=$T_OPEN
+N_ALL=$(codes | wc -w); C0=$(cell); OPEN0=$T_TAB
 
 # --- rot ---
 find_type "rot"
 [[ "$F_Q" == ROT && "$F_TY" == 1 ]] && pass "FIND has the letters ($F_Q)" || fail "FIND '$F_Q' typing '$F_TY' after typing rot"
 [[ "$(cell)" == "$C0" ]] && pass "and the layer does not" || fail "the layer's cursor moved: $(cell) (was $C0)"
 read -r H1 B1 REST <<< "$(codes)"
-[[ "$H1" == SEC:BLOCK && -n "$B1" && "$(labels)" == *[Rr][Oo][Tt]* ]] && pass "ROTATE is there under BLOCK, a closed section ($(codes))" || fail "found '$(codes)' [$(labels)]"
+[[ "$H1" == SEC:MARKED_BLOCK && "$B1" == ROT && "$(labels)" == *[Rr][Oo][Tt]* ]] && pass "ROTATE is there under BLOCK > MARKED BLOCK, nothing marked ($(codes))" || fail "found '$(codes)' [$(labels)]"
 [[ -z "${REST// /}" ]] && pass "and nothing else" || fail "more than ROTATE: '$(codes)' [$(labels)]"
-[[ "$T_OPEN" == "$OPEN0" ]] && pass "the open sections are as they were" || fail "open: $OPEN0 -> $T_OPEN"
+[[ "$T_TAB" == "$OPEN0" ]] && pass "the tab is as it was" || fail "tab: $OPEN0 -> $T_TAB"
 screenshot "textmode-find-rot"
 
 # --- a group keeps its name; a found button works ---
 find_type "canvas"
-[[ "$(labels)" == *CANVAS*80X25* && "$(codes)" == *CANVAS1* ]] && pass "canvas: the group with its name ($(labels))" || fail "canvas: '$(codes)' [$(labels)]"
-find_type "swap"
-read -r _ FG0 BG0 _ <<< "$(grep -m1 '^TMK ' "$DK_DUMP")"
-cclick SWAP
-read -r _ FG1 BG1 _ <<< "$(grep -m1 '^TMK ' "$DK_DUMP")"
-[[ "$FG1" == "$BG0" && "$BG1" == "$FG0" && "$FG0" != "$BG0" ]] && pass "the found SWAP swaps FG and BG ($FG0 $BG0 -> $FG1 $BG1)" || fail "SWAP: TMK $FG0 $BG0 -> $FG1 $BG1"
-[[ "$F_TY" == 0 && "$F_Q" == SWAP ]] && pass "the click ended the typing, what was found stays" || fail "typing '$F_TY' FIND '$F_Q' after the click"
+[[ "$(codes)" == *CANVAS* ]] && pass "canvas: the group with its name ($(labels))" || fail "canvas: '$(codes)' [$(labels)]"
+find_type "reverse"
+R0=$(grep -m1 '^TGRX ' "$DK_DUMP" | cut -d' ' -f8)
+cclick GREV
+R1=$(grep -m1 '^TGRX ' "$DK_DUMP" | cut -d' ' -f8)
+[[ -n "$R0" && "$R0" != "$R1" ]] && pass "the found REVERSE turns the gradient round ($R0 -> $R1)" || fail "REVERSE: $R0 -> $R1"
+[[ "$F_TY" == 0 && "$F_Q" == REVERSE ]] && pass "the click ended the typing, what was found stays" || fail "typing '$F_TY' FIND '$F_Q' after the click"
 
 # --- nothing; Enter; Esc ---
 find_type "zzz"
@@ -79,11 +76,11 @@ type_text "a"; wait_for 0.5 "a letter"; dk_settle
 R0T=$(grep -m1 '^TMR 0 ' "$DK_DUMP" | cut -d'|' -f2)
 [[ "$R0T" == a.* || "$R0T" == a ]] && pass "the next letter goes on the layer, once (row 0: ${R0T:0:6})" || fail "after one letter row 0 is '${R0T:0:20}'"
 
-# --- a section's header goes there ---
+# --- a found heading goes to its tab ---
 txp_read; find_type "export"
 [[ "$(codes)" == *SEC:FILE* ]] || fail "export: no FILE header in '$(codes)'"
 cclick SEC:FILE
-[[ -z "$F_Q" && ",$T_OPEN," == *",FILE,"* ]] && pass "FILE's header: FIND is empty and FILE open ($T_OPEN)" || fail "FILE's header: FIND '$F_Q', open '$T_OPEN'"
+[[ -z "$F_Q" && "$T_TAB" == *PAGE* ]] && pass "FILE's header: FIND is empty and the PAGE tab shows ($T_TAB)" || fail "FILE's header: FIND '$F_Q', tab '$T_TAB'"
 
 # --- X ---
 find_type "ice"

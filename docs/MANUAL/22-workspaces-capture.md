@@ -251,14 +251,16 @@ you are in Current, every change is saved into it straight away
 (`current.workspace` in your workspaces folder).
 
 **On exit**, if Current is the workspace you are in and it changed during the
-session, DRAW offers to keep it under a name:
+session, DRAW offers to keep it under a name (SAVE YOUR WORKSPACE):
 
-- **Workspace:** type a name to save it as a workspace of its own. Leave it blank
-  (or press `Esc`) to skip - Current is kept either way.
-- **Make this my default workspace** (on): DRAW starts in the saved workspace next
-  time. Off: it starts in Current, as you left it.
-- **Don't show me this prompt again:** turns the question off
-  (`WORKSPACE_SAVE_PROMPT=0` in `DRAW.cfg`).
+- **SAVE** keeps it under the **NAME** you type, then DRAW quits. If the name is
+  taken by one of yours, SAVE asks you to press it again to replace it.
+- **DON'T SAVE** quits. Current is kept either way.
+- **BACK TO DRAW** (or `Esc`): DRAW does not quit.
+- **DRAW STARTS IN IT FROM NOW ON** (ticked): the saved workspace is the one DRAW
+  opens with. Without it, DRAW starts in Current, as you left it.
+- **DON'T ASK ME AGAIN** turns the question off (`WORKSPACE_SAVE_PROMPT=0` in
+  `DRAW.cfg`).
 
 You can switch to any workspace and come back to yours later. "Current" and
 "Default" are reserved names.
@@ -300,34 +302,29 @@ buttons and menus exist, the keys, and the starting options.
 
 **View → Workspace → Configure Workspaces…** (also in the command palette).
 
-- **Left:** every workspace. The active one is checked; `*` marks your own files.
+- **Left:** every workspace. A check marks the one in use, a dot the one with
+  changes you did not save, **YOURS** the ones with a file of your own.
+- **NEW** starts an empty one, **DUPLICATE** a copy of the picked one. Both open
+  on OPTIONS: type its **NAME**, then SAVE. **DELETE** takes your file away. On a
+  built-in you changed it reads **AS SHIPPED** and brings back the original.
 - **Tabs:**
 
   | Tab | Edits |
   | --- | --- |
-  | **Panels** | Keep / Show / Hide for each of the 16 panels and bars, Keep / Left / Right dock edges, and the layers width (0 = keep yours). *Keep* means "leave it however you have it". |
-  | **Toolbox** | Columns (0 = keep yours, from `TOOLBOX_COLUMNS`), the button order (typed), and a checkbox per toolbox button. [Customize Toolbars](#customizing-toolbars) is the easier way. |
-  | **Menus** | A checkbox per menu on the bar, and hidden menu items (action ids or labels) |
-  | **Bars** | Columns and button checkboxes for the edit bar and advanced bar, and organizer widget checkboxes |
-  | **Keys** | The workspace's single-key overlay (`key = tool`), plus an add row |
-  | **Options** | Name, description, `[START]` tool / color / zoom, and `DRAW.cfg` overrides for this workspace |
-  | **Dock** | The `[DOCK]` / `[FLOAT]` arrangement line by line; **Use current** takes it from the screen, **Default** removes it |
+  | **PANELS** | KEEP / SHOW / HIDE for each panel and bar, KEEP / LEFT / RIGHT for its side, and the layers width (0 = keep yours). *KEEP* means "leave it as I have it". |
+  | **TOOLBOX** | Its columns, a tick per button, and **CUSTOMIZE TOOLBARS...** to put them in order ([below](#customizing-toolbars)) |
+  | **MENUS** | A tick per menu on the menu bar, and single commands to hide (as the menu writes them, or by number) |
+  | **BARS** | Columns and ticks for the edit bar and the advanced bar, and the organizer's buttons |
+  | **KEYS** | Keys only this workspace has: a key, and a tool or a command's number |
+  | **OPTIONS** | Name, description, hotkey, the tool / color / zoom it starts with, and `DRAW.cfg` values that count only here |
+  | **DOCK** | Where the panels are: DEFAULT, or **AS ON SCREEN NOW**, which lists the columns and floating panels so you can edit them |
 
-- **Buttons:**
-
-  | Button | Does |
-  | --- | --- |
-  | **NEW** | Start a blank workspace |
-  | **DUPLICATE** | Copy the selected one |
-  | **RENAME** | Change its display name (the file keeps its id) |
-  | **DELETE** | Remove one of yours |
-  | **RESET** | Drop your copy of a built-in |
-  | **SAVE** | Write the file |
-  | **USE** | Save and switch to it |
-  | **CLOSE** | Leave; unsaved edits are discarded |
+- **SAVE** writes the file (`Enter` too). **SWITCH TO IT** saves and changes DRAW
+  to it. **CLOSE** (or `Esc`), and picking another workspace, ask first when there
+  are changes: SAVE, DON'T SAVE or STAY HERE.
 
 Editing a built-in and saving makes **your own copy** in your workspaces
-folder. It wins over the built-in until you RESET it. Default is not editable,
+folder. It wins over the built-in until you press AS SHIPPED. Default is not editable,
 since it means "no overlay": DUPLICATE it to start one of your own.
 
 ### Customizing toolbars

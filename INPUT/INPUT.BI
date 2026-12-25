@@ -133,6 +133,7 @@ CONST REGION_TEXTMODE_PANEL       = 43              ' TEXTMODE dock panel (GUI/T
 CONST REGION_LAYER_PROPS          = 44              ' LAYER PROPERTIES dock panel (GUI/LAYER-PROPS)
 CONST REGION_DRAWSTR              = 45              ' DRAW STRING dock panel (GUI/DRAW-STR-PANEL)
 CONST REGION_CODEVIEW             = 46              ' the INSPECTOR's dock panel (GUI/CODE-VIEW)
+CONST REGION_TMHELP               = 47              ' TEXTMODE HELP's dock panel (GUI/TEXTMODE-HELP)
 ' --- 47-63 reserved ---
 
 CONST REGION_TABLE_SIZE = 64                        ' max regions; bumps require type fitness check

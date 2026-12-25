@@ -1,0 +1,373 @@
+$INCLUDEONCE
+' =============================================================================
+' GUI/GRADIENT-WINDOW.BM - the GRADIENT EDITOR (GEDW_). See GRADIENT-WINDOW.BI.
+' =============================================================================
+
+FUNCTION GEDW_html$ ()
+    DIM r AS STRING, q AS STRING, i AS INTEGER, t AS STRING
+    q = CHR$(34)
+    r = "<canvas class='plain' id='STRIP' name='BAR' width='300' height='36' style='width: auto; height: 36px; flex: 0 0 36px;' status='CLICK THE BAR TO ADD A COLOR, DRAG THE MARKS TO MOVE THEM'></canvas>"
+    r = r + ARTW_row$("COLORS", "<span>{CNT} OF " + _TOSTR$(GRADIENT_MAX_STOPS) + "</span><button id='DELC' style='margin-left: 10px;' enable-if=" + q + "CNT > 2" + q + " status='TAKES THE PICKED COLOR AWAY (DEL)'>DELETE</button>" + _
+        "<button id='FLIP' status='THE COLORS THE OTHER WAY ROUND'>FLIP</button><button id='EVEN' status='THE SAME ROOM BETWEEN ALL OF THEM'>SPACE EVENLY</button>", "", "")
+    r = r + "<div class='sec'>COLOR {SELN}</div>"
+    r = r + ARTW_row$("IS", ARTW_seg$("IS", "OWN|FG|BG", "OWN|FG|BG", "A COLOR OF ITS OWN|ALWAYS THE FOREGROUND COLOR|ALWAYS THE BACKGROUND COLOR", "") + "<input type='color' id='COL' name='COL' value='#000000' style='margin-left: 8px;' show-if=" + q + "IS = 'OWN'" + q + " status='CHOOSE THE COLOR'>", "", "")
+    r = r + ARTW_row$("AT", GEDW_slider$("AT", "WHERE IT IS, 0 TO 100 %"), "", "") + ARTW_row$("ALPHA", GEDW_slider$("ALPHA", "0: NOT THERE. 100: SOLID"), "", "")
+    r = r + "<div class='sec'>GRADIENT</div><div class='row tall'><span class='nm'>SHAPE</span><div role='segmented' name='SHAPE' style='display: flex; flex-direction: row; flex-wrap: wrap; flex: 1 1 0; border-width: 0;'>"
+    FOR i = 1 TO 8
+        t = _TOSTR$(i)
+        r = r + "<button id='SHAPE_" + t + "' value='" + t + "' style='padding: 1px; margin: 0 4px 4px 0; border-width: 1px;' status='" + EXPL_item$(GEDW_SHAPES$, i) + "'><canvas class='plain' name='SH" + t + "' width='34' height='26'></canvas></button>"
+    NEXT i
+    r = r + "</div></div>"
+    t = "<select id='DITHER' name='DITHER' status='HOW THE STEPS BETWEEN THE COLORS ARE MIXED'><option value='OFF'>OFF</option>"
+    FOR i = 0 TO DITHER_COUNT_PERPIXEL - 1: t = t + "<option value='D" + _TOSTR$(i) + "'>" + UCASE$(DITHER_perpixel_name$(i)) + "</option>": NEXT i
+    r = r + ARTW_row$("DITHER", t + "</select>", "", "") + ARTW_row$("STRENGTH", GEDW_slider$("STR", "0: SMOOTH. 100: ONLY THE TWO COLORS BESIDE IT"), "", "DITHER <> 'OFF'")
+    r = r + "<input type='hidden' name='CNT' value='2'><input type='hidden' name='SELN' value='1'>"
+    GEDW_html$ = ARTW_html$("GRADIENT_EDITOR", r, "", 0, "OK", "KEEP IT", "", "REOPEN")
+END FUNCTION
+
+FUNCTION GEDW_slider$ (n AS STRING, hint AS STRING)
+    DIM a AS STRING
+    a = " name='" + n + "' min='0' max='100' step='1' value='0' status='" + hint + "'>"
+    GEDW_slider$ = "<input type='range' id='S_" + n + "'" + a + "<input type='number' id='N_" + n + "'" + a + "<span>%</span>"
+END FUNCTION
+
+' =============================================================================
+' The bin
+' =============================================================================
+
+''
+' A bin with a picture but no colors (an imported PNG): read from it, up to 8 along the way it
+' runs. An empty one: black to white.
+SUB GEDW_make_up ()
+    DIM s AS INTEGER, img AS LONG, w AS INTEGER, h AS INTEGER, fam AS INTEGER, n AS INTEGER, i AS INTEGER, x AS INTEGER, y AS INTEGER, os AS LONG
+    s = GEDW.slot
+    IF GRAD_DEFS(s).family% < 1 _ORELSE GRAD_DEFS(s).family% > 8 THEN GRAD_DEFS(s).family% = 1
+    IF GRAD_DEFS(s).colorCount% >= 2 THEN EXIT SUB
+    img = DRAWER_GRADIENT_SLOTS(s)
+    IF img < -1 THEN
+        w = _WIDTH(img): h = _HEIGHT(img): fam = GRAD_IMG_family%(s)
+        SELECT CASE fam
+            CASE GRADIENT_FAMILY_HORIZONTAL: n = w
+            CASE GRADIENT_FAMILY_VERTICAL: n = h
+            CASE ELSE: n = _MAX(w, h)
+        END SELECT
+        n = _MAX(2, _MIN(8, n))
+        os = _SOURCE: _SOURCE img
+        FOR i = 1 TO n
+            GRAD_IMG_path fam, (i - 1) / (n - 1), w, h, x, y
+            GRAD_COLOR_STOPS(s, i).position = (i - 1) / (n - 1): GRAD_COLOR_STOPS(s, i).clr = POINT(x, y): GRAD_STOP_TYPES(s, i) = GRAD_STOP_USER
+        NEXT i
+        _SOURCE os
+        GRAD_DEFS(s).family% = _MAX(1, _MIN(8, fam))
+    ELSE
+        n = 2
+        GRAD_COLOR_STOPS(s, 1).position = 0: GRAD_COLOR_STOPS(s, 1).clr = _RGB32(0, 0, 0): GRAD_STOP_TYPES(s, 1) = GRAD_STOP_USER
+        GRAD_COLOR_STOPS(s, 2).position = 1: GRAD_COLOR_STOPS(s, 2).clr = _RGB32(255, 255, 255): GRAD_STOP_TYPES(s, 2) = GRAD_STOP_USER
+    END IF
+    GRAD_DEFS(s).colorCount% = n
+END SUB
+
+SUB GEDW_keep ()
+    DIM i AS INTEGER
+    GEDW.df = GRAD_DEFS(GEDW.slot)
+    FOR i = 1 TO GRADIENT_MAX_STOPS: GEDW_S0(i) = GRAD_COLOR_STOPS(GEDW.slot, i): GEDW_T0(i) = GRAD_STOP_TYPES(GEDW.slot, i): NEXT i
+END SUB
+
+SUB GEDW_back ()
+    DIM i AS INTEGER
+    GRAD_DEFS(GEDW.slot) = GEDW.df
+    FOR i = 1 TO GRADIENT_MAX_STOPS: GRAD_COLOR_STOPS(GEDW.slot, i) = GEDW_S0(i): GRAD_STOP_TYPES(GEDW.slot, i) = GEDW_T0(i): NEXT i
+END SUB
+
+''
+' The colors in the order of their places; the picked one stays picked.
+SUB GEDW_sort ()
+    DIM s AS INTEGER, i AS INTEGER, j AS INTEGER
+    s = GEDW.slot
+    FOR i = 2 TO GRAD_DEFS(s).colorCount%
+        FOR j = i TO 2 STEP -1
+            IF GRAD_COLOR_STOPS(s, j - 1).position <= GRAD_COLOR_STOPS(s, j).position THEN EXIT FOR
+            GEDW_swap j - 1, j
+            IF GEDW.sel = j THEN
+                GEDW.sel = j - 1
+            ELSEIF GEDW.sel = j - 1 THEN
+                GEDW.sel = j
+            END IF
+        NEXT j
+    NEXT i
+END SUB
+
+SUB GEDW_swap (a AS INTEGER, b AS INTEGER)
+    DIM t AS GRADIENT_COLOR_STOP, k AS INTEGER, s AS INTEGER
+    s = GEDW.slot
+    t = GRAD_COLOR_STOPS(s, a): GRAD_COLOR_STOPS(s, a) = GRAD_COLOR_STOPS(s, b): GRAD_COLOR_STOPS(s, b) = t
+    k = GRAD_STOP_TYPES(s, a): GRAD_STOP_TYPES(s, a) = GRAD_STOP_TYPES(s, b): GRAD_STOP_TYPES(s, b) = k
+END SUB
+
+SUB GEDW_add (atPos AS SINGLE)
+    DIM s AS INTEGER, n AS INTEGER
+    s = GEDW.slot: n = GRAD_DEFS(s).colorCount% + 1
+    IF n > GRADIENT_MAX_STOPS THEN EXIT SUB
+    GRAD_DEFS(s).colorCount% = n
+    GRAD_COLOR_STOPS(s, n).position = atPos: GRAD_COLOR_STOPS(s, n).clr = PAINT_COLOR~&: GRAD_STOP_TYPES(s, n) = GRAD_STOP_USER
+    GEDW.sel = n
+    GEDW_sort
+END SUB
+
+SUB GEDW_delete ()
+    DIM s AS INTEGER, n AS INTEGER, i AS INTEGER
+    s = GEDW.slot: n = GRAD_DEFS(s).colorCount%
+    IF n <= 2 _ORELSE GEDW.sel < 1 _ORELSE GEDW.sel > n THEN EXIT SUB
+    FOR i = GEDW.sel TO n - 1: GEDW_swap i, i + 1: NEXT i
+    GRAD_STOP_TYPES(s, n) = GRAD_STOP_USER
+    GRAD_DEFS(s).colorCount% = n - 1
+    GEDW.sel = _MIN(GEDW.sel, n - 1)
+END SUB
+
+SUB GEDW_flip ()
+    DIM s AS INTEGER, n AS INTEGER, i AS INTEGER
+    s = GEDW.slot: n = GRAD_DEFS(s).colorCount%
+    FOR i = 1 TO n \ 2: GEDW_swap i, n + 1 - i: NEXT i
+    FOR i = 1 TO n: GRAD_COLOR_STOPS(s, i).position = 1 - GRAD_COLOR_STOPS(s, i).position: NEXT i
+    GEDW.sel = n + 1 - GEDW.sel
+END SUB
+
+SUB GEDW_even ()
+    DIM n AS INTEGER, i AS INTEGER
+    n = GRAD_DEFS(GEDW.slot).colorCount%
+    FOR i = 1 TO n: GRAD_COLOR_STOPS(GEDW.slot, i).position = (i - 1) / (n - 1): NEXT i
+END SUB
+
+''
+' FG / BG colors are today's, and the bin says whether it has any.
+SUB GEDW_types ()
+    DIM s AS INTEGER, i AS INTEGER, c AS _UNSIGNED LONG
+    s = GEDW.slot
+    GRAD_DEFS(s).usesFG% = FALSE: GRAD_DEFS(s).usesBG% = FALSE
+    FOR i = 1 TO GRAD_DEFS(s).colorCount%
+        c = GRAD_COLOR_STOPS(s, i).clr
+        IF GRAD_STOP_TYPES(s, i) = GRAD_STOP_FG THEN GRAD_DEFS(s).usesFG% = TRUE: c = PAINT_COLOR~&
+        IF GRAD_STOP_TYPES(s, i) = GRAD_STOP_BG THEN GRAD_DEFS(s).usesBG% = TRUE: c = PAINT_BG_COLOR~&
+        GRAD_COLOR_STOPS(s, i).clr = _RGBA32(_RED32(c), _GREEN32(c), _BLUE32(c), _ALPHA32(GRAD_COLOR_STOPS(s, i).clr))
+    NEXT i
+END SUB
+
+' =============================================================================
+' The form and the bin
+' =============================================================================
+
+SUB GEDW_put ()
+    DIM s AS INTEGER, k AS INTEGER, i AS INTEGER
+    s = GEDW.slot: k = GEDW.sel
+    ARTW_put "CNT", _TOSTR$(GRAD_DEFS(s).colorCount%): ARTW_put "SELN", _TOSTR$(k)
+    ARTW_put "IS", _IIF(GRAD_STOP_TYPES(s, k) = GRAD_STOP_FG, "FG", _IIF(GRAD_STOP_TYPES(s, k) = GRAD_STOP_BG, "BG", "OWN"))
+    ARTW_put "COL", CVW_hex$(GRAD_COLOR_STOPS(s, k).clr)
+    ARTW_put "AT", _TOSTR$(CINT(GRAD_COLOR_STOPS(s, k).position * 100)): ARTW_put "ALPHA", _TOSTR$(CINT(_ALPHA32(GRAD_COLOR_STOPS(s, k).clr) / 2.55))
+    ARTW_put "SHAPE", _TOSTR$(GRAD_DEFS(s).family%)
+    i = DITHER_imgadj_to_perpixel%(GRAD_DEFS(s).ditherMode%)
+    ARTW_put "DITHER", _IIF(GRAD_DEFS(s).ditherMode% = DITHER_NONE _ORELSE i < 0, "OFF", "D" + _TOSTR$(i))
+    ARTW_put "STR", _TOSTR$(CINT(GRAD_DEFS(s).ditherStrength! * 100))
+END SUB
+
+''
+' A value the user changed, into the bin. was = NAME=value lines as they were.
+SUB GEDW_take (was AS STRING)
+    DIM s AS INTEGER, k AS INTEGER, c AS _UNSIGNED LONG, v AS STRING, a AS INTEGER
+    s = GEDW.slot: k = GEDW.sel: c = GRAD_COLOR_STOPS(s, k).clr: a = _ALPHA32(c)
+    IF GEDW_new%("IS", was, v) THEN
+        GRAD_STOP_TYPES(s, k) = _IIF(v = "FG", GRAD_STOP_FG, _IIF(v = "BG", GRAD_STOP_BG, GRAD_STOP_USER))
+    ELSEIF GEDW_new%("COL", was, v) THEN
+        c = CVW_rgb~&("COL"): GRAD_STOP_TYPES(s, k) = GRAD_STOP_USER
+        GRAD_COLOR_STOPS(s, k).clr = _RGBA32(_RED32(c), _GREEN32(c), _BLUE32(c), a)
+    END IF
+    IF GEDW_new%("ALPHA", was, v) THEN GRAD_COLOR_STOPS(s, k).clr = _RGBA32(_RED32(c), _GREEN32(c), _BLUE32(c), CINT(_MAX(0, _MIN(100, VAL(v))) * 2.55))
+    IF GEDW_new%("AT", was, v) THEN GRAD_COLOR_STOPS(s, k).position = _MAX(0, _MIN(100, VAL(v))) / 100: GEDW_sort
+    IF GEDW_new%("SHAPE", was, v) THEN IF VAL(v) >= 1 _ANDALSO VAL(v) <= 8 THEN GRAD_DEFS(s).family% = VAL(v)
+    IF GEDW_new%("DITHER", was, v) THEN
+        GRAD_DEFS(s).ditherMode% = _IIF(v = "OFF", DITHER_NONE, DITHER_perpixel_to_imgadj%(VAL(MID$(v, 2))))
+        IF v <> "OFF" _ANDALSO GRAD_DEFS(s).ditherStrength! <= 0 THEN GRAD_DEFS(s).ditherStrength! = 1
+    END IF
+    IF GEDW_new%("STR", was, v) THEN GRAD_DEFS(s).ditherStrength! = _MAX(0, _MIN(100, VAL(v))) / 100
+END SUB
+
+FUNCTION GEDW_new% (n AS STRING, was AS STRING, v AS STRING)
+    v = UX_get$(n)
+    GEDW_new% = (INSTR(was, CHR$(10) + n + "=" + v + CHR$(10)) = 0)
+END FUNCTION
+
+FUNCTION GEDW_vals$ ()
+    DIM i AS INTEGER, n AS STRING, r AS STRING
+    r = CHR$(10): i = 1: n = "IS"
+    DO WHILE LEN(n): r = r + n + "=" + UX_get$(n) + CHR$(10): i = i + 1: n = EXPL_item$("IS|COL|AT|ALPHA|SHAPE|DITHER|STR", i): LOOP
+    GEDW_vals$ = r
+END FUNCTION
+
+''
+' The bin as text (QA, and to see that it changed): count shape dither strength%, then each color
+' as place%:RRGGBBAA:type.
+FUNCTION GEDW_text$ ()
+    DIM s AS INTEGER, i AS INTEGER, r AS STRING
+    s = GEDW.slot
+    r = _TOSTR$(GRAD_DEFS(s).colorCount%) + " " + _TOSTR$(GRAD_DEFS(s).family%) + " " + _TOSTR$(GRAD_DEFS(s).ditherMode%) + " " + _TOSTR$(CINT(GRAD_DEFS(s).ditherStrength! * 100))
+    FOR i = 1 TO GRAD_DEFS(s).colorCount%
+        r = r + " " + _TOSTR$(CINT(GRAD_COLOR_STOPS(s, i).position * 1000) / 10) + ":" + MID$(CVW_hex$(GRAD_COLOR_STOPS(s, i).clr), 2) + RIGHT$("0" + HEX$(_ALPHA32(GRAD_COLOR_STOPS(s, i).clr)), 2) + ":" + _TOSTR$(GRAD_STOP_TYPES(s, i))
+    NEXT i
+    GEDW_text$ = r
+END FUNCTION
+
+' =============================================================================
+' The pictures
+' =============================================================================
+
+SUB GEDW_checks (img AS LONG)
+    DIM x AS INTEGER, y AS INTEGER
+    _DEST img: CLS , _RGB32(128, 128, 128)
+    FOR y = 0 TO _HEIGHT(img) - 1 STEP 4
+        FOR x = ((y \ 4) AND 1) * 4 TO _WIDTH(img) - 1 STEP 8: LINE (x, y)-(x + 3, y + 3), _RGB32(192, 192, 192), BF: NEXT x
+    NEXT y
+END SUB
+
+''
+' The whole gradient as the bin's picture will be, over the checks -> GEDW.pic.
+SUB GEDW_draw_pic ()
+    DIM s AS INTEGER, keep AS LONG, has AS INTEGER, img AS LONG
+    s = GEDW.slot
+    keep = DRAWER_GRADIENT_SLOTS(s): has = DRAWER_GRADIENT_HAS(s): DRAWER_GRADIENT_SLOTS(s) = 0 ' (its own picture stays until OK)
+    GRAD_DEF_rebuild_preview s
+    img = DRAWER_GRADIENT_SLOTS(s): DRAWER_GRADIENT_SLOTS(s) = keep: DRAWER_GRADIENT_HAS(s) = has
+    IF img >= -1 THEN EXIT SUB
+    IF GEDW.pic >= -1 THEN GEDW.pic = _NEWIMAGE(_WIDTH(img), _HEIGHT(img), 32)
+    GEDW_checks GEDW.pic
+    _PUTIMAGE , img, GEDW.pic
+    _FREEIMAGE img
+    ARTW.paint = TRUE
+END SUB
+
+''
+' The bar with its marks, w px wide.
+SUB GEDW_draw_bar (w AS INTEGER, h AS INTEGER)
+    DIM s AS INTEGER, x AS INTEGER, i AS INTEGER, c AS _UNSIGNED LONG, bw AS INTEGER, k AS INTEGER
+    IF w < 40 _ORELSE h < GEDW_BARH + 8 THEN EXIT SUB
+    s = GEDW.slot: bw = w - 2 * GEDW_M
+    IF GEDW.bar < -1 THEN IF _WIDTH(GEDW.bar) <> w _ORELSE _HEIGHT(GEDW.bar) <> h THEN SAFE_FREEIMAGE GEDW.bar: GEDW.bar = 0
+    IF GEDW.bar >= -1 THEN GEDW.bar = _NEWIMAGE(w, h, 32)
+    GEDW_checks GEDW.bar
+    LINE (0, 0)-(GEDW_M - 1, h - 1), THEME.PANEL_bg~&, BF: LINE (GEDW_M + bw, 0)-(w - 1, h - 1), THEME.PANEL_bg~&, BF: LINE (0, GEDW_BARH)-(w - 1, h - 1), THEME.PANEL_bg~&, BF
+    FOR x = 0 TO bw - 1
+        LINE (GEDW_M + x, 0)-(GEDW_M + x, GEDW_BARH - 1), GRAD_DEF_eval_color~&(s, x / (bw - 1))
+    NEXT x
+    LINE (GEDW_M, 0)-(GEDW_M + bw - 1, GEDW_BARH - 1), THEME.DIALOG_field_border~&, B
+    FOR k = 1 TO 2 ' (the picked one over the others)
+        FOR i = 1 TO GRAD_DEFS(s).colorCount%
+            IF (i = GEDW.sel) = (k = 2) THEN
+                x = GEDW_M + CINT(GRAD_COLOR_STOPS(s, i).position * (bw - 1)): c = GRAD_COLOR_STOPS(s, i).clr
+                LINE (x - 5, GEDW_BARH - 2)-(x + 5, h - 2), _IIF(k = 2, THEME.DIALOG_field_active_border~&, _RGB32(0, 0, 0)), BF
+                LINE (x - 4, GEDW_BARH - 1)-(x + 4, h - 3), _RGB32(255, 255, 255), B
+                LINE (x - 3, GEDW_BARH)-(x + 3, h - 4), _RGB32(_RED32(c), _GREEN32(c), _BLUE32(c)), BF
+            END IF
+        NEXT i
+    NEXT k
+    UX_use UXW.frm: UX_canvas "BAR", GEDW.bar
+END SUB
+
+''
+' The eight shapes with these colors, on their buttons.
+SUB GEDW_draw_shapes ()
+    DIM s AS INTEGER, i AS INTEGER, x AS INTEGER, y AS INTEGER, fam AS INTEGER, img AS LONG, lut(0 TO 63) AS _UNSIGNED LONG
+    s = GEDW.slot: fam = GRAD_DEFS(s).family%
+    FOR i = 0 TO 63: lut(i) = GRAD_DEF_eval_color~&(s, i / 63): NEXT i
+    img = _NEWIMAGE(34, 26, 32)
+    FOR i = 1 TO 8
+        GEDW_checks img
+        GRAD_DEFS(s).family% = i
+        FOR y = 0 TO 25
+            FOR x = 0 TO 33: PSET (x, y), lut(CINT(_MAX(0, _MIN(1, DRAWER_gradient_eval_t!(s, x, y, 34, 26))) * 63)): NEXT x
+        NEXT y
+        UX_use UXW.frm: UX_canvas "SH" + _TOSTR$(i), img
+    NEXT i
+    GRAD_DEFS(s).family% = fam
+    _DEST 0: _FREEIMAGE img
+END SUB
+
+' =============================================================================
+' The window
+' =============================================================================
+
+SUB GRADIENT_editor_dialog ()
+    DIM ctx AS DIALOG_CTX, d AS LONG, hit AS STRING, was AS STRING, drawn AS STRING, now AS STRING, barAt AS STRING, x AS SINGLE, y AS INTEGER, i AS INTEGER, near AS INTEGER, bw AS INTEGER, best AS SINGLE, g AS SINGLE
+    IF DRAWER.gradientSelected% < 1 _ORELSE DRAWER.gradientSelected% > DRAWER_SLOT_COUNT THEN EXIT SUB
+    d = _DEST
+    SCENE_DIRTY% = TRUE: SCREEN_render ' (the menu it was picked in is off the screen)
+    UXW_open ctx, GEDW_html$, 640, 404, "GRADIENT EDITOR"
+    IF UXW.frm = 0 THEN _DEST d: EXIT SUB
+    GEDW.slot = DRAWER.gradientSelected%: GEDW.sel = 1: GEDW.drag = 0: GEDW.pic = 0: GEDW.bar = 0
+    GEDW_keep: GEDW_make_up: GEDW_types
+    ARTW_start
+    GEDW_put: was = GEDW_vals$
+    DO
+        ARTW_input ctx
+        hit = ""
+        UXD.inModal = TRUE ' (the color picker goes over this one)
+        DO WHILE UX_poll%
+            IF UX_EVENT.kind = UX_EV_CLICK THEN hit = UCASE$(UX_EVENT.target)
+        LOOP
+        UXD.inModal = FALSE
+        UX_use UXW.frm
+        now = GEDW_vals$
+        IF now <> was THEN GEDW_take was: GEDW_types: GEDW_put: was = GEDW_vals$
+        IF UXW.key = 21248 THEN hit = "DELC"
+        ' ----- the bar: a mark is picked and dragged, the bar gets a new color -----
+        bw = ARTW.sw - 2 * GEDW_M
+        IF ARTW.held <> ARTW_H_STRIP _ORELSE bw < 20 THEN
+            GEDW.drag = 0
+        ELSE
+            x = _MAX(0, _MIN(1, (ARTW.sAt * (ARTW.sw - 1) - GEDW_M) / (bw - 1)))
+            IF ARTW.sNew THEN
+                y = ctx.my - UXW.th - ARTW.sy: near = 0: best = 7 / bw
+                FOR i = 1 TO GRAD_DEFS(GEDW.slot).colorCount%
+                    g = ABS(GRAD_COLOR_STOPS(GEDW.slot, i).position - x)
+                    IF g < best _ORELSE (g = best _ANDALSO i = GEDW.sel) THEN best = g: near = i
+                NEXT i
+                IF y < GEDW_BARH - 2 THEN
+                    IF GRAD_DEFS(GEDW.slot).colorCount% < GRADIENT_MAX_STOPS THEN GEDW_add x: near = GEDW.sel ELSE STATUS_flash _TOSTR$(GRADIENT_MAX_STOPS) + " COLORS ARE THE MOST"
+                END IF
+                IF near THEN GEDW.sel = near: GEDW.drag = TRUE: GEDW.from = x
+                GEDW_types: GEDW_put: was = GEDW_vals$
+            ELSEIF GEDW.drag _ANDALSO x <> GEDW.from THEN
+                GEDW.from = -1
+                GRAD_COLOR_STOPS(GEDW.slot, GEDW.sel).position = x
+                GEDW_sort: GEDW_put: was = GEDW_vals$
+            END IF
+        END IF
+        SELECT CASE hit
+            CASE "OK": UXW.ok = TRUE
+            CASE "CANCEL": ctx.done = TRUE: ctx.result = FALSE
+            CASE "DELC": GEDW_delete
+            CASE "FLIP": GEDW_flip
+            CASE "EVEN": GEDW_even
+            CASE "RESET": GEDW_back: GEDW_make_up: GEDW.sel = 1: ARTW_fit
+        END SELECT
+        IF INSTR("|DELC|FLIP|EVEN|RESET|", "|" + hit + "|") > 0 _ANDALSO LEN(hit) > 0 THEN GEDW_types: GEDW_put: was = GEDW_vals$
+        now = GEDW_text$
+        IF now <> drawn THEN drawn = now: GEDW_draw_pic: GEDW_draw_shapes: barAt = ""
+        now = STR$(GEDW.sel) + STR$(ARTW.sw)
+        IF now <> barAt THEN barAt = now: GEDW_draw_bar ARTW.sw, ARTW.sh
+        _DEST d
+        ARTW_draw GEDW.pic, 0, 0, 0
+        IF UXW.ok _ANDALSO ctx.done = 0 THEN ctx.done = TRUE: ctx.result = TRUE
+        ARTW_show ctx
+        ARTW.qx = _TOSTR$(GEDW.sel) + " " + drawn
+        ARTW_dump ctx, "GRADIENT_EDITOR", (ctx.done = 0), "CNT|SELN|IS|COL|AT|ALPHA|SHAPE|DITHER|STR", "DELC|FLIP|EVEN|IS_OWN|IS_FG|IS_BG|COL|S_AT|N_AT|S_ALPHA|N_ALPHA|SHAPE_1|SHAPE_2|SHAPE_5|SHAPE_8|DITHER|S_STR|N_STR"
+    LOOP UNTIL ctx.done
+    IF ctx.result THEN
+        GRAD_DEF_rebuild_preview GEDW.slot
+        DRAWER_mark_set_dirty
+    ELSE
+        GEDW_back
+    END IF
+    SAFE_FREEIMAGE GEDW.pic: SAFE_FREEIMAGE GEDW.bar: GEDW.pic = 0: GEDW.bar = 0
+    ARTW_end
+    UXW_close ctx
+    _DEST d
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB

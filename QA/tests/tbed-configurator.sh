@@ -4,12 +4,11 @@
 # "Customize Toolbars..." closes the configurator and opens the editor on the
 # toolbox tab, in the selected workspace (Annotate). Nothing is changed, so
 # nothing is saved (and WORKSPACES_DIR keeps any save out of the user's folder).
-# Geometry at 958x514: Toolbox tab (VIEWPORT_W/2-60, VIEWPORT_H/2-153), the
-# Editor row's button about (597,163).
 # QA-OPTIONS: WORKSPACE=annotate DOCK_DUMP=QA/.dock-dump.txt WORKSPACES_DIR=QA/.tbed-ws
 # =============================================================================
 
 source "$DRAW_ROOT/QA/tbed-lib.sh"
+source "$DRAW_ROOT/QA/art-window-lib.sh"
 tb_reset_ws
 
 info "=== Customize Toolbars from the workspace configurator ==="
@@ -21,8 +20,8 @@ canvas_focus
 key ctrl+p; wait_for 0.5 "palette"
 type_text "configure work"; wait_for 0.4 "filtered"
 key Return; wait_for 1.0 "configurator open"
-click $(( VIEWPORT_W / 2 - 60 )) $(( VIEWPORT_H / 2 - 153 )); wait_for 0.5 "Toolbox tab"
-click 597 163; wait_for 1.2 "Customize Toolbars..."
+aw_wait CONFIGURE_WORKSPACES; aw_click T_TOOLBOX
+aw_click E_TOOLBOX; wait_for 1.2 "Customize Toolbars..."
 dk_settle
 tb_state
 if [[ "$TB_EDIT" == "-1" && "$TB_TAB" == "toolbox" ]]; then pass "the editor opened on the Toolbox tab"; else fail "editor: open=$TB_EDIT tab=$TB_TAB"; fi

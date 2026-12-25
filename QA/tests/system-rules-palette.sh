@@ -60,7 +60,8 @@ N0=$C_N
 [[ "${N0:-0}" -gt 0 ]] && pass "rules off: two more colours clash ($N0 blocks)" || fail "rules off strokes: $(se_s)"
 click $(( Y_CX + Y_CW / 2 )) 6; sl_wait 1 "MAKE LEGAL opening"
 [[ "$L_OPEN" == 1 && "$L_BEF" == "$N0" && "$L_AFT" == 0 && "$L_PNEW" == 0 && "$L_PN" == 0 && "$L_PC" == 16 ]] && pass "rules on: MAKE LEGAL keeps 16 of the strip (no new palette), AFTER 0" || fail "CPC MAKE LEGAL: $(sl_s)"
-[[ -z "$(grep -m1 '^SLC P:NEW ' "$SL_F")" ]] && pass "no PALETTE KEEP / NEW for a fixed palette" || fail "CPC shows PALETTE NEW"
+sl_click PL_NEW; wait_for 0.3 "greyed"; sl_read
+[[ "$L_OPEN" == 1 && "$L_PNEW" == 0 ]] && pass "PALETTE NEW is greyed for a fixed palette" || fail "CPC takes PALETTE NEW: $(sl_s)"
 key Return; sl_wait 0 "closed"; dk_park; se_read
 [[ "$C_N" == 0 && "$P_N" == 27 ]] && pass "OK: no clash; the strip keeps its 27" || fail "CPC OK: $(se_s)"
 assert_no_crash
@@ -85,7 +86,7 @@ if [[ -n "${QA_IN_XVFB:-}" ]] && command -v xclip >/dev/null; then # offscreen o
     [[ "${N1:-0}" -gt 0 ]] && pass "a pasted gradient clashes ($N1 blocks)" || fail "gradient: $(se_s)"
     click $(( Y_CX + Y_CW / 2 )) 6; sl_wait 1 "MAKE LEGAL opening"
     [[ "$L_OPEN $L_PNEW" == "1 0" ]] && pass "MAKE LEGAL opens on PALETTE KEEP (the strip fits the ST)" || fail "ST MAKE LEGAL: $(sl_s)"
-    sl_click P:NEW
+    sl_click PL_NEW
     [[ "$L_PNEW" == 1 && "${L_PN:-0}" -ge 2 && "${L_PN:-99}" -le 16 && "$L_AFT" == 0 ]] && pass "PALETTE NEW: $L_PN colours from the picture, AFTER 0" || fail "PALETTE NEW: $(sl_s)"
     screenshot "system-palette-st-new"
     key Return; sl_wait 0 "closed"; dk_park; se_read

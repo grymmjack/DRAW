@@ -75,7 +75,7 @@ Some SYSTEMS presets (the ZX Spectrum, for one) also bring the machine's **rules
 
 - **With the rules on**, every stroke keeps them as it lands: the colours you draw win, the colour you painted over is replaced across the cell, and anything the palette lacks (soft edges, opacity) snaps to it. Each layer is kept legal on its own; a clear pixel shows what is behind it, and that colour counts.
 - **View → SYSTEM CLASHES** outlines the cells of what you see that break the rules, whether they are on or off.
-- **Image → MAKE LEGAL FOR <SYSTEM>…** makes a picture keep the rules with the least change you can see. The dialog shows the picture **BEFORE** and **AFTER**, the cells that break the rules outlined in each, and how many pixels change. **LAYERS**: **CURRENT LAYER**, or **EACH LAYER** (every visible pixel layer, bottom to top, each counting what is behind it). **DITHER**: **NONE** (a colour the palette lacks becomes its nearest) or **ORDERED** (it is dithered 4×4 first, for photos and gradients). **OK** changes the layers in one undo step; **CANCEL** (`Esc`) leaves them. It opens by itself when you turn the rules on for a picture that breaks them, and after **File → Import Image** into such a picture.
+- **Image → MAKE LEGAL FOR <SYSTEM>…** makes a picture keep the rules with the least change you can see. The dialog shows the picture **BEFORE** and **AFTER**, the cells that break the rules outlined in each, and how many pixels change. The palette the picture will use is under it. **LAYERS**: **CURRENT LAYER**, or **EACH LAYER** (every visible pixel layer, bottom to top, each counting what is behind it). **DITHER**: **NONE** (a colour the palette lacks becomes its nearest) or **ORDERED** (it is dithered 4×4 first, for photos and gradients). **OK** changes the layers in one undo step; **RESET** puts the choices back as they were when the window opened; **CANCEL** (`Esc`) leaves them. It opens by itself when you turn the rules on for a picture that breaks them, and after **File → Import Image** into such a picture.
 
 **Palette systems.** The Amstrad CPC, Atari ST, Amiga and Game Boy presets have no cells: the whole screen counts. The CPC shows 16 of its 27 colours at once, the ST LOW 16 of 512 (8 levels each of red, green and blue), the ST MEDIUM 4, the Amiga LORES 32 of 4096 (16 levels), the Workbench 4, the Game Boy its 4 shades.
 
@@ -412,17 +412,16 @@ Supported inputs:
 | **XBIN** | `.xb` `.xbin` | Full XBIN: custom 16-color palette, embedded font, and RLE compression. |
 | **TundraDraw** | `.tnd` | 24-bit truecolor binary stream. |
 
-The **Import ANSI** dialog previews the art and its detected format, and lets you choose how it rasterises onto the canvas:
+The window shows the art at the left (the wheel zooms, a drag moves it) and how it comes in at the right:
 
-- **WIDTH** — `8 PX` (square) or `9 PX` (authentic VGA 9-dot; box-drawing characters join across cells).
-- **ASPECT** — `SQUARE` or `DOS 1.2` (the classic non-square CRT stretch).
-- **SCALE** — `1×`–`8×` nearest-neighbor.
-- **Cell height** follows the SAUCE font: `IBM VGA` → 8×16, `VGA50`/`EGA43` → 8×8.
+- **WIDTH**: `8PX`, or `9PX` as a VGA screen had it (box-drawing characters stay joined).
+- **ASPECT**: `SQUARE`, or `DOS 1.2`, taller as on an old screen.
+- **SCALE**: `1X` to `4X`. Tick the box beside them to type another, up to 8.
+- **INTO**: a new document, a new layer, or the selection (when there is one).
+- **USE**: `ITS OWN FONT` and `ITS OWN COLORS`, when the file has them (an XBIN can). The art is drawn with them, and they go into your fonts (`FONTS/ANSI Imports/`) and your palettes. Take a tick off for the standard font or the standard 16 colors.
+- **PART**: tick `ONLY A REGION`, then drag a box on the picture.
 
-If an **XBIN** carries an embedded **font** or a custom **palette**, the dialog offers to install them into your libraries:
-
-- **Import font** writes the font to `FONTS/ANSI Imports/` so it appears as a bitmap font for the Text tool.
-- **Import palette** writes a `.GPL` into your user palettes and refreshes the picker.
+The height of a cell follows the file's SAUCE record: `IBM VGA` is 8×16, `VGA50` / `EGA43` 8×8. **RESET** puts every option back.
 
 ### Opening text art (**File → Open**)
 
@@ -449,19 +448,18 @@ To get text art as **pixels** instead, use **File → Import ANSI…** (above).
 
 ### Exporting ANSI (**File → Export ANSI…**)
 
-Export converts the canvas to **half-block** ANSI (each character cell shows two stacked pixels via `▀`). The dialog gives a live source-vs-render preview plus:
+The picture becomes **half-block** ANSI: each character shows two pixels, one above the other. Your picture is left of the yellow line and the ANSI right of it; drag the line to compare.
 
-| Control | Choices |
+| Row | Choices |
 | --- | --- |
-| **FROM** | `DOCUMENT` (flattened) · `LAYER` (current) · `SELECTION` (marquee region) — auto-selects Selection when one is active |
-| **COLOR** | `16` · `iCE` · `256` · `RGB` (24-bit) — auto-detected from the art |
-| **CELLS** | `PER-PIXEL` (one canvas pixel per cell — maximum detail) · `1:1 8PX` (one 8-px cell — round-trips terminal art at native size) |
-| **FONT** | `VGA 8x16` · `VGA50 8x8` (written to the SAUCE record) |
-| **SIZE** | Column count (auto, or stepped) |
+| **FROM** | `CANVAS` (all that shows), `LAYER` (the current one), `SELECTION` (it starts here when there is one) |
+| **COLORS** | `16`, `ICE` (16 backgrounds too), `256`, `24-BIT`. It starts on what the picture needs |
+| **COLUMNS** | `40` `80` `120` `132` `160`, or tick the box and type a number. It starts as wide as your picture |
+| **CELLS** | `1 CELL = 8PX`, like a text screen, or `1PX = 1 CELL`: every pixel a column |
+| **FONT** | `VGA 8X16`, or `VGA 8X8` for twice the rows |
+| **ENCODE** | `DOS CP437` for ANSI viewers and BBSes, or `UTF-8` for a terminal of today (`cat picture.utf8ans`) |
 
-A byte-exact **SAUCE** record (dimensions + font) is appended. Use **Selection** as the source to mock a scene in pixels and export just one section to ANSI.
-
-**TEXT** chooses the characters' encoding: `CP437` for DOS viewers and BBSes, `UTF-8` for a terminal of today (`cat picture.utf8ans`). UTF-8 files have no SAUCE record, and every line ends with a color reset. A TEXTMODE layer goes out the same way: Export As, a name ending in `.utf8ans`.
+A DOS file ends with a **SAUCE** record (its size and font). UTF-8 files have none, and every line ends with a color reset. A TEXTMODE layer goes out as UTF-8 the same way: Export As, a name ending in `.utf8ans`.
 
 ### Sixel pictures (**File → EXPORT SIXEL…**)
 

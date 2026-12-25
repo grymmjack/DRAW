@@ -495,9 +495,9 @@ Paint with the left button in the **FG** colour, the right button in the **BG** 
 
 ### MyPaint Brush Settings
 
-**View > Panels > MyPaint Brush Settings** opens a panel of sliders for the brush in use, the same ones MyPaint's Freehand tool options have. It docks like any panel (under the MyPaint Brushes palette by default). It floats, and it lays its sliders side by side when docked along the top or bottom.
+**View > Panels > MyPaint Brush Settings** opens a panel for the brush in use, with the settings MyPaint's Freehand tool has. The stroke at the top is painted by the brush itself, so you see what a slider does before you paint. Drag a slider or type in the box beside it. A **yellow name** is a setting you changed; **double-click the name** for the brush's own value. The panel docks and floats like any other, and **SHOW IT ALONG THE BOTTOM** puts the settings side by side under the picture.
 
-| Slider | What it changes |
+| Setting | What it changes |
 |---|---|
 | **SIZE** | The brush size, the same as `[` / `]` and the Brush Palette (the brush's radius over its own when Size From Brush Size is off) |
 | **OPAQUE** | How much paint each dab puts down (0..2) |
@@ -638,6 +638,16 @@ The drawer ties into three paint modes that affect Fill and Brush behaviour:
 - **Normal** — solid current FG color.
 - **Pattern** — tile the active drawer slot.
 - **Gradient** — interpolate between palette stops via the active gradient slot.
+
+### GRADIENT EDITOR
+
+Right-click a gradient bin and pick **EDIT GRADIENT...**. The gradient is at the left, its colors on a bar at the right.
+
+- **Click the bar** to add a color (up to 16). **Drag** a mark to move it. **DELETE** (`Del`) takes the picked one away, **FLIP** turns the order round, **SPACE EVENLY** puts the same room between all of them.
+- **IS**: a color of its **OWN**, or always the current **FG** or **BG**. The box beside it opens the color picker.
+- **AT** is where the color is, **ALPHA** how solid it is, both 0 to 100 %: drag or type.
+- **SHAPE**: eight, each shown with your colors. **DITHER** mixes the steps with one of DRAW's dithers; **STRENGTH** says how much.
+- **OK** keeps it in the bin, **RESET** puts it back as it was when the window opened, **CANCEL** leaves the bin alone.
 
 ### Dithering algorithms
 
