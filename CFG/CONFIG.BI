@@ -758,7 +758,7 @@ TYPE DRAW_CONFIG
     CODE_COMPILER_ENV               AS STRING         ' NAME=VALUE;NAME=VALUE set for the compiler (@VAR@ substituted)
     CODE_COMPILER_ARGS              AS STRING         ' extra qb64pe arguments (DRAW always passes -w -x -m -o)
     CODE_RUN_ARGS                   AS STRING         ' the program's command line (@VAR@ substituted)
-    CODE_EDITOR                     AS STRING         ' EDIT SOURCE's editor program ("" = the OS opener; a bare name is looked up on the PATH)
+    CODE_EDITOR                     AS STRING         ' EDIT SOURCE's editor program ("" = the system's text editor; a bare name is looked up on the PATH)
     CODE_EDITOR_ENV                 AS STRING         ' NAME=VALUE;NAME=VALUE set for the editor (@VAR@ substituted)
     CODE_EDITOR_ARGS                AS STRING         ' the editor's arguments (@VAR@ substituted; "@S_FQPN@" = the source)
     CODE_TIMEOUT                    AS INTEGER        ' seconds a compile / a run may take before it is stopped

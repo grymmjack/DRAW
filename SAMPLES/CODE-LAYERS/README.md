@@ -758,7 +758,7 @@ Settings > CODE has six sections.
 | | ARGUMENTS | `CODE_COMPILER_ARGS` | (none) | Extra `qb64pe` arguments. DRAW always passes `-w -x -m -o`. |
 | RUNNING | RUN ARGUMENTS | `CODE_RUN_ARGS` | `"@OUTPUT@" @DO_CW@ @DO_CH@` | The program's command line. |
 | TEXT EDITOR | OPEN WITH | (sets `CODE_EDITOR`) | SYSTEM | SYSTEM, VS CODE or QB64PE IDE. |
-| | EDITOR | `CODE_EDITOR` | (the system's opener) | The editor program. A bare name (`code`) is looked up on the `PATH`. |
+| | EDITOR | `CODE_EDITOR` | (the system's text editor) | The editor program. A bare name (`code`) is looked up on the `PATH`. |
 | | ENVIRONMENT | `CODE_EDITOR_ENV` | (none) | `NAME=VALUE;NAME=VALUE` set for the editor only. |
 | | ARGUMENTS | `CODE_EDITOR_ARGS` | `"@S_FQPN@"` | The editor's command line. `@S_LINE@` is the line to open the file at (EDIT SVG SOURCE: the selected object's), for example `-g "@S_FQPN@":@S_LINE@` for VS Code. |
 | QB64 SOURCE CODE PANEL | FONT | `CODE_VIEW_FONT` | 8X8 | The font of View > QB64 SOURCE CODE ([chapter 17](../../docs/MANUAL/17-history.md)): QB64's own 8X8, 8X14 or 8X16, or FILE. Its SETTINGS button opens Settings here. |
@@ -777,8 +777,8 @@ Settings > CODE has six sections.
 
 **EDIT SOURCE** opens the layer's `.draw.bas` in the editor Settings > CODE names:
 
-- **SYSTEM** (the default): whatever your computer opens `.bas` files with. If that is
-  the QB64-PE IDE and it shows an empty file, choose one of the other two.
+- **SYSTEM** (the default): your computer's text editor, the one it opens plain text
+  files with. The QB64-PE IDE has its own button below.
 - **VS CODE**: DRAW finds VS Code (`code` on the `PATH`, or its usual install folder)
   and fills in the path. `--reuse-window "@S_FQPN@"` in ARGUMENTS opens the file in your
   open VS Code window rather than a new one.
@@ -862,7 +862,7 @@ exported instead.
 | The layer reads `NAME-2.DRAW.BAS` | Its source was gone; EDIT SOURCE wrote the embedded copy there (see *When the source file is gone*). Save the picture to keep the new path. |
 | The picture is old, nothing redraws | Check the refresh mode: `MANUAL` needs a click, `EVERY` needs the layer visible. NOT NOW at the trust question also stops it: click the button. |
 | A brush does nothing on the layer | It is read-only. Paint on a layer above, or RASTERIZE it. |
-| EDIT SOURCE opens an empty file in the QB64-PE IDE | Your system opener starts the IDE without the file. Settings > CODE > OPEN WITH: VS CODE (or your editor). |
+| EDIT SOURCE opens the wrong program | SYSTEM uses the program your computer opens plain text files with. Change it there, or in Settings > CODE > OPEN WITH: VS CODE (or your editor). |
 | `EDIT SOURCE: EDITOR NOT FOUND` | The EDITOR setting names a program DRAW cannot find. Give its full path. |
 | `SCREEN` / window statements fail | Code layers have no window. Draw on a `_NEWIMAGE` image. |
 
