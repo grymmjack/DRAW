@@ -645,6 +645,7 @@ DO
     END IF
     IF k& <> 0 THEN
         IF LPP_key%(k&) THEN k& = 0 ' a text field of the Layer Properties form is edited: it takes the keys (GUI/LAYER-PROPS)
+        IF PENP_key%(k&) THEN k& = 0 ' ...a number of the Pen Control panel (GUI/PEN-PANEL)
         IF DSP_key%(k&) THEN k& = 0 ' the DRAW STRING panel's editor has the focus: it takes the keys (GUI/DRAW-STR-PANEL)
     END IF
     LAST_KEYHIT_RAW& = k&

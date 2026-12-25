@@ -59,6 +59,11 @@ CONST PENP_CTL_MX_STEP   = 31
 CONST PENP_CTL_MX_TIN    = 32
 CONST PENP_CTL_MX_TOUT   = 33
 CONST PENP_CTL_COUNT     = 33
+' (PENP.sliding, more than a control)
+CONST PENP_HELD      = 90 ' the form has the mouse
+CONST PENP_DOT_TIP   = 91 ' a dot of the response graph is dragged
+CONST PENP_DOT_CURVE = 92
+CONST PENP_GAP       = 2 ' between two rows (native px)
 
 ' Tooltip areas that are not controls (PENP_tip$ / PENP_tip_at%)
 CONST PENP_TIP_METER       = 40
@@ -110,14 +115,34 @@ TYPE PEN_PANEL_OBJ
     hoverCtl   AS INTEGER        ' PENP_CTL_* under the pointer (hover highlight)
     closeHover AS INTEGER        ' pointer is on the close box
 
-    ' Layout (native px, from PENP_layout): row tops + slider track span
-    yStatus  AS INTEGER
+    frm      AS LONG    ' the form (UX_), 0 = none
+    html     AS STRING  ' ... as it was made
+    gen      AS LONG    ' ... the theme's
+    placed   AS LONG    ' the form PENP_places read last
+    fresh    AS INTEGER ' PENP_frame% has brought the form up to date this frame
+    busy     AS INTEGER ' frames the form is still looked at after something changed
+    thKey    AS _INTEGER64 ' the theme's colors, added up
+    baseImg  AS LONG    ' the panel at rest (title, form); sigBase = what it was drawn for
+    sigBase  AS STRING
+    sigLive  AS STRING  ' ... and what the meter and graph over it show
+    stW      AS INTEGER ' the title's and the status's width
+    formW    AS INTEGER
+    over     AS INTEGER ' the pointer is on it
+    dirty    AS INTEGER ' a value changed, not saved yet (saved when the button is up)
+    rowH     AS INTEGER
+    ' Places in the form, read after it is drawn (PENP_places, native px)
     yMeter   AS INTEGER
+    mtX0     AS INTEGER ' the meter's span (the number to its right too)
+    mtX1     AS INTEGER
     yGraph   AS INTEGER
     graphH   AS INTEGER ' response graph height (PENP_GRAPH_H, taller docked with room)
-    subX     AS INTEGER          ' x of a checkbox's label (sub-slider labels align here)
-    trackX0  AS INTEGER
-    trackX1  AS INTEGER
+    dotTX    AS INTEGER ' the TIP dot's middle, the CURVE dot's
+    dotTY    AS INTEGER
+    dotCX    AS INTEGER
+    dotCY    AS INTEGER
+    dotOX    AS INTEGER ' where a dragged dot was taken
+    dotOY    AS INTEGER
+    subX     AS INTEGER ' (= the padding: a mode row's own box is in PENP_ctlX0)
     inRow    AS INTEGER ' docked in a top / bottom row: its groups side by side in columns
     gx0      AS INTEGER ' the response graph's x span
     gx1      AS INTEGER
@@ -127,9 +152,8 @@ TYPE PEN_PANEL_OBJ
     dragStartMY AS INTEGER
     dragStartDX AS INTEGER
     dragStartDY AS INTEGER
-    sliding     AS INTEGER       ' PENP_CTL_* of the slider being dragged (0 = none)
+    sliding     AS INTEGER       ' PENP_HELD / PENP_DOT_*: what has the mouse (0 = nothing)
     lastP       AS SINGLE        ' pressure shown on the last render (redraw when it changes)
-    hoverSeg    AS INTEGER       ' segment (0-based) of a tab strip / mode row under the pointer
     colW        AS INTEGER       ' in a row: a group column's width
     tabH        AS INTEGER       ' the tab strip's height
     hbx0 AS INTEGER ' SMOOTHING: the mode hint box
@@ -146,7 +170,6 @@ TYPE PEN_PANEL_OBJ
     lastSpeed AS SINGLE ' speed shown on the last render (SPEED tab)
     lastTop   AS SINGLE
     myMeter AS INTEGER ' MOUSE: the made-up pressure meter's top
-    mxTapY  AS INTEGER ' MOUSE: the TAPER heading's top (-1 = none: in a row)
     mhx0 AS INTEGER ' MOUSE: the mode hint box
     mhy0 AS INTEGER
     mhx1 AS INTEGER
@@ -155,12 +178,15 @@ TYPE PEN_PANEL_OBJ
 END TYPE
 
 DIM SHARED PENP AS PEN_PANEL_OBJ
-DIM SHARED PENP_ctlY(1 TO PENP_CTL_COUNT) AS INTEGER ' native top of each control row (PENP_layout)
-' each control's column (x0..x1) and slider track span (tx0..tx1), native px:
+DIM SHARED PENP_ctlY(1 TO PENP_CTL_COUNT) AS INTEGER ' native top of each control's row (PENP_places)
+DIM SHARED PENP_ctlH(1 TO PENP_CTL_COUNT) AS INTEGER ' ... its height, 0 = not shown
+' each control's row (x0..x1) and slider track span (tx0..tx1), native px:
 ' one column across the panel, or a column per group in a row (Rick 2026-11-16)
 DIM SHARED PENP_ctlX0(1 TO PENP_CTL_COUNT) AS INTEGER, PENP_ctlX1(1 TO PENP_CTL_COUNT) AS INTEGER
 DIM SHARED PENP_ctlTX0(1 TO PENP_CTL_COUNT) AS INTEGER, PENP_ctlTX1(1 TO PENP_CTL_COUNT) AS INTEGER
-DIM SHARED PENP_ctlTab(1 TO PENP_CTL_COUNT) AS INTEGER ' the tab a control is on (-1 = every tab)
+DIM SHARED PENP_WAS(1 TO PENP_CTL_COUNT) AS STRING, PENP_WASN(1 TO PENP_CTL_COUNT) AS STRING ' the form's value (a number's: PENP_WASN) as last read
+DIM SHARED PENP_SENT(1 TO PENP_CTL_COUNT) AS INTEGER ' the config's value the form shows (PENP_push)
+DIM SHARED PENP_WASE(1 TO PENP_CTL_COUNT) AS INTEGER ' ... and whether it is greyed
 CONST PENP_ROW_COL_W = 130 ' a group's column in a row (native px): the width it asks for
 CONST PENP_ROW_COL_MIN = 84 ' ... and the narrowest, short of room
 CONST PENP_ROW_GAP = 8

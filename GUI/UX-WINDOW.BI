@@ -12,6 +12,7 @@ $INCLUDEONCE
 ' Keys: Enter = a click on #OK (when it is not disabled), in a <textarea> a new line there and
 ' Ctrl+Enter is OK; Esc closes an open list, else is CANCEL; Tab selects the next field's text.
 ' status= hints show in the element that shows {HINT} (UXW_foot$).
+' No POINTER_hide_for_dialog before it: DIALOG_init hides the pointer itself, and that one waits 150 ms (for OS dialogs).
 ' =============================================================================
 
 TYPE UXW_OBJ

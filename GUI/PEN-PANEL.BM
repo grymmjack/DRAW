@@ -3,7 +3,10 @@
 ' =============================================================================
 ' Pen Control panel implementation (was Pen Pressure). See GUI/PEN-PANEL.BI.
 ' Renders to screen 0 at integer toolbar scale (same model as COLOR-SPACE-3D);
-' font, title bar and controls come from GUI/FLOAT-PANEL (Color Mixer look).
+' title bar and frame come from GUI/FLOAT-PANEL (Color Mixer look), the controls
+' are a UX form (PENP_html$, since 2026-12-25) drawn into the panel's image. The
+' meters, graphs, readouts and hints are drawn here at the places the form keeps for
+' them: they change all through a stroke, the form does not.
 '
 ' @author Rick Christy <grymmjack@gmail.com>
 '
@@ -49,219 +52,59 @@ SUB PENP_ensure_initialized ()
 END SUB
 
 ' ---------------------------------------------------------------------------
-' PENP_layout — Row tops and slider track span from the Color Mixer font
-' metrics (FPANEL), spaced like the mixer's slider rows and sections:
-'   status / USE PEN PRESSURE + meter / three checkbox + LIGHT slider pairs /
-'   CURVE + TIP / response graph.
+' PENP_layout - The panel's native size, and its form's (PENP_html$). One column across
+' the panel: the tab strip, the tab's rows, a place that takes the rest (the response
+' graph / a hint), RESET. In a top / bottom dock row: the groups side by side in five
+' columns, two rows under each other, the graph a square at the right. Every tab has the
+' PRESSURE tab's height, so switching tabs never resizes the panel.
 ' ---------------------------------------------------------------------------
 SUB PENP_layout ()
+    DIM f AS INTEGER, y AS INTEGER, gw AS INTEGER, h AS STRING
     FPANEL_ensure
+    f = FPANEL.fontH%
+    PENP.rowH = _MAX(12, f + 4): PENP.tabH% = PENP.rowH
     PENP.natW% = FPANEL_panel_w%
     PENP.panelW% = FPANEL_fit_size%(PENP.natW%, PENP.fitW%) ' docked: the slot's width (the tracks stretch)
-    DIM f AS INTEGER, g AS INTEGER, sec AS INTEGER, sh AS INTEGER, y AS INTEGER
-    f%   = FPANEL.fontH%
-    g%   = FPANEL.gap%
-    sec% = FPANEL.section%
-    sh%  = FPANEL.sliderH%
-
-    y% = FPANEL.titleH% + FPANEL.pad%
-    PENP.yStatus% = y%                    : y% = y% + f% + sec%
-    PENP_ctlY(PENP_CTL_ON) = y%           : y% = y% + f% + g%
-    PENP.yMeter% = y%                     : y% = y% + sh% + sec% + g%
-    PENP_ctlY(PENP_CTL_SIZE_ON) = y%      : y% = y% + f% + g%
-    PENP_ctlY(PENP_CTL_SIZE) = y%         : y% = y% + sh% + sec%
-    PENP_ctlY(PENP_CTL_OPAC_ON) = y%      : y% = y% + f% + g%
-    PENP_ctlY(PENP_CTL_OPAC) = y%         : y% = y% + sh% + sec%
-    PENP_ctlY(PENP_CTL_MIX_ON) = y%       : y% = y% + f% + g%
-    PENP_ctlY(PENP_CTL_MIX) = y%          : y% = y% + sh% + sec% + g%
-    PENP_ctlY(PENP_CTL_CURVE) = y%        : y% = y% + sh% + g%
-    PENP_ctlY(PENP_CTL_TIP) = y%          : y% = y% + sh% + sec% + g%
-    PENP.yGraph% = y%                     : y% = y% + PENP_GRAPH_H + FPANEL.pad%
-    PENP.natH% = y%
-    ' docked with height to spare: the response graph takes it
-    PENP.graphH% = PENP_GRAPH_H + _MAX(0, PENP.fitH% - PENP.natH%)
-    IF PENP.graphH% > PENP_graph_max_h%(PENP.panelW%) THEN PENP.graphH% = _MAX(PENP_GRAPH_H, PENP_graph_max_h%(PENP.panelW%))
-    PENP.panelH% = PENP.natH% + PENP.graphH% - PENP_GRAPH_H
-
-    ' Track span: after the widest label (sub-slider labels sit under their
-    ' checkbox's text), before a value column wide enough for "100%".
-    DIM oldDest AS LONG : oldDest& = _DEST
-    DIM probe   AS LONG : probe& = _NEWIMAGE(8, 8, 32)
-    _DEST probe&
-    DIM oldFont AS LONG : oldFont& = FPANEL_begin&
-    DIM bs      AS INTEGER : bs% = FPANEL.fontH% - 1
-    IF bs% < 7 THEN bs% = 7
-    PENP.subX% = FPANEL.pad% + bs% + 4
-    DIM lw AS INTEGER : lw% = PENP.subX% + _UPRINTWIDTH("LIGHT")
-    IF FPANEL.pad% + _UPRINTWIDTH("CURVE") > lw% THEN lw% = FPANEL.pad% + _UPRINTWIDTH("CURVE")
-    ' (SMOOTHING / SPEED sub-slider labels, under their checkbox too)
-    lw% = _MAX(lw%, PENP.subX% + _MAX(_UPRINTWIDTH("AMOUNT"), _UPRINTWIDTH("SMOOTH")))
-    PENP.tabH% = _MIN(f% + 3, f% + sec%)
-    PENP.trackX0% = lw% + 6
-    PENP.trackX1% = PENP.panelW% - FPANEL.pad% - _UPRINTWIDTH("100%") - 6
-    DIM valW AS INTEGER: valW% = _UPRINTWIDTH("100%") + 6
-    _FONT oldFont&
-    _DEST oldDest&
-    _FREEIMAGE probe&
-
-    DIM c AS INTEGER, k AS INTEGER, colW AS INTEGER, x0 AS INTEGER, y0 AS INTEGER, gw AS INTEGER, avail AS INTEGER
     PENP.inRow% = DOCK_in_row%(DP_PEN)
-    IF PENP.inRow% = 0 THEN ' one column across the panel
-        FOR c% = 1 TO PENP_CTL_COUNT
-            PENP_ctlX0(c%) = FPANEL.pad%: PENP_ctlX1(c%) = PENP.panelW% - FPANEL.pad% - 1
-            PENP_ctlTX0(c%) = PENP.trackX0%: PENP_ctlTX1(c%) = PENP.trackX1%
-        NEXT c%
-        PENP.gx0% = FPANEL.pad%: PENP.gx1% = PENP.panelW% - FPANEL.pad% - 1
-        PENP_layout_tabs
-        EXIT SUB
-    END IF
-    ' In a row: USE + meter | SIZE | OPACITY | MIX | CURVE + TIP | the graph,
-    ' side by side, every group from the top; the graph as tall as the panel
-    y0% = FPANEL.titleH% + FPANEL.pad%
-    PENP.yStatus% = y0%
-    PENP_ctlY(PENP_CTL_ON) = y0% + f% + sec%
-    PENP.yMeter% = PENP_ctlY(PENP_CTL_ON) + f% + g%
-    PENP_ctlY(PENP_CTL_SIZE_ON) = y0%: PENP_ctlY(PENP_CTL_SIZE) = y0% + f% + g%
-    PENP_ctlY(PENP_CTL_OPAC_ON) = y0%: PENP_ctlY(PENP_CTL_OPAC) = y0% + f% + g%
-    PENP_ctlY(PENP_CTL_MIX_ON) = y0%: PENP_ctlY(PENP_CTL_MIX) = y0% + f% + g%
-    PENP_ctlY(PENP_CTL_CURVE) = y0%: PENP_ctlY(PENP_CTL_TIP) = y0% + sh% + g% + g%
-    PENP.natH% = PENP_row_h%
-    PENP.panelH% = _MAX(PENP.natH%, PENP.fitH%)
-    PENP.yGraph% = y0%
-    PENP.graphH% = PENP.panelH% - y0% - FPANEL.pad%
-    gw% = _MAX(PENP.graphH%, 48)
-    PENP.panelW% = _MAX(PENP.fitW%, PENP_row_w%(PENP.panelH%, PENP_ROW_COL_MIN))
-    ' a row narrower than that (between side docks - Rick's Tablet workspace:
-    ' 504 px for 520): the slot's width all the same, the columns narrower - the
-    ' window overflowing its slot covered the bars beside it
-    IF PENP.fitW% > 0 _ANDALSO PENP.fitW% < PENP.panelW% THEN PENP.panelW% = _MAX(PENP.fitW%, PENP_row_w%(PENP.panelH%, 24))
-    avail% = PENP.panelW% - 2 * FPANEL.pad% - gw% - PENP_ROW_GAP
-    colW% = (avail% - 4 * PENP_ROW_GAP) \ 5
-    PENP.colW% = colW%
-    PENP.gx1% = PENP.panelW% - FPANEL.pad% - 1: PENP.gx0% = PENP.gx1% - gw% + 1
-    FOR c% = 1 TO PENP_CTL_COUNT
-        SELECT CASE c%
-            CASE PENP_CTL_ON, PENP_CTL_TABS, PENP_CTL_STAB_ON, PENP_CTL_STAB_MODE, PENP_CTL_SPD_ON, PENP_CTL_MX_MODE: k% = 0
-            CASE PENP_CTL_SIZE_ON, PENP_CTL_SIZE, PENP_CTL_STAB_AMT, PENP_CTL_CATCH, PENP_CTL_SPD_SLOW, PENP_CTL_SPD_FAST, PENP_CTL_MX_LEVEL, PENP_CTL_MX_STEP: k% = 1
-            CASE PENP_CTL_OPAC_ON, PENP_CTL_OPAC, PENP_CTL_GUIDE_LN, PENP_CTL_GUIDE_CUR, PENP_CTL_SPD_AT, PENP_CTL_SPD_SMOOTH, PENP_CTL_MX_LIGHT, PENP_CTL_MX_FAST: k% = 2
-            CASE PENP_CTL_MIX_ON, PENP_CTL_MIX, PENP_CTL_PROC_ON, PENP_CTL_PROC_MODE, PENP_CTL_MX_SMOOTH, PENP_CTL_MX_INVERT: k% = 3
-            CASE ELSE: k% = 4
-        END SELECT
-        x0% = FPANEL.pad% + k% * (colW% + PENP_ROW_GAP)
-        PENP_ctlX0(c%) = x0%: PENP_ctlX1(c%) = x0% + colW% - 1
-        PENP_ctlTX0(c%) = x0% + (PENP.trackX0% - FPANEL.pad%)
-        PENP_ctlTX1(c%) = x0% + colW% - 1 - valW%
-        IF PENP_ctlTX1(c%) < PENP_ctlTX0(c%) + 16 THEN PENP_ctlTX1(c%) = PENP_ctlTX0(c%) + 16
-    NEXT c%
-    PENP_layout_tabs
-END SUB
-
-' ---------------------------------------------------------------------------
-' PENP_layout_tabs — The tab strip (in the status row) and the SMOOTHING /
-' SPEED tabs' rows, after PENP_layout placed the PRESSURE tab. They fit in
-' the PRESSURE tab's height, so switching tabs never resizes the panel:
-'   one column:  SMOOTHING  SMOOTH POSITION / mode / AMOUNT / CATCH UP /
-'                           GUIDE LINE / GUIDE CURSOR / SMOOTH PRESSURE /
-'                           mode / AMOUNT / the mode hint below
-'                SPEED      SPEED SCALING / SLOW / FAST / SPEED / SMOOTH /
-'                           NOW AVG TOP / the speed -> gain graph below
-'   in a row:    the same groups in PENP_layout's five columns (column 0
-'                under the tab strip), the hint / graph in the graph column
-' ---------------------------------------------------------------------------
-SUB PENP_layout_tabs ()
-    DIM f AS INTEGER, g AS INTEGER, sec AS INTEGER, sh AS INTEGER, y AS INTEGER, c AS INTEGER
-    DIM y0 AS INTEGER, r2 AS INTEGER, rc AS INTEGER
-    f% = FPANEL.fontH%: g% = FPANEL.gap%: sec% = FPANEL.section%: sh% = FPANEL.sliderH%
-    FOR c% = 1 TO PENP_CTL_COUNT
-        SELECT CASE c%
-            CASE PENP_CTL_STAB_ON TO PENP_CTL_PROC_AMT: PENP_ctlTab(c%) = PENP_TAB_SMOOTH
-            CASE PENP_CTL_SPD_ON TO PENP_CTL_SPD_SMOOTH: PENP_ctlTab(c%) = PENP_TAB_SPEED
-            CASE PENP_CTL_MX_MODE TO PENP_CTL_MX_TOUT: PENP_ctlTab(c%) = PENP_TAB_MOUSE
-            CASE PENP_CTL_TABS: PENP_ctlTab(c%) = -1
-            CASE ELSE: PENP_ctlTab(c%) = PENP_TAB_PRESSURE
-        END SELECT
-    NEXT c%
-    PENP_ctlY(PENP_CTL_TABS) = PENP.yStatus%
+    PENP.subX% = FPANEL.pad%
     IF PENP.inRow% = 0 THEN
-        y% = PENP_ctlY(PENP_CTL_ON)
-        PENP_ctlY(PENP_CTL_STAB_ON) = y%   : y% = y% + f% + g%
-        PENP_ctlY(PENP_CTL_STAB_MODE) = y% : y% = y% + sh% + g%
-        PENP_ctlY(PENP_CTL_STAB_AMT) = y%  : y% = y% + sh% + sec%
-        PENP_ctlY(PENP_CTL_CATCH) = y%     : y% = y% + f% + g%
-        PENP_ctlY(PENP_CTL_GUIDE_LN) = y%  : y% = y% + f% + g%
-        PENP_ctlY(PENP_CTL_GUIDE_CUR) = y% : y% = y% + f% + sec% + g%
-        PENP_ctlY(PENP_CTL_PROC_ON) = y%   : y% = y% + f% + g%
-        PENP_ctlY(PENP_CTL_PROC_MODE) = y% : y% = y% + sh% + g%
-        PENP_ctlY(PENP_CTL_PROC_AMT) = y%  : y% = y% + sh% + sec% + g%
-        PENP.hbx0% = FPANEL.pad%: PENP.hbx1% = PENP.panelW% - FPANEL.pad% - 1
-        PENP.hby0% = y%: PENP.hby1% = PENP.panelH% - FPANEL.pad% - 1
-        y% = PENP_ctlY(PENP_CTL_ON)
-        PENP_ctlY(PENP_CTL_SPD_ON) = y%     : y% = y% + f% + g%
-        PENP_ctlY(PENP_CTL_SPD_SLOW) = y%   : y% = y% + sh% + g%
-        PENP_ctlY(PENP_CTL_SPD_FAST) = y%   : y% = y% + sh% + g%
-        PENP_ctlY(PENP_CTL_SPD_AT) = y%     : y% = y% + sh% + g%
-        PENP_ctlY(PENP_CTL_SPD_SMOOTH) = y% : y% = y% + sh% + sec%
-        PENP.rdX% = FPANEL.pad%: PENP.rdX1% = PENP.panelW% - FPANEL.pad% - 1
-        PENP.rdY% = y%                      : y% = y% + f% + g%
-        PENP.sgx0% = PENP.gx0%: PENP.sgx1% = PENP.gx1%
-        PENP.sgy0% = y%: PENP.sgy1% = PENP.panelH% - FPANEL.pad% - 1
-        ' MOUSE: mode / meter / LEVEL / STEP / LIGHT / FAST / SMOOTH / FAST = HEAVY /
-        ' TAPER IN / OUT / the mode hint below
-        y% = PENP_ctlY(PENP_CTL_ON)
-        PENP_ctlY(PENP_CTL_MX_MODE) = y%   : y% = y% + sh% + g%
-        PENP.myMeter% = y%                 : y% = y% + sh% + sec% + g%
-        PENP_ctlY(PENP_CTL_MX_LEVEL) = y%  : y% = y% + sh% + g%
-        PENP_ctlY(PENP_CTL_MX_STEP) = y%   : y% = y% + sh% + sec% + g%
-        PENP_ctlY(PENP_CTL_MX_LIGHT) = y%  : y% = y% + sh% + g%
-        PENP_ctlY(PENP_CTL_MX_FAST) = y%   : y% = y% + sh% + g%
-        PENP_ctlY(PENP_CTL_MX_SMOOTH) = y% : y% = y% + sh% + g%
-        PENP_ctlY(PENP_CTL_MX_INVERT) = y% : y% = y% + f% + sec% + g%
-        PENP.mxTapY% = y%                  : y% = y% + f% + g%
-        PENP_ctlY(PENP_CTL_MX_TIN) = y%    : y% = y% + sh% + g%
-        PENP_ctlY(PENP_CTL_MX_TOUT) = y%   : y% = y% + sh% + sec% + g%
-        PENP.mhx0% = FPANEL.pad%: PENP.mhx1% = PENP.panelW% - FPANEL.pad% - 1
-        PENP.mhy0% = y%: PENP.mhy1% = PENP.panelH% - FPANEL.pad% - 1
-        EXIT SUB
+        y = FPANEL.titleH% + 2 * FPANEL.pad% + PENP.tabH% + FPANEL.section%
+        y = y + 10 * (PENP.rowH + PENP_GAP) + 5 * PENP_GAP + PENP_GRAPH_H + PENP_GAP + PENP.rowH
+        PENP.natH% = y
+        ' docked with height to spare: the response graph takes it
+        PENP.graphH% = PENP_GRAPH_H + _MAX(0, PENP.fitH% - PENP.natH%)
+        IF PENP.graphH% > PENP_graph_max_h%(PENP.panelW%) THEN PENP.graphH% = _MAX(PENP_GRAPH_H, PENP_graph_max_h%(PENP.panelW%))
+        PENP.panelH% = PENP.natH% + PENP.graphH% - PENP_GRAPH_H
+        PENP.formW = PENP.panelW%
+    ELSE
+        PENP.natH% = PENP_row_h%
+        PENP.panelH% = _MAX(PENP.natH%, PENP.fitH%)
+        PENP.yGraph% = FPANEL.titleH% + FPANEL.pad%
+        PENP.graphH% = PENP.panelH% - PENP.yGraph% - FPANEL.pad%
+        gw = _MAX(PENP.graphH%, 48)
+        PENP.panelW% = _MAX(PENP.fitW%, PENP_row_w%(PENP.panelH%, PENP_ROW_COL_MIN))
+        ' a row narrower than that (between side docks - Rick's Tablet workspace:
+        ' 504 px for 520): the slot's width all the same, the columns narrower - the
+        ' window overflowing its slot covered the bars beside it
+        IF PENP.fitW% > 0 _ANDALSO PENP.fitW% < PENP.panelW% THEN PENP.panelW% = _MAX(PENP.fitW%, PENP_row_w%(PENP.panelH%, 24))
+        PENP.gx1% = PENP.panelW% - FPANEL.pad% - 1: PENP.gx0% = PENP.gx1% - gw + 1
+        PENP.formW = PENP.gx0% - PENP_ROW_GAP + FPANEL.pad%
+        PENP.colW% = (PENP.formW - 2 * FPANEL.pad% - 4 * PENP_ROW_GAP) \ 5
     END IF
-    ' in a row: column 0 = the tab strip, a checkbox, then the meter's slot;
-    ' the others a slider / checkbox at the top and one under it
-    y0% = PENP.yStatus%
-    r2% = y0% + sh% + g% + g% ' (under a slider: TIP's place)
-    rc% = y0% + f% + g% '       (under a checkbox: a LIGHT slider's place)
-    PENP_ctlY(PENP_CTL_STAB_ON) = PENP_ctlY(PENP_CTL_ON): PENP_ctlY(PENP_CTL_STAB_MODE) = PENP.yMeter%
-    PENP_ctlY(PENP_CTL_STAB_AMT) = y0%: PENP_ctlY(PENP_CTL_CATCH) = r2%
-    PENP_ctlY(PENP_CTL_GUIDE_LN) = y0%: PENP_ctlY(PENP_CTL_GUIDE_CUR) = rc%
-    PENP_ctlY(PENP_CTL_PROC_ON) = y0%: PENP_ctlY(PENP_CTL_PROC_MODE) = rc%
-    PENP_ctlY(PENP_CTL_PROC_AMT) = y0%
-    PENP.hbx0% = PENP.gx0%: PENP.hbx1% = PENP.gx1%
-    PENP.hby0% = PENP.yGraph%: PENP.hby1% = PENP.yGraph% + PENP.graphH% - 1
-    PENP_ctlY(PENP_CTL_SPD_ON) = PENP_ctlY(PENP_CTL_ON)
-    PENP_ctlY(PENP_CTL_SPD_SLOW) = y0%: PENP_ctlY(PENP_CTL_SPD_FAST) = r2%
-    PENP_ctlY(PENP_CTL_SPD_AT) = y0%: PENP_ctlY(PENP_CTL_SPD_SMOOTH) = r2%
-    PENP.rdX% = FPANEL.pad% + 3 * (PENP.colW% + PENP_ROW_GAP): PENP.rdX1% = PENP.gx0% - PENP_ROW_GAP
-    PENP.rdY% = y0%
-    PENP.sgx0% = PENP.gx0%: PENP.sgx1% = PENP.gx1%
-    PENP.sgy0% = PENP.yGraph%: PENP.sgy1% = PENP.yGraph% + PENP.graphH% - 1
-    PENP_ctlY(PENP_CTL_MX_MODE) = PENP_ctlY(PENP_CTL_ON): PENP.myMeter% = PENP.yMeter%
-    PENP_ctlY(PENP_CTL_MX_LEVEL) = y0%: PENP_ctlY(PENP_CTL_MX_STEP) = r2%
-    PENP_ctlY(PENP_CTL_MX_LIGHT) = y0%: PENP_ctlY(PENP_CTL_MX_FAST) = r2%
-    PENP_ctlY(PENP_CTL_MX_SMOOTH) = y0%: PENP_ctlY(PENP_CTL_MX_INVERT) = r2%
-    PENP_ctlY(PENP_CTL_MX_TIN) = y0%: PENP_ctlY(PENP_CTL_MX_TOUT) = r2%
-    PENP.mxTapY% = -1
-    PENP.mhx0% = PENP.gx0%: PENP.mhx1% = PENP.gx1%
-    PENP.mhy0% = PENP.yGraph%: PENP.mhy1% = PENP.yGraph% + PENP.graphH% - 1
+    h = PENP_html$
+    IF h <> PENP.html THEN PENP.html = h: PENP_form_drop
+    PENP.fresh = 0: PENP.placed = 0
 END SUB
 
 ' ---------------------------------------------------------------------------
 ' PENP_row_h% / PENP_row_w% — In a top / bottom row (native px): the height of
-' its tallest group (USE: the status, the checkbox, the meter); the width of
+' its tallest group (USE: the tabs, the checkbox, the meter); the width of
 ' five group columns colW wide and the graph square at height h.
 ' ---------------------------------------------------------------------------
 FUNCTION PENP_row_h% ()
     FPANEL_ensure
     DIM h AS INTEGER
-    h = (FPANEL.fontH% + FPANEL.section%) + (FPANEL.fontH% + FPANEL.gap%) + FPANEL.sliderH% ' USE: status, checkbox, meter
-    h = _MAX(h, 2 * FPANEL.sliderH% + 2 * FPANEL.gap%) '                                   CURVE + TIP
+    h = 2 * (_MAX(12, FPANEL.fontH% + 4) + PENP_GAP) + _MAX(12, FPANEL.fontH% + 4) ' USE: the tabs, the checkbox, the meter
     PENP_row_h% = FPANEL.titleH% + 2 * FPANEL.pad% + h
 END FUNCTION
 
@@ -305,6 +148,7 @@ SUB PENP_reset ()
     PENP.dragging%   = FALSE
     PENP.sliding%    = PENP_CTL_NONE
     PENP.hoverCtl%   = PENP_CTL_NONE
+    IF PENP.frm > 0 THEN UXD_mouse PENP.frm, -1, -1, 0
 END SUB
 
 ' ---------------------------------------------------------------------------
@@ -394,6 +238,107 @@ END FUNCTION
 ' Slider value <-> track position. The curve slider is logarithmic (25..400,
 ' 100 = linear in the middle); the others are linear 0..100 %.
 ' ---------------------------------------------------------------------------
+FUNCTION PENP_val% (ctl AS INTEGER)
+    SELECT CASE ctl
+        CASE PENP_CTL_SIZE: PENP_val% = CFG.PEN_MIN_SIZE%
+        CASE PENP_CTL_OPAC: PENP_val% = CFG.PEN_MIN_OPACITY%
+        CASE PENP_CTL_MIX: PENP_val% = CFG.PEN_MIX_MIN%
+        CASE PENP_CTL_TIP: PENP_val% = CFG.PEN_TIP_THRESHOLD%
+        CASE PENP_CTL_CURVE: PENP_val% = CFG.PEN_PRESSURE_CURVE%
+        CASE PENP_CTL_STAB_AMT: PENP_val% = CFG.PEN_STAB_AMOUNT%
+        CASE PENP_CTL_PROC_AMT: PENP_val% = CFG.PEN_PROC_AMOUNT%
+        CASE PENP_CTL_SPD_SLOW: PENP_val% = CFG.PEN_SPEED_SLOW%
+        CASE PENP_CTL_SPD_FAST: PENP_val% = CFG.PEN_SPEED_FAST%
+        CASE PENP_CTL_SPD_AT: PENP_val% = CFG.PEN_SPEED_FAST_AT%
+        CASE PENP_CTL_SPD_SMOOTH: PENP_val% = CFG.PEN_SPEED_SMOOTH%
+        CASE PENP_CTL_MX_LEVEL: PENP_val% = CFG.PEN_MOUSE_LEVEL%
+        CASE PENP_CTL_MX_STEP: PENP_val% = CFG.PEN_MOUSE_WHEEL_STEP%
+        CASE PENP_CTL_MX_LIGHT: PENP_val% = CFG.PEN_MOUSE_LIGHT%
+        CASE PENP_CTL_MX_FAST: PENP_val% = CFG.PEN_MOUSE_FAST_AT%
+        CASE PENP_CTL_MX_SMOOTH: PENP_val% = CFG.PEN_MOUSE_SMOOTH%
+        CASE PENP_CTL_MX_TIN: PENP_val% = CFG.PEN_MOUSE_TAPER_IN%
+        CASE PENP_CTL_MX_TOUT: PENP_val% = CFG.PEN_MOUSE_TAPER_OUT%
+        CASE PENP_CTL_ON: PENP_val% = CFG.PEN_PRESSURE%
+        CASE PENP_CTL_SIZE_ON: PENP_val% = CFG.PEN_PRESSURE_SIZE%
+        CASE PENP_CTL_OPAC_ON: PENP_val% = CFG.PEN_PRESSURE_OPACITY%
+        CASE PENP_CTL_MIX_ON: PENP_val% = CFG.PEN_PRESSURE_MIX%
+        CASE PENP_CTL_STAB_ON: PENP_val% = CFG.PEN_STAB%
+        CASE PENP_CTL_CATCH: PENP_val% = CFG.PEN_STAB_CATCHUP%
+        CASE PENP_CTL_GUIDE_LN: PENP_val% = CFG.PEN_STAB_GUIDE_LINE%
+        CASE PENP_CTL_GUIDE_CUR: PENP_val% = CFG.PEN_STAB_GUIDE_CURSOR%
+        CASE PENP_CTL_PROC_ON: PENP_val% = CFG.PEN_PROC%
+        CASE PENP_CTL_SPD_ON: PENP_val% = CFG.PEN_SPEED%
+        CASE PENP_CTL_MX_INVERT: PENP_val% = CFG.PEN_MOUSE_INVERT%
+        CASE PENP_CTL_TABS: PENP_val% = PENP_tab%
+        CASE PENP_CTL_STAB_MODE: PENP_val% = _MAX(STAB_PULLED, _MIN(STAB_MODE_COUNT, CFG.PEN_STAB_MODE%))
+        CASE PENP_CTL_PROC_MODE: PENP_val% = _MAX(PPROC_FIXED, _MIN(PPROC_MODE_COUNT, CFG.PEN_PROC_MODE%))
+        CASE PENP_CTL_MX_MODE: PENP_val% = _MAX(MEXP_OFF, _MIN(MEXP_MODE_COUNT, CFG.PEN_MOUSE%))
+    END SELECT
+END FUNCTION
+
+''
+' A checkbox, a mode row or the tabs: v.
+SUB PENP_put (ctl AS INTEGER, v AS INTEGER)
+    SELECT CASE ctl
+        CASE PENP_CTL_ON: CFG.PEN_PRESSURE% = v
+        CASE PENP_CTL_SIZE_ON: CFG.PEN_PRESSURE_SIZE% = v
+        CASE PENP_CTL_OPAC_ON: CFG.PEN_PRESSURE_OPACITY% = v
+        CASE PENP_CTL_MIX_ON: CFG.PEN_PRESSURE_MIX% = v
+        CASE PENP_CTL_STAB_ON: CFG.PEN_STAB% = v
+        CASE PENP_CTL_CATCH: CFG.PEN_STAB_CATCHUP% = v
+        CASE PENP_CTL_GUIDE_LN: CFG.PEN_STAB_GUIDE_LINE% = v
+        CASE PENP_CTL_GUIDE_CUR: CFG.PEN_STAB_GUIDE_CURSOR% = v
+        CASE PENP_CTL_PROC_ON: CFG.PEN_PROC% = v
+        CASE PENP_CTL_SPD_ON: CFG.PEN_SPEED% = v
+        CASE PENP_CTL_MX_INVERT: CFG.PEN_MOUSE_INVERT% = v
+        CASE PENP_CTL_TABS: CFG.PEN_PANEL_TAB% = v
+        CASE PENP_CTL_STAB_MODE: CFG.PEN_STAB_MODE% = v
+        CASE PENP_CTL_PROC_MODE: CFG.PEN_PROC_MODE% = v
+        CASE PENP_CTL_MX_MODE: CFG.PEN_MOUSE% = v
+    END SELECT
+END SUB
+
+''
+' RESET: the shown tab's values, each its default.
+SUB PENP_defaults ()
+    DIM c AS INTEGER, t AS INTEGER
+    t = PENP_tab%
+    FOR c = 1 TO PENP_CTL_COUNT
+        IF PENP_ctl_tab%(c) = t _ANDALSO PENP_is_slider%(c) THEN IF PENP_slider_val%(c, VAL_OP_RESET, 0) THEN SCENE_DIRTY% = TRUE
+    NEXT c
+    SELECT CASE t
+        CASE PENP_TAB_PRESSURE: PENP_dflt CFG.PEN_PRESSURE%: PENP_dflt CFG.PEN_PRESSURE_SIZE%: PENP_dflt CFG.PEN_PRESSURE_OPACITY%: PENP_dflt CFG.PEN_PRESSURE_MIX%
+        CASE PENP_TAB_SMOOTH
+            PENP_dflt CFG.PEN_STAB%: PENP_dflt CFG.PEN_STAB_MODE%: PENP_dflt CFG.PEN_STAB_CATCHUP%: PENP_dflt CFG.PEN_STAB_GUIDE_LINE%: PENP_dflt CFG.PEN_STAB_GUIDE_CURSOR%
+            PENP_dflt CFG.PEN_PROC%: PENP_dflt CFG.PEN_PROC_MODE%
+        CASE PENP_TAB_SPEED: PENP_dflt CFG.PEN_SPEED%
+        CASE PENP_TAB_MOUSE: PENP_dflt CFG.PEN_MOUSE%: PENP_dflt CFG.PEN_MOUSE_INVERT%
+    END SELECT
+END SUB
+
+SUB PENP_dflt (v AS INTEGER)
+    DIM n AS INTEGER, ok AS INTEGER
+    n = DIALOG_cfg_default%(v, ok)
+    IF ok THEN v = n
+END SUB
+
+''
+' A slider's limits, and what one of the number's units is (100 = shown as 1.00).
+SUB PENP_limits (ctl AS INTEGER, lo AS INTEGER, hi AS INTEGER, dv AS INTEGER)
+    lo = 0: hi = 100: dv = 1
+    SELECT CASE ctl
+        CASE PENP_CTL_TIP: hi = 50
+        CASE PENP_CTL_CURVE: lo = 25: hi = 400: dv = 100
+        CASE PENP_CTL_SPD_SLOW: lo = 10: dv = 100
+        CASE PENP_CTL_SPD_FAST: lo = 100: hi = 500: dv = 100
+        CASE PENP_CTL_SPD_AT: lo = 50: hi = 3000
+        CASE PENP_CTL_MX_LEVEL, PENP_CTL_MX_LIGHT: lo = 2
+        CASE PENP_CTL_MX_STEP: lo = 1: hi = 50
+        CASE PENP_CTL_MX_FAST: lo = 50: hi = 5000
+        CASE PENP_CTL_MX_TIN, PENP_CTL_MX_TOUT: hi = 1000
+    END SELECT
+END SUB
+
 FUNCTION PENP_slider_frac! (ctl AS INTEGER)
     DIM v AS SINGLE
     SELECT CASE ctl%
@@ -455,7 +400,7 @@ END SUB
 
 ''
 ' A slider's value through the universal value input (VAL_apply%: op
-' VAL_OP_NUDGE by d units, VAL_OP_RESET to the factory default). TRUE = it changed.
+' VAL_OP_NUDGE by d units, VAL_OP_SET to d, VAL_OP_RESET to the factory default). TRUE = it changed.
 '
 FUNCTION PENP_slider_val% (ctl AS INTEGER, op AS INTEGER, d AS INTEGER)
     DIM r AS INTEGER
@@ -469,12 +414,12 @@ FUNCTION PENP_slider_val% (ctl AS INTEGER, op AS INTEGER, d AS INTEGER)
         CASE PENP_CTL_PROC_AMT:   r = VAL_apply%(CFG.PEN_PROC_AMOUNT%, op, d, 0, 100)
         CASE PENP_CTL_SPD_SLOW:   r = VAL_apply%(CFG.PEN_SPEED_SLOW%, op, d, 10, 100)
         CASE PENP_CTL_SPD_FAST:   r = VAL_apply%(CFG.PEN_SPEED_FAST%, op, d, 100, 500)
-        CASE PENP_CTL_SPD_AT:     r = VAL_apply%(CFG.PEN_SPEED_FAST_AT%, op, d * 10, 50, 3000)
+        CASE PENP_CTL_SPD_AT:     r = VAL_apply%(CFG.PEN_SPEED_FAST_AT%, op, _IIF(op = VAL_OP_NUDGE, d * 10, d), 50, 3000)
         CASE PENP_CTL_SPD_SMOOTH: r = VAL_apply%(CFG.PEN_SPEED_SMOOTH%, op, d, 0, 100)
         CASE PENP_CTL_MX_LEVEL:   r = VAL_apply%(CFG.PEN_MOUSE_LEVEL%, op, d, 2, 100)
         CASE PENP_CTL_MX_STEP:    r = VAL_apply%(CFG.PEN_MOUSE_WHEEL_STEP%, op, d, 1, 50)
         CASE PENP_CTL_MX_LIGHT:   r = VAL_apply%(CFG.PEN_MOUSE_LIGHT%, op, d, 2, 100)
-        CASE PENP_CTL_MX_FAST:    r = VAL_apply%(CFG.PEN_MOUSE_FAST_AT%, op, d * 10, 50, 5000)
+        CASE PENP_CTL_MX_FAST:    r = VAL_apply%(CFG.PEN_MOUSE_FAST_AT%, op, _IIF(op = VAL_OP_NUDGE, d * 10, d), 50, 5000)
         CASE PENP_CTL_MX_SMOOTH:  r = VAL_apply%(CFG.PEN_MOUSE_SMOOTH%, op, d, 0, 100)
         CASE PENP_CTL_MX_TIN:     r = VAL_apply%(CFG.PEN_MOUSE_TAPER_IN%, op, d, 0, 1000)
         CASE PENP_CTL_MX_TOUT:    r = VAL_apply%(CFG.PEN_MOUSE_TAPER_OUT%, op, d, 0, 1000)
@@ -522,34 +467,6 @@ FUNCTION PENP_wheel% (delta AS INTEGER)
     END IF
 END FUNCTION
 
-FUNCTION PENP_slider_text$ (ctl AS INTEGER)
-    SELECT CASE ctl%
-        CASE PENP_CTL_SIZE:  PENP_slider_text$ = _TRIM$(STR$(CFG.PEN_MIN_SIZE%)) + "%"
-        CASE PENP_CTL_OPAC:  PENP_slider_text$ = _TRIM$(STR$(CFG.PEN_MIN_OPACITY%)) + "%"
-        CASE PENP_CTL_MIX:   PENP_slider_text$ = _TRIM$(STR$(CFG.PEN_MIX_MIN%)) + "%"
-        CASE PENP_CTL_TIP:   PENP_slider_text$ = _TRIM$(STR$(CFG.PEN_TIP_THRESHOLD%)) + "%"
-        CASE PENP_CTL_CURVE: PENP_slider_text$ = PENP_x100$(CFG.PEN_PRESSURE_CURVE%)
-        CASE PENP_CTL_STAB_AMT: PENP_slider_text$ = _TRIM$(STR$(CFG.PEN_STAB_AMOUNT%))
-        CASE PENP_CTL_PROC_AMT
-            IF CFG.PEN_PROC_MODE% = PPROC_FIXED THEN
-                PENP_slider_text$ = _TRIM$(STR$(CFG.PEN_PROC_AMOUNT%)) + "%"
-            ELSE
-                PENP_slider_text$ = _TRIM$(STR$(CFG.PEN_PROC_AMOUNT%))
-            END IF
-        CASE PENP_CTL_SPD_SLOW:   PENP_slider_text$ = PENP_x100$(CFG.PEN_SPEED_SLOW%)
-        CASE PENP_CTL_SPD_FAST:   PENP_slider_text$ = PENP_x100$(CFG.PEN_SPEED_FAST%)
-        CASE PENP_CTL_SPD_AT:     PENP_slider_text$ = _TRIM$(STR$(CFG.PEN_SPEED_FAST_AT%))
-        CASE PENP_CTL_SPD_SMOOTH: PENP_slider_text$ = _TRIM$(STR$(CFG.PEN_SPEED_SMOOTH%))
-        CASE PENP_CTL_MX_LEVEL:   PENP_slider_text$ = _TRIM$(STR$(CFG.PEN_MOUSE_LEVEL%)) + "%"
-        CASE PENP_CTL_MX_STEP:    PENP_slider_text$ = _TRIM$(STR$(CFG.PEN_MOUSE_WHEEL_STEP%)) + "%"
-        CASE PENP_CTL_MX_LIGHT:   PENP_slider_text$ = _TRIM$(STR$(CFG.PEN_MOUSE_LIGHT%)) + "%"
-        CASE PENP_CTL_MX_FAST:    PENP_slider_text$ = _TRIM$(STR$(CFG.PEN_MOUSE_FAST_AT%))
-        CASE PENP_CTL_MX_SMOOTH:  PENP_slider_text$ = _TRIM$(STR$(CFG.PEN_MOUSE_SMOOTH%))
-        CASE PENP_CTL_MX_TIN:     PENP_slider_text$ = _IIF(CFG.PEN_MOUSE_TAPER_IN% > 0, _TRIM$(STR$(CFG.PEN_MOUSE_TAPER_IN%)), "OFF")
-        CASE PENP_CTL_MX_TOUT:    PENP_slider_text$ = _IIF(CFG.PEN_MOUSE_TAPER_OUT% > 0, _TRIM$(STR$(CFG.PEN_MOUSE_TAPER_OUT%)), "OFF")
-    END SELECT
-END FUNCTION
-
 ' 303 -> "3.03"
 FUNCTION PENP_x100$ (v AS INTEGER)
     PENP_x100$ = _TRIM$(STR$(v% \ 100)) + "." + RIGHT$("0" + _TRIM$(STR$(v% MOD 100)), 2)
@@ -578,14 +495,9 @@ FUNCTION PENP_seg_count% (ctl AS INTEGER) ' segments in a tab strip / mode row (
     END SELECT
 END FUNCTION
 
-' a segment row's span (native px): mode rows sit under their checkbox's text
+' a segment row's span (native px)
 SUB PENP_seg_span (ctl AS INTEGER, x0 AS INTEGER, x1 AS INTEGER, h AS INTEGER)
-    x0% = PENP_ctlX0(ctl%): x1% = PENP_ctlX1(ctl%): h% = FPANEL.sliderH%
-    IF ctl% = PENP_CTL_TABS THEN
-        h% = PENP.tabH%
-    ELSEIF ctl% <> PENP_CTL_MX_MODE THEN ' (the MOUSE mode row has no checkbox above it: the full width)
-        x0% = x0% + PENP.subX% - FPANEL.pad%
-    END IF
+    x0% = PENP_ctlX0(ctl%): x1% = PENP_ctlX1(ctl%): h% = PENP.rowH
 END SUB
 
 FUNCTION PENP_seg_at% (ctl AS INTEGER, nx AS INTEGER)
@@ -598,75 +510,423 @@ FUNCTION PENP_seg_at% (ctl AS INTEGER, nx AS INTEGER)
 END FUNCTION
 
 ' ---------------------------------------------------------------------------
-' PENP_track_frac! — Native x -> 0..1 along the slider track (matches the
-' fill/thumb geometry of FPANEL_track).
-' ---------------------------------------------------------------------------
-FUNCTION PENP_track_frac! (ctl AS INTEGER, nx AS INTEGER)
-    PENP_track_frac! = (nx% - PENP_ctlTX0(ctl%) - 1) / (PENP_ctlTX1(ctl%) - PENP_ctlTX0(ctl%) - 1)
-END FUNCTION
-
-' ---------------------------------------------------------------------------
 ' PENP_hit% — Control under a native panel point (PENP_CTL_*).
-' Checkbox rows are clickable across the panel; sliders on (or just past)
-' their track, with half the row gap of slack above and below.
+' A slider's row: its name, track and number.
 ' ---------------------------------------------------------------------------
 FUNCTION PENP_hit% (nx AS INTEGER, ny AS INTEGER)
-    PENP_hit% = PENP_CTL_NONE
-    IF nx% < 2 OR nx% >= PENP.panelW% - 2 THEN EXIT FUNCTION
-    DIM onTrack AS INTEGER, c AS INTEGER, y AS INTEGER, slack AS INTEGER
-    slack%   = FPANEL.gap% \ 2 + 1
-    DIM curTab AS INTEGER, sx0 AS INTEGER, sx1 AS INTEGER, sh AS INTEGER
-    curTab% = PENP_tab%
-    FOR c% = 1 TO PENP_CTL_COUNT
-        IF PENP_ctlTab(c%) >= 0 _ANDALSO PENP_ctlTab(c%) <> curTab% THEN _CONTINUE ' (another tab's)
-        IF nx% < PENP_ctlX0(c%) - 2 _ORELSE nx% > PENP_ctlX1(c%) + 2 THEN _CONTINUE ' (its column)
-        y% = PENP_ctlY(c%)
-        IF PENP_is_checkbox%(c%) THEN
-            IF ny% >= y% - 1 AND ny% < y% + FPANEL.fontH% + 1 THEN PENP_hit% = c%
-            _CONTINUE
-        END IF
-        IF PENP_seg_count%(c%) > 0 THEN
-            PENP_seg_span c%, sx0%, sx1%, sh%
-            IF nx% >= sx0% _ANDALSO nx% <= sx1% _ANDALSO ny% >= y% _ANDALSO ny% < y% + sh% THEN PENP_hit% = c%
-            _CONTINUE
-        END IF
-        SELECT CASE c%
-            CASE ELSE
-                onTrack% = (nx% >= PENP_ctlTX0(c%) - 4 AND nx% <= PENP_ctlTX1(c%) + 4)
-                IF onTrack% AND ny% >= y% - slack% AND ny% < y% + FPANEL.sliderH% + slack% THEN PENP_hit% = c%
-        END SELECT
-    NEXT c%
+    DIM c AS INTEGER, t AS INTEGER
+    IF nx < 2 _ORELSE nx >= PENP.panelW% - 2 THEN EXIT FUNCTION
+    t = PENP_tab%
+    FOR c = 1 TO PENP_CTL_COUNT
+        IF PENP_ctlH(c) < 1 _ORELSE (PENP_ctl_tab%(c) >= 0 _ANDALSO PENP_ctl_tab%(c) <> t) THEN _CONTINUE ' (another tab's)
+        IF nx >= PENP_ctlX0(c) _ANDALSO nx <= PENP_ctlX1(c) _ANDALSO ny >= PENP_ctlY(c) _ANDALSO ny < PENP_ctlY(c) + PENP_ctlH(c) THEN PENP_hit% = c: EXIT FUNCTION
+    NEXT c
 END FUNCTION
 
 ' ---------------------------------------------------------------------------
-' Drawing helpers (into the panel image, native coords, FPANEL font).
+' The form: the tabs, checkboxes, mode rows, sliders with their numbers, RESET.
+' Names: V<ctl> a checkbox (-1 / 0), a mode row, the tabs; R<ctl> a slider's track
+' (0..1000 of its way: PENP_slider_frac!, the curve and the tapers are not even), N<ctl>
+' its number; E<ctl> "1" = not greyed. Ids: C<ctl> its row, S<ctl> a slider's track.
+' The places DRAW draws into: M<tab> a meter, F<tab> the graph / the hint, RD the readout.
 ' ---------------------------------------------------------------------------
-SUB PENP_draw_checkbox (ctl AS INTEGER, checked AS INTEGER, label AS STRING, enabled AS INTEGER)
-    ' a label wider than its column (a row narrower than the five columns want -
-    ' Rick's Tablet / Only Menu bottom rows) ran into the next column: drop the
-    ' " BY PRESSURE" (it is the Pen Control panel), then trim what still won't fit
-    DIM lab AS STRING, bs AS INTEGER, room AS INTEGER, p AS INTEGER
-    lab$ = label$
-    bs% = FPANEL.fontH% - 1: IF bs% < 7 THEN bs% = 7 ' (FPANEL_checkbox's box)
-    room% = PENP_ctlX1(ctl%) - PENP_ctlX0(ctl%) + 1 - bs% - 4
-    IF FPANEL_text_w%(lab$) > room% THEN
-        p% = INSTR(lab$, " BY PRESSURE"): IF p% THEN lab$ = LEFT$(lab$, p% - 1)
-        ' whole words first ("USE PEN PRESSURE" -> "USE PEN"), then letters
-        DO WHILE FPANEL_text_w%(lab$) > room% _ANDALSO _INSTRREV(lab$, " ") > 1: lab$ = LEFT$(lab$, _INSTRREV(lab$, " ") - 1): LOOP
-        DO WHILE LEN(lab$) > 1 _ANDALSO FPANEL_text_w%(lab$) > room%: lab$ = RTRIM$(LEFT$(lab$, LEN(lab$) - 1)): LOOP
+
+''
+' The tab a control is on, -1 = every tab.
+FUNCTION PENP_ctl_tab% (ctl AS INTEGER)
+    SELECT CASE ctl
+        CASE PENP_CTL_TABS: PENP_ctl_tab% = -1
+        CASE PENP_CTL_STAB_ON TO PENP_CTL_PROC_AMT: PENP_ctl_tab% = PENP_TAB_SMOOTH
+        CASE PENP_CTL_SPD_ON TO PENP_CTL_SPD_SMOOTH: PENP_ctl_tab% = PENP_TAB_SPEED
+        CASE PENP_CTL_MX_MODE TO PENP_CTL_MX_TOUT: PENP_ctl_tab% = PENP_TAB_MOUSE
+        CASE ELSE: PENP_ctl_tab% = PENP_TAB_PRESSURE
+    END SELECT
+END FUNCTION
+
+''
+' FALSE = greyed: what it sets does nothing now.
+FUNCTION PENP_on% (ctl AS INTEGER)
+    DIM p AS INTEGER, s AS INTEGER, m AS INTEGER, r AS INTEGER
+    p = (CFG.PEN_PRESSURE% <> 0): s = (CFG.PEN_STAB% <> 0): m = PENP_val%(PENP_CTL_MX_MODE)
+    SELECT CASE ctl
+        CASE PENP_CTL_SIZE_ON, PENP_CTL_OPAC_ON, PENP_CTL_MIX_ON, PENP_CTL_CURVE, PENP_CTL_TIP, PENP_CTL_PROC_ON, PENP_CTL_SPD_ON: r = p
+        CASE PENP_CTL_SIZE: r = (p <> 0 _ANDALSO CFG.PEN_PRESSURE_SIZE% <> 0)
+        CASE PENP_CTL_OPAC: r = (p <> 0 _ANDALSO CFG.PEN_PRESSURE_OPACITY% <> 0)
+        CASE PENP_CTL_MIX: r = (p <> 0 _ANDALSO CFG.PEN_PRESSURE_MIX% <> 0)
+        CASE PENP_CTL_STAB_MODE, PENP_CTL_STAB_AMT, PENP_CTL_GUIDE_LN, PENP_CTL_GUIDE_CUR: r = s
+        CASE PENP_CTL_CATCH: r = (s <> 0 _ANDALSO (CFG.PEN_STAB_MODE% = STAB_MA _ORELSE CFG.PEN_STAB_MODE% = STAB_EMA))
+        CASE PENP_CTL_PROC_MODE, PENP_CTL_PROC_AMT: r = (p <> 0 _ANDALSO CFG.PEN_PROC% <> 0)
+        CASE PENP_CTL_SPD_SLOW TO PENP_CTL_SPD_SMOOTH: r = (p <> 0 _ANDALSO CFG.PEN_SPEED% <> 0)
+        CASE PENP_CTL_MX_LEVEL: r = (m = MEXP_FIXED _ORELSE m = MEXP_WHEEL)
+        CASE PENP_CTL_MX_STEP: r = (m = MEXP_WHEEL)
+        CASE PENP_CTL_MX_LIGHT TO PENP_CTL_MX_INVERT: IF ctl <> PENP_CTL_MX_STEP THEN r = (m = MEXP_SPEED)
+        CASE PENP_CTL_MX_TIN, PENP_CTL_MX_TOUT: r = (m <> MEXP_OFF)
+        CASE ELSE: r = TRUE
+    END SELECT
+    PENP_on% = r
+END FUNCTION
+
+''
+' A row of buttons, w px wide: the whole words when all fit, else the short ones, else letters.
+FUNCTION PENP_seg$ (ctl AS INTEGER, items AS STRING, shorts AS STRING, first AS INTEGER, w AS INTEGER)
+    DIM n AS INTEGER, i AS INTEGER, set AS INTEGER, r AS STRING, t AS STRING
+    n = PENP_seg_count%(ctl)
+    FOR i = 1 TO n: IF FPANEL_text_w%(PENP_item$(items, i)) > w \ n - 4 THEN set = 1
+    NEXT i
+    IF set THEN
+        FOR i = 1 TO n: IF FPANEL_text_w%(PENP_item$(shorts, i)) > w \ n - 4 THEN set = 2
+        NEXT i
     END IF
-    FPANEL_checkbox PENP_ctlX0(ctl%), PENP_ctlY(ctl%), checked%, lab$, enabled%, PENP.hoverCtl% = ctl%
+    r = "<div class='r'><div role='segmented' class='g' id='C" + _TOSTR$(ctl) + "' name='V" + _TOSTR$(ctl) + "' enable-if=" + CHR$(34) + "E" + _TOSTR$(ctl) + " = '1'" + CHR$(34) + ">"
+    FOR i = 1 TO n
+        IF set = 1 THEN t = PENP_item$(shorts, i) ELSE t = PENP_item$(items, i)
+        IF set = 2 THEN t = LEFT$(t, 1)
+        r = r + "<button value='" + _TOSTR$(first + i - 1) + "'>" + t + "</button>"
+    NEXT i
+    PENP_seg$ = r + "</div></div>"
+END FUNCTION
+
+''
+' One control's row: w px wide, a group's last row: e = " e".
+FUNCTION PENP_row$ (ctl AS INTEGER, lbl AS STRING, w AS INTEGER, e AS STRING)
+    DIM id AS STRING, t AS STRING, p AS INTEGER, room AS INTEGER, lo AS INTEGER, hi AS INTEGER, dv AS INTEGER, r AS STRING
+    id = _TOSTR$(ctl): t = lbl
+    r = " enable-if=" + CHR$(34) + "E" + id + " = '1'" + CHR$(34)
+    IF PENP_is_checkbox%(ctl) THEN
+        ' cut to its column: whole words first ("USE PEN PRESSURE" -> "USE PEN"), then letters
+        room = w - PENP.rowH - 6
+        IF FPANEL_text_w%(t) > room THEN p = INSTR(t, " BY PRESSURE"): IF p THEN t = LEFT$(t, p - 1)
+        DO WHILE FPANEL_text_w%(t) > room _ANDALSO _INSTRREV(t, " ") > 1: t = LEFT$(t, _INSTRREV(t, " ") - 1): LOOP
+        DO WHILE LEN(t) > 1 _ANDALSO FPANEL_text_w%(t) > room: t = RTRIM$(LEFT$(t, LEN(t) - 1)): LOOP
+        PENP_row$ = "<div class='r" + e + "' id='C" + id + "'" + r + "><label><input type='checkbox' name='V" + id + "'> " + t + "</label></div>"
+        EXIT FUNCTION
+    END IF
+    PENP_limits ctl, lo, hi, dv
+    IF dv = 100 THEN t = " min='" + PENP_x100$(lo) + "' max='" + PENP_x100$(hi) + "' step='0.01'" ELSE t = " min='" + _TOSTR$(lo) + "' max='" + _TOSTR$(hi) + "'"
+    PENP_row$ = "<div class='r" + e + "' id='C" + id + "'" + r + "><span class='l" + _IIF(LEFT$(lbl, 1) = " ", " u", "") + "'>" + _TRIM$(lbl) + "</span>" + _
+        "<input type='range' class='s' id='S" + id + "' name='R" + id + "' min='0' max='1000' value='0'><input type='number' id='N" + id + "' name='N" + id + "'" + t + " value='" + _IIF(dv = 100, "1.00", _TOSTR$(lo)) + "'></div>"
+END FUNCTION
+
+''
+' The rows of tab t (in a row: of its column k), w px wide.
+FUNCTION PENP_rows$ (t AS INTEGER, k AS INTEGER, w AS INTEGER)
+    DIM l AS STRING, i AS INTEGER, c AS STRING, h AS STRING, g AS STRING, v AS INTEGER, e AS STRING
+    IF k < 0 THEN ' one column (a , after a row: its group ends)
+        l = PENP_item$("1 M, 2 3, 4 5, 6 7, 8 9,|10 11 12, 13 14 15, 16 17 18,|19 20 21 22 23, R|25 M, 26 31, 27 28 29 30, T 32 33,", t + 1)
+        g = " "
+    ELSE
+        l = PENP_item$("1 M/2 3/4 5/6 7/8 9|10 11/12 13/14 15/16 17/18|19 M/20 21/22 23/R/|25 M/26 31/27 28/29 30/32 33", t + 1)
+        FOR i = 1 TO LEN(l): IF ASC(l, i) = 47 THEN ASC(l, i) = 124
+        NEXT i
+        l = PENP_item$(l, k + 1)
+    END IF
+    i = 0
+    DO
+        c = VEC_word$(l, i): i = i + 1
+        IF LEN(c) = 0 THEN EXIT DO
+        v = VAL(c)
+        e = _IIF(RIGHT$(c, 1) = ",", " e", "")
+        SELECT CASE LEFT$(c, 1)
+            CASE "M": h = h + "<div class='r" + e + "' id='M" + _TOSTR$(t) + "'></div>"
+            CASE "R": h = h + "<div class='r" + e + "' id='RD'></div>"
+            CASE "T": h = h + "<div class='r' enable-if=" + CHR$(34) + "E32 = '1'" + CHR$(34) + "><span>TAPER</span></div>"
+            CASE ELSE
+                SELECT CASE v
+                    CASE PENP_CTL_STAB_MODE: h = h + PENP_seg$(v, "STRING|AVERAGE|EMA|INERTIA", "STR|AVG|EMA|INR", 1, w)
+                    CASE PENP_CTL_PROC_MODE: h = h + PENP_seg$(v, "FIXED|HOLD|AVERAGE|EMA", "FIX|HLD|AVG|EMA", 1, w)
+                    CASE PENP_CTL_MX_MODE: h = h + PENP_seg$(v, "OFF|FIXED|SPEED|WHEEL", "OFF|FIX|SPD|WHL", 0, w)
+                    CASE ELSE
+                        h = h + PENP_row$(v, _IIF(PENP_is_checkbox%(v), "", _IIF(LEN(g) > 0 _ANDALSO (v < PENP_CTL_MX_LEVEL _ANDALSO v <> PENP_CTL_CURVE _ANDALSO v <> PENP_CTL_TIP _ORELSE v >= PENP_CTL_MX_TIN), " ", "")) + _
+                            PENP_item$("USE PEN PRESSURE|SIZE BY PRESSURE|LIGHT|OPACITY BY PRESSURE|LIGHT|MIX PAINT BY PRESSURE|LIGHT|CURVE|TIP|SMOOTH POSITION||AMOUNT|CATCH UP|GUIDE LINE|GUIDE CURSOR|SMOOTH PRESSURE||AMOUNT|SPEED SCALING|SLOW|FAST|SPEED|SMOOTH|||LEVEL|LIGHT|FAST|SMOOTH|FAST = HEAVY|STEP|IN|OUT", v), w, e)
+                END SELECT
+        END SELECT
+    LOOP
+    PENP_rows$ = h
+END FUNCTION
+
+FUNCTION PENP_html$ ()
+    DIM h AS STRING, t AS INTEGER, k AS INTEGER, w AS INTEGER, lw AS INTEGER, nw AS INTEGER, q AS STRING, tabs AS STRING, bx AS INTEGER
+    q = CHR$(34)
+    bx = PENP.rowH + 4 ' (a checkbox and its gap: the names of its slider start under its text)
+    lw = _MAX(FPANEL_text_w%("AMOUNT"), FPANEL_text_w%("SMOOTH")) + 6
+    IF PENP.inRow% = 0 THEN lw = lw + bx
+    nw = FPANEL_text_w%("5000") + 12
+    h = "<style>body { margin: 0; background-color: transparent; } form { display: flex; flex-direction: column; width: 100%; height: 100%; padding: " + _TOSTR$(FPANEL.pad%) + "px; }" + _
+        " .r { display: flex; flex-direction: row; align-items: center; height: " + _TOSTR$(PENP.rowH) + "px; margin-bottom: " + _TOSTR$(PENP_GAP) + "px; flex: 0 0 auto; white-space: nowrap; } .e { margin-bottom: " + _TOSTR$(2 * PENP_GAP) + "px; }" + _
+        " .l { flex: 0 1 " + _TOSTR$(lw) + "px; overflow: hidden; } .u { padding-left: " + _TOSTR$(bx) + "px; } .r input.range { flex: 1 1 0; width: 16px; min-width: 16px; height: " + _TOSTR$(PENP.rowH - 2) + "px; }" + _
+        " .r > .ux-number { flex: 0 0 " + _TOSTR$(nw) + "px; width: " + _TOSTR$(nw) + "px; margin-left: 4px; } .r .ux-spin-btns { display: none; } .r input.checkbox { width: " + _TOSTR$(PENP.rowH - 4) + "px; height: " + _TOSTR$(PENP.rowH - 4) + "px; } .r span.ux-spin > input.ux-number-field { padding: 0 3px; height: " + _TOSTR$(PENP.rowH - 2) + "px; }" + _
+        " .g { display: flex; flex: 1 1 0; min-width: 0; } .g > button { flex: 1 1 0; width: 1px; min-width: 0; padding: 0; overflow: hidden; }" + _
+        " .t { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; } .fill { flex: 1 1 0; min-height: 0; margin-bottom: " + _TOSTR$(PENP_GAP) + "px; } .tb { margin-bottom: " + _TOSTR$(FPANEL.section%) + "px; }" + _
+        " .cols { display: flex; flex-direction: row; } .col { flex: 1 1 0; min-width: 0; margin-right: " + _TOSTR$(PENP_ROW_GAP) + "px; overflow: hidden; } .z { margin-right: 0; }" + _
+        _IIF(PENP.inRow% <> 0 _ANDALSO PENP.colW% < 100, " .r > .ux-number { display: none; }", "") + "</style><form id='PEN_CONTROL'>"
+    w = _IIF(PENP.inRow%, PENP.colW%, PENP.panelW% - 2 * FPANEL.pad%)
+    tabs = PENP_seg$(PENP_CTL_TABS, "PRESSURE|SMOOTHING|SPEED|MOUSE", "PRESS|SMOOTH|SPEED|MOUSE", 0, w)
+    IF PENP.inRow% THEN
+        h = h + "<div class='cols'>"
+        FOR k = 0 TO 4
+            h = h + "<div class='col" + _IIF(k = 4, " z", "") + "'>"
+            IF k = 0 THEN h = h + tabs
+            FOR t = 0 TO PENP_TAB_COUNT - 1
+                h = h + "<div show-if=" + q + "V24 = '" + _TOSTR$(t) + "'" + q + ">" + PENP_rows$(t, k, w) + "</div>"
+            NEXT t
+            h = h + "</div>"
+        NEXT k
+        h = h + "</div>"
+    ELSE
+        h = h + "<div class='tb'>" + tabs + "</div>"
+        FOR t = 0 TO PENP_TAB_COUNT - 1
+            h = h + "<div class='t' show-if=" + q + "V24 = '" + _TOSTR$(t) + "'" + q + ">" + PENP_rows$(t, -1, w) + "<div class='fill' id='F" + _TOSTR$(t) + "'></div></div>"
+        NEXT t
+        h = h + "<div class='r' style='margin-bottom: 0'><button id='RESET'>RESET</button></div>"
+    END IF
+    FOR k = 1 TO PENP_CTL_COUNT: h = h + "<input type='hidden' name='E" + _TOSTR$(k) + "' value='1'>": NEXT k
+    PENP_html$ = h + "</form>"
+END FUNCTION
+
+SUB PENP_form_drop ()
+    DIM keep AS LONG
+    IF PENP.frm <= 0 THEN EXIT SUB
+    keep = UX_CUR
+    UX_use PENP.frm: UX_free
+    IF keep <> PENP.frm THEN UX_use keep
+    PENP.frm = 0
+    IF PENP.sliding% = PENP_HELD THEN PENP.sliding% = PENP_CTL_NONE
 END SUB
 
-SUB PENP_draw_slider (ctl AS INTEGER, labelX AS INTEGER, label AS STRING, enabled AS INTEGER)
-    DIM fg AS _UNSIGNED LONG, y AS INTEGER, ty AS INTEGER
-    IF enabled% THEN fg~& = THEME.PANEL_label_fg~& ELSE fg~& = THEME.PANEL_disabled_fg~&
-    y%  = PENP_ctlY(ctl%)
-    ty% = y% + (FPANEL.sliderH% - FPANEL.fontH%) \ 2
-    FPANEL_text PENP_ctlX0(ctl%) + labelX% - FPANEL.pad%, ty%, label$, fg~& ' (labelX: in the column)
-    FPANEL_track PENP_ctlTX0(ctl%), y%, PENP_ctlTX1(ctl%) - PENP_ctlTX0(ctl%) + 1, PENP_slider_frac!(ctl%), THEME.PANEL_slider_fill~&, enabled%
-    FPANEL_text PENP_ctlTX1(ctl%) + 6, ty%, PENP_slider_text$(ctl%), fg~&
+''
+' What the config says goes into the form (Settings, a preset, an action, a dot of the
+' graph changed it). The track being dragged is left alone.
+SUB PENP_push ()
+    DIM c AS INTEGER, t AS INTEGER, v AS INTEGER, o AS INTEGER, id AS STRING, keep AS LONG, lo AS INTEGER, hi AS INTEGER, dv AS INTEGER
+    IF PENP.frm <= 0 THEN EXIT SUB
+    keep = UX_CUR: UX_use PENP.frm
+    t = PENP_tab%
+    FOR c = 1 TO PENP_CTL_COUNT
+        IF PENP_ctl_tab%(c) >= 0 _ANDALSO PENP_ctl_tab%(c) <> t THEN _CONTINUE
+        v = PENP_val%(c): o = PENP_on%(c)
+        IF v = PENP_SENT(c) _ANDALSO o = PENP_WASE(c) THEN _CONTINUE
+        id = _TOSTR$(c): PENP.busy = 6
+        IF o <> PENP_WASE(c) THEN PENP_WASE(c) = o: UX_set "E" + id, _IIF(o, "1", "0")
+        IF v = PENP_SENT(c) THEN _CONTINUE
+        PENP_SENT(c) = v
+        IF PENP_is_slider%(c) THEN
+            IF PENP.sliding% = PENP_HELD THEN PENP_SENT(c) = -32000 ELSE UX_set "R" + id, _TOSTR$(CLNG(PENP_slider_frac!(c) * 1000)): PENP_WAS(c) = UX_get$("R" + id)
+            PENP_limits c, lo, hi, dv
+            UX_set "N" + id, _IIF(dv = 100, PENP_x100$(v), _TOSTR$(v)): PENP_WASN(c) = UX_get$("N" + id)
+        ELSE
+            IF PENP_is_checkbox%(c) THEN v = (v <> 0)
+            UX_set "V" + id, _TOSTR$(v): PENP_WAS(c) = UX_get$("V" + id)
+        END IF
+    NEXT c
+    IF keep > 0 THEN UX_use keep
 END SUB
+
+''
+' What was changed in the form goes to the config; saved once the button is up.
+SUB PENP_poll ()
+    DIM c AS INTEGER, t AS INTEGER, id AS STRING, v AS STRING, ch AS INTEGER, keep AS LONG, lo AS INTEGER, hi AS INTEGER, dv AS INTEGER
+    IF PENP.frm <= 0 THEN EXIT SUB
+    keep = UX_CUR: UX_use PENP.frm
+    DO WHILE UX_poll%
+        IF UX_EVENT.kind = UX_EV_CLICK _ANDALSO UCASE$(UX_EVENT.target) = "RESET" THEN PENP_defaults: ch = TRUE
+    LOOP
+    t = PENP_tab%
+    FOR c = 1 TO PENP_CTL_COUNT
+        IF PENP_ctl_tab%(c) >= 0 _ANDALSO PENP_ctl_tab%(c) <> t THEN _CONTINUE
+        id = _TOSTR$(c)
+        IF PENP_is_slider%(c) THEN
+            v = UX_get$("R" + id)
+            IF v <> PENP_WAS(c) THEN PENP_WAS(c) = v: PENP_slider_set c, VAL(v) / 1000: ch = TRUE
+            v = UX_get$("N" + id)
+            IF v <> PENP_WASN(c) THEN
+                PENP_limits c, lo, hi, dv
+                IF PENP_slider_val%(c, VAL_OP_SET, _MAX(lo, _MIN(hi, INT(VAL(v) * dv + 0.5)))) THEN ch = TRUE
+                PENP_SENT(c) = -32000 ' (the box as DRAW writes it)
+            END IF
+        ELSE
+            v = UX_get$("V" + id)
+            IF v <> PENP_WAS(c) THEN PENP_WAS(c) = v: PENP_put c, VAL(v): ch = TRUE
+        END IF
+    NEXT c
+    IF keep > 0 THEN UX_use keep
+    IF ch THEN
+        PENP.dirty = TRUE: PENP.busy = 6: SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+        IF PENP.sliding% = PENP_CTL_NONE THEN PENP.dirty = FALSE: CONFIG_save
+    END IF
+END SUB
+
+''
+' The form as it should look now: made first when there is none, or another theme; its values,
+' its picture. PENP.placed = 0 when that changed.
+SUB PENP_form_ready ()
+    DIM keep AS LONG, d AS LONG, fnt AS LONG, c AS INTEGER, k AS _INTEGER64
+    k = MENU_BAR.fontHandle&
+    k = k * 3 + THEME.PANEL_bg~&: k = k * 3 + THEME.PANEL_label_fg~&: k = k * 3 + THEME.PANEL_field_bg~&: k = k * 3 + THEME.PANEL_slider_fill~&: k = k * 3 + THEME.PANEL_button_bg~&
+    k = k * 3 + THEME.PANEL_title_fg~&: k = k * 3 + THEME.PEN_GRAPH_bg~&: k = k * 3 + THEME.PEN_GRAPH_curve~&: k = k * 3 + THEME.PEN_METER_bg~&: k = k * 3 + THEME.PEN_HINT_bg~&: k = k * 3 + THEME.PANEL_title_bg~&: k = k * 3 + THEME.PANEL_border~&
+    IF k <> PENP.thKey THEN
+        PENP.thKey = k
+        IF UXD_theme_changed%(PENP.gen) THEN PENP_form_drop
+    END IF
+    IF PENP.frm <= 0 THEN
+        keep = UX_CUR: d = _DEST: fnt = _FONT
+        _DEST 0
+        PENP.frm = UX_load_string%(PENP.html)
+        _DEST d: _FONT fnt
+        IF PENP.frm <= 0 THEN _LOGWARN "PEN CONTROL: its form did not load: " + UX_LAST_ERROR: PENP.frm = 0: EXIT SUB
+        FOR c = 1 TO PENP_CTL_COUNT: PENP_SENT(c) = -32000: PENP_WASE(c) = 9: NEXT c
+        IF keep > 0 THEN UX_use keep
+        PENP.fresh = 0
+    END IF
+    IF PENP.fresh = 0 THEN
+        PENP_push
+        IF UXD_update%(PENP.frm, PENP.formW, PENP.panelH% - FPANEL.titleH%) THEN PENP.placed = 0
+    END IF
+    PENP.fresh = 0 ' (PENP_frame% did both this frame)
+END SUB
+
+''
+' Where things are in the form (native panel px): the controls for the wheel, a middle- or
+' double-click and the tooltips, and the places DRAW draws into.
+SUB PENP_places ()
+    DIM c AS INTEGER, t AS INTEGER, id AS STRING, keep AS LONG, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, th AS INTEGER
+    keep = UX_CUR: UX_use PENP.frm
+    t = PENP_tab%: th = FPANEL.titleH%
+    FOR c = 1 TO PENP_CTL_COUNT
+        PENP_ctlH(c) = 0
+        IF PENP_ctl_tab%(c) >= 0 _ANDALSO PENP_ctl_tab%(c) <> t THEN _CONTINUE
+        id = "C" + _TOSTR$(c)
+        w = UX_box&(id, 2): IF w < 1 THEN _CONTINUE
+        PENP_ctlX0(c) = UX_box&(id, 0): PENP_ctlX1(c) = PENP_ctlX0(c) + w - 1
+        PENP_ctlY(c) = UX_box&(id, 1) + th: PENP_ctlH(c) = UX_box&(id, 3)
+        PENP_ctlTX0(c) = PENP_ctlX0(c): PENP_ctlTX1(c) = PENP_ctlX1(c)
+        IF PENP_is_slider%(c) THEN
+            id = "S" + _TOSTR$(c)
+            PENP_ctlTX0(c) = UX_box&(id, 0): PENP_ctlTX1(c) = PENP_ctlTX0(c) + UX_box&(id, 2) - 1
+        END IF
+    NEXT c
+    PENP.mtX0 = -1: PENP.mtX1 = -1
+    IF UX_box&("M" + _TOSTR$(t), 2) > 0 THEN
+        id = "M" + _TOSTR$(t)
+        PENP.mtX0 = UX_box&(id, 0): PENP.mtX1 = PENP.mtX0 + UX_box&(id, 2) - 1
+        PENP.yMeter% = UX_box&(id, 1) + th + (UX_box&(id, 3) - FPANEL.sliderH%) \ 2: PENP.myMeter% = PENP.yMeter%
+    END IF
+    IF PENP.inRow% THEN
+        x = PENP.gx0%: w = PENP.gx1% - x + 1: y = PENP.yGraph%: h = PENP.graphH%
+        PENP.rdX1% = PENP.gx0% - PENP_ROW_GAP
+    ELSE
+        id = "F" + _TOSTR$(t)
+        x = UX_box&(id, 0): y = UX_box&(id, 1) + th: w = UX_box&(id, 2): h = UX_box&(id, 3)
+        PENP.rdX1% = PENP.panelW% - FPANEL.pad% - 1
+        IF t = PENP_TAB_PRESSURE THEN PENP.gx0% = x: PENP.gx1% = x + w - 1: PENP.yGraph% = y: PENP.graphH% = h
+    END IF
+    IF t = PENP_TAB_SMOOTH THEN PENP.hbx0% = x: PENP.hbx1% = x + w - 1: PENP.hby0% = y: PENP.hby1% = y + h - 1
+    IF t = PENP_TAB_MOUSE THEN PENP.mhx0% = x: PENP.mhx1% = x + w - 1: PENP.mhy0% = y: PENP.mhy1% = y + h - 1
+    IF t = PENP_TAB_SPEED THEN
+        PENP.sgx0% = x: PENP.sgx1% = x + w - 1: PENP.sgy0% = y: PENP.sgy1% = y + h - 1
+        PENP.rdX% = UX_box&("RD", 0): PENP.rdY% = UX_box&("RD", 1) + th + 1
+    END IF
+    IF keep > 0 THEN UX_use keep
+END SUB
+
+''
+' QA: the numbers' boxes and the graph's dots: PENPN ctl x y w h shown; PENPD tipX tipY
+' curveX curveY; PENPR x y w h (RESET), native panel px.
+FUNCTION PENP_dump$ ()
+    DIM d AS STRING, c AS INTEGER, id AS STRING, keep AS LONG
+    IF PENP.frm <= 0 THEN EXIT FUNCTION
+    keep = UX_CUR: UX_use PENP.frm
+    FOR c = 1 TO PENP_CTL_COUNT
+        IF PENP_ctlH(c) < 1 _ORELSE PENP_is_slider%(c) = 0 THEN _CONTINUE
+        id = "N" + _TOSTR$(c)
+        d = d + "PENPN" + DOCK_n$(c) + DOCK_n$(UX_box&(id, 0)) + DOCK_n$(UX_box&(id, 1) + FPANEL.titleH%) + DOCK_n$(UX_box&(id, 2)) + DOCK_n$(UX_box&(id, 3)) + " " + UX_get$(id) + CHR$(10)
+    NEXT c
+    d = d + "PENPD" + DOCK_n$(PENP.dotTX) + DOCK_n$(PENP.dotTY) + DOCK_n$(PENP.dotCX) + DOCK_n$(PENP.dotCY) + CHR$(10)
+    d = d + "PENPR" + DOCK_n$(UX_box&("RESET", 0)) + DOCK_n$(UX_box&("RESET", 1) + FPANEL.titleH%) + DOCK_n$(UX_box&("RESET", 2)) + DOCK_n$(UX_box&("RESET", 3)) + CHR$(10)
+    IF keep > 0 THEN UX_use keep
+    PENP_dump$ = d
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' The two dots on the response graph: TIP (along the bottom), CURVE (the middle, up / down)
+' ---------------------------------------------------------------------------
+FUNCTION PENP_dot_at% (nx AS INTEGER, ny AS INTEGER)
+    IF PENP_tab% <> PENP_TAB_PRESSURE _ORELSE CFG.PEN_PRESSURE% = 0 _ORELSE PENP.dotCX < 1 THEN EXIT FUNCTION
+    DIM a AS INTEGER, b AS INTEGER ' (how far from each: they can lie on each other - the nearer one)
+    a = _MAX(ABS(nx - PENP.dotTX), ABS(ny - PENP.dotTY)): b = _MAX(ABS(nx - PENP.dotCX), ABS(ny - PENP.dotCY))
+    IF b <= 5 _ANDALSO b < a THEN PENP_dot_at% = PENP_DOT_CURVE ELSE IF a <= 5 THEN PENP_dot_at% = PENP_DOT_TIP
+END FUNCTION
+
+FUNCTION PENP_dot_ctl% (dot AS INTEGER)
+    IF dot = PENP_DOT_TIP THEN PENP_dot_ctl% = PENP_CTL_TIP
+    IF dot = PENP_DOT_CURVE THEN PENP_dot_ctl% = PENP_CTL_CURVE
+END FUNCTION
+
+SUB PENP_dot_drag (nx AS INTEGER, ny AS INTEGER)
+    DIM f AS SINGLE, v AS INTEGER
+    IF PENP.sliding% = PENP_DOT_TIP THEN
+        f = (nx - PENP.dotOX - PENP.gx0% - 1) / _MAX(1, PENP.gx1% - PENP.gx0% - 2)
+        CFG.PEN_TIP_THRESHOLD% = _MAX(0, _MIN(50, CINT(f * 100)))
+    ELSE
+        f = (PENP.yGraph% + PENP.graphH% - 2 - (ny - PENP.dotOY)) / _MAX(1, PENP.graphH% - 3)
+        f = _MAX(.01, _MIN(.99, f))
+        v = _MAX(25, _MIN(400, CINT(100 * LOG(f) / LOG(.5))))
+        IF ABS(v - 100) <= 4 THEN v = 100 ' (linear is easy to hit)
+        CFG.PEN_PRESSURE_CURVE% = v
+    END IF
+END SUB
+
+''
+' Each frame (PENP_needs_redraw%): the pointer left, a press elsewhere ends the typing, the
+' config changed. TRUE = the form looks different.
+FUNCTION PENP_frame% ()
+    IF PENP.frm <= 0 THEN EXIT FUNCTION
+    IF PENP.sliding% = PENP_CTL_NONE _ANDALSO PENP_active_hit%(MOUSE.RAW_X%, MOUSE.RAW_Y%) = 0 THEN
+        IF PENP.over THEN PENP.over = FALSE: PENP.busy = 6: UXD_mouse PENP.frm, -1, -1, 0
+        IF MOUSE.B1% <> 0 _ANDALSO MOUSE.OLD_B1% = 0 THEN IF PENP_typing% THEN PENP_blur
+    END IF
+    PENP_push
+    IF PENP.over = 0 _ANDALSO PENP.busy = 0 THEN ' (nobody is on it and nothing is new: a stroke on the canvas pays nothing)
+        IF PENP_typing% = 0 THEN PENP.fresh = TRUE: EXIT FUNCTION
+    END IF
+    IF PENP.busy > 0 THEN PENP.busy = PENP.busy - 1
+    IF UXD_update%(PENP.frm, PENP.formW, PENP.panelH% - FPANEL.titleH%) THEN PENP.placed = 0: PENP_frame% = TRUE ' (a tab changed: places read again)
+    PENP.fresh = TRUE
+END FUNCTION
+
+SUB PENP_blur ()
+    DIM keep AS LONG
+    keep = UX_CUR: UX_use PENP.frm: UX_blur: PENP.busy = 6
+    IF keep > 0 THEN UX_use keep
+    PENP_poll
+END SUB
+
+''
+' TRUE while one of its numbers is being typed: DRAW's hotkeys wait.
+FUNCTION PENP_typing% ()
+    DIM keep AS LONG
+    IF PENP.visible% = 0 _ORELSE PENP.autoHidden% <> 0 _ORELSE PENP.frm <= 0 THEN EXIT FUNCTION
+    keep = UX_CUR: UX_use PENP.frm
+    PENP_typing% = UX_typing%
+    IF keep > 0 THEN UX_use keep
+END FUNCTION
+
+''
+' A key from the main loop (a _KEYHIT value): TRUE when a number being typed took it - then
+' every other waiting key goes to it too. Enter and Esc are done with it.
+FUNCTION PENP_key% (k AS LONG)
+    DIM kk AS LONG, r AS INTEGER, ends AS INTEGER
+    IF k = 0 _ORELSE PENP_typing% = 0 THEN EXIT FUNCTION
+    PENP_key% = TRUE
+    kk = k
+    DO
+        IF kk = 13 _ORELSE kk = 27 THEN ends = TRUE
+        r = UXD_key%(PENP.frm, kk)
+        kk = _KEYHIT
+    LOOP UNTIL kk = 0
+    DO WHILE LEN(INKEY$): LOOP ' (the same presses wait in INKEY$: the Text tool would type them later)
+    IF ends THEN PENP_blur ELSE PENP_poll
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END FUNCTION
 
 ' ---------------------------------------------------------------------------
 ' PENP_render — Compose the panel; blit to screen 0.
@@ -702,53 +962,76 @@ SUB PENP_render ()
         status$ = UCASE$(PD_backend_name$) + " - " + UCASE$(PD_source_name$(src%))
     END IF
 
+    DIM hx AS INTEGER, hy AS INTEGER
+    hx% = -99: hy% = -99
     ' Hover: control / close box under the pointer (none while dragging)
     PENP.hoverCtl%   = PENP_CTL_NONE
     PENP.closeHover% = FALSE
     IF PENP_hit_window%(MOUSE.RAW_X%, MOUSE.RAW_Y%) _ANDALSO NOT PENP.dragging% _ANDALSO PENP.sliding% = PENP_CTL_NONE _ANDALSO PENP.renderScale! > 0 THEN
-        DIM hx AS INTEGER, hy AS INTEGER
         hx% = INT((MOUSE.RAW_X% - PENP.dispX%) / PENP.renderScale!)
         hy% = INT((MOUSE.RAW_Y% - PENP.dispY%) / PENP.renderScale!)
         PENP.closeHover% = FPANEL_over_close%(hx%, hy%, PENP.panelW%)
         PENP.hoverCtl%   = PENP_hit%(hx%, hy%)
-        IF PENP_seg_count%(PENP.hoverCtl%) > 0 THEN PENP.hoverSeg% = PENP_seg_at%(PENP.hoverCtl%, hx%)
     END IF
 
-    DIM oldDest AS LONG : oldDest& = _DEST
-    _DEST PENP.panelImg&
-    DIM oldFont AS LONG : oldFont& = FPANEL_begin&
-    CLS , THEME.PANEL_bg~&
-    FPANEL_title_bar PENP.panelW%, "PEN CONTROL", PENP.closeHover%
-
-    DIM pad AS INTEGER, f AS INTEGER, slH AS INTEGER, curTab AS INTEGER, labX AS INTEGER
-    pad% = FPANEL.pad% : f% = FPANEL.fontH% : slH% = FPANEL.sliderH%
+    DIM oldDest AS LONG, oldFont AS LONG, f AS INTEGER, slH AS INTEGER, curTab AS INTEGER, stIn AS INTEGER, dot AS INTEGER, sig AS STRING, live2 AS STRING
+    oldDest& = _DEST
     curTab% = PENP_tab%
-    ' sub-slider labels sit under their checkbox's text (in a row: the column's left)
-    IF PENP.inRow% THEN labX% = pad% ELSE labX% = PENP.subX%
+    dot = PENP_dot_at%(hx%, hy%): IF PENP.sliding% = PENP_DOT_TIP _ORELSE PENP.sliding% = PENP_DOT_CURVE THEN dot = PENP.sliding%
 
-    ' The backend status: in the title bar when it fits, else in the graph
-    DIM stX AS INTEGER, stIn AS INTEGER
-    stX% = FPANEL_title_text_x% + _UPRINTWIDTH("PEN CONTROL") + 8
-    stIn% = (stX% + _UPRINTWIDTH(status$) <= PENP.panelW% - FPANEL.titleH% - 4)
-    IF stIn% THEN FPANEL_text PENP.panelW% - FPANEL.titleH% - 4 - _UPRINTWIDTH(status$), FPANEL_title_text_y%, status$, THEME.PANEL_title_fg~&
-
-    PENP_draw_segs PENP_CTL_TABS, "PRESSURE|SMOOTHING|SPEED|MOUSE", "PRESS|SMOOTH|SPEED|MOUSE", curTab%, TRUE
+    ' The panel at rest (the title, the form) is kept in baseImg, and what moves drawn over a
+    ' copy of it; with nothing new at all the last picture goes up again: it is asked for
+    ' every frame of a stroke.
+    PENP_form_ready
+    sig$ = status$ + MKI$(PENP.closeHover%) + MKI$(PENP.panelW%) + MKI$(PENP.panelH%) + _MK$(_INTEGER64, PENP.thKey) + MKI$(curTab%)
+    live2$ = MKS$(raw!) + MKI$(dot) + MKI$(CFG.PEN_PRESSURE%) + MKI$(CFG.PEN_TIP_THRESHOLD%) + MKI$(CFG.PEN_PRESSURE_CURVE%) + MKI$(src%)
+    SELECT CASE curTab%
+        CASE PENP_TAB_SMOOTH: live2$ = MKI$(CFG.PEN_STAB%) + MKI$(CFG.PEN_STAB_MODE%) + MKI$(CFG.PEN_STAB_CATCHUP%)
+        CASE PENP_TAB_SPEED, PENP_TAB_MOUSE: live2$ = "" ' (always moving: drawn each time)
+    END SELECT
+    stIn% = (FPANEL_title_text_x% + 8 + PENP.stW <= PENP.panelW% - FPANEL.titleH% - 4)
+    IF PENP.placed = PENP.frm _ANDALSO PENP.frm > 0 _ANDALSO sig$ = PENP.sigBase _ANDALSO PENP.baseImg < -1 THEN
+        IF LEN(live2$) > 0 _ANDALSO live2$ = PENP.sigLive THEN PENP_put_up TRUE: EXIT SUB
+    ELSE
+        IF PENP.baseImg < -1 THEN
+            IF _WIDTH(PENP.baseImg) <> PENP.panelW% _ORELSE _HEIGHT(PENP.baseImg) <> PENP.panelH% THEN _FREEIMAGE PENP.baseImg: PENP.baseImg = 0
+        END IF
+        IF PENP.baseImg >= -1 THEN PENP.baseImg = _NEWIMAGE(PENP.panelW%, PENP.panelH%, 32)
+        _DEST PENP.baseImg
+        oldFont& = FPANEL_begin&
+        _PRINTMODE _KEEPBACKGROUND
+        CLS , THEME.PANEL_bg~&
+        FPANEL_title_bar PENP.panelW%, "PEN CONTROL", PENP.closeHover%
+        ' The backend status: in the title bar when it fits, else in the graph
+        PENP.stW = _UPRINTWIDTH("PEN CONTROL") + _UPRINTWIDTH(status$)
+        stIn% = (FPANEL_title_text_x% + 8 + PENP.stW <= PENP.panelW% - FPANEL.titleH% - 4)
+        IF stIn% THEN FPANEL_text PENP.panelW% - FPANEL.titleH% - 4 - _UPRINTWIDTH(status$), FPANEL_title_text_y%, status$, THEME.PANEL_title_fg~&
+        IF PENP.frm > 0 THEN
+            UXD_put PENP.frm, 0, FPANEL.titleH%
+            IF PENP.placed <> PENP.frm THEN PENP_places: PENP.placed = PENP.frm
+        END IF
+        _FONT oldFont&
+        PENP.sigBase = sig$
+    END IF
+    PENP.sigLive = live2$
+    _DEST PENP.panelImg&
+    oldFont& = FPANEL_begin&
+    f% = FPANEL.fontH% : slH% = FPANEL.sliderH%
+    _DONTBLEND PENP.baseImg
+    _PUTIMAGE (0, 0), PENP.baseImg, PENP.panelImg&
 
     SELECT CASE curTab%
     CASE PENP_TAB_MOUSE
-        PENP_render_mouse labX%
+        PENP_render_mouse
     CASE PENP_TAB_SMOOTH
-        PENP_render_smooth penOn%, labX%
+        PENP_render_smooth
     CASE PENP_TAB_SPEED
-        PENP_render_speed penOn%, labX%
+        PENP_render_speed penOn%
     CASE ELSE
-        PENP_draw_checkbox PENP_CTL_ON, penOn%, "USE PEN PRESSURE", TRUE
-
-        ' Live meter (a slider well, same span as the tracks' left edge to their
-        ' right edge): raw pen pressure fills it, the value after the curve is the
+        ' Live meter (a slider well): raw pen pressure fills it, the value after the curve is the
         ' bright tick, the tip threshold the red mark.
         DIM mx0 AS INTEGER, mx1 AS INTEGER, mw AS INTEGER, my AS INTEGER
-        mx0% = PENP_ctlX0(PENP_CTL_ON) : mx1% = PENP_ctlTX1(PENP_CTL_ON) : mw% = mx1% - mx0% - 2 : my% = PENP.yMeter%
+        mx0% = PENP.mtX0 : mx1% = PENP.mtX1 - FPANEL_text_w%("100%") - 6 : mw% = mx1% - mx0% - 2 : my% = PENP.yMeter%
         LINE (mx0%, my%)-(mx1%, my% + slH% - 1), THEME.PEN_METER_bg~&, BF
         LINE (mx0%, my%)-(mx1%, my% + slH% - 1), THEME.PEN_METER_border~&, B
         IF raw! > 0 THEN LINE (mx0% + 1, my% + 1)-(mx0% + 1 + INT(raw! * mw%), my% + slH% - 2), THEME.PEN_METER_fill~&, BF
@@ -760,16 +1043,6 @@ SUB PENP_render ()
         LINE (cx% - 1, my% - 1)-(cx% + 1, my% + slH%), THEME.PEN_METER_value~&, BF
         FPANEL_text mx1% + 6, my% + (slH% - f%) \ 2, _TRIM$(STR$(INT(raw! * 100 + 0.5))) + "%", THEME.PEN_METER_fg~&
 
-        ' Size / opacity / mix: a checkbox and its lightest-touch slider each
-        PENP_draw_checkbox PENP_CTL_SIZE_ON, CFG.PEN_PRESSURE_SIZE%, "SIZE BY PRESSURE", penOn%
-        PENP_draw_slider PENP_CTL_SIZE, PENP.subX%, "LIGHT", penOn% _ANDALSO CFG.PEN_PRESSURE_SIZE%
-        PENP_draw_checkbox PENP_CTL_OPAC_ON, CFG.PEN_PRESSURE_OPACITY%, "OPACITY BY PRESSURE", penOn%
-        PENP_draw_slider PENP_CTL_OPAC, PENP.subX%, "LIGHT", penOn% _ANDALSO CFG.PEN_PRESSURE_OPACITY%
-        PENP_draw_checkbox PENP_CTL_MIX_ON, CFG.PEN_PRESSURE_MIX%, "MIX PAINT BY PRESSURE", penOn%
-        PENP_draw_slider PENP_CTL_MIX, PENP.subX%, "LIGHT", penOn% _ANDALSO CFG.PEN_PRESSURE_MIX%
-        PENP_draw_slider PENP_CTL_CURVE, pad%, "CURVE", penOn%
-        PENP_draw_slider PENP_CTL_TIP, pad%, "TIP", penOn%
-
         ' Response graph: pressure (x) -> value used (y), with the live point
         DIM gx0 AS INTEGER, gx1 AS INTEGER, gy0 AS INTEGER, gy1 AS INTEGER, gw AS INTEGER, gh AS INTEGER
         DIM i AS INTEGER, px AS INTEGER, py AS INTEGER, lx AS INTEGER, ly AS INTEGER
@@ -777,12 +1050,25 @@ SUB PENP_render ()
         gy0% = PENP.yGraph% : gy1% = PENP.yGraph% + PENP.graphH% - 1 : gh% = gy1% - gy0% - 2
         LINE (gx0%, gy0%)-(gx1%, gy1%), THEME.PEN_GRAPH_bg~&, BF
         LINE (gx0% + 1, gy1% - 1)-(gx1% - 1, gy0% + 1), THEME.PEN_GRAPH_guide~&, , &HCCCC ' linear reference
-        FOR i% = 0 TO gw%
+        ' (below the tip threshold the pen does not draw)
+        DIM tipX AS INTEGER, dClr AS _UNSIGNED LONG
+        tipX = INT(CFG.PEN_TIP_THRESHOLD% / 100! * gw% + 0.5)
+        LINE (gx0% + 1, gy1% - 1)-(gx0% + 1 + tipX, gy1% - 1), THEME.PEN_GRAPH_curve~&
+        FOR i% = tipX TO gw%
             px% = gx0% + 1 + i%
             py% = gy1% - 1 - INT(PD_curve!(i% / gw%, gamma!) * gh% + 0.5)
-            IF i% > 0 THEN LINE (lx%, ly%)-(px%, py%), THEME.PEN_GRAPH_curve~&
+            IF i% > tipX THEN LINE (lx%, ly%)-(px%, py%), THEME.PEN_GRAPH_curve~&
             lx% = px% : ly% = py%
         NEXT i%
+        ' the two dots you can drag: TIP at the bottom, CURVE in the middle
+        PENP.dotTX = gx0% + 1 + tipX: PENP.dotTY = gy1% - 3
+        PENP.dotCX = gx0% + 1 + gw% \ 2: PENP.dotCY = gy1% - 1 - INT(PD_curve!(.5, gamma!) * gh% + 0.5)
+        IF penOn% THEN
+            dClr = _IIF(dot = PENP_DOT_TIP, THEME.PEN_GRAPH_point~&, THEME.PEN_METER_mark~&)
+            LINE (PENP.dotTX - 2, PENP.dotTY - 2)-(PENP.dotTX + 2, PENP.dotTY + 2), dClr, BF
+            dClr = _IIF(dot = PENP_DOT_CURVE, THEME.PEN_GRAPH_point~&, THEME.PEN_METER_mark~&)
+            LINE (PENP.dotCX - 2, PENP.dotCY - 2)-(PENP.dotCX + 2, PENP.dotCY + 2), dClr, BF
+        END IF
         IF live% _ANDALSO src% <> PD_SRC_MOUSE THEN
             px% = gx0% + 1 + INT(raw! * gw%)
             py% = gy1% - 1 - INT(curved! * gh%)
@@ -797,6 +1083,13 @@ SUB PENP_render ()
     _FONT oldFont&
     _DEST oldDest&
 
+    PENP_put_up FALSE
+END SUB
+
+''
+' The panel's image onto the screen, at its Scale. same = it was not drawn again (HSC_put
+' need not compare it with the last one).
+SUB PENP_put_up (same AS INTEGER)
     ' (menus / popups open over it are drawn back on top: POPUP_reblit_to_screen0)
 
     DIM ts AS SINGLE, ds AS INTEGER
@@ -809,31 +1102,17 @@ SUB PENP_render ()
     sh& = CLNG(PENP.panelH% * ts)
     DIM oldDest2 AS LONG : oldDest2& = _DEST
     _DEST 0
-    HSC_put DP_PEN, PENP.panelImg&, 0, 0, _WIDTH(PENP.panelImg&), _HEIGHT(PENP.panelImg&), sx&, sy&, sw&, sh&, 0 ' (a half step: smoothed - GUI/PANEL-SURFACE)
+    HSC_put DP_PEN, PENP.panelImg&, 0, 0, _WIDTH(PENP.panelImg&), _HEIGHT(PENP.panelImg&), sx&, sy&, sw&, sh&, _IIF(same, 2, 0) ' (a half step: smoothed - GUI/PANEL-SURFACE)
     _DEST oldDest2&
 END SUB
 
 ' ---------------------------------------------------------------------------
-' PENP_render_smooth — The SMOOTHING tab: position smoothing (any pointer)
-' and pressure processing (a pen), then a hint for the smoothing mode.
+' PENP_render_smooth — The SMOOTHING tab: the hint for the smoothing mode.
 ' ---------------------------------------------------------------------------
-SUB PENP_render_smooth (penOn AS INTEGER, lx AS INTEGER)
-    DIM stabOn AS INTEGER, procOn AS INTEGER, sm AS INTEGER, pm AS INTEGER, hint AS STRING
+SUB PENP_render_smooth ()
+    DIM stabOn AS INTEGER, sm AS INTEGER, hint AS STRING
     stabOn% = (CFG.PEN_STAB% <> 0)
     sm% = _MAX(STAB_PULLED, _MIN(STAB_MODE_COUNT, CFG.PEN_STAB_MODE%))
-    PENP_draw_checkbox PENP_CTL_STAB_ON, stabOn%, "SMOOTH POSITION", TRUE
-    PENP_draw_segs PENP_CTL_STAB_MODE, "STRING|AVERAGE|EMA|INERTIA", "STR|AVG|EMA|INR", sm% - 1, stabOn%
-    PENP_draw_slider PENP_CTL_STAB_AMT, lx%, "AMOUNT", stabOn%
-    PENP_draw_checkbox PENP_CTL_CATCH, CFG.PEN_STAB_CATCHUP% <> 0, "CATCH UP", stabOn% _ANDALSO (sm% = STAB_MA _ORELSE sm% = STAB_EMA)
-    PENP_draw_checkbox PENP_CTL_GUIDE_LN, CFG.PEN_STAB_GUIDE_LINE% <> 0, "GUIDE LINE", stabOn%
-    PENP_draw_checkbox PENP_CTL_GUIDE_CUR, CFG.PEN_STAB_GUIDE_CURSOR% <> 0, "GUIDE CURSOR", stabOn%
-
-    procOn% = penOn% _ANDALSO CFG.PEN_PROC% <> 0
-    pm% = _MAX(PPROC_FIXED, _MIN(PPROC_MODE_COUNT, CFG.PEN_PROC_MODE%))
-    PENP_draw_checkbox PENP_CTL_PROC_ON, CFG.PEN_PROC% <> 0, "SMOOTH PRESSURE", penOn%
-    PENP_draw_segs PENP_CTL_PROC_MODE, "FIXED|HOLD|AVERAGE|EMA", "FIX|HLD|AVG|EMA", pm% - 1, procOn%
-    PENP_draw_slider PENP_CTL_PROC_AMT, lx%, "AMOUNT", procOn%
-
     IF PENP.hby1% - PENP.hby0% < FPANEL.fontH% + 4 _ORELSE PENP.hbx1% - PENP.hbx0% < 24 THEN EXIT SUB
     IF NOT stabOn% THEN
         hint$ = "SMOOTH POSITION STEADIES BRUSH AND ERASER STROKES - PEN OR MOUSE. HOVER A CONTROL FOR WHAT IT DOES; RIGHT-CLICK THE PANEL FOR EXAMPLE PRESETS."
@@ -857,22 +1136,17 @@ END SUB
 ' speed -> gain graph with the last stroke's average (dim) and top (red)
 ' speeds and, while drawing, the live point.
 ' ---------------------------------------------------------------------------
-SUB PENP_render_speed (penOn AS INTEGER, lx AS INTEGER)
+SUB PENP_render_speed (penOn AS INTEGER)
     DIM spOn AS INTEGER, nowS AS SINGLE, f AS INTEGER, t AS STRING
     PENC_sync ' (the graph plots CFG's gains)
     f% = FPANEL.fontH%
     spOn% = penOn% _ANDALSO CFG.PEN_SPEED% <> 0
-    PENP_draw_checkbox PENP_CTL_SPD_ON, CFG.PEN_SPEED% <> 0, "SPEED SCALING", penOn%
-    PENP_draw_slider PENP_CTL_SPD_SLOW, lx%, "SLOW", spOn%
-    PENP_draw_slider PENP_CTL_SPD_FAST, lx%, "FAST", spOn%
-    PENP_draw_slider PENP_CTL_SPD_AT, lx%, "SPEED", spOn%
-    PENP_draw_slider PENP_CTL_SPD_SMOOTH, lx%, "SMOOTH", spOn%
     IF PSPD.started THEN nowS! = PSPD.speed
     PENP.lastSpeed! = nowS!: PENP.lastTop! = PSPD.topSpeed
 
     DIM rw AS INTEGER : rw% = PENP.rdX1% - PENP.rdX% + 1
     IF PENP.inRow% THEN
-        FPANEL_text PENP_ctlX0(PENP_CTL_SPD_ON), PENP.yMeter% + (FPANEL.sliderH% - f%) \ 2, PENP_fit$("GAIN " + PENP_x100$(INT(PSPD_gain_at!(nowS!) * 100 + 0.5)), PENP.colW%), THEME.PANEL_label_fg~&
+        FPANEL_text PENP.mtX0, PENP.yMeter% + (FPANEL.sliderH% - f%) \ 2, PENP_fit$("GAIN " + PENP_x100$(INT(PSPD_gain_at!(nowS!) * 100 + 0.5)), PENP.colW%), THEME.PANEL_label_fg~&
         IF rw% > 12 THEN
             FPANEL_text PENP.rdX%, PENP.rdY%, PENP_fit$("NOW " + _TRIM$(STR$(INT(nowS!))), rw%), THEME.PANEL_label_fg~&
             FPANEL_text PENP.rdX%, PENP.rdY% + f% + FPANEL.gap%, PENP_fit$("AVG " + _TRIM$(STR$(INT(PSPD.avgSpeed))), rw%), THEME.PANEL_hint_fg~&
@@ -919,43 +1193,6 @@ SUB PENP_render_speed (penOn AS INTEGER, lx AS INTEGER)
     END IF
     LINE (gx0%, gy0%)-(gx1%, gy1%), THEME.PEN_GRAPH_border~&, B
     IF _UPRINTWIDTH("SPEED > GAIN") <= gw% - 4 THEN FPANEL_text gx0% + 3, gy0% + 3, "SPEED > GAIN", THEME.PEN_GRAPH_label~&
-END SUB
-
-' ---------------------------------------------------------------------------
-' PENP_draw_segs — A tab strip / mode row: one chip per item, the value's
-' lit. Labels: the full ones when every one fits, else the short ones, else
-' first letters. Disabled: dimmed over.
-' ---------------------------------------------------------------------------
-SUB PENP_draw_segs (ctl AS INTEGER, items AS STRING, shortItems AS STRING, value AS INTEGER, enabled AS INTEGER)
-    DIM n AS INTEGER, x0 AS INTEGER, x1 AS INTEGER, h AS INTEGER, y AS INTEGER, i AS INTEGER
-    DIM sx AS INTEGER, ex AS INTEGER, segW AS INTEGER, lbl AS STRING, useSet AS INTEGER
-    n% = PENP_seg_count%(ctl%)
-    IF n% < 1 THEN EXIT SUB
-    PENP_seg_span ctl%, x0%, x1%, h%
-    y% = PENP_ctlY(ctl%)
-    segW% = (x1% - x0% + 1) \ n% - 1
-    FOR i% = 1 TO n%
-        IF _UPRINTWIDTH(PENP_item$(items$, i%)) > segW% - 2 THEN useSet% = 1
-    NEXT i%
-    IF useSet% = 1 THEN
-        FOR i% = 1 TO n%
-            IF _UPRINTWIDTH(PENP_item$(shortItems$, i%)) > segW% - 2 THEN useSet% = 2
-        NEXT i%
-    END IF
-    FOR i% = 0 TO n% - 1
-        sx% = x0% + i% * (x1% - x0% + 1) \ n%
-        ex% = x0% + (i% + 1) * (x1% - x0% + 1) \ n% - 2
-        IF i% = n% - 1 THEN ex% = x1%
-        SELECT CASE useSet%
-            CASE 0: lbl$ = PENP_item$(items$, i% + 1)
-            CASE 1: lbl$ = PENP_item$(shortItems$, i% + 1)
-            CASE ELSE: lbl$ = LEFT$(PENP_item$(items$, i% + 1), 1)
-        END SELECT
-        FPANEL_chip sx%, y%, ex% - sx% + 1, h%, lbl$, i% = value%, enabled% _ANDALSO PENP.hoverCtl% = ctl% _ANDALSO PENP.hoverSeg% = i%
-    NEXT i%
-    IF NOT enabled% THEN
-        LINE (x0%, y%)-(x1%, y% + h% - 1), THEME_fade~&(THEME.PANEL_bg~&, 150), BF ' (a veil: off)
-    END IF
 END SUB
 
 ' the i-th (1-based) item of "A|B|C"
@@ -1218,8 +1455,8 @@ FUNCTION PENP_tip$ (ctl AS INTEGER, sg AS INTEGER)
             c$ = "TRY: press lightly, then firmly, to see your pen's whole range."
         CASE PENP_TIP_GRAPH
             a$ = "RESPONSE - pen pressure (across) to the value used (up)"
-            b$ = "The dashed diagonal is linear; the line is your CURVE. The dot follows your pen live."
-            c$ = "TRY: drag CURVE and watch the line bend."
+            b$ = "Drag the dot in the middle to bend the CURVE, the one at the bottom to set TIP. The dashed diagonal is linear."
+            c$ = "TRY: press the pen and watch the third dot follow it. A double-click on a dot: its default."
         CASE PENP_TIP_SPEED_GRAPH
             a$ = "SPEED > GAIN - pen speed (across) to pressure gain (up)"
             b$ = "Dashed: gain 1.00 and the SPEED mark. Bright dashes: the last stroke's average speed; red: its top speed. The dot is live."
@@ -1259,12 +1496,12 @@ FUNCTION PENP_tip_at% (rawX AS INTEGER, rawY AS INTEGER, txt AS STRING)
     ctl% = 0
     SELECT CASE tb%
         CASE PENP_TAB_PRESSURE
-            IF ny% >= PENP.yMeter% - 1 _ANDALSO ny% <= PENP.yMeter% + FPANEL.sliderH% _ANDALSO nx% >= PENP_ctlX0(PENP_CTL_ON) _ANDALSO nx% <= PENP_ctlX1(PENP_CTL_ON) THEN ctl% = PENP_TIP_METER
+            IF ny% >= PENP.yMeter% - 1 _ANDALSO ny% <= PENP.yMeter% + FPANEL.sliderH% _ANDALSO nx% >= PENP.mtX0 _ANDALSO nx% <= PENP.mtX1 THEN ctl% = PENP_TIP_METER
             IF ny% >= PENP.yGraph% _ANDALSO ny% < PENP.yGraph% + PENP.graphH% _ANDALSO nx% >= PENP.gx0% _ANDALSO nx% <= PENP.gx1% THEN ctl% = PENP_TIP_GRAPH
         CASE PENP_TAB_SMOOTH
             IF nx% >= PENP.hbx0% _ANDALSO nx% <= PENP.hbx1% _ANDALSO ny% >= PENP.hby0% _ANDALSO ny% <= PENP.hby1% _ANDALSO PENP.hby1% - PENP.hby0% >= FPANEL.fontH% + 4 THEN ctl% = PENP_TIP_HINT
         CASE PENP_TAB_MOUSE
-            IF ny% >= PENP.myMeter% - 1 _ANDALSO ny% <= PENP.myMeter% + FPANEL.sliderH% _ANDALSO nx% >= PENP_ctlX0(PENP_CTL_MX_MODE) THEN ctl% = PENP_TIP_MX_METER
+            IF ny% >= PENP.myMeter% - 1 _ANDALSO ny% <= PENP.myMeter% + FPANEL.sliderH% _ANDALSO nx% >= PENP.mtX0 _ANDALSO nx% <= PENP.mtX1 THEN ctl% = PENP_TIP_MX_METER
             IF nx% >= PENP.mhx0% _ANDALSO nx% <= PENP.mhx1% _ANDALSO ny% >= PENP.mhy0% _ANDALSO ny% <= PENP.mhy1% _ANDALSO PENP.mhy1% - PENP.mhy0% >= FPANEL.fontH% + 4 THEN ctl% = PENP_TIP_MX_HINT
         CASE PENP_TAB_SPEED
             IF nx% >= PENP.sgx0% _ANDALSO nx% <= PENP.sgx1% _ANDALSO ny% >= PENP.sgy0% _ANDALSO ny% <= PENP.sgy1% THEN ctl% = PENP_TIP_SPEED_GRAPH
@@ -1323,6 +1560,7 @@ FUNCTION PENP_needs_redraw% ()
     ' catch up: asking here redrew the whole GUI every frame and DRAW never idled -
     ' the Color Mixer + Pen tabbed in one slot, 2026-12-17)
     IF DOCK_native_off%(DP_PEN) THEN EXIT FUNCTION
+    IF PENP_frame% THEN PENP_needs_redraw% = TRUE: EXIT FUNCTION
     IF PENP_tab% = PENP_TAB_SPEED THEN
         DIM sp AS SINGLE
         IF PSPD.started THEN sp! = PSPD.speed
@@ -1373,7 +1611,7 @@ SUB PENP_mouse_input ()
     ' Middle-click a slider: its default (the universal value input)
     IF MOUSE.B3% _ANDALSO MOUSE.OLD_B3% = 0 _ANDALSO PENP.dragging% = 0 _ANDALSO PENP.sliding% = PENP_CTL_NONE THEN
         DIM ppMid AS INTEGER
-        ppMid = PENP_ctl_at_pointer%
+        ppMid = PENP_ctl_at_pointer%: IF ppMid = PENP_CTL_NONE THEN ppMid = PENP_dot_ctl%(PENP_dot_at%(nativeX%, nativeY%))
         IF PENP_is_slider%(ppMid) THEN
             IF PENP_slider_val%(ppMid, VAL_OP_RESET, 0) THEN CONFIG_save
             SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
@@ -1403,15 +1641,19 @@ SUB PENP_mouse_input ()
         EXIT SUB
     END IF
 
-    ' Active slider drag
-    IF PENP.sliding% <> PENP_CTL_NONE THEN
-        IF MOUSE.B1% THEN
-            PENP_slider_set PENP.sliding%, PENP_track_frac!(PENP.sliding%, nativeX%)
-        ELSE
-            PENP.sliding% = PENP_CTL_NONE
-            CONFIG_save
-        END IF
+    ' A dot of the response graph being dragged
+    IF PENP.sliding% = PENP_DOT_TIP _ORELSE PENP.sliding% = PENP_DOT_CURVE THEN
+        IF MOUSE.B1% THEN PENP_dot_drag nativeX%, nativeY% ELSE PENP.sliding% = PENP_CTL_NONE: CONFIG_save
         SCENE_DIRTY% = TRUE : FRAME_IDLE% = FALSE
+        EXIT SUB
+    END IF
+
+    ' The form has the mouse: a press on it until the button is up, else hovering
+    IF PENP.sliding% <> PENP_CTL_NONE _ORELSE justPressed% = 0 THEN
+        PENP.over = TRUE
+        UXD_mouse PENP.frm, nativeX%, nativeY% - FPANEL.titleH%, _IIF(PENP.sliding% <> PENP_CTL_NONE _ANDALSO MOUSE.B1% <> 0, 1, 0)
+        PENP_poll
+        IF PENP.sliding% <> PENP_CTL_NONE _ANDALSO MOUSE.B1% = 0 THEN PENP.sliding% = PENP_CTL_NONE: IF PENP.dirty THEN PENP.dirty = FALSE: CONFIG_save
         EXIT SUB
     END IF
 
@@ -1433,34 +1675,26 @@ SUB PENP_mouse_input ()
         EXIT SUB
     END IF
 
-    DIM ctl AS INTEGER
-    ctl% = PENP_hit%(nativeX%, nativeY%)
-    SELECT CASE ctl%
-        CASE PENP_CTL_ON:      CFG.PEN_PRESSURE% = NOT CFG.PEN_PRESSURE% : CONFIG_save
-        CASE PENP_CTL_SIZE_ON: CFG.PEN_PRESSURE_SIZE% = NOT CFG.PEN_PRESSURE_SIZE% : CONFIG_save
-        CASE PENP_CTL_OPAC_ON: CFG.PEN_PRESSURE_OPACITY% = NOT CFG.PEN_PRESSURE_OPACITY% : CONFIG_save
-        CASE PENP_CTL_MIX_ON:  CFG.PEN_PRESSURE_MIX% = NOT CFG.PEN_PRESSURE_MIX% : CONFIG_save
-        CASE PENP_CTL_STAB_ON:   CFG.PEN_STAB% = (CFG.PEN_STAB% = 0): CONFIG_save
-        CASE PENP_CTL_CATCH:     CFG.PEN_STAB_CATCHUP% = (CFG.PEN_STAB_CATCHUP% = 0): CONFIG_save
-        CASE PENP_CTL_GUIDE_LN:  CFG.PEN_STAB_GUIDE_LINE% = (CFG.PEN_STAB_GUIDE_LINE% = 0): CONFIG_save
-        CASE PENP_CTL_GUIDE_CUR: CFG.PEN_STAB_GUIDE_CURSOR% = (CFG.PEN_STAB_GUIDE_CURSOR% = 0): CONFIG_save
-        CASE PENP_CTL_PROC_ON:   CFG.PEN_PROC% = (CFG.PEN_PROC% = 0): CONFIG_save
-        CASE PENP_CTL_SPD_ON:    CFG.PEN_SPEED% = (CFG.PEN_SPEED% = 0): CONFIG_save
-        CASE PENP_CTL_TABS:      CFG.PEN_PANEL_TAB% = PENP_seg_at%(ctl%, nativeX%): CONFIG_save
-        CASE PENP_CTL_STAB_MODE: CFG.PEN_STAB_MODE% = PENP_seg_at%(ctl%, nativeX%) + 1: CONFIG_save
-        CASE PENP_CTL_PROC_MODE: CFG.PEN_PROC_MODE% = PENP_seg_at%(ctl%, nativeX%) + 1: CONFIG_save
-        CASE PENP_CTL_MX_MODE:   CFG.PEN_MOUSE% = PENP_seg_at%(ctl%, nativeX%): CONFIG_save
-        CASE PENP_CTL_MX_INVERT: CFG.PEN_MOUSE_INVERT% = (CFG.PEN_MOUSE_INVERT% = 0): CONFIG_save
-        CASE PENP_CTL_NONE
-        CASE ELSE ' a slider (a double-click: its default)
-            IF VAL_dbl%(DP_PEN * 1000& + ctl%) _ANDALSO PENP_is_slider%(ctl%) THEN
-                IF PENP_slider_val%(ctl%, VAL_OP_RESET, 0) THEN CONFIG_save
-            ELSE
-                PENP.sliding% = ctl%
-                PENP_slider_set ctl%, PENP_track_frac!(ctl%, nativeX%)
-            END IF
-    END SELECT
-    IF ctl% <> PENP_CTL_NONE THEN SCENE_DIRTY% = TRUE : FRAME_IDLE% = FALSE
+    DIM ctl AS INTEGER, dot AS INTEGER
+    dot = PENP_dot_at%(nativeX%, nativeY%)
+    ctl% = PENP_hit%(nativeX%, nativeY%): IF dot THEN ctl% = PENP_dot_ctl%(dot)
+    ' a double-click on a slider, its name or its dot: the default (in the number: the text's)
+    IF PENP_is_slider%(ctl%) _ANDALSO (dot <> 0 _ORELSE nativeX% <= PENP_ctlTX1(ctl%)) THEN
+        IF VAL_dbl%(DP_PEN * 1000& + ctl%) THEN
+            IF PENP_slider_val%(ctl%, VAL_OP_RESET, 0) THEN CONFIG_save
+            SCENE_DIRTY% = TRUE : FRAME_IDLE% = FALSE
+            EXIT SUB
+        END IF
+    END IF
+    IF dot THEN
+        IF PENP.frm > 0 THEN PENP_blur
+        PENP.sliding% = dot: PENP.dotOX = nativeX% - _IIF(dot = PENP_DOT_TIP, PENP.dotTX, PENP.dotCX): PENP.dotOY = nativeY% - _IIF(dot = PENP_DOT_TIP, PENP.dotTY, PENP.dotCY)
+    ELSE
+        PENP.sliding% = PENP_HELD
+        UXD_mouse PENP.frm, nativeX%, nativeY% - FPANEL.titleH%, 1
+        PENP_poll
+    END IF
+    SCENE_DIRTY% = TRUE : FRAME_IDLE% = FALSE
 END SUB
 
 ' ---------------------------------------------------------------------------
@@ -1481,37 +1715,22 @@ END FUNCTION
 
 ' ---------------------------------------------------------------------------
 ' PENP_render_mouse — The MOUSE tab: mouse expression (QB64_GJ_LIB
-' MOUSE_PRESSURE) - the mode row, the made-up pressure meter, each mode's
-' settings (the ones the mode doesn't use dimmed), the tapers and a hint.
+' MOUSE_PRESSURE): the made-up pressure meter and a hint for the mode.
 ' ---------------------------------------------------------------------------
-SUB PENP_render_mouse (lx AS INTEGER)
+SUB PENP_render_mouse ()
     DIM md AS INTEGER, mOn AS INTEGER, v AS SINGLE, slH AS INTEGER, f AS INTEGER, hint AS STRING
-    DIM mx0 AS INTEGER, mx1 AS INTEGER, mw AS INTEGER, my AS INTEGER, tl AS INTEGER, fg AS _UNSIGNED LONG
+    DIM mx0 AS INTEGER, mx1 AS INTEGER, mw AS INTEGER, my AS INTEGER
     md% = _MAX(MEXP_OFF, _MIN(MEXP_MODE_COUNT, CFG.PEN_MOUSE%))
     mOn% = (md% <> MEXP_OFF)
     slH% = FPANEL.sliderH%: f% = FPANEL.fontH%
-    PENP_draw_segs PENP_CTL_MX_MODE, "OFF|FIXED|SPEED|WHEEL", "OFF|FIX|SPD|WHL", md%, TRUE
-
     ' the meter: a slider well with the pressure filling it
     v! = PENP_mx_meter!
     PENP.lastMx! = v!
-    PENP_seg_span PENP_CTL_MX_MODE, mx0%, mx1%, tl%
-    mx1% = mx1% - FPANEL_text_w%("100%") - 6: mw% = mx1% - mx0% - 2: my% = PENP.myMeter%
+    mx0% = PENP.mtX0: mx1% = PENP.mtX1 - FPANEL_text_w%("100%") - 6: mw% = mx1% - mx0% - 2: my% = PENP.myMeter%
     LINE (mx0%, my%)-(mx1%, my% + slH% - 1), THEME.PEN_METER_bg~&, BF
     LINE (mx0%, my%)-(mx1%, my% + slH% - 1), THEME.PEN_METER_border~&, B
     IF v! > 0 THEN LINE (mx0% + 1, my% + 1)-(mx0% + 1 + INT(v! * mw%), my% + slH% - 2), _IIF(TABLET.mexp _ANDALSO MEXP.active, THEME.PEN_METER_fill_active~&, THEME.PEN_METER_fill~&), BF
     IF mOn% THEN FPANEL_text mx1% + 6, my% + (slH% - f%) \ 2, _TRIM$(STR$(INT(v! * 100 + 0.5))) + "%", THEME.PEN_METER_fg~&
-
-    PENP_draw_slider PENP_CTL_MX_LEVEL, FPANEL.pad%, "LEVEL", md% = MEXP_FIXED _ORELSE md% = MEXP_WHEEL
-    PENP_draw_slider PENP_CTL_MX_STEP, FPANEL.pad%, "STEP", md% = MEXP_WHEEL
-    PENP_draw_slider PENP_CTL_MX_LIGHT, FPANEL.pad%, "LIGHT", md% = MEXP_SPEED
-    PENP_draw_slider PENP_CTL_MX_FAST, FPANEL.pad%, "FAST", md% = MEXP_SPEED
-    PENP_draw_slider PENP_CTL_MX_SMOOTH, FPANEL.pad%, "SMOOTH", md% = MEXP_SPEED
-    PENP_draw_checkbox PENP_CTL_MX_INVERT, CFG.PEN_MOUSE_INVERT% <> 0, "FAST = HEAVY", md% = MEXP_SPEED
-    IF mOn% THEN fg~& = THEME.PANEL_label_fg~& ELSE fg~& = THEME.PANEL_disabled_fg~&
-    IF PENP.mxTapY% >= 0 THEN FPANEL_text FPANEL.pad%, PENP.mxTapY%, "TAPER", fg~&
-    PENP_draw_slider PENP_CTL_MX_TIN, _IIF(PENP.inRow% <> 0, FPANEL.pad%, lx%), "IN", mOn%
-    PENP_draw_slider PENP_CTL_MX_TOUT, _IIF(PENP.inRow% <> 0, FPANEL.pad%, lx%), "OUT", mOn%
 
     IF PENP.mhy1% - PENP.mhy0% < f% + 4 _ORELSE PENP.mhx1% - PENP.mhx0% < 24 THEN EXIT SUB
     SELECT CASE md%
