@@ -7,8 +7,11 @@
 '   the tree   sets > actions > steps, a row each; a set / action folds open and shut
 '              (its triangle). Per row an ENABLED box (off = skipped on play); per step a
 '              DIALOG box (on = its dialog shows on play). A click selects, a double-click
-'              renames (a set / action), right-click = its menu.
-'   buttons    STOP / RECORD / PLAY, NEW SET / NEW ACTION / DELETE
+'              renames, right-click = its menu. A step's recorded values are a dim line of
+'              their own under its name.
+'   renaming   in the row (Rick 2026-12-25): a one-field UX form over the name (ACTP.rf).
+'              Enter or a click elsewhere keeps, Esc does not
+'   buttons    STOP / RECORD / PLAY, NEW SET / NEW ACTION / RENAME / DELETE
 ' RECORD records into the selected action (after the selected step); NEW ACTION asks a
 ' name and records into it. PLAY plays the selection: a set, an action, an action from a
 ' step. Colours: the [PANEL] list / checkbox / button keys; PANEL_WARNING_FG = recording.
@@ -28,6 +31,10 @@ CONST ACTPB_PLAY = 3
 CONST ACTPB_NEWSET = 4
 CONST ACTPB_NEWACT = 5
 CONST ACTPB_DEL = 6
+CONST ACTPB_RENAME = 7
+CONST ACTPB_N = 7
+' the recorded values that are switches (check boxes of ASSETS/UI/effects): ON / OFF in the row
+CONST ACTP_SWITCHES = " BLOWINNER BLOWOUTER CBPRESERVEBLACKS CONTIGUOUS EXINNER EXOUTER GROUTON INVMODE MONOON PERSPON PRESERVEBLACKS RIPINNER RIPOUTER SWAPENDS TRITONE "
 CONST ACTPB_SCROLL = 9
 CONST ACTPB_ROW = 1000   ' + node * 4 + part (ACTPP_*)
 CONST ACTPP_NAME = 0
@@ -79,9 +86,16 @@ TYPE ACTP_OBJ
     rowsAll AS INTEGER
     listY   AS INTEGER
     listH   AS INTEGER
-    btnY    AS INTEGER ' the first button row's top (two rows)
+    btnY    AS INTEGER ' the first button row's top (two rows; three when narrow: ACTP_btn_rows%)
+    ren     AS INTEGER ' renaming in the row: the node (0 = no)
+    renNew  AS INTEGER ' ...the press that began it is still down
+    renHeld AS INTEGER ' ...the mouse was pressed on the field
+    renX    AS INTEGER ' ...the field (its units), renW 0 = out of view
+    renY    AS INTEGER
+    renW    AS INTEGER
+    rf      AS LONG    ' ...its form (UX_)
 END TYPE
 DIM SHARED ACTP AS ACTP_OBJ
-DIM SHARED ACTP_VIS(1 TO ACTS_MAX) AS INTEGER ' the rows: their nodes (folded children left out)
-DIM SHARED ACTP_BX(1 TO 6) AS INTEGER, ACTP_BY(1 TO 6) AS INTEGER, ACTP_BW(1 TO 6) AS INTEGER ' the buttons
+DIM SHARED ACTP_VIS(1 TO ACTS_MAX * 2) AS INTEGER ' the rows: their nodes (folded children left out); -node = the values under it
+DIM SHARED ACTP_BX(1 TO ACTPB_N) AS INTEGER, ACTP_BY(1 TO ACTPB_N) AS INTEGER, ACTP_BW(1 TO ACTPB_N) AS INTEGER ' the buttons
 DIM SHARED ACTP_MENU_NEXT AS INTEGER ' DOCK_menu_open: its right-click menu, not the dock's

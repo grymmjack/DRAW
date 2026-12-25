@@ -16,7 +16,7 @@ END FUNCTION
 ' =============================================================================
 
 ''
-' The rows: every node whose set / action is open.
+' The rows: every node whose set / action is open, a step's values in the row under it.
 SUB ACTP_rows ()
     DIM j AS INTEGER, n AS INTEGER, hideBelow AS INTEGER
     hideBelow = -1 ' (a folded node's depth: deeper nodes after it are not listed)
@@ -26,6 +26,7 @@ SUB ACTP_rows ()
             hideBelow = -1
         END IF
         n = n + 1: ACTP_VIS(n) = j
+        IF ACTS_D(j) = 2 THEN IF LEN(ACTS_PRM(j)) THEN n = n + 1: ACTP_VIS(n) = -j
         IF ACTS_D(j) < 2 _ANDALSO ACTS_OPEN(j) = 0 THEN hideBelow = ACTS_D(j)
     NEXT j
     ACTP.rowsAll = n
@@ -53,6 +54,7 @@ SUB ACTP_follow_sel ()
     r = ACTP_row_of%(ACTP.sel)
     IF r = 0 _ORELSE ACTP.rowsFit < 1 THEN EXIT SUB
     IF r - 1 < ACTP.scroll THEN ACTP.scroll = r - 1
+    IF r < ACTP.rowsAll THEN IF ACTP_VIS(r + 1) = -ACTP.sel _ANDALSO ACTP.rowsFit > 1 THEN r = r + 1 ' (its values too)
     IF r - 1 >= ACTP.scroll + ACTP.rowsFit THEN ACTP.scroll = r - ACTP.rowsFit
     ACTP_clamp
 END SUB
@@ -69,31 +71,71 @@ END SUB
 ' =============================================================================
 
 SUB ACTP_layout ()
-    DIM i AS INTEGER, bw AS INTEGER, x AS INTEGER
+    DIM i AS INTEGER, bw AS INTEGER, x AS INTEGER, rows AS INTEGER
     ACTP.rowH = HISTP_row_h% ' (the same rows as the History palette)
-    ACTP.btnY = ACTP.y + ACTP.h - 2 * (ACTP.rowH + 2)
+    rows = ACTP_btn_rows%
+    ACTP.btnY = ACTP.y + ACTP.h - rows * (ACTP.rowH + 2)
     ACTP.listY = ACTP.y + DOCK_own_header_u%(DP_ACTIONS) + 2 ' (under its header)
     ACTP.listH = ACTP.btnY - 2 - ACTP.listY
     IF ACTP.listH < ACTP.rowH + 2 THEN ACTP.listH = ACTP.rowH + 2
     ACTP.rowsFit = _MAX(1, (ACTP.listH - 2) \ ACTP.rowH)
     bw = (ACTP.w - 4 - 2 * 2) \ 3: IF bw < 10 THEN bw = 10
-    FOR i = 1 TO 6
-        x = ACTP.x + 2 + ((i - 1) MOD 3) * (bw + 2)
-        ACTP_BX(i) = x: ACTP_BW(i) = bw
-        ACTP_BY(i) = ACTP.btnY + ((i - 1) \ 3) * (ACTP.rowH + 2)
+    FOR i = ACTPB_STOP TO ACTPB_PLAY
+        ACTP_BX(i) = ACTP.x + 2 + (i - 1) * (bw + 2): ACTP_BW(i) = bw: ACTP_BY(i) = ACTP.btnY
     NEXT i
+    IF rows = 2 THEN ' NEW SET, NEW ACTION, RENAME, DELETE: each as wide as its word, the rest shared
+        bw = (ACTP.w - 4 - 3 * 2 - ACTP_words_w%) \ 4
+        x = ACTP.x + 2
+        FOR i = 1 TO 4
+            ACTP_BX(ACTP_btn_at%(i)) = x: ACTP_BY(ACTP_btn_at%(i)) = ACTP.btnY + ACTP.rowH + 2
+            ACTP_BW(ACTP_btn_at%(i)) = _IIF(i = 4, ACTP.x + ACTP.w - 2 - x, HISTP_word_w%(ACTP_btn_label$(ACTP_btn_at%(i))) + bw)
+            x = x + ACTP_BW(ACTP_btn_at%(i)) + 2
+        NEXT i
+    ELSE ' (narrow: two and two)
+        bw = (ACTP.w - 4 - 2) \ 2
+        FOR i = 1 TO 4
+            ACTP_BX(ACTP_btn_at%(i)) = ACTP.x + 2 + ((i - 1) MOD 2) * (bw + 2): ACTP_BW(ACTP_btn_at%(i)) = bw
+            ACTP_BY(ACTP_btn_at%(i)) = ACTP.btnY + (1 + (i - 1) \ 2) * (ACTP.rowH + 2)
+        NEXT i
+    END IF
     ACTP_rows
     ACTP_clamp
 END SUB
 
 
+''
+' The buttons under STOP / REC / PLAY, in order.
+FUNCTION ACTP_btn_at% (i AS INTEGER)
+    SELECT CASE i
+        CASE 1: ACTP_btn_at% = ACTPB_NEWSET
+        CASE 2: ACTP_btn_at% = ACTPB_NEWACT
+        CASE 3: ACTP_btn_at% = ACTPB_RENAME
+        CASE ELSE: ACTP_btn_at% = ACTPB_DEL
+    END SELECT
+END FUNCTION
+
+
+''
+' Their words' widths together, and how many rows the buttons take: 3 when the four do not fit in one.
+FUNCTION ACTP_words_w% ()
+    DIM i AS INTEGER, w AS INTEGER
+    FOR i = 1 TO 4: w = w + HISTP_word_w%(ACTP_btn_label$(ACTP_btn_at%(i))): NEXT i
+    ACTP_words_w% = w
+END FUNCTION
+
+
+FUNCTION ACTP_btn_rows% ()
+    ACTP_btn_rows% = _IIF(ACTP_words_w% + 4 * 6 + 3 * 2 > ACTP.w - 4, 3, 2)
+END FUNCTION
+
+
 FUNCTION ACTP_min_h% ()
-    ACTP_min_h% = DOCK_own_header_u%(DP_ACTIONS) + 2 + 3 * HISTP_row_h% + 2 + 2 + 2 * (HISTP_row_h% + 2)
+    ACTP_min_h% = DOCK_own_header_u%(DP_ACTIONS) + 2 + 3 * HISTP_row_h% + 2 + 2 + ACTP_btn_rows% * (HISTP_row_h% + 2)
 END FUNCTION
 
 
 FUNCTION ACTP_want_h% ()
-    ACTP_want_h% = DOCK_own_header_u%(DP_ACTIONS) + 2 + 12 * HISTP_row_h% + 2 + 2 + 2 * (HISTP_row_h% + 2)
+    ACTP_want_h% = DOCK_own_header_u%(DP_ACTIONS) + 2 + 12 * HISTP_row_h% + 2 + 2 + ACTP_btn_rows% * (HISTP_row_h% + 2)
 END FUNCTION
 
 
@@ -124,7 +166,7 @@ FUNCTION ACTP_btn_on% (b AS INTEGER)
         CASE ACTPB_REC: ACTP_btn_on% = (ACTS.recording = 0)
         CASE ACTPB_PLAY: ACTP_btn_on% = (ACTP.sel > 0 _ANDALSO ACTS.recording = 0)
         CASE ACTPB_NEWSET, ACTPB_NEWACT: ACTP_btn_on% = TRUE
-        CASE ACTPB_DEL: ACTP_btn_on% = (ACTP.sel > 0)
+        CASE ACTPB_DEL, ACTPB_RENAME: ACTP_btn_on% = (ACTP.sel > 0)
     END SELECT
 END FUNCTION
 
@@ -137,6 +179,7 @@ FUNCTION ACTP_btn_label$ (b AS INTEGER)
         CASE ACTPB_NEWSET: ACTP_btn_label$ = "NEW SET"
         CASE ACTPB_NEWACT: ACTP_btn_label$ = "NEW ACTION"
         CASE ACTPB_DEL: ACTP_btn_label$ = "DELETE"
+        CASE ACTPB_RENAME: ACTP_btn_label$ = "RENAME"
     END SELECT
 END FUNCTION
 
@@ -191,7 +234,8 @@ SUB ACTP_render ()
     DIM fg AS _UNSIGNED LONG, bg AS _UNSIGNED LONG, t AS STRING, lx AS INTEGER, lw AS INTEGER, bx AS INTEGER, by AS INTEGER
     DIM xOn AS INTEGER, xDlg AS INTEGER, xFold AS INTEGER, xName AS INTEGER, tw AS INTEGER, hp AS INTEGER, hn AS INTEGER
     DIM sx AS INTEGER, sy1 AS INTEGER, sy2 AS INTEGER, th AS INTEGER, thY AS INTEGER
-    DIM kt AS STRING
+    DIM kt AS STRING, vals AS INTEGER
+    ACTP.renW = 0
     IF ACTP.visible = 0 _ORELSE ACTP.w <= 0 _ORELSE ACTP.h <= 0 THEN EXIT SUB
     ACTS_load
     LINE (ACTP.x, ACTP.y)-(ACTP.x + ACTP.w - 1, ACTP.y + ACTP.h - 1), THEME.PANEL_bg~&, BF
@@ -212,7 +256,7 @@ SUB ACTP_render ()
     END IF
     FOR r = ACTP.scroll + 1 TO ACTP.scroll + ACTP.rowsFit
         IF ACTP_row_y%(r, ry) = 0 THEN _CONTINUE
-        nd = ACTP_VIS(r)
+        nd = ABS(ACTP_VIS(r)): vals = (ACTP_VIS(r) < 0)
         IF nd = ACTP.sel THEN
             LINE (lx + 1, ry)-(lx + lw - 2, ry + ACTP.rowH - 1), THEME.PANEL_list_sel_bg~&, BF
             fg = THEME.PANEL_list_sel_fg~&
@@ -226,6 +270,14 @@ SUB ACTP_render ()
         END IF
         IF ACTS_ON(nd) = 0 _ANDALSO nd <> ACTP.sel THEN fg = THEME.PANEL_disabled_fg~&
         ACTP_row_x nd, xOn, xDlg, xFold, xName
+        IF vals THEN ' the values of the step above
+            IF nd <> ACTP.sel THEN fg = THEME.PANEL_disabled_fg~&
+            COLOR fg, _RGBA32(0, 0, 0, 0)
+            t = ACTP_values$(nd): sx = lx + lw - 1 - ACTP_SB_W - 2
+            xName = _MAX(xDlg, _MIN(xName, sx - PSL_tw%(t))) ' (under the name; more to the left when it is long)
+            _UPRINTSTRING (xName, ry + (ACTP.rowH - _UFONTHEIGHT) \ 2), HISTP_fit$(t, sx - xName)
+            _CONTINUE
+        END IF
         cy = ry + (ACTP.rowH - ACTP_BOX) \ 2
         ACTP_check_box xOn, cy, ACTS_ON(nd), FALSE, (hn = nd _ANDALSO hp = ACTPP_ON)
         IF ACTS_D(nd) = 2 _ANDALSO ACTS_CMD(nd) >= 0 THEN ACTP_check_box xDlg, cy, ACTS_DLG(nd), TRUE, (hn = nd _ANDALSO hp = ACTPP_DLG)
@@ -243,6 +295,10 @@ SUB ACTP_render ()
             cy = ry + ACTP.rowH \ 2
             ACTP_dot xName + 3, cy, THEME.PANEL_warning_fg~&
             xName = xName + 9
+        END IF
+        IF nd = ACTP.ren THEN ' (being renamed: its field, drawn last)
+            ACTP.renX = xName - 3: ACTP.renY = ry: ACTP.renW = lx + lw - 1 - ACTP_SB_W - 1 - ACTP.renX
+            _CONTINUE
         END IF
         t = UCASE$(ACTS_NM(nd))
         IF ACTS_D(nd) = 2 _ANDALSO ACTS_CMD(nd) = ACTS_CMD_STOP THEN t = "STOP: " + t
@@ -265,7 +321,7 @@ SUB ACTP_render ()
         LINE (sx, thY)-(sx + ACTP_SB_W - 2, thY + th - 1), THEME.PANEL_scrollbar_thumb~&, BF
     END IF
     ' the buttons
-    FOR b = 1 TO 6
+    FOR b = 1 TO ACTPB_N
         bx = ACTP_BX(b): by = ACTP_BY(b)
         IF ACTP_btn_on%(b) = 0 THEN
             bg = THEME.PANEL_button_disabled_bg~&: fg = THEME.PANEL_disabled_fg~&
@@ -295,6 +351,7 @@ SUB ACTP_render ()
         COLOR fg, _RGBA32(0, 0, 0, 0)
         _UPRINTSTRING (xName, by + 1 + (ACTP.rowH - _UFONTHEIGHT) \ 2), t
     NEXT b
+    IF ACTP.ren THEN ACTP_ren_draw
     _FONT oldFont&
 END SUB
 
@@ -308,7 +365,7 @@ END SUB
 FUNCTION ACTP_hit% (mx AS INTEGER, my AS INTEGER)
     DIM b AS INTEGER, r AS INTEGER, lx AS INTEGER, lw AS INTEGER, nd AS INTEGER
     DIM xOn AS INTEGER, xDlg AS INTEGER, xFold AS INTEGER, xName AS INTEGER, p AS INTEGER
-    FOR b = 1 TO 6
+    FOR b = 1 TO ACTPB_N
         IF mx >= ACTP_BX(b) _ANDALSO mx < ACTP_BX(b) + ACTP_BW(b) _ANDALSO my >= ACTP_BY(b) _ANDALSO my <= ACTP_BY(b) + ACTP.rowH THEN ACTP_hit% = b: EXIT FUNCTION
     NEXT b
     lx = ACTP.x + 2: lw = ACTP.w - 4
@@ -316,7 +373,8 @@ FUNCTION ACTP_hit% (mx AS INTEGER, my AS INTEGER)
     IF ACTP.rowsAll > ACTP.rowsFit _ANDALSO mx >= lx + lw - 2 - ACTP_SB_W THEN ACTP_hit% = ACTPB_SCROLL: EXIT FUNCTION
     r = ACTP.scroll + 1 + (my - ACTP.listY - 1) \ ACTP.rowH
     IF r < 1 _ORELSE r > ACTP.rowsAll _ORELSE r - 1 >= ACTP.scroll + ACTP.rowsFit THEN EXIT FUNCTION
-    nd = ACTP_VIS(r)
+    nd = ABS(ACTP_VIS(r))
+    IF ACTP_VIS(r) < 0 THEN ACTP_hit% = ACTPB_ROW + nd * 4 + ACTPP_NAME: EXIT FUNCTION ' (its values: the step)
     ACTP_row_x nd, xOn, xDlg, xFold, xName
     p = ACTPP_NAME
     IF mx >= xOn - 2 _ANDALSO mx < xOn + ACTP_BOX + 1 THEN p = ACTPP_ON
@@ -339,6 +397,7 @@ SUB ACTP_track (inX AS INTEGER, inY AS INTEGER)
     DIM h AS INTEGER
     IF ACTP_is_over_area%(inX, inY) THEN h = ACTP_hit%(PSURF_mx%(DP_ACTIONS, inX), PSURF_my%(DP_ACTIONS, inY))
     IF h <> ACTP.hover THEN ACTP.hover = h: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+    IF ACTP.ren > 0 _ANDALSO ACTP.renHeld = 0 THEN IF ACTP_on_ren%(inX, inY) THEN UXD_mouse ACTP.rf, PSURF_mx%(DP_ACTIONS, inX) - ACTP.renX, PSURF_my%(DP_ACTIONS, inY) - ACTP.renY, 0
 END SUB
 
 
@@ -359,9 +418,11 @@ FUNCTION ACTP_click% (inX AS INTEGER, inY AS INTEGER)
     IF ACTP_is_over_area%(inX, inY) = 0 THEN EXIT FUNCTION
     ACTP_click% = TRUE
     my = PSURF_my%(DP_ACTIONS, inY)
+    IF ACTP_on_ren%(inX, inY) THEN ACTP.renHeld = TRUE: UXD_mouse ACTP.rf, PSURF_mx%(DP_ACTIONS, inX) - ACTP.renX, my - ACTP.renY, 1: EXIT FUNCTION
+    ACTP_ren_leave
     id = ACTP_hit%(PSURF_mx%(DP_ACTIONS, inX), my)
     SELECT CASE id
-        CASE 1 TO 6: IF ACTP_btn_on%(id) THEN ACTP_button id
+        CASE 1 TO ACTPB_N: IF ACTP_btn_on%(id) THEN ACTP_button id
         CASE ACTPB_SCROLL
             ACTP.drag = TRUE
             ACTP_scroll_to my
@@ -381,7 +442,7 @@ FUNCTION ACTP_click% (inX AS INTEGER, inY AS INTEGER)
                     ACTS_save_set ACTS_up%(nd, 0)
                     ACTP.sel = nd
                 CASE ELSE
-                    IF VAL_dbl%(DP_ACTIONS * 100000 + nd) _ANDALSO (ACTS_D(nd) < 2 _ORELSE ACTS_CMD(nd) = ACTS_CMD_STOP) THEN
+                    IF VAL_dbl%(DP_ACTIONS * 100000 + nd) THEN
                         ACTP.sel = nd
                         ACTP_rename nd
                     ELSE
@@ -402,11 +463,19 @@ SUB ACTP_button (b AS INTEGER)
         CASE ACTPB_NEWSET: CMD_execute_action ACTP_ACT_NEWSET
         CASE ACTPB_NEWACT: CMD_execute_action ACTP_ACT_NEWACT
         CASE ACTPB_DEL: CMD_execute_action ACTP_ACT_DELETE
+        CASE ACTPB_RENAME: ACTP_rename ACTP.sel
     END SELECT
 END SUB
 
 
 FUNCTION ACTP_drag_frame% (inY AS INTEGER, held AS INTEGER)
+    IF ACTP.renHeld THEN ' (the name being typed: text marked with the mouse)
+        ACTP_drag_frame% = (held <> 0)
+        IF ACTP.ren THEN UXD_mouse ACTP.rf, PSURF_mx%(DP_ACTIONS, MOUSE.RAW_X%) - ACTP.renX, PSURF_my%(DP_ACTIONS, inY) - ACTP.renY, _IIF(held, 1, 0)
+        IF held = 0 THEN ACTP.renHeld = FALSE
+        GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+        EXIT FUNCTION
+    END IF
     IF ACTP.drag = 0 THEN EXIT FUNCTION
     ACTP_drag_frame% = TRUE
     IF held = 0 _ORELSE ACTP.visible = 0 THEN
@@ -435,6 +504,7 @@ FUNCTION ACTP_right% (inX AS INTEGER, inY AS INTEGER)
     DIM id AS INTEGER
     IF ACTP_is_over_area%(inX, inY) = 0 THEN EXIT FUNCTION
     ACTP_right% = TRUE
+    ACTP_ren_leave
     id = ACTP_hit%(PSURF_mx%(DP_ACTIONS, inX), PSURF_my%(DP_ACTIONS, inY))
     IF id >= ACTPB_ROW THEN ACTP.sel = (id - ACTPB_ROW) \ 4
     ACTP_MENU_NEXT = TRUE
@@ -464,7 +534,7 @@ SUB ACTP_menu_build ()
         IF LEN(ACTS_key_text$(ACTP.sel)) THEN POPUP_MENU_set_item n, "Clear Key", "", ACTP_MV_UNKEY, 0: n = n + 1
         POPUP_MENU_set_item n, "Batch...", "", ACTP_MV_BATCH, _IIF(ACTS.recording, POPUP_MENU_FLAG_DISABLED, 0): n = n + 1
     END IF
-    POPUP_MENU_set_item n, "Rename...", "", ACTP_MV_RENAME, _IIF(hasSel _ANDALSO ACTP.sel > 0, 0, POPUP_MENU_FLAG_DISABLED): n = n + 1
+    POPUP_MENU_set_item n, "Rename", "", ACTP_MV_RENAME, _IIF(hasSel _ANDALSO ACTP.sel > 0, 0, POPUP_MENU_FLAG_DISABLED): n = n + 1
     POPUP_MENU_set_item n, "Duplicate", "", ACTP_MV_DUP, fl: n = n + 1
     POPUP_MENU_set_item n, "Delete...", "", ACTP_MV_DELETE, fl: n = n + 1
     POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
@@ -649,21 +719,136 @@ SUB ACTP_key_clear (nd AS INTEGER)
 END SUB
 
 
+''
+' Rename node nd in its row: a field over its name, all of it marked.
 SUB ACTP_rename (nd AS INTEGER)
-    DIM nm AS STRING, s AS INTEGER, what AS STRING
+    DIM keep AS LONG, d AS LONG, fnt AS LONG, h AS STRING, r AS INTEGER
     IF nd < 1 _ORELSE nd > ACTS_N THEN EXIT SUB
-    what = MID$("Set   ActionStep  ", ACTS_D(nd) * 6 + 1, 6)
-    IF ACTS_D(nd) = 2 _ANDALSO ACTS_CMD(nd) = ACTS_CMD_STOP THEN what = "Stop"
-    nm = _TRIM$(DRAW_ask$("Rename " + _TRIM$(what), "New name:", ACTS_NM(nd), "NAME NAME"))
-    IF LEN(nm) = 0 _ORELSE nm = ACTS_NM(nd) THEN EXIT SUB
+    ACTP_ren_leave
+    ACTP.sel = nd: ACTP_follow_sel
+    h = _TOSTR$(HISTP_row_h%)
+    keep = UX_CUR: d = _DEST: fnt = _FONT
+    _DEST 0
+    ACTP.rf = UX_load_string%("<style>body { margin: 0; background-color: transparent; } form { display: flex; width: 100%; height: " + h + "px; } form > input { flex: 1 1 0; width: 1px; min-width: 20px; height: " + h + "px; padding: 0 2px; }</style><form id='ACTP_REN'><input type='text' name='N'></form>")
+    IF ACTP.rf > 0 THEN
+        UX_set "N", ACTS_NM(nd)
+        r = UXD_update%(ACTP.rf, _MAX(40, ACTP.w \ 2), HISTP_row_h%)
+        UX_use ACTP.rf
+        IF UX_focus%("[name=N]") THEN UXW_select
+        ACTP.ren = nd: ACTP.renNew = TRUE: ACTP.renHeld = FALSE
+        STATUS_flash _IIF(ACTS_D(nd) = 2 _ANDALSO ACTS_CMD(nd) = ACTS_CMD_STOP, "THE STOP'S MESSAGE", "RENAME") + ": ENTER KEEPS, ESC DOES NOT"
+    ELSE
+        _LOGWARN "ACTIONS: the name's field did not load: " + UX_LAST_ERROR: ACTP.rf = 0
+    END IF
+    _DEST d: _FONT fnt
+    IF keep > 0 THEN UX_use keep
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+
+''
+' Take what was typed as the name: "" = done, else why it cannot be.
+FUNCTION ACTP_ren_take$ ()
+    DIM nm AS STRING, nd AS INTEGER, s AS INTEGER, keep AS LONG
+    nd = ACTP.ren
+    IF nd < 1 _ORELSE nd > ACTS_N THEN EXIT FUNCTION
+    keep = UX_CUR: UX_use ACTP.rf
+    nm = _TRIM$(UX_get$("N"))
+    IF keep > 0 THEN UX_use keep
+    IF LEN(nm) = 0 THEN ACTP_ren_take$ = "IT NEEDS A NAME": EXIT FUNCTION
+    IF nm = ACTS_NM(nd) THEN EXIT FUNCTION
     IF ACTS_D(nd) = 0 THEN
         s = ACTS_set_named%(nm)
-        IF s > 0 _ANDALSO s <> nd THEN STATUS_flash "A SET CALLED " + UCASE$(nm) + " EXISTS": EXIT SUB
+        IF s > 0 _ANDALSO s <> nd THEN ACTP_ren_take$ = "A SET CALLED " + UCASE$(nm) + " EXISTS": EXIT FUNCTION
     END IF
     ACTS_NM(nd) = nm
     ACTS_save_set ACTS_up%(nd, 0)
     ACTS_touch
+END FUNCTION
+
+
+''
+' The field goes away (what is in it is not looked at).
+SUB ACTP_ren_end ()
+    DIM keep AS LONG
+    IF ACTP.rf > 0 THEN
+        keep = UX_CUR: UX_use ACTP.rf: UX_free
+        IF keep > 0 _ANDALSO keep <> ACTP.rf THEN UX_use keep
+    END IF
+    ACTP.rf = 0: ACTP.ren = 0: ACTP.renHeld = FALSE: ACTP.renNew = FALSE: ACTP.renW = 0
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
 END SUB
+
+
+''
+' Renaming and something else was clicked: the name is kept (one that cannot be: the old one).
+SUB ACTP_ren_leave ()
+    DIM why AS STRING
+    IF ACTP.ren = 0 THEN EXIT SUB
+    why = ACTP_ren_take$
+    IF LEN(why) THEN STATUS_flash why + ": THE OLD NAME STAYS"
+    ACTP_ren_end
+END SUB
+
+
+SUB ACTP_ren_draw ()
+    DIM r AS INTEGER
+    IF ACTP.renW <= 0 _ORELSE ACTP.rf <= 0 THEN EXIT SUB
+    r = UXD_update%(ACTP.rf, ACTP.renW, ACTP.rowH)
+    UXD_put ACTP.rf, ACTP.renX, ACTP.renY
+END SUB
+
+
+''
+' The pointer (window px) is on the name being typed.
+FUNCTION ACTP_on_ren% (inX AS INTEGER, inY AS INTEGER)
+    DIM mx AS INTEGER, my AS INTEGER
+    IF ACTP.ren = 0 _ORELSE ACTP.renW <= 0 THEN EXIT FUNCTION
+    IF ACTP_is_over_area%(inX, inY) = 0 THEN EXIT FUNCTION
+    mx = PSURF_mx%(DP_ACTIONS, inX): my = PSURF_my%(DP_ACTIONS, inY)
+    ACTP_on_ren% = (mx >= ACTP.renX _ANDALSO mx < ACTP.renX + ACTP.renW _ANDALSO my >= ACTP.renY _ANDALSO my < ACTP.renY + ACTP.rowH)
+END FUNCTION
+
+
+FUNCTION ACTP_typing% ()
+    ACTP_typing% = (ACTP.ren > 0 _ANDALSO ACTP.visible <> 0)
+END FUNCTION
+
+
+''
+' A key from the main loop (a _KEYHIT value): TRUE while a name is typed - then every other
+' waiting key is its too. Enter keeps it (one that cannot be: it says why and stays), Esc does not.
+FUNCTION ACTP_key% (k AS LONG)
+    DIM kk AS LONG, r AS INTEGER, ends AS INTEGER, why AS STRING
+    IF k = 0 _ORELSE ACTP_typing% = 0 THEN EXIT FUNCTION
+    ACTP_key% = TRUE
+    kk = k
+    DO
+        IF kk = 13 _ORELSE kk = 27 THEN ends = kk ELSE r = UXD_key%(ACTP.rf, kk)
+        kk = _KEYHIT
+    LOOP UNTIL kk = 0
+    DO WHILE LEN(INKEY$): LOOP ' (the same presses wait in INKEY$)
+    IF ends = 13 THEN why = ACTP_ren_take$: IF LEN(why) THEN STATUS_flash why: ends = 0
+    IF ends THEN ACTP_ren_end
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END FUNCTION
+
+
+''
+' Each frame (DRAW.BAS): a press elsewhere, the panel closed or the row gone ends the typing;
+' its caret blinks. TRUE = it looks different.
+FUNCTION ACTP_ren_frame% ()
+    STATIC wasB AS INTEGER ' (MOUSE.OLD_B1% has caught up by now)
+    DIM pr AS INTEGER
+    pr = (MOUSE.B1% <> 0 _ANDALSO wasB = 0): wasB = MOUSE.B1%
+    IF ACTP.ren = 0 THEN EXIT FUNCTION
+    IF MOUSE.B1% = 0 _ANDALSO ACTP.renNew <> 0 THEN ACTP.renNew = FALSE: pr = FALSE
+    IF ACTP.visible = 0 _ORELSE ACTP.ren > ACTS_N THEN ACTP_ren_leave: EXIT FUNCTION
+    IF pr <> 0 _ANDALSO ACTP.renNew = 0 _ANDALSO ACTP.renHeld = 0 THEN
+        IF ACTP_on_ren%(MOUSE.RAW_X%, MOUSE.RAW_Y%) = 0 THEN ACTP_ren_leave: EXIT FUNCTION
+    END IF
+    IF ACTP.renW > 0 THEN ACTP_ren_frame% = UXD_update%(ACTP.rf, ACTP.renW, ACTP.rowH)
+END FUNCTION
 
 
 ''
@@ -750,6 +935,7 @@ FUNCTION ACTP_tip_at% (inX AS INTEGER, inY AS INTEGER, txt AS STRING)
         CASE ACTPB_PLAY: txt = "PLAY THE SELECTION: A SET, AN ACTION, OR AN ACTION FROM THE SELECTED STEP" + CHR$(10) + "ONE UNDO STEP"
         CASE ACTPB_NEWSET: txt = "NEW SET: A FOLDER OF ACTIONS (ONE FILE)"
         CASE ACTPB_NEWACT: txt = "NEW ACTION: NAME IT, THEN IT RECORDS UNTIL STOP"
+        CASE ACTPB_RENAME: txt = "RENAME THE SELECTION IN ITS ROW" + CHR$(10) + "ENTER KEEPS THE NAME, ESC DOES NOT"
         CASE ACTPB_DEL: txt = "DELETE THE SELECTION (A SET OR AN ACTION ASKS FIRST)"
         CASE ACTPB_SCROLL: txt = "DRAG TO SCROLL"
         CASE IS >= ACTPB_ROW
@@ -767,6 +953,7 @@ FUNCTION ACTP_tip_at% (inX AS INTEGER, inY AS INTEGER, txt AS STRING)
                             IF ACTS_CMD(nd) = ACTS_CMD_STOP THEN txt = "STOP: PLAY SHOWS THIS MESSAGE - CONTINUE OR STOP" + CHR$(10) + txt + CHR$(10) + "DOUBLE-CLICK TO CHANGE THE MESSAGE"
                             IF LEN(ACTS_PRM(nd)) THEN txt = txt + CHR$(10) + "VALUES: " + ACTP_prm_text$(LEFT$(ACTS_PRM(nd), 160)) + _IIF(LEN(ACTS_PRM(nd)) > 160, "...", "")
                             IF ACTS_CMD(nd) = ACTS_CMD_TOOL THEN txt = txt + CHR$(10) + "A TOOL STEP: DRAWN AGAIN ON THE CURRENT LAYER, IN ITS RECORDED COLOR + SIZE"
+                            IF ACTS_CMD(nd) <> ACTS_CMD_STOP THEN txt = txt + CHR$(10) + "DOUBLE-CLICK TO RENAME"
                             txt = txt + CHR$(10) + "PLAY WITH IT SELECTED: ITS ACTION FROM HERE"
                     END SELECT
             END SELECT
@@ -792,23 +979,58 @@ END FUNCTION
 
 
 ''
+' The dim line under a step: its values, the short way ("" = it has none). A tool step's name
+' says where it was drawn: here its color and size.
+FUNCTION ACTP_values$ (nd AS INTEGER)
+    DIM p AS STRING, i AS LONG, j AS LONG, e AS LONG, k AS STRING, v AS STRING, t AS STRING
+    IF LEN(ACTS_PRM(nd)) = 0 THEN EXIT FUNCTION
+    p = ACTS_PRM(nd) + CHR$(10): i = 1
+    DO
+        j = INSTR(i, p, CHR$(10)): IF j = 0 THEN EXIT DO
+        e = INSTR(i, p, "=")
+        IF e > i _ANDALSO e < j THEN
+            k = UCASE$(MID$(p, i, e - i)): v = MID$(p, e + 1, _MIN(j - e - 1, 80))
+            IF ACTS_CMD(nd) = ACTS_CMD_TOOL THEN
+                SELECT CASE k
+                    CASE "TOOL", "PTS", "X1", "Y1", "X2", "Y2", "FILLED": k = ""
+                    CASE "COLOR": v = "#" + RIGHT$("00000" + HEX$(VAL(v) AND &HFFFFFF~&), 6)
+                END SELECT
+            END IF
+            IF k = "DITHER" THEN IF VAL(v) < 0 THEN v = "OFF" ELSE v = DITHER_algorithm_name$(VAL(v)) ' (a list: -1 = none)
+            IF (v = "-1" _ORELSE v = "0") _ANDALSO INSTR(ACTP_SWITCHES, " " + k + " ") > 0 THEN v = _IIF(v = "0", "OFF", "ON")
+            IF LEN(k) THEN t = t + _IIF(LEN(t), ", ", "") + k + " " + v
+        END IF
+        i = j + 1
+    LOOP UNTIL LEN(t) > 200
+    ACTP_values$ = UCASE$(t)
+END FUNCTION
+
+
+''
 ' QA dump: ACTP visible x y w h rowH rowsFit rowsAll scroll sel recording playing listY listH,
-' ACTPB b x y w (buttons), ACTPR row node depth on dlg open cmd name (rows) - its units.
+' ACTPB b x y w (buttons), ACTPR row node depth on dlg open cmd name (rows), ACTPV row node |values
+' (the line under a step), ACTPN node x y w h |typed so far (a name in its row) - its units.
 FUNCTION ACTP_dump$ ()
-    DIM d AS STRING, lf AS STRING, i AS INTEGER, nd AS INTEGER
+    DIM d AS STRING, lf AS STRING, i AS INTEGER, nd AS INTEGER, keep AS LONG
     lf = CHR$(10)
     d = "ACTP" + DOCK_n$(ACTP.visible <> 0) + DOCK_n$(ACTP.x) + DOCK_n$(ACTP.y) + DOCK_n$(ACTP.w) + DOCK_n$(ACTP.h)
     d = d + DOCK_n$(ACTP.rowH) + DOCK_n$(ACTP.rowsFit) + DOCK_n$(ACTP.rowsAll) + DOCK_n$(ACTP.scroll) + DOCK_n$(ACTP.sel)
     d = d + DOCK_n$(ACTS.recording) + DOCK_n$(ACTS.playing <> 0) + DOCK_n$(ACTP.listY) + DOCK_n$(ACTP.listH) + DOCK_n$(ACTS.lastRun) + DOCK_n$(ACTS.lastSkip) + DOCK_n$(ACTS.halted <> 0) + DOCK_n$(ACTS.batchFail) + lf
     IF ACTP.visible THEN
-        FOR i = 1 TO 6
+        FOR i = 1 TO ACTPB_N
             d = d + "ACTPB" + DOCK_n$(i) + DOCK_n$(ACTP_BX(i)) + DOCK_n$(ACTP_BY(i)) + DOCK_n$(ACTP_BW(i)) + lf
         NEXT i
         FOR i = 1 TO _MIN(ACTP.rowsAll, 300)
             nd = ACTP_VIS(i)
+            IF nd < 0 THEN d = d + "ACTPV" + DOCK_n$(i) + DOCK_n$(-nd) + " |" + ACTP_values$(-nd) + lf: _CONTINUE
             IF ACTS_KEY(nd) > 0 THEN d = d + "ACTPK" + DOCK_n$(nd) + DOCK_n$(ACTS_KEY(nd)) + " " + ACTS_key_text$(nd) + lf
             d = d + "ACTPR" + DOCK_n$(i) + DOCK_n$(nd) + DOCK_n$(ACTS_D(nd)) + DOCK_n$(ACTS_ON(nd) <> 0) + DOCK_n$(ACTS_DLG(nd) <> 0) + DOCK_n$(ACTS_OPEN(nd) <> 0) + DOCK_n$(ACTS_CMD(nd)) + " " + ACTS_NM(nd) + lf
         NEXT i
+    END IF
+    IF ACTP.ren THEN
+        keep = UX_CUR: UX_use ACTP.rf
+        d = d + "ACTPN" + DOCK_n$(ACTP.ren) + DOCK_n$(ACTP.renX) + DOCK_n$(ACTP.renY) + DOCK_n$(ACTP.renW) + DOCK_n$(ACTP.rowH) + " |" + UX_get$("N") + lf
+        IF keep > 0 THEN UX_use keep
     END IF
     ACTP_dump$ = d
 END FUNCTION

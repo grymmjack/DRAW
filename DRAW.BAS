@@ -647,6 +647,7 @@ DO
         IF LPP_key%(k&) THEN k& = 0 ' a text field of the Layer Properties form is edited: it takes the keys (GUI/LAYER-PROPS)
         IF PENP_key%(k&) THEN k& = 0 ' ...a number of the Pen Control panel (GUI/PEN-PANEL)
         IF TXP_key%(k&) THEN k& = 0 ' ...FIND of the TEXTMODE panel (GUI/TEXTMODE-PANEL)
+        IF ACTP_key%(k&) THEN k& = 0 ' ...a name typed in a row of the Actions palette (GUI/ACTIONS-PANEL)
         IF DSP_key%(k&) THEN k& = 0 ' the DRAW STRING panel's editor has the focus: it takes the keys (GUI/DRAW-STR-PANEL)
     END IF
     LAST_KEYHIT_RAW& = k&
@@ -835,6 +836,7 @@ DO
     IF STATUS_NEEDS_REDRAW% THEN FRAME_IDLE% = FALSE
     IF PENP_needs_redraw% THEN FRAME_IDLE% = FALSE: GUI_NEEDS_REDRAW% = TRUE ' Pen Control panel live meter
     IF TXP_find_frame% THEN FRAME_IDLE% = FALSE: GUI_NEEDS_REDRAW% = TRUE ' the TEXTMODE panel's FIND
+    IF ACTP_ren_frame% THEN FRAME_IDLE% = FALSE: GUI_NEEDS_REDRAW% = TRUE ' a name typed in the Actions palette
     IF ANIMP_needs_redraw% THEN FRAME_IDLE% = FALSE: GUI_NEEDS_REDRAW% = TRUE ' Animation panel: a held stepper repeats
     IF AB_bin_needs_redraw% THEN FRAME_IDLE% = FALSE: GUI_NEEDS_REDRAW% = TRUE ' a hovered AnimBrush bin plays (TOOLS/ANIM-BRUSH)
     IF BROWSER_pv_needs_redraw% THEN FRAME_IDLE% = FALSE ' the Browser's preview plays an animation (GUI/BROWSER)

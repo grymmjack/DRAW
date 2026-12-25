@@ -80,7 +80,7 @@ ap_click() {
     esac
     click "$(vx "$x")" "$(vy "$ry")"; wait_for 0.6 "row $1 $2"; dk_park
 }
-ap_btn() { # B (1 STOP 2 REC 3 PLAY 4 NEW SET 5 NEW ACTION 6 DELETE)
+ap_btn() { # B (1 STOP 2 REC 3 PLAY 4 NEW SET 5 NEW ACTION 6 DELETE 7 RENAME)
     local bx by bw
     ap_read
     read -r _ _ bx by bw <<< "$(grep -m1 "^ACTPB $1 " "$DK_DUMP")"
@@ -121,7 +121,7 @@ dk_begin
 ap_read
 (( A_VIS != 0 && A_W > 0 )) && pass "the palette shows (${A_W}x$A_H at $A_X,$A_Y)" || fail "the palette is not shown (ACTP '$A_VIS')"
 dk_docked actions && pass "docked (slot $P_SLOT)" || fail "not docked [$(grep -m1 '^P actions ' "$DK_DUMP")]"
-(( $(grep -c '^ACTPB ' "$DK_DUMP") == 6 )) && pass "6 buttons" || fail "$(grep -c '^ACTPB ' "$DK_DUMP") buttons"
+(( $(grep -c '^ACTPB ' "$DK_DUMP") == 7 )) && pass "7 buttons" || fail "$(grep -c '^ACTPB ' "$DK_DUMP") buttons"
 rm -rf "$ACTDIR"
 ap_menu 9109 "Reload Action Sets"
 ap_read
@@ -377,8 +377,8 @@ snap_region $TX $TY $TW $TH "ap-t4"
 assert_regions_same "$T0" "$SNAP_RESULT" "ONE Ctrl+Z undoes all five" 0
 
 # --- 6. fold -------------------------------------------------------------------------------------------
-# the list followed the selection down (10 rows now): wheel it back to the top so row 1 is on screen
-ap_read; for _i in 1 2 3 4 5 6 7 8 9 10 11 12; do (( A_SC > 0 )) || break; scroll_up "$(vx $(( A_X + 60 )))" "$(vy $(( A_LY + 4 )))"; wait_for 0.3 "list up"; dk_park; ap_read; done
+# the list followed the selection down (the values under the steps are rows too): wheel it back to the top so row 1 is on screen
+ap_read; for _i in {1..40}; do (( A_SC > 0 )) || break; scroll_up "$(vx $(( A_X + 60 )))" "$(vy $(( A_LY + 4 )))"; wait_for 0.3 "list up"; dk_park; ap_read; done
 (( A_SC == 0 )) || fail "list still scrolled ($A_SC) before the fold checks"
 RA0=$A_RA
 ap_find "Default Actions" 0; ap_click "$R_ROW" fold; ap_read

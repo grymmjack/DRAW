@@ -102,6 +102,12 @@ names, dirty flag, zoom / pan restored; undo history lost - noted in the manual)
 `--action SET/NAME` (or NAME) plays on the FILE before its exports; with `--batch-in DIR
 [--batch-out OUT] [--batch-format EXT]` the folder instead (exit 1 if any failed or none).
 QA actions-palette.sh 5e (GUI), actions-batch.sh (CLI, 9 checks). Dump ACTP ... batchFail.
+2026-12-25 (Rick, docked panels mockup): a step's values are a row of their own under it
+(`ACTP_VIS` = -node, `ACTP_values$`; a tool step: color + size, its name says where), and names
+are typed in the row: a one-field UX form (`ACTP.rf`, `ACTP_rename`, `ACTP_ren_*`, `ACTP_key%`,
+`ACTP_ren_frame%`, `CTX_TEXT_ACTIVE`), RENAME button (`ACTPB_RENAME` 7; three button rows when
+narrow, `ACTP_btn_rows%`). Dump `ACTPV`, `ACTPN`, QA `actions-rename.sh`. Not decided: dragging
+steps into order, UP / DOWN.
 Phase 3, first slice (2026-11-22): tool steps. `STEP -2` (`ACTS_CMD_TOOL`), PARAM TOOL= X1= Y1=
 X2= Y2= (rect / ellipse FILLED=, ellipse SLICES= RINGS=) COLOR= (DRAW_COLOR, the colour it drew
 with - FG or BG by button) SIZE= (BRUSH_SIZE.CURRENT index); a brush stroke PTS="x,y x,y ..." (up
