@@ -1,0 +1,625 @@
+''
+' DRAW - TOOLS/TM-USED-RUN.BM: USED in the TEXTMODE panel (TOOLS/TM-USED-RUN.BI)
+' =============================================================================
+$INCLUDEONCE
+
+SUB TXU_action (act AS INTEGER)
+    SELECT CASE act
+        CASE TXU_ACT_SHOW
+            IF CFG.TEXTMODE_PANEL% = 0 THEN TXP_toggle
+            TXP_open_sync
+            IF TXP_OPEN(TXP_SEC_USED) = 0 THEN TXP_sec_toggle TXP_SEC_USED
+            TXP.scroll = 32000 ' (the layout brings it back to the last that shows it)
+            IF TM_io_slot% = 0 THEN STATUS_flash "USED: PICK A TEXTMODE LAYER"
+        CASE TXU_ACT_EXPORT: TXU_export
+    END SELECT
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' It shows: the panel is up, the section open and not hidden by FIND.
+FUNCTION TXU_on% ()
+    TXU_on% = (TXP.visible <> 0 _ANDALSO TXP_OPEN(TXP_SEC_USED) <> 0 _ANDALSO LEN(TXP.find) = 0)
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' Counting
+' ---------------------------------------------------------------------------
+
+''
+' The slot and the cells counted: the marked block of the layer being edited, else all of it.
+SUB TXU_scope ()
+    DIM s AS INTEGER
+    s = TM_io_slot%
+    TXU.s = s: TXU.inBlk = FALSE
+    IF s = 0 THEN EXIT SUB
+    IF TXU.block THEN TXU.inBlk = TXU_marked%
+    IF TXU.inBlk = 0 THEN TXU.c1 = 0: TXU.r1 = 0: TXU.c2 = TM(s).cols - 1: TXU.r2 = TM(s).rows - 1
+END SUB
+
+''
+' TRUE: the edited layer has a marked block, its cells in TXU.c1 ...
+FUNCTION TXU_marked% ()
+    DIM c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER, s AS INTEGER
+    s = TM_edit_slot%: IF s = 0 THEN EXIT FUNCTION
+    IF TM_sel_rect%(s, c1, r1, c2, r2) = 0 THEN EXIT FUNCTION
+    TXU.c1 = c1: TXU.r1 = r1: TXU.c2 = c2: TXU.r2 = r2: TXU_marked% = TRUE
+END FUNCTION
+
+''
+' Count again when the layer, the block, the cells or the way it is listed changed. A very big layer
+' waits for the end of a stroke.
+SUB TXU_sync ()
+    DIM k AS STRING, i AS LONG, s AS INTEGER, seen AS INTEGER, fresh AS INTEGER
+    TXU_scope: s = TXU.s
+    IF s = 0 THEN TXU_N = 0: TXU.sig = "": TXU.pin = -1: TXU.hot = -1: TXU.art = -1: EXIT SUB
+    k = STR$(s) + STR$(TEXT_LAYER_DATA(s).startX) + STR$(TXU.c1) + STR$(TXU.r1) + STR$(TXU.c2) + STR$(TXU.r2) + STR$(TM(s).kind) + STR$(TM(s).cols) + STR$(TM(s).bgMode) + TM(s).scrBg + STR$(TXU.tabNo) + STR$(TXU.byCode)
+    fresh = (k <> TXU.sig)
+    IF fresh = 0 THEN
+        IF LEN(TM_CELLS(s)) > 80000 _ANDALSO MOUSE.B1% THEN EXIT SUB
+        IF TXU_WAS = TM_CELLS(s) THEN EXIT SUB
+    END IF
+    TXU.sig = k: TXU_WAS = TM_CELLS(s): TXU.gen = TXU.gen + 1
+    TXU_count s, TXU.c1, TXU.r1, TXU.c2, TXU.r2
+    TXU_list s, TXU.c1, TXU.r1, TXU.c2, TXU.r2, TXU.tabNo, _NEGATE TXU.byCode
+    IF TXU.pin >= 0 THEN
+        FOR i = 1 TO TXU_N: IF TXU_R(i).k = TXU.pin THEN seen = TRUE: EXIT FOR
+        NEXT i
+        IF seen = 0 THEN TXU.pin = -1
+    END IF
+    TXU.hot = -1: TXU.art = -1
+    TXU_top_set TXU.top
+    SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+FUNCTION TXU_row_of& (k AS LONG) ' the row of k, 0 = none
+    DIM i AS LONG
+    IF k < 0 THEN EXIT FUNCTION
+    FOR i = 1 TO TXU_N: IF TXU_R(i).k = k THEN TXU_row_of& = i: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+FUNCTION TXU_shown% ()
+    TXU_shown% = _MIN(TXU_ROWS, _MAX(1, TXU_N))
+END FUNCTION
+
+SUB TXU_top_set (v AS LONG)
+    TXU.top = _MAX(0, _MIN(v, TXU_N - TXU_shown%))
+END SUB
+
+''
+' The wheel over the list: FALSE = it is at its end, the panel scrolls.
+FUNCTION TXU_scroll% (d AS INTEGER)
+    DIM was AS LONG
+    was = TXU.top: TXU_top_set TXU.top + d: TXU_scroll% = (TXU.top <> was)
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' The section
+' ---------------------------------------------------------------------------
+
+FUNCTION TXU_row_h% ()
+    TXU_row_h% = _MAX(18, 2 * (TXP_row_h% - 4) + 4)
+END FUNCTION
+
+SUB TXU_section ()
+    DIM i AS INTEGER, s AS INTEGER, rh AS INTEGER, d AS INTEGER, t AS STRING, one AS STRING
+    TXU_sync: s = TXU.s: rh = TXP_row_h%
+    IF s THEN t = _TOSTR$(TXU_NCH) + _IIF(TXU_NCH = 1, " CHARACTER, ", " CHARACTERS, ") + _TOSTR$(TXU_NCO) + _IIF(TXU_NCO = 1, " COLOR", " COLORS") ELSE t = "PICK A TEXTMODE LAYER"
+    i = TXP_add%(TXPK_TEXT, t, "USEDTOT", 0, 0, 0, 0, (s = 0), -1, rh, TRUE)
+    IF s = 0 THEN EXIT SUB
+    i = TXP_label%("COUNT IN", TRUE)
+    i = TXU_chip%("THIS LAYER", "USEDLAYER", TXU_DO_LAYER, (TXU.inBlk = 0), 0, FALSE): TXP_tip i, "COUNT IN: THIS LAYER"
+    d = (TXU.inBlk = 0): IF d THEN d = _NEGATE TXU_in_edit%(s)
+    i = TXU_chip%("MARKED BLOCK", "USEDBLOCK", TXU_DO_BLOCK, TXU.inBlk, d, FALSE): TXP_tip i, "COUNT IN: MARKED BLOCK" + CHR$(10) + "ONLY THE CELLS OF THE BLOCK YOU MARKED. WITHOUT ONE, THE LAYER"
+    i = TXP_label%("SHOW", TRUE)
+    i = TXU_chip%("CHARACTERS", "USEDCH", TXU_DO_TAB, (TXU.tabNo = TXU_CHARS), 0, FALSE): TXP_tip i, "SHOW: CHARACTERS" + CHR$(10) + "CELLS THAT SHOW NONE ARE THE ROW BLANK"
+    i = TXU_chip%("COLORS", "USEDCO", TXU_DO_TAB + 1, (TXU.tabNo = TXU_COLORS), 0, FALSE): TXP_tip i, "SHOW: COLORS" + CHR$(10) + "FG: CELLS WITH TEXT OF THAT COLOR. BG: CELLS WITH IT BEHIND"
+    i = TXU_chip%("PAIRS", "USEDPA", TXU_DO_TAB + 2, (TXU.tabNo = TXU_PAIRS), 0, FALSE): TXP_tip i, "SHOW: PAIRS" + CHR$(10) + "WHICH TEXT COLOR IS ON WHICH BACKGROUND"
+    i = TXP_label%("SORT", TRUE)
+    i = TXU_chip%("MOST USED", "USEDMOST", TXU_DO_MOST, (TXU.byCode = 0), 0, FALSE): TXP_tip i, "SORT: MOST USED FIRST"
+    i = TXU_chip%("BY CODE", "USEDCODE", TXU_DO_CODE, TXU.byCode, 0, FALSE): TXP_tip i, "SORT: BY CODE"
+    i = TXP_add%(TXPK_USED, "", "USEDLIST", 0, TXPO_USEDLIST, 0, 0, 0, -1, TXU_shown% * TXU_row_h% + 2, TRUE)
+    TXP_tip i, "POINT AT A ROW: ITS CELLS LIGHT UP. A CLICK KEEPS THEM LIT, ANOTHER LETS GO"
+    i = TXP_add%(TXPK_TEXT, TXU_say$, "USEDSAY", 0, 0, 0, 0, 0, -1, rh, TRUE)
+    d = (TXU.pin < 0): one = CHR$(10) + "CLICK A ROW FIRST"
+    SELECT CASE TXU.tabNo
+        CASE TXU_CHARS: i = TXU_chip%("MAKE IT THE BRUSH", "USEDBRUSH", TXU_DO_BRUSH, 0, d, TRUE): TXP_tip i, "MAKE IT THE BRUSH" + CHR$(10) + "THE TOOLS PAINT THAT CHARACTER" + _IIF(d, one, "")
+        CASE TXU_COLORS: i = TXU_chip%("MAKE IT THE FG", "USEDBRUSH", TXU_DO_BRUSH, 0, d, TRUE): TXP_tip i, "MAKE IT THE FG" + _IIF(d, one, "")
+        CASE ELSE: i = TXU_chip%("MAKE THEM FG + BG", "USEDBRUSH", TXU_DO_BRUSH, 0, d, TRUE): TXP_tip i, "MAKE THEM FG + BG" + _IIF(d, one, "")
+    END SELECT
+    i = TXU_chip%("SELECT ITS CELLS", "USEDSEL", TXU_DO_SELECT, 0, d, FALSE): TXP_tip i, "SELECT ITS CELLS" + CHR$(10) + "A SELECTION OF THEM: THE TOOLS STAY INSIDE" + _IIF(d, one, "")
+    d = (d _ORELSE TXU.tabNo = TXU_PAIRS)
+    i = TXU_chip%("REPLACE WITH...", "USEDREPL", TXU_DO_REPLACE, 0, d, FALSE): TXP_tip i, "REPLACE WITH..." + CHR$(10) + "ANOTHER CHARACTER OR COLOR IN ALL ITS CELLS" + _IIF(TXU.tabNo = TXU_PAIRS, CHR$(10) + "PICK A COLOR UNDER COLORS TO REPLACE IT", _IIF(d, one, ""))
+    i = TXU_chip%("EXPORT LIST...", "USEDEXP", TXU_DO_EXPORT, 0, 0, FALSE): TXP_tip i, "EXPORT LIST..." + CHR$(10) + "AS TEXT TO READ OR .CSV FOR A SPREADSHEET"
+END SUB
+
+FUNCTION TXU_chip% (lbl AS STRING, code AS STRING, what AS INTEGER, isOn AS INTEGER, dis AS INTEGER, brk AS INTEGER)
+    TXU_chip% = TXP_chip%(lbl, code, 0, TXPO_USED, what, isOn, dis, brk)
+END FUNCTION
+
+FUNCTION TXU_in_edit% (s AS INTEGER) ' slot s is edited and has a marked block
+    DIM c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER
+    IF TM_edit_slot% = s THEN TXU_in_edit% = TM_sel_rect%(s, c1, r1, c2, r2)
+END FUNCTION
+
+''
+' The line under the list: the row pointed at, else the one kept lit.
+FUNCTION TXU_say$ ()
+    DIM k AS LONG, i AS LONG, t AS STRING
+    k = TXU.hot: IF k < 0 THEN k = TXU.art
+    IF k < 0 THEN k = TXU.pin
+    i = TXU_row_of&(k): IF i = 0 THEN TXU_say$ = "POINT AT A ROW OR AT THE ART": EXIT FUNCTION
+    IF TXU.tabNo = TXU_CHARS _ANDALSO k <> 32 THEN t = _TOSTR$(k) + ", "
+    TXU_say$ = t + TXU_row_name$(TXU.s, TXU.tabNo, k) + ": " + _TOSTR$(TXU_R(i).n) + _IIF(TXU_R(i).n = 1, " CELL", " CELLS")
+END FUNCTION
+
+''
+' The rows in the box of control i.
+SUB TXU_draw (i AS INTEGER)
+    DIM x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, rh AS INTEGER, j AS INTEGER, n AS LONG, k AS LONG, bg AS _UNSIGNED LONG, fg AS _UNSIGNED LONG, soft AS _UNSIGNED LONG
+    DIM t AS STRING, u AS STRING, ry AS INTEGER, lh AS INTEGER, tx AS INTEGER, rx AS INTEGER, s AS INTEGER, th AS INTEGER, u1 AS LONG
+    s = TXU.s: IF s = 0 THEN EXIT SUB
+    x = TXP_C(i).x: y = TXP_C(i).y: w = TXP_C(i).w: h = TXP_C(i).h: rh = TXU_row_h%: lh = TXP_row_h% - 4
+    LINE (x, y)-(x + w - 1, y + h - 1), THEME.PANEL_list_bg~&, BF
+    rx = x + w - 3 - _IIF(TXU_N > TXU_shown%, TXP_SB_W, 0)
+    FOR j = 0 TO TXU_shown% - 1
+        n = TXU.top + j + 1: IF n > TXU_N THEN EXIT FOR
+        k = TXU_R(n).k: ry = y + 1 + j * rh
+        bg = THEME.PANEL_list_bg~&: fg = THEME.PANEL_value_fg~&: soft = THEME.PANEL_label_fg~&
+        IF k = TXU.pin THEN bg = THEME.PANEL_button_on_bg~&: fg = THEME.PANEL_button_on_fg~&: soft = fg
+        IF k = TXU.hot _ORELSE k = TXU.art THEN bg = THEME.PANEL_button_hover_bg~&: fg = THEME.PANEL_button_hover_fg~&: soft = fg
+        LINE (x + 1, ry)-(rx, ry + rh - 1), bg, BF
+        IF k = TXU.pin THEN LINE (x + 1, ry)-(x + 2, ry + rh - 1), THEME.PANEL_button_on_bg~&, BF
+        tx = x + 24
+        SELECT CASE TXU.tabNo
+            CASE TXU_CHARS
+                TXU_glyph s, k, x + 4, ry + 1, rh - 2, fg
+                t = _IIF(k = 32, "BLANK", _TOSTR$(k) + _IIF(TM(s).kind = TM_KIND_PETSCII, "  $" + RIGHT$("0" + HEX$(k), 2), "  " + TMU_hex$(k)))
+                u = _IIF(k = 32, "", TXU_char_name$(s, k))
+            CASE TXU_COLORS
+                TXU_swatch s, k, x + 5, ry + 3, 14, rh - 6
+                t = _TOSTR$(k) + "  #" + TXU_rgb$(s, k) + "  " + TXU_color_name$(s, k)
+                u = "FG " + _TOSTR$(TXU_R(n).f) + "  BG " + _TOSTR$(TXU_R(n).b)
+            CASE ELSE
+                TXU_swatch s, k MOD 257 - 1, x + 5, ry + 3, 14, rh - 6
+                TXU_swatch s, k \ 257, x + 8, ry + 6, 8, rh - 12
+                t = _TOSTR$(k \ 257) + " ON " + _IIF(k MOD 257 = 0, "CLEAR", _TOSTR$(k MOD 257 - 1)): u = TXU_row_name$(s, TXU_PAIRS, k)
+        END SELECT
+        th = PSL_tw%("0000000")
+        COLOR fg, _RGBA32(0, 0, 0, 0)
+        _UPRINTSTRING (tx, ry + 2), TXP_fit$(t, rx - tx - th)
+        u1 = TXU_R(n).n: t = _TOSTR$(u1): _UPRINTSTRING (rx - PSL_tw%(t) - 1, ry + 2), t
+        COLOR soft, _RGBA32(0, 0, 0, 0)
+        t = TXU_pct$(u1, TXU_CELLS): _UPRINTSTRING (rx - PSL_tw%(t) - 1, ry + 2 + lh), t
+        _UPRINTSTRING (tx, ry + 2 + lh), TXP_fit$(u, rx - tx - th)
+    NEXT j
+    IF TXU_N > TXU_shown% THEN
+        th = _MAX(6, ((h - 2) * TXU_shown%) \ TXU_N): ry = y + 1 + (CLNG(h - 2 - th) * TXU.top) \ (TXU_N - TXU_shown%)
+        LINE (rx + 2, y + 1)-(x + w - 2, y + h - 2), THEME.PANEL_scrollbar_track~&, BF
+        LINE (rx + 2, ry)-(x + w - 2, ry + th - 1), THEME.PANEL_scrollbar_thumb~&, BF
+    END IF
+    LINE (x, y)-(x + w - 1, y + h - 1), THEME.PANEL_button_border~&, B
+END SUB
+
+SUB TXU_swatch (s AS INTEGER, i AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER)
+    IF i < 0 THEN
+        LINE (x, y)-(x + w - 1, y + h - 1), THEME.PANEL_disabled_fg~&: LINE (x, y + h - 1)-(x + w - 1, y), THEME.PANEL_disabled_fg~&
+    ELSE
+        LINE (x, y)-(x + w - 1, y + h - 1), TM_PAL(s, i) OR &HFF000000~&, BF
+    END IF
+    LINE (x, y)-(x + w - 1, y + h - 1), THEME.PANEL_button_border~&, B
+END SUB
+
+''
+' Character code in the layer's font at (x, y), at most h high and 16 wide.
+SUB TXU_glyph (s AS INTEGER, code AS LONG, x AS INTEGER, y AS INTEGER, h AS INTEGER, c AS _UNSIGNED LONG)
+    DIM a AS INTEGER, gw AS INTEGER, gh AS INTEGER, gx AS INTEGER, gy AS INTEGER, ch AS INTEGER, two AS INTEGER, q AS INTEGER, ink AS INTEGER, top AS INTEGER
+    IF code = 32 THEN EXIT SUB
+    ch = code: a = TM_atlas%(TM_font_idx%(s)): IF a = 0 THEN EXIT SUB
+    gw = TM_ATLAS_W(a): gh = TM_ATLAS_H(a): q = 1
+    DO WHILE gh \ q > h _ORELSE gw \ q > 16: q = q + 1: LOOP ' (a big font: every q-th pixel)
+    IF ch > 255 THEN two = uc_wide&(ch): IF two _ANDALSO gw * 2 \ q > 16 THEN two = 0
+    top = y + (h - gh \ q) \ 2
+    FOR gy = 0 TO gh - 1 STEP q: FOR gx = 0 TO gw * _IIF(two, 2, 1) - 1 STEP q
+        IF two THEN ink = TMU_wink%(ch, gw, gh, gx, gy) ELSE ink = TMU_ink%(a, ch, gx, gy)
+        IF ink THEN PSET (x + gx \ q + _IIF(two, 0, 4), top + gy \ q), c
+    NEXT gx: NEXT gy
+END SUB
+
+' ---------------------------------------------------------------------------
+' The mouse
+' ---------------------------------------------------------------------------
+
+''
+' The row under (mx, my) (the panel's units) in control i: its k, -1 = none.
+FUNCTION TXU_at& (i AS INTEGER, mx AS INTEGER, my AS INTEGER)
+    DIM n AS LONG
+    TXU_at& = -1
+    IF mx >= TXP_C(i).x + TXP_C(i).w - 2 - TXP_SB_W _ANDALSO TXU_N > TXU_shown% THEN EXIT FUNCTION
+    n = (my - TXP_C(i).y - 1) \ TXU_row_h%
+    IF my <= TXP_C(i).y _ORELSE n >= TXU_shown% _ORELSE TXU.top + n >= TXU_N THEN EXIT FUNCTION
+    TXU_at& = TXU_R(TXU.top + n + 1).k
+END FUNCTION
+
+''
+' Each time the pointer moved (TXP_track): h = the panel's control under it, 0 = none.
+SUB TXU_track (h AS INTEGER, mx AS INTEGER, my AS INTEGER, inX AS INTEGER, inY AS INTEGER)
+    DIM k AS LONG, s AS INTEGER, c AS LONG, r AS LONG, code AS INTEGER, fg AS INTEGER, bg AS INTEGER, was AS LONG
+    IF TXU_on% = 0 _ORELSE TXU.s = 0 THEN
+        IF TXU.hot >= 0 _ORELSE TXU.art >= 0 THEN TXU.hot = -1: TXU.art = -1: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+        EXIT SUB
+    END IF
+    k = -1
+    IF h > 0 THEN IF TXP_C(h).op = TXPO_USEDLIST THEN k = TXU_at&(h, mx, my)
+    IF k <> TXU.hot THEN TXU.hot = k: SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+    was = TXU.art: k = -1
+    IF h = 0 _ANDALSO MOUSE.B1% = 0 _ANDALSO MOUSE.B2% = 0 THEN
+        IF POINTER_over_canvas%(inX, inY, FALSE) THEN
+            s = TXU.s
+            c = INT((MOUSE.UNSNAPPED_X% - TEXT_LAYER_DATA(s).startX) / _MAX(1, TM(s).cellW)): r = INT((MOUSE.UNSNAPPED_Y% - TEXT_LAYER_DATA(s).startY) / _MAX(1, TM(s).cellH))
+            IF c >= TXU.c1 _ANDALSO c <= TXU.c2 _ANDALSO r >= TXU.r1 _ANDALSO r <= TXU.r2 THEN
+                TXU_cell s, c, r, code, fg, bg
+                IF code < 0 THEN TXU_cell s, c - 1, r, code, fg, bg
+                SELECT CASE TXU.tabNo
+                    CASE TXU_CHARS: k = code
+                    CASE TXU_COLORS: IF fg >= 0 THEN k = fg ELSE k = bg
+                    CASE ELSE: IF fg >= 0 THEN k = fg * 257& + bg + 1
+                END SELECT
+            END IF
+        END IF
+    END IF
+    IF k = was THEN EXIT SUB
+    TXU.art = k: r = TXU_row_of&(k)
+    IF r > 0 THEN IF r <= TXU.top _ORELSE r > TXU.top + TXU_shown% THEN TXU_top_set r - 1 - TXU_shown% \ 2
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+SUB TXU_strip_to (i AS INTEGER, my AS INTEGER)
+    TXU_top_set (CLNG(my - TXP_C(i).y) * TXU_N) \ _MAX(1, TXP_C(i).h) - TXU_shown% \ 2
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' The list clicked: a row is kept lit or let go; its strip scrolls.
+SUB TXU_click (i AS INTEGER, mx AS INTEGER, my AS INTEGER)
+    DIM k AS LONG
+    IF TXU_N > TXU_shown% _ANDALSO mx >= TXP_C(i).x + TXP_C(i).w - 2 - TXP_SB_W THEN TXU.sb = TRUE: TXU_strip_to i, my: EXIT SUB
+    k = TXU_at&(i, mx, my): IF k < 0 THEN EXIT SUB
+    TXU.pin = _IIF(k = TXU.pin, -1, k)
+    SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' Its strip dragged (TXP_drag_frame%).
+SUB TXU_drag (my AS INTEGER, held AS INTEGER)
+    DIM i AS INTEGER
+    IF held = 0 THEN TXU.sb = FALSE: EXIT SUB
+    FOR i = 1 TO TXP_N: IF TXP_C(i).op = TXPO_USEDLIST THEN TXU_strip_to i, my: EXIT FOR
+    NEXT i
+END SUB
+
+''
+' A button of the section (what: TXU_DO_*).
+SUB TXU_do (what AS INTEGER)
+    DIM k AS LONG
+    k = TXU.pin
+    SELECT CASE what
+        CASE TXU_DO_LAYER: TXU.block = FALSE
+        CASE TXU_DO_BLOCK: TXU.block = TRUE
+        CASE TXU_DO_TAB TO TXU_DO_TAB + 2: IF TXU.tabNo <> what - TXU_DO_TAB THEN TXU.tabNo = what - TXU_DO_TAB: TXU.pin = -1: TXU.top = 0
+        CASE TXU_DO_MOST: TXU.byCode = FALSE: TXU.top = 0
+        CASE TXU_DO_CODE: TXU.byCode = TRUE: TXU.top = 0
+        CASE TXU_DO_BRUSH
+            IF k < 0 THEN EXIT SUB
+            SELECT CASE TXU.tabNo
+                CASE TXU_CHARS: TM_cb_pick k: STATUS_flash "BRUSH: " + TXU_char_name$(TXU.s, k) + ". THE TOOLS PAINT IT"
+                CASE TXU_COLORS: TXU_color_use k, FALSE: STATUS_flash "FG: " + TXU_color_name$(TXU.s, k)
+                CASE ELSE: TXU_color_use k \ 257, FALSE: TXU_color_use k MOD 257 - 1, TRUE: STATUS_flash "FG + BG: " + TXU_row_name$(TXU.s, TXU_PAIRS, k)
+            END SELECT
+        CASE TXU_DO_SELECT: TXU_select
+        CASE TXU_DO_REPLACE: TXU_replace_menu
+        CASE TXU_DO_EXPORT: TXU_export
+    END SELECT
+END SUB
+
+SUB TXU_color_use (i AS INTEGER, bg AS INTEGER)
+    DIM col AS _UNSIGNED LONG, p AS INTEGER, s AS INTEGER
+    s = TM_edit_slot%
+    IF i >= 0 _ANDALSO i < TM_PAL_N _ANDALSO s = TXU.s THEN TM_set_color s, i, bg: EXIT SUB
+    IF i < 0 THEN PAL_BG_IS_TRANSPARENT% = TRUE: PAINT_BG_COLOR~& = _RGBA32(0, 0, 0, 0): EXIT SUB
+    col = TM_PAL(TXU.s, i) OR &HFF000000~&: p = PAL_find_index%(col)
+    IF bg THEN
+        PAINT_BG_COLOR~& = col: PAL_BG_IS_TRANSPARENT% = FALSE: IF p >= 0 THEN PAL_BG_IDX% = p
+    ELSE
+        PAINT_COLOR~& = col: PAL_FG_IS_TRANSPARENT% = FALSE: IF p >= 0 THEN PAL_FG_IDX% = p
+    END IF
+END SUB
+
+' ---------------------------------------------------------------------------
+' The canvas
+' ---------------------------------------------------------------------------
+
+''
+' The row whose cells are lit now, -1 = none.
+FUNCTION TXU_lit& ()
+    TXU_lit& = -1
+    IF TXU_on% = 0 _ORELSE TXU.s = 0 THEN EXIT FUNCTION
+    IF TXU.s <> TM_io_slot% THEN EXIT FUNCTION
+    TXU_lit& = _IIF(TXU.hot >= 0, TXU.hot, TXU.pin)
+END FUNCTION
+
+''
+' TRUE: cell (c, r) is lit (both halves of a wide character are).
+FUNCTION TXU_is_lit% (k AS LONG, c AS INTEGER, r AS INTEGER)
+    DIM code AS INTEGER, fg AS INTEGER, bg AS INTEGER
+    IF c < TXU.c1 _ORELSE c > TXU.c2 _ORELSE r < TXU.r1 _ORELSE r > TXU.r2 THEN EXIT FUNCTION
+    TXU_cell TXU.s, c, r, code, fg, bg
+    IF code < 0 THEN TXU_cell TXU.s, c - 1, r, code, fg, bg
+    TXU_is_lit% = TXU_has%(TXU.tabNo, k, code, fg, bg)
+END FUNCTION
+
+''
+' Over the grid (OUTPUT/SCREEN; TM_draw_cursor while it is edited): every cell but the lit ones dark,
+' a yellow line round those.
+SUB TXU_overlay (dest AS LONG, dx AS LONG, dy AS LONG, z AS SINGLE)
+    DIM k AS LONG, s AS INTEGER, c AS INTEGER, r AS INTEGER, ca AS LONG, cb AS LONG, ra AS LONG, rb AS LONG, from AS INTEGER, od AS LONG
+    DIM ox AS DOUBLE, oy AS DOUBLE, cw AS DOUBLE, ch AS DOUBLE, x1 AS LONG, y1 AS LONG, x2 AS LONG, y2 AS LONG, yel AS _UNSIGNED LONG
+    k = TXU_lit&: IF k < 0 THEN EXIT SUB
+    s = TXU.s: od = _DEST: _DEST dest: yel = _RGB32(255, 255, 85)
+    ox = dx + TEXT_LAYER_DATA(s).startX * z: oy = dy + TEXT_LAYER_DATA(s).startY * z: cw = TM(s).cellW * z: ch = TM(s).cellH * z
+    ca = _MAX(0, INT(-ox / cw)): cb = _MIN(TM(s).cols - 1, INT((_WIDTH(dest) - ox) / cw))
+    ra = _MAX(0, INT(-oy / ch)): rb = _MIN(TM(s).rows - 1, INT((_HEIGHT(dest) - oy) / ch))
+    IF cb < ca _ORELSE rb < ra THEN _DEST od: EXIT SUB
+    DIM lit(ca - 1 TO cb + 1, ra - 1 TO rb + 1) AS INTEGER
+    FOR r = ra TO rb: FOR c = ca TO cb: lit(c, r) = TXU_is_lit%(k, c, r): NEXT c: NEXT r
+    FOR r = ra TO rb
+        y1 = INT(oy + r * ch): y2 = INT(oy + (r + 1) * ch) - 1: from = -1
+        FOR c = ca TO cb + 1
+            IF c <= cb _ANDALSO lit(c, r) = 0 THEN
+                IF from < 0 THEN from = c
+            ELSEIF from >= 0 THEN
+                LINE (INT(ox + from * cw), y1)-(INT(ox + c * cw) - 1, y2), _RGBA32(16, 16, 16, 200), BF: from = -1
+            END IF
+        NEXT c
+        FOR c = ca TO cb
+            IF lit(c, r) THEN
+                x1 = INT(ox + c * cw): x2 = INT(ox + (c + 1) * cw) - 1
+                IF lit(c - 1, r) = 0 THEN LINE (x1, y1)-(x1, y2), yel
+                IF lit(c + 1, r) = 0 THEN LINE (x2, y1)-(x2, y2), yel
+                IF lit(c, r - 1) = 0 THEN LINE (x1, y1)-(x2, y1), yel
+                IF lit(c, r + 1) = 0 THEN LINE (x1, y2)-(x2, y2), yel
+            END IF
+        NEXT c
+    NEXT r
+    _DEST od
+END SUB
+
+''
+' SELECT ITS CELLS: a pixel selection of the row kept lit.
+SUB TXU_select ()
+    DIM m AS LONG, od AS LONG, s AS INTEGER, c AS INTEGER, r AS INTEGER, x AS LONG, y AS LONG, n AS LONG, i AS LONG
+    IF TXU.pin < 0 _ORELSE TXU.s = 0 THEN EXIT SUB
+    s = TXU.s
+    m = _NEWIMAGE(SCRN.canvasW&, SCRN.canvasH&, 32): IF m >= -1 THEN EXIT SUB
+    od = _DEST: _DEST m: _DONTBLEND m: CLS , _RGBA32(0, 0, 0, 0)
+    FOR r = TXU.r1 TO TXU.r2: FOR c = TXU.c1 TO TXU.c2
+        IF TXU_is_lit%(TXU.pin, c, r) THEN
+            x = TEXT_LAYER_DATA(s).startX + CLNG(c) * TM(s).cellW: y = TEXT_LAYER_DATA(s).startY + CLNG(r) * TM(s).cellH
+            LINE (x, y)-(x + TM(s).cellW - 1, y + TM(s).cellH - 1), _RGB32(255, 255, 255), BF
+            IF x + TM(s).cellW > 0 _ANDALSO y + TM(s).cellH > 0 _ANDALSO x < SCRN.canvasW& _ANDALSO y < SCRN.canvasH& THEN n = n + 1
+        END IF
+    NEXT c: NEXT r
+    _BLEND m: _DEST od
+    IF n = 0 THEN _FREEIMAGE m: STATUS_flash "THOSE CELLS ARE OUTSIDE THE CANVAS": EXIT SUB
+    SELECTION_merge_mask m, SEL_MODE_REPLACE
+    i = TXU_row_of&(TXU.pin): IF i THEN n = TXU_R(i).n
+    TXU.pin = -1 ' (the marching ants show them now)
+    STATUS_flash "SELECTED: " + _TOSTR$(n) + _IIF(n = 1, " CELL", " CELLS") + ". THE TOOLS STAY INSIDE"
+    SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+' ---------------------------------------------------------------------------
+' REPLACE WITH...
+' ---------------------------------------------------------------------------
+
+SUB TXU_replace_menu ()
+    DIM n AS INTEGER, i AS INTEGER, v AS LONG, ds AS INTEGER, s AS INTEGER, k AS LONG, t AS STRING, lst AS STRING, used AS STRING
+    s = TXU.s: k = TXU.pin: IF s = 0 _ORELSE k < 0 _ORELSE TXU.tabNo = TXU_PAIRS THEN EXIT SUB
+    ds = _MAX(1, SCRN.displayScale%): POPUP_MENU_clear_items
+    IF TXU.tabNo = TXU_CHARS THEN
+        IF TM_CHAR_BRUSH >= 0 _ANDALSO TM_CHAR_BRUSH <> k THEN POPUP_MENU_set_item n, "THE BRUSH: " + _TOSTR$(TM_CHAR_BRUSH) + " " + TXU_char_name$(s, TM_CHAR_BRUSH), "", TM_CHAR_BRUSH, 0: n = n + 1
+        IF TM(s).kind = TM_KIND_PETSCII THEN lst = "32 160 " ELSE lst = "32 219 178 177 176 220 223 221 222 196 42 46 "
+        DO WHILE LEN(lst)
+            i = INSTR(lst, " "): v = VAL(LEFT$(lst, i - 1)): lst = MID$(lst, i + 1)
+            IF v <> k _ANDALSO v <> TM_CHAR_BRUSH THEN POPUP_MENU_set_item n, _IIF(v = 32, "BLANK", _TOSTR$(v) + " " + TXU_char_name$(s, v)), "", v, 0: n = n + 1
+        LOOP
+        POPUP_MENU_set_item n, "ANOTHER CHARACTER...", "", 30000, 0: n = n + 1
+    ELSE
+        used = TM_colors_used$(s)
+        IF TM(s).kind = TM_KIND_UNICODE THEN POPUP_MENU_set_item n, "THE FG COLOR", "", 30001, 0: n = n + 1
+        FOR i = 0 TO TM(s).palN - 1
+            IF i = k _ORELSE n > 60 THEN _CONTINUE
+            IF i < TM_PAL_N _ORELSE ASC(used, i + 1) <> 0 THEN POPUP_MENU_set_item n, _TOSTR$(i) + " " + TXU_color_name$(s, i) + " #" + TXU_rgb$(s, i), "", i, 0: n = n + 1
+        NEXT i
+    END IF
+    v = DRAW_modal_menu%(n, TXU.menuX * ds, TXU.menuY * ds, "usedreplace")
+    MOUSE_cleanup_after_dialog TRUE
+    IF v = 30000 THEN
+        POINTER_hide_for_dialog
+        t = DRAW_ask$("REPLACE WITH", "A character, its code (219, $DB)" + _IIF(TM(s).kind = TM_KIND_PETSCII, "", " or its Unicode number (U+2588)") + ":", "", "")
+        POINTER_show_after_dialog: MOUSE_cleanup_after_dialog TRUE
+        IF LEN(t) = 0 THEN EXIT SUB
+        v = TXU_parse&(s, t): IF v < 0 THEN STATUS_flash "NO SUCH CHARACTER: " + t: EXIT SUB
+    ELSEIF v = 30001 THEN
+        v = TM_nearest%(s, PAINT_COLOR~&)
+    END IF
+    IF v >= 0 _ANDALSO v <> k THEN TXU_replace v
+    SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' "A", "219", "$DB", "&HDB", "U+2588" as a character of slot s, -1 = none. One digit is that digit.
+FUNCTION TXU_parse& (s AS INTEGER, t AS STRING)
+    DIM h AS STRING, i AS INTEGER, v AS LONG
+    TXU_parse& = -1: h = UCASE$(_TRIM$(t))
+    IF LEN(h) = 0 THEN EXIT FUNCTION
+    IF LEN(h) = 1 THEN
+        v = ASC(_TRIM$(t)): IF TM(s).kind = TM_KIND_PETSCII THEN v = ASC(h): IF v >= 64 _ANDALSO v < 96 THEN v = v - 64 ' (screen codes)
+    ELSEIF LEFT$(h, 2) = "U+" THEN
+        IF TM(s).kind = TM_KIND_PETSCII THEN EXIT FUNCTION
+        v = TMU_parse&(h): IF v > 0 THEN v = TMU_code%(v) ELSE EXIT FUNCTION
+    ELSE
+        IF LEFT$(h, 1) = "$" THEN h = "&H" + MID$(h, 2)
+        i = _IIF(LEFT$(h, 2) = "&H", 2, 0)
+        DO WHILE i < LEN(h)
+            i = i + 1
+            IF INSTR(_IIF(LEFT$(h, 2) = "&H", "0123456789ABCDEF", "0123456789"), MID$(h, i, 1)) = 0 THEN EXIT FUNCTION
+        LOOP
+        IF LEN(h) > 6 _ORELSE h = "&H" THEN EXIT FUNCTION
+        v = VAL(h + "&")
+    END IF
+    IF v < 0 _ORELSE v > _IIF(TM(s).kind = TM_KIND_UNICODE, 8191, 255) THEN EXIT FUNCTION
+    IF v > 255 THEN IF uc_has&(v) = 0 THEN EXIT FUNCTION
+    TXU_parse& = v
+END FUNCTION
+
+''
+' The row kept lit becomes w in every cell counted, one undo step.
+SUB TXU_replace (w AS LONG)
+    DIM s AS INTEGER, c AS INTEGER, r AS INTEGER, i AS INTEGER, k AS LONG, n AS LONG, cell AS STRING, before AS STRING, was AS STRING, fl AS INTEGER, code AS INTEGER, fg AS INTEGER, bg AS INTEGER, mode AS INTEGER, nb AS INTEGER
+    s = TXU.s: k = TXU.pin: mode = TM_bg_mode%(s): was = TXU_row_name$(s, TXU.tabNo, k)
+    i = TXU_row_of&(k): IF i THEN n = TXU_R(i).n
+    before = TM_content$(s)
+    TEXT_UNDO_push ' (edited: its own undo; else TM_undo_step below)
+    FOR r = TXU.r1 TO TXU.r2: FOR c = TXU.c1 TO TXU.c2
+        TXU_cell s, c, r, code, fg, bg
+        IF TXU_has%(TXU.tabNo, k, code, fg, bg) = 0 THEN _CONTINUE
+        cell = TM_cell$(s, c, r): fl = ASC(cell, 4)
+        IF TXU.tabNo = TXU_CHARS THEN
+            IF fl AND TM_F_SHADE THEN _CONTINUE ' (a shadow stays one)
+            IF fl AND TM_F_EMPTY THEN fl = TM_F_CLEARBG
+            cell = TM_make_cell$(w, ASC(cell, 2), ASC(cell, 3), fl AND 7)
+        ELSE
+            IF fg = k THEN ASC(cell, 2) = w
+            IF bg = k _ANDALSO mode = TM_BG_FREE THEN ASC(cell, 3) = w
+            IF mode = TM_BG_ECM _ANDALSO bg = k THEN ASC(cell, 3) = w
+        END IF
+        TM_put_cell s, c, r, TM_legal_cell$(s, cell)
+    NEXT c: NEXT r
+    IF TXU.tabNo = TXU_COLORS _ANDALSO mode <> TM_BG_FREE THEN ' (PETSCII's screen colors: the machine has one, or four, for all of it)
+        nb = _IIF(mode = TM_BG_ECM, 3, 0)
+        FOR i = 0 TO nb: IF TM_scr_bg%(s, i) = k THEN TM_scr_bg_set s, i, w
+        NEXT i
+    END IF
+    TM_changed s, 0, 0, 0, 0, TRUE
+    TM_img_ensure s
+    TM_layer_dirty s
+    IF TM_edit_slot% <> s THEN TM_undo_step s, before, _IIF(TXU.tabNo = TXU_CHARS, "Replace Character", "Replace Color")
+    TXU.pin = w: TXU.hot = -1
+    STATUS_flash _TOSTR$(n) + _IIF(n = 1, " CELL: ", " CELLS: ") + was + " IS NOW " + TXU_row_name$(s, TXU.tabNo, w)
+END SUB
+
+' ---------------------------------------------------------------------------
+' EXPORT LIST...
+' ---------------------------------------------------------------------------
+
+SUB TXU_export ()
+    DIM ctx AS DIALOG_CTX, h AS STRING, i AS INTEGER, k AS STRING, d AS LONG, ok AS INTEGER, s AS INTEGER, q AS STRING, v AS STRING, qaWas AS STRING
+    TXU_scope: s = TXU.s
+    IF s = 0 THEN STATUS_flash "EXPORT LIST: PICK A TEXTMODE LAYER": EXIT SUB
+    q = CHR$(34)
+    h = "<style>" + UXW_css$ + " .chk { margin: 4px 0; }</style><form id='USED_LIST'><div class='main'><div class='col'><div class='row'><span class='lbl'>FILE</span><div role='segmented' name='CSV'>" + _
+        "<button value='0' id='CSV_0' status='COLUMNS TO READ, .TXT'>TEXT</button><button value='1' id='CSV_1' status='FOR A SPREADSHEET, .CSV'>CSV</button></div></div>"
+    FOR i = 0 TO 3
+        k = VEC_word$("CHARACTERS COLORS PAIRS NAMES", i)
+        SELECT CASE i
+            CASE 0: v = "EACH CHARACTER AND HOW MANY CELLS IT HAS"
+            CASE 1: v = "EACH COLOR: CELLS WITH TEXT OF IT, WITH IT BEHIND"
+            CASE 2: v = "WHICH TEXT COLOR IS ON WHICH BACKGROUND"
+            CASE ELSE: v = "A COLUMN WITH EACH ONE'S NAME"
+        END SELECT
+        h = h + "<div class='chk'><label status=" + q + v + q + "><input type='checkbox' name='" + k + "'> " + k + "</label></div>"
+    NEXT i
+    h = h + "</div></div>" + UXW_foot$("<button id='OK' enable-if=" + q + "ERR = ''" + q + " status='CHOOSE WHERE'>EXPORT...</button><button id='CANCEL'>CANCEL</button>") + "</form>"
+    UXW_open ctx, h, 330, 190, "EXPORT LIST"
+    IF UXW.frm = 0 THEN EXIT SUB
+    d = _DEST
+    FOR i = 0 TO 3: UX_set VEC_word$("CHARACTERS COLORS PAIRS NAMES", i), _IIF(TXU.parts AND _SHL(1, i), "-1", "0"): NEXT i
+    UX_set "CSV", _IIF(TXU.csv, "1", "0")
+    UXW_show ctx
+    DO
+        UXW_input ctx
+        DO WHILE UX_poll%
+            IF UX_EVENT.kind = UX_EV_CLICK THEN
+                IF UCASE$(UX_EVENT.target) = "OK" THEN UXW.ok = TRUE
+                IF UCASE$(UX_EVENT.target) = "CANCEL" THEN ctx.done = TRUE: ctx.result = FALSE
+            END IF
+        LOOP
+        ok = 0: FOR i = 0 TO 3: IF UX_get$(VEC_word$("CHARACTERS COLORS PAIRS NAMES", i)) = "-1" THEN ok = ok + _SHL(1, i)
+        NEXT i
+        k = _IIF((ok AND 7) = 0, "TICK CHARACTERS, COLORS OR PAIRS", ""): IF UX_get$("ERR") <> k THEN UX_set "ERR", k
+        IF UXW.ok _ANDALSO ctx.done = 0 _ANDALSO LEN(k) = 0 THEN ctx.done = TRUE: ctx.result = TRUE
+        UXW_show ctx
+        IF LEN(DOCK_DUMP_PATH) THEN h = TXU_qa_lines$(ctx): IF h <> qaWas THEN TXU_qa_write h: qaWas = h
+    LOOP UNTIL ctx.done
+    IF ctx.result THEN TXU.parts = ok: TXU.csv = (UX_get$("CSV") = "1")
+    ok = ctx.result
+    UXW_close ctx: _DEST d
+    MOUSE_cleanup_after_dialog TRUE
+    IF LEN(DOCK_DUMP_PATH) THEN TXU_qa_write "USEDX 0" + CHR$(10)
+    IF ok THEN TXU_export_file
+END SUB
+
+SUB TXU_export_file ()
+    DIM fn AS STRING, stem AS STRING, folder AS STRING, i AS INTEGER, ext AS STRING, f AS INTEGER, t AS STRING, s AS INTEGER, label AS STRING
+    s = TXU.s: ext = _IIF(TXU.csv, ".csv", ".txt")
+    IF CFG.LAST_DIR_SAVE$ <> "" THEN folder = CFG.LAST_DIR_SAVE$ + "/" ELSE IF LAST_DIRECTORY$ <> "" THEN folder = LAST_DIRECTORY$ + "/"
+    label = RTRIM$(LAYERS(TM_slot_layer%(s)).label): stem = label
+    i = _INSTRREV(stem, "."): IF i > 1 THEN stem = LEFT$(stem, i - 1)
+    IF stem = "" THEN stem = "textmode"
+    POINTER_hide_for_dialog
+    fn = DRAW_save_file$("EXPORT LIST", folder, _IIF(TXU.csv, "Spreadsheet (*.csv)|*.csv", "Text (*.txt)|*.txt"), 0, stem + "-used", ext)
+    POINTER_show_after_dialog: MOUSE_cleanup_after_dialog TRUE
+    IF fn = "" THEN EXIT SUB
+    fn = EXPORT_trim_trailing_dots_spaces$(fn)
+    IF LCASE$(RIGHT$(fn, 4)) <> ext THEN fn = fn + ext
+    CFG.LAST_DIR_SAVE$ = CONFIG_extract_dir$(fn): LAST_DIRECTORY$ = CFG.LAST_DIR_SAVE$: CONFIG_save
+    IF SAVE_target_writable%(fn) = 0 THEN EXIT SUB
+    t = TXU_file$(s, TXU.c1, TXU.r1, TXU.c2, TXU.r2, TXU.parts, _NEGATE TXU.byCode, TXU.csv, label)
+    TXU.sig = "" ' (it counted for the file: the list again)
+    f = FREEFILE: OPEN fn FOR OUTPUT AS #f: PRINT #f, t;: CLOSE #f
+    IF SAVE_verify_written%(fn) THEN STATUS_flash "EXPORTED " + RECENT_extract_filename$(fn)
+END SUB
+
+''
+' QA (DOCK_DUMP): <dump>.used - USEDX open csv parts, USEDXC name x y w h (viewport px).
+FUNCTION TXU_qa_lines$ (ctx AS DIALOG_CTX)
+    DIM r AS STRING, i AS INTEGER, k AS STRING, p AS INTEGER, v AS STRING
+    FOR i = 0 TO 7
+        k = VEC_word$("CHARACTERS COLORS PAIRS NAMES CSV_0 CSV_1 OK CANCEL", i)
+        IF i < 4 THEN IF UX_get$(k) = "-1" THEN p = p + _SHL(1, i)
+        v = UXW_qa_box$(ctx, k): IF LEN(v) THEN r = r + "USEDXC " + k + v + CHR$(10)
+    NEXT i
+    TXU_qa_lines$ = "USEDX 1 " + UX_get$("CSV") + DOCK_n$(p) + CHR$(10) + r
+END FUNCTION
+
+SUB TXU_qa_write (t AS STRING)
+    DIM f AS INTEGER
+    f = FREEFILE: OPEN DOCK_DUMP_PATH + ".used" FOR OUTPUT AS #f: PRINT #f, t;: CLOSE #f
+END SUB
+
+''
+' In the dock dump (TXP_dump$): TXU slot block tab bycode rows top pin hot art lit cells ink characters colors;
+' TXUR k cells fg bg |name, the rows in view.
+FUNCTION TXU_dump$ ()
+    DIM d AS STRING, i AS LONG
+    IF TXU_on% = 0 THEN EXIT FUNCTION
+    d = "TXU" + DOCK_n$(TXU.s) + DOCK_n$(-(TXU.inBlk <> 0)) + DOCK_n$(TXU.tabNo) + DOCK_n$(-(TXU.byCode <> 0)) + STR$(TXU_N) + STR$(TXU.top) + " " + _TOSTR$(TXU.pin) + " " + _TOSTR$(TXU.hot) + " " + _TOSTR$(TXU.art) + " " + _TOSTR$(TXU_lit&)
+    d = d + STR$(TXU_CELLS) + STR$(TXU_INK) + STR$(TXU_NCH) + STR$(TXU_NCO) + CHR$(10)
+    IF TXU.s = 0 THEN TXU_dump$ = d: EXIT FUNCTION
+    FOR i = TXU.top + 1 TO _MIN(TXU_N, TXU.top + TXU_shown%)
+        d = d + "TXUR" + STR$(TXU_R(i).k) + STR$(TXU_R(i).n) + STR$(TXU_R(i).f) + STR$(TXU_R(i).b) + " |" + TXU_row_name$(TXU.s, TXU.tabNo, TXU_R(i).k) + CHR$(10)
+    NEXT i
+    TXU_dump$ = d
+END FUNCTION

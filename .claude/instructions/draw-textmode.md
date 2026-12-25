@@ -757,6 +757,11 @@ Scale), docks in a column or a top / bottom row, floats and resizes, workspace k
   is off while text is edited). The canvas right-click menu reads the same slots. The dock dump's
   `TIP` line ends `|text` for a TOOLTIP_SRC_SEL_BAR tip (lines joined by " / "). QA
   `textmode-panel-tips.sh`.
+- **USED** (Rick 2026-12-25): what the layer / marked block uses, counted. Pure core `TOOLS/TM-USED`
+  (`TXU_count` / `TXU_list` / names / `TXU_file$`, `QA/unit/tm-used-unit.bas`), glue `TOOLS/TM-USED-RUN`
+  (`TXU_section`, `TXU_overlay` lights a row's cells, `TXU_replace`, EXPORT LIST window), actions 3852 /
+  3853, dump `TXU` / `TXUR`, `<dump>.used`, QA `textmode-used.sh`. Names: `ASSETS/FONTS/UNIFONT/unicode-names.txt`
+  from `DEV/textmode/unicode-names.py`. A new count is needed after any cell change: `TXU_sync` compares the cells.
 - **BLOCKS** (BLK, Rick 2026-12-12: "TEXTMODE panel BLOCKS section, matching kind only,
   automatic"): `TOOLS/TEXTMODE-BLOCKS` (`TMBK_`): sets of blocks (`TM_copy_rect$` format) in
   `<data>/TEXTMODE-BLOCKS/<ASCII|ANSI|PETSCII>/<set>.tmbk` ("TMBK" + MKI$ version, kind, count, then

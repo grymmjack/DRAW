@@ -125,6 +125,9 @@ and restore `UX_CUR`, so a panel never leaves another form current.
   `@NAME@` (upper-cased; a built-in var's name is left out and the panel notes it - Rick
   2026-12-21: form values share `DRAW_<NAME>`, no `DRAW_IN_` prefix).
   A change -> `CLAY_refresh` (queued: no compile, the newest values run next).
+- **Its pages by name** (VIEW > PANELS: 3D, FILL AND STROKE, RIP, TELETEXT, SHADER, CODE, LIVE EFFECTS,
+  SLICES): `LPP_page_do` / `LPP_page_shows%` / `LPP_page_of%`, actions 2970-2977. **A new page (layer kind)
+  gets an `LPP_PG_*` and a row there**; QA `view-menu-layer-panels.sh`.
 - **Input**: `LPP_frame` (DRAW.BAS, after `MOUSE_input_handler`) feeds the mouse while
   over the form or while a press that began on it is held (`LPP.held`); ignores the
   mouse while a dock menu is open. `LPP_key%` (right after `_KEYHIT` in DRAW.BAS)

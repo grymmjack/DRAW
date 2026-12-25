@@ -34,6 +34,9 @@ $INCLUDEONCE
 CONST LPP_MIN_W = 120 ' narrowest (its units)
 CONST LPP_COL_W = 200 ' the width it asks of a column
 CONST LPP_ACT_PANEL = 2946 ' View > Panels > LAYER PROPERTIES (next to the code layers' 2940-2945; checked free 2026-12-14)
+' ...and its pages, a row each under it (Rick 2026-12-25: "i cannot find the 3D panel"): LPP_ACT_PAGE + LPP_PG_* - 1
+CONST LPP_PG_3D = 1, LPP_PG_VECTOR = 2, LPP_PG_RIP = 3, LPP_PG_TELETEXT = 4, LPP_PG_SHADER = 5, LPP_PG_CODE = 6, LPP_PG_FX = 7, LPP_PG_SLICES = 8, LPP_PAGES = 8
+CONST LPP_ACT_PAGE = 2970, LPP_ACT_PAGE_LAST = 2977
 
 TYPE LPP_OBJ
     x        AS INTEGER ' the rect it was given (its units)

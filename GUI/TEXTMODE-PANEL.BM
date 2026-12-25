@@ -48,6 +48,7 @@ FUNCTION TXP_sec_name$ (sec AS INTEGER)
         CASE TXP_SEC_PATTERN: TXP_sec_name$ = "PATTERN"
         CASE TXP_SEC_TAKE: TXP_sec_name$ = "TAKE"
         CASE TXP_SEC_FILE: TXP_sec_name$ = "FILE"
+        CASE TXP_SEC_USED: TXP_sec_name$ = "USED"
     END SELECT
 END FUNCTION
 
@@ -499,6 +500,7 @@ FUNCTION TXP_section% (sec AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER)
             TXP_tip i, "TAKE TO FRAMES..." + CHR$(10) + "THE TAKE AS ANIMATION FRAMES (A SPRITE SHEET)"
             i = TXP_chip%("DELETE", "TAKEDEL", TAKE_ACT_DELETE, 0, 0, 0, (n = 0), FALSE)
             TXP_tip i, "DELETE TAKE"
+        CASE TXP_SEC_USED: TXU_section
         CASE TXP_SEC_FILE
             i = TXP_chip%("IMPORT...", "IMPORT", TM_ACT_IMPORT, 0, 0, 0, 0, TRUE)
             TXP_tip i, "IMPORT..." + CHR$(10) + "OPEN AN .ANS / .ASC / .BIN / .XB / .SEQ AS AN EDITABLE TEXTMODE LAYER"
@@ -667,6 +669,7 @@ SUB TXP_render ()
                         TMU_sheet_draw TXP_C(i).x, TXP_C(i).y, gx
                     END IF
                 END IF
+            CASE TXPK_USED: TXU_draw i
             CASE TXPK_SWATCH
                 IF s THEN c = TM_PAL(s, TXP_C(i).arg) OR &HFF000000~& ELSE c = THEME.PANEL_list_bg~&
                 LINE (TXP_C(i).x, TXP_C(i).y)-(TXP_C(i).x + TXP_C(i).w - 1, TXP_C(i).y + TXP_C(i).h - 1), c, BF
@@ -766,6 +769,7 @@ END FUNCTION
 SUB TXP_track (inX AS INTEGER, inY AS INTEGER)
     DIM h AS INTEGER
     IF TXP_is_over_area%(inX, inY) THEN h = TXP_hit%(PSURF_mx%(DP_TEXTMODE, inX), PSURF_my%(DP_TEXTMODE, inY))
+    TXU_track h, PSURF_mx%(DP_TEXTMODE, inX), PSURF_my%(DP_TEXTMODE, inY), inX, inY ' (USED: a row's cells light up)
     IF h <> TXP.hover THEN TXP.hover = h: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
     IF TXP.ffHeld = 0 THEN
         IF h = 0 _ANDALSO TXP_on_find%(inX, inY) THEN
@@ -942,6 +946,7 @@ SUB TXP_do (i AS INTEGER, bg AS INTEGER)
             TM_fkey_set n
         CASE TXPO_BIN
             TMBK_stamp TXP_C(i).arg
+        CASE TXPO_USED: TXU_do TXP_C(i).arg
         CASE TXPO_RAMP, TXPO_GRAD, TXPO_MAT: TGRB_use TXP_list_of%(TXP_C(i).op), TXP_C(i).arg
         CASE TXPO_PAT: TGRP_action TGRP_ACT_TILE
         CASE TXPO_BINSET
@@ -978,6 +983,8 @@ FUNCTION TXP_click% (inX AS INTEGER, inY AS INTEGER)
     IF TXP_find_typing% THEN TXP_find_leave FALSE ' (what is found stays)
     i = TXP_hit%(mx, my)
     IF i = 0 THEN EXIT FUNCTION
+    TXU.menuX = inX: TXU.menuY = inY
+    IF TXP_C(i).op = TXPO_USEDLIST THEN TXU_click i, mx, my: EXIT FUNCTION
     IF TXP_C(i).op = TXPO_CURVE THEN TXP.cvDrag = TRUE: TXP.cvK = -1: TXP_curve_set mx, my ELSE IF TXP_C(i).op = TXPO_PAGE THEN TMU_page_menu inX, inY ELSE IF TXP_C(i).op = TXPO_SHEET THEN TXP_sheet_pick i, mx, my, TRUE ELSE TXP_do i, FALSE
 END FUNCTION
 
@@ -1021,6 +1028,7 @@ FUNCTION TXP_drag_frame% (inX AS INTEGER, inY AS INTEGER, held AS INTEGER)
         IF held THEN TXP_curve_set PSURF_mx%(DP_TEXTMODE, inX), PSURF_my%(DP_TEXTMODE, inY) ELSE TXP.cvDrag = FALSE: TGRX_settings_save
         EXIT FUNCTION
     END IF
+    IF TXU.sb THEN TXP_drag_frame% = (held <> 0): TXU_drag PSURF_my%(DP_TEXTMODE, inY), held: EXIT FUNCTION
     IF TXP.sbDrag = 0 THEN EXIT FUNCTION
     IF held = 0 THEN TXP.sbDrag = FALSE: EXIT FUNCTION
     TXP_drag_frame% = TRUE
@@ -1035,6 +1043,7 @@ FUNCTION TXP_wheel% (inX AS INTEGER, inY AS INTEGER, delta AS INTEGER)
     TXP_wheel% = TRUE
     stp = TXP_hit%(PSURF_mx%(DP_TEXTMODE, inX), PSURF_my%(DP_TEXTMODE, inY))
     IF stp THEN
+        IF TXP_C(stp).op = TXPO_USEDLIST THEN IF TXU_scroll%(SGN(delta) * _IIF(MODIFIERS.shift%, TXU_ROWS, 3)) THEN GUI_NEEDS_REDRAW% = TRUE: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE: EXIT FUNCTION
         IF TXP_C(stp).op = TXPO_SHEET THEN ' the characters: Ctrl = bigger / smaller; bigger ones move first, at their end the panel does
             IF MODIFIERS.ctrl% THEN TMU_action TMU_ACT_ZOOM + _IIF(delta < 0, 1, 0): EXIT FUNCTION
             IF TMU_sheet_scroll%(SGN(delta) * _IIF(MODIFIERS.shift%, TMU_ROWS, 1)) THEN GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE: EXIT FUNCTION
@@ -1061,6 +1070,7 @@ SUB TXP_watch ()
     IF s THEN k = k + STR$(TAKE(s).n) + STR$(TAKE(s).rec) + STR$(TM(s).palN) + STR$(TMU_RES) + STR$(TMU_PAGE) + STR$(CFG.TEXTMODE_UNICODE_ZOOM%) + STR$(TM_CHAR_BRUSH) + TM_SAUCE(s)
     k = k + STR$(TMBK.kind) + STR$(TMBK.n) + TMBK.setName + STR$(TM_cur_kind%) ' (the block bins)
     k = k + STR$(CFG.TEXTMODE_PETSCII_ORDER%) ' (the colour order)
+    IF TXU_on% THEN TXU_sync: k = k + STR$(TXU.gen) + STR$(TXU.pin) + STR$(TXU.hot) + STR$(TXU.art) + STR$(TXU_in_edit%(_MAX(1, s)))
     IF k = TXP.seen THEN EXIT SUB
     TXP.seen = k
     GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
@@ -1128,7 +1138,7 @@ FUNCTION TXP_dump$ ()
         d = d + "TXPC" + DOCK_n$(i) + DOCK_n$(TXP_C(i).x) + DOCK_n$(TXP_C(i).y) + DOCK_n$(TXP_C(i).w) + DOCK_n$(TXP_C(i).h)
         d = d + DOCK_n$(TXP_C(i).vis) + DOCK_n$(TXP_C(i).isOn) + DOCK_n$(TXP_C(i).dis) + DOCK_n$(TXP_C(i).kind) + " " + _IIF(LEN(TXP_C(i).code), TXP_C(i).code, "-") + " |" + TXP_C(i).lbl + lf
     NEXT i
-    TXP_dump$ = d + TMBK_dump$ + TGRX_dump$ + TGRB_dump$ + TGRP_dump$ + "TGRXC " + TGRXS.curvePt + " " + TGRXS.matrix + DOCK_n$(TGRXS.amount) + lf ' (the block bins: TMBK / TMBKB; the gradient: TGRX, its bins TGRB*)
+    TXP_dump$ = d + TXU_dump$ + TMBK_dump$ + TGRX_dump$ + TGRB_dump$ + TGRP_dump$ + "TGRXC " + TGRXS.curvePt + " " + TGRXS.matrix + DOCK_n$(TGRXS.amount) + lf ' (the block bins: TMBK / TMBKB; the gradient: TGRX, its bins TGRB*)
 END FUNCTION
 
 ''

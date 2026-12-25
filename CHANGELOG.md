@@ -6,6 +6,10 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 ## Unreleased
 
+- **View > PANELS lists the panels of the layer kinds by name**: 3D, FILL AND STROKE (vector), RIP, TELETEXT, SHADER, CODE, LIVE EFFECTS and SLICES, beside TEXTMODE and DRAW STRING. They were all behind LAYER PROPERTIES. With another layer selected, a click goes to the topmost layer of that kind.
+- **USED in the TEXTMODE panel** (manual Ch. 7): the characters, colors and color pairs a layer or a marked block uses, counted. Point at a row to light up its cells; paint with it, select its cells, replace it everywhere, or export the list as text or CSV.
+- **The snapping buttons are on the edit bar of the Default workspace.** They were missing there. Your own copy of that workspace gets them too, unless you changed its edit bar.
+- **EDIT opens your text editor** for code layers, effects and shaders when Settings > CODE > OPEN WITH is SYSTEM. It used to open whatever your computer uses for `.bas` files, often the QB64-PE IDE.
 - **REMAP TO PALETTE matches colors your way** (manual Ch. 3): the picture's colors are listed with where each one goes. Drag a palette color onto a row, swap two rows, or click a color in the preview; pointing at a row lights up its pixels. **TO** remaps to any palette in the list and switches the strip to it, a preset keeps your matches, and `Ctrl+F` repeats the last remap.
 - **CONVERT TO UNICODE...** (manual Ch. 7): a picture becomes a UNICODE text layer, drawn with halves, quadrants, sextants, octants, Braille or letters, in any color, xterm's 256 or your palette. FILE > IMPORT IMAGE onto a UNICODE layer uses it too.
 - **UNICODE symbols two cells wide** (✂, ❄, Ⓐ, emoji ...) keep their whole drawing; they used to be squashed into one cell. The pages in the TEXTMODE panel show them whole too. Your older art opens up where the next cell is empty (manual Ch. 7).

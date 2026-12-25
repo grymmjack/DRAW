@@ -4,7 +4,7 @@
 # (ASSETS/UI/settings-code.html + GUI/SETTINGS-UX):
 #   - the page shows the cfg's values (SETUXV CODE KEY=value)
 #   - OPEN WITH (not a key: lit by CODE_EDITOR): SYSTEM empties the editor, its
-#     note says THE SYSTEM'S OPENER; an editor typed (QA-NO-SUCH-EDITOR) lights
+#     note says YOUR SYSTEM'S TEXT EDITOR; an editor typed (QA-NO-SUCH-EDITOR) lights
 #     none (-1) and its note says NOT FOUND
 #   - a change after that (REFRESH: EVERY) keeps the typed editor (SETUX_push
 #     sends only what the user changed - OPEN WITH's old value is not sent back)
@@ -45,7 +45,7 @@ fi
 # -- OPEN WITH: SYSTEM (its first segment) --
 if su_show CODE_OPEN_WITH; then
     su_click $(( BX + 6 )) $(( BY + BH / 2 ))
-    [[ "$(su_v CODE_OPEN_WITH)|$(su_v CODE_EDITOR)|$(su_v CODE_EDITOR_NOTE)" == "0||THE SYSTEM'S OPENER" ]] && pass "OPEN WITH: SYSTEM - no editor, THE SYSTEM'S OPENER" || fail "after SYSTEM: with '$(su_v CODE_OPEN_WITH)' editor '$(su_v CODE_EDITOR)' note '$(su_v CODE_EDITOR_NOTE)'"
+    [[ "$(su_v CODE_OPEN_WITH)|$(su_v CODE_EDITOR)|$(su_v CODE_EDITOR_NOTE)" == "0||YOUR SYSTEM'S TEXT EDITOR" ]] && pass "OPEN WITH: SYSTEM - no editor, YOUR SYSTEM'S TEXT EDITOR" || fail "after SYSTEM: with '$(su_v CODE_OPEN_WITH)' editor '$(su_v CODE_EDITOR)' note '$(su_v CODE_EDITOR_NOTE)'"
 else fail "no CODE_OPEN_WITH box"; fi
 
 # -- an editor typed: OPEN WITH lights none --

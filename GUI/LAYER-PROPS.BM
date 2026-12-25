@@ -1283,6 +1283,76 @@ SUB LPP_toggle ()
     STATUS_flash UCASE$(LPP_title$) + " " + _IIF(CFG.LAYER_PROPS_PANEL%, "ON", "OFF") + _IIF(CFG.LAYER_PROPS_PANEL% _ANDALSO LPP_wanted% = 0, " (IT SHOWS WITH A CODE OR VECTOR LAYER, OR THE SLICE TOOL)", "")
 END SUB
 
+''
+' What page pg is called in View > Panels.
+FUNCTION LPP_page_name$ (pg AS INTEGER)
+    SELECT CASE pg
+        CASE LPP_PG_3D: LPP_page_name$ = "3D"
+        CASE LPP_PG_VECTOR: LPP_page_name$ = "FILL AND STROKE"
+        CASE LPP_PG_RIP: LPP_page_name$ = "RIP"
+        CASE LPP_PG_TELETEXT: LPP_page_name$ = "TELETEXT"
+        CASE LPP_PG_SHADER: LPP_page_name$ = "SHADER"
+        CASE LPP_PG_CODE: LPP_page_name$ = "CODE"
+        CASE LPP_PG_FX: LPP_page_name$ = "LIVE EFFECTS"
+        CASE LPP_PG_SLICES: LPP_page_name$ = "SLICES"
+    END SELECT
+END FUNCTION
+
+''
+' Is slot a layer whose properties are page pg?
+FUNCTION LPP_page_of% (pg AS INTEGER, slot AS INTEGER)
+    DIM k AS INTEGER
+    IF slot < 1 _ORELSE slot > MAX_LAYERS THEN EXIT FUNCTION
+    IF LAYERS(slot).imgHandle& = 0 THEN EXIT FUNCTION
+    IF pg = LPP_PG_FX THEN LPP_page_of% = (LFX_any%(slot) <> 0): EXIT FUNCTION
+    k = CLAY_of%(slot): IF k = 0 THEN EXIT FUNCTION
+    SELECT CASE CLAY(k).kind
+        CASE CLAY_KIND_3D: LPP_page_of% = (pg = LPP_PG_3D)
+        CASE CLAY_KIND_VECTOR: LPP_page_of% = (pg = LPP_PG_VECTOR)
+        CASE CLAY_KIND_RIP: LPP_page_of% = (pg = LPP_PG_RIP)
+        CASE CLAY_KIND_TELETEXT: LPP_page_of% = (pg = LPP_PG_TELETEXT)
+        CASE CLAY_KIND_SHADER: LPP_page_of% = (pg = LPP_PG_SHADER)
+        CASE CLAY_KIND_PROGRAM: LPP_page_of% = (pg = LPP_PG_CODE)
+    END SELECT
+END FUNCTION
+
+''
+' Is page pg the one that shows (its check mark)?
+FUNCTION LPP_page_shows% (pg AS INTEGER)
+    IF LPP_wanted% = 0 THEN EXIT FUNCTION
+    IF SLP_on% THEN LPP_page_shows% = (pg = LPP_PG_SLICES): EXIT FUNCTION
+    IF LFXP_on% THEN LPP_page_shows% = (pg = LPP_PG_FX): EXIT FUNCTION
+    IF pg <> LPP_PG_FX THEN LPP_page_shows% = LPP_page_of%(pg, CURRENT_LAYER%)
+END FUNCTION
+
+''
+' View > Panels > 3D, FILL AND STROKE ...: the panel at that page; when it shows already, off.
+' Another kind of layer is current: the topmost layer of that kind is picked. None: how to get one.
+SUB LPP_page_do (pg AS INTEGER)
+    DIM i AS INTEGER, z AS INTEGER, slot AS INTEGER
+    IF LPP_page_shows%(pg) THEN LPP_toggle: EXIT SUB
+    IF pg = LPP_PG_SLICES THEN
+        IF SLP_on% = 0 THEN CMD_execute_action SLC_ACT_TOOL
+    ELSE
+        slot = CURRENT_LAYER%
+        IF LPP_page_of%(pg, slot) = 0 THEN
+            slot = 0: z = -1
+            FOR i = 1 TO MAX_LAYERS
+                IF LPP_page_of%(pg, i) THEN IF LAYERS(i).zIndex% > z THEN z = LAYERS(i).zIndex%: slot = i
+            NEXT i
+            IF slot = 0 _ANDALSO pg = LPP_PG_FX THEN CMD_execute_action LFX_ACT_PANEL: EXIT SUB ' (its page adds the first one)
+            IF slot = 0 THEN STATUS_flash LPP_page_name$(pg) + ": NO SUCH LAYER YET. LAYER > NEW " + _IIF(pg = LPP_PG_VECTOR, "VECTOR", LPP_page_name$(pg)) + " LAYER MAKES ONE": EXIT SUB
+        END IF
+        IF SLP_on% THEN CMD_execute_action 101 ' (the Slice tool's page would cover it)
+        IF slot <> CURRENT_LAYER% THEN LAYERS_select slot
+        IF pg = LPP_PG_FX THEN LFXP_show slot: EXIT SUB
+        IF LFXP_on% THEN LFXP_hide
+    END IF
+    IF CFG.LAYER_PROPS_PANEL% = 0 THEN CFG.LAYER_PROPS_PANEL% = TRUE: CONFIG_save
+    DOCK_bring DP_LAYERPROPS
+    LPP_redraw
+END SUB
+
 ' =============================================================================
 ' QA
 ' =============================================================================

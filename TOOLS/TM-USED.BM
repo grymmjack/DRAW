@@ -1,0 +1,259 @@
+''
+' DRAW - TOOLS/TM-USED.BM: the characters and colors of a TEXTMODE layer, counted (TOOLS/TM-USED.BI)
+' =============================================================================
+$INCLUDEONCE
+
+''
+' Cell (c, r) of slot s as it counts: code (-1 = the right half of a wide character, 32 = blank),
+' fg (-1 = no ink), bg (-1 = clear).
+SUB TXU_cell (s AS INTEGER, c AS INTEGER, r AS INTEGER, code AS INTEGER, fg AS INTEGER, bg AS INTEGER)
+    DIM cell AS STRING, fl AS INTEGER, blank AS INTEGER
+    cell = TM_cell$(s, c, r): fl = ASC(cell, 4)
+    code = 32: fg = -1: bg = -1
+    IF fl AND TM_F_SHADE THEN EXIT SUB
+    IF TM_bg_mode%(s) <> TM_BG_FREE THEN cell = TM_look_cell$(s, cell): fl = ASC(cell, 4)
+    IF fl AND TM_F_EMPTY THEN EXIT SUB
+    IF (fl AND TM_F_CLEARBG) = 0 THEN bg = ASC(cell, 3)
+    code = TM_code%(cell)
+    blank = (code = 32): IF TM(s).kind <> TM_KIND_PETSCII THEN blank = blank _ORELSE code = 0 _ORELSE code = 255
+    IF blank THEN
+        code = 32: IF TM_tail%(s, c, r) THEN code = -1
+    ELSE
+        fg = ASC(cell, 2)
+    END IF
+END SUB
+
+''
+' TRUE: that cell belongs to row k of tab.
+FUNCTION TXU_has% (tabNo AS INTEGER, k AS LONG, code AS INTEGER, fg AS INTEGER, bg AS INTEGER)
+    SELECT CASE tabNo
+        CASE TXU_CHARS: TXU_has% = (code = k)
+        CASE TXU_COLORS: TXU_has% = (fg = k _ORELSE bg = k)
+        CASE TXU_PAIRS: IF fg >= 0 THEN TXU_has% = (fg * 257& + bg + 1 = k)
+    END SELECT
+END FUNCTION
+
+''
+' Count cells (c1, r1) - (c2, r2) of slot s.
+SUB TXU_count (s AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER)
+    DIM c AS INTEGER, r AS INTEGER, code AS INTEGER, fg AS INTEGER, bg AS INTEGER, i AS LONG
+    FOR i = 0 TO 65791: TXU_CP(i) = 0: NEXT i ' (ERASE would free them: $DYNAMIC)
+    FOR i = 0 TO 8191: TXU_CC(i) = 0: NEXT i
+    FOR i = 0 TO 255: TXU_CF(i) = 0: TXU_CB(i) = 0: NEXT i
+    TXU_CELLS = 0: TXU_INK = 0: TXU_NCH = 0: TXU_NCO = 0
+    FOR r = r1 TO r2: FOR c = c1 TO c2
+        TXU_cell s, c, r, code, fg, bg
+        TXU_CELLS = TXU_CELLS + 1
+        IF code >= 0 THEN TXU_CC(code) = TXU_CC(code) + 1
+        IF bg >= 0 THEN TXU_CB(bg) = TXU_CB(bg) + 1
+        IF fg >= 0 THEN TXU_INK = TXU_INK + 1: TXU_CF(fg) = TXU_CF(fg) + 1: i = fg * 257& + bg + 1: TXU_CP(i) = TXU_CP(i) + 1
+    NEXT c: NEXT r
+    FOR i = 0 TO 8191: IF TXU_CC(i) > 0 _ANDALSO i <> 32 THEN TXU_NCH = TXU_NCH + 1
+    NEXT i
+    FOR i = 0 TO 255: IF TXU_CF(i) + TXU_CB(i) > 0 THEN TXU_NCO = TXU_NCO + 1
+    NEXT i
+END SUB
+
+''
+' The rows of a tab from those sums, by code or (most) the most used first.
+SUB TXU_list (s AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER, tabNo AS INTEGER, most AS INTEGER)
+    DIM i AS LONG, j AS LONG, gap AS LONG, t AS TXU_ROW, top AS LONG, both(0 TO 255) AS LONG
+    DIM c AS INTEGER, r AS INTEGER, code AS INTEGER, fg AS INTEGER, bg AS INTEGER
+    TXU_N = 0
+    SELECT CASE tabNo
+        CASE TXU_CHARS: top = 8191
+        CASE TXU_COLORS: top = 255
+            FOR r = r1 TO r2: FOR c = c1 TO c2 ' (a cell with the color as text and behind it is one cell)
+                TXU_cell s, c, r, code, fg, bg
+                IF fg >= 0 _ANDALSO fg = bg THEN both(fg) = both(fg) + 1
+            NEXT c: NEXT r
+        CASE ELSE: top = 65791
+    END SELECT
+    REDIM TXU_R(1 TO 64) AS TXU_ROW
+    FOR i = 0 TO top
+        SELECT CASE tabNo
+            CASE TXU_CHARS: t.n = TXU_CC(i)
+            CASE TXU_COLORS: t.f = TXU_CF(i): t.b = TXU_CB(i): t.n = t.f + t.b - both(i)
+            CASE ELSE: t.n = TXU_CP(i)
+        END SELECT
+        IF t.n > 0 THEN
+            TXU_N = TXU_N + 1: IF TXU_N > UBOUND(TXU_R) THEN REDIM _PRESERVE TXU_R(1 TO TXU_N * 2) AS TXU_ROW
+            t.k = i: TXU_R(TXU_N) = t
+        END IF
+    NEXT i
+    IF most = 0 THEN EXIT SUB
+    gap = TXU_N \ 2
+    DO WHILE gap > 0
+        FOR i = gap + 1 TO TXU_N
+            t = TXU_R(i): j = i
+            DO WHILE j > gap
+                IF TXU_R(j - gap).n > t.n _ORELSE (TXU_R(j - gap).n = t.n _ANDALSO TXU_R(j - gap).k < t.k) THEN EXIT DO
+                TXU_R(j) = TXU_R(j - gap): j = j - gap
+            LOOP
+            TXU_R(j) = t
+        NEXT i
+        gap = gap \ 2
+    LOOP
+END SUB
+
+' ---------------------------------------------------------------------------
+' Names
+' ---------------------------------------------------------------------------
+
+''
+' The Unicode name of codepoint cp, "" = it has none (or the file is missing).
+FUNCTION TXU_uni_name$ (cp AS LONG)
+    DIM f AS INTEGER, fn AS STRING, h AS STRING, p AS LONG, e AS LONG
+    IF LEN(TXU_NAMES) = 0 THEN
+        fn = "./ASSETS/FONTS/UNIFONT/unicode-names.txt": TXU_NAMES = CHR$(10)
+        IF _FILEEXISTS(fn) THEN
+            f = FREEFILE: OPEN fn FOR BINARY ACCESS READ AS #f
+            TXU_NAMES = SPACE$(LOF(f)): GET #f, 1, TXU_NAMES: CLOSE #f
+            TXU_NAMES = CHR$(10) + TXU_NAMES
+        ELSE
+            _LOGERROR "TXU: no " + fn
+        END IF
+    END IF
+    h = HEX$(cp): IF LEN(h) < 4 THEN h = RIGHT$("000" + h, 4)
+    p = INSTR(TXU_NAMES, CHR$(10) + h + " "): IF p = 0 THEN EXIT FUNCTION
+    p = p + LEN(h) + 2: e = INSTR(p, TXU_NAMES, CHR$(10)): IF e = 0 THEN e = LEN(TXU_NAMES) + 1
+    fn = MID$(TXU_NAMES, p, e - p): IF RIGHT$(fn, 1) = CHR$(13) THEN fn = LEFT$(fn, LEN(fn) - 1)
+    TXU_uni_name$ = fn
+END FUNCTION
+
+''
+' A character's name on slot s. PETSCII has none of its own: the letter or sign of the screen code.
+FUNCTION TXU_char_name$ (s AS INTEGER, code AS INTEGER)
+    DIM t AS STRING, c AS INTEGER
+    IF code = 32 THEN TXU_char_name$ = "BLANK": EXIT FUNCTION
+    IF TM(s).kind <> TM_KIND_PETSCII THEN
+        t = TXU_uni_name$(TMU_cp&(code)): TXU_char_name$ = _IIF(LEN(t), t, "CHARACTER " + _TOSTR$(code)): EXIT FUNCTION
+    END IF
+    c = code AND 127
+    SELECT CASE c
+        CASE 1 TO 26: t = "LETTER " + CHR$(64 + c)
+        CASE 48 TO 57: t = "DIGIT " + CHR$(c)
+        CASE 32: t = "BLANK"
+        CASE 0: t = TXU_uni_name$(64)
+        CASE 28: t = TXU_uni_name$(163)
+        CASE 27, 29: t = TXU_uni_name$(64 + c)
+        CASE 30: t = "UPWARDS ARROW"
+        CASE 31: t = "LEFTWARDS ARROW"
+        CASE 33 TO 63: t = TXU_uni_name$(c)
+        CASE ELSE: t = "GRAPHIC " + _TOSTR$(c)
+    END SELECT
+    TXU_char_name$ = _IIF(code > 127, "REVERSED " + t, t)
+END FUNCTION
+
+FUNCTION TXU_color_name$ (s AS INTEGER, i AS INTEGER)
+    DIM t AS STRING, k AS INTEGER, p AS INTEGER
+    IF i < 0 THEN TXU_color_name$ = "CLEAR": EXIT FUNCTION
+    t = "000000BLACK|0000AABLUE|00AA00GREEN|00AAAACYAN|AA0000RED|AA00AAMAGENTA|AA5500BROWN|AAAAAALIGHT GRAY|555555DARK GRAY|5555FFLIGHT BLUE|55FF55LIGHT GREEN|55FFFFLIGHT CYAN|FF5555LIGHT RED|FF55FFLIGHT MAGENTA|FFFF55YELLOW|FFFFFFWHITE|"
+    IF TM(s).kind <> TM_KIND_PETSCII THEN
+        p = INSTR("|" + t, "|" + TXU_rgb$(s, i))
+        IF p THEN k = INSTR(p, t, "|"): TXU_color_name$ = MID$(t, p + 6, k - p - 6) ELSE TXU_color_name$ = "COLOR " + _TOSTR$(i)
+        EXIT FUNCTION
+    END IF
+    TXU_color_name$ = TM_color_name$(s, i)
+END FUNCTION
+
+FUNCTION TXU_rgb$ (s AS INTEGER, i AS INTEGER) ' "AA5500"
+    TXU_rgb$ = RIGHT$("00000" + HEX$(TM_PAL(s, i) AND &HFFFFFF~&), 6)
+END FUNCTION
+
+FUNCTION TXU_row_name$ (s AS INTEGER, tabNo AS INTEGER, k AS LONG)
+    SELECT CASE tabNo
+        CASE TXU_CHARS: TXU_row_name$ = TXU_char_name$(s, k)
+        CASE TXU_COLORS: TXU_row_name$ = TXU_color_name$(s, k)
+        CASE ELSE: TXU_row_name$ = TXU_color_name$(s, k \ 257) + " ON " + TXU_color_name$(s, k MOD 257 - 1)
+    END SELECT
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' Numbers, the list as a file
+' ---------------------------------------------------------------------------
+
+FUNCTION TXU_fix$ (v AS DOUBLE, places AS INTEGER) ' 3.456, 2 = "3.46"
+    DIM t AS STRING
+    t = _TOSTR$(CLNG(INT(v * 10 ^ places + .5))): IF LEN(t) <= places THEN t = STRING$(places + 1 - LEN(t), "0") + t
+    TXU_fix$ = LEFT$(t, LEN(t) - places) + "." + RIGHT$(t, places)
+END FUNCTION
+
+FUNCTION TXU_pct$ (n AS LONG, total AS LONG) ' "12.5%", "0.05%"
+    IF total < 1 THEN TXU_pct$ = "-" ELSE TXU_pct$ = TXU_fix$(n * 100# / total, _IIF(n * 1000# < total * 9.95#, 2, 1)) + "%"
+END FUNCTION
+
+FUNCTION TXU_padl$ (t AS STRING, w AS INTEGER)
+    TXU_padl$ = SPACE$(_MAX(0, w - LEN(t))) + t
+END FUNCTION
+
+FUNCTION TXU_padr$ (t AS STRING, w AS INTEGER)
+    TXU_padr$ = t + SPACE$(_MAX(0, w - LEN(t)))
+END FUNCTION
+
+FUNCTION TXU_csv$ (t AS STRING)
+    DIM i AS INTEGER, r AS STRING
+    IF INSTR(t, ",") = 0 _ANDALSO INSTR(t, CHR$(34)) = 0 THEN TXU_csv$ = t: EXIT FUNCTION
+    FOR i = 1 TO LEN(t): r = r + MID$(t, i, 1): IF ASC(t, i) = 34 THEN r = r + CHR$(34)
+    NEXT i
+    TXU_csv$ = CHR$(34) + r + CHR$(34)
+END FUNCTION
+
+''
+' The list of cells (c1, r1) - (c2, r2) as UTF-8 text, or as CSV: parts = 1 characters + 2 colors +
+' 4 pairs + 8 names; head = the text's first line. The rows of the last part stay in TXU_R.
+FUNCTION TXU_file$ (s AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER, parts AS INTEGER, most AS INTEGER, csv AS INTEGER, head AS STRING)
+    DIM o AS STRING, lf AS STRING, i AS LONG, tabNo AS INTEGER, nm AS INTEGER, k AS LONG, u AS STRING, g AS STRING, nmT AS STRING, uni AS INTEGER, w AS INTEGER
+    lf = CHR$(10): nm = (parts AND TXU_F_NAMES) <> 0: uni = (TM(s).kind <> TM_KIND_PETSCII)
+    TXU_count s, c1, r1, c2, r2
+    IF csv THEN
+        o = "kind,code,unicode,shown," + _IIF(nm, "name,", "") + "count,percent,fg_count,bg_count" + lf
+    ELSE
+        o = head + lf + _TOSTR$(TM(s).cols) + " x " + _TOSTR$(TM(s).rows) + " cells, " + TXU_kind$(s) + ", " + _TOSTR$(TXU_INK) + " with ink, " + _TOSTR$(TXU_CELLS - TXU_INK) + " without" + lf
+        IF c1 > 0 _ORELSE r1 > 0 _ORELSE c2 < TM(s).cols - 1 _ORELSE r2 < TM(s).rows - 1 THEN o = o + "counted: column " + _TOSTR$(c1 + 1) + " to " + _TOSTR$(c2 + 1) + ", row " + _TOSTR$(r1 + 1) + " to " + _TOSTR$(r2 + 1) + lf
+    END IF
+    FOR tabNo = TXU_CHARS TO TXU_PAIRS
+        IF (parts AND _SHL(1, tabNo)) = 0 THEN _CONTINUE
+        TXU_list s, c1, r1, c2, r2, tabNo, most
+        IF csv = 0 THEN
+            SELECT CASE tabNo
+                CASE TXU_CHARS: o = o + lf + "CHARACTERS: " + _TOSTR$(TXU_NCH) + lf + "   code   hex  " + _IIF(uni, "unicode ", "") + "   count   share"
+                CASE TXU_COLORS: o = o + lf + "COLORS: " + _TOSTR$(TXU_NCO) + lf + "  no  color      text  behind"
+                CASE ELSE: o = o + lf + "PAIRS (text on background): " + _TOSTR$(TXU_N) + lf + " text  behind   count"
+            END SELECT
+            o = o + _IIF(nm, "  name", "") + lf
+        END IF
+        FOR i = 1 TO TXU_N
+            k = TXU_R(i).k: nmT = "": u = "": g = " "
+            IF nm THEN nmT = TXU_row_name$(s, tabNo, k)
+            IF tabNo = TXU_CHARS _ANDALSO uni THEN u = TMU_hex$(k): IF k <> 32 THEN g = ANS_utf8$(TMU_cp&(k))
+            IF csv THEN
+                SELECT CASE tabNo
+                    CASE TXU_CHARS: o = o + "character," + _TOSTR$(k) + "," + u + "," + TXU_csv$(g)
+                    CASE TXU_COLORS: o = o + "color," + _TOSTR$(k) + ",,#" + TXU_rgb$(s, k)
+                    CASE ELSE: o = o + "pair," + _TOSTR$(k \ 257) + " on " + _IIF(k MOD 257 = 0, "clear", _TOSTR$(k MOD 257 - 1)) + ",,"
+                END SELECT
+                o = o + "," + _IIF(nm, TXU_csv$(nmT) + ",", "") + _TOSTR$(TXU_R(i).n) + "," + TXU_fix$(TXU_R(i).n * 100# / _MAX(1, TXU_CELLS), 2) + ","
+                o = o + _IIF(tabNo = TXU_COLORS, _TOSTR$(TXU_R(i).f) + "," + _TOSTR$(TXU_R(i).b), ",") + lf
+            ELSE
+                IF nm THEN nmT = "  " + LCASE$(nmT)
+                w = _IIF(k > 255, 4, 2)
+                SELECT CASE tabNo
+                    CASE TXU_CHARS: o = o + " " + g + TXU_padl$(_TOSTR$(k), 5) + TXU_padl$(RIGHT$("000" + HEX$(k), w), 6) + "  " + _IIF(uni, TXU_padr$(u, 8), "") + TXU_padl$(_TOSTR$(TXU_R(i).n), 8) + TXU_padl$(TXU_pct$(TXU_R(i).n, TXU_CELLS), 8) + nmT + lf
+                    CASE TXU_COLORS: o = o + TXU_padl$(_TOSTR$(k), 4) + "  #" + TXU_rgb$(s, k) + TXU_padl$(_TOSTR$(TXU_R(i).f), 8) + TXU_padl$(_TOSTR$(TXU_R(i).b), 8) + nmT + lf
+                    CASE ELSE: o = o + TXU_padl$(_TOSTR$(k \ 257), 5) + TXU_padl$(_IIF(k MOD 257 = 0, "clear", _TOSTR$(k MOD 257 - 1)), 8) + TXU_padl$(_TOSTR$(TXU_R(i).n), 8) + nmT + lf
+                END SELECT
+            END IF
+        NEXT i
+    NEXT tabNo
+    TXU_file$ = o
+END FUNCTION
+
+FUNCTION TXU_kind$ (s AS INTEGER)
+    SELECT CASE TM(s).kind
+        CASE TM_KIND_ASCII: TXU_kind$ = "ASCII"
+        CASE TM_KIND_ANSI: TXU_kind$ = "ANSI"
+        CASE TM_KIND_PETSCII: TXU_kind$ = "PETSCII"
+        CASE ELSE: TXU_kind$ = "UNICODE"
+    END SELECT
+END FUNCTION

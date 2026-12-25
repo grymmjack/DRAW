@@ -323,7 +323,7 @@ So `R` `Y` `45` `Enter` turns the selected thing 45 degrees.
 
 ### The 3D panel
 
-It is where LAYER PROPERTIES is.
+It is where LAYER PROPERTIES is. When you do not see it: **View > Panels > 3D**.
 
 - **The list** has the camera and everything in the scene. CUBE, BALL, TUBE, CONE, RING and PLANE are ready-made; there can be four lights. A thing **UNDER** another moves with it; a PIVOT is an empty point to hang things on.
 - **The selected thing**: its place, turn and size as numbers, its color, and what it shows. PICTURE > LAYER puts another layer of the document on a model, so you can paint a texture and see it on the model as you go.
