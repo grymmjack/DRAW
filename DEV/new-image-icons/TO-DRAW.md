@@ -71,6 +71,14 @@ and where they sit: `DEV/layer-icons/layer-types-labelled.png` and `row-layout-m
 `ASSETS/THEMES/DEFAULT/IMAGES/COMMANDS/reselect.png`, 16 x 16: Select > RESELECT as a button on the
 bars (a text tile until then). Idea: `deselect.png` with an arrow that comes back.
 
+## RIP workspace: RIP SELECT (2026-12-24)
+
+| File | Size | Means | Today |
+|---|---|---|---|
+| `rip-select.png`, in `ASSETS/THEMES/DEFAULT/IMAGES/TOOLBOX/` and `ASSETS/THEMES/DARK/IMAGES/TOOLBOX/` | As `rip-button.png` and `rip-region.png` beside it | RIP SELECT: click a button, a region or anything drawn on a RIP layer to move, resize or change it | The tool is being built. A text tile until the picture exists |
+
+Idea: the arrow pointer on the dashed box of `rip-region.png`.
+
 ## 3D buttons
 
 Done 2026-12-24 (`IMAGES/TOOLBOX`, DEFAULT and DARK).
