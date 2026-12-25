@@ -23,31 +23,122 @@ FUNCTION RIPP_form$
     RIPP_form$ = SETUX_read$(RIPP_file$)
 END FUNCTION
 
-FUNCTION RIPP_vals$
-    DIM lf AS STRING, n AS LONG
-    lf = CHR$(10): n = LEN(RIPL_src$(CURRENT_LAYER%))
-    RIPP_vals$ = "SIZE=" + _TOSTR$(n) + " BYTES," + STR$(RIPL_count&(CURRENT_LAYER%)) + " COMMANDS" + lf + "TIME=" + _TOSTR$(INT(n / 240 + .5)) + " S AT 2400 BAUD" + lf _
-        + "FILL=" + VEC_word$(RIPP_FILLS, CFG.RIP_FILL%) + lf + "LINE=" + VEC_word$(RIPP_LINES, CFG.RIP_LINE%) + lf + "MODE=" + _IIF(CFG.RIP_XOR%, "XOR", "COPY") + lf + "ONE_UNDO=" + _IIF(CFG.RIP_ONE_UNDO%, "1", "0") + lf _
-        + "FONT=" + VEC_word$(RIPP_FONTS, CFG.RIP_FONT%) + lf + "TEXT_SIZE=" + _TOSTR$(CFG.RIP_TEXT_SIZE%) + lf + "TEXT_DOWN=" + _IIF(CFG.RIP_TEXT_DOWN%, "1", "0") + lf _
-        + "HOT=" + _IIF(CURRENT_TOOL% = TOOL_RIP_BUTTON, "BUTTON", _IIF(CURRENT_TOOL% = TOOL_RIP_REGION, "REGION", "NONE")) + lf + "LABEL=" + RIPL_LABEL + lf + "SENDS=" + RIPL_SENDS + lf + "HOTKEY=" + RIPL_HOTKEY + lf _
-        + "LOOK=" + VEC_word$(RIPL_LOOKS, RIPL.look) + lf + "FLASH=" + _IIF(RIPL.flash, "1", "0") + lf + "WIPE=" + _IIF(RIPL.wipe, "1", "0") + lf
+''
+' What the panel is about: NONE (just the pen), NOTHING / MANY (RIP Select), or the BUTTON, REGION, TEXT or
+' THING that is picked - with a Button or Region tool and nothing picked, the next one.
+FUNCTION RIPP_about$
+    DIM i AS LONG
+    IF RIPS_on% = 0 THEN RIPP_about$ = "NONE": EXIT FUNCTION
+    i = RIPS_one&
+    IF i >= 0 THEN
+        RIPP_about$ = VEC_word$("REGION BUTTON TEXT THING", rip_ed_n&(i, RIPS_IS) - 1)
+    ELSEIF RIPS_picked& > 1 THEN
+        RIPP_about$ = "MANY"
+    ELSE
+        RIPP_about$ = _IIF(CURRENT_TOOL% = TOOL_RIP_SELECT, "NOTHING", _IIF(CURRENT_TOOL% = TOOL_RIP_BUTTON, "BUTTON", "REGION"))
+    END IF
 END FUNCTION
 
+FUNCTION RIPP_vals$
+    DIM lf AS STRING, n AS LONG, i AS LONG, k AS INTEGER, about AS STRING, t AS STRING, lb AS STRING, se AS STRING, hk AS STRING, lk AS INTEGER, fl AS INTEGER, wi AS INTEGER, x AS LONG, y AS LONG, w AS LONG, h AS LONG, tx AS STRING
+    lf = CHR$(10): n = LEN(RIPL_src$(CURRENT_LAYER%))
+    about = RIPP_about$: i = -1: IF about <> "NONE" THEN i = RIPS_one&
+    lb = RIPL_LABEL: se = RIPL_SENDS: hk = RIPL_HOTKEY: lk = RIPL.look: fl = RIPL.flash: wi = RIPL.wipe
+    IF i >= 0 THEN
+        k = rip_ed_n&(i, RIPS_IS): t = "SELECTED " + RIPS_str$(i, RIPS_S_NAME): tx = RIPS_str$(i, RIPS_S_TEXT)
+        x = rip_ed_n&(i, RIPS_X0): y = rip_ed_n&(i, RIPS_Y0): w = rip_ed_n&(i, RIPS_X1) - x + 1: h = rip_ed_n&(i, RIPS_Y1) - y + 1
+        IF k <= RIPS_BUTTON THEN se = RIPS_str$(i, RIPS_S_SENDS): fl = rip_ed_n&(i, RIPS_FLASH): wi = rip_ed_n&(i, RIPS_WIPE)
+        IF k = RIPS_BUTTON THEN lb = RIPS_str$(i, RIPS_S_LABEL): lk = rip_ed_n&(i, RIPS_LOOK): hk = "": IF rip_ed_n&(i, RIPS_KEY) > 32 THEN hk = CHR$(rip_ed_n&(i, RIPS_KEY))
+    ELSEIF about = "MANY" THEN
+        t = _TOSTR$(RIPS_picked&) + " SELECTED"
+    ELSEIF about = "NOTHING" THEN
+        t = "NOTHING SELECTED"
+    ELSEIF about <> "NONE" THEN
+        t = "NEXT " + about
+    END IF
+    RIPP_vals$ = "SIZE=" + _TOSTR$(n) + " BYTES," + STR$(RIPL_count&(CURRENT_LAYER%)) + " COMMANDS" + lf + "TIME=" + _TOSTR$(INT(n / 240 + .5)) + " S AT 2400 BAUD" + lf + RIPP_pen$ _
+        + "HOT=" + about + lf + "THING=" + _TOSTR$(i) + lf + "HEAD=" + t + lf + "PEN=" + _IIF(CURRENT_TOOL% = TOOL_RIP_SELECT, "0", "1") + lf _
+        + "X=" + _TOSTR$(x) + lf + "Y=" + _TOSTR$(y) + lf + "W=" + _TOSTR$(_MAX(1, w)) + lf + "H=" + _TOSTR$(_MAX(1, h)) + lf + "ITS_TEXT=" + tx + lf _
+        + "LABEL=" + lb + lf + "SENDS=" + se + lf + "HOTKEY=" + hk + lf + "LOOK=" + VEC_word$(RIPL_LOOKS, lk) + lf + "FLASH=" + _IIF(fl, "1", "0") + lf + "WIPE=" + _IIF(wi, "1", "0") + lf
+END FUNCTION
+
+FUNCTION RIPP_pen$
+    DIM lf AS STRING
+    lf = CHR$(10)
+    RIPP_pen$ = "FILL=" + VEC_word$(RIPP_FILLS, CFG.RIP_FILL%) + lf + "LINE=" + VEC_word$(RIPP_LINES, CFG.RIP_LINE%) + lf + "MODE=" + _IIF(CFG.RIP_XOR%, "XOR", "COPY") + lf + "ONE_UNDO=" + _IIF(CFG.RIP_ONE_UNDO%, "1", "0") + lf _
+        + "FONT=" + VEC_word$(RIPP_FONTS, CFG.RIP_FONT%) + lf + "TEXT_SIZE=" + _TOSTR$(CFG.RIP_TEXT_SIZE%) + lf + "TEXT_DOWN=" + _IIF(CFG.RIP_TEXT_DOWN%, "1", "0") + lf
+END FUNCTION
+
+''
+' The form's values v: the pen is DRAW's; the rest is what is picked, and with the Button and Region
+' tools the next one too.
 SUB RIPP_take (v AS STRING)
-    DIM found AS INTEGER, was AS STRING
-    was = RIPP_vals$
+    DIM found AS INTEGER, was AS STRING, i AS LONG, thePen AS STRING
+    was = RIPP_vals$: thePen = RIPP_pen$: i = -1: IF RIPS_on% THEN i = RIPS_one&
     CFG.RIP_FILL% = _MAX(0, VEC_word_of%(RIPP_FILLS, CLAY_val_of$(v, "FILL", found))): CFG.RIP_LINE% = _MAX(0, VEC_word_of%(RIPP_LINES, CLAY_val_of$(v, "LINE", found)))
     CFG.RIP_XOR% = (CLAY_val_of$(v, "MODE", found) = "XOR"): CFG.RIP_ONE_UNDO% = (VAL(CLAY_val_of$(v, "ONE_UNDO", found)) <> 0)
     CFG.RIP_FONT% = _MAX(0, VEC_word_of%(RIPP_FONTS, CLAY_val_of$(v, "FONT", found))): CFG.RIP_TEXT_SIZE% = _MAX(1, _MIN(10, VAL(CLAY_val_of$(v, "TEXT_SIZE", found))))
     CFG.RIP_TEXT_DOWN% = (VAL(CLAY_val_of$(v, "TEXT_DOWN", found)) <> 0)
-    RIPL_LABEL = CLAY_val_of$(v, "LABEL", found): RIPL_SENDS = CLAY_val_of$(v, "SENDS", found): RIPL_HOTKEY = LEFT$(_TRIM$(CLAY_val_of$(v, "HOTKEY", found)), 1)
-    RIPL.look = _MAX(0, VEC_word_of%(RIPL_LOOKS, CLAY_val_of$(v, "LOOK", found))): RIPL.flash = (VAL(CLAY_val_of$(v, "FLASH", found)) <> 0): RIPL.wipe = (VAL(CLAY_val_of$(v, "WIPE", found)) <> 0)
-    IF RIPP_vals$ = was THEN EXIT SUB
-    CONFIG_save
+    IF RIPP_pen$ <> thePen THEN CONFIG_save
+    IF VAL(CLAY_val_of$(v, "THING", found)) = i THEN
+        IF CURRENT_TOOL% = TOOL_RIP_BUTTON _ORELSE CURRENT_TOOL% = TOOL_RIP_REGION THEN
+            RIPL_LABEL = CLAY_val_of$(v, "LABEL", found): RIPL_SENDS = CLAY_val_of$(v, "SENDS", found): RIPL_HOTKEY = LEFT$(_TRIM$(CLAY_val_of$(v, "HOTKEY", found)), 1)
+            RIPL.look = _MAX(0, VEC_word_of%(RIPL_LOOKS, CLAY_val_of$(v, "LOOK", found))): RIPL.flash = (VAL(CLAY_val_of$(v, "FLASH", found)) <> 0): RIPL.wipe = (VAL(CLAY_val_of$(v, "WIPE", found)) <> 0)
+        END IF
+        IF i >= 0 THEN RIPP_thing i, was, v
+    END IF
     IF RIPL.tx THEN RIPL_text_show
 END SUB
 
+''
+' What changed from was to v goes to thing i; LPP_commit makes one undo step of it.
+SUB RIPP_thing (i AS LONG, was AS STRING, v AS STRING)
+    DIM k AS INTEGER, q AS INTEGER, nm AS STRING, a AS STRING, found AS INTEGER, x AS LONG, y AS LONG, w AS LONG, h AS LONG
+    k = rip_ed_n&(i, RIPS_IS)
+    FOR q = 0 TO 7
+        nm = VEC_word$("SENDS LABEL ITS_TEXT LOOK FLASH WIPE HOTKEY X", q)
+        a = CLAY_val_of$(v, nm, found)
+        IF nm = "X" THEN
+            x = VAL(a): y = VAL(CLAY_val_of$(v, "Y", found)): w = VAL(CLAY_val_of$(v, "W", found)): h = VAL(CLAY_val_of$(v, "H", found))
+            IF x <> VAL(CLAY_val_of$(was, "X", found)) _ORELSE y <> VAL(CLAY_val_of$(was, "Y", found)) THEN
+                RIPS_give x - rip_ed_n&(i, RIPS_X0), y - rip_ed_n&(i, RIPS_Y0): RIPS_take rip_ed_do&(0), "", -1, LPP.before
+            ELSEIF k <= RIPS_BUTTON _ANDALSO (w <> VAL(CLAY_val_of$(was, "W", found)) _ORELSE h <> VAL(CLAY_val_of$(was, "H", found))) THEN
+                RIPS_take rip_ed_box&(i, x, y, x + w - 1, y + h - 1), "", -1, LPP.before
+            END IF
+        ELSEIF a <> CLAY_val_of$(was, nm, found) THEN
+            SELECT CASE nm
+                CASE "SENDS": IF k <= RIPS_BUTTON THEN RIPS_take rip_ed_set&(i, RIPS_S_SENDS, a, LEN(a)), "", -1, LPP.before
+                CASE "LABEL": IF k = RIPS_BUTTON THEN RIPS_take rip_ed_set&(i, RIPS_S_LABEL, a, LEN(a)), "", -1, LPP.before
+                CASE "ITS_TEXT": IF k = RIPS_TEXT THEN RIPS_take rip_ed_set&(i, RIPS_S_TEXT, a, LEN(a)), "", -1, LPP.before
+                CASE "LOOK": IF k = RIPS_BUTTON THEN a = _TOSTR$(_MAX(0, VEC_word_of%(RIPL_LOOKS, a))): RIPS_take rip_ed_set&(i, RIPS_V_LOOK, a, LEN(a)), "", -1, LPP.before
+                CASE "FLASH": IF k <= RIPS_BUTTON THEN a = _IIF(VAL(a), "1", "0"): RIPS_take rip_ed_set&(i, RIPS_V_FLASH, a, 1), "", -1, LPP.before
+                CASE "WIPE": IF k <= RIPS_BUTTON THEN a = _IIF(VAL(a), "1", "0"): RIPS_take rip_ed_set&(i, RIPS_V_WIPE, a, 1), "", -1, LPP.before
+                CASE "HOTKEY": IF k = RIPS_BUTTON THEN a = _TRIM$(a): RIPS_take rip_ed_set&(i, RIPS_V_KEY, a, LEN(a)), "", -1, LPP.before
+            END SELECT
+        END IF
+        IF RIPS_read% = 0 THEN EXIT FOR ' (the next value: from what it is now)
+    NEXT q
+    IF LEN(LPP.before) THEN LPP.beforeId = LAYERS(CURRENT_LAYER%).historyId&
+END SUB
+
+''
+' What was clicked twice: its text field takes the keyboard, all of it selected by the next keys.
+SUB RIPP_focus
+    DIM i AS LONG, f AS STRING
+    RIPS.focus = 0
+    i = RIPS_one&: IF i < 0 THEN EXIT SUB
+    f = _IIF(rip_ed_n&(i, RIPS_IS) = RIPS_TEXT, "ITS_TEXT", "SENDS")
+    UX_use LPP.form
+    IF UX_focus%("input[name=" + f + "]") = 0 THEN _LOGTRACE "RIP: the panel's " + f + " did not take the keyboard"
+    LPP_redraw
+END SUB
+
 SUB RIPP_button (b AS STRING)
-    IF b = "EXPORT" THEN RIPL_action RIPL_ACT_EXPORT
-    IF b = "COMPILED" THEN RIPL_action RIPL_ACT_COMPILE
+    SELECT CASE b
+        CASE "EXPORT": RIPL_action RIPL_ACT_EXPORT
+        CASE "COMPILED": RIPL_action RIPL_ACT_COMPILE
+        CASE "DELETE": RIPS_delete
+        CASE "DUPLICATE": RIPS_duplicate
+        CASE "AL0", "AL1", "AL2", "AL3", "AL4", "AL5", "AL6", "AL7": RIPS_align VAL(MID$(b, 3))
+    END SELECT
 END SUB

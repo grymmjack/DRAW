@@ -26,6 +26,18 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **Duplicate Layer** with several layers selected: the copies stay together and selected, one undo removes them all, and it no longer leaves some out when the layer limit is reached. It tells you instead.
 - **Alt while dragging layers** puts copies at the drop line, with a yellow line and a + with the count, and leaves the layers where they are.
 - **One change for every selected layer**: eye, lock, blend mode and opacity. Different opacities move together and keep their distance.
+- **B | W | T | M under every effect preview**: see the effect on black, on white, on the transparency checks, or merged with the layers below. The choice is remembered.
+- **RIP Select** (RIP workspace; manual Ch. 25): click the buttons, regions and drawings of a RIP layer to move, resize, edit, align, copy or delete them. What you draw with RIP Button or RIP Region is selected, ready to type what it sends.
+- **Save As** lists `.draw` files too, not only pictures, and a `.draw` document stays one when you type a name without a type.
+- **INSPECTOR button** in the status bar, left of the palette's name.
+- **INSPECTOR on text art** follows the cursor when you move it with the keyboard, and the `<` on its divider folds the facts away. Rows too long for the panel have a scroll bar under them.
+- **PETSCII** cells are always 8 pixels wide: Settings > TEXTMODE's 9PX, meant for ASCII and ANSI, put a line between its blocks.
+- **CHAR MAP** opens with a TheDraw font picked too (it did nothing): the font is let go. PETSCII turns TheDraw fonts off, as it has none.
+- **NEW IMAGE**: UNICODE and TELETEXT beside ASCII, ANSI and PETSCII, and a UNICODE system. TELETEXT and RIPSCRIP start with a layer of their kind.
+- **Character map**: beside a text art layer it shows whole, without a scroll bar, whenever it fits. The big character under it takes the room that is left.
+- **Layer names** show 32 characters by default (was 20; Settings > PANELS).
+- **256 layers** by default, and vector, 3D, RIP, teletext, shader and code layers may be that many too. They stopped at 64.
+- **The caret in text boxes** (RENAME LAYER and others, the file dialog, the color picker's hex field) blinks, and stays on while you type. It used to disappear at random until the next key.
 - **Live effects list**: every effect shows its own on / off, MIX and BLEND, and you drag them into order. Right-click one to copy or delete it; `Alt+Up` / `Alt+Down` and `Del` work over the list.
 - **Layer rows**: names line up on the left; the layer kind, blend mode, live effects and other marks sit together on the right and never overlap. Blend modes show their picture. Rest the pointer on a mark to read it.
 - **Reselect** (Select > RESELECT, `Ctrl+Alt+D`): the last selection comes back whole, whatever made it go away. Press it again for the one before.
@@ -37,6 +49,14 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **Fill Adjust**: a custom brush no longer covers the handles while you adjust the fill.
 - **Transform by angle**: hold `Ctrl` in Perspective, Distort or Shear and an edge lands on the angles from Settings, `Ctrl+Shift` moves both corners. Undo and other edits wait until you apply or cancel the transform.
 - **Origin point**: a ring with the rotate, skew and scale handles that sets what they go round. Drag it anywhere, snap it to the center, a corner or a side, or use the nine ORIGIN buttons in Tool Options. Each object remembers its own. Edit > Transform has it on picture layers too.
+- **New effect window** for every image adjustment and effect: a big preview with a before / after line, zoom and pan, numbers you can type, angle dials, presets, MIX and BLEND, and colors of its own. It opens with the values you used last, also after a restart.
+- **Pick a point in the preview**: click the picture for the middle of PINCH and KALEIDOSCOPE and the place of LENS FLARE.
+- **REMOVE BACKGROUND** keeps to the selection and has MIX, BLEND and presets like the other effects.
+- **Half-transparent pixels** no longer get darker from BRIGHTNESS / CONTRAST, HUE / SATURATION and the other color adjustments.
+- **Redo last effect** (`Ctrl+F`) applies any effect again without opening its window.
+- **Blur, ZOOM and SPIN**: as strong as RADIUS says on every layer. They were weaker on a layer with picture outside the canvas.
+- **Effect previews** show half-transparent pixels as they are. They came out too dark in every effect window; the layer itself was right.
+- **RESET** works in BRIGHTNESS / CONTRAST, HUE / SATURATION, LEVELS and COLOR BALANCE, PRESERVE BLACKS included. The button did nothing there.
 - **ADD LIVE EFFECT** always opens the effects panel. It closed the panel when that layer's effects were already open; a collapsed panel opens too.
 - **SNAP SELECTION TO PIXELS** (VECT menu): puts the selected nodes or objects on whole pixels after the fact.
 - **Stroke align**: a closed shape's stroke on its outline, outside or inside it.

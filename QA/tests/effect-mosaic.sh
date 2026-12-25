@@ -7,9 +7,11 @@
 # changed (averaged blocky tiles).
 #
 # EFFECTS menu index 27 (0-based) -> dropdown item viewport y = 20 + 27*12 = 344.
+# QA-OPTIONS: DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
 
 info "=== Effect: Mosaic / Tessellate Test ==="
+. "$DRAW_ROOT/QA/fx-window-lib.sh"
 
 canvas_focus b
 wait_for 0.3 "Brush ready"
@@ -32,7 +34,7 @@ BEFORE="$SNAP_RESULT"
 
 open_effect 4 2 ; wait_for 0.5 "Mosaic dialog open"
 screenshot "mosaic-dialog"
-drag 400 317 560 317 ; wait_for 0.2 "Tile size up"
+fx_idle; fx_slide TSZ 85 ; wait_for 0.2 "Tile size up"
 key Return ; wait_for 0.7 "Applied (OK), dialog closed"
 assert_no_crash
 

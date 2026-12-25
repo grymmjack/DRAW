@@ -31,6 +31,7 @@ xopen; is "$(fld 2) $(fld 3)" "C=64 MULTICOLOR C64-KOALA" "opens on the picture'
 is "$(num 2) $(num 3)" "1 0" "what was a Koala picture still is one"
 is "$(grep -m1 '^EXPDS ' "$XD")" "EXPDS 10,003 BYTES*" "it says its size"
 screenshot "export-koala"
+bx UX_GW; bx UX_GB; grep -q "^EXPDB UX_GM " "$XD" && fail "M under a picture that is everything" || pass "B W T, no M"; bx UX_GT
 sys "C=64 HIRES"; is "$(fld 3)" "C64-ART" "another machine's tile: its first format"
 n=$(num 3); (( n > 0 )) && pass "$n cells lose colors" || fail "no clash in hires"
 is "$(grep -m1 '|C=64 HIRES$' "$XD" | awk '{ print ($4 > 0) }')" 1 "its tile"; screenshot "export-hires"

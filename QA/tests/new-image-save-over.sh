@@ -95,7 +95,8 @@ if diff <(so_keep "$SO_DIR/orig.nip") <(so_keep "$SO_F") >/dev/null; then
 else
     fail "other lines changed: $(diff <(so_keep "$SO_DIR/orig.nip") <(so_keep "$SO_F") | head -8 | tr '\n' ' ')"
 fi
-[[ $(wc -l < "$SO_F") -eq $(( $(wc -l < "$SO_DIR/orig.nip") + 2 )) ]] && pass "... two lines added (CHECKER, PIXEL_GRID), nothing else" || fail "lines: $(wc -l < "$SO_DIR/orig.nip") -> $(wc -l < "$SO_F")"
+SO_ADD=$(( 2 - $(grep -cE '^(CHECKER|PIXEL_GRID)=' "$SO_DIR/orig.nip" || true) )) # (the shipped tile may have them)
+[[ $(wc -l < "$SO_F") -eq $(( $(wc -l < "$SO_DIR/orig.nip") + SO_ADD )) ]] && pass "... CHECKER and PIXEL_GRID once each, nothing else added" || fail "lines: $(wc -l < "$SO_DIR/orig.nip") -> $(wc -l < "$SO_F")"
 
 # --- the tile loads the new values ---
 ni_click TAB0; so_tile

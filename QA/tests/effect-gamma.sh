@@ -8,9 +8,11 @@
 # Draws a mid-grey stroke, opens Gamma via the command palette, drags the
 # bipolar slider well positive (lighten midtones), applies, and asserts the
 # grey region changed. Guards the whole wire-up: menu/action/dialog/engine.
+# QA-OPTIONS: DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
 
 info "=== Effect: Gamma Test ==="
+. "$DRAW_ROOT/QA/fx-window-lib.sh"
 
 canvas_focus b
 wait_for 0.3 "Brush ready"
@@ -39,7 +41,7 @@ screenshot "gamma-dialog"
 # Drag the AMOUNT slider (viewport y~317) from centre to the far right to push
 # the amount strongly positive (lighten midtones), then commit with Return
 # (keyboard OK — avoids per-dialog OK-button geometry).
-drag 479 317 590 317 ; wait_for 0.3 "Amount raised"
+fx_idle; fx_slide AMOUNT 97 ; wait_for 0.3 "Amount raised"
 key Return ; wait_for 0.7 "Applied (OK), dialog closed"
 assert_no_crash
 

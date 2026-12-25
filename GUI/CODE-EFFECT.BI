@@ -54,6 +54,8 @@ TYPE CFX_OBJ
     y0       AS LONG
     pvIn     AS LONG    ' the preview's INPUT: inImg itself, or a crop of it
     pvFull   AS INTEGER ' pvIn is inImg (a preview's picture is the result)
+    pvX      AS LONG    ' ... its corner on the canvas
+    pvY      AS LONG
     pvOut    AS LONG    ' the last preview's picture (0 = none yet)
     pvVals   AS STRING  ' ... made with these values
     pvPath   AS STRING  ' ... by this effect

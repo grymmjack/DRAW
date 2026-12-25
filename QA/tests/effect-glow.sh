@@ -5,9 +5,11 @@
 # EFFECTS > Glow... additively blooms a blurred copy over the layer (alpha kept).
 # (Added 2026-08-14.) Draws a bright saturated stroke, opens Glow, bumps radius
 # + intensity, commits with Return, asserts the region brightened/changed.
+# QA-OPTIONS: DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
 
 info "=== Effect: Glow Test ==="
+. "$DRAW_ROOT/QA/fx-window-lib.sh"
 
 canvas_focus b
 wait_for 0.3 "Brush ready"
@@ -32,8 +34,8 @@ BEFORE="$SNAP_RESULT"
 # viewport y~20, 12px apart: GAMMA20 SEPIA32 THRESHOLD44 COLORIZE56 GLOW68.
 open_effect 1 0 ; wait_for 0.5 "Glow dialog open"
 screenshot "glow-dialog"
-drag 400 317 560 317 ; wait_for 0.2 "Radius up"
-drag 400 355 580 355 ; wait_for 0.2 "Intensity up"
+fx_idle; fx_slide GLRADIUS 85 ; wait_for 0.2 "Radius up"
+fx_slide GLINTEN 92 ; wait_for 0.2 "Intensity up"
 key Return ; wait_for 0.7 "Applied (OK), dialog closed"
 assert_no_crash
 

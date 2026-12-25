@@ -46,7 +46,9 @@ assert_no_crash
 
 info "--- a picture ---"
 PIC="$DRAW_ROOT/ASSETS/THEMES/DEFAULT/IMAGES/LAYERS/layer-type-vector.png"
-if [[ -e "$PIC" ]]; then info "Rick's picture is there"; else
+if [[ -e "$PIC" ]]; then # Rick's own (2026-12-24), 9 x 9
+    go; vx_cmd "New Vector Layer"; vx_settle; W="$(mark 0 1)"; [[ "$W" == 9 ]] && pass "the theme's layer-type-vector.png is used (9 px)" || fail "the vector layer's mark is '$W' wide"
+else
     cp "$DRAW_ROOT/ASSETS/THEMES/DEFAULT/IMAGES/LAYERS/layer-icon-lock-on.png" "$PIC"; go; vx_cmd "New Vector Layer"; vx_settle; W="$(mark 0 1)"; rm -f "$PIC"
     [[ "$W" == 7 ]] && pass "layer-type-vector.png is used (7 px)" || fail "the vector layer's mark is '$W' wide"
 fi

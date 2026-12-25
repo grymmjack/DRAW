@@ -7,9 +7,11 @@
 # centre filled.
 #
 # EFFECTS menu index 39 (0-based) -> dropdown item viewport y = 20 + 39*12 = 488.
+# QA-OPTIONS: DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
 
 info "=== Effect: Render Sky Test ==="
+. "$DRAW_ROOT/QA/fx-window-lib.sh"
 
 canvas_focus b
 wait_for 0.3 "Brush ready"
@@ -23,7 +25,7 @@ BEFORE="$SNAP_RESULT"
 
 open_effect 6 5 ; wait_for 0.5 "Render Sky dialog open"
 screenshot "sky-dialog"
-drag 400 317 590 317 ; wait_for 0.2 "Mode -> space"
+fx_idle; fx_click SMODE2 ; wait_for 0.2 "Mode -> space"
 key Return ; wait_for 0.7 "Applied (OK), dialog closed"
 assert_no_crash
 

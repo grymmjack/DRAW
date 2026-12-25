@@ -14,7 +14,7 @@
 '   undo     one step back, then the recording is what it is (CFG.RIP_ONE_UNDO: RIPL_undo_refused%).
 '   buttons  the RIP Button and RIP Region tools (a RIP workspace has them in the toolbox): a box
 '            dragged is a |1B style (when it is another) + |1U, or a |1M; their places show while the
-'            tool is in hand (RIPL_overlay); a click on one says what it sends.
+'            tool is in hand; a click on one picks it, and so does drawing one (RIPS_, TOOLS/RIP-SELECT).
 '   export   one RIP layer: its recording as it is, or RIPL_compile%; several, or with others: the
 '            picture is compiled - new commands, drawn again and compared before they are written.
 ' QA: rip-layer.sh, rip-buttons.sh, rip-compile.sh; DEV/vector/unit.cpp. Dump: RIPL slot bytes commands undone, RIPT the recording.
@@ -30,6 +30,7 @@ CONST RIPL_ACT_EXPORT = 3762 ' its panel's EXPORT: the recording as a .rip
 CONST RIPL_ACT_BUTTON = 3763 ' the RIP Button tool
 CONST RIPL_ACT_REGION = 3764 ' the RIP Region tool
 CONST RIPL_ACT_COMPILE = 3765 ' its panel's COMPILED: the picture as new commands
+CONST RIPL_ACT_SELECT = 3766 ' the RIP Select tool (TOOLS/RIP-SELECT)
 CONST RIPL_LOOKS = "RAISED FRAMED CHISELED SUNKEN PLAIN" ' a button's looks
 CONST RIPL_PTS = 4000        ' a stroke's points, before the ones on a line are dropped
 
@@ -47,7 +48,8 @@ TYPE RIPL_OBJ
     added   AS LONG    ' how many bytes the last action was
     cost    AS LONG    ' ... and the one being drawn, so far
     cmds    AS LONG    ' the recording's commands ...
-    cmdsLen AS LONG    ' ... when it was this long
+    cmdsLen AS LONG    ' ... when it was this long (+ 1; 0 = not counted)
+    cmdsGen AS LONG
     tx      AS INTEGER ' text is being typed (RIPL_TX): 1 with the left button's colour, 2 the right's
     txX     AS INTEGER ' ... from here, its top left corner
     txY     AS INTEGER
@@ -56,7 +58,8 @@ TYPE RIPL_OBJ
     flash   AS INTEGER ' the next one turns its colours while it is pressed
     wipe    AS INTEGER ' ... clears the caller's screen when it is
     hotsId  AS LONG    ' RIPL_HOTS is this layer's ...
-    hotsLen AS LONG    ' ... when its recording was this long
+    hotsGen AS LONG    ' ... as it was drawn then
+    gen     AS LONG    ' how often a RIP layer was drawn
 END TYPE
 DIM SHARED RIPL_LABEL AS STRING, RIPL_SENDS AS STRING, RIPL_HOTKEY AS STRING ' the next button's text, what a click sends, its key
 RIPL_LABEL = "MENU": RIPL_SENDS = "M^M"

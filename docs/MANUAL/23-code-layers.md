@@ -912,7 +912,7 @@ EFFECTS > CLIP EFFECT TO SELECTION on, only the selected pixels change.
 | NEW | A new effect of your own, copied from a template into your effects folder and opened in your text editor (Settings > CODE > TEXT EDITOR). |
 | EDIT | Open the picked effect in your text editor. Save it and the preview runs again. |
 | LOG | The last run's compile log and program output. |
-| Preview | The effect's result. The mouse wheel zooms, a middle-button drag pans, a middle click fits. **BEFORE** shows the picture without the effect. |
+| Preview | The effect's result. The mouse wheel zooms, a middle-button drag pans, a middle click fits. **BEFORE** shows the picture without the effect. **B**, **W**, **T** and **M** under the preview choose what you see it on: black, white, the transparency checks, or **merged** with the layers under this one. |
 | Controls (right) | The effect's own `'$UX:INPUT` form, the same controls as a code layer's [inputs](#inputs-the-layer-properties-panel). A change runs a new preview. |
 | PRESET, SAVE, DEL | The effect's presets. A preset named **DEFAULT** gives the values the effect opens with. |
 | OK (Enter) | Apply to the layer: one undo step. |

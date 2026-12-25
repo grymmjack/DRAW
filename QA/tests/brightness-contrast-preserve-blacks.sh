@@ -8,9 +8,11 @@
 # Draws a blue stroke + a black stroke, raises brightness with Preserve Blacks
 # ON, and asserts the black stroke is STILL black while the blue stroke brightens
 # (proving the op ran). A broken toggle would lift the black to grey.
+# QA-OPTIONS: DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
 
 info "=== Brightness/Contrast Preserve Blacks Test ==="
+. "$DRAW_ROOT/QA/fx-window-lib.sh"
 
 canvas_focus b
 wait_for 0.3 "Brush ready"
@@ -37,13 +39,12 @@ snap_region "$BLU_X" "$BLU_Y" "$BLU_W" "$BLU_H" "pb-blue-before"
 BLUE_BEFORE="$SNAP_RESULT"
 
 # Open Brightness/Contrast, enable Preserve Blacks, raise brightness, apply.
-key question ; wait_for 0.5 "Command palette"
-type_text "Brightness" ; wait_for 0.5 "Filtered"
-key Return ; wait_for 0.7 "BC dialog open"
-click 439 347 ; wait_for 0.3 "Preserve Blacks ON"          # toggle
-drag 477 284 580 284 ; wait_for 0.3 "Brightness raised"    # brightness slider
+fx_open "brightness/contrast" BRIGHTNESS-CONTRAST
+fx_reset
+fx_click PRESERVEBLACKS
+fx_slide BRIGHTNESS 90
 screenshot "pb-dialog"
-click 414 398 ; wait_for 0.7 "Applied (OK)"                # OK
+fx_click OK ; wait_for 0.7 "Applied (OK)"
 assert_no_crash
 
 park_mouse

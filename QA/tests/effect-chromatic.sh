@@ -8,9 +8,11 @@
 # (region changes from pure white).
 #
 # EFFECTS menu index 11 (0-based) -> dropdown item viewport y = 20 + 11*12 = 152.
+# QA-OPTIONS: DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
 
 info "=== Effect: Chromatic Aberration Test ==="
+. "$DRAW_ROOT/QA/fx-window-lib.sh"
 
 canvas_focus b
 wait_for 0.3 "Brush ready"
@@ -34,7 +36,7 @@ BEFORE="$SNAP_RESULT"
 # Open Chromatic Aberration via EFFECTS menu (default amount 4 applies), commit.
 open_effect 1 6 ; wait_for 0.5 "Chromatic dialog open"
 screenshot "chromatic-dialog"
-drag 400 317 520 317 ; wait_for 0.2 "Amount up"
+fx_idle; fx_slide AMOUNT 68 ; wait_for 0.2 "Amount up"
 key Return ; wait_for 0.7 "Applied (OK), dialog closed"
 assert_no_crash
 

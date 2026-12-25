@@ -8,8 +8,7 @@ picture: until it exists DRAW shows a word, a name or what it shows today.
 |---|---|---|
 | Snapping bar and cursor marks | 8 | 16 x 16, 7 x 7 |
 | Layers panel: types and marks | 16 | 8 x 9 |
-| 3D buttons | 4 | 11 x 11 |
-| NEW IMAGE > SYSTEMS (and EXPORT) | 22 | up to 32 x 32 |
+| NEW IMAGE > SYSTEMS (and EXPORT) | 23 | up to 32 x 32 |
 
 ## Snapping bar and cursor marks (2026-12-24)
 
@@ -47,18 +46,18 @@ and where they sit: `DEV/layer-icons/layer-types-labelled.png` and `row-layout-m
 
 | File | Layer | Today |
 |---|---|---|
-| `layer-type-text.png` | Text | `[T]` in letters |
-| `layer-type-textmode.png` | TEXTMODE (all four kinds) | `[T]`, the same as Text |
-| `layer-type-draw-string.png` | DRAW STRING | the CODE icon |
-| `layer-type-vector.png` | Vector | drawn in code |
-| `layer-type-rip.png` | RIP | drawn in code |
-| `layer-type-teletext.png` | Teletext | drawn in code |
-| `layer-type-3d.png` | 3D | drawn in code |
-| `layer-type-shader.png` | Shader | drawn in code |
-| `layer-type-ai.png` | AI | `[AI]` in letters |
-| `layer-type-clip.png` | Clip (AnimBrush) | `[C]` in letters |
-| `layer-type-symbol.png` | Symbol | a tinted row |
-| `layer-type-instance.png` | Symbol instance | a darker row |
+| `layer-type-text.png` | Text | Done 2026-12-24 |
+| `layer-type-textmode.png` | TEXTMODE (all four kinds) | Done 2026-12-24 |
+| `layer-type-draw-string.png` | DRAW STRING | Done 2026-12-24 |
+| `layer-type-vector.png` | Vector | Done 2026-12-24 |
+| `layer-type-rip.png` | RIP | Done 2026-12-24 |
+| `layer-type-teletext.png` | Teletext | Done 2026-12-24 |
+| `layer-type-3d.png` | 3D | Done 2026-12-24 |
+| `layer-type-shader.png` | Shader | Done 2026-12-24 |
+| `layer-type-ai.png` | AI | Done 2026-12-24 |
+| `layer-type-clip.png` | Clip (AnimBrush) | Done 2026-12-24 |
+| `layer-type-symbol.png` | Symbol | Done 2026-12-24 |
+| `layer-type-symbol-instance.png` | Symbol instance | Done 2026-12-24 |
 
 | File | Size | Means | Today |
 |---|---|---|---|
@@ -72,17 +71,13 @@ and where they sit: `DEV/layer-icons/layer-types-labelled.png` and `row-layout-m
 `ASSETS/THEMES/DEFAULT/IMAGES/COMMANDS/reselect.png`, 16 x 16: Select > RESELECT as a button on the
 bars (a text tile until then). Idea: `deselect.png` with an arrow that comes back.
 
+## RIP workspace: RIP SELECT
+
+Done 2026-12-24 (`IMAGES/TOOLBOX/rip-select.png`, DEFAULT and DARK).
+
 ## 3D buttons
 
-**Where:** `ASSETS/THEMES/DEFAULT/IMAGES/COMMANDS/TOOLBOX/<name>.png`, 11 x 11, for the 3D
-workspace's toolbox. A 16 x 16 one in `IMAGES/COMMANDS/` is optional, for the other bars.
-
-| File | Button |
-|---|---|
-| `rotate-3d.png` | A drag turns the model |
-| `scale-3d.png` | A drag scales the model |
-| `orbit-camera.png` | A drag turns the camera |
-| `light-3d.png` | Add a light |
+Done 2026-12-24 (`IMAGES/TOOLBOX`, DEFAULT and DARK).
 
 ## NEW IMAGE > SYSTEMS (and EXPORT)
 
@@ -100,6 +95,7 @@ Draw them in any order. A tile with no picture shows its name, so nothing waits 
 
 | File | Machine | Screens it gets | What to draw |
 |---|---|---|---|
+| `Unicode.png` | Unicode text (new, 2026-12-24) | 80x25 cells, 256 colors | Yours: a modern terminal, say |
 | `C=128.png` | Commodore 128 | 640x200, 16 colors (80-column VDC) | Flat beige wedge, keypad on the right |
 
 ### New machines
@@ -151,11 +147,12 @@ and MouseText, Atari ST SPECTRUM 512, Amiga EHB / HAM6 / AGA / HAM8 / ASCII, BBC
 MODE 1 / 2, ZX ULAPLUS / MULTICOLOR / GIGASCREEN, MSX2 / MSX2+, Atari 800 GR.8 / 9 / 15 and ATASCII,
 Prestel and BBC Mode 7 (Teletext).
 
-## Toolbox: INSPECTOR
+## Status bar: INSPECTOR
 
 | File | For | Idea |
 |---|---|---|
-| `IMAGES/TOOLBOX/inspector.png` (11x11), `IMAGES/COMMANDS/inspector.png` (16x16) | The INSPECTOR button on the toolbox and on the bars. Put it there in Customize Toolbars; it is a text tile until the picture exists | A magnifier over code lines, or `< >` under a lens |
+| `IMAGES/STATUS/inspector.png` (16x16) | The INSPECTOR's on / off button, left of the palette name, over the color strip and the status bar (the button is 20 x 22). The letter i until the picture exists | A magnifier over code lines, or `< >` under a lens |
+| `IMAGES/STATUS/inspector-small.png` (9x9) | The same button when the color strip is on another edge: only the thin status bar is left | The lens alone |
 
 ## Done
 

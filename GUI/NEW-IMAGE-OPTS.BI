@@ -55,7 +55,7 @@ CONST NIC_COMBO = 11  ' the preset list's arrow
 CONST NIC_MAX = 200
 TYPE NIC_OBJ
     kind  AS INTEGER
-    nm    AS STRING * 24  ' QA / hit-test name ("WIDTH", "OPT:GRID_COLOR" ...)
+    nm    AS STRING * 28  ' QA / hit-test name ("WIDTH", "OPT:GRID_COLOR" ...)
     nio   AS INTEGER      ' NIC_OPT: the option
     item  AS INTEGER      ' NIC_FIELD: NEWIMG_F_*; NIC_OPT choice: 1-based item; NIC_ICON: icon
     x     AS INTEGER      ' dialog px (after the scroll)

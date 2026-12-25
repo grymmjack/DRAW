@@ -73,6 +73,7 @@ CONST TOOL_TRANSPARENCY   = 49 ' Transparency, on vector and picture layers (Alt
 CONST TOOL_SLICE          = 48 ' Slice, on any layer (Alt+K - TOOLS/SLICE)
 CONST TOOL_WARP           = 29 ' Warp, on vector and picture layers (Alt+W - TOOLS/WARP)
 CONST TOOL_RIP_BUTTON     = 27 ' a BBS button on a RIP layer (TOOLS/RIP-LAYER; command buttons, as TOOL_MYPAINT)
+CONST TOOL_RIP_SELECT     = 24 ' picks and moves what is on a RIP layer (TOOLS/RIP-SELECT)
 CONST TOOL_TTX_PENCIL     = 25 ' the Sixel Pencil on a teletext layer (TOOLS/TELETEXT-LAYER)
 CONST TOOL_TTX_CODE       = 26 ' ... its Place Code tool
 CONST TOOL_RIP_REGION     = 28 ' ... a place that can be clicked

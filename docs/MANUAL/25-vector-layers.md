@@ -171,7 +171,7 @@ Plain SVG and PDF files, and OUTLINE STROKE, turn brushes along a line into one 
 
 ## Pixels to vectors and back
 
-- **TRACE BITMAP...** (VECT → CONVERT, or right-click a layer) makes shapes from a picture, with a before | after preview and presets:
+- **TRACE BITMAP...** (VECT → CONVERT, or right-click a layer) makes shapes from a picture, with a before | after preview (**SEE IT ON**: black, white, checks or merged with the layers below) and presets:
 
   | Mode | Use it for |
   |---|---|
@@ -237,15 +237,22 @@ The RIP panel (where LAYER PROPERTIES is) shows the recording's size, its number
 
 ### Buttons and regions
 
-A RIP screen can be clicked. The **RIP** workspace (`Layer > RIP BUTTON TOOL`, `RIP REGION TOOL` in any other) puts two more tools in the toolbox:
+A RIP screen can be clicked. The **RIP** workspace (`Layer > RIP BUTTON TOOL`, `RIP REGION TOOL` in any other) puts three more tools in the toolbox:
 
 - **RIP Button**: drag a box and it is a button. FG is the color of its text, BG the button's. The panel sets its LABEL, what it SENDS to the BBS (`^M` is Enter), the KEY that presses it, and its LOOK.
 - **RIP Region**: drag a box over anything you drew and it can be clicked too.
+- **RIP Select** (`Layer > RIP SELECT TOOL`): click a button, a region or anything drawn to select it.
 
-FLASH turns the colors while the mouse button is down, and CLEAR SCREEN wipes the caller's screen after the click. While one of the two tools is in hand, a dashed frame shows every place that can be clicked and what it sends. The frames are not part of the picture. A click on a place takes its text into the panel, for the next one.
+What you have just drawn is selected, so you can type what it SENDS right away. `Esc` lets go of it.
+
+**Changing things.** With RIP Select, drag to move and use the handles to resize a button or region. `Shift` + click adds more, a drag from an empty place selects all it touches, and `Alt` + click reaches what lies below. The panel shows what is selected: its place and size, a button's LABEL, SENDS, KEY and LOOK, or a drawn text. Double-click to type into it. With several selected the panel aligns them (LEFT, CENTER, RIGHT, TOP, MIDDLE, BOTTOM) or spaces them evenly (ACROSS, DOWN), and so do the align commands you know from vectors. Every one of these changes can be undone, also with ONE UNDO on.
+
+A flood fill is written as "fill from here", so moving the shape around it can open a gap. DRAW moves it as you asked and warns you when the fill spills out.
+
+FLASH turns the colors while the mouse button is down, and CLEAR SCREEN wipes the caller's screen after the click. While one of the three tools is in hand, a dashed frame shows every place that can be clicked and what it sends. The frames are not part of the picture.
 
 - **Colors**: 16 at a time, out of the EGA's 64. A new EGA color takes the place of one the picture does not use; anything else becomes the nearest.
-- **Undo**: a recording only goes forward, so `Ctrl+Z` takes the last action back and no more. Turn **ONE UNDO** off in the panel for DRAW's usual undo.
+- **Undo**: a recording only goes forward, so `Ctrl+Z` takes the last thing drawn back and no more. Turn **ONE UNDO** off in the panel for DRAW's usual undo.
 - **EXPORT...** writes the recording as a `.rip`. File > EXPORT RIPSCRIP does the same when the RIP layer is the only one showing.
 - **COMPILED...** throws the recording away and writes new commands for the finished picture: filled shapes, lines, floods and text that draw it again, pixel for pixel. After a lot of drawing over it is often shorter. What a caller sees while it loads is in another order.
 - **Several layers**: with more than one layer showing, File > EXPORT RIPSCRIP compiles what you see, and buttons and regions stay clickable. This works for picture layers too, in a 640 x 350 document. DRAW replays the file and compares it before it is saved. Shaded and dithered pictures make long files.

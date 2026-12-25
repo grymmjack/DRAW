@@ -8,9 +8,11 @@
 # changed.
 #
 # EFFECTS menu index 37 (0-based) -> dropdown item viewport y = 20 + 37*12 = 464.
+# QA-OPTIONS: DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
 
 info "=== Effect: Dust & Scratches Test ==="
+. "$DRAW_ROOT/QA/fx-window-lib.sh"
 
 canvas_focus b
 wait_for 0.3 "Brush ready"
@@ -31,7 +33,7 @@ BEFORE="$SNAP_RESULT"
 
 open_effect 5 2 ; wait_for 0.5 "Dust & Scratches dialog open"
 screenshot "dustscratches-dialog"
-drag 400 317 480 317 ; wait_for 0.2 "Threshold set"
+fx_idle; fx_slide THR 50 ; wait_for 0.2 "Threshold set"
 key Return ; wait_for 0.7 "Applied (OK), dialog closed"
 assert_no_crash
 

@@ -314,7 +314,7 @@ FUNCTION CFX_frame_html$ ()
     NEXT i
     h = h + "</select><button id='SAVE' status='SAVE THESE VALUES AS A PRESET (DEFAULT = THE EFFECT OPENS WITH THEM)'>SAVE</button>"
     h = h + "<button id='DEL' enable-if=" + q + "PRESET <> ''" + q + " status='DELETE THIS PRESET'>DEL</button>"
-    h = h + "<label status='SHOW THE PICTURE WITHOUT THE EFFECT'><input type='checkbox' name='BEFORE'> BEFORE</label>"
+    h = h + "<label status='SHOW THE PICTURE WITHOUT THE EFFECT'><input type='checkbox' name='BEFORE'> BEFORE</label>" + PVG_buttons$
     IF CFX.alone THEN h = h + CFX_edit_log_html$ ' (no list: EDIT and LOG in the bar)
     h = h + "<span class='msg'>{STATUS}</span>"
     h = h + "<button id='CANCEL' status='CLOSE, THE LAYER AS IT WAS (ESC)'>CANCEL</button>"
@@ -462,7 +462,7 @@ FUNCTION CFX_input_make% ()
     _BLEND CFX.inImg
     ' the preview's: all of it when small enough, else a crop from its middle
     IF w * h <= CFX_PV_MAX THEN
-        CFX.pvIn = CFX.inImg: CFX.pvFull = TRUE
+        CFX.pvIn = CFX.inImg: CFX.pvFull = TRUE: CFX.pvX = CFX.x0: CFX.pvY = CFX.y0
     ELSE
         DIM cw AS LONG, ch AS LONG, cx AS LONG, cy AS LONG
         cw = _MIN(w, CFX_PV_W): ch = _MIN(h, CFX_PV_H)
@@ -471,7 +471,7 @@ FUNCTION CFX_input_make% ()
         _DONTBLEND CFX.pvIn
         _PUTIMAGE (0, 0), CFX.inImg, CFX.pvIn, (cx, cy)-(cx + cw - 1, cy + ch - 1)
         _BLEND CFX.pvIn
-        CFX.pvFull = FALSE
+        CFX.pvFull = FALSE: CFX.pvX = CFX.x0 + cx: CFX.pvY = CFX.y0 + cy
     END IF
     CFX_input_make% = TRUE
 END FUNCTION
@@ -493,28 +493,16 @@ SUB CFX_show ()
 END SUB
 
 ''
-' CFX.pvShow = picture img over DRAW's transparency checks (its colours and check size),
-' so a see-through result shows as one - on the form's dark ground it would look empty.
+' CFX.pvShow = picture img over what B | W | T | M says (PVG_, GUI/TRANSPARENCY).
 SUB CFX_checked (img AS LONG)
-    DIM c1 AS _UNSIGNED LONG, c2 AS _UNSIGNED LONG, sx AS INTEGER, sy AS INTEGER
-    DIM w AS LONG, h AS LONG, x AS LONG, y AS LONG, oldDest AS LONG
+    DIM w AS LONG, h AS LONG, sx AS INTEGER
     w = _WIDTH(img): h = _HEIGHT(img)
     IF CFX.pvShow < -1 _ANDALSO (_WIDTH(CFX.pvShow) <> w _ORELSE _HEIGHT(CFX.pvShow) <> h) THEN _FREEIMAGE CFX.pvShow: CFX.pvShow = 0
     IF CFX.pvShow >= -1 THEN CFX.pvShow = _NEWIMAGE(w, h, 32)
-    TRANSPARENCY_fade_colors c1, c2
     sx = CFG.TRANSPARENCY_CHECK_SIZE_X%: IF sx < 1 THEN sx = THEME.TRANSPARENCY_check_size_x%
-    sy = CFG.TRANSPARENCY_CHECK_SIZE_Y%: IF sy < 1 THEN sy = THEME.TRANSPARENCY_check_size_y%
     IF sx < 1 THEN sx = 8
-    IF sy < 1 THEN sy = 8
-    oldDest = _DEST
-    _DEST CFX.pvShow
-    FOR y = 0 TO h - 1 STEP sy
-        FOR x = 0 TO w - 1 STEP sx
-            LINE (x, y)-(x + sx - 1, y + sy - 1), _IIF(((x \ sx) + (y \ sy)) MOD 2 = 0, c1, c2), BF
-        NEXT x
-    NEXT y
-    _DEST oldDest
-    _PUTIMAGE (0, 0), img, CFX.pvShow ' (blended: the picture over the checks)
+    PVG_ground CFX.pvShow, 0, 0, w - 1, h - 1, -CFX.pvX, -CFX.pvY, 1, sx
+    PVG_over CFX.pvShow, img
 END SUB
 
 ' =============================================================================
@@ -651,6 +639,7 @@ SUB CFX_open_path (only AS STRING)
     IF CLAY_JOB.kind = CLAY_JK_EFFECT _ANDALSO CLAY_JOB.state <> CLAY_JS_IDLE THEN CLAY_fx_cancel ' (a Ctrl+F still running)
     CFX.inImg = 0: CFX.pvIn = 0: CFX.pvOut = 0: CFX.frm = 0: CFX.fx = 0: CFX.cur = 0: CFX.alone = 0
     IF CFX_input_make% = 0 THEN STATUS_flash "CODE EFFECT: THE CURRENT LAYER IS NOT AN IMAGE LAYER": EXIT SUB
+    PVG_begin CURRENT_LAYER%
     CFX_scan
     IF LEN(want) THEN
         i = CFX_find%(want)
@@ -811,6 +800,7 @@ SUB CFX_free_pictures ()
     IF CFX.pvOut < -1 THEN _FREEIMAGE CFX.pvOut
     IF CFX.pvShow < -1 THEN _FREEIMAGE CFX.pvShow
     CFX.pvIn = 0: CFX.inImg = 0: CFX.pvOut = 0: CFX.shown = 0: CFX.pvShow = 0
+    PVG_end
 END SUB
 
 ''
@@ -879,6 +869,7 @@ SUB CFX_poll_frame (ctx AS DIALOG_CTX)
         IF again _ORELSE CFX.frm <= 0 THEN EXIT DO ' (the frame was made again: its events went with it)
         UX_use CFX.frm
     LOOP
+    IF CFX.frm > 0 THEN UX_use CFX.frm: IF PVG_pull% THEN CFX.shown = 0
     IF keep > 0 THEN UX_use keep
 END SUB
 
@@ -1041,7 +1032,7 @@ SUB CFX_qa (ctx AS DIALOG_CTX, th AS INTEGER)
     keep = UX_CUR
     IF CFX.frm > 0 THEN
         UX_use CFX.frm
-        ids = "OK CANCEL SAVE DEL OPEN NEW EDIT LOG EFFECT PRESET BEFORE PREVIEW"
+        ids = "OK CANCEL SAVE DEL OPEN NEW EDIT LOG EFFECT PRESET BEFORE PREVIEW UX_GB UX_GW UX_GT UX_GM"
         i = 0
         DO
             i = i + 1: id = CODEL_tok$(ids, i)

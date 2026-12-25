@@ -47,7 +47,7 @@ Both palettes show a title strip when docked (HISTORY / ACTIONS, with a fold tri
 
 ### The INSPECTOR — what a layer is made of
 
-**View > INSPECTOR** shows what the current layer is made of, and follows you from layer to layer. It docks in the bottom row under the canvas (beside the DRAW STRING panel) and is off until you turn it on. On the left are the facts: size, colors, what is selected. On the right is the source, colored as code.
+**View > INSPECTOR** shows what the current layer is made of, and follows you from layer to layer. It docks in the bottom row under the canvas (beside the DRAW STRING panel) and is off until you turn it on. The **INSPECTOR button in the status bar**, left of the palette's name, turns it on and off too. The `<` on the divider folds the facts away, `>` brings them back. On the left are the facts: size, colors, what is selected. On the right is the source, colored as code.
 
 | Layer | Its tabs | Click |
 |---|---|---|
@@ -65,7 +65,7 @@ Both palettes show a title strip when docked (HISTORY / ACTIONS, with a fold tri
 - A layer with live effects also has **LIVE EFFECTS**: every effect's own source and settings.
 - Every layer has **HISTORY**, described next.
 - The inspector never changes the layer. **EDIT** opens the source in your text editor (Settings > CODE), and DRAW draws it again when you save.
-- **COPY** takes everything on the tab, folded parts too. `Alt` + wheel moves long rows sideways.
+- **COPY** takes everything on the tab, folded parts too. When rows are too long for the panel, a scroll bar under them moves them sideways; so does `Alt` + wheel.
 - Right-click for the tabs and the buttons as a menu. **FACTS** hides the left side, for more room.
 - **[INSPECT]** in the TEXTMODE panel opens it on the file's codes. The command palette has *Inspect This Layer*.
 

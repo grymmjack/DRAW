@@ -6,9 +6,11 @@
 # pixel's brightness. (Added 2026-08-14.) Draws a grey stroke (brightness kept,
 # hue added), opens Colorize, nudges the HUE slider, commits with Return, and
 # asserts the grey region gained color.
+# QA-OPTIONS: DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
 
 info "=== Effect: Colorize Test ==="
+. "$DRAW_ROOT/QA/fx-window-lib.sh"
 
 canvas_focus b
 wait_for 0.3 "Brush ready"
@@ -32,8 +34,8 @@ BEFORE="$SNAP_RESULT"
 # then commit with Return.
 open_effect 0 3 ; wait_for 0.5 "Colorize dialog open"
 screenshot "colorize-dialog"
-drag 400 317 560 317 ; wait_for 0.2 "Hue moved"
-drag 400 355 580 355 ; wait_for 0.2 "Saturation up"
+fx_idle; fx_slide CZHUE 85 ; wait_for 0.2 "Hue moved"
+fx_slide CZSAT 92 ; wait_for 0.2 "Saturation up"
 key Return ; wait_for 0.7 "Applied (OK), dialog closed"
 assert_no_crash
 

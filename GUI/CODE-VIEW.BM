@@ -1084,7 +1084,7 @@ SUB CODEV_watch ()
     DIM k AS STRING, c AS INTEGER
     IF HISTORY.recording THEN EXIT SUB ' (a record half made: next frame)
     INSP_press
-    IF INSP_sync% THEN CODEV.seen = "": INSP_SEEN = "": INSP.dirty = TRUE: CODEV.scroll = 0: CODEV.olRec = 0: CODEV.olX2 = -1: SCENE_DIRTY% = TRUE: DPANEL(DP_CODEVIEW).title = "INSPECTOR: " + INSP_kind_name$(INSP.kind): GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+    IF INSP_sync% THEN CODEV.seen = "": INSP_SEEN = "": INSP.dirty = TRUE: CODEV.scroll = 0: INSP.xo = 0: CODEV.olRec = 0: CODEV.olX2 = -1: SCENE_DIRTY% = TRUE: DPANEL(DP_CODEVIEW).title = "INSPECTOR: " + INSP_kind_name$(INSP.kind): GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
     IF INSP_history% = 0 THEN CODEV.seen = "": INSP_watch: EXIT SUB
     c = HISTORY.count: IF c < 1 THEN c = 1
     IF c > HISTORY_MAX_RECORDS THEN c = HISTORY_MAX_RECORDS
@@ -1208,7 +1208,8 @@ SUB CODEV_layout ()
     x = CODEV.y + DOCK_own_header_u%(DP_CODEVIEW) + 2
     INSP_layout x, CODEV.btnY - 2 - x
     IF CODEV.listH < CODEV.rowH + 2 THEN CODEV.listH = CODEV.rowH + 2
-    CODEV.rowsFit = _MAX(1, (CODEV.listH - 2) \ CODEV.rowH)
+    CODEV_wide
+    CODEV.rowsFit = _MAX(1, (CODEV_list_b% - CODEV.listY) \ CODEV.rowH)
     x = CODEV.x + 2
     FOR b = 1 TO CODEVB_N
         bw = 0: IF LEN(CODEV_btn_label$(b)) THEN bw = PSL_tw%(CODEV_btn_label$(b)) + 12
@@ -1413,7 +1414,7 @@ SUB CODEV_render ()
             sw = _PRINTWIDTH(t)
             CODEV_print_row CODEV_TXT(r), tx, ry + (CODEV.rowH - CODEV_CH) \ 2, n - sw, one, lang
             COLOR _IIF(one <> 0, one, THEME.CODEV_comment), _RGBA32(0, 0, 0, 0)
-            _PRINTSTRING (tx + _PRINTWIDTH(CODEV_shown$(CODEV_TXT(r), n - sw)), ry + (CODEV.rowH - CODEV_CH) \ 2), t
+            _PRINTSTRING (tx + _PRINTWIDTH(CODEV_shown$(MID$(CODEV_TXT(r), INSP.xo + 1), n - sw)), ry + (CODEV.rowH - CODEV_CH) \ 2), t
         ELSE
             CODEV_print_row CODEV_TXT(r), tx, ry + (CODEV.rowH - CODEV_CH) \ 2, n, one, lang
         END IF
@@ -1429,11 +1430,18 @@ SUB CODEV_render ()
     ' the scroll strip: where the rows in view are
     IF CODEV.rowsAll > CODEV.rowsFit THEN
         sx = lx + lw - 1 - CODEV_SB_W
-        sy1 = CODEV.listY + 1: sy2 = CODEV.listY + CODEV.listH - 2
+        sy1 = CODEV.listY + 1: sy2 = CODEV_list_b%
         LINE (sx, sy1)-(sx + CODEV_SB_W - 2, sy2), THEME.PANEL_scrollbar_track~&, BF
         th = _MAX(6, (sy2 - sy1 + 1) * CODEV.rowsFit \ CODEV.rowsAll)
         thY = sy1 + (sy2 - sy1 + 1 - th) * CODEV.scroll \ _MAX(1, CODEV.rowsAll - CODEV.rowsFit)
         LINE (sx, thY)-(sx + CODEV_SB_W - 2, thY + th - 1), THEME.PANEL_scrollbar_thumb~&, BF
+    END IF
+    ' the bar under the rows: which part of them shows
+    IF INSP.xoMax > 0 THEN
+        sy1 = CODEV_list_b% + 1
+        CODEV_hbar sx, sw, tx, th
+        LINE (sx, sy1)-(sx + sw - 1, sy1 + CODEV_SB_W - 2), THEME.PANEL_scrollbar_track~&, BF
+        LINE (tx, sy1)-(tx + th - 1, sy1 + CODEV_SB_W - 2), THEME.PANEL_scrollbar_thumb~&, BF
     END IF
     ' the buttons
     FOR b = 1 TO CODEVB_N
@@ -1477,6 +1485,7 @@ FUNCTION CODEV_hit% (mx AS INTEGER, my AS INTEGER)
     r = INSP_hit%(mx, my): IF r THEN CODEV_hit% = r: EXIT FUNCTION
     lx = CODEV.lx: lw = CODEV.lw
     IF mx < lx _ORELSE mx >= lx + lw _ORELSE my <= CODEV.listY _ORELSE my >= CODEV.listY + CODEV.listH - 1 THEN EXIT FUNCTION
+    IF INSP.xoMax > 0 _ANDALSO my > CODEV_list_b% THEN CODEV_hit% = CODEVB_HBAR: EXIT FUNCTION
     IF CODEV.rowsAll > CODEV.rowsFit _ANDALSO mx >= lx + lw - 2 - CODEV_SB_W THEN CODEV_hit% = CODEVB_SCROLL: EXIT FUNCTION
     r = CODEV.scroll + 1 + (my - CODEV.listY - 1) \ CODEV.rowH
     IF r >= 1 _ANDALSO r <= CODEV.rowsAll _ANDALSO r <= CODEV.scroll + CODEV.rowsFit THEN CODEV_hit% = CODEVB_ROW0 + r
@@ -1654,7 +1663,7 @@ SUB CODEV_menu_do (act AS INTEGER)
         CASE CODEV_MV_EXACT: CMD_execute_action CODEV_ACT_EXACT
         CASE CODEV_MV_SAVE: CMD_execute_action CODEV_ACT_SAVE
         CASE CODEV_MV_SETTINGS: CMD_execute_action CODEV_ACT_SETTINGS
-        CASE CODEV_MV_FACTS: CFG.INSPECTOR_FACTS% = (CFG.INSPECTOR_FACTS% = 0): CONFIG_save: CODEV_clamp
+        CASE CODEV_MV_FACTS: INSP_fold_facts
         CASE CODEV_MV_TAB0 + 1 TO CODEV_MV_TAB0 + INSP_TAB_MAX: IF act - CODEV_MV_TAB0 <= INSP.tabN THEN INSP_tab_to INSP_TABS(act - CODEV_MV_TAB0)
         CASE CODEV_MV_BTN0 + 1 TO CODEV_MV_BTN0 + CODEVB_N: INSP_btn_do act - CODEV_MV_BTN0
     END SELECT
@@ -1662,10 +1671,58 @@ SUB CODEV_menu_do (act AS INTEGER)
 END SUB
 
 ''
+' How far the rows can go sideways (INSP.xoMax; 0: they all fit, no bar) and how much of the
+' widest one shows then. Each layout.
+SUB CODEV_wide ()
+    DIM r AS INTEGER, L AS LONG, best AS LONG, at AS INTEGER, w AS INTEGER, k AS LONG, lo AS LONG, hi AS LONG, t AS STRING
+    INSP.xoMax = 0
+    FOR r = 1 TO CODEV.rowsAll
+        L = LEN(CODEV_TXT(r)): IF CODEV_FL(r) AND CODEVF_SHUT THEN L = L + 6 ' (its +n)
+        IF L > best THEN best = L: at = r
+    NEXT r
+    w = CODEV_text_w%
+    IF at > 0 _ANDALSO w >= CODEV_CW THEN
+        t = CODEV_TXT(at): IF CODEV_FL(at) AND CODEVF_SHUT THEN t = t + " +0000"
+        IF CODEV_text_px&(t) > w THEN
+            lo = 0: hi = best ' the least that must go for the end to fit
+            DO WHILE lo < hi
+                k = (lo + hi) \ 2
+                IF CODEV_text_px&(MID$(t, k + 1)) > w THEN lo = k + 1 ELSE hi = k
+            LOOP
+            INSP.xoMax = _MIN(32000, lo): INSP.vis = _MIN(32000, best - lo)
+        END IF
+    END IF
+    IF INSP.xo > INSP.xoMax THEN INSP.xo = INSP.xoMax
+END SUB
+
+''
+' The rows' last line (above the bar, when there is one).
+FUNCTION CODEV_list_b% ()
+    CODEV_list_b% = CODEV.listY + CODEV.listH - 2 - _IIF(INSP.xoMax > 0, CODEV_SB_W, 0)
+END FUNCTION
+
+''
+' The bar under the rows: its left and width, its thumb's.
+SUB CODEV_hbar (x AS INTEGER, w AS INTEGER, tx AS INTEGER, tw AS INTEGER)
+    x = CODEV.lx + 1: w = _MAX(8, CODEV.lw - 3 - CODEV_SB_W)
+    tw = _MAX(8, CLNG(w) * INSP.vis \ _MAX(1, CLNG(INSP.xoMax) + INSP.vis))
+    tx = x + CLNG(w - tw) * INSP.xo \ _MAX(1, INSP.xoMax)
+END SUB
+
+''
+' The bar at its-units mx: the thumb's middle follows the pointer.
+SUB CODEV_hscroll_to (mx AS INTEGER)
+    DIM x AS INTEGER, w AS INTEGER, tx AS INTEGER, tw AS INTEGER
+    CODEV_hbar x, w, tx, tw
+    INSP.xo = _MAX(0, _MIN(INSP.xoMax, CINT(CDBL(mx - x - tw \ 2) * INSP.xoMax / _MAX(1, w - tw))))
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
 ' The scroll strip at its-units my: the rows follow the pointer.
 SUB CODEV_scroll_to (my AS INTEGER)
     DIM sy1 AS INTEGER, sy2 AS INTEGER, span AS INTEGER
-    sy1 = CODEV.listY + 1: sy2 = CODEV.listY + CODEV.listH - 2
+    sy1 = CODEV.listY + 1: sy2 = CODEV_list_b%
     span = sy2 - sy1: IF span < 1 THEN span = 1
     CODEV.scroll = CINT((my - sy1) * (CODEV.rowsAll - CODEV.rowsFit) / span)
     CODEV_clamp
@@ -1683,11 +1740,15 @@ FUNCTION CODEV_click% (inX AS INTEGER, inY AS INTEGER)
     SELECT CASE id
         CASE CODEVB_COPY: IF CODEV_btn_on%(id) THEN CMD_execute_action CODEV_ACT_COPY
         CASE CODEVB_CLEAR TO CODEVB_SAVE: IF INSP_history% THEN CODEV_btn_do id ELSE INSP_btn_do id
+        CASE INSP_HIT_FOLD: INSP_fold_facts
         CASE INSP_HIT_TAB + 1 TO INSP_HIT_TAB + INSP_TAB_MAX: INSP_tab_to INSP_TABS(id - INSP_HIT_TAB)
         CASE CODEVB_SETTINGS: CMD_execute_action CODEV_ACT_SETTINGS
         CASE CODEVB_SCROLL
             CODEV.drag = TRUE
             CODEV_scroll_to my
+        CASE CODEVB_HBAR
+            CODEV.drag = 2
+            CODEV_hscroll_to PSURF_mx%(DP_CODEVIEW, inX)
         CASE IS > CODEVB_ROW0 ' a row: its twirl folds / opens its step; elsewhere go to the step (as a History palette row)
             IF id - CODEVB_ROW0 <= CODEV.rowsAll THEN
                 IF (CODEV_FL(id - CODEVB_ROW0) AND CODEVF_FOLD) <> 0 _ANDALSO PSURF_mx%(DP_CODEVIEW, inX) < CODEV.lx + 1 + CODEV.rowH THEN
@@ -1715,7 +1776,7 @@ END SUB
 ''
 ' Each frame while the scroll strip is held (MOUSE.BM): follow the pointer. TRUE while
 ' it holds the mouse.
-FUNCTION CODEV_drag_frame% (inY AS INTEGER, held AS INTEGER)
+FUNCTION CODEV_drag_frame% (inX AS INTEGER, inY AS INTEGER, held AS INTEGER)
     IF CODEV.drag = 0 THEN EXIT FUNCTION
     CODEV_drag_frame% = TRUE
     IF held = 0 _ORELSE CODEV.visible = 0 THEN
@@ -1723,7 +1784,7 @@ FUNCTION CODEV_drag_frame% (inY AS INTEGER, held AS INTEGER)
         GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
         EXIT FUNCTION
     END IF
-    CODEV_scroll_to PSURF_my%(DP_CODEVIEW, inY)
+    IF CODEV.drag = 2 THEN CODEV_hscroll_to PSURF_mx%(DP_CODEVIEW, inX) ELSE CODEV_scroll_to PSURF_my%(DP_CODEVIEW, inY)
 END FUNCTION
 
 ''
@@ -1732,7 +1793,7 @@ FUNCTION CODEV_wheel% (inX AS INTEGER, inY AS INTEGER, delta AS INTEGER)
     IF delta = 0 _ORELSE CODEV_is_over_area%(inX, inY) = 0 THEN EXIT FUNCTION
     CODEV_wheel% = TRUE
     IF CODEV_hit%(PSURF_mx%(DP_CODEVIEW, inX), PSURF_my%(DP_CODEVIEW, inY)) = INSP_HIT_FACTS THEN UXD_wheel INSP.form, SGN(delta): GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE: EXIT FUNCTION
-    IF MODIFIERS.alt% _ANDALSO INSP_history% = 0 THEN INSP.xo = _MAX(0, INSP.xo - 8 * SGN(delta)): GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE: EXIT FUNCTION
+    IF MODIFIERS.alt% _ORELSE CODEV_hit%(PSURF_mx%(DP_CODEVIEW, inX), PSURF_my%(DP_CODEVIEW, inY)) = CODEVB_HBAR THEN INSP.xo = _MAX(0, _MIN(INSP.xoMax, INSP.xo + 8 * SGN(delta))): GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE: EXIT FUNCTION
     CODEV.scroll = CODEV.scroll - VAL_wheel_step%(SGN(delta)) ' (a value step is + for the wheel up: the list goes up)
     CODEV_clamp
     GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
@@ -1920,6 +1981,7 @@ FUNCTION CODEV_tip_at% (inX AS INTEGER, inY AS INTEGER, txt AS STRING)
     id = CODEV_hit%(PSURF_mx%(DP_CODEVIEW, inX), PSURF_my%(DP_CODEVIEW, inY))
     IF INSP_history% = 0 _ANDALSO id >= 1 _ANDALSO id <= CODEVB_N THEN txt = INSP_btn_tip$(id): CODEV_tip_at% = 10000 + id: EXIT FUNCTION
     SELECT CASE id
+        CASE INSP_HIT_FOLD: txt = _IIF(CFG.INSPECTOR_FACTS%, "HIDE THE FACTS", "SHOW THE FACTS") + CHR$(10) + "SIZE, COLORS, WHAT IS UNDER THE CURSOR"
         CASE INSP_HIT_TAB + 1 TO INSP_HIT_TAB + INSP_TAB_MAX: txt = INSP_tab_tip$(INSP_TABS(id - INSP_HIT_TAB))
         CASE CODEVB_COPY: txt = "COPY THESE QB64 STATEMENTS TO THE CLIPBOARD" + CHR$(10) + "(NOT THE GREYED ONES REDO WOULD BRING BACK)"
         CASE CODEVB_CLEAR: txt = "CLEAR: LIST ONLY WHAT YOU DRAW FROM NOW ON" + CHR$(10) + "(THE PICTURE AND ITS UNDO STAY AS THEY ARE)"
@@ -1928,6 +1990,7 @@ FUNCTION CODEV_tip_at% (inX AS INTEGER, inY AS INTEGER, txt AS STRING)
         CASE CODEVB_SAVE: txt = "SAVE .BAS: THE WHOLE HISTORY AS A QB64-PE PROGRAM" + CHR$(10) + "(A 32-BIT SCREEN THE CANVAS'S SIZE, THE STATEMENTS, SLEEP)"
         CASE CODEVB_SETTINGS: txt = "SETTINGS: THIS PANEL'S FONT ..." + CHR$(10) + "(SETTINGS > CODE > INSPECTOR)"
         CASE CODEVB_SCROLL: txt = "DRAG TO SCROLL THE SOURCE"
+        CASE CODEVB_HBAR: txt = "DRAG TO SEE THE REST OF LONG ROWS" + CHR$(10) + "(ALT + WHEEL ANYWHERE ON THE ROWS)"
         CASE IS > CODEVB_ROW0
             r = id - CODEVB_ROW0
             IF r < 1 _ORELSE r > CODEV.rowsAll THEN EXIT FUNCTION

@@ -319,7 +319,7 @@ TYPE DRAW_CONFIG
     ANGLE_SNAP_PIXEL_ART            AS INTEGER        ' TRUE = snap to pixel-art angles (integer slope ratios)
     ' Layer panel settings
     LAYER_PANEL_WIDTH               AS INTEGER        ' Width of layer panel in pixels (min 100)
-    LAYER_NAME_MAX_LEN              AS INTEGER        ' Max layer name length (1-64, default 20)
+    LAYER_NAME_MAX_LEN              AS INTEGER        ' Max layer name length (1-64, default 32)
     LAYER_GROUP_INDENT              AS INTEGER        ' Per-level indent for nested groups in px (0 = use theme, 4-32)
     LAYER_THUMBNAILS                AS INTEGER        ' Layer panel thumbnails: 0 off, 1 tiny (16 px), 2 small (32 px), 3 medium (48 px)
     LAYER_THUMB_FIT                 AS INTEGER        ' What a thumbnail shows: 0 the layer's content (zoomed), 1 the whole canvas / frame
@@ -710,6 +710,7 @@ TYPE DRAW_CONFIG
     CODE_VIEW_FONT_SIZE             AS INTEGER        ' that file's size (its units, 6-64)
     CODE_VIEW_FOLD                  AS INTEGER        ' a step of more than CODE_VIEW_FOLD_ROWS statements starts folded (its twirl opens it)
     CODE_VIEW_FOLD_ROWS             AS INTEGER        ' ... that many (2-9999)
+    PREVIEW_GROUND                  AS INTEGER        ' what an effect's preview is seen on: PVG_* (GUI/TRANSPARENCY)
     INSPECTOR_FACTS                 AS INTEGER        ' the INSPECTOR's facts show beside (above) its rows
     CODE_VIEW_FONT_MONO             AS INTEGER        ' that file loaded MONOSPACE (every character one width); FALSE = its own spacing
     DRAW_STRING_STEP_SPEED          AS INTEGER        ' the panel's step-through PLAY: steps a second (1-60)
