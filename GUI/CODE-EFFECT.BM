@@ -35,6 +35,28 @@ FUNCTION CFX_user_dir$ ()
 END FUNCTION
 
 ''
+' The file EDIT may open for the effect or shader p: p itself, or for a shipped one (ASSETS) a copy
+' of it in the user's folder - a new DRAW would write over it, and it is every picture's.
+' "" = the copy could not be written.
+FUNCTION CFX_own_file$ (p AS STRING)
+    DIM f AS STRING, src AS STRING, dr AS STRING, q AS STRING
+    q = CLAY_slashes$(p): f = p
+    IF INSTR(q, "ASSETS/EFFECTS/") = 0 _ANDALSO INSTR(q, "ASSETS/SHADERS/") = 0 THEN CFX_own_file$ = p: EXIT FUNCTION
+    src = CLAY_read_file$(p)
+    IF CODEL_is_code_name%(p) THEN
+        dr = CFX_user_dir$ ' (the kit is in it: not one folder up, as for a shipped one)
+        src = AI_replace$(src, "'../FX-KIT.", "'FX-KIT.")
+    ELSE
+        dr = SHD_user_dir$: PATHS_ensure_dir dr
+    END IF
+    f = CLAY_free_name$(dr, CLAY_file_name$(p), src)
+    IF NOT _FILEEXISTS(f) THEN IF NOT CLAY_write_file%(f, src) THEN STATUS_flash "EDIT: CANNOT WRITE " + f: EXIT FUNCTION
+    CFX_scan: SHD_scan
+    STATUS_flash "A COPY OF YOUR OWN: " + f
+    CFX_own_file$ = f
+END FUNCTION
+
+''
 ' dst made the same as src (written only when they differ).
 SUB CFX_keep_copy (src AS STRING, dst AS STRING)
     DIM t AS STRING
@@ -955,9 +977,13 @@ END SUB
 ' EDIT: the effect in the text editor. Saved, its source changes - its next run
 ' compiles it again (the binary is cached by the source's hash).
 SUB CFX_edit ()
+    DIM p AS STRING, was AS STRING, i AS INTEGER
     IF CFX.cur < 1 THEN EXIT SUB
-    CLAY_edit_file CFX_PATH(CFX.cur), CURRENT_LAYER%
-    CFX_set_status "EDITING " + CFX_NAME(CFX.cur) + " - SAVE IT, THEN CHANGE A VALUE (OR PICK IT AGAIN) TO RUN IT", 0
+    was = CFX_PATH(CFX.cur): p = CFX_own_file$(was)
+    IF LEN(p) = 0 THEN CFX_set_status "CANNOT WRITE A COPY OF " + CFX_NAME(CFX.cur) + " TO " + CFX_user_dir$, TRUE: EXIT SUB
+    IF p <> was THEN i = CFX_find%(p): IF i THEN CFX_pick i ELSE EXIT SUB
+    CLAY_edit_file p, CURRENT_LAYER%
+    CFX_set_status "EDITING " + _IIF(p <> was, "A COPY OF YOUR OWN: ", "") + CFX_NAME(CFX.cur) + " - SAVE IT, THEN CHANGE A VALUE (OR PICK IT AGAIN) TO RUN IT", 0
     CFX.pvVals = "" ' (the next change runs, even with the same values)
 END SUB
 

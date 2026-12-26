@@ -27,6 +27,10 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **ANSI layers in any color** (manual Ch. 7): pick a color that is not one of the 16 and it is used as it is. The layer moves to 256 or 24-bit color by itself, an .ans is written that way, and an .ans that has such colors keeps them when it is opened. Stay with the 16 and nothing changes.
 - **CRT EFFECT SETTINGS, STROKE SELECTION, RESIZE IMAGE WITH CONTENT and BLEND LAST EFFECT** are new windows that sit beside the picture and show the result on it. CRT: presets (TV, AMBER, GREEN SCREEN and your own), and CANCEL puts everything back. STROKE: any color. RESIZE: percent and KEEP SHAPE. BLEND: hold a button to see the picture before the effect.
 - **REMAP TO PALETTE twice in a row** (from the menu, `Ctrl+F` or an action) is safe. The second one freed a picture DRAW no longer owned.
+- **EDIT never touches DRAW's own effects** (CODE EFFECT and the INSPECTOR): an effect that came with DRAW is copied to your effects or shaders folder first, and the copy is what you edit. In the INSPECTOR the layer uses your copy from then on. A program effect runs again when you save it, as a shader does.
+- **RECOLOR and SHADE of a TEXTMODE gradient on a UNICODE layer** keep its characters. They used to turn into other ones.
+- **CONVERT TO ANSI and PETSCII** say so when ALL GLYPHS is at 0%, where the letters you pick in the CHARACTERS grid are not used.
+- Fixed: STROKE SELECTION showed the small color box of the fourth color on top of the word FG.
 - **`Ctrl+Z` after BLEND LAST EFFECT** gives back the whole effect. It used to jump past it, to the picture before the effect.
 - **Right-click the MyPaint brush in the toolbox** to show or hide the MyPaint brushes. The tool in use stays.
 - **View > PANELS lists the panels of the layer kinds by name**: 3D, FILL AND STROKE (vector), RIP, TELETEXT, SHADER, CODE, LIVE EFFECTS and SLICES, beside TEXTMODE and DRAW STRING. They were all behind LAYER PROPERTIES. With another layer selected, a click goes to the topmost layer of that kind.

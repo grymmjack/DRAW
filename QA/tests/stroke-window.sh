@@ -24,6 +24,7 @@ out stroke-fg; FG="$SNAP_RESULT"; assert_regions_differ "$NONE" "$FG" "the strok
 sw stroke-window-fg; screenshot "stroke-window"
 cw_click WHERE_2; fx_is "$(cw_v WHERE)" 2 "INSIDE"; out stroke-inside; assert_regions_same "$NONE" "$SNAP_RESULT" "INSIDE: nothing outside, the wider stroke before it is gone"
 cw_click WHERE_0; cw_click COL_3; fx_is "$(cw_v COL)" 3 "the fourth color box"
+cw_box ANY && AX="$BX $BY $BW $BH" || AX=""; [[ -n "$AX" ]] && pass "its color box comes up beside it" || fail "no box for any color"
 out stroke-any; assert_regions_differ "$FG" "$SNAP_RESULT" "any color: the stroke has that color"
 screenshot "stroke-window-any"
 cw_click COL_2; out stroke-erase; assert_regions_same "$NONE" "$SNAP_RESULT" "ERASE: nothing to take away there"

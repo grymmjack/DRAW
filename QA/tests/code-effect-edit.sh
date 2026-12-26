@@ -8,7 +8,8 @@
 #
 #   - CODE_EDITOR = a stub script that writes the arguments it was given to a file
 #   - the dialog over a new document (layer 1 is a plain layer), EDIT clicked: the stub
-#     got the effect's full path (ASSETS/EFFECTS/<FOLDER>/<NAME>.draw.bas) - not ""
+#     got the full path of a copy in the user's folder (<data>/EFFECTS/<NAME>.draw.bas; an
+#     effect of DRAW's own is never opened itself) - not ""
 #
 # QA-OS: !windows   # the stub editor is a shell script
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt
@@ -58,6 +59,8 @@ if cee_xy EDIT; then
     [[ "$got" == "["*"/EFFECTS/"*"$CEE_NAME.draw.bas]" && -f "${got:1:${#got}-2}" ]] \
         && pass "it was given the effect's own source ($CEE_NAME.draw.bas, a file that exists)" \
         || fail "EDIT's file: $got (want .../EFFECTS/.../$CEE_NAME.draw.bas)"
+    [[ "${got:1:${#got}-2}" == "$CEE_DIR/data/DRAW/"* ]] && pass "a copy in the user's folder, not DRAW's own" || fail "it is in $got"
+    [[ "$(grep -c "INCLUDE:'\.\./FX-KIT" "${got:1:${#got}-2}")" == 0 ]] && pass "its kit is beside it" || fail "it looks for the kit one folder up"
 else fail "no EDIT button in the dump"; fi
 key Escape; wait_for 0.5 "Esc"
 assert_no_crash

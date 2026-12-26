@@ -67,7 +67,7 @@ Both palettes show a title strip when docked (HISTORY / ACTIONS, with a fold tri
 
 - A layer with live effects also has **LIVE EFFECTS**: every effect's own source and settings.
 - Every layer has **HISTORY**, described next.
-- The inspector never changes the layer. **EDIT** opens the source in your text editor (Settings > CODE), and DRAW draws it again when you save.
+- The inspector never changes the layer. **EDIT** opens the source in your text editor (Settings > CODE), and DRAW draws it again when you save. An effect or shader that came with DRAW is copied to your own folder first, and the layer uses the copy.
 - **COPY** takes everything on the tab, folded parts too. When rows are too long for the panel, a scroll bar under them moves them sideways; so does `Alt` + wheel.
 - Right-click for the tabs and the buttons as a menu. **FACTS** hides the left side, for more room.
 - **[INSPECT]** in the TEXTMODE panel opens it on the file's codes. The command palette has *Inspect This Layer*.
