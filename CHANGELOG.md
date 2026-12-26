@@ -24,6 +24,7 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **Keys in every menu**: arrows, `Enter`, `Esc`, and a letter goes to the next row that starts with it. Also in the palette list, where the arrows used to stop working while the pointer was on it.
 - A second menu that is taller than the window scrolls: with the wheel, the arrows at its ends or the keys. Its last rows used to be out of reach on a small screen.
 - Fixed: `Right` went to the next menu of the bar when the pointer had opened a second menu; it goes into that menu.
+- Fixed: with a menu open over the BROWSER, CUSTOMIZE TOOLBARS, COLOR MIXER or PEN panel, the panel lit up and gave hints for what was under the menu.
 - The Text bar's lists (font, size, style, and the TEXTMODE ones) take the same keys: arrows, `Enter`, `Esc`, a letter. `Right` goes into a font folder, `Left` comes back.
 - A UNICODE layer saved as `.ans` keeps its colors (256 and 24-bit). They used to become the nearest of the 16.
 - Fixed: grey rows in second menus looked normal and could be clicked.
