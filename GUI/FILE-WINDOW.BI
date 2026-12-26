@@ -22,6 +22,7 @@ END DECLARE
 CONST FLW_OPEN = 0
 CONST FLW_SAVE = 1
 CONST FLW_FOLDER = 2
+CONST FLW_PANEL = 3     ' the BROWSER panel (GUI/BROWSER-FORM): the same panes in a panel that stays
 
 CONST FLW_PL_MAX = 96     ' places + their headings
 CONST FLW_TY_MAX = 64     ' SHOW / SAVE AS buttons
@@ -38,6 +39,7 @@ CONST FLW_H_LEFT = 3
 CONST FLW_H_RIGHT = 4
 CONST FLW_H_SIZE = 5
 CONST FLW_H_SEEK = 6
+CONST FLW_H_STACK = 7     ' (the panel in a side column: the line over the preview)
 
 TYPE FLW_OBJ
     isOpen  AS INTEGER
@@ -87,6 +89,12 @@ TYPE FLW_OBJ
     sig     AS STRING  ' what the line was worked out from
     selN    AS LONG    ' how many are selected
     qa      AS STRING
+    ox      AS INTEGER ' the overlay's left, dialog px (its top is the panes')
+    ' ----- the panel only -----
+    hitRow  AS LONG    ' the row pressed this frame, -1 = none
+    later   AS LONG    ' 1 + a row pressed while several were selected: it alone is, once the button is up
+    menuRow AS LONG    ' the right-click menu waits: its row (-1 = the folder) ...
+    menuIn  AS INTEGER ' ... and how many frames till it comes (the row shows as selected first)
 END TYPE
 
 TYPE FLW_PLACE_OBJ
@@ -104,4 +112,5 @@ DIM SHARED FLW_TY_EXT(1 TO FLW_TY_MAX) AS STRING
 DIM SHARED FLW_BACK(1 TO FLW_HIST) AS STRING, FLW_FWD(1 TO FLW_HIST) AS STRING
 DIM SHARED FLW_CR(0 TO 99) AS STRING     ' the path's parts: where a click on each goes
 DIM SHARED FLW_ORD(0) AS STRING          ' what each file is sorted by
+DIM SHARED FLW_ANSWER AS STRING          ' the first file taken (the panel has FLW again by the time it is read)
 DIM SHARED FLW_RECENT(1 TO FLW_RECENT_MAX) AS STRING ' cfg RECENT_FOLDER_<n>

@@ -649,6 +649,7 @@ DO
         IF PENP_key%(k&) THEN k& = 0 ' ...a number of the Pen Control panel (GUI/PEN-PANEL)
         IF TXP_key%(k&) THEN k& = 0 ' ...FIND of the TEXTMODE panel (GUI/TEXTMODE-PANEL)
         IF ACTP_key%(k&) THEN k& = 0 ' ...a name typed in a row of the Actions palette (GUI/ACTIONS-PANEL)
+        IF BRF_key%(k&) THEN k& = 0 ' ...the Browser's path or FIND (GUI/BROWSER-FORM)
         IF DSP_key%(k&) THEN k& = 0 ' the DRAW STRING panel's editor has the focus: it takes the keys (GUI/DRAW-STR-PANEL)
     END IF
     LAST_KEYHIT_RAW& = k&

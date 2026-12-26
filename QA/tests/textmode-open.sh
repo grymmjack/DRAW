@@ -182,11 +182,11 @@ pick e-big.txt && { (( PV_PW == 640 && PV_PH == 1600 )) && pass "e-big.txt previ
 pick a-art.ans && {
     (( PV_PW == 640 && PV_PH == 480 )) && pass "a-art.ans preview: ${PV_PW} x ${PV_PH}" || fail "a-art.ans preview: ${PV_PW} x ${PV_PH} (want 640 x 480)"
     # the picture in the pane is shrunk smooth: red text on black gives in-between reds
-    # (the picture fills the pane's width from its left edge: previewX + padding;
+    # (the picture fills the pane's width from its left edge, previewX + padding, in the middle of its height;
     #  the red text is the left quarter of the 80 columns, its top rows first)
     read -r _ _ _ _ PVX PVW _ <<< "$(grep -m1 '^BROWSERL' "$DK_DUMP")"
     screenshot "textmode-open-preview"
-    snap_region "$(vx $(( PVX + 8 )))" "$(vy $(( BS_TOP + 8 )))" $(( PVW * WW / DW / 5 )) 40 "pvpic"
+    snap_region "$(vx $(( PVX + 8 )))" "$(vy $(( BS_TOP + 8 )))" $(( PVW * WW / DW / 5 )) $(( PVW * WW / DW * 6 / 10 )) "pvpic"
     NC=$(magick "$SNAP_RESULT" -format '%k' info: 2>/dev/null)
     (( NC >= 6 )) && pass "the preview is antialiased ($NC colours in a patch of it)" || fail "the preview: only $NC colours in a patch (nearest-pixel?)"
 }

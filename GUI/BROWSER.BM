@@ -129,11 +129,8 @@ SUB BROWSER_apply_split_defaults ()
     IF targetPreview% < previewMin% THEN targetPreview% = previewMin%
     IF targetPreview% > 400 THEN targetPreview% = 400
 
-    FD_STATE.placesW = targetPlaces%
-    IF FD_CFG.showPreview THEN
-        FD_STATE.pvSideW = 0 ' (not the width kept while stacked)
-        FD_STATE.previewW = targetPreview%
-    END IF
+    BRF.wantPl = targetPlaces%: BRF.wantPv = targetPreview%: BRF.wantPvH = 0: BRF.lay = TRUE
+    FD_CFG.placesWidth = 0 ' (nothing dragged below its minimum)
 END SUB
 
 SUB BROWSER_sync_fd_from_display ()
@@ -164,23 +161,20 @@ SUB BROWSER_sync_fd_from_display ()
     IF FD_STATE.dialogH < BROWSER_MIN_H THEN FD_STATE.dialogH = BROWSER_MIN_H
 
     ' docked in a side column: the preview under the folders, bottom left (Rick
-    ' 2026-11-16); elsewhere beside the list as before (FD_LAYOUT_calculate)
+    ' 2026-11-16); elsewhere beside the list (GUI/BROWSER-FORM)
     DIM stack AS INTEGER, side AS INTEGER
     IF BROWSER.docked% THEN side% = DOCK_panel_side%(DP_BROWSER)
     stack% = (side% = DOCK_LEFT _ORELSE side% = DOCK_RIGHT)
     IF stack% <> (FD_STATE.pvStack <> 0) THEN
-        FD_STATE.pvStack = stack%
-        IF FD_STATE.dialogW = oldW% _ANDALSO FD_STATE.dialogH = oldH% THEN FD_LAYOUT_calculate: FD_FS_recalc_scroll: FD_STATE.dirty = TRUE
+        FD_STATE.pvStack = stack%: BRF.lay = TRUE: BRF.busy = 6: FD_STATE.dirty = TRUE
     END IF
 
     IF FD_STATE.dialogW <> oldW% OR FD_STATE.dialogH <> oldH% THEN
         IF FD_STATE.imgHandle& < -1 THEN SAFE_FREEIMAGE FD_STATE.imgHandle&
         FD_STATE.imgHandle& = _NEWIMAGE(FD_STATE.dialogW, FD_STATE.dialogH, 32)
-        IF FD_STATE.imgHandle& < -1 THEN _FONT FD_CFG.fontID, FD_STATE.imgHandle&
-        ' the user's pane widths stay (FD_LAYOUT_calculate fits them to the
-        ' new size); the proportional defaults are for init / Settings only
-        FD_LAYOUT_calculate
-        FD_FS_recalc_scroll
+        ' the user's pane widths stay (BRF_layout fits them to the new size, before it is
+        ' drawn); the proportional defaults are for init / Settings only
+        BRF.lay = TRUE: BRF.busy = 6
     END IF
 
     IF FD_STATE.dialogX <> oldX% OR FD_STATE.dialogY <> oldY% OR FD_STATE.dialogW <> oldW% OR FD_STATE.dialogH <> oldH% THEN
@@ -248,7 +242,6 @@ SUB BROWSER_toggle_maximize ()
 END SUB
 
 SUB BROWSER_suspend_for_modal ()
-    FD_CFG.flatClose = FALSE ' the modal file dialog keeps its own close button
     IF BROWSER.suspendDepth% = 0 THEN
         BROWSER.suspendWasVisible% = (BROWSER.visible% AND SCRN.showBrowser%)
 
@@ -279,7 +272,7 @@ SUB BROWSER_suspend_for_modal ()
                 SAFE_FREEIMAGE FD_STATE.imgHandle&
                 FD_STATE.imgHandle& = -1
             END IF
-            FD_THUMB_cleanup
+            BRF_close
             BROWSER.initialized% = FALSE
         END IF
 
@@ -350,6 +343,12 @@ SUB BROWSER_clamp_size ()
     IF BROWSER.dispH% > maxH% THEN BROWSER.dispH% = maxH%
 END SUB
 
+''
+' What the Browser lists.
+FUNCTION BROWSER_filter$
+    BROWSER_filter$ = "All Supported|*.png|*.bmp|*.jpg|*.jpeg|*.gif|*.webp|*.qoi|*.six|*.sixel|*.obj|*.glb|*.gltf|*.bld|*.frag|*.draw|*.drw|*.ans|*.utf8ans|*.xb|*.bin|*.xbin|*.tnd|*.asc|*.nfo|*.diz|*.txt|*.seq|*.petmate|*.svg|*.rip|*.tti|*.t42|*.tga|*.hdr|*.psd|*.ase|*.aseprite|*.lbm|*.iff|*.ilbm|*.bbm|*.bsv|*.draw.bas" + RFMT_FILTER + RFMT_FILTER_ROW + "|Image Files|*.png|*.bmp|*.jpg|*.jpeg|*.gif|*.webp|*.qoi|*.six|*.sixel|*.draw|*.drw|SVG + RIPscrip|*.svg|*.rip|TEXTMODE|*.ans|*.utf8ans|*.xb|*.bin|*.xbin|*.tnd|*.asc|*.nfo|*.diz|*.txt|*.seq|*.petmate|Code Layers|*.draw.bas|All Files|*.*"
+END FUNCTION
+
 SUB BROWSER_ensure_initialized ()
     IF BROWSER.initialized% THEN EXIT SUB
 
@@ -375,27 +374,8 @@ SUB BROWSER_ensure_initialized ()
     IF BROWSER.sortOrder% < 0 THEN BROWSER.sortOrder% = 0
     IF BROWSER.sortOrder% > 1 THEN BROWSER.sortOrder% = 0
 
-    DRAW_FD_register_custom_places
-    FD_init FD_MODE_OPEN, "BROWSER", "OPEN", BROWSER.lastDir$, "All Supported|*.png|*.bmp|*.jpg|*.jpeg|*.gif|*.webp|*.qoi|*.six|*.sixel|*.obj|*.glb|*.gltf|*.bld|*.frag|*.draw|*.drw|*.ans|*.utf8ans|*.xb|*.bin|*.xbin|*.tnd|*.asc|*.nfo|*.diz|*.txt|*.seq|*.petmate|*.svg|*.rip|*.tti|*.t42|*.tga|*.hdr|*.psd|*.ase|*.aseprite|*.lbm|*.iff|*.ilbm|*.bbm|*.bsv|*.draw.bas" + RFMT_FILTER + RFMT_FILTER_ROW + "|Image Files|*.png|*.bmp|*.jpg|*.jpeg|*.gif|*.webp|*.qoi|*.six|*.sixel|*.draw|*.drw|SVG + RIPscrip|*.svg|*.rip|TEXTMODE|*.ans|*.utf8ans|*.xb|*.bin|*.xbin|*.tnd|*.asc|*.nfo|*.diz|*.txt|*.seq|*.petmate|Code Layers|*.draw.bas|All Files|*.*", 0, ""
-    DRAW_FD_load_icons
-
-    ' Use compact browser-specific font/icon scales (CFG.BROWSER_FONT_SCALE%,
-    ' CFG.BROWSER_ICON_SCALE%) instead of the modal FD scales.  Modal dialogs
-    ' use FD_FONT_SCALE=2/FD_ICON_SCALE=3; using those here makes FD render all
-    ' content at 2x, producing an enormous panel.  Browser defaults to scale 1.
-    DRAW_FD_apply_browser_font_scale
-
-    DRAW_FD_apply_theme
-
-    FD_STATE.embeddedMode  = TRUE
-    FD_STATE.hideButtonBar = TRUE
-    ' Tell FD_LAYOUT_calculate the blit multiplier so it can compensate minimum
-    ' bar/row heights.  Without this, all minimums (pathBarH=28, rowH=20, etc.)
-    ' appear doubled after the ts=2 blit, making the browser bars thicker than
-    ' the equivalent modal dialog.  scale=1 for modal (no blit scaling).
-    DIM bts AS INTEGER: bts% = INT(BROWSER_ts! + .5) ' (a half step: the nearest whole - FD's minimum bar heights)
-    FD_STATE.scale = bts%
-    ' Pass configured pane minimum widths so drag-resize enforces them.
+    BRF_open BROWSER.lastDir$ ' (its lists, at that folder: GUI/BROWSER-FORM)
+    ' The panes' minimums (Settings > Browser).
     ' (0 = auto: one default, the same in the layout clamp and the drags)
     FD_STATE.placesMinW  = _IIF(CFG.BROWSER_PLACES_MIN_W% >= 40, CFG.BROWSER_PLACES_MIN_W%, 80)
     FD_STATE.previewMinW = _IIF(CFG.BROWSER_PREVIEW_MIN_W% >= 40, CFG.BROWSER_PREVIEW_MIN_W%, 110)
@@ -419,6 +399,8 @@ SUB BROWSER_ensure_initialized ()
     ' Show/hide dotfiles per the Settings > Browser preference.
     IF CFG.BROWSER_SHOW_HIDDEN% THEN FD_CFG.showHidden = -1 ELSE FD_CFG.showHidden = 0
 
+    BRF_shown
+
     ' CFG.BROWSER_WIDTH/HEIGHT are stored in FD native pixels (same role as
     ' CP_STATE.dialogW for Color Mixer). BROWSER.dispW/H hold those native values
     ' at init time.  Set FD dialog size first, then derive the viewport footprint.
@@ -426,7 +408,7 @@ SUB BROWSER_ensure_initialized ()
     FD_STATE.dialogH = BROWSER.dispH%
     IF FD_STATE.dialogW < BROWSER_narrowest_w% THEN FD_STATE.dialogW = BROWSER_narrowest_w%
     IF FD_STATE.dialogH < BROWSER_MIN_H THEN FD_STATE.dialogH = BROWSER_MIN_H
-    BROWSER_apply_split_defaults
+    IF BRF.wantPl = 0 THEN BROWSER_apply_split_defaults ' (else as the user left them)
     ' Preserve the position restored from CFG: compute_display_size recomputes
     ' BROWSER.dispX/Y from FD_STATE.dialogX/Y, which FD_init just CENTERED — using it
     ' as-is would discard the saved spot and open the browser centered instead (most
@@ -446,16 +428,14 @@ SUB BROWSER_ensure_initialized ()
     IF FD_STATE.dialogW < BROWSER_narrowest_w% THEN FD_STATE.dialogW = BROWSER_narrowest_w%
     IF FD_STATE.dialogH < BROWSER_MIN_H THEN FD_STATE.dialogH = BROWSER_MIN_H
 
-    FD_LAYOUT_calculate
+    BRF.lay = TRUE
     IF FD_STATE.imgHandle& < -1 THEN SAFE_FREEIMAGE FD_STATE.imgHandle&
     FD_STATE.imgHandle& = _NEWIMAGE(FD_STATE.dialogW, FD_STATE.dialogH, 32)
-    IF FD_STATE.imgHandle& < -1 THEN _FONT FD_CFG.fontID, FD_STATE.imgHandle&
     FD_STATE.dirty = TRUE
-
-    ' Enable multi-select so Ctrl+click / Shift+click work in the browser
     FD_STATE.multiSelect = TRUE
 
     BROWSER.initialized% = TRUE
+    BRF_bring_back
 END SUB
 
 SUB BROWSER_clamp_to_work_area ()
@@ -577,8 +557,8 @@ END SUB
 SUB BROWSER_cleanup ()
     IF BROWSER.initialized% THEN
         ' Use FD_cleanup_runtime (no config save) so browser state does NOT
-        ' overwrite ~/.file-dialog.cfg.  Modal dialog position/pane widths
-        ' are persisted in DRAW.cfg via DRAW_FD_save_modal_state instead.
+        ' overwrite ~/.file-dialog.cfg.
+        BRF_close
         FD_cleanup_runtime
     END IF
     BROWSER.fontHandle&  = 0
@@ -680,84 +660,42 @@ END FUNCTION
 ' cursor leaves the panel) OR the cursor is inside it. Lower floating windows
 ' check NOT BROWSER_owns_mouse% before claiming the event.
 ''
-' Is the Browser's path field or search box taking the typing? (Rick
-' 2026-11-16: "cant click to edit in browser path" / "can't click to search
-' either" - the panel never routed keys to FILE_DIALOG; FD_INPUT_keyboard ran
-' only in the old modal loop.)
+' Is the Browser's path field or FIND taking the typing?
 FUNCTION BROWSER_text_focused% ()
-    IF NOT BROWSER.visible% OR BROWSER.autoHidden% THEN EXIT FUNCTION
-    IF FD_STATE.pathInputActive _ANDALSO FD_STATE.tiPathId >= 1 _ANDALSO TI_focusedId = FD_STATE.tiPathId THEN BROWSER_text_focused% = TRUE: EXIT FUNCTION
-    IF FD_STATE.searchFocus THEN BROWSER_text_focused% = TRUE
+    BROWSER_text_focused% = BRF_typing%
 END FUNCTION
 
 ''
-' KEYBOARD_input_handler: every key goes to the focused path field / search
-' box (TRUE = focused, the caller stops). Keys arrive through INKEY$, as in
-' COLORMIXER_keys% (a two-byte code is scan * 256).
+' KEYBOARD_input_handler: TRUE = the path or FIND has the keyboard, the caller stops (their keys
+' came through BRF_key%, DRAW.BAS).
 FUNCTION BROWSER_keys% ()
-    DIM k AS LONG, kc AS STRING, ate AS INTEGER
     IF BROWSER_text_focused% = 0 THEN EXIT FUNCTION
     BROWSER_keys% = TRUE
-    kc = INKEY$
-    IF kc = "" THEN kc = KEYHIT_CHAR$
-    DO WHILE LEN(kc) > 0 _ANDALSO BROWSER_text_focused%
-        IF LEN(kc) = 2 THEN k& = ASC(kc, 2) * 256& ELSE k& = ASC(kc)
-        IF FD_STATE.searchFocus THEN
-            ate = FD_INPUT_search_key%(k&)
-        ELSE
-            FD_INPUT_keyboard k& ' (the path's TI: Enter goes there, Esc cancels)
-        END IF
-        GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE: SCENE_DIRTY% = TRUE
-        kc = INKEY$
-    LOOP
-    ' the caret blinks while it has focus, the pointer anywhere
-    IF TIMER(.001) - FD_STATE.cursorTimer > FD_CURSOR_BLINK_MS THEN
-        FD_STATE.cursorBlink = NOT FD_STATE.cursorBlink
-        FD_STATE.cursorTimer = TIMER(.001)
-        FD_STATE.dirty = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
-    END IF
-    TI_tick
-    IF TI_BLINKED THEN FD_STATE.dirty = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+    DO WHILE LEN(INKEY$): LOOP
 END FUNCTION
-
 
 FUNCTION BROWSER_owns_mouse% (rawX AS INTEGER, rawY AS INTEGER)
     IF NOT BROWSER.visible% OR BROWSER.autoHidden% THEN EXIT FUNCTION
     IF BROWSER.dragging% OR BROWSER.resizing% OR BROWSER.fileDragStarted% OR BROWSER.fileDragActive% THEN BROWSER_owns_mouse% = TRUE: EXIT FUNCTION
-    IF FD_STATE.dragging _ANDALSO MOUSE.B1% THEN BROWSER_owns_mouse% = TRUE: EXIT FUNCTION ' a FILE_DIALOG drag (scrollbar, splitter) held off the panel
+    IF BRF_holding% _ANDALSO MOUSE.B1% THEN BROWSER_owns_mouse% = TRUE: EXIT FUNCTION ' a scrollbar or a line between the panes held off the panel
     ' under the pointer, and not behind another window there (GUI/WINZ)
     IF BROWSER_hit_window%(rawX%, rawY%) _ANDALSO WZ_blocked%(DP_BROWSER, rawX%, rawY%) = 0 THEN BROWSER_owns_mouse% = TRUE
 END FUNCTION
 
 ''
-' The pointer left the Browser. BROWSER_mouse_input (so FD_INPUT_mouse, which
-' tracks the hover) runs only while the Browser has the pointer, so a place
-' row's path tip and a row highlight stayed on screen after it left - over a
-' docked browser's column edge too (QA dock-native-browser, 2026-11-20).
+' The pointer left the Browser (BROWSER_mouse_input runs only while it is on it): what it was
+' over is not lit any more.
 SUB BROWSER_mouse_left
     IF BROWSER.initialized% = 0 THEN EXIT SUB
-    IF FD_TT_hoverTargetId = FD_TT_NONE _ANDALSO FD_TT_visible = 0 _ANDALSO FD_STATE.hoverIndex = -1 THEN EXIT SUB
-    FD_TOOLTIP_set_hover FD_TT_NONE, ""
-    FD_TT_visible = 0
-    FD_STATE.hoverIndex = -1
-    FD_STATE.dirty = TRUE
-    FRAME_IDLE% = FALSE: SCENE_DIRTY% = TRUE
+    BRF_leave
+    FD_STATE.mouseX = -1: FD_STATE.mouseY = -1
 END SUB
 
 ''
-' BROWSER_tick - once a frame from the main loop: the thumbnail view loads its next
-' thumbnail (FD_THUMB_tick, one a frame) wherever the pointer is. It ran from
-' BROWSER_mouse_input, which runs only while the Browser has the pointer, so a list
-' stopped filling in when the pointer left it (Rick 2026-11-16: "the thumbnails
-' refresh/don't show consistently").
+' Once a frame from the main loop, wherever the pointer is: its form, the next thumbnails.
 SUB BROWSER_tick
-    IF BROWSER.visible% = 0 _ORELSE BROWSER.autoHidden% THEN EXIT SUB
-    IF BROWSER.initialized% = 0 _ORELSE FD_CFG.viewMode <> FD_VIEW_THUMBNAILS THEN EXIT SUB
-    DIM wasDirty AS INTEGER
-    wasDirty = FD_STATE.dirty
-    FD_STATE.dirty = 0
-    FD_THUMB_tick
-    IF FD_STATE.dirty THEN FRAME_IDLE% = FALSE: SCENE_DIRTY% = TRUE ELSE FD_STATE.dirty = wasDirty
+    IF BROWSER.visible% = 0 _ORELSE BROWSER.autoHidden% _ORELSE BROWSER.initialized% = 0 THEN EXIT SUB
+    BRF_tick
 END SUB
 
 SUB BROWSER_mouse_input (wheelDelta AS INTEGER)
@@ -765,8 +703,10 @@ SUB BROWSER_mouse_input (wheelDelta AS INTEGER)
     BROWSER_ensure_initialized
 
     ' Feed FILE_DIALOG with DRAW's already-polled mouse/modifier state.
-    FD_STATE.oldMouseB1 = FD_STATE.mouseB1
-    FD_STATE.oldMouseB2 = FD_STATE.mouseB2
+    ' (the buttons as DRAW had them last frame, not as they were when the pointer was last on the
+    ' panel: a button held as it comes in is no press, one let go outside does not hide the next)
+    FD_STATE.oldMouseB1 = MOUSE.OLD_B1%
+    FD_STATE.oldMouseB2 = MOUSE.OLD_B2%
     FD_STATE.oldMouseB4 = FD_STATE.mouseB4
     FD_STATE.oldMouseB5 = FD_STATE.mouseB5
 
@@ -790,7 +730,7 @@ SUB BROWSER_mouse_input (wheelDelta AS INTEGER)
     FD_STATE.mouseY     = nativeY%
     FD_STATE.mouseB1    = MOUSE.B1%
     FD_STATE.mouseB2    = MOUSE.B2%
-    FD_STATE.mouseB4    = MOUSE_BTN(4) ' the thumb buttons: back / forward through the folders visited (FD_FS_nav_back)
+    FD_STATE.mouseB4    = MOUSE_BTN(4) ' the thumb buttons: back / forward through the folders visited (FLW_step)
     FD_STATE.mouseB5    = MOUSE_BTN(5) ' (the global Undo / Redo binds stand down over the browser: INPUT.BM)
     FD_STATE.mouseWheel = wheelDelta%
 
@@ -801,7 +741,7 @@ SUB BROWSER_mouse_input (wheelDelta AS INTEGER)
     DIM overPanel AS INTEGER
     overPanel% = (localX% >= 0 AND localX% < BROWSER.dispW% AND localY% >= 0 AND localY% < BROWSER.dispH%)
     ' the thumb buttons are the browser's back / forward only with the pointer on
-    ' it (FD_INPUT_mouse runs every frame it is open); elsewhere they stay Undo /
+    ' it (this runs while it is dragged off it too); elsewhere they stay Undo /
     ' Redo - and over it those stand down (CTX_OVER_IMAGE_BROWSER, INPUT.BM)
     IF NOT overPanel% THEN FD_STATE.mouseB4 = FALSE: FD_STATE.mouseB5 = FALSE
 
@@ -987,16 +927,7 @@ SUB BROWSER_mouse_input (wheelDelta AS INTEGER)
         END IF
     END IF
 
-    IF TIMER(.001) - FD_STATE.cursorTimer > FD_CURSOR_BLINK_MS THEN
-        FD_STATE.cursorBlink = NOT FD_STATE.cursorBlink
-        FD_STATE.cursorTimer = TIMER(.001)
-        FD_STATE.dirty       = TRUE
-    END IF
-
-    IF closePress% = 0 THEN FD_INPUT_mouse
-    TI_tick
-    IF TI_BLINKED THEN FD_STATE.dirty = TRUE
-    FD_TOOLTIP_update
+    IF closePress% = 0 THEN BRF_mouse
 
     ' Propagate FD dirty to DRAW render loop (wheel scroll, hover, etc.)
     IF FD_STATE.dirty THEN
@@ -1004,31 +935,15 @@ SUB BROWSER_mouse_input (wheelDelta AS INTEGER)
         SCENE_DIRTY% = TRUE
     END IF
 
-    ' ---- Check for Add-to-Recent callback from FD context menu ----
-    IF LEN(FD_PLAT_trim_cstr$(FD_STATE.pendingRecentPath)) > 0 THEN
-        RECENT_add_file FD_PLAT_trim_cstr$(FD_STATE.pendingRecentPath)
-        FD_STATE.pendingRecentPath = ""
-    END IF
-
-    ' ---- Check for Open-in-DRAW callback from FD context menu ----
-    DIM pendingOpen AS STRING
-    pendingOpen$ = FD_PLAT_trim_cstr$(FD_STATE.pendingOpenInDraw)
-    IF LEN(pendingOpen$) > 0 THEN
-        FD_STATE.pendingOpenInDraw = ""
-        BROWSER_open_in_draw pendingOpen$
-    END IF
-
     ' ---- File drag-out detection ----
     ' Phase 1: B1 just pressed on a non-directory entry → arm drag-start.
-    ' Capture the file path NOW while selectedIndex is guaranteed valid.
-    ' Note: FD_STATE.selectedIndex is a *filtered* index; use FD_filtered() for raw entry.
+    ' (FLW.hitRow: the row this press is on, a *filtered* index; a click that opens has none.)
     ' IMPORTANT: FD_entries().fileName and FD_STATE.currentPath are STRING * 260 (null-padded).
     ' RTRIM$ only strips spaces; CHR$(0) padding requires FD_PLAT_trim_cstr$.
-    ' (not from the animated preview's play / pause box or seek track)
-    IF justPressed% AND overPanel% AND closePress% = 0 _ANDALSO FD_STATE.pvSeek = 0 _ANDALSO FD_PV_hit%(nativeX%, nativeY%) = 0 THEN
+    IF justPressed% AND overPanel% AND closePress% = 0 _ANDALSO wheelDelta% = 0 _ANDALSO FD_STATE.done = 0 THEN
         DIM dragRawIdx AS INTEGER
-        IF FD_STATE.selectedIndex >= 0 AND FD_STATE.selectedIndex < FD_STATE.visibleCount THEN
-            dragRawIdx% = FD_filtered(FD_STATE.selectedIndex)
+        IF FLW.hitRow >= 0 _ANDALSO FLW.hitRow < FD_STATE.visibleCount THEN
+            dragRawIdx% = FD_filtered(FLW.hitRow)
             IF NOT FD_entries(dragRawIdx%).isDirectory THEN
                 DIM earlyPath AS STRING
                 earlyPath$ = FD_PLAT_trim_cstr$(FD_STATE.currentPath)
@@ -1039,8 +954,8 @@ SUB BROWSER_mouse_input (wheelDelta AS INTEGER)
                     BROWSER.fileDragStarted% = TRUE
                     BROWSER.fileDragStartMX% = MOUSE.RAW_X%
                     BROWSER.fileDragStartMY% = MOUSE.RAW_Y%
-                    IF FD_STATE.multiSelect AND FD_STATE.multiSelectCount > 1 THEN
-                        BROWSER.fileDragCount% = FD_STATE.multiSelectCount
+                    IF FLW.selN > 1 THEN
+                        BROWSER.fileDragCount% = FLW.selN
                     ELSE
                         BROWSER.fileDragCount% = 1
                     END IF
@@ -1069,18 +984,7 @@ SUB BROWSER_mouse_input (wheelDelta AS INTEGER)
     BROWSER_compute_display_size
     BROWSER.positioned% = TRUE
 
-    BROWSER.lastDir$     = RTRIM$(FD_STATE.currentPath)
-    BROWSER.viewMode%    = FD_CFG.viewMode
-    BROWSER.sortType%    = FD_CFG.sortField
-    BROWSER.previewOpen% = FD_CFG.showPreview
-    IF FD_CFG.sortAscending THEN
-        BROWSER.sortOrder% = 0
-    ELSE
-        BROWSER.sortOrder% = 1
-    END IF
-    BROWSER.zoomLevel% = FD_CFG.thumbSize \ 32
-    IF BROWSER.zoomLevel% < 1 THEN BROWSER.zoomLevel% = 1
-    IF BROWSER.zoomLevel% > 8 THEN BROWSER.zoomLevel% = 8
+    BROWSER_remember
 
     IF CFG.BROWSER_AUTOSAVE_GEOMETRY% _ANDALSO BROWSER.docked% = 0 THEN ' docked: keep the floating geometry
         CFG.BROWSER_POS_X%  = BROWSER.dispX%
@@ -1088,8 +992,6 @@ SUB BROWSER_mouse_input (wheelDelta AS INTEGER)
         CFG.BROWSER_WIDTH%  = FD_STATE.dialogW
         CFG.BROWSER_HEIGHT% = FD_STATE.dialogH
     END IF
-    CFG.BROWSER_LAST_DIR$ = BROWSER.lastDir$
-
     IF FD_STATE.done THEN
         FD_STATE.done = FALSE
         ' A file was CONFIRMED (double-click or Enter). Open it in DRAW, then hide.
@@ -1110,6 +1012,25 @@ SUB BROWSER_mouse_input (wheelDelta AS INTEGER)
 
     FRAME_IDLE%  = FALSE
     SCENE_DIRTY% = TRUE
+END SUB
+
+''
+' The folder it shows, the view and the sorting: kept for the next time.
+SUB BROWSER_remember
+    BROWSER.lastDir$     = RTRIM$(FD_STATE.currentPath)
+    BROWSER.viewMode%    = FD_CFG.viewMode
+    BROWSER.sortType%    = FD_CFG.sortField
+    BROWSER.previewOpen% = FD_CFG.showPreview
+    IF FD_CFG.sortAscending THEN
+        BROWSER.sortOrder% = 0
+    ELSE
+        BROWSER.sortOrder% = 1
+    END IF
+    BROWSER.zoomLevel% = FD_CFG.thumbSize \ 32
+    IF BROWSER.zoomLevel% < 1 THEN BROWSER.zoomLevel% = 1
+    IF BROWSER.zoomLevel% > 8 THEN BROWSER.zoomLevel% = 8
+    CFG.BROWSER_LAST_DIR$ = BROWSER.lastDir$
+    CFG.BROWSER_SHOW_HIDDEN% = (FD_CFG.showHidden <> 0)
 END SUB
 
 ''
@@ -1173,12 +1094,8 @@ SUB BROWSER_apply_defaults ()
     IF FD_CFG.thumbSize > 256 THEN FD_CFG.thumbSize = 256
     IF CFG.BROWSER_SHOW_HIDDEN% THEN FD_CFG.showHidden = -1 ELSE FD_CFG.showHidden = 0
 
-    BROWSER_apply_split_defaults ' preview/places pane widths for the new showPreview
-    FD_LAYOUT_calculate
-    FD_FS_sort FD_CFG.sortField, FD_CFG.sortAscending
-    FD_FS_apply_filter           ' re-filter for the new showHidden
-    FD_FS_recalc_scroll
-    FD_STATE.dirty = -1
+    BROWSER_apply_split_defaults ' (the panes' widths for the new preview setting)
+    BRF_shown
     SCENE_DIRTY%   = TRUE
     FRAME_IDLE%    = FALSE
 END SUB
@@ -1546,17 +1463,6 @@ SUB BROWSER_create_browser_dsets (mode AS INTEGER)
 END SUB
 
 SUB BROWSER_render ()
-    ' its close button looks like the other floating windows' (a cross, no
-    ' red block or tooltip); a modal file dialog keeps its own (suspend resets it)
-    FD_CFG.flatClose = TRUE
-    ' (FD-RENDER draws the cross in closeFg hovered or not: pick the colour by
-    ' its own hover test - the box is the title bar's right end, y 0)
-    IF FD_STATE.mouseX >= FD_STATE.dialogW - FD_STATE.titleBarH _ANDALSO FD_STATE.mouseX < FD_STATE.dialogW _ANDALSO FD_STATE.mouseY >= 0 _ANDALSO FD_STATE.mouseY < FD_STATE.titleBarH THEN
-        FD_CFG.closeFg = THEME.PANEL_close_hover_fg~&
-    ELSE
-        FD_CFG.closeFg = THEME.PANEL_close_fg~&
-    END IF
-    FD_CFG.closeHoverBg = THEME.PANEL_close_hover_bg~&
     IF NOT BROWSER.visible% OR BROWSER.autoHidden% THEN EXIT SUB
     BROWSER_ensure_initialized
 
@@ -1575,10 +1481,7 @@ SUB BROWSER_render ()
 
     ' (menus / popups open over it are drawn back on top: POPUP_reblit_to_screen0)
 
-    IF FD_STATE.dirty THEN
-        FD_RENDER_all
-        FD_STATE.dirty = FALSE
-    END IF
+    BRF_render
 
     ' docked: draw at the slot's corner exactly - the native round trip
     ' (x / scale, then * scale) can move an odd x/y by 1px at scale 2
@@ -1596,8 +1499,7 @@ SUB BROWSER_render ()
     DIM sh AS LONG
 
     ' ── Blit pattern: IDENTICAL to COLORMIXER_render. DO NOT change to 1:1. ──
-    ' FD renders its offscreen image at base resolution (FD_STATE.scale = 1 is
-    ' FD-internal only and unrelated to this blit).  The ts upscale here is what
+    ' The panel is drawn at base resolution.  The ts upscale here is what
     ' makes the panel readable at high DPI — same as every other floating panel.
     '   position on screen 0 = dispX/Y (viewport) * displayScale
     '   rendered size        = dialogW/H (FD native) * toolbarScale
@@ -1622,6 +1524,7 @@ SUB BROWSER_render ()
     END IF
     IF FD_STATE.imgHandle& < -1 _ANDALSO srcW& > 0 _ANDALSO srcH& > 0 THEN
         HSC_put DP_BROWSER, FD_STATE.imgHandle&, 0, 0, srcW&, srcH&, sx&, sy&, sw&, sh&, 0 ' (a half step: smoothed - GUI/PANEL-SURFACE)
+        BRF_pictures sx&, sy&, sw&, sh& ' the thumbnails and the preview, sharp
     END IF
 END SUB
 
@@ -1729,5 +1632,5 @@ END SUB
 ' moved on (DRAW.BAS keeps the frame loop running).
 FUNCTION BROWSER_pv_needs_redraw% ()
     IF BROWSER.visible% = 0 _ORELSE BROWSER.autoHidden% _ORELSE BROWSER.initialized% = 0 THEN EXIT FUNCTION
-    IF FD_PV_tick% THEN BROWSER_pv_needs_redraw% = TRUE
+    IF FD_PV_tick% THEN FLW.dirty = TRUE: FD_STATE.dirty = TRUE: BROWSER_pv_needs_redraw% = TRUE
 END FUNCTION

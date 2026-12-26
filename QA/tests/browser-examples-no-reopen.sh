@@ -57,6 +57,8 @@ examples "Help > Examples"; bs
 
 # --- 2. double-click the last entry (a file: folders sort first) ---------------
 bwin
+hover $(( WX + (LX + 30) * WW / DW )) $(( WY + WH / 2 )); for _ in 1 2 3 4 5 6 7 8; do driver_input_scroll down 1; sleep 0.05; done # (to its end)
+wait_for 0.5 "scrolled"; dk_settle; bs
 ROW=$(( BS_N - 1 ))
 FY=$(( BS_TOP + ROW * BS_ROWH - BS_SCROLL + BS_ROWH / 2 ))
 VX=$(( WX + (LX + 30) * WW / DW )); VY=$(( WY + FY * WW / DW ))

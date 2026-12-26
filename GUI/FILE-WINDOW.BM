@@ -353,7 +353,7 @@ SUB FLW_list
         IF LEN(f) THEN IF INSTR(LCASE$(nm), f) = 0 THEN k = "-"
         IF FD_entries(i).isDirectory = 0 THEN
             IF FLW.mode = FLW_FOLDER THEN k = "-"
-            IF FLW.mode = FLW_OPEN THEN IF FLW_listed%(nm, FLW.ty) = 0 THEN k = "-"
+            IF FLW.mode = FLW_OPEN _ORELSE FLW.mode = FLW_PANEL THEN IF FLW_listed%(nm, FLW.ty) = 0 THEN k = "-"
         END IF
         IF LEN(k) THEN FD_entries(i).selected = 0: _CONTINUE
         SELECT CASE FD_CFG.sortField
@@ -586,15 +586,17 @@ END SUB
 ''
 ' The panes as the form has them (a <div> each), in dialog px.
 SUB FLW_geometry (ctx AS DIALOG_CTX)
-    DIM g AS STRING, w AS STRING
+    DIM g AS STRING, w AS STRING, b AS INTEGER
     STATIC was AS STRING
     UX_use UXW.frm
-    w = was
-    FD_STATE.placesX = UX_box&("PL", 0) + 1: FD_STATE.placesW = _MAX(8, UX_box&("PL", 2)): FD_STATE.placesH = _MAX(8, UX_box&("PL", 3))
-    FD_STATE.contentX = UX_box&("LI", 0) + 1: FD_STATE.contentY = UX_box&("LI", 1) + UXW.th: FD_STATE.contentW = _MAX(40, UX_box&("LI", 2)): FD_STATE.contentH = _MAX(20, UX_box&("LI", 3))
-    FD_STATE.previewX = UX_box&("PV", 0) + 1: FD_STATE.previewY = FD_STATE.contentY: FD_STATE.previewW = _MAX(0, UX_box&("PV", 2)): FD_STATE.previewH = FD_STATE.contentH
-    IF FD_CFG.showPreview = 0 THEN FD_STATE.previewW = 0
-    g = DOCK_n$(FD_STATE.placesX) + DOCK_n$(FD_STATE.placesW) + DOCK_n$(FD_STATE.placesH) + DOCK_n$(FD_STATE.contentX) + DOCK_n$(FD_STATE.contentY) + DOCK_n$(FD_STATE.contentW) + DOCK_n$(FD_STATE.contentH) + DOCK_n$(FD_STATE.previewX) + DOCK_n$(FD_STATE.previewW) + STR$(ctx.fs)
+    w = was: b = _IIF(FLW.mode = FLW_PANEL, 0, 1) ' (the window's border)
+    FD_STATE.placesX = UX_box&("PL", 0) + b: FD_STATE.placesW = _MAX(8, UX_box&("PL", 2)): FD_STATE.placesH = _MAX(8, UX_box&("PL", 3))
+    FD_STATE.contentX = UX_box&("LI", 0) + b: FD_STATE.contentY = UX_box&("LI", 1) + UXW.th: FD_STATE.contentW = _MAX(40, UX_box&("LI", 2)): FD_STATE.contentH = _MAX(20, UX_box&("LI", 3))
+    FD_STATE.previewX = UX_box&("PV", 0) + b: FD_STATE.previewY = UX_box&("PV", 1) + UXW.th: FD_STATE.previewW = _MAX(0, UX_box&("PV", 2)): FD_STATE.previewH = _MAX(0, UX_box&("PV", 3))
+    IF FD_CFG.showPreview = 0 _ORELSE FD_STATE.previewH < 8 THEN FD_STATE.previewW = 0
+    IF FD_STATE.previewW = 0 THEN FD_STATE.previewY = FD_STATE.contentY: FD_STATE.previewH = FD_STATE.contentH: IF b = 0 THEN FD_STATE.previewX = FD_STATE.dialogW
+    FLW.ox = FD_STATE.contentX: IF FD_STATE.previewW > 0 _ANDALSO FD_STATE.previewX < FLW.ox THEN FLW.ox = FD_STATE.previewX
+    g = DOCK_n$(FD_STATE.placesX) + DOCK_n$(FD_STATE.placesW) + DOCK_n$(FD_STATE.placesH) + DOCK_n$(FD_STATE.contentX) + DOCK_n$(FD_STATE.contentY) + DOCK_n$(FD_STATE.contentW) + DOCK_n$(FD_STATE.contentH) + DOCK_n$(FD_STATE.previewX) + DOCK_n$(FD_STATE.previewW) + DOCK_n$(FD_STATE.previewY) + DOCK_n$(FD_STATE.previewH) + STR$(ctx.fs)
     IF g = w _ANDALSO FLW.fs = ctx.fs THEN EXIT SUB
     was = g: FLW.fs = ctx.fs: FLW.crH = "" ' (the path has another width)
     FLW_reveal: FLW_scroll_range
@@ -775,7 +777,7 @@ SUB FLW_picture (img AS LONG, x AS LONG, y AS LONG, w AS LONG, h AS LONG, small 
     DIM z AS SINGLE, bx AS LONG, by AS LONG, bw AS LONG, bh AS LONG, iw AS LONG, ih AS LONG, d AS LONG, i AS LONG, j AS LONG, s AS LONG
     IF img >= -1 _ORELSE FLW.ovl >= -1 THEN EXIT SUB
     iw = _WIDTH(img): ih = _HEIGHT(img)
-    bx = CLNG((x - FD_STATE.contentX) * FLW.fs): by = CLNG((y - FD_STATE.contentY) * FLW.fs): bw = INT(w * FLW.fs): bh = INT(h * FLW.fs)
+    bx = CLNG((x - FLW.ox) * FLW.fs): by = CLNG((y - FD_STATE.contentY) * FLW.fs): bw = INT(w * FLW.fs): bh = INT(h * FLW.fs)
     z = _MIN(bw / iw, bh / ih): IF z > 1 THEN z = INT(z)
     i = _MAX(1, INT(iw * z)): j = _MAX(1, INT(ih * z))
     bx = bx + (bw - i) \ 2: by = by + (bh - j) \ 2: bw = i: bh = j
@@ -927,42 +929,56 @@ END SUB
 ''
 ' The frame: the form, the panes over it, the pictures over those.
 SUB FLW_show (ctx AS DIALOG_CTX)
-    DIM w AS LONG, h AS LONG
     UX_use UXW.frm
     ARTW_put "HINT", UX_STATUS
     DIALOG_draw_frame ctx, UXW.title
     IF UXD_update%(UXW.frm, UXW.fw, UXW.fh) THEN UX_use UXW.frm
     UXD_put UXW.frm, 1, UXW.th
     FLW_geometry ctx
+    FLW_panes ctx.imgHandle
+    _DEST ctx.imgHandle
+    DIALOG_blit_over ctx, _IIF(FLW.pics, FLW.ovl, 0), FLW.ox, FD_STATE.contentY
+END SUB
+
+''
+' The panes onto img, drawn again when something changed; their pictures wait in FLW.ovl.
+SUB FLW_panes (img AS LONG)
+    DIM w AS LONG, h AS LONG, r AS LONG
     IF FLW.dirty THEN
         FLW.dirty = FALSE: FLW.pics = FALSE
-        w = _MAX(8, CLNG((FD_STATE.contentW + _IIF(FD_STATE.previewW > 0, FD_STATE.previewX + FD_STATE.previewW - FD_STATE.contentX - FD_STATE.contentW, 0)) * ctx.fs)): h = _MAX(8, CLNG(FD_STATE.contentH * ctx.fs))
+        r = FD_STATE.contentX + FD_STATE.contentW: IF FD_STATE.previewW > 0 THEN r = _MAX(r, FD_STATE.previewX + FD_STATE.previewW)
+        w = _MAX(8, CLNG((r - FLW.ox) * FLW.fs)): h = _MAX(8, CLNG(FD_STATE.contentH * FLW.fs))
         IF FLW.ovl < -1 THEN IF _WIDTH(FLW.ovl) <> w _ORELSE _HEIGHT(FLW.ovl) <> h THEN SAFE_FREEIMAGE FLW.ovl: FLW.ovl = 0
         IF FLW.ovl >= -1 THEN FLW.ovl = _NEWIMAGE(w, h, 32)
         _DEST FLW.ovl: CLS , _RGBA32(0, 0, 0, 0)
         FLW_draw_places: FLW_draw_list: FLW_draw_preview
+        _DEST img
     END IF
-    _PUTIMAGE (FD_STATE.placesX, FD_STATE.contentY), FLW.plImg, ctx.imgHandle
-    _PUTIMAGE (FD_STATE.contentX, FD_STATE.contentY), FLW.liImg, ctx.imgHandle
-    IF FD_STATE.previewW >= 8 THEN _PUTIMAGE (FD_STATE.previewX, FD_STATE.contentY), FLW.pvImg, ctx.imgHandle
-    _DEST ctx.imgHandle
-    DIALOG_blit_over ctx, _IIF(FLW.pics, FLW.ovl, 0), FD_STATE.contentX, FD_STATE.contentY
+    _PUTIMAGE (FD_STATE.placesX, FD_STATE.contentY), FLW.plImg, img
+    _PUTIMAGE (FD_STATE.contentX, FD_STATE.contentY), FLW.liImg, img
+    IF FD_STATE.previewW >= 8 THEN _PUTIMAGE (FD_STATE.previewX, FD_STATE.previewY), FLW.pvImg, img
 END SUB
 
 ' =============================================================================
 ' The bars, as HTML
 ' =============================================================================
 
-FUNCTION FLW_html$
-    DIM h AS STRING, q AS STRING, i AS INTEGER
-    q = CHR$(34)
-    h = "<style>" + ARTW_css$ + " form { padding: 6px; } button { white-space: nowrap; } .bar { display: flex; flex-direction: row; align-items: center; flex: 0 0 auto; margin-bottom: 5px; } .bar button { padding: 2px 6px; } .bar .g { margin-right: 8px; display: flex; flex-direction: row; }" + _
+''
+' What the window's form and the panel's share.
+FUNCTION FLW_css$
+    FLW_css$ = ARTW_css$ + " form { padding: 6px; } button { white-space: nowrap; } .bar { display: flex; flex-direction: row; align-items: center; flex: 0 0 auto; margin-bottom: 5px; } .bar button { padding: 2px 6px; } .bar .g { margin-right: 8px; display: flex; flex-direction: row; }" + _
         " .bar .ck { margin: 0 0 0 10px; white-space: nowrap; } .bar #UP { padding: 1px 4px; margin-right: 5px; height: 18px; } #UP img { width: 12px; height: 12px; } .ux-segmented button.ux-pressed { background-color: #46648c; color: #ffffff; }" + _
         " #CR { flex: 1 1 0; min-width: 0; height: 18px; display: flex; flex-direction: row; align-items: center; background-color: var(--ux-field); border: 1px solid var(--ux-border); overflow: hidden; } #CR a { flex: 0 0 auto; height: 16px; line-height: 16px; padding: 0 4px; color: var(--theme-dialog-label-fg); text-decoration: none; cursor: pointer; white-space: nowrap; } #CR a:hover { background-color: #ffffff20; color: #ffffff; } #CR a.rest { flex: 1 1 0; min-width: 0; padding: 0; } #CR a.rest:hover { background-color: transparent; } #CR i { flex: 0 0 auto; line-height: 16px; color: var(--theme-dialog-toggle-fg); }" + _
         " #PATH { flex: 1 1 0; min-width: 0; height: 18px; } #MK { margin: 0 5px; } #FIND { flex: 0 0 92px; width: 92px; height: 18px; }" + _
         " .tb { margin: 0 -1px 0 0; } .tb.on { background-color: #46648c; color: #ffffff; } .pane { display: flex; flex-direction: row; flex: 1 1 0; min-height: 40px; } #LI { flex: 1 1 0; min-width: 40px; } .gap { flex: 0 0 4px; width: 4px; }" + _
         " .bot { flex: 0 0 auto; margin-top: 5px; } .bot .row { min-height: 18px; margin: 2px 0; align-items: flex-start; } .bot .row > .nm { flex: 0 0 48px; margin-top: 4px; } .bot .row > input { height: 18px; } #TY { flex: 1 1 0; min-width: 0; display: flex; flex-direction: row; flex-wrap: wrap; } #TY button { padding: 2px 6px; margin: 0 -1px -1px 0; } .bot .to { flex: 1 1 0; min-width: 0; height: 14px; line-height: 14px; margin-top: 4px; white-space: nowrap; overflow: hidden; color: var(--theme-dialog-label-fg); }" + _
-        " .say.good { color: #8be28b; }" + FXW_button_css$("REPLACE", DLG_BTN_DANGER) + FXW_button_css$("KEEP", DLG_BTN_PLAIN) + "</style>"
+        " .say.good { color: #8be28b; }" + FXW_button_css$("REPLACE", DLG_BTN_DANGER) + FXW_button_css$("KEEP", DLG_BTN_PLAIN)
+END FUNCTION
+
+FUNCTION FLW_html$
+    DIM h AS STRING, q AS STRING, i AS INTEGER
+    q = CHR$(34)
+    h = "<style>" + FLW_css$ + "</style>"
     h = h + "<form id='FILE_WINDOW'><div class='bar'><div class='g'><button id='BACK' class='tb' enable-if=" + q + "HASB = '1'" + q + " status='THE FOLDER BEFORE THIS ONE (ALT+LEFT)'>&lt; BACK</button><button id='FWD' enable-if=" + q + "HASF = '1'" + q + " status='FORWARD AGAIN (ALT+RIGHT)'>FORWARD &gt;</button></div>" + _
         "<button id='UP' enable-if=" + q + "HASU = '1'" + q + " status='UP ONE FOLDER (BACKSPACE)'><img src='theme:FILEDIALOG/button-up-directory.png'></button>" + _
         "<div id='CR' show-if=" + q + "PTYPE = '0'" + q + "></div><input type='text' id='PATH' name='PATH' maxlength='250' show-if=" + q + "PTYPE = '1'" + q + " status='ENTER GOES THERE, ESC LEAVES IT'>" + _
@@ -996,7 +1012,7 @@ SUB FLW_crumbs
         LOOP
         n = n + 1: FLW_CR(n) = FD_PLAT_path_join$(FLW_CR(n - 1), LEFT$(r, p - 1)): r = MID$(r, p + 1)
     LOOP
-    room = UX_box&("CR", 2) - 56: first = n + 1
+    room = UX_box&("CR", 2) - _IIF(FLW.mode = FLW_PANEL, 24, 56): first = n + 1
     DO WHILE first > 1
         w = w + _UPRINTWIDTH(FLW_leaf$(FLW_CR(first - 1)), 8, FLW.fnt) + 14
         IF w > room _ANDALSO first <= n THEN EXIT DO
@@ -1025,7 +1041,7 @@ SUB FLW_sync
         h = h + "<button id='S_" + _TOSTR$(k) + "' class='tb" + _IIF(k = FD_CFG.sortField, " on", "") + "' status='" + EXPL_item$("BY NAME|THE NEWEST FIRST|THE BIGGEST FIRST|BY WHAT THEY ARE", i) + ". CLICK AGAIN: THE OTHER WAY ROUND'>" + EXPL_item$("NAME|DATE|SIZE|TYPE", i) + _IIF(k = FD_CFG.sortField, _IIF(FD_CFG.sortAscending, " &#9650;", " &#9660;"), "") + "</button>"
     NEXT i
     IF h <> FLW.soH THEN IF UX_html%("SO", h) THEN FLW.soH = h
-    IF FLW.tyN > 0 THEN
+    IF FLW.tyN > 0 _ANDALSO FLW.mode <> FLW_PANEL THEN
         h = ""
         FOR i = 1 TO FLW.tyN
             h = h + "<button id='T_" + _TOSTR$(i) + "' class='tb" + _IIF(i = FLW.ty, " on", "") + "' status=" + q + _IIF(FLW.mode = FLW_SAVE, FLW_keeps$(i), FLW_ty_hint$(i)) + q + ">" + UX_html_text$(FLW_TY_LB(i)) + "</button>"
@@ -1047,10 +1063,14 @@ END FUNCTION
 ' Can it go on, and the line that says so.
 SUB FLW_state
     DIM s AS STRING, bad AS STRING, e AS LONG, i AS LONG, nd AS LONG, nf AS LONG, warn AS INTEGER
-    s = FLW.cur + CHR$(1) + FLW.nm + CHR$(1) + _TOSTR$(FLW.ty) + CHR$(1) + FLW.note + CHR$(1) + _TOSTR$(FLW.selN) + CHR$(1) + _TOSTR$(FD_STATE.selectedIndex)
+    s = FLW.cur + CHR$(1) + _TOSTR$(FD_STATE.visibleCount) + CHR$(1) + FLW.nm + CHR$(1) + _TOSTR$(FLW.ty) + CHR$(1) + FLW.note + CHR$(1) + _TOSTR$(FLW.selN) + CHR$(1) + _TOSTR$(FD_STATE.selectedIndex)
     IF s = FLW.sig THEN EXIT SUB
     FLW.sig = s: e = FLW_one&
     SELECT CASE FLW.mode
+        CASE FLW_PANEL
+            FLW.ok = 1: FLW.say = FLW_nf$(FD_STATE.visibleCount, "ITEM")
+            IF FLW.selN > 1 THEN FLW.say = _TOSTR$(FLW.selN) + " OF " + _TOSTR$(FD_STATE.visibleCount) + " SELECTED"
+            IF e >= 0 THEN IF FD_entries(e).isDirectory = 0 THEN FLW.say = FLW.say + "  -  " + FD_FS_format_size$(FD_entries(e).fileSize)
         CASE FLW_FOLDER
             FOR i = 0 TO FD_STATE.entryCount - 1
                 IF FD_entries(i).isHidden = 0 THEN IF FD_entries(i).isDirectory THEN nd = nd + 1 ELSE nf = nf + 1
@@ -1092,6 +1112,12 @@ END SUB
 SUB FLW_ok (ctx AS DIALOG_CTX)
     DIM e AS LONG, i AS LONG, n AS LONG, t AS STRING
     FLW.note = "": FLW.sig = ""
+    IF FLW.mode = FLW_PANEL THEN ' (BROWSER_mouse_input opens it)
+        e = FLW_one&: IF e < 0 THEN EXIT SUB
+        IF FD_entries(e).isDirectory THEN FLW_go FLW_path_of$(e), 0: EXIT SUB
+        FD_STATE.resultPath = FLW_path_of$(e): FD_STATE.confirmed = TRUE: FD_STATE.done = TRUE
+        EXIT SUB
+    END IF
     IF FLW.mode = FLW_SAVE THEN ' (a folder typed there: go to it)
         t = _TRIM$(FLW.nm)
         IF INSTR(t, "/") > 0 _ORELSE INSTR(t, "\") > 0 _ORELSE LEFT$(t, 1) = "~" THEN
@@ -1213,7 +1239,7 @@ SUB FLW_take (cut AS INTEGER)
         k = FD_filtered(i)
         IF FD_entries(k).selected _ANDALSO FD_CLIP_COUNT < FD_MAX_MULTI_RESULTS THEN FD_CLIP_FILES(FD_CLIP_COUNT) = FLW_path_of$(k): FD_CLIP_COUNT = FD_CLIP_COUNT + 1
     NEXT i
-    FLW.note = FLW_nf$(FD_CLIP_COUNT, "FILE") + _IIF(cut, " TO MOVE", " TO COPY") + ": GO TO A FOLDER, CTRL+V"
+    FLW.note = FLW_nf$(FD_CLIP_COUNT, "FILE") + _IIF(cut, " TO MOVE", " TO COPY") + ": GO TO A FOLDER, " + _IIF(FLW.mode = FLW_PANEL, "RIGHT-CLICK, PASTE", "CTRL+V")
 END SUB
 
 SUB FLW_paste
@@ -1236,38 +1262,41 @@ END SUB
 ''
 ' The right-click menu at the pointer: of the row under it, or of the folder.
 SUB FLW_menu (ctx AS DIALOG_CTX, idx AS LONG)
-    DIM n AS INTEGER, e AS LONG, v AS INTEGER, p AS STRING, isDir AS INTEGER
+    DIM n AS INTEGER, e AS LONG, v AS INTEGER, p AS STRING, isDir AS INTEGER, pan AS INTEGER, p2 AS STRING
+    pan = (FLW.mode = FLW_PANEL) ' (its keys are DRAW's own: none said)
     IF idx >= 0 THEN
-        IF FD_entries(FD_filtered(idx)).selected = 0 THEN FLW_pick idx, 0: FLW_show ctx
+        IF FD_entries(FD_filtered(idx)).selected = 0 THEN FLW_pick idx, 0: IF pan = 0 THEN FLW_show ctx
         e = FLW_one&: p = FLW.cur
         IF e >= 0 THEN isDir = FD_entries(e).isDirectory: IF isDir THEN p = FLW_path_of$(e)
     ELSE
         e = -1: p = FLW.cur
     END IF
+    IF e >= 0 THEN p2 = FLW_path_of$(e)
     POPUP_MENU_clear_items
     IF idx >= 0 THEN
         IF e >= 0 THEN
             POPUP_MENU_set_item n, "OPEN", "", 1, 0: n = n + 1
-            POPUP_MENU_set_item n, "RENAME", "F2", 2, 0: n = n + 1
+            IF pan _ANDALSO isDir = 0 THEN POPUP_MENU_set_item n, "OPEN WITH THE SYSTEM'S PROGRAM", "", 10, 0: n = n + 1: POPUP_MENU_set_item n, "ADD TO RECENT FILES", "", 11, 0: n = n + 1
+            POPUP_MENU_set_item n, "RENAME", _IIF(pan, "", "F2"), 2, 0: n = n + 1
         END IF
-        POPUP_MENU_set_item n, "CUT", "CTRL+X", 3, 0: n = n + 1
-        POPUP_MENU_set_item n, "COPY", "CTRL+C", 4, 0: n = n + 1
+        POPUP_MENU_set_item n, "CUT", _IIF(pan, "", "CTRL+X"), 3, 0: n = n + 1
+        POPUP_MENU_set_item n, "COPY", _IIF(pan, "", "CTRL+C"), 4, 0: n = n + 1
         POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
     ELSE
         POPUP_MENU_set_item n, "NEW FOLDER", "", 8, 0: n = n + 1
-        IF FD_CLIP_COUNT > 0 THEN POPUP_MENU_set_item n, "PASTE " + _TOSTR$(FD_CLIP_COUNT) + _IIF(FD_CLIP_MODE = FD_CLIP_CUT, " (MOVE)", " (COPY)"), "CTRL+V", 9, 0: n = n + 1
+        IF FD_CLIP_COUNT > 0 THEN POPUP_MENU_set_item n, "PASTE " + _TOSTR$(FD_CLIP_COUNT) + _IIF(FD_CLIP_MODE = FD_CLIP_CUT, " (MOVE)", " (COPY)"), _IIF(pan, "", "CTRL+V"), 9, 0: n = n + 1
     END IF
     IF idx < 0 _ORELSE isDir THEN POPUP_MENU_set_item n, _IIF(FLW_is_mine%(p), "REMOVE FROM MY PLACES", "ADD TO MY PLACES"), "", 5, 0: n = n + 1
     POPUP_MENU_set_item n, "SHOW IN THE FILE MANAGER", "", 6, 0: n = n + 1
     IF idx >= 0 THEN
         POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
-        POPUP_MENU_set_item n, "DELETE", "DEL", 7, 0: n = n + 1
+        POPUP_MENU_set_item n, "DELETE", _IIF(pan, "", "DEL"), 7, 0: n = n + 1
     END IF
     v = DRAW_modal_menu%(n, MOUSE_px%(_MOUSEX), MOUSE_px%(_MOUSEY), "filemenu")
     FLW_after_box
     FLW.note = ""
     SELECT CASE v
-        CASE 1: IF isDir THEN FLW_go p, 0 ELSE FLW_ok ctx
+        CASE 1: IF isDir THEN FLW_go p, 0 ELSE IF pan THEN FD_STATE.pendingOpenInDraw = p2 ELSE FLW_ok ctx
         CASE 2: FLW_rename e
         CASE 3: FLW_take TRUE
         CASE 4: FLW_take FALSE
@@ -1276,6 +1305,8 @@ SUB FLW_menu (ctx AS DIALOG_CTX, idx AS LONG)
         CASE 7: FLW_delete
         CASE 8: FLW_new_folder
         CASE 9: FLW_paste
+        CASE 10: FD_INPUT_open_with_default_os p2
+        CASE 11: RECENT_add_file p2
     END SELECT
 END SUB
 
@@ -1291,14 +1322,16 @@ END FUNCTION
 ' The panes, their scrollbars, the lines between them, the window's edges. TRUE = the form does
 ' not see this frame's buttons and wheel.
 FUNCTION FLW_mouse% (ctx AS DIALOG_CTX)
-    DIM jc AS INTEGER, r2 AS INTEGER, c AS STRING, t0 AS LONG, tl AS LONG, hov AS LONG, w AS LONG, h AS LONG, y AS LONG, how AS INTEGER, x AS LONG, cw AS LONG, k AS INTEGER, inPl AS INTEGER, inLi AS INTEGER, b4 AS INTEGER, b5 AS INTEGER
+    DIM jc AS INTEGER, r2 AS INTEGER, c AS STRING, t0 AS LONG, tl AS LONG, hov AS LONG, w AS LONG, h AS LONG, y AS LONG, how AS INTEGER, x AS LONG, cw AS LONG, k AS INTEGER, inPl AS INTEGER, inLi AS INTEGER, b4 AS INTEGER, b5 AS INTEGER, pan AS INTEGER
+    pan = (FLW.mode = FLW_PANEL): FLW.hitRow = -1
     jc = (ctx.justClicked <> 0 _ANDALSO ctx.moveDrag = 0): r2 = (ctx.mb2raw <> 0 _ANDALSO FLW.old2 = 0 _ANDALSO ctx.inputArmed <> 0): FLW.old2 = ctx.mb2raw
-    b4 = _MOUSEBUTTON(4): b5 = _MOUSEBUTTON(5)
+    b4 = _MOUSEBUTTON(4): b5 = _MOUSEBUTTON(5): IF pan THEN b4 = FD_STATE.mouseB4: b5 = FD_STATE.mouseB5 ' (only over the panel)
     IF b4 _ANDALSO FLW.old4 = 0 THEN FLW_step TRUE
     IF b5 _ANDALSO FLW.old5 = 0 THEN FLW_step FALSE
     FLW.old4 = b4: FLW.old5 = b5
     IF jc _ORELSE r2 THEN FLW.note = "": FLW.sig = ""
     c = "DEFAULT"
+    IF FLW.later > 0 _ANDALSO ctx.mb1raw = 0 THEN FLW_pick FLW.later - 1, 0: FLW.later = 0
     ' ----- a drag going on -----
     IF FLW.held THEN
         FLW_mouse% = TRUE
@@ -1315,6 +1348,7 @@ FUNCTION FLW_mouse% (ctx AS DIALOG_CTX)
                 FLW.plTop = FLW.g0 + (ctx.my - FLW.gy) * FLW.plMax \ _MAX(1, FD_STATE.placesH - tl)
             CASE FLW_H_LEFT: FLW_split_set FLW.g0 + ctx.mx - FLW.gx, FALSE: c = "HORIZONTAL"
             CASE FLW_H_RIGHT: FLW_split_set FLW.g0 - ctx.mx + FLW.gx, TRUE: c = "HORIZONTAL"
+            CASE FLW_H_STACK: BRF.wantPvH = _MAX(40, FLW.g0 - ctx.my + FLW.gy): BRF.lay = TRUE: c = "VERTICAL"
             CASE FLW_H_SEEK: FD_STATE.mouseB1 = TRUE: k = FD_PV_mouse%(ctx.mx, ctx.my, FALSE)
             CASE FLW_H_SIZE
                 w = ctx.w: h = ctx.h
@@ -1335,13 +1369,15 @@ FUNCTION FLW_mouse% (ctx AS DIALOG_CTX)
     END IF
     IF UXW.held THEN EXIT FUNCTION
     ' ----- the edges, the lines between the panes -----
-    k = TXV_size_at%(ctx)
+    k = 0: IF pan = 0 THEN k = TXV_size_at%(ctx)
     IF k THEN
         k = _IIF(k = TXV_DRAG_SIZE_X, 1, _IIF(k = TXV_DRAG_SIZE_Y, 2, 3))
         c = EXPL_item$("HORIZONTAL|VERTICAL|TOPLEFT_BOTTOMRIGHT", k)
         IF jc THEN FLW.held = FLW_H_SIZE: FLW.g1 = k: FLW.gx = ctx.w - 1 - ctx.mx: FLW.gy = ctx.h - 1 - ctx.my: FLW_mouse% = TRUE
     ELSEIF FLW_in%(ctx, FD_STATE.placesX + FD_STATE.placesW, FD_STATE.contentY, 4, FD_STATE.contentH) THEN
         c = "HORIZONTAL": IF jc THEN FLW.held = FLW_H_LEFT: FLW.gx = ctx.mx: FLW.g0 = FD_STATE.placesW: FLW_mouse% = TRUE
+    ELSEIF pan <> 0 _ANDALSO FD_STATE.pvStack <> 0 THEN
+        IF FD_STATE.previewW > 0 _ANDALSO FLW_in%(ctx, FD_STATE.previewX, FD_STATE.previewY - 4, FD_STATE.previewW, 4) THEN c = "VERTICAL": IF jc THEN FLW.held = FLW_H_STACK: FLW.gy = ctx.my: FLW.g0 = FD_STATE.previewH: FLW_mouse% = TRUE
     ELSEIF FD_STATE.previewW > 0 _ANDALSO FLW_in%(ctx, FD_STATE.previewX - 4, FD_STATE.contentY, 4, FD_STATE.contentH) THEN
         c = "HORIZONTAL": IF jc THEN FLW.held = FLW_H_RIGHT: FLW.gx = ctx.mx: FLW.g0 = FD_STATE.previewW: FLW_mouse% = TRUE
     END IF
@@ -1377,7 +1413,7 @@ FUNCTION FLW_mouse% (ctx AS DIALOG_CTX)
         FLW_mouse% = TRUE: x = ctx.mx - FD_STATE.contentX: y = ctx.my - FD_STATE.contentY
         IF ctx.mwheel THEN
             IF (UX_mods% AND 1) <> 0 _ANDALSO FD_CFG.viewMode = FD_VIEW_THUMBNAILS THEN ' (bigger, smaller)
-                k = _MAX(32, _MIN(160, FD_CFG.thumbSize - ctx.mwheel * 16))
+                k = _MAX(32, _MIN(_IIF(pan, 256, 160), FD_CFG.thumbSize - ctx.mwheel * 16))
                 IF k <> FD_CFG.thumbSize THEN FD_CFG.thumbSize = k: FLW_thumbs_again: FLW_reveal
             ELSE
                 FD_STATE.scrollOffset = FD_STATE.scrollOffset + ctx.mwheel * _IIF(FD_CFG.viewMode = FD_VIEW_THUMBNAILS, FLW_cell_h%, FLW_ROW * 3)
@@ -1407,16 +1443,25 @@ FUNCTION FLW_mouse% (ctx AS DIALOG_CTX)
                 ELSEIF ctx.dblClick _ANDALSO FLW.selN = 1 _ANDALSO FD_STATE.selectedIndex = hov THEN
                     IF FD_entries(FD_filtered(hov)).isDirectory THEN
                         FLW_go FLW_path_of$(FD_filtered(hov)), 0
-                    ELSEIF FLW.mode = FLW_OPEN THEN
+                    ELSEIF FLW.mode = FLW_OPEN _ORELSE pan <> 0 THEN
                         FLW_ok ctx
                     END IF
                 ELSE
-                    how = _IIF(UX_mods% AND 1, 1, _IIF(UX_mods% AND 2, 2, 0))
-                    FLW_pick hov, how
+                    how = _IIF(UX_mods% AND 1, 1, _IIF(UX_mods% AND 2, 2, 0)): FLW.hitRow = hov
+                    IF pan <> 0 _ANDALSO how = 0 _ANDALSO FLW.selN > 1 _ANDALSO FD_entries(FD_filtered(hov)).selected <> 0 THEN
+                        FLW.later = hov + 1 ' (they may be about to be dragged out)
+                    ELSE
+                        FLW_pick hov, how
+                    END IF
                 END IF
             ELSEIF r2 THEN
-                IF hov < 0 THEN FLW_none: FLW_picked: FLW_show ctx
-                FLW_menu ctx, hov
+                IF hov < 0 THEN FLW_none: FLW_picked: IF pan = 0 THEN FLW_show ctx
+                IF pan THEN
+                    IF hov >= 0 THEN IF FD_entries(FD_filtered(hov)).selected = 0 THEN FLW_pick hov, 0
+                    FLW.menuRow = hov: FLW.menuIn = 2
+                ELSE
+                    FLW_menu ctx, hov
+                END IF
                 hov = -1
             END IF
         END IF
@@ -1424,7 +1469,7 @@ FUNCTION FLW_mouse% (ctx AS DIALOG_CTX)
     IF hov >= FD_STATE.visibleCount THEN hov = -1 ' (another folder by now)
     IF hov <> FD_STATE.hoverIndex THEN FD_STATE.hoverIndex = hov: FLW.dirty = TRUE
     ' ----- the preview -----
-    IF FD_STATE.previewW > 0 _ANDALSO FLW_in%(ctx, FD_STATE.previewX, FD_STATE.contentY, FD_STATE.previewW, FD_STATE.contentH) THEN
+    IF FD_STATE.previewW > 0 _ANDALSO FLW_in%(ctx, FD_STATE.previewX, FD_STATE.previewY, FD_STATE.previewW, FD_STATE.previewH) THEN
         FLW_mouse% = TRUE
         IF jc THEN
             FD_STATE.mouseB1 = TRUE
@@ -1435,7 +1480,8 @@ FUNCTION FLW_mouse% (ctx AS DIALOG_CTX)
 END FUNCTION
 
 SUB FLW_cursor (c AS STRING)
-    IF c <> FLW.curW THEN _MOUSESHOW c: FLW.curW = c
+    IF c = FLW.curW THEN EXIT SUB
+    FLW.curW = c: IF FLW.mode <> FLW_PANEL THEN _MOUSESHOW c ' (the panel's: GUI/POINTER reads it)
 END SUB
 
 SUB FLW_thumbs_again ' (another size: made again)
@@ -1448,6 +1494,10 @@ END SUB
 ' The places' / the preview's width, the files keeping some room.
 SUB FLW_split_set (w AS LONG, pv AS INTEGER)
     DIM most AS LONG, v AS LONG
+    IF FLW.mode = FLW_PANEL THEN ' (BRF_layout fits it in)
+        IF pv THEN BRF.wantPv = _MAX(FD_STATE.previewMinW, w) ELSE BRF.wantPl = _MAX(FD_places_tiny_w%, w): FD_CFG.placesWidth = BRF.wantPl
+        BRF.lay = TRUE: EXIT SUB
+    END IF
     most = UXW.fw - 12 - 8 - 150 - _IIF(pv, VAL(UX_get$("PLW")), _IIF(FD_CFG.showPreview, VAL(UX_get$("PVW")), 0))
     v = _MAX(60, _MIN(most, w))
     ARTW_put _IIF(pv, "PVW", "PLW"), _TOSTR$(v)
@@ -1619,10 +1669,10 @@ END SUB
 ' Show it. The answer: how many files (FLW.result the first, all in FD_multiResults), 0 = cancelled,
 ' -1 = it can't be shown now (before the first frame): the library's dialog has to do.
 FUNCTION FLW_run& (mode AS INTEGER, title AS STRING, startDir AS STRING, filters AS STRING, defFilter AS INTEGER, defName AS STRING, defExt AS STRING, multi AS INTEGER)
-    DIM ctx AS DIALOG_CTX, keep AS UXW_OBJ, ev AS UX_EVENT_OBJ, d AS LONG, under AS LONG, z AS FLW_OBJ, st AS FD_STATE_OBJ, scl AS INTEGER, w AS LONG, h AS LONG, p AS STRING, nm AS STRING, iconWas AS INTEGER, k AS LONG, hit AS STRING, r AS INTEGER, m1 AS INTEGER, m2 AS INTEGER, m3 AS INTEGER
+    DIM ctx AS DIALOG_CTX, keep AS UXW_OBJ, ev AS UX_EVENT_OBJ, d AS LONG, under AS LONG, z AS FLW_OBJ, st AS FD_STATE_OBJ, scl AS INTEGER, w AS LONG, h AS LONG, p AS STRING, nm AS STRING, iconWas AS INTEGER, k AS LONG, hit AS STRING, r AS INTEGER, m1 AS INTEGER, m2 AS INTEGER, m3 AS INTEGER, n AS LONG
     FLW_run& = -1
     IF BOXW_ready% = 0 _ORELSE FLW.isOpen THEN EXIT FUNCTION
-    keep = UXW: ev = UX_EVENT: d = _DEST
+    keep = UXW: ev = UX_EVENT: d = UXW_dest&
     IF DIALOG_DEPTH > 0 THEN under = _COPYIMAGE(0, 32) ' (the window it is opened from stays under it)
     BROWSER_suspend_for_modal
     FLW = z: FLW.isOpen = TRUE: FLW.mode = mode: FLW.multi = multi: FLW.dirty = TRUE
@@ -1653,7 +1703,7 @@ FUNCTION FLW_run& (mode AS INTEGER, title AS STRING, startDir AS STRING, filters
     UXW.scale = scl
     UXW_open ctx, FLW_html$, CINT(w), CINT(h), title
     IF UXW.frm <= 0 THEN
-        UXW = keep: UX_EVENT = ev: _DEST d: FLW.isOpen = FALSE
+        UXW = keep: UX_EVENT = ev: UXW_dest_back d: FLW.isOpen = FALSE
         IF under < -1 THEN SAFE_FREEIMAGE under
         FLW_free iconWas: BROWSER_resume_after_modal
         EXIT FUNCTION
@@ -1709,20 +1759,31 @@ FUNCTION FLW_run& (mode AS INTEGER, title AS STRING, startDir AS STRING, filters
         FLW_dump ctx, TRUE
     LOOP
     IF ctx.result = 0 THEN FLW.count = 0: FLW.result = ""
+    n = FLW.count: FLW_ANSWER = FLW.result
     FLW_dump ctx, FALSE
     CFG.FD_DIALOG_LAST_X% = CINT(ctx.x * ctx.fs): CFG.FD_DIALOG_LAST_Y% = CINT(ctx.y * ctx.fs)
     _MOUSESHOW "DEFAULT"
     FLW_free iconWas
     UXW_close ctx
     IF DIALOG_DEPTH > 0 THEN POINTER_dialog_hide ' (back in the window under it)
-    UXW = keep: UX_EVENT = ev: _DEST d
+    UXW = keep: UX_EVENT = ev: UXW_dest_back d
     _KEYCLEAR
     FLW.isOpen = FALSE
     BROWSER_resume_after_modal
-    FLW_run& = FLW.count
+    FLW_run& = n
 END FUNCTION
 
 SUB FLW_free (iconWas AS INTEGER)
+    FLW_free_images
+    ' (the view and the sorting are kept; the sizes there are the library dialog's own)
+    FD_CFG.iconScale = iconWas
+    FD_STATE.dialogX = FD_CFG.dialogX: FD_STATE.dialogY = FD_CFG.dialogY: FD_STATE.dialogW = FD_CFG.dialogW: FD_STATE.dialogH = FD_CFG.dialogH
+    FD_STATE.placesW = FD_CFG.placesWidth: FD_STATE.previewW = FD_CFG.previewWidth
+    FD_init_columns
+    FD_save_config
+END SUB
+
+SUB FLW_free_images
     IF _DEST = FLW.ovl _ORELSE _DEST = FLW.plImg _ORELSE _DEST = FLW.liImg _ORELSE _DEST = FLW.pvImg THEN _DEST 0
     SAFE_FREEIMAGE FLW.ovl: SAFE_FREEIMAGE FLW.plImg: SAFE_FREEIMAGE FLW.liImg: SAFE_FREEIMAGE FLW.pvImg
     FLW.ovl = 0: FLW.plImg = 0: FLW.liImg = 0: FLW.pvImg = 0
@@ -1732,23 +1793,17 @@ SUB FLW_free (iconWas AS INTEGER)
     FD_STATE.previewImgHandle = -1
     FD_THUMB_cleanup
     FD_ICONS_free_all
-    ' (the view and the sorting are kept; the sizes there are the library dialog's own)
-    FD_CFG.iconScale = iconWas
-    FD_STATE.dialogX = FD_CFG.dialogX: FD_STATE.dialogY = FD_CFG.dialogY: FD_STATE.dialogW = FD_CFG.dialogW: FD_STATE.dialogH = FD_CFG.dialogH
-    FD_STATE.placesW = FD_CFG.placesWidth: FD_STATE.previewW = FD_CFG.previewWidth
-    FD_init_columns
-    FD_save_config
 END SUB
 
 ''
 ' QA (DOCK_DUMP): <dump>.flw. FLW open mode result, FLWP the folder, FLWV view sort ascending hidden
 ' preview, FLWN the name, FLWT the type's words, FLWG goes to, FLWK 0 / 1 / 2, FLWH the line, FLWS n selected,
 ' FLWI selected x y w h name (what is in view), FLWL x y w h label|path, FLWY on x y w h words,
-' FLWC id x y w h. Viewport px.
+' FLWC id x y w h. Viewport px. The BROWSER panel writes the same lines to <dump>.brf.
 SUB FLW_dump (ctx AS DIALOG_CTX, isOpen AS INTEGER)
-    DIM r AS STRING, lf AS STRING, i AS LONG, x AS LONG, y AS LONG, w AS LONG, h AS LONG, k AS STRING, f AS INTEGER, e AS LONG
+    DIM r AS STRING, lf AS STRING, i AS LONG, x AS LONG, y AS LONG, w AS LONG, h AS LONG, k AS STRING, f AS INTEGER, e AS LONG, pan AS INTEGER
     IF LEN(DOCK_DUMP_PATH) = 0 THEN EXIT SUB
-    lf = CHR$(10)
+    lf = CHR$(10): pan = (FLW.mode = FLW_PANEL)
     r = "FLW" + DOCK_n$(-(isOpen <> 0)) + DOCK_n$(FLW.mode) + " " + FLW.result + lf
     IF isOpen THEN
         r = r + "FLWP " + FLW.cur + lf + "FLWV" + DOCK_n$(FD_CFG.viewMode) + DOCK_n$(FD_CFG.sortField) + DOCK_n$(-(FD_CFG.sortAscending <> 0)) + DOCK_n$(-(FD_CFG.showHidden <> 0)) + DOCK_n$(-(FD_CFG.showPreview <> 0)) + lf
@@ -1763,20 +1818,22 @@ SUB FLW_dump (ctx AS DIALOG_CTX, isOpen AS INTEGER)
         FOR i = 1 TO FLW.plN
             r = r + "FLWL" + FLW_qa_box$(ctx, FD_STATE.placesX, FD_STATE.contentY + 2 + (i - 1) * FLW_ROW - FLW.plTop, FD_STATE.placesW - FLW_SB, FLW_ROW) + " " + FLW_PL(i).label + "|" + FLW_PL(i).path + lf
         NEXT i
-        FOR i = 1 TO FLW.tyN: r = r + "FLWY" + DOCK_n$(-(i = FLW.ty)) + UXW_qa_box$(ctx, "T_" + _TOSTR$(i)) + " " + FLW_TY_LB(i) + lf: NEXT i
+        IF pan = 0 THEN
+            FOR i = 1 TO FLW.tyN: r = r + "FLWY" + DOCK_n$(-(i = FLW.ty)) + UXW_qa_box$(ctx, "T_" + _TOSTR$(i)) + " " + FLW_TY_LB(i) + lf: NEXT i
+        END IF
         FOR i = 1 TO 24
             k = EXPL_item$("BACK|FWD|UP|CTYPE|PATH|MK|FIND|VIEW_0|VIEW_1|VIEW_2|S_0|S_1|S_2|S_3|HID|PVB|PL|LI|PV|NAME|OK|CANCEL|REPLACE|KEEP", CINT(i))
-            r = r + "FLWC " + k + UXW_qa_box$(ctx, k) + lf
+            r = r + "FLWC " + k + FLW_id_box$(ctx, k) + lf
         NEXT i
         FOR i = 0 TO 99
-            k = UXW_qa_box$(ctx, "C_" + _TOSTR$(i)): IF LEN(k) = 0 THEN IF i > 40 THEN EXIT FOR ELSE _CONTINUE
+            k = FLW_id_box$(ctx, "C_" + _TOSTR$(i)): IF LEN(k) = 0 THEN IF i > 40 THEN EXIT FOR ELSE _CONTINUE
             r = r + "FLWC C_" + _TOSTR$(i) + k + lf
         NEXT i
     END IF
     IF r = FLW.qa THEN EXIT SUB
     FLW.qa = r
     f = FREEFILE
-    OPEN DOCK_DUMP_PATH + ".flw" FOR OUTPUT AS #f
+    OPEN DOCK_DUMP_PATH + _IIF(pan, ".brf", ".flw") FOR OUTPUT AS #f
     PRINT #f, r;
     CLOSE #f
 END SUB
@@ -1784,5 +1841,11 @@ END SUB
 FUNCTION FLW_qa_box$ (ctx AS DIALOG_CTX, x AS LONG, y AS LONG, w AS LONG, h AS LONG)
     DIM z AS SINGLE, s AS SINGLE
     s = ctx.fs: z = _MAX(1, SCRN.displayScale%)
+    IF FLW.mode = FLW_PANEL THEN FLW_qa_box$ = DOCK_n$(INT(BROWSER.dispX% + x * s / z)) + DOCK_n$(INT(BROWSER.dispY% + y * s / z)) + DOCK_n$(INT(w * s / z)) + DOCK_n$(INT(h * s / z)): EXIT FUNCTION
     FLW_qa_box$ = DOCK_n$(INT((ctx.x + x) * s / z)) + DOCK_n$(INT((ctx.y + y) * s / z)) + DOCK_n$(INT(w * s / z)) + DOCK_n$(INT(h * s / z))
+END FUNCTION
+
+FUNCTION FLW_id_box$ (ctx AS DIALOG_CTX, id AS STRING) ' ... of an element of the form
+    IF FLW.mode <> FLW_PANEL THEN FLW_id_box$ = UXW_qa_box$(ctx, id): EXIT FUNCTION
+    IF UX_box&(id, 2) > 0 THEN FLW_id_box$ = FLW_qa_box$(ctx, UX_box&(id, 0), UX_box&(id, 1) + UXW.th, UX_box&(id, 2), UX_box&(id, 3))
 END FUNCTION

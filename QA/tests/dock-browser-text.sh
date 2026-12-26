@@ -18,6 +18,7 @@
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt BROWSER_VISIBLE=1 TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
+source "$DRAW_ROOT/QA/file-window-lib.sh"; FW_DUMPF="$DRAW_ROOT/QA/.dock-dump.txt.brf" # (the panel writes its own)
 info "=== Dock: the Browser's path field, search box and edge in a left column ==="
 dk_begin
 dk_move browser edge-left
@@ -34,12 +35,12 @@ fx() { echo $(( WX + $1 * WW / DW )); }
 fy() { echo $(( WY + $1 * WW / DW )); }
 tool() { awk '$1=="VIEW" {print $5; exit}' "$DK_DUMP"; }
 dk_park; dk_settle; bw_read
-if [[ -z "$DW" || -z "$F_PB" ]]; then fail "no BROWSERL / BROWSERF line"; assert_no_crash; exit 0; fi
-info "window $WX,$WY ${WW}x$WH; dialog $DW FD px; bars title $F_TB path $F_PB tool $F_TOOL; files $B_COUNT"
+if [[ -z "$DW" || -z "$F_PATH" ]]; then fail "no BROWSERL / BROWSERF line"; assert_no_crash; exit 0; fi
+info "window $WX,$WY ${WW}x$WH; dialog $DW FD px; files $B_COUNT"
 
 # --- the path field -------------------------------------------------------------
 T0=$(tool)
-click "$(fx $(( DW / 2 )))" "$(fy $(( F_TB + F_PB / 2 )))"; wait_for 0.5 "path field"; dk_settle; bw_read
+fw_click CTYPE; wait_for 0.5 "path field"; dk_settle; bw_read
 [[ "$F_PATH" == 1 ]] && pass "click the path field: it takes the typing" || fail "the path field did not take the click (BROWSERF $F_PATH $F_SEARCH $F_PANE)"
 key b; wait_for 0.4 "typed b"; dk_settle
 [[ "$(tool)" == "$T0" ]] && pass "a letter typed into the path is not a DRAW shortcut (tool $T0)" || fail "typing 'b' in the path switched the tool ($T0 -> $(tool))"
@@ -49,8 +50,7 @@ screenshot "browser-path"
 
 # --- the search box ---------------------------------------------------------------
 N0=$B_COUNT
-SY=$(fy $(( F_TB + F_PB + F_TOOL / 2 )))
-click "$(fx $(( DW - 4 - 75 )))" "$SY"; wait_for 0.5 "search box"; dk_settle; bw_read
+fw_click FIND; wait_for 0.5 "search box"; dk_settle; bw_read
 [[ "$F_SEARCH" == 1 ]] && pass "click the search box: it takes the typing" || fail "the search box did not take the click (BROWSERF $F_PATH $F_SEARCH $F_PANE)"
 type_text "zz"; wait_for 0.5 "typed zz"; dk_settle; bw_read
 info "search '$F_STXT' ($F_SLEN): $B_COUNT entries (were $N0)"

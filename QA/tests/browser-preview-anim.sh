@@ -72,8 +72,8 @@ for t in 1 2 3 4 5 6; do wait_for 0.25 "playing"; dk_settle; pv; SEEN+=" $PV_K";
 DISTINCT=$(echo $SEEN | tr ' ' '\n' | sort -u | wc -l)
 (( DISTINCT >= 3 )) && pass "it plays: frames seen [$SEEN ]" || fail "it does not move on: frames seen [$SEEN ]"
 bwin
-# the picture: the middle of the pane, just above the controls
-MIDX=$(( (PV_BX + PV_TX + PV_TW) / 2 )); PICY=$(( PV_BY - 12 ))
+# the picture: the middle of the pane, a little above the controls
+MIDX=$(( (PV_BX + PV_TX + PV_TW) / 2 )); PICY=$(( PV_BY - 40 ))
 snap_region $(( $(vx $MIDX) - 8 )) "$(vy $PICY)" 16 4 "pv-a"; SA=$SNAP_RESULT
 # (the GIF loops every 0.4 s and a snap takes ~0.25 s, so 0.15 s + a snap can land on the
 # same frame a loop later: try a second gap before calling it still)

@@ -122,6 +122,13 @@ At the left are your own places, the usual folders and the last four folders you
 
 `Esc` closes the window. While you type a path or have something in FIND, the first `Esc` leaves that.
 
+### The Browser panel
+
+**View → Panels → Browser** is the file window as a panel: it stays open while you draw, docked or floating. Places, path, FIND, sorting, the three views and the right-click menu work as described above. Drag the lines between its parts to make one wider; PREVIEW turns the preview off.
+
+- One click selects and shows the preview. Double-click opens the file, and asks first if your picture has unsaved changes.
+- Click in the panel to type in FIND or use its keys; click the canvas and the keys are DRAW's again.
+
 ### Drag and drop
 
 Drag a file from your desktop or file manager onto DRAW. Where you let go decides what happens, and you choose each result in **Settings → General → Drag + Drop**:
