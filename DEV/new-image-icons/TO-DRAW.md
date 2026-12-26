@@ -32,6 +32,9 @@ Text modes tabs), compared with the pictures in the folder below.
 **Themes:** one set is enough. DARK uses the DEFAULT pictures unless it has its own.
 **Name:** exactly as in the File column; the preset finds it by that name.
 
+**Proposals (2026-12-25, not used by DRAW yet):** `systems-proposals/`, made by Claude in ANSI32 at Rick's request
+(`make.py` writes the PNGs; the PSD has one layer a picture). An approved one is copied to the folder above.
+
 Draw them in any order. A tile with no picture shows its name, so nothing waits for one.
 
 ### First: this round (Apple and C64)
