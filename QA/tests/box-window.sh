@@ -28,7 +28,7 @@ key ctrl+q; bx_wait "QUIT DRAW"; bx_click B2; bx_gone; is "$(bx_v BOXV)" 2 "a cl
 
 info "--- new ---"
 rm -f "$NI"; key ctrl+n; bx_wait "NEW IMAGE"; key s; bx_gone; is "$(bx_v BOXV)" 0 "S presses SAVE"
-wait_real 2.0 "the save dialog"; screenshot "box-save-dialog"; key Escape; wait_real 1.2 "its Esc"
+wait_real 2.0 "the save dialog"; screenshot "box-save-dialog"; key Escape; wait_real 0.5 "Esc leaves its name field"; key Escape; wait_real 1.0 "Esc closes it"
 [[ -f "$NI" ]] && fail "NEW IMAGE opened after a cancelled save" || pass "a cancelled save stops it"
 key ctrl+n; bx_wait "NEW IMAGE"; key d; bx_gone; is "$(bx_v BOXV)" 1 "D presses DON'T SAVE"
 for i in $(seq 1 20); do [[ -f "$NI" ]] && break; sleep 0.1; done
