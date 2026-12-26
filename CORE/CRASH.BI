@@ -45,6 +45,10 @@ CONST CRASH_MAX_BREADCRUMBS = 32
 ' otherwise grow the file without bound.
 CONST CRASH_MAX_APPENDS = 100
 
+' Notices (CRASH_notice)
+CONST CRASH_NOTE_INFO = 0
+CONST CRASH_NOTE_ERROR = 1
+
 TYPE CRASH_OBJ
     ENABLED       AS INTEGER ' TRUE = write crash reports (mirrors CFG.CRASH_LOGS_ENABLED)
     INITIALIZED   AS INTEGER ' TRUE after CRASH_init has run
@@ -78,9 +82,19 @@ TYPE CRASH_OBJ
     ' --- Non-blocking on-screen notice (replaces the old blocking _MESSAGEBOX) ---
     NOTIFY_UNTIL  AS DOUBLE  ' TIMER(.001) at which the crash banner self-dismisses; 0 = inactive
     NOTIFY_MSG    AS STRING  ' Text shown in the banner
+    NOTIFY_TITLE  AS STRING  ' Its first line
+    NOTIFY_KIND   AS INTEGER ' CRASH_NOTE_INFO / CRASH_NOTE_ERROR (red strip, SAVE + SHOW THE REPORT)
+    NX            AS INTEGER ' The box (canvas px), 0 wide = not drawn yet
+    NY            AS INTEGER
+    NW            AS INTEGER
+    NH            AS INTEGER
+    N_HOVER       AS INTEGER ' 1 SAVE, 2 SHOW THE REPORT, 3 the x, 4 elsewhere on it, 0 off it
+    N_HELD        AS INTEGER ' Button the press began on (it keeps the mouse until it is up)
 END TYPE
 
 DIM SHARED CRASH AS CRASH_OBJ
+' The notice's SAVE, SHOW THE REPORT and x: left edge and width
+DIM SHARED CRASH_NBX(1 TO 3) AS INTEGER, CRASH_NBW(1 TO 3) AS INTEGER
 
 ' Breadcrumb ring buffer (text + seconds since session start)
 DIM SHARED CRASH_BC_TEXT(0 TO CRASH_MAX_BREADCRUMBS - 1) AS STRING
@@ -110,6 +124,8 @@ CRASH.P_ILINE      = 0
 CRASH.P_MSG        = ""
 CRASH.NOTIFY_UNTIL = 0
 CRASH.NOTIFY_MSG   = ""
+CRASH.NOTIFY_TITLE = ""
+CRASH.NOTIFY_KIND  = 0
 
 ' Stamped at include time (a few statements into startup) so "Uptime" in the
 ' report means "how long had DRAW been running", not "since CRASH_init".

@@ -164,9 +164,20 @@ Palette workflows DRAW supports natively:
 
 With a **DITHER** (and its **STRENGTH**), the colors you matched stay solid and the others dither. A **PRESET** keeps your matches along with the palette, and `Ctrl+F` does the last remap again.
 
+### The palette picker
+
+Click the foreground or background color in the status bar, or run *Palette Picker: Foreground...* or *Background...* from the command palette. The whole palette opens as a grid, with the color you have now in a frame.
+
 <div align="center">
-  <img src="images/ch03-palette-picker.png" alt="Chapter 3 - Palette Picker" style="max-width: 2.0in; width: 20%; height: auto;" />
+  <img src="images/ch03-palette-picker.png" alt="Chapter 3 - Palette Picker" style="max-width: 4.5in; width: 60%; height: auto;" />
 </div>
+
+- **Click a color** to take it. The line under the grid says its number, name, hex value and RGB.
+- **Just type** to find one: part of a name (`blue`) or of a hex value (`6495`). What does not match shrinks to a dot.
+- **Arrows**, `Home` and `End` move the frame, `Enter` takes the color in it, `Esc` leaves things as they are.
+- **TRANSPARENT** is no color, for erasing. **ANY COLOR...** opens the color window for one that is not in the palette.
+
+How big the colors are and how many stand in a row is set in Settings > PALETTE.
 
 <div class="page-break"></div>
 

@@ -1,282 +1,185 @@
 ''
 ' DRAW - GUI/PALETTE-PICKER.BM
 ' =============================================================================
-' Palette picker dialog - shows EGA colors in a grid with custom color option
+' PALETTE PICKER: the colors of the palette as a grid, FIND, any other color, transparent
 '
 ' @author Rick Christy <grymmjack@gmail.com>
 '
 $INCLUDEONCE
 
 ''
-' Show palette picker dialog
+' A color of the palette, on GUI/UX-WINDOW: a click takes it. FIND (just type) looks in the names
+' and the hex values, what does not match goes dark; the arrow keys go over the chips, Enter takes.
+' QA (DOCK_DUMP): <dump>.artw (QA/art-window-lib.sh); ARTWX = colors, matching, the picked one,
+' columns, chip size, gap.
 '
 ' @param title STRING - Dialog title
 ' @param current_color _UNSIGNED LONG - Currently selected color
-' @return _UNSIGNED LONG - Selected color (0 if cancelled)
+' @return _UNSIGNED LONG - Selected color (current_color if cancelled)
 '
 FUNCTION PALETTE_PICKER_show~& (title AS STRING, current_color AS _UNSIGNED LONG)
-    DIM uiFontSize     AS INTEGER
-    DIM dialog_w       AS INTEGER, dialog_h AS INTEGER
-    DIM dialog_x       AS INTEGER, dialog_y AS INTEGER
-    DIM swatch_size    AS INTEGER
-    DIM padding        AS INTEGER
-    DIM cols           AS INTEGER, rows AS INTEGER
-    DIM button_h       AS INTEGER
-    DIM i              AS INTEGER, x AS INTEGER, y AS INTEGER
-    DIM mx             AS INTEGER, my AS INTEGER, mb AS INTEGER
-    DIM hover_index    AS INTEGER
-    DIM selected_color AS _UNSIGNED LONG
-    
-    ' Load tiny5 font if not already loaded
-    DIM font_handle AS LONG
-    uiFontSize% = THEME.GLOBAL_FONT_SIZE%
-    IF uiFontSize% < 1 THEN uiFontSize% = 8
-    font_handle& = _LOADFONT(THEME_font_path$(THEME.GLOBAL_FONT_FILE$), uiFontSize%, "DONTBLEND")
-    IF font_handle& < 1 THEN font_handle& = 16  ' Fallback to default VGA font
-    
-    ' Get actual palette color count
-    DIM pal_count AS INTEGER
-    pal_count% = PALETTE_LOADER_get_color_count%
-    IF pal_count% < 1 THEN pal_count% = 16  ' Fallback to 16 minimum
-    
-    ' Dialog dimensions
-    swatch_size% = CFG.PALETTE_PICKER_CHIP_SIZE
-    padding%     = CFG.PALETTE_PICKER_CHIP_PADDING
-    cols%        = CFG.PALETTE_PICKER_COLUMNS                                           ' Use configurable columns
-    button_h%    = 20                                                                   ' Reduced button height to save space
-    
-    ' Calculate max rows that fit on screen (leave 30px margin top+bottom)
-    ' Use logical canvas dimensions, not window dimensions
-    DIM max_screen_h AS INTEGER, max_rows AS INTEGER
-    max_screen_h% = SCRN.h& - 30                                                        ' More conservative margin
-    ' Title (24) + button area (20 + 16 for spacing) + padding
-    max_rows% = (max_screen_h% - 24 - 36 - (padding% * 4)) \ (swatch_size% + padding%)
-    IF max_rows% < 1 THEN max_rows% = 1
-    
-    ' Calculate rows needed, adjust columns if needed to fit screen
-    rows% = ((pal_count% - 1) \ cols%) + 1
-    IF rows% > max_rows% THEN
-        ' Need more columns to fit in screen height
-        cols% = ((pal_count% - 1) \ max_rows%) + 1
-        rows% = ((pal_count% - 1) \ cols%) + 1
-    END IF
-    
-    dialog_w% = (swatch_size% * cols%) + (padding% * (cols% + 1)) + (swatch_size% * 2)  ' Add full chip width on each side
-    dialog_h% = (swatch_size% * rows%) + (padding% * (rows% + 2)) + button_h% + 24 + 16 ' More bottom padding
-    
-    ' Clamp dialog to screen with margin (use logical canvas dimensions)
-    IF dialog_h% > SCRN.h& - 30 THEN
-        dialog_h% = SCRN.h& - 30
-    END IF
-    
-    ' Center dialog on logical canvas
-    dialog_x% = (SCRN.w& - dialog_w%) \ 2
-    dialog_y% = (SCRN.h& - dialog_h%) \ 2
-    
-    ' Create dialog window
-    DIM dialog_img AS LONG
-    dialog_img& = _NEWIMAGE(dialog_w%, dialog_h%, 32)
-    
-    selected_color~&                  = 0
-    hover_index%                      = -1
-    PALETTE_PICKER_CHOSE_TRANSPARENT% = FALSE
-    
-    _MOUSESHOW "DEFAULT"                                                                ' Show cursor in dialog
-
-    ' Drain the click that OPENED this picker. The input loop below acts on a held
-    ' button immediately (no press-edge), so without this the still-down button
-    ' from the color-chip click instantly "selects" whatever sits under the cursor
-    ' — usually the Transparent button where the chip was — before the user can
-    ' aim. Wait for release first so the picker opens ready for a fresh click.
-    DO WHILE _MOUSEBUTTON(1) OR _MOUSEBUTTON(2) OR _MOUSEBUTTON(3)
-        WHILE _MOUSEINPUT: WEND
-        _LIMIT 60
-    LOOP
-
+    DIM ctx AS DIALOG_CTX, keep AS UXW_OBJ, ev AS UX_EVENT_OBJ, d AS LONG, under AS LONG, h AS STRING, hit AS STRING, find AS STRING, findWas AS STRING
+    DIM n AS INTEGER, i AS INTEGER, j AS INTEGER, cols AS INTEGER, rows AS INTEGER, chip AS INTEGER, gap AS INTEGER, scl AS INTEGER, w AS INTEGER, cw AS INTEGER, ch AS INTEGER
+    DIM sel AS INTEGER, hov AS INTEGER, heldOn AS INTEGER, oldB AS INTEGER, px AS INTEGER, py AS INTEGER, x AS INTEGER, y AS INTEGER, nMatch AS INTEGER, take AS INTEGER, other AS INTEGER, noClear AS INTEGER
+    DIM isIn(0 TO 255) AS INTEGER, c AS _UNSIGNED LONG, was AS _UNSIGNED LONG
+    was = current_color: PALETTE_PICKER_show~& = was
+    PALETTE_PICKER_CHOSE_TRANSPARENT% = FALSE: noClear = PALETTE_PICKER_NO_CLEAR%: PALETTE_PICKER_NO_CLEAR% = FALSE
+    n = _MIN(256, PALETTE_LOADER_get_color_count%): IF n < 1 THEN n = 16
+    ' ----- the chips: as set, smaller only when they would not fit -----
+    chip = _MAX(6, CFG.PALETTE_PICKER_CHIP_SIZE): gap = _MAX(0, CFG.PALETTE_PICKER_CHIP_PADDING)
+    scl = _MAX(1, _MIN(USCALE.palettePicker%, _MIN(_WIDTH(0) \ 380, _HEIGHT(0) \ 200)))
+    w = _WIDTH(0) \ scl - 40: cw = _HEIGHT(0) \ scl - 150
     DO
-        ' Clear dialog
-        _DEST dialog_img&
-        CLS , _RGB32(64, 64, 64)
-        
-        ' Draw title bar background
-        LINE (0, 0)-(dialog_w% - 1, 24), _RGB32(48, 48, 48), BF
-        
-        ' Draw border around entire dialog (including title)
-        LINE (0, 0)-(dialog_w% - 1, dialog_h% - 1), _RGB32(128, 128, 128), B
-        LINE (1, 1)-(dialog_w% - 2, dialog_h% - 2), _RGB32(96, 96, 96), B
-        
-        ' Draw title text
-        COLOR _RGB32(255, 255, 255), _RGB32(48, 48, 48)
-        _FONT font_handle&
-        _UPRINTSTRING ((dialog_w% - _PRINTWIDTH(UCASE$(title$))) \ 2, 6), UCASE$(title$)
-        _FONT 16
-        
-        ' Draw color swatches (add one chip width for left margin)
-        FOR i% = 0 TO pal_count% - 1
-            x% = (i% MOD cols%) * (swatch_size% + padding%) + padding% + swatch_size% ' One chip width left margin
-            y% = (i% \ cols%) * (swatch_size% + padding%) + padding% + 24 + 4         ' Extra top margin
-            
-            ' Draw swatch
-            LINE (x%, y%)-(x% + swatch_size% - 1, y% + swatch_size% - 1), PAL(i%).value~&, BF
-            
-            ' Outline
-            LINE (x%, y%)-(x% + swatch_size% - 1, y% + swatch_size% - 1), _RGB32(128, 128, 128), B
-            
-            ' Highlight on hover - draw inside the border
-            IF i% = hover_index% THEN
-                LINE (x% + 1, y% + 1)-(x% + swatch_size% - 2, y% + swatch_size% - 2), _RGB32(255, 255, 255), B
-            END IF
-            
-            ' Check if this is the current color
-            IF PAL(i%).value~& = current_color~& THEN
-                LINE (x% + 2, y% + 2)-(x% + swatch_size% - 3, y% + swatch_size% - 3), _RGB32(255, 255, 0), B
-                LINE (x% + 3, y% + 3)-(x% + swatch_size% - 4, y% + swatch_size% - 4), _RGB32(255, 255, 0), B
-            END IF
-        NEXT i%
-        
-        ' Draw buttons
-        DIM button_y AS INTEGER
-        button_y% = (rows% * (swatch_size% + padding%)) + padding% + 24 + 8 ' More space above buttons
-        
-        ' Draw separator line above buttons
-        DIM sep_x1 AS INTEGER, sep_x2 AS INTEGER
-        sep_x1% = swatch_size%
-        sep_x2% = dialog_w% - swatch_size% - 1
-        LINE (sep_x1%, button_y% - 4)-(sep_x2%, button_y% - 4), _RGB32(96, 96, 96), BF
-        
-        ' Custom Color button
-        DIM custom_btn_x AS INTEGER, custom_btn_w AS INTEGER
-        custom_btn_w% = 120
-        custom_btn_x% = padding% + swatch_size%                             ' One chip width margin
-        LINE (custom_btn_x%, button_y%)-(custom_btn_x% + custom_btn_w% - 1, button_y% + button_h% - 1), _RGB32(80, 80, 80), BF
-        LINE (custom_btn_x%, button_y%)-(custom_btn_x% + custom_btn_w% - 1, button_y% + button_h% - 1), _RGB32(128, 128, 128), B
-        COLOR _RGB32(255, 255, 255), _RGBA32(0, 0, 0, 0)
-        _FONT font_handle&
-        _UPRINTSTRING (custom_btn_x% + (custom_btn_w% - _PRINTWIDTH("CUSTOM COLOR")) \ 2, button_y% + 5), "CUSTOM COLOR"
-        _FONT 16
-
-        ' Transparent button (between Custom Color and Cancel)
-        DIM trans_btn_x AS INTEGER, trans_btn_w AS INTEGER
-        trans_btn_w% = 100
-        trans_btn_x% = custom_btn_x% + custom_btn_w% + padding% + 4
-        LINE (trans_btn_x%, button_y%)-(trans_btn_x% + trans_btn_w% - 1, button_y% + button_h% - 1), _RGB32(80, 80, 80), BF
-        LINE (trans_btn_x%, button_y%)-(trans_btn_x% + trans_btn_w% - 1, button_y% + button_h% - 1), _RGB32(128, 128, 128), B
-        ' Draw checkerboard icon to indicate transparency (4x4 pattern inside button)
-        DIM tchkX       AS INTEGER, tchkY AS INTEGER
-        tchkX% = trans_btn_x% + 4
-        tchkY% = button_y% + 4
-        LINE (tchkX%, tchkY%)-(tchkX% + 5, tchkY% + 5), _RGB32(255, 255, 255), BF
-        LINE (tchkX% + 6, tchkY%)-(tchkX% + 11, tchkY% + 5), _RGB32(192, 192, 192), BF
-        LINE (tchkX%, tchkY% + 6)-(tchkX% + 5, tchkY% + 11), _RGB32(192, 192, 192), BF
-        LINE (tchkX% + 6, tchkY% + 6)-(tchkX% + 11, tchkY% + 11), _RGB32(255, 255, 255), BF
-        _FONT font_handle&
-        COLOR _RGB32(255, 255, 255), _RGBA32(0, 0, 0, 0)
-        _UPRINTSTRING (trans_btn_x% + 18, button_y% + 5), "TRANSPARENT"
-        _FONT 16
-        
-        ' Cancel button
-        DIM cancel_btn_x AS INTEGER, cancel_btn_w AS INTEGER
-        cancel_btn_w% = 80
-        cancel_btn_x% = dialog_w% - padding% - cancel_btn_w% - swatch_size% ' One chip width
-        cancel_btn_w% = 80
-        cancel_btn_x% = dialog_w% - padding% - cancel_btn_w% - 4            ' Extra right margin
-        LINE (cancel_btn_x%, button_y%)-(cancel_btn_x% + cancel_btn_w% - 1, button_y% + button_h% - 1), _RGB32(80, 80, 80), BF
-        LINE (cancel_btn_x%, button_y%)-(cancel_btn_x% + cancel_btn_w% - 1, button_y% + button_h% - 1), _RGB32(128, 128, 128), B
-        _FONT font_handle&
-        _UPRINTSTRING (cancel_btn_x% + (cancel_btn_w% - _PRINTWIDTH("CANCEL")) \ 2, button_y% + 5), "CANCEL"
-        _FONT 16
-        
-        _DEST 0                                                             ' Set destination to main screen
-        DIM ppScale AS INTEGER: ppScale% = USCALE.palettePicker%
-        IF ppScale% < 1 THEN ppScale% = 1
-        _PUTIMAGE (dialog_x% * ppScale%, dialog_y% * ppScale%)-((dialog_x% + dialog_w%) * ppScale% - 1, (dialog_y% + dialog_h%) * ppScale% - 1), dialog_img&, 0
-        _DISPLAY
-        
-        ' Handle input
-        WHILE _MOUSEINPUT: WEND                                             ' Process all mouse input
-        
-        ' Get current mouse position (dialog-local coordinates, divided by display scale)
-        mx% = (MOUSE_px%(_MOUSEX) \ ppScale%) - dialog_x%
-        my% = (MOUSE_px%(_MOUSEY) \ ppScale%) - dialog_y%
-        mb% = _MOUSEBUTTON(1)
-        
-        ' Check swatch hover/click
-        hover_index% = -1
-        FOR i% = 0 TO pal_count% - 1
-            x% = (i% MOD cols%) * (swatch_size% + padding%) + padding% + swatch_size% ' One chip width left margin (match draw code)
-            y% = (i% \ cols%) * (swatch_size% + padding%) + padding% + 24 + 4         ' Extra top margin (match draw code)
-            
-            IF mx% >= x% AND mx% < x% + swatch_size% THEN
-                IF my% >= y% AND my% < y% + swatch_size% THEN
-                    hover_index% = i%
-                    IF mb% THEN
-                        selected_color~& = PAL(i%).value~&
-                        IF font_handle& > 16 THEN _FREEFONT font_handle&
-                        SAFE_FREEIMAGE dialog_img&
-                        POINTER_show_after_dialog ' restore DRAW's cursor (bare _MOUSEHIDE left it gone)
-                        PALETTE_PICKER_show~& = selected_color~&
-                        EXIT FUNCTION
-                    END IF
-                END IF
-            END IF
-        NEXT i%
-        
-        ' Check Custom Color button
-        IF mx% >= custom_btn_x% AND mx% < custom_btn_x% + custom_btn_w% THEN
-            IF my% >= button_y% AND my% < button_y% + button_h% THEN
-                IF mb% THEN
-                    _DELAY 0.2                              ' Debounce
-                    IF font_handle& > 16 THEN _FREEFONT font_handle&
-                    SAFE_FREEIMAGE dialog_img&
-                    POINTER_hide_for_dialog
-                    selected_color~& = DRAW_pick_color&(title$, current_color~&)
-                    POINTER_show_after_dialog
-                    MOUSE_cleanup_after_dialog FALSE
-                    PALETTE_PICKER_show~& = selected_color~&
-                    EXIT FUNCTION
-                END IF
-            END IF
+        cols = _MAX(1, _MIN(n, CFG.PALETTE_PICKER_COLUMNS))
+        IF cols * (chip + gap) > w THEN cols = _MAX(1, w \ (chip + gap))
+        rows = (n + cols - 1) \ cols
+        IF rows * (chip + gap) > cw THEN ' (more columns before smaller chips)
+            rows = _MAX(1, cw \ (chip + gap)): cols = (n + rows - 1) \ rows
         END IF
-
-        ' Check Transparent button
-        IF mx% >= trans_btn_x% AND mx% < trans_btn_x% + trans_btn_w% THEN
-            IF my% >= button_y% AND my% < button_y% + button_h% THEN
-                IF mb% THEN
-                    PALETTE_PICKER_CHOSE_TRANSPARENT% = TRUE
-                    IF font_handle& > 16 THEN _FREEFONT font_handle&
-                    SAFE_FREEIMAGE dialog_img&
-                    POINTER_show_after_dialog               ' restore DRAW's cursor (bare _MOUSEHIDE left it gone)
-                    PALETTE_PICKER_show~& = _RGBA32(0, 0, 0, 0)
-                    EXIT FUNCTION
-                END IF
-            END IF
-        END IF
-        
-        ' Check Cancel button
-        IF mx% >= cancel_btn_x% AND mx% < cancel_btn_x% + cancel_btn_w% THEN
-            IF my% >= button_y% AND my% < button_y% + button_h% THEN
-                IF mb% THEN
-                    IF font_handle& > 16 THEN _FREEFONT font_handle&
-                    SAFE_FREEIMAGE dialog_img&
-                    POINTER_show_after_dialog               ' restore DRAW's cursor (bare _MOUSEHIDE left it gone)
-                    PALETTE_PICKER_show~& = current_color~& ' Return original on cancel
-                    EXIT FUNCTION
-                END IF
-            END IF
-        END IF
-        
-        ' Check for ESC key
-        IF _KEYHIT = 27 THEN
-            IF font_handle& > 16 THEN _FREEFONT font_handle&
-            SAFE_FREEIMAGE dialog_img&
-            POINTER_show_after_dialog ' restore DRAW's cursor (bare _MOUSEHIDE left it gone)
-            PALETTE_PICKER_show~& = current_color~& ' Return original on cancel
-            EXIT FUNCTION
-        END IF
-        
-        _LIMIT CFG.FPS_DIALOG%
+        IF chip <= 6 _ORELSE cols * (chip + gap) <= w THEN EXIT DO
+        chip = chip - 1
     LOOP
-    
-    ' Cleanup
-    IF font_handle& > 16 THEN _FREEFONT font_handle&
+    cw = cols * (chip + gap) + gap: ch = rows * (chip + gap) + gap
+    ' ----- the form -----
+    h = "<style>" + ARTW_css$ + " #CHIPS { flex: 0 0 " + _TOSTR$(ch) + "px; height: " + _TOSTR$(ch) + "px; margin: 4px 0; } .now { height: 18px; line-height: 14px; padding: 2px 0 0 40px; white-space: nowrap; overflow: hidden; flex: 0 0 auto; }</style><form id='PALETTE_PICKER'>" + _
+        ARTW_row$("FIND", "<input type='text' id='FIND' name='FIND' maxlength='32' status='PART OF A NAME, OR OF A HEX VALUE. JUST TYPE'><span class='un'>{COUNT}</span>", "", "") + _
+        "<div id='CHIPS'></div><div class='now' id='NOW'>{ABOUT}</div><div class='say'>{HINT}</div><div class='end'><button id='OK' enable-if='PICKED = 1' status='THE COLOR WITH THE FRAME (ENTER). A CLICK ON A COLOR TAKES IT AT ONCE'>USE IT</button>"
+    IF noClear = 0 THEN h = h + "<button id='CLEAR' status='NO COLOR: IT ERASES'>TRANSPARENT</button>"
+    h = h + "<button id='OTHER' status='ANY COLOR, WITH SLIDERS AND A HEX FIELD'>ANY COLOR...</button><button id='CANCEL' status='THE COLOR STAYS AS IT IS (ESC)'>CANCEL</button></div><input type='hidden' name='HINT' value=''>" + TDFB_hidden$("COUNT|ABOUT|PICKED") + "</form>"
+    keep = UXW: ev = UX_EVENT: d = UXW_dest&
+    IF DIALOG_DEPTH > 0 THEN under = _COPYIMAGE(0, 32) ' (the window it is opened from stays under it)
+    UXW.scale = scl
+    UXW_open ctx, h, _MAX(cw, 350) + 18, THEME.DIALOG_title_height% + 1 + 16 + 26 + ch + 8 + 18 + 58, title
+    IF UXW.frm = 0 THEN UXW = keep: UXW_dest_back d: SAFE_FREEIMAGE under: EXIT FUNCTION
+    IF under < -1 THEN SAFE_FREEIMAGE ctx.screenShot: ctx.screenShot = _COPYIMAGE(under, 32)
+    UXW.listq = TRUE: UXW.keysq = TRUE
+    ARTW_start
+    sel = -1: heldOn = -1: oldB = TRUE: findWas = "?"
+    IF _ALPHA32(was) > 0 THEN
+        FOR i = n - 1 TO 0 STEP -1: IF ((PAL(i).value~& XOR was) AND &HFFFFFF~&) = 0 THEN sel = i
+        NEXT i
+    END IF
+    _KEYCLEAR
+    DO
+        DIALOG_poll_mouse ctx
+        ' ----- the chip under the mouse; pressed and let go on it = taken -----
+        hov = -1
+        IF ctx.moveDrag = 0 _ANDALSO ARTW_over%(ctx, "CHIPS", px, py) THEN
+            px = px - (UX_box&("CHIPS", 2) - cw) \ 2 - gap: py = py - gap
+            IF px >= 0 _ANDALSO py >= 0 _ANDALSO px \ (chip + gap) < cols THEN
+                hov = (py \ (chip + gap)) * cols + px \ (chip + gap)
+                IF px MOD (chip + gap) >= chip _ORELSE py MOD (chip + gap) >= chip _ORELSE hov >= n THEN hov = -1
+            END IF
+        END IF
+        IF ctx.mb1raw <> 0 _ANDALSO oldB = 0 _ANDALSO ctx.inputArmed <> 0 THEN heldOn = hov
+        IF ctx.mb1raw = 0 _ANDALSO heldOn >= 0 THEN
+            IF hov = heldOn THEN sel = hov: take = TRUE
+            heldOn = -1
+        END IF
+        oldB = ctx.mb1raw
+        UXW_feed ctx
+        hit = ""
+        DO WHILE UX_poll%
+            IF UX_EVENT.kind = UX_EV_CLICK THEN hit = UCASE$(UX_EVENT.target)
+        LOOP
+        UX_use UXW.frm
+        ' ----- keys -----
+        SELECT CASE UXW.key
+            CASE 33 TO 126 ' (typing goes to FIND)
+                IF UX_focus%("[name=FIND]") THEN
+                    IF UXD_key%(UXW.frm, 20224) = 0 THEN _LOGTRACE "FIND: no End" ' (behind what is there)
+                    IF UXD_key%(UXW.frm, UXW.key) = 0 THEN _LOGTRACE "FIND: no use for" + STR$(UXW.key)
+                END IF
+            CASE 19200: PALETTE_PICKER_step isIn(), sel, n, -1, 1
+            CASE 19712: PALETTE_PICKER_step isIn(), sel, n, 1, 1
+            CASE 18432: PALETTE_PICKER_step isIn(), sel, n, -1, _IIF(nMatch < n, 1, cols)
+            CASE 20480: PALETTE_PICKER_step isIn(), sel, n, 1, _IIF(nMatch < n, 1, cols)
+            CASE 18176: sel = -1: PALETTE_PICKER_step isIn(), sel, n, 1, 1
+            CASE 20224: sel = n: PALETTE_PICKER_step isIn(), sel, n, -1, 1
+        END SELECT
+        ' ----- what matches -----
+        find = UCASE$(_TRIM$(UX_get$("FIND"))): IF LEFT$(find, 1) = "#" THEN find = MID$(find, 2)
+        IF find <> findWas THEN
+            nMatch = 0: j = -1
+            FOR i = 0 TO n - 1
+                isIn(i) = (LEN(find) = 0)
+                IF isIn(i) = 0 THEN isIn(i) = (INSTR(UCASE$(PALETTE_LOADER_chip_name$(i)), find) > 0 _ORELSE INSTR(PA_hex$(PAL(i).value~&), find) > 1)
+                IF isIn(i) THEN nMatch = nMatch + 1: IF j < 0 THEN j = i
+            NEXT i
+            IF LEN(find) THEN
+                IF sel < 0 THEN sel = j ELSE IF isIn(sel) = 0 THEN sel = j
+            END IF
+            findWas = find
+            ARTW_put "COUNT", _IIF(LEN(find) > 0, _TOSTR$(nMatch) + " OF " + _TOSTR$(n), _TOSTR$(n) + " COLORS")
+        END IF
+        i = _IIF(hov >= 0, hov, sel)
+        IF i >= 0 THEN
+            c = PAL(i).value~&
+            h = PALETTE_LOADER_chip_name$(i)
+            ARTW_put "ABOUT", _TOSTR$(i) + ":  " + _IIF(LEN(h) > 0, UXW_u8$(h) + "   ", "") + PA_hex$(c) + "   " + _TOSTR$(_RED32(c)) + " " + _TOSTR$(_GREEN32(c)) + " " + _TOSTR$(_BLUE32(c))
+        ELSE
+            c = was: ARTW_put "ABOUT", _IIF(_ALPHA32(was) = 0, "TRANSPARENT NOW", _IIF(LEN(find) > 0 _ANDALSO nMatch = 0, "NO COLOR LIKE THAT", PA_hex$(was) + " NOW, NOT IN THIS PALETTE"))
+        END IF
+        ARTW_put "PICKED", _IIF(sel >= 0, "1", "0")
+        ' ----- done? -----
+        IF UXW.ok THEN hit = "OK"
+        SELECT CASE hit
+            CASE "OK": take = (sel >= 0)
+            CASE "CANCEL": ctx.done = TRUE: ctx.result = FALSE
+            CASE "CLEAR": PALETTE_PICKER_CHOSE_TRANSPARENT% = TRUE: ctx.done = TRUE: ctx.result = TRUE
+            CASE "OTHER": other = TRUE: ctx.done = TRUE: ctx.result = TRUE
+        END SELECT
+        IF take THEN ctx.done = TRUE: ctx.result = TRUE
+        ' ----- draw -----
+        UXW_draw ctx
+        _DEST ctx.imgHandle
+        px = 1 + UX_box&("CHIPS", 0) + (UX_box&("CHIPS", 2) - cw) \ 2 + gap: py = UXW.th + UX_box&("CHIPS", 1) + gap
+        FOR i = 0 TO n - 1
+            x = px + (i MOD cols) * (chip + gap): y = py + (i \ cols) * (chip + gap)
+            IF isIn(i) THEN
+                LINE (x, y)-STEP(chip - 1, chip - 1), PAL(i).value~& OR &HFF000000~&, BF
+            ELSE
+                LINE (x + chip \ 2 - 1, y + chip \ 2 - 1)-STEP(1, 1), PAL(i).value~& OR &HFF000000~&, BF
+            END IF
+            IF i = hov THEN LINE (x, y)-STEP(chip - 1, chip - 1), _RGB32(255, 255, 255), B
+        NEXT i
+        IF sel >= 0 THEN ' (its frame goes round it, whatever its color)
+            x = px + (sel MOD cols) * (chip + gap): y = py + (sel \ cols) * (chip + gap)
+            LINE (x - 1, y - 1)-STEP(chip + 1, chip + 1), _RGB32(0, 0, 0), B
+            LINE (x - 2, y - 2)-STEP(chip + 3, chip + 3), _RGB32(255, 255, 255), B
+        END IF
+        x = 1 + UX_box&("NOW", 0): y = UXW.th + UX_box&("NOW", 1) + 1
+        LINE (x, y)-STEP(31, 13), c OR &HFF000000~&, BF: LINE (x, y)-STEP(31, 13), THEME.FILE_DIALOG_border~&, B
+        ARTW.qx = _TOSTR$(n) + DOCK_n$(nMatch) + DOCK_n$(sel) + DOCK_n$(cols) + DOCK_n$(chip) + DOCK_n$(gap) + DOCK_n$((UX_box&("CHIPS", 2) - cw) \ 2 + gap)
+        ARTW_dump ctx, "PALETTE_PICKER", (ctx.done = 0), "FIND|COUNT|ABOUT|PICKED", "FIND|CHIPS|CLEAR|OTHER"
+        DIALOG_blit_over ctx, 0, 0, 0
+    LOOP UNTIL ctx.done
+    ARTW_end
+    UXW_close ctx
+    IF under < -1 THEN SAFE_FREEIMAGE under
+    IF DIALOG_DEPTH > 0 THEN POINTER_dialog_hide ' (back in the window under it)
+    UXW = keep: UX_EVENT = ev: UXW_dest_back d
+    IF PALETTE_PICKER_CHOSE_TRANSPARENT% THEN PALETTE_PICKER_show~& = _RGBA32(0, 0, 0, 0): EXIT FUNCTION
+    IF take THEN PALETTE_PICKER_show~& = PAL(sel).value~&: EXIT FUNCTION
+    IF other THEN
+        POINTER_hide_for_dialog
+        c = DRAW_pick_color&(title, was)
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog FALSE
+        PALETTE_PICKER_show~& = c
+    END IF
 END FUNCTION
+
+''
+' sel to the next chip that matches, dir * by on (by > 1: that many, all match).
+SUB PALETTE_PICKER_step (isIn() AS INTEGER, sel AS INTEGER, n AS INTEGER, dir AS INTEGER, by AS INTEGER)
+    DIM i AS INTEGER
+    IF sel < 0 _ANDALSO dir < 0 THEN sel = n
+    i = sel + dir * by
+    IF sel < 0 THEN i = 0
+    DO WHILE i >= 0 _ANDALSO i < n
+        IF isIn(i) THEN sel = i: EXIT SUB
+        i = i + dir
+    LOOP
+    IF sel >= n THEN sel = -1
+END SUB

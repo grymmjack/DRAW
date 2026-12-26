@@ -682,6 +682,7 @@ DO
     ' to here on purpose: error trapping is armed again, so a failure while
     ' writing the report is itself trappable instead of an unhandled hang.
     IF CRASH.PENDING% THEN CRASH_flush_pending
+    CRASH_test_error ' (a test asks for one: DRAW_TEST_ERROR)
     MUSIC_tick
     AI_JOB_tick   ' Poll any in-flight AI generation (self-throttled, no-op when idle)
     VECM_tick     ' ... drawn again when their anti-aliasing changed (TOOLS/VECTOR-MENU)
@@ -852,7 +853,7 @@ DO
         '  just the pointer's rect, so only the bit of grip under it appeared)
         IF DOCK_UI.gripShown THEN GUI_NEEDS_REDRAW% = TRUE
     END IF
-    IF CRASH.NOTIFY_UNTIL# > 0 THEN FRAME_IDLE% = FALSE   ' Crash banner up — keep painting so it shows and can self-dismiss
+    CRASH_notice_tick ' a notice (CORE/CRASH): drawn while it is up, goes when its time is up
     IF modifiersChanged% THEN FRAME_IDLE% = FALSE: SCENE_CHANGED% = TRUE   ' Modifier overlays affect cached scene and must repaint on press/release
     IF SCRN.panning% THEN FRAME_IDLE% = FALSE                             ' Panning active — only dirty scene when mouse moves
     IF SCRN.panning% AND mouseMoved% THEN SCENE_CHANGED% = TRUE

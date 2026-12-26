@@ -804,23 +804,32 @@ Panels move by dragging their title / handle into the dock tree (left, right, st
 Arrangements save to the active workspace (or `DRAW.cfg` in Default); a workspace keeps them in `[DOCK]` / `[FLOAT]`.
 
 ### Customize Toolbars (View → Customize Toolbars…)
-Edits the toolbox, edit bar, advanced bar, PANELS bar and I/O bar: any tool or command, in any order, on any of them. Changes save into the active workspace (Default asks for a name and makes one).
+Edits the toolbox, edit bar, advanced bar, PANELS bar and I/O bar: any tool or command, in any order, on any of them. Changes save into the active workspace (Default switches to Current).
 
 | Input | Action |
 | --- | --- |
 | `L-Click` a tab | Edit that panel (Toolbox / Edit Bar / Advanced Bar / PANELS / I/O) |
-| Type in **Search…** | Filter the Available list (`Esc` clears, `Enter` ends) |
-| `Dbl-Click` an Available row / **→** | Add it after the selected button |
-| **←** / `Delete` | Remove the selected button |
-| **↑ / ↓** | Move the selected button |
-| **+ DIV** / **+ GAP** | Insert a divider (new row) / an empty cell |
-| **RESET** · **COLUMNS − / +** | The panel's default buttons · its columns |
+| Type in **FIND** | Look for a command: `Enter` adds the marked one, `Up` / `Down` mark another, `Esc` empties the field, then leaves it |
+| `Dbl-Click` a row on the left / **ADD** | Add it after the selected button |
+| **REMOVE** / `Delete` | Remove the selected button |
+| **UP / DOWN** | Move the selected button |
+| **+ DIVIDER** / **+ GAP** | Insert a divider (new row) / an empty cell |
+| **UNDO** · **RESET** · **COLUMNS** | Take back the last change (again: have it back) · the panel's default buttons · its columns |
 | **DIVIDER − / +** · **SHOW DIVIDERS** · **SHOW GAPS** | This panel's divider space (0–16 px; AUTO = the theme's) · a line in each divider · a dotted outline round each gap (each toolbar its own, saved in the workspace; with them on, a bar docked in a top / bottom row breaks at its dividers and keeps its gaps) |
 | `L-Drag` a row in the right list / onto Available | Reorder it / remove it |
 | `L-Drag` an Available row onto the right list or a panel | Add it there |
 | `Wheel` over a list | Scroll it |
 | **While the window is open:** `L-Click` a toolbox / bar button | Select it (nothing runs) |
 | **While the window is open:** `L-Drag` a toolbox / bar button | Move it (same panel or another); drop it off every panel to remove it |
+
+### Palette Picker (click a color in the status bar, or the command palette)
+
+| Input | Action |
+| --- | --- |
+| Type | Find a color by part of its name or hex value |
+| `Arrows` · `Home` / `End` | Move the frame (with FIND in use, to the next match) |
+| `Enter` / `L-Click` | Take the color |
+| `Esc` | Leave the color as it is |
 
 ### Preview window (`F4`)
 Follow / Floating-Image modes (View → Preview Window). `Alt+Click` pick FG (CP enabled) · `Alt+R-Click` pick BG · `Wheel` zoom preview · drag title move · drag handle resize. The title shows the zoom (`PREVIEW 50%`). `R-Click` the picture → ZOOM 25-800% / FIT, SMOOTH (AA) (zoomed out: the pixels averaged, not dropped; at an in-between zoom like 132%: even pixel widths), FOLLOW POINTER, TRANSPARENCY CHECKS / BLACK / WHITE / COLOR… (saved: `PREVIEW_AA`, `PREVIEW_FILL`, `PREVIEW_FILL_COLOR`). File → New sets it up per document (PREVIEW: show, docked / floating, zoom, fill, smooth, FP); [TEXTMODE] on turns FP off and fits the picture. **View box** (a navigator): a red box shows the part of the canvas the canvas view shows (none when the whole canvas is in view); `L-Drag` the box moves the canvas view. `R-Click` → VIEW BOX turns it off (`PREVIEW_VIEW_BOX`); its colour is the theme's `PREVIEW_VIEW_OUTLINE` (alpha 0 = none).

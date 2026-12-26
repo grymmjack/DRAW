@@ -8,6 +8,11 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 - New palette **$COLOR:32**: 256 of QB64-PE's named colors, each with its name as `$COLOR:32` defines it, sorted by family and lightness. The names show in the SWATCHES panel's LIST too, also in a picture you open again.
 - **EXTRACT IMAGES, CANVAS RECORDING, THEDRAW FONTS, PIXEL ART ANALYZER and the text window are new windows.** EXTRACT IMAGES (manual Ch. 10): the picture with a box round every file it makes, before anything is written. CANVAS RECORDING (Ch. 11): the size is a row of buttons and a typed rate takes the place of the old one. THEDRAW FONTS (Ch. 7): Up and Down go through the list while you type a name, a double-click uses a font. PIXEL ART ANALYZER (Ch. 14): click what it found and the picture goes there; GO THERE takes the canvas. The text window (compile logs, documentation) has FIND.
+- **The PALETTE PICKER is a new window** (manual Ch. 3): type a name or part of a hex value to find a color, move with the arrows, see its name and values. ANY COLOR... opens the color window. It is in the command palette too, for the foreground and the background.
+- **CUSTOMIZE TOOLBARS is new** (manual Ch. 22): UNDO, a FIND field that marks the first match so `Enter` adds it, and the columns as buttons.
+- **After an error DRAW tells you with a notice you can click**: SAVE, SHOW THE REPORT or the x. It stays while the mouse is on it.
+- Fixed: a transparent color picked once in the palette picker could make the next color you picked from the status bar transparent.
+- THEDRAW FONTS: a font that has only small letters shows its preview.
 - EXTRACT IMAGES is in the command palette. Two pieces with the same layer's name no longer write over each other.
 - Fixed: in the PIXEL ART ANALYZER a click could pick another row than the one under the mouse when a kind was hidden.
 - **All menus are new** (manual Ch. 1, *Menus*): dark like the windows, with fewer rows at once. The rest is in second menus: a layer's BLEND MODE, TURN IT INTO, GROUP; EDIT > SNAPPING and CANVAS RECORDING. A row that is on or off has a box, and clicking it leaves the menu open. DELETE is at the bottom, in red.
