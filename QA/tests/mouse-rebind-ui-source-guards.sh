@@ -25,10 +25,10 @@ assert_absent "SURFACE" "GUI/CONTROLS.BM" 'category = cat AND INPUT_BINDS(i).key
 assert_grep "SURFACE" "GUI/CONTROLS.BM" 'FUNCTION CTRL_mouse_bind_str\$'       "mouse binding display string"
 assert_grep "SURFACE" "GUI/CONTROLS.BM" 'device = DEVICE_MOUSE THEN'          "CTRL_current_key\$ branches on mouse"
 
-# Capture: rebind modal has a mouse-button capture path.
-assert_grep "CAPTURE" "GUI/CONTROLS.BM" 'isMouse%'                            "assign modal knows mouse binds"
-assert_grep "CAPTURE" "GUI/CONTROLS.BM" 'BINDINGS_set_mouse_override actId%'  "OK applies a mouse override"
-assert_grep "CAPTURE" "GUI/CONTROLS.BM" 'FOR rb% = 1 TO MOUSE_BTN_AVAIL%'     "button capture bounded (ERR-5 safe)"
+# Capture: the row itself takes the mouse button (CUSTOMIZE CONTROLS window; controls-edit.sh presses it).
+assert_grep "CAPTURE" "GUI/CONTROLS.BM" 'IF INPUT_BINDS\(i\).device <> DEVICE_MOUSE THEN EXIT SUB' "only a mouse row takes a button"
+assert_grep "CAPTURE" "GUI/CONTROLS.BM" 'BINDINGS_set_mouse_override INPUT_BINDS\(i\).actionId, b, m' "a press sets this row's mouse override"
+assert_grep "CAPTURE" "GUI/CONTROLS.BM" 'FOR b = 1 TO MOUSE_BTN_AVAIL%'     "button capture bounded (ERR-5 safe)"
 
 # Persistence: device-discriminated overrides + button field.
 assert_grep "PERSIST" "CFG/BINDINGS.BI" 'device      AS INTEGER'             "override carries a device"
