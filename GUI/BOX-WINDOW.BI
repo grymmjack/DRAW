@@ -14,6 +14,7 @@ CONST BOXW_MAX = 4 ' buttons, COPY THE TEXT with them
 
 TYPE BOXW_OBJ
     busy AS INTEGER ' a box is being opened (a box from inside that frame is the library's)
+    okText AS STRING ' the next value box's OK says this ("RENAME"); gone when it closes
     qa   AS STRING  ' what the QA dump said last
 END TYPE
 DIM SHARED BOXW AS BOXW_OBJ

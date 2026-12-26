@@ -50,7 +50,7 @@ Use the opacity slider in the organizer of the toolbox to set whatever opacity l
 
 > 🎯 **Goal:** Use the full RGB color picker and the live Color Mixer.
 
-Click either the FG or BG swatch in the status bar to open the **Color Picker**. It supports true 24-bit RGB selection plus a hex input field. Right-click the picker for its **Scale** (Auto or 1×–8×; sizes too big for the window are greyed): it opens again at that size with the color you had. It shares the Color Mixer's Scale. The Picker tool (`I`) on the canvas pairs an eyedropper with a **loupe overlay** that magnifies the area under the cursor and prints the RGB, alpha (**A:** 0–255), position and hex values for the pixel you'd sample. Under the box the hex comes with the pixel's opacity in percent (`#FDFDFD 50%`), so a see-through pixel shows as one: the loupe reads the picture you see, every visible layer merged, and a see-through pixel keeps the colour it was painted in. The Preview window's loupe shows the same.
+Click either the FG or BG swatch in the status bar to open *the color window* (below). The Picker tool (`I`) on the canvas pairs an eyedropper with a **loupe overlay** that magnifies the area under the cursor and prints the RGB, alpha (**A:** 0–255), position and hex values for the pixel you'd sample. Under the box the hex comes with the pixel's opacity in percent (`#FDFDFD 50%`), so a see-through pixel shows as one: the loupe reads the picture you see, every visible layer merged, and a see-through pixel keeps the colour it was painted in. The Preview window's loupe shows the same.
 
 The **Color Mixer panel** is a floating, persistent alternative to the modal picker. Open it from `View → Panels → Color Mixer` (or via the Command Palette). It exposes:
 
@@ -60,6 +60,20 @@ The **Color Mixer panel** is a floating, persistent alternative to the modal pic
 - FG and BG swatches — click to apply the mixed color.
 
 Because the mixer is non-modal, you can keep it open while drawing and tweak colors live: every change applies at once, so it has no OK / Cancel buttons (floating or docked; those belong to the picker a dialog opens for one color). Its visibility is persisted in `DRAW.cfg`.
+
+### The color window
+
+Wherever DRAW asks for one color (the FG and BG swatches, a palette color, the grid's color, a theme color ...) this window opens.
+
+- **The square and the hue bar** at the left: drag in them. Under them, **WAS** is the color you came with (click it to go back) and **NOW** is what you have.
+- **Sliders:** R, G and B, then H, S and L, or H, S and V: the button above them switches. The wheel moves one step. The boxes take a number or a sum, such as `255/3`.
+- **LEVELS:** how many steps red, green and blue each have. 4 gives the 64 colors of the EGA, 6 the web's 216.
+- **HEX:** type 3 or 6 signs, or paste with `Ctrl+V`. COPY copies it. **PICK** takes any color you click in DRAW's window.
+- **PALETTE:** the colors of your palette. **USE THE NEAREST** goes to the closest one. **LAST USED** and **FG TO BG** are below it.
+
+Right-click the window for its **Scale** (Auto or 1× to 8×, shared with the Color Mixer).
+
+A double-click on any of the small colors takes it and closes the window. `Enter` is USE IT, `Esc` leaves the color as it was.
 
 ### 3D Color Space — OKLab, CIELAB, XYZ & RGB
 

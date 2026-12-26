@@ -1,0 +1,1788 @@
+$INCLUDEONCE
+' =============================================================================
+' GUI/FILE-WINDOW.BM - OPEN, SAVE and CHOOSE A FOLDER (FLW_). See FILE-WINDOW.BI.
+' =============================================================================
+
+' =============================================================================
+' Paths and names
+' =============================================================================
+
+''
+' A folder's path as the window keeps it: whole, no slash at its end (but for "/" and "C:\").
+FUNCTION FLW_clean$ (p AS STRING)
+    DIM t AS STRING
+    t = FD_PLAT_normalize_path$(RTRIM$(p))
+    IF LEN(t) > 0 _ANDALSO FLW_whole%(t) = 0 THEN t = FD_PLAT_path_join$(_STARTDIR$, t)
+    DO WHILE LEN(t) > 1 _ANDALSO (RIGHT$(t, 1) = "/" _ORELSE RIGHT$(t, 1) = "\")
+        IF LEN(t) = 3 _ANDALSO MID$(t, 2, 1) = ":" THEN EXIT DO
+        t = LEFT$(t, LEN(t) - 1)
+    LOOP
+    IF LEN(t) = 2 _ANDALSO RIGHT$(t, 1) = ":" THEN t = t + "\"
+    FLW_clean$ = t
+END FUNCTION
+
+FUNCTION FLW_whole% (p AS STRING)
+    FLW_whole% = (LEFT$(p, 1) = "/" _ORELSE LEFT$(p, 1) = "\" _ORELSE (LEN(p) >= 2 _ANDALSO MID$(p, 2, 1) = ":"))
+END FUNCTION
+
+FUNCTION FLW_is_root% (p AS STRING)
+    FLW_is_root% = (LEN(p) <= 1 _ORELSE (LEN(p) = 3 _ANDALSO MID$(p, 2, 1) = ":"))
+END FUNCTION
+
+''
+' The ending of nm that is one of type t's (".draw.bas" before ".bas"), "" = none is.
+FUNCTION FLW_ends$ (nm AS STRING, t AS INTEGER)
+    DIM i AS INTEGER, e AS STRING, r AS STRING, low AS STRING
+    low = LCASE$(nm): i = 1: e = EXPL_item$(FLW_TY_EXT(t), i)
+    DO WHILE LEN(e)
+        IF LEN(nm) > LEN(e) _ANDALSO RIGHT$(low, LEN(e)) = e _ANDALSO LEN(e) > LEN(r) THEN r = e
+        i = i + 1: e = EXPL_item$(FLW_TY_EXT(t), i)
+    LOOP
+    FLW_ends$ = r
+END FUNCTION
+
+''
+' SAVE: the type nm's ending is, 0 = it has none of them.
+FUNCTION FLW_type_of% (nm AS STRING)
+    DIM i AS INTEGER, best AS INTEGER, e AS STRING, r AS INTEGER
+    FOR i = 1 TO FLW.tyN
+        e = FLW_ends$(nm, i): IF LEN(e) > best THEN best = LEN(e): r = i
+    NEXT i
+    FLW_type_of% = r
+END FUNCTION
+
+FUNCTION FLW_listed% (nm AS STRING, t AS INTEGER) ' does the filter show it
+    IF t < 1 _ORELSE t > FLW.tyN THEN FLW_listed% = TRUE: EXIT FUNCTION
+    FLW_listed% = (LEN(FLW_TY_EXT(t)) = 0 _ORELSE LEN(FLW_ends$(nm, t)) > 0)
+END FUNCTION
+
+''
+' The file SAVE writes: the name in the folder it shows (or the path typed), with an ending.
+' bad: what is wrong with it.
+FUNCTION FLW_full_name$ (bad AS STRING)
+    DIM n AS STRING, d AS STRING, i AS LONG, c AS STRING, sl AS LONG
+    bad = "": n = _TRIM$(FLW.nm)
+    IF LEN(n) = 0 THEN bad = "IT NEEDS A NAME": EXIT FUNCTION
+    sl = _MAX(_INSTRREV(n, "/"), _INSTRREV(n, "\")): d = FLW.cur
+    IF LEFT$(n, 1) = "~" THEN n = FD_PLAT_normalize_path$(n): sl = _MAX(_INSTRREV(n, "/"), _INSTRREV(n, "\"))
+    IF sl THEN
+        d = LEFT$(n, sl): n = MID$(n, sl + 1)
+        IF FLW_whole%(d) THEN d = FLW_clean$(d) ELSE d = FLW_clean$(FD_PLAT_path_join$(FLW.cur, d))
+        IF _DIREXISTS(d) = 0 THEN bad = "THERE IS NO SUCH FOLDER": EXIT FUNCTION
+        IF LEN(n) = 0 THEN bad = "IT NEEDS A NAME": EXIT FUNCTION
+    END IF
+    FOR i = 1 TO LEN(n)
+        c = MID$(n, i, 1)
+        IF INSTR(":*?<>|" + CHR$(34), c) > 0 _ORELSE ASC(c) < 32 THEN bad = "A NAME CAN'T HAVE " + _IIF(ASC(c) < 32, "THAT", c): EXIT FUNCTION
+    NEXT i
+    IF n = "." _ORELSE n = ".." THEN bad = "IT NEEDS A NAME": EXIT FUNCTION
+    IF FLW.tyN > 0 THEN
+        IF FLW_type_of%(n) = 0 THEN n = n + EXPL_item$(FLW_TY_EXT(FLW.ty), 1)
+    END IF
+    FLW_full_name$ = FD_PLAT_path_join$(d, n)
+END FUNCTION
+
+''
+' How long ago, the way it is said: TODAY 18:20, YESTERDAY, 4 DAYS AGO, 2026-10-02.
+FUNCTION FLW_age$ (mtime AS _INTEGER64)
+    DIM s AS STRING, n AS LONG
+    s = FD_FS_format_date$(mtime)
+    IF LEN(s) < 16 THEN EXIT FUNCTION
+    n = FLW_day&(VAL(RIGHT$(DATE$, 4)), VAL(LEFT$(DATE$, 2)), VAL(MID$(DATE$, 4, 2))) - FLW_day&(VAL(LEFT$(s, 4)), VAL(MID$(s, 6, 2)), VAL(MID$(s, 9, 2)))
+    SELECT CASE n
+        CASE 0: s = "TODAY " + MID$(s, 12, 5)
+        CASE 1: s = "YESTERDAY"
+        CASE 2 TO 13: s = _TOSTR$(n) + " DAYS AGO"
+        CASE ELSE: s = LEFT$(s, 10)
+    END SELECT
+    FLW_age$ = s
+END FUNCTION
+
+FUNCTION FLW_day& (y AS LONG, m AS LONG, d AS LONG) ' (its Julian day)
+    DIM a AS LONG, yy AS LONG, mm AS LONG
+    a = (14 - m) \ 12: yy = y + 4800 - a: mm = m + 12 * a - 3
+    FLW_day& = d + (153 * mm + 2) \ 5 + 365 * yy + yy \ 4 - yy \ 100 + yy \ 400 - 32045
+END FUNCTION
+
+FUNCTION FLW_nf$ (n AS LONG, w AS STRING)
+    FLW_nf$ = _TOSTR$(n) + " " + w + _IIF(n = 1, "", "S")
+END FUNCTION
+
+' =============================================================================
+' What it is asked for
+' =============================================================================
+
+''
+' "Label|*.a|*.b|Label2|*.c" (";" for "|" is fine) as buttons: OPEN one a label, SAVE one an ending.
+SUB FLW_types (filters AS STRING, defFilter AS INTEGER, defExt AS STRING)
+    DIM t AS STRING, p AS LONG, w AS STRING, i AS INTEGER, e AS STRING, k AS INTEGER, has AS INTEGER, lb AS STRING, n AS INTEGER, first AS STRING
+    FOR i = 1 TO FLW_TY_MAX: FLW_TY_LB(i) = "": FLW_TY_EXT(i) = "": NEXT i
+    FLW.tyN = 0: t = filters: n = -1
+    DO WHILE INSTR(t, ";"): ASC(t, INSTR(t, ";")) = 124: LOOP
+    DO WHILE LEN(t)
+        p = INSTR(t, "|"): IF p = 0 THEN p = LEN(t) + 1
+        w = _TRIM$(LEFT$(t, p - 1)): t = MID$(t, p + 1)
+        IF LEN(w) = 0 THEN _CONTINUE
+        IF LEFT$(w, 1) <> "*" THEN ' (a label)
+            n = n + 1: lb = UCASE$(w): p = INSTR(lb, "(")
+            IF p > 1 THEN lb = RTRIM$(LEFT$(lb, p - 1)) ' ("ANSI (*.ans)")
+            IF lb = "ALL SUPPORTED" THEN lb = "ALL IT CAN OPEN"
+            IF lb = "ALL FILES" THEN lb = "EVERY FILE"
+            IF FLW.mode = FLW_OPEN _ANDALSO FLW.tyN < FLW_TY_MAX THEN FLW.tyN = FLW.tyN + 1: FLW_TY_LB(FLW.tyN) = lb
+            _CONTINUE
+        END IF
+        e = LCASE$(MID$(w, 2)): IF e = ".*" _ORELSE LEN(e) = 0 THEN e = ""
+        IF FLW.mode = FLW_OPEN THEN
+            IF FLW.tyN = 0 THEN FLW.tyN = 1: FLW_TY_LB(1) = "FILES": n = 0
+            IF LEN(e) > 0 _ANDALSO INSTR(FLW_TY_EXT(FLW.tyN) + "|", e + "|") = 0 THEN FLW_TY_EXT(FLW.tyN) = FLW_TY_EXT(FLW.tyN) + _IIF(LEN(FLW_TY_EXT(FLW.tyN)) > 0, "|", "") + e
+        ELSEIF LEN(e) THEN
+            IF n = defFilter _ANDALSO LEN(first) = 0 THEN first = e
+            has = FALSE
+            FOR k = 1 TO FLW.tyN: IF FLW_TY_EXT(k) = e THEN has = TRUE
+            NEXT k
+            IF has = 0 _ANDALSO FLW.tyN < FLW_TY_MAX THEN FLW.tyN = FLW.tyN + 1: FLW_TY_EXT(FLW.tyN) = e: FLW_TY_LB(FLW.tyN) = UCASE$(e)
+        END IF
+    LOOP
+    FLW.ty = 1
+    IF FLW.mode = FLW_OPEN THEN
+        IF defFilter >= 0 _ANDALSO defFilter < FLW.tyN THEN FLW.ty = defFilter + 1
+    ELSE
+        e = LCASE$(_TRIM$(defExt)): IF LEN(e) > 0 _ANDALSO LEFT$(e, 1) <> "." THEN e = "." + e
+        IF FLW.tyN = 0 _ANDALSO LEN(e) > 0 THEN FLW.tyN = 1: FLW_TY_EXT(1) = e: FLW_TY_LB(1) = UCASE$(e)
+        FOR k = 1 TO FLW.tyN: IF FLW_TY_EXT(k) = first THEN FLW.ty = k
+        NEXT k
+        FOR k = 1 TO FLW.tyN: IF FLW_TY_EXT(k) = e THEN FLW.ty = k
+        NEXT k
+    END IF
+END SUB
+
+''
+' What a file of type t keeps of the picture.
+FUNCTION FLW_keeps$ (t AS INTEGER)
+    IF t < 1 _ORELSE t > FLW.tyN THEN EXIT FUNCTION
+    SELECT CASE FLW_TY_EXT(t)
+        CASE ".draw": FLW_keeps$ = "KEEPS LAYERS, FRAMES AND EVERYTHING ELSE"
+        CASE ".png": FLW_keeps$ = "ONE FLAT PICTURE, EXACT COLORS"
+        CASE ".gif": FLW_keeps$ = "ONE FLAT PICTURE, 256 COLORS"
+        CASE ".jpg": FLW_keeps$ = "ONE FLAT PICTURE, SMALL, COLORS CHANGE A LITTLE"
+        CASE ".bmp", ".tga", ".hdr", ".qoi": FLW_keeps$ = "ONE FLAT PICTURE"
+        CASE ".ico": FLW_keeps$ = "AN ICON"
+        CASE ".ans": FLW_keeps$ = "TEXT ART, 16 COLORS"
+        CASE ".utf8ans": FLW_keeps$ = "TEXT ART FOR A TERMINAL OF TODAY"
+        CASE ".bin": FLW_keeps$ = "TEXT ART: THE CHARACTERS AND COLORS AS THE SCREEN HAS THEM"
+        CASE ".xb": FLW_keeps$ = "TEXT ART WITH ITS FONT AND PALETTE"
+        CASE ".asc", ".txt", ".nfo", ".diz": FLW_keeps$ = "ONLY THE CHARACTERS, NO COLORS"
+        CASE ".seq", ".petmate": FLW_keeps$ = "PETSCII TEXT ART"
+        CASE ".bas": FLW_keeps$ = "A QB64 PROGRAM"
+        CASE ".gpl": FLW_keeps$ = "A PALETTE WITH ITS NAMES"
+        CASE ".zip": FLW_keeps$ = "ONE FILE WITH ALL OF IT"
+        CASE ELSE: FLW_keeps$ = "A NEW FILE"
+    END SELECT
+END FUNCTION
+
+' =============================================================================
+' The places
+' =============================================================================
+
+SUB FLW_place_add (lb AS STRING, p AS STRING, icon AS INTEGER, head AS INTEGER, own AS INTEGER)
+    IF FLW.plN >= FLW_PL_MAX THEN EXIT SUB
+    FLW.plN = FLW.plN + 1
+    FLW_PL(FLW.plN).label = lb: FLW_PL(FLW.plN).path = p: FLW_PL(FLW.plN).icon = icon: FLW_PL(FLW.plN).head = head: FLW_PL(FLW.plN).own = own
+END SUB
+
+''
+' DRAW's own folders, the last ones used, this computer's, the user's.
+SUB FLW_places
+    DIM i AS INTEGER, g AS INTEGER, p AS STRING, lb AS STRING, k AS INTEGER, n0 AS INTEGER
+    DRAW_FD_register_custom_places
+    FD_load_favorites
+    FD_init_places
+    FLW.plN = 0
+    FOR g = 1 TO 5
+        n0 = FLW.plN
+        SELECT CASE g
+            CASE 1: FLW_place_add "DRAW", "", 0, TRUE, FALSE
+            CASE 2: FLW_place_add "RECENT FOLDERS", "", 0, TRUE, FALSE
+            CASE 3: FLW_place_add "THIS COMPUTER", "", 0, TRUE, FALSE
+            CASE 5: FLW_place_add "MY PLACES", "", 0, TRUE, FALSE
+        END SELECT
+        k = FLW.plN
+        IF g = 2 THEN
+            FOR i = 1 TO FLW_RECENT_MAX
+                IF LEN(FLW_RECENT(i)) THEN IF _DIREXISTS(FLW_RECENT(i)) THEN FLW_place_add FLW_leaf$(FLW_RECENT(i)), FLW_RECENT(i), FD_ICON_FOLDER, FALSE, TRUE
+            NEXT i
+        ELSE
+            FOR i = 0 TO FD_STATE.placesCount - 1
+                p = FLW_clean$(FD_places(i).path): lb = RTRIM$(FD_places(i).label)
+                SELECT CASE FD_places(i).entryType
+                    CASE FD_PLACE_CUSTOM: IF g = _IIF(FLW_user_place%(p) > 0, 5, 1) THEN FLW_place_add _IIF(lb = "DRAW", "DRAW FOLDER", lb), p, FD_places(i).iconId, FALSE, g = 5
+                    CASE FD_PLACE_XDG: IF g = 3 THEN FLW_place_add lb, p, FD_places(i).iconId, FALSE, FALSE
+                    CASE FD_PLACE_DRIVE: IF g = 4 THEN FLW_place_add lb, p, FD_places(i).iconId, FALSE, FALSE
+                    CASE FD_PLACE_FAVORITE: IF g = 5 THEN FLW_place_add lb, p, FD_places(i).iconId, FALSE, TRUE
+                END SELECT
+            NEXT i
+        END IF
+        IF g <> 4 _ANDALSO FLW.plN = k THEN FLW.plN = n0 ' (nothing under it: no heading)
+    NEXT g
+    FLW.dirty = TRUE
+END SUB
+
+FUNCTION FLW_leaf$ (p AS STRING)
+    DIM t AS STRING
+    t = FD_PLAT_path_filename$(p)
+    IF LEN(t) = 0 THEN t = p
+    FLW_leaf$ = t
+END FUNCTION
+
+''
+' Which of Settings > BROWSER's places p is, 0 = none.
+FUNCTION FLW_user_place% (p AS STRING)
+    DIM i AS INTEGER
+    FOR i = 1 TO BROWSER_PLACE_COUNT%
+        IF FLW_clean$(RTRIM$(BROWSER_PLACE_PATH(i))) = p THEN FLW_user_place% = i: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+FUNCTION FLW_is_mine% (p AS STRING)
+    DIM i AS INTEGER
+    IF FLW_user_place%(p) THEN FLW_is_mine% = TRUE: EXIT FUNCTION
+    FOR i = 0 TO FD_CFG.favCount - 1
+        IF FLW_clean$(FD_favorites(i).path) = p THEN FLW_is_mine% = TRUE: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+SUB FLW_mine_toggle (p AS STRING)
+    DIM i AS INTEGER, k AS INTEGER
+    k = FLW_user_place%(p)
+    IF k THEN
+        FOR i = k TO BROWSER_PLACE_COUNT% - 1: BROWSER_PLACE_LABEL(i) = BROWSER_PLACE_LABEL(i + 1): BROWSER_PLACE_PATH(i) = BROWSER_PLACE_PATH(i + 1): NEXT i
+        BROWSER_PLACE_LABEL(BROWSER_PLACE_COUNT%) = "": BROWSER_PLACE_PATH(BROWSER_PLACE_COUNT%) = ""
+        BROWSER_PLACE_COUNT% = BROWSER_PLACE_COUNT% - 1
+        CONFIG_save
+    ELSEIF FLW_is_mine%(p) THEN
+        FD_remove_favorite p: FD_save_favorites
+    ELSE
+        FD_add_favorite p: FD_save_favorites
+    END IF
+    FLW_places
+END SUB
+
+SUB FLW_recent_add (p AS STRING)
+    DIM i AS INTEGER, k AS INTEGER
+    IF LEN(p) = 0 _ORELSE FLW_RECENT(1) = p THEN EXIT SUB
+    k = FLW_RECENT_MAX
+    FOR i = 1 TO FLW_RECENT_MAX: IF FLW_RECENT(i) = p THEN k = i
+    NEXT i
+    FOR i = k TO 2 STEP -1: FLW_RECENT(i) = FLW_RECENT(i - 1): NEXT i
+    FLW_RECENT(1) = p
+    CONFIG_save
+END SUB
+
+' =============================================================================
+' The folder
+' =============================================================================
+
+''
+' Show folder p. how: 0 a step BACK can undo, 1 BACK, 2 FORWARD.
+SUB FLW_go (p AS STRING, how AS INTEGER)
+    DIM t AS STRING, i AS INTEGER
+    t = FLW_clean$(p)
+    IF LEN(t) = 0 _ORELSE _DIREXISTS(t) = 0 THEN FLW.note = "THERE IS NO SUCH FOLDER": EXIT SUB
+    IF t <> FLW.cur _ANDALSO LEN(FLW.cur) > 0 THEN
+        IF how = 1 THEN
+            IF FLW.fwdN < FLW_HIST THEN FLW.fwdN = FLW.fwdN + 1
+            FLW_FWD(FLW.fwdN) = FLW.cur
+        ELSE
+            IF FLW.backN < FLW_HIST THEN
+                FLW.backN = FLW.backN + 1
+            ELSE
+                FOR i = 1 TO FLW_HIST - 1: FLW_BACK(i) = FLW_BACK(i + 1): NEXT i
+            END IF
+            FLW_BACK(FLW.backN) = FLW.cur
+            IF how = 0 THEN FLW.fwdN = 0
+        END IF
+    END IF
+    FLW.cur = t: FLW.find = "": FLW.typing = FALSE
+    IF UXW.frm > 0 THEN UX_use UXW.frm: ARTW_put "FIND", "": ARTW_put "PTYPE", "0"
+    FLW_read ""
+END SUB
+
+SUB FLW_step (back AS INTEGER)
+    IF back THEN
+        IF FLW.backN < 1 THEN EXIT SUB
+        FLW.backN = FLW.backN - 1: FLW_go FLW_BACK(FLW.backN + 1), 1
+    ELSE
+        IF FLW.fwdN < 1 THEN EXIT SUB
+        FLW.fwdN = FLW.fwdN - 1: FLW_go FLW_FWD(FLW.fwdN + 1), 2
+    END IF
+END SUB
+
+SUB FLW_up
+    IF FLW_is_root%(FLW.cur) = 0 THEN FLW_go FD_PLAT_path_parent$(FLW.cur), 0
+END SUB
+
+''
+' Read the folder again; the file or folder nm is selected then ("" = none).
+SUB FLW_read (nm AS STRING)
+    DIM i AS LONG
+    FD_THUMB_invalidate_all
+    FD_STATE.currentPath = FLW.cur
+    FD_STATE.entryCount = FD_PLAT_enumerate_dir%(FLW.cur)
+    FD_STATE.scrollOffset = 0: FD_STATE.selectedIndex = -1: FD_STATE.hoverIndex = -1: FD_STATE.anchorIndex = -1
+    FLW_list
+    IF LEN(nm) THEN
+        FOR i = 0 TO FD_STATE.visibleCount - 1
+            IF RTRIM$(FD_entries(FD_filtered(i)).fileName) = nm THEN FLW_pick i, 0: EXIT SUB
+        NEXT i
+    END IF
+    FLW_picked
+END SUB
+
+''
+' FD_filtered: what is shown of the folder, folders first, sorted. What is selected stays so.
+SUB FLW_list
+    DIM i AS LONG, n AS LONG, nm AS STRING, k AS STRING, was AS LONG, f AS STRING, gap AS LONG, j AS LONG, t AS INTEGER, a AS LONG
+    was = -1
+    IF FD_STATE.selectedIndex >= 0 _ANDALSO FD_STATE.selectedIndex < FD_STATE.visibleCount THEN was = FD_filtered(FD_STATE.selectedIndex)
+    f = LCASE$(FLW.find)
+    REDIM FLW_ORD(0 TO _MAX(1, FD_STATE.entryCount)) AS STRING
+    FOR i = 0 TO FD_STATE.entryCount - 1
+        nm = RTRIM$(FD_entries(i).fileName)
+        k = "": IF nm = "." _ORELSE nm = ".." THEN k = "-"
+        IF FD_entries(i).isHidden _ANDALSO FD_CFG.showHidden = 0 THEN k = "-"
+        IF LEN(f) THEN IF INSTR(LCASE$(nm), f) = 0 THEN k = "-"
+        IF FD_entries(i).isDirectory = 0 THEN
+            IF FLW.mode = FLW_FOLDER THEN k = "-"
+            IF FLW.mode = FLW_OPEN THEN IF FLW_listed%(nm, FLW.ty) = 0 THEN k = "-"
+        END IF
+        IF LEN(k) THEN FD_entries(i).selected = 0: _CONTINUE
+        SELECT CASE FD_CFG.sortField
+            CASE FD_SORT_SIZE: IF FD_entries(i).isDirectory = 0 THEN k = RIGHT$(STRING$(18, "0") + _TOSTR$(FD_entries(i).fileSize), 18)
+            CASE FD_SORT_DATE: k = RIGHT$(STRING$(18, "0") + _TOSTR$(FD_entries(i).modifiedTime), 18)
+            CASE FD_SORT_TYPE: k = RTRIM$(FD_entries(i).extension)
+        END SELECT
+        FLW_ORD(i) = k + CHR$(1) + LCASE$(nm) + CHR$(1) + nm
+        FD_filtered(n) = i: n = n + 1
+    NEXT i
+    ' (a shell sort of the numbers only: the entries are big)
+    gap = n \ 2
+    DO WHILE gap > 0
+        FOR i = gap TO n - 1
+            t = FD_filtered(i): j = i
+            DO WHILE j >= gap
+                IF FLW_before%(t, FD_filtered(j - gap)) = 0 THEN EXIT DO
+                FD_filtered(j) = FD_filtered(j - gap): j = j - gap
+            LOOP
+            FD_filtered(j) = t
+        NEXT i
+        gap = gap \ 2
+    LOOP
+    FD_STATE.visibleCount = n
+    a = -1
+    FOR i = 0 TO n - 1: IF FD_filtered(i) = was THEN a = i
+    NEXT i
+    FD_STATE.selectedIndex = a: FD_STATE.anchorIndex = a: FD_STATE.hoverIndex = -1
+    FLW_scroll_range
+    FLW.dirty = TRUE
+END SUB
+
+FUNCTION FLW_before% (a AS INTEGER, b AS INTEGER)
+    IF (FD_entries(a).isDirectory <> 0) <> (FD_entries(b).isDirectory <> 0) THEN FLW_before% = (FD_entries(a).isDirectory <> 0): EXIT FUNCTION
+    IF FD_CFG.sortAscending THEN FLW_before% = (FLW_ORD(a) < FLW_ORD(b)) ELSE FLW_before% = (FLW_ORD(a) > FLW_ORD(b))
+END FUNCTION
+
+SUB FLW_sort_by (fld AS INTEGER)
+    IF FD_CFG.sortField = fld THEN
+        FD_CFG.sortAscending = (FD_CFG.sortAscending = 0)
+    ELSE ' (the newest and the biggest first)
+        FD_CFG.sortField = fld: FD_CFG.sortAscending = (fld = FD_SORT_NAME _ORELSE fld = FD_SORT_TYPE)
+    END IF
+    FLW_list: FLW_reveal
+END SUB
+
+' =============================================================================
+' What is selected
+' =============================================================================
+
+''
+' Row idx clicked. how: 0 only it, 1 it too / not any more (Ctrl), 2 from the last one to it (Shift).
+SUB FLW_pick (idx AS LONG, how AS INTEGER)
+    DIM i AS LONG, e AS INTEGER, a AS LONG
+    IF idx < 0 _ORELSE idx >= FD_STATE.visibleCount THEN EXIT SUB
+    e = FD_filtered(idx): a = FD_STATE.anchorIndex
+    IF how <> 1 THEN FLW_none
+    IF how = 2 _ANDALSO a >= 0 THEN
+        FOR i = _MIN(a, idx) TO _MAX(a, idx): FD_entries(FD_filtered(i)).selected = TRUE: NEXT i
+    ELSE
+        FD_entries(e).selected = _IIF(how = 1, FD_entries(e).selected = 0, TRUE): FD_STATE.anchorIndex = idx
+    END IF
+    FD_STATE.selectedIndex = idx
+    FLW_picked
+    FLW_reveal
+END SUB
+
+SUB FLW_none
+    DIM i AS LONG
+    FOR i = 0 TO FD_STATE.entryCount - 1: FD_entries(i).selected = 0: NEXT i
+END SUB
+
+''
+' The selection changed: how many, the preview, and in SAVE the name.
+SUB FLW_picked
+    DIM i AS LONG, e AS LONG, nm AS STRING
+    FLW.selN = 0
+    FOR i = 0 TO FD_STATE.visibleCount - 1
+        IF FD_entries(FD_filtered(i)).selected THEN FLW.selN = FLW.selN + 1: e = i
+    NEXT i
+    IF FLW.selN = 1 THEN FD_STATE.selectedIndex = e
+    IF FLW.selN = 0 THEN FD_STATE.selectedIndex = -1
+    e = FD_STATE.selectedIndex: IF FLW.selN <> 1 THEN FD_STATE.selectedIndex = -1 ' (several: no picture)
+    FD_INPUT_update_preview
+    FD_STATE.selectedIndex = e
+    FLW_info
+    IF FLW.mode = FLW_SAVE _ANDALSO FLW.selN = 1 _ANDALSO UXW.frm > 0 THEN
+        e = FD_filtered(e)
+        IF FD_entries(e).isDirectory = 0 THEN nm = RTRIM$(FD_entries(e).fileName): UX_use UXW.frm: ARTW_put "NAME", nm: FLW_named nm
+    END IF
+    FLW.dirty = TRUE: FLW.sig = ""
+END SUB
+
+''
+' SAVE: NAME is nm now. A known ending picks its type.
+SUB FLW_named (nm AS STRING)
+    DIM t AS INTEGER
+    FLW.nm = nm: t = FLW_type_of%(_TRIM$(nm))
+    IF t > 0 _ANDALSO t <> FLW.ty THEN FLW.ty = t: FLW.dirty = TRUE
+    FLW.sig = ""
+END SUB
+
+''
+' The one entry selected (an index into FD_entries), -1 = none or several.
+FUNCTION FLW_one&
+    FLW_one& = -1
+    IF FLW.selN <> 1 _ORELSE FD_STATE.selectedIndex < 0 _ORELSE FD_STATE.selectedIndex >= FD_STATE.visibleCount THEN EXIT FUNCTION
+    FLW_one& = FD_filtered(FD_STATE.selectedIndex)
+END FUNCTION
+
+FUNCTION FLW_path_of$ (e AS LONG)
+    FLW_path_of$ = FD_PLAT_path_join$(FLW.cur, RTRIM$(FD_entries(e).fileName))
+END FUNCTION
+
+''
+' What the selected file is made of, "5 LAYERS|32 COLORS": for the lines under the preview.
+SUB FLW_info
+    DIM e AS LONG, f AS STRING, x AS STRING, s AS STRING, h AS INTEGER, r AS STRING, p AS LONG, n AS LONG, ln AS STRING
+    e = FLW_one&: IF e >= 0 THEN f = FLW_path_of$(e)
+    IF f = FLW.infoOf THEN EXIT SUB
+    FLW.infoOf = f: FLW.info = ""
+    IF e < 0 THEN EXIT SUB
+    IF FD_entries(e).isDirectory _ORELSE FD_entries(e).fileSize > 33554432 _ORELSE FD_entries(e).fileSize < 8 THEN EXIT SUB
+    x = RTRIM$(FD_entries(e).extension)
+    SELECT CASE x
+        CASE "draw", "png", "gpl", "hex", "ans", "asc", "bin", "xb", "nfo", "diz"
+        CASE ELSE: EXIT SUB
+    END SELECT
+    IF _FILEEXISTS(f) = 0 THEN EXIT SUB
+    h = FREEFILE
+    OPEN f FOR BINARY ACCESS READ AS #h
+    IF LOF(h) < 8 THEN CLOSE #h: EXIT SUB
+    s = SPACE$(LOF(h)): GET #h, 1, s
+    CLOSE #h
+    SELECT CASE x
+        CASE "draw", "png" ' ("DRW1", version, w, h, n colors, the colors, FG, BG, n layers)
+            s = AB_png_chunk$(s, "drAw")
+            IF LEN(s) > 20 _ANDALSO LEFT$(s, LEN(DRW_MAGIC$)) = DRW_MAGIC$ THEN
+                p = LEN(DRW_MAGIC$) + 11
+                n = CVI(MID$(s, p, 2)): p = p + 2 + n * 4& + 4
+                IF n >= 0 _ANDALSO p + 1 <= LEN(s) THEN n = CVI(MID$(s, p, 2)): IF n > 0 THEN r = FLW_nf$(n, "LAYER")
+            END IF
+        CASE "gpl", "hex"
+            p = 1
+            DO WHILE p <= LEN(s)
+                e = INSTR(p, s, CHR$(10)): IF e = 0 THEN e = LEN(s) + 1
+                ln = _TRIM$(MID$(s, p, e - p)): p = e + 1
+                IF x = "hex" THEN n = n - (LEN(ln) >= 6) ELSE n = n - (LEFT$(ln, 1) >= "0" _ANDALSO LEFT$(ln, 1) <= "9")
+            LOOP
+            IF n > 0 THEN r = FLW_nf$(n, "COLOR")
+        CASE ELSE ' (its SAUCE record: columns x rows)
+            IF LEN(s) >= 128 THEN
+                s = RIGHT$(s, 128)
+                IF LEFT$(s, 5) = "SAUCE" THEN IF CVI(MID$(s, 97, 2)) > 0 _ANDALSO CVI(MID$(s, 99, 2)) > 0 THEN r = _TOSTR$(CVI(MID$(s, 97, 2))) + " X " + _TOSTR$(CVI(MID$(s, 99, 2))) + " CHARACTERS"
+            END IF
+    END SELECT
+    FLW.info = r
+END SUB
+
+' =============================================================================
+' Where things are in the list (px of its pane)
+' =============================================================================
+
+FUNCTION FLW_hdr% () ' the row of headings
+    FLW_hdr% = _IIF(FD_CFG.viewMode = FD_VIEW_DETAILS, FLW_ROW, 0)
+END FUNCTION
+
+FUNCTION FLW_cols% () ' pictures in a row
+    FLW_cols% = _MAX(1, (FD_STATE.contentW - FLW_SB - 6) \ (FD_CFG.thumbSize + 10))
+END FUNCTION
+
+FUNCTION FLW_cell_h% ()
+    FLW_cell_h% = _IIF(FD_CFG.viewMode = FD_VIEW_THUMBNAILS, FD_CFG.thumbSize * 3 \ 4 + 19, FLW_ROW)
+END FUNCTION
+
+''
+' Row / cell i's box, the scroll taken off.
+SUB FLW_cell (i AS LONG, x AS LONG, y AS LONG, w AS LONG, h AS LONG)
+    DIM c AS LONG
+    h = FLW_cell_h%
+    IF FD_CFG.viewMode = FD_VIEW_THUMBNAILS THEN
+        c = FLW_cols%: w = (FD_STATE.contentW - FLW_SB - 6) \ c
+        x = 3 + (i MOD c) * w: y = 3 + (i \ c) * h - FD_STATE.scrollOffset
+    ELSE
+        x = 0: w = FD_STATE.contentW - _IIF(FD_STATE.maxScroll > 0, FLW_SB, 0)
+        y = FLW_hdr% + i * h - FD_STATE.scrollOffset
+    END IF
+END SUB
+
+''
+' The row at (x, y) of the pane, -1 = none.
+FUNCTION FLW_row_at& (x AS LONG, y AS LONG)
+    DIM i AS LONG, c AS LONG, w AS LONG
+    FLW_row_at& = -1
+    IF y < FLW_hdr% _ORELSE x < 0 _ORELSE x >= FD_STATE.contentW - _IIF(FD_STATE.maxScroll > 0, FLW_SB, 0) THEN EXIT FUNCTION
+    IF FD_CFG.viewMode = FD_VIEW_THUMBNAILS THEN
+        c = FLW_cols%: w = (FD_STATE.contentW - FLW_SB - 6) \ c
+        IF x < 3 _ORELSE y + FD_STATE.scrollOffset < 3 _ORELSE (x - 3) \ w >= c THEN EXIT FUNCTION
+        i = ((y + FD_STATE.scrollOffset - 3) \ FLW_cell_h%) * c + (x - 3) \ w
+    ELSE
+        i = (y - FLW_hdr% + FD_STATE.scrollOffset) \ FLW_ROW
+    END IF
+    IF i < FD_STATE.visibleCount THEN FLW_row_at& = i
+END FUNCTION
+
+SUB FLW_scroll_range
+    DIM total AS LONG, c AS LONG
+    IF FD_CFG.viewMode = FD_VIEW_THUMBNAILS THEN
+        c = FLW_cols%: total = ((FD_STATE.visibleCount + c - 1) \ c) * FLW_cell_h% + 6
+    ELSE
+        total = CLNG(FD_STATE.visibleCount) * FLW_ROW
+    END IF
+    FD_STATE.maxScroll = _MAX(0, total - (FD_STATE.contentH - FLW_hdr%))
+    FD_STATE.scrollOffset = _MAX(0, _MIN(FD_STATE.maxScroll, FD_STATE.scrollOffset))
+    FLW.plMax = _MAX(0, CLNG(FLW.plN) * FLW_ROW + 4 - FD_STATE.placesH)
+    FLW.plTop = _MAX(0, _MIN(FLW.plMax, FLW.plTop))
+END SUB
+
+SUB FLW_reveal ' the current row into view
+    DIM x AS LONG, y AS LONG, w AS LONG, h AS LONG
+    IF FD_STATE.selectedIndex < 0 THEN EXIT SUB
+    FLW_scroll_range
+    FLW_cell FD_STATE.selectedIndex, x, y, w, h
+    IF y < FLW_hdr% THEN FD_STATE.scrollOffset = FD_STATE.scrollOffset + y - FLW_hdr%
+    IF y + h > FD_STATE.contentH THEN FD_STATE.scrollOffset = FD_STATE.scrollOffset + y + h - FD_STATE.contentH
+    FLW_scroll_range
+    FLW.dirty = TRUE
+END SUB
+
+''
+' The panes as the form has them (a <div> each), in dialog px.
+SUB FLW_geometry (ctx AS DIALOG_CTX)
+    DIM g AS STRING, w AS STRING
+    STATIC was AS STRING
+    UX_use UXW.frm
+    w = was
+    FD_STATE.placesX = UX_box&("PL", 0) + 1: FD_STATE.placesW = _MAX(8, UX_box&("PL", 2)): FD_STATE.placesH = _MAX(8, UX_box&("PL", 3))
+    FD_STATE.contentX = UX_box&("LI", 0) + 1: FD_STATE.contentY = UX_box&("LI", 1) + UXW.th: FD_STATE.contentW = _MAX(40, UX_box&("LI", 2)): FD_STATE.contentH = _MAX(20, UX_box&("LI", 3))
+    FD_STATE.previewX = UX_box&("PV", 0) + 1: FD_STATE.previewY = FD_STATE.contentY: FD_STATE.previewW = _MAX(0, UX_box&("PV", 2)): FD_STATE.previewH = FD_STATE.contentH
+    IF FD_CFG.showPreview = 0 THEN FD_STATE.previewW = 0
+    g = DOCK_n$(FD_STATE.placesX) + DOCK_n$(FD_STATE.placesW) + DOCK_n$(FD_STATE.placesH) + DOCK_n$(FD_STATE.contentX) + DOCK_n$(FD_STATE.contentY) + DOCK_n$(FD_STATE.contentW) + DOCK_n$(FD_STATE.contentH) + DOCK_n$(FD_STATE.previewX) + DOCK_n$(FD_STATE.previewW) + STR$(ctx.fs)
+    IF g = w _ANDALSO FLW.fs = ctx.fs THEN EXIT SUB
+    was = g: FLW.fs = ctx.fs: FLW.crH = "" ' (the path has another width)
+    FLW_reveal: FLW_scroll_range
+    FLW.dirty = TRUE
+END SUB
+
+' =============================================================================
+' Drawing
+' =============================================================================
+
+FUNCTION FLW_fit$ (t AS STRING, w AS LONG) ' t, shortened to w px
+    DIM r AS STRING
+    IF _UPRINTWIDTH(t, 8, FLW.fnt) <= w THEN FLW_fit$ = t: EXIT FUNCTION
+    r = t
+    DO WHILE LEN(r) > 1
+        r = LEFT$(r, LEN(r) - 1)
+        DO WHILE LEN(r) > 1 _ANDALSO (ASC(r, LEN(r)) AND 192) = 128: r = LEFT$(r, LEN(r) - 1): LOOP
+        IF ASC(r, LEN(r)) >= 192 THEN r = LEFT$(r, LEN(r) - 1)
+        IF _UPRINTWIDTH(r + "...", 8, FLW.fnt) <= w THEN EXIT DO
+    LOOP
+    FLW_fit$ = r + "..."
+END FUNCTION
+
+SUB FLW_text (x AS LONG, y AS LONG, t AS STRING, w AS LONG, c AS _UNSIGNED LONG, side AS INTEGER) ' side: 0 left, 1 right, 2 middle
+    DIM r AS STRING, tw AS LONG
+    IF w < 4 _ORELSE LEN(t) = 0 THEN EXIT SUB
+    r = FLW_fit$(t, w): tw = _UPRINTWIDTH(r, 8, FLW.fnt)
+    COLOR c
+    _UPRINTSTRING (x + _IIF(side = 1, w - tw, _IIF(side = 2, (w - tw) \ 2, 0)), y), r, , 8, FLW.fnt
+END SUB
+
+SUB FLW_icon (id AS INTEGER, x AS LONG, y AS LONG, z AS INTEGER) ' in a 12 x 12 box, z times as big
+    DIM k AS INTEGER, m AS LONG
+    IF FD_ICONS_has_png%(id) = 0 THEN FD_ICONS_render id, x, y, 12 * z: EXIT SUB
+    k = FD_ICONS_w%(id): m = FD_ICONS_h%(id)
+    _PUTIMAGE (x + (12 - k) * z \ 2, y + (12 - m) * z \ 2)-STEP(k * z - 1, m * z - 1), FD_iconHandles(id)
+END SUB
+
+FUNCTION FLW_icon_of% (e AS LONG)
+    FLW_icon_of% = _IIF(FD_entries(e).isDirectory, FD_ICON_FOLDER, FD_ICONS_for_extension%(RTRIM$(FD_entries(e).extension)))
+END FUNCTION
+
+''
+' A pane's image, w x h, cleared. It is _DEST then.
+SUB FLW_pane (img AS LONG, w AS LONG, h AS LONG, bg AS _UNSIGNED LONG)
+    IF img < -1 THEN IF _WIDTH(img) <> w _ORELSE _HEIGHT(img) <> h THEN SAFE_FREEIMAGE img: img = 0
+    IF img >= -1 THEN img = _NEWIMAGE(w, h, 32)
+    _DEST img: _PRINTMODE _KEEPBACKGROUND: _FONT FLW.fnt
+    CLS , bg
+END SUB
+
+''
+' A scrollbar at the right of a pane w x h, from y0 down.
+SUB FLW_bar (w AS LONG, y0 AS LONG, h AS LONG, at AS LONG, most AS LONG, held AS INTEGER)
+    DIM t0 AS LONG, tl AS LONG
+    IF most < 1 THEN EXIT SUB
+    FLW_thumb h, most, at, t0, tl
+    LINE (w - FLW_SB, y0)-(w - 1, y0 + h - 1), THEME.FILE_DIALOG_bar_bg, BF
+    LINE (w - FLW_SB + 1, y0 + t0)-(w - 2, y0 + t0 + tl - 1), _IIF(held, THEME.FILE_DIALOG_value_fg, THEME.FILE_DIALOG_border), BF
+END SUB
+
+SUB FLW_thumb (h AS LONG, most AS LONG, at AS LONG, t0 AS LONG, tl AS LONG)
+    tl = _MAX(10, h * h \ _MAX(1, h + most)): IF tl > h THEN tl = h
+    t0 = (h - tl) * at \ _MAX(1, most)
+END SUB
+
+FUNCTION FLW_sel_bg~&
+    FLW_sel_bg~& = _RGB32(70, 100, 140) ' (a chosen row, as in the other windows)
+END FUNCTION
+
+SUB FLW_draw_places
+    DIM i AS INTEGER, y AS LONG, w AS LONG, c AS _UNSIGNED LONG
+    FLW_pane FLW.plImg, FD_STATE.placesW, FD_STATE.placesH, THEME.FILE_DIALOG_places_bg
+    w = FD_STATE.placesW - _IIF(FLW.plMax > 0, FLW_SB, 0)
+    FOR i = 1 TO FLW.plN
+        y = 2 + (i - 1) * FLW_ROW - FLW.plTop
+        IF y < -FLW_ROW _ORELSE y >= FD_STATE.placesH THEN _CONTINUE
+        IF FLW_PL(i).head THEN
+            FLW_text 5, y + 4, FLW_PL(i).label, w - 8, THEME.DIALOG_section_fg~&, 0
+        ELSE
+            c = THEME.FILE_DIALOG_fg
+            IF FLW_PL(i).path = FLW.cur THEN
+                LINE (0, y)-(w - 1, y + FLW_ROW - 1), FLW_sel_bg~&, BF: c = _RGB32(255, 255, 255)
+            ELSEIF i = FLW.plHover THEN
+                LINE (0, y)-(w - 1, y + FLW_ROW - 1), THEME.FILE_DIALOG_hover_bg, BF
+            END IF
+            FLW_icon FLW_PL(i).icon, 5, y + 1, 1
+            FLW_text 21, y + 3, _IIF(FLW_PL(i).own, FLW_PL(i).label, UCASE$(FLW_PL(i).label)), w - 23, c, 0
+        END IF
+    NEXT i
+    FLW_bar FD_STATE.placesW, 0, FD_STATE.placesH, FLW.plTop, FLW.plMax, FLW.held = FLW_H_PLACES
+END SUB
+
+''
+' DETAILS' columns: the x and the width of field k (FD_SORT_*).
+SUB FLW_column (k AS INTEGER, x AS LONG, w AS LONG)
+    DIM r AS LONG
+    r = FD_STATE.contentW - FLW_SB - 4
+    SELECT CASE k
+        CASE FD_SORT_DATE: w = 70: x = r - 70
+        CASE FD_SORT_SIZE: w = 42: x = r - 118
+        CASE FD_SORT_TYPE: w = 46: x = r - 170
+        CASE ELSE: x = 20: w = r - 176 - 20
+    END SELECT
+    IF FD_STATE.contentW < 290 THEN ' (a narrow window: the name first, then the date)
+        IF k = FD_SORT_TYPE THEN w = 0
+        IF k = FD_SORT_NAME THEN w = r - 124 - 20
+    END IF
+    IF FD_STATE.contentW < 220 THEN
+        IF k = FD_SORT_SIZE THEN w = 0
+        IF k = FD_SORT_NAME THEN w = r - 76 - 20
+    END IF
+END SUB
+
+SUB FLW_draw_list
+    DIM i AS LONG, e AS LONG, x AS LONG, y AS LONG, w AS LONG, h AS LONG, c AS _UNSIGNED LONG, c2 AS _UNSIGNED LONG, k AS INTEGER, cx AS LONG, cw AS LONG, t AS STRING, i0 AS LONG, i1 AS LONG, ph AS LONG, dimmed AS INTEGER
+    FLW_pane FLW.liImg, FD_STATE.contentW, FD_STATE.contentH, THEME.FILE_DIALOG_list_bg
+    FLW_cell 0, x, y, w, h
+    k = 1: IF FD_CFG.viewMode = FD_VIEW_THUMBNAILS THEN k = FLW_cols%
+    i0 = (FD_STATE.scrollOffset \ h) * k: i1 = _MIN(FD_STATE.visibleCount - 1, i0 + (FD_STATE.contentH \ h + 2) * k - 1)
+    FOR i = i0 TO i1
+        e = FD_filtered(i)
+        FLW_cell i, x, y, w, h
+        c = THEME.FILE_DIALOG_value_fg: c2 = THEME.FILE_DIALOG_fg
+        dimmed = (FLW.mode = FLW_SAVE _ANDALSO FD_entries(e).isDirectory = 0 _ANDALSO FLW.tyN > 0)
+        IF dimmed THEN dimmed = (LEN(FLW_ends$(RTRIM$(FD_entries(e).fileName), FLW.ty)) = 0)
+        IF dimmed THEN c = THEME.FILE_DIALOG_disabled_fg: c2 = c
+        IF FD_entries(e).selected THEN
+            LINE (x, y)-(x + w - 1, y + h - 1), FLW_sel_bg~&, BF: c = _RGB32(255, 255, 255): c2 = c
+        ELSEIF i = FD_STATE.hoverIndex THEN
+            LINE (x, y)-(x + w - 1, y + h - 1), THEME.FILE_DIALOG_hover_bg, BF
+        END IF
+        t = RTRIM$(FD_entries(e).fileName)
+        IF FD_CFG.viewMode = FD_VIEW_THUMBNAILS THEN
+            ph = FD_CFG.thumbSize * 3 \ 4
+            IF FD_entries(e).thumbHandle < -1 THEN
+                FLW_picture FD_entries(e).thumbHandle, FD_STATE.contentX + x + (w - FD_CFG.thumbSize) \ 2, FD_STATE.contentY + y + 4, FD_CFG.thumbSize, ph, FALSE
+            ELSE
+                k = _MAX(1, ph \ 16): FLW_icon FLW_icon_of%(e), x + (w - 12 * k) \ 2, y + 4 + (ph - 12 * k) \ 2, k
+            END IF
+            FLW_text x + 2, y + ph + 6, t, w - 4, c, 2
+        ELSE
+            FLW_icon FLW_icon_of%(e), 4, y + 1, 1
+            IF FD_CFG.viewMode = FD_VIEW_DETAILS THEN
+                FLW_column FD_SORT_NAME, cx, cw: FLW_text cx, y + 3, t, cw, c, 0
+                FLW_column FD_SORT_TYPE, cx, cw: FLW_text cx, y + 3, _IIF(FD_entries(e).isDirectory, "FOLDER", UCASE$(RTRIM$(FD_entries(e).extension))), cw, c2, 1
+                IF FD_entries(e).isDirectory = 0 THEN FLW_column FD_SORT_SIZE, cx, cw: FLW_text cx, y + 3, FD_FS_format_size$(FD_entries(e).fileSize), cw, c2, 1
+                FLW_column FD_SORT_DATE, cx, cw: FLW_text cx, y + 3, FLW_age$(FD_entries(e).modifiedTime), cw, c2, 1
+            ELSE
+                FLW_text 20, y + 3, t, w - 24, c, 0
+            END IF
+        END IF
+    NEXT i
+    IF FD_STATE.visibleCount = 0 THEN
+        t = "NOTHING HERE"
+        IF FLW.mode = FLW_FOLDER THEN t = "NO FOLDERS IN HERE. NEW FOLDER MAKES ONE"
+        IF LEN(FLW.find) THEN t = "NOTHING WITH " + CHR$(34) + FLW.find + CHR$(34) + " IN ITS NAME"
+        FLW_text 8, FLW_hdr% + 12, t, FD_STATE.contentW - 16, THEME.FILE_DIALOG_fg, 0
+    END IF
+    IF FLW_hdr% THEN
+        LINE (0, 0)-(FD_STATE.contentW - 1, FLW_ROW - 1), THEME.FILE_DIALOG_header_bg, BF
+        FOR k = FD_SORT_NAME TO FD_SORT_DATE
+            FLW_column k, cx, cw
+            FLW_text cx, 3, EXPL_item$("NAME|TYPE|SIZE|DATE", k + 1), cw - _IIF(k = FD_CFG.sortField, 8, 0), THEME.DIALOG_section_fg~&, _IIF(k = FD_SORT_NAME, 0, 1)
+            IF k = FD_CFG.sortField _ANDALSO cw > 0 THEN
+                IF k = FD_SORT_NAME THEN x = cx + _UPRINTWIDTH("NAME", 8, FLW.fnt) + 7 ELSE x = cx + cw - 4
+                FOR i = 0 TO 3: LINE (x - i, _IIF(FD_CFG.sortAscending, 5 + i, 8 - i))-(x + i, _IIF(FD_CFG.sortAscending, 5 + i, 8 - i)), THEME.DIALOG_section_fg~&: NEXT i
+            END IF
+        NEXT k
+    END IF
+    FLW_bar FD_STATE.contentW, FLW_hdr%, FD_STATE.contentH - FLW_hdr%, FD_STATE.scrollOffset, FD_STATE.maxScroll, FLW.held = FLW_H_LIST
+END SUB
+
+''
+' A picture for the overlay: fitted into the box x, y, w, h (dialog px), on a checkerboard.
+' small: one that is drawn smaller than it is may be softened.
+SUB FLW_picture (img AS LONG, x AS LONG, y AS LONG, w AS LONG, h AS LONG, small AS INTEGER)
+    DIM z AS SINGLE, bx AS LONG, by AS LONG, bw AS LONG, bh AS LONG, iw AS LONG, ih AS LONG, d AS LONG, i AS LONG, j AS LONG, s AS LONG
+    IF img >= -1 _ORELSE FLW.ovl >= -1 THEN EXIT SUB
+    iw = _WIDTH(img): ih = _HEIGHT(img)
+    bx = CLNG((x - FD_STATE.contentX) * FLW.fs): by = CLNG((y - FD_STATE.contentY) * FLW.fs): bw = INT(w * FLW.fs): bh = INT(h * FLW.fs)
+    z = _MIN(bw / iw, bh / ih): IF z > 1 THEN z = INT(z)
+    i = _MAX(1, INT(iw * z)): j = _MAX(1, INT(ih * z))
+    bx = bx + (bw - i) \ 2: by = by + (bh - j) \ 2: bw = i: bh = j
+    d = _DEST: _DEST FLW.ovl
+    LINE (bx, by)-(bx + bw - 1, by + bh - 1), _RGB32(85, 85, 85), BF
+    s = _MAX(4, INT(4 * FLW.fs))
+    FOR j = 0 TO (bh - 1) \ s
+        FOR i = (j AND 1) TO (bw - 1) \ s STEP 2
+            LINE (bx + i * s, by + j * s)-(_MIN(bx + bw - 1, bx + i * s + s - 1), _MIN(by + bh - 1, by + j * s + s - 1)), _RGB32(68, 68, 68), BF
+        NEXT i
+    NEXT j
+    IF small _ANDALSO z < 1 THEN
+        _PUTIMAGE (bx, by)-(bx + bw - 1, by + bh - 1), img, FLW.ovl, , _SMOOTH
+    ELSE
+        _PUTIMAGE (bx, by)-(bx + bw - 1, by + bh - 1), img, FLW.ovl
+    END IF
+    _DEST d
+    FLW.pics = TRUE
+END SUB
+
+SUB FLW_pv_line (t AS STRING, y AS LONG, c AS _UNSIGNED LONG)
+    FLW_text 6, y, t, FD_STATE.previewW - 12, c, 0
+    y = y + 12
+END SUB
+
+SUB FLW_pv_words (t AS STRING, y AS LONG, c AS _UNSIGNED LONG) ' (a sentence: on as many lines as it needs)
+    DIM r AS STRING, ln AS STRING, w AS STRING, p AS LONG
+    r = t
+    DO WHILE LEN(r)
+        p = INSTR(r + " ", " "): w = LEFT$(r, p - 1): r = MID$(r, p + 1)
+        IF LEN(ln) > 0 _ANDALSO _UPRINTWIDTH(ln + " " + w, 8, FLW.fnt) > FD_STATE.previewW - 12 THEN FLW_pv_line ln, y, c: ln = ""
+        ln = ln + _IIF(LEN(ln) > 0, " ", "") + w
+    LOOP
+    IF LEN(ln) THEN FLW_pv_line ln, y, c
+END SUB
+
+SUB FLW_draw_preview
+    DIM e AS LONG, w AS LONG, h AS LONG, y AS LONG, src AS LONG, t AS STRING, r AS STRING, i AS LONG, n AS LONG, sz AS _INTEGER64, g AS _UNSIGNED LONG, lineN AS INTEGER, ctl AS INTEGER, k AS LONG
+    IF FD_STATE.previewW < 8 THEN EXIT SUB
+    FLW_pane FLW.pvImg, FD_STATE.previewW, FD_STATE.previewH, THEME.FILE_DIALOG_preview_bg
+    FD_STATE.pvBtnS = 0
+    w = FD_STATE.previewW - 12: y = 6: g = THEME.FILE_DIALOG_fg
+    e = FLW_one&
+    IF FLW.selN > 1 THEN
+        FOR i = 0 TO FD_STATE.visibleCount - 1
+            k = FD_filtered(i)
+            IF FD_entries(k).selected THEN n = n + 1: IF FD_entries(k).isDirectory = 0 THEN sz = sz + FD_entries(k).fileSize
+        NEXT i
+        FLW_pv_line _TOSTR$(n) + " FILES, " + FD_FS_format_size$(sz), y, THEME.FILE_DIALOG_value_fg
+    ELSEIF FLW.mode = FLW_FOLDER THEN
+        FLW_pv_words "FILES IN THIS FOLDER:", y, g
+        FOR i = 0 TO FD_STATE.entryCount - 1
+            IF y > FD_STATE.previewH - 12 THEN EXIT FOR
+            IF FD_entries(i).isDirectory = 0 _ANDALSO (FD_entries(i).isHidden = 0 _ORELSE FD_CFG.showHidden) THEN FLW_pv_line RTRIM$(FD_entries(i).fileName), y, THEME.FILE_DIALOG_value_fg: n = n + 1
+        NEXT i
+        IF n = 0 THEN FLW_pv_line "NONE", y, THEME.FILE_DIALOG_value_fg
+    ELSEIF e < 0 THEN
+        FLW_pv_words _IIF(FLW.mode = FLW_SAVE, "CLICK A FILE TO TAKE ITS NAME", "CLICK A FILE TO SEE IT"), y, g
+    ELSE
+        IF FD_STATE.pvN >= 2 THEN ctl = 14: lineN = 1
+        src = FD_STATE.previewImgHandle
+        IF src < -1 THEN r = _TOSTR$(_WIDTH(src)) + " X " + _TOSTR$(_HEIGHT(src))
+        IF FD_STATE.pvN >= 2 THEN IF FD_PV_IMG(FD_STATE.pvK) < -1 THEN src = FD_PV_IMG(FD_STATE.pvK): r = _TOSTR$(_WIDTH(src)) + " X " + _TOSTR$(_HEIGHT(src))
+        h = FD_STATE.previewH - 12 - 60 - 24 - ctl ' (the lines under it)
+        IF src < -1 THEN
+            IF h > 12 THEN
+                h = _MIN(h, _MAX(8, INT(w * _HEIGHT(src) / _WIDTH(src))))
+                IF _WIDTH(src) * 2 < w THEN h = _MIN(h, _MAX(8, w * 3 \ 4)) ' (a small one: whole pixels, not too tall)
+                FLW_picture src, FD_STATE.previewX + 6, FD_STATE.previewY + y, w, h, FD_PV_SMOOTH
+                y = y + h + 5
+            END IF
+        ELSEIF FD_PV_LATER THEN
+            FLW_pv_line "JUST A MOMENT...", y, g
+        ELSE
+            k = _MAX(1, _MIN(3, _MIN(w, h) \ 16))
+            FLW_icon FLW_icon_of%(e), 6 + (w - 12 * k) \ 2, y + 6, k: y = y + 12 * k + 16
+        END IF
+        IF ctl THEN FLW_player y: y = y + ctl + 2
+        ' the name, on up to three lines
+        t = RTRIM$(FD_entries(e).fileName): n = 0
+        DO WHILE LEN(t) > 0 _ANDALSO n < 3
+            n = n + 1: i = LEN(t)
+            DO WHILE i > 1 _ANDALSO _UPRINTWIDTH(LEFT$(t, i), 8, FLW.fnt) > w
+                i = i - 1
+                DO WHILE i > 1 _ANDALSO (ASC(t, i + 1) AND 192) = 128: i = i - 1: LOOP
+            LOOP
+            FLW_pv_line _IIF(n = 3, t, LEFT$(t, i)), y, THEME.FILE_DIALOG_value_fg
+            t = MID$(t, i + 1)
+        LOOP
+        y = y + 3
+        IF FD_entries(e).isDirectory THEN
+            FLW_pv_line "FOLDER", y, g
+        ELSE
+            IF LEN(r) THEN FLW_pv_line r, y, g
+            IF LEN(FLW.info) THEN FLW_pv_line FLW.info, y, g
+            IF lineN THEN FLW_pv_line FLW_nf$(FD_STATE.pvN, "FRAME"), y, g
+            FLW_pv_line FD_FS_format_size$(FD_entries(e).fileSize), y, g
+        END IF
+        FLW_pv_line FLW_age$(FD_entries(e).modifiedTime), y, g
+    END IF
+END SUB
+
+''
+' An animated preview's row at y: play / pause, the track, "3/8". FD_PV_mouse% reads its boxes.
+SUB FLW_player (y AS LONG)
+    DIM lw AS LONG, tx AS LONG, tw AS LONG, i AS INTEGER, c AS _UNSIGNED LONG, k AS LONG
+    c = THEME.FILE_DIALOG_value_fg
+    LINE (6, y)-STEP(12, 12), THEME.FILE_DIALOG_button_bg, BF: LINE (6, y)-STEP(12, 12), THEME.FILE_DIALOG_border, B
+    IF FD_STATE.pvPlay THEN
+        LINE (9, y + 3)-STEP(2, 6), c, BF: LINE (13, y + 3)-STEP(2, 6), c, BF
+    ELSE
+        FOR i = 0 TO 4: LINE (10 + i, y + 2 + i)-(10 + i, y + 10 - i), c: NEXT i
+    END IF
+    lw = _UPRINTWIDTH(_TOSTR$(FD_STATE.pvN) + "/" + _TOSTR$(FD_STATE.pvN), 8, FLW.fnt)
+    FLW_text FD_STATE.previewW - 6 - lw, y + 3, _TOSTR$(FD_STATE.pvK) + "/" + _TOSTR$(FD_STATE.pvN), lw + 2, THEME.FILE_DIALOG_fg, 0
+    tx = 23: tw = _MAX(8, FD_STATE.previewW - 6 - lw - 5 - tx)
+    LINE (tx, y + 5)-STEP(tw - 1, 2), THEME.FILE_DIALOG_border, BF
+    k = tx + INT(CSNG(FD_STATE.pvK - 1) * (tw - 3) / (FD_STATE.pvN - 1))
+    LINE (k, y + 1)-STEP(2, 10), c, BF
+    FD_STATE.pvBtnX = FD_STATE.previewX + 6: FD_STATE.pvBtnY = FD_STATE.previewY + y: FD_STATE.pvBtnS = 13
+    FD_STATE.pvTrkX = FD_STATE.previewX + tx: FD_STATE.pvTrkY = FD_STATE.previewY + y: FD_STATE.pvTrkW = tw: FD_STATE.pvTrkH = 13
+END SUB
+
+''
+' Load what is in view and has no thumbnail yet, a few ms a frame.
+SUB FLW_thumbs
+    DIM i AS LONG, e AS LONG, x AS LONG, y AS LONG, w AS LONG, h AS LONG, t0 AS DOUBLE, img AS LONG, sz AS INTEGER
+    IF FD_CFG.viewMode <> FD_VIEW_THUMBNAILS THEN EXIT SUB
+    t0 = TIMER(.001): sz = _MIN(256, INT(FD_CFG.thumbSize * _MAX(1, FLW.fs)))
+    FOR i = (FD_STATE.scrollOffset \ FLW_cell_h%) * FLW_cols% TO FD_STATE.visibleCount - 1
+        FLW_cell i, x, y, w, h
+        IF y > FD_STATE.contentH THEN EXIT FOR
+        e = FD_filtered(i)
+        IF FD_entries(e).isDirectory _ORELSE FD_entries(e).thumbState <> FD_THUMB_PENDING THEN _CONTINUE
+        IF FD_FS_is_image_ext%(RTRIM$(FD_entries(e).extension)) = 0 THEN FD_entries(e).thumbState = FD_THUMB_NOT_IMAGE: _CONTINUE
+        img = FD_THUMB_load_one&(FLW_path_of$(e), sz)
+        IF img < -1 THEN
+            FD_entries(e).thumbHandle = img: FD_entries(e).thumbState = FD_THUMB_LOADED
+        ELSEIF FD_LATER THEN
+            _CONTINUE ' (still being made)
+        ELSE
+            FD_entries(e).thumbState = FD_THUMB_FAILED
+        END IF
+        FLW.dirty = TRUE
+        IF TIMER(.001) - t0 > FD_THUMB_SECS _ORELSE TIMER(.001) < t0 THEN EXIT FOR
+    NEXT i
+END SUB
+
+''
+' The frame: the form, the panes over it, the pictures over those.
+SUB FLW_show (ctx AS DIALOG_CTX)
+    DIM w AS LONG, h AS LONG
+    UX_use UXW.frm
+    ARTW_put "HINT", UX_STATUS
+    DIALOG_draw_frame ctx, UXW.title
+    IF UXD_update%(UXW.frm, UXW.fw, UXW.fh) THEN UX_use UXW.frm
+    UXD_put UXW.frm, 1, UXW.th
+    FLW_geometry ctx
+    IF FLW.dirty THEN
+        FLW.dirty = FALSE: FLW.pics = FALSE
+        w = _MAX(8, CLNG((FD_STATE.contentW + _IIF(FD_STATE.previewW > 0, FD_STATE.previewX + FD_STATE.previewW - FD_STATE.contentX - FD_STATE.contentW, 0)) * ctx.fs)): h = _MAX(8, CLNG(FD_STATE.contentH * ctx.fs))
+        IF FLW.ovl < -1 THEN IF _WIDTH(FLW.ovl) <> w _ORELSE _HEIGHT(FLW.ovl) <> h THEN SAFE_FREEIMAGE FLW.ovl: FLW.ovl = 0
+        IF FLW.ovl >= -1 THEN FLW.ovl = _NEWIMAGE(w, h, 32)
+        _DEST FLW.ovl: CLS , _RGBA32(0, 0, 0, 0)
+        FLW_draw_places: FLW_draw_list: FLW_draw_preview
+    END IF
+    _PUTIMAGE (FD_STATE.placesX, FD_STATE.contentY), FLW.plImg, ctx.imgHandle
+    _PUTIMAGE (FD_STATE.contentX, FD_STATE.contentY), FLW.liImg, ctx.imgHandle
+    IF FD_STATE.previewW >= 8 THEN _PUTIMAGE (FD_STATE.previewX, FD_STATE.contentY), FLW.pvImg, ctx.imgHandle
+    _DEST ctx.imgHandle
+    DIALOG_blit_over ctx, _IIF(FLW.pics, FLW.ovl, 0), FD_STATE.contentX, FD_STATE.contentY
+END SUB
+
+' =============================================================================
+' The bars, as HTML
+' =============================================================================
+
+FUNCTION FLW_html$
+    DIM h AS STRING, q AS STRING, i AS INTEGER
+    q = CHR$(34)
+    h = "<style>" + ARTW_css$ + " form { padding: 6px; } button { white-space: nowrap; } .bar { display: flex; flex-direction: row; align-items: center; flex: 0 0 auto; margin-bottom: 5px; } .bar button { padding: 2px 6px; } .bar .g { margin-right: 8px; display: flex; flex-direction: row; }" + _
+        " .bar .ck { margin: 0 0 0 10px; white-space: nowrap; } .bar #UP { padding: 1px 4px; margin-right: 5px; height: 18px; } #UP img { width: 12px; height: 12px; } .ux-segmented button.ux-pressed { background-color: #46648c; color: #ffffff; }" + _
+        " #CR { flex: 1 1 0; min-width: 0; height: 18px; display: flex; flex-direction: row; align-items: center; background-color: var(--ux-field); border: 1px solid var(--ux-border); overflow: hidden; } #CR a { flex: 0 0 auto; height: 16px; line-height: 16px; padding: 0 4px; color: var(--theme-dialog-label-fg); text-decoration: none; cursor: pointer; white-space: nowrap; } #CR a:hover { background-color: #ffffff20; color: #ffffff; } #CR a.rest { flex: 1 1 0; min-width: 0; padding: 0; } #CR a.rest:hover { background-color: transparent; } #CR i { flex: 0 0 auto; line-height: 16px; color: var(--theme-dialog-toggle-fg); }" + _
+        " #PATH { flex: 1 1 0; min-width: 0; height: 18px; } #MK { margin: 0 5px; } #FIND { flex: 0 0 92px; width: 92px; height: 18px; }" + _
+        " .tb { margin: 0 -1px 0 0; } .tb.on { background-color: #46648c; color: #ffffff; } .pane { display: flex; flex-direction: row; flex: 1 1 0; min-height: 40px; } #LI { flex: 1 1 0; min-width: 40px; } .gap { flex: 0 0 4px; width: 4px; }" + _
+        " .bot { flex: 0 0 auto; margin-top: 5px; } .bot .row { min-height: 18px; margin: 2px 0; align-items: flex-start; } .bot .row > .nm { flex: 0 0 48px; margin-top: 4px; } .bot .row > input { height: 18px; } #TY { flex: 1 1 0; min-width: 0; display: flex; flex-direction: row; flex-wrap: wrap; } #TY button { padding: 2px 6px; margin: 0 -1px -1px 0; } .bot .to { flex: 1 1 0; min-width: 0; height: 14px; line-height: 14px; margin-top: 4px; white-space: nowrap; overflow: hidden; color: var(--theme-dialog-label-fg); }" + _
+        " .say.good { color: #8be28b; }" + FXW_button_css$("REPLACE", DLG_BTN_DANGER) + FXW_button_css$("KEEP", DLG_BTN_PLAIN) + "</style>"
+    h = h + "<form id='FILE_WINDOW'><div class='bar'><div class='g'><button id='BACK' class='tb' enable-if=" + q + "HASB = '1'" + q + " status='THE FOLDER BEFORE THIS ONE (ALT+LEFT)'>&lt; BACK</button><button id='FWD' enable-if=" + q + "HASF = '1'" + q + " status='FORWARD AGAIN (ALT+RIGHT)'>FORWARD &gt;</button></div>" + _
+        "<button id='UP' enable-if=" + q + "HASU = '1'" + q + " status='UP ONE FOLDER (BACKSPACE)'><img src='theme:FILEDIALOG/button-up-directory.png'></button>" + _
+        "<div id='CR' show-if=" + q + "PTYPE = '0'" + q + "></div><input type='text' id='PATH' name='PATH' maxlength='250' show-if=" + q + "PTYPE = '1'" + q + " status='ENTER GOES THERE, ESC LEAVES IT'>" + _
+        "<button id='MK' status='A NEW FOLDER IN THIS ONE'>NEW FOLDER</button><input type='text' id='FIND' name='FIND' maxlength='60' placeholder='FIND' status='ONLY WHAT HAS THIS IN ITS NAME. JUST TYPE TO USE IT'></div>"
+    h = h + "<div class='bar'><div class='g'>" + ARTW_seg$("VIEW", "0|1|2", "LIST|DETAILS|PICTURES", "THE NAMES|THE NAMES, TYPES, SIZES AND DATES|WHAT IS IN THEM", "") + "</div><div class='g' id='SO'></div>" + _
+        ARTW_check$("HID", "HIDDEN FILES", "FILES AND FOLDERS THE SYSTEM HIDES (CTRL+H)", "") + ARTW_check$("PVB", "PREVIEW", "THE CHOSEN FILE AT THE RIGHT", "") + "</div>"
+    h = h + "<div class='pane'><div id='PL' style='flex: 0 0 {PLW}px; width: {PLW}px;'></div><div class='gap'></div><div id='LI'></div><div class='gap' show-if=" + q + "PVB" + q + "></div><div id='PV' show-if=" + q + "PVB" + q + " style='flex: 0 0 {PVW}px; width: {PVW}px;'></div></div>"
+    h = h + "<div class='bot'>"
+    IF FLW.tyN > 0 THEN h = h + "<div class='row'><span class='nm'>" + _IIF(FLW.mode = FLW_SAVE, "SAVE AS", "SHOW") + "</span><div id='TY'></div></div>"
+    IF FLW.mode = FLW_SAVE THEN h = h + "<div class='row'><span class='nm'>NAME</span><input type='text' id='NAME' name='NAME' maxlength='250' status='ITS NAME. A WHOLE PATH IS FINE TOO'></div><div class='row'><span class='nm'>GOES TO</span><span class='to' id='TO'>{TO}</span></div>"
+    h = h + "</div><div class='say bad' show-if=" + q + "OKAY = '2' or (OKAY = '0' and BAD = '1')" + q + ">{SAY}</div><div class='say good' show-if=" + q + "OKAY = '1'" + q + ">{IIF(HINT <> '', HINT, SAY)}</div><div class='say' show-if=" + q + "OKAY = '0' and BAD = '0'" + q + ">{IIF(HINT <> '', HINT, SAY)}</div>"
+    h = h + "<div class='end' show-if=" + q + "OKAY <> '2'" + q + "><button id='OK' enable-if=" + q + "OKAY = '1'" + q + ">" + EXPL_item$("OPEN|SAVE|USE THIS FOLDER", FLW.mode + 1) + "</button><button id='CANCEL'>CANCEL</button></div>" + _
+        "<div class='end' show-if=" + q + "OKAY = '2'" + q + "><button id='REPLACE'>REPLACE IT</button><button id='KEEP'>CANCEL</button></div>"
+    FOR i = 1 TO 11
+        h = h + "<input type='hidden' name='" + EXPL_item$("HASB|HASF|HASU|PTYPE|PLW|PVW|OKAY|BAD|SAY|TO|HINT", i) + "' value='" + EXPL_item$("0|0|1|0|96|120|0|0||", i) + "'>"
+    NEXT i
+    FLW_html$ = h + "</form>"
+END FUNCTION
+
+''
+' The path as buttons: as many of its last folders as there is room for.
+SUB FLW_crumbs
+    DIM h AS STRING, r AS STRING, root AS STRING, p AS LONG, n AS INTEGER, i AS INTEGER, w AS LONG, room AS LONG, first AS INTEGER, c AS STRING, q AS STRING
+    IF LEN(FLW.crH) THEN EXIT SUB
+    q = CHR$(34): root = "/": IF MID$(FLW.cur, 2, 1) = ":" THEN root = LEFT$(FLW.cur, 3)
+    FLW_CR(0) = root: r = MID$(FLW.cur, LEN(root) + 1)
+    DO WHILE LEN(r) > 0 _ANDALSO n < 99
+        p = 1
+        DO WHILE p <= LEN(r): c = MID$(r, p, 1): IF c = "/" _ORELSE c = "\" THEN EXIT DO
+            p = p + 1
+        LOOP
+        n = n + 1: FLW_CR(n) = FD_PLAT_path_join$(FLW_CR(n - 1), LEFT$(r, p - 1)): r = MID$(r, p + 1)
+    LOOP
+    room = UX_box&("CR", 2) - 56: first = n + 1
+    DO WHILE first > 1
+        w = w + _UPRINTWIDTH(FLW_leaf$(FLW_CR(first - 1)), 8, FLW.fnt) + 14
+        IF w > room _ANDALSO first <= n THEN EXIT DO
+        first = first - 1
+    LOOP
+    h = "<a id='C_0' status=" + q + UX_html_text$(root) + q + ">" + UX_html_text$(root) + "</a>"
+    IF first > 1 THEN h = h + "<a id='C_" + _TOSTR$(first - 1) + "' status=" + q + UX_html_text$(FLW_CR(first - 1)) + q + ">...</a><i>/</i>"
+    FOR i = first TO n
+        h = h + "<a id='C_" + _TOSTR$(i) + "' status=" + q + UX_html_text$(FLW_CR(i)) + q + ">" + UX_html_text$(FLW_leaf$(FLW_CR(i))) + "</a>" + _IIF(i < n, "<i>/</i>", "")
+    NEXT i
+    h = h + "<a id='CTYPE' class='rest' status='CLICK HERE TO TYPE A PATH (CTRL+L)'></a>"
+    IF UX_html%("CR", h) THEN FLW.crH = h
+END SUB
+
+''
+' What changes in the bars: BACK / FORWARD, the path, the sorting, the types.
+SUB FLW_sync
+    DIM h AS STRING, i AS INTEGER, q AS STRING, k AS INTEGER
+    UX_use UXW.frm: q = CHR$(34)
+    ARTW_put "HASB", _IIF(FLW.backN > 0, "1", "0"): ARTW_put "HASF", _IIF(FLW.fwdN > 0, "1", "0"): ARTW_put "HASU", _IIF(FLW_is_root%(FLW.cur), "0", "1")
+    STATIC curWas AS STRING
+    IF FLW.cur <> curWas THEN curWas = FLW.cur: FLW.crH = ""
+    FLW_crumbs
+    FOR i = 1 TO 4
+        k = VAL(EXPL_item$("0|3|2|1", i))
+        h = h + "<button id='S_" + _TOSTR$(k) + "' class='tb" + _IIF(k = FD_CFG.sortField, " on", "") + "' status='" + EXPL_item$("BY NAME|THE NEWEST FIRST|THE BIGGEST FIRST|BY WHAT THEY ARE", i) + ". CLICK AGAIN: THE OTHER WAY ROUND'>" + EXPL_item$("NAME|DATE|SIZE|TYPE", i) + _IIF(k = FD_CFG.sortField, _IIF(FD_CFG.sortAscending, " &#9650;", " &#9660;"), "") + "</button>"
+    NEXT i
+    IF h <> FLW.soH THEN IF UX_html%("SO", h) THEN FLW.soH = h
+    IF FLW.tyN > 0 THEN
+        h = ""
+        FOR i = 1 TO FLW.tyN
+            h = h + "<button id='T_" + _TOSTR$(i) + "' class='tb" + _IIF(i = FLW.ty, " on", "") + "' status=" + q + _IIF(FLW.mode = FLW_SAVE, FLW_keeps$(i), FLW_ty_hint$(i)) + q + ">" + UX_html_text$(FLW_TY_LB(i)) + "</button>"
+        NEXT i
+        IF h <> FLW.tyH THEN IF UX_html%("TY", h) THEN FLW.tyH = h
+    END IF
+END SUB
+
+FUNCTION FLW_ty_hint$ (i AS INTEGER) ' the endings a filter shows
+    DIM t AS STRING, p AS LONG
+    t = UCASE$(FLW_TY_EXT(i)): IF LEN(t) = 0 THEN FLW_ty_hint$ = "WHATEVER IS THERE": EXIT FUNCTION
+    IF LEN(t) > 90 THEN t = LEFT$(t, _INSTRREV(90, t, "|") - 1) + " ..."
+    p = INSTR(t, "|")
+    DO WHILE p: ASC(t, p) = 32: p = INSTR(t, "|"): LOOP
+    FLW_ty_hint$ = t
+END FUNCTION
+
+''
+' Can it go on, and the line that says so.
+SUB FLW_state
+    DIM s AS STRING, bad AS STRING, e AS LONG, i AS LONG, nd AS LONG, nf AS LONG, warn AS INTEGER
+    s = FLW.cur + CHR$(1) + FLW.nm + CHR$(1) + _TOSTR$(FLW.ty) + CHR$(1) + FLW.note + CHR$(1) + _TOSTR$(FLW.selN) + CHR$(1) + _TOSTR$(FD_STATE.selectedIndex)
+    IF s = FLW.sig THEN EXIT SUB
+    FLW.sig = s: e = FLW_one&
+    SELECT CASE FLW.mode
+        CASE FLW_FOLDER
+            FOR i = 0 TO FD_STATE.entryCount - 1
+                IF FD_entries(i).isHidden = 0 THEN IF FD_entries(i).isDirectory THEN nd = nd + 1 ELSE nf = nf + 1
+            NEXT i
+            FLW.ok = 1: FLW.say = FLW.cur + "  -  " + FLW_nf$(nd, "FOLDER") + ", " + FLW_nf$(nf, "FILE")
+            IF e >= 0 THEN FLW.say = FLW_path_of$(e)
+            IF FLW.selN > 1 THEN FLW.ok = 0: FLW.say = "ONE FOLDER AT A TIME"
+        CASE FLW_OPEN
+            FLW.ok = 1
+            IF FLW.selN = 0 THEN
+                FLW.ok = 0: FLW.say = "CLICK A FILE. DOUBLE-CLICK OPENS IT"
+            ELSEIF FLW.selN > 1 THEN
+                FLW.say = _TOSTR$(FLW.selN) + " FILES"
+                IF FLW.multi = 0 THEN FLW.ok = 0: FLW.say = FLW.say + ". IT OPENS ONE AT A TIME"
+            ELSEIF e >= 0 THEN
+                FLW.say = _IIF(FD_entries(e).isDirectory, "A FOLDER: OPEN GOES INTO IT", "ENTER OPENS IT")
+            END IF
+        CASE FLW_SAVE
+            FLW.full = FLW_full_name$(bad)
+            FLW.ok = 0: FLW.say = bad: warn = (LEN(FLW.nm) > 0 _ANDALSO LEN(bad) > 0)
+            IF LEN(bad) = 0 THEN
+                FLW.ok = 1: FLW.say = FLW_keeps$(_IIF(FLW_type_of%(FLW.full) > 0, FLW_type_of%(FLW.full), FLW.ty))
+                IF _FILEEXISTS(FLW.full) THEN FLW.ok = 2: FLW.say = "THERE IS A FILE WITH THIS NAME"
+                IF _DIREXISTS(FLW.full) THEN FLW.ok = 0: FLW.say = "THERE IS A FOLDER WITH THIS NAME": warn = TRUE
+            END IF
+            ARTW_put "TO", FLW.full
+    END SELECT
+    ARTW_put "OKAY", _IIF(LEN(FLW.note) > 0 _ANDALSO FLW.ok < 2, "0", _TOSTR$(FLW.ok))
+    ARTW_put "BAD", _IIF(warn <> 0 _ORELSE LEN(FLW.note) > 0, "1", "0")
+    ARTW_put "SAY", _IIF(LEN(FLW.note) > 0, FLW.note, FLW.say)
+END SUB
+
+' =============================================================================
+' What can be done
+' =============================================================================
+
+''
+' OPEN / SAVE / USE THIS FOLDER.
+SUB FLW_ok (ctx AS DIALOG_CTX)
+    DIM e AS LONG, i AS LONG, n AS LONG, t AS STRING
+    FLW.note = "": FLW.sig = ""
+    IF FLW.mode = FLW_SAVE THEN ' (a folder typed there: go to it)
+        t = _TRIM$(FLW.nm)
+        IF INSTR(t, "/") > 0 _ORELSE INSTR(t, "\") > 0 _ORELSE LEFT$(t, 1) = "~" THEN
+            t = FD_PLAT_normalize_path$(t): IF FLW_whole%(t) = 0 THEN t = FD_PLAT_path_join$(FLW.cur, t)
+            IF _DIREXISTS(t) THEN FLW_go t, 0: ARTW_put "NAME", "": FLW.nm = "": EXIT SUB
+        END IF
+    END IF
+    FLW_state
+    IF FLW.ok = 0 THEN EXIT SUB
+    e = FLW_one&
+    SELECT CASE FLW.mode
+        CASE FLW_OPEN
+            IF FLW.selN = 1 THEN IF FD_entries(e).isDirectory THEN FLW_go FLW_path_of$(e), 0: EXIT SUB
+            FOR i = 0 TO FD_STATE.visibleCount - 1
+                e = FD_filtered(i)
+                IF FD_entries(e).selected _ANDALSO FD_entries(e).isDirectory = 0 _ANDALSO n < FD_MAX_MULTI_RESULTS THEN FD_multiResults(n) = FLW_path_of$(e): n = n + 1: IF n = 1 THEN FLW.result = FLW_path_of$(e)
+            NEXT i
+            IF n = 0 THEN EXIT SUB
+            FLW.count = n: t = FLW.cur
+        CASE FLW_SAVE
+            FLW.result = FLW.full: FLW.count = 1: t = FLW_clean$(FD_PLAT_path_parent$(FLW.full))
+        CASE FLW_FOLDER
+            t = FLW.cur: IF e >= 0 THEN t = FLW_path_of$(e)
+            FLW.result = t: FLW.count = 1
+    END SELECT
+    FLW_recent_add t
+    ctx.done = TRUE: ctx.result = TRUE
+END SUB
+
+''
+' One of the small boxes over this window is about to come / has gone.
+SUB FLW_after_box
+    UX_use UXW.frm
+    FLW.old2 = TRUE: FLW.held = 0: FLW.dirty = TRUE: FLW.sig = ""
+END SUB
+
+''
+' What is wrong with nm as a new name in this folder; is0 = its name now.
+FUNCTION FLW_name_bad$ (nm AS STRING, is0 AS STRING)
+    DIM i AS INTEGER, c AS STRING
+    FOR i = 1 TO LEN(nm)
+        c = MID$(nm, i, 1)
+        IF INSTR("\/:*?<>|" + CHR$(34), c) > 0 _ORELSE ASC(c) < 32 THEN FLW_name_bad$ = "A NAME CAN'T HAVE " + c: EXIT FUNCTION
+    NEXT i
+    IF nm = "." _ORELSE nm = ".." THEN FLW_name_bad$ = "NOT A NAME": EXIT FUNCTION
+    IF LCASE$(nm) = LCASE$(is0) THEN EXIT FUNCTION
+    c = FD_PLAT_path_join$(FLW.cur, nm)
+    IF _FILEEXISTS(c) _ORELSE _DIREXISTS(c) THEN FLW_name_bad$ = "THAT NAME IS TAKEN"
+END FUNCTION
+
+SUB FLW_new_folder
+    DIM t AS STRING, bad AS STRING
+    BOXW.okText = "MAKE IT"
+    t = _TRIM$(DRAW_ask$("New Folder", "ITS NAME", "new folder", "NAME NAME"))
+    FLW_after_box
+    IF LEN(t) = 0 THEN EXIT SUB
+    bad = FLW_name_bad$(t, "")
+    IF LEN(bad) = 0 THEN IF gj_fo_mkdir%(FD_PLAT_path_join$(FLW.cur, t) + CHR$(0)) = 0 THEN bad = "NO NEW FOLDERS HERE: THIS ONE CAN'T BE WRITTEN TO"
+    IF LEN(bad) THEN FLW.note = bad: EXIT SUB
+    FLW_read t
+END SUB
+
+SUB FLW_rename (e AS LONG)
+    DIM t AS STRING, nm AS STRING, bad AS STRING
+    IF e < 0 THEN EXIT SUB
+    nm = RTRIM$(FD_entries(e).fileName)
+    BOXW.okText = "RENAME"
+    t = _TRIM$(DRAW_ask$("Rename", "A new name for" + CHR$(10) + "'" + nm + "'", nm, "NAME NAME"))
+    FLW_after_box
+    IF LEN(t) = 0 _ORELSE t = nm THEN EXIT SUB
+    bad = FLW_name_bad$(t, nm)
+    IF LEN(bad) = 0 THEN IF gj_fo_move%(FD_PLAT_path_join$(FLW.cur, nm) + CHR$(0), FD_PLAT_path_join$(FLW.cur, t) + CHR$(0)) = 0 THEN bad = "IT CAN'T BE RENAMED: NO RIGHT TO"
+    IF LEN(bad) THEN FLW.note = bad: EXIT SUB
+    FLW_read t
+END SUB
+
+''
+' The selected files and folders to the trash, after a question.
+SUB FLW_delete
+    DIM i AS LONG, e AS LONG, m AS STRING, n AS LONG, stuck AS STRING, nm AS STRING, k AS LONG, p AS STRING
+    IF FLW.selN < 1 THEN EXIT SUB
+    e = FLW_one&
+    IF e >= 0 THEN m = _IIF(FD_entries(e).isDirectory, "Delete this folder and what is in it?", "Delete this file?") ELSE m = "Delete these " + _TOSTR$(FLW.selN) + "?"
+    FOR i = 0 TO FD_STATE.visibleCount - 1
+        k = FD_filtered(i)
+        IF FD_entries(k).selected THEN n = n + 1: IF n <= 6 THEN m = m + CHR$(10) + CHR$(34) + RTRIM$(FD_entries(k).fileName) + CHR$(34)
+    NEXT i
+    IF n > 6 THEN m = m + CHR$(10) + "and " + _TOSTR$(n - 6) + " more."
+    i = DRAW_confirm%(_IIF(n > 1, "Delete Files", "Delete"), m + CHR$(10) + CHR$(10) + _IIF(n > 1, "They go to the trash.", "It goes to the trash."), "!DELETE|KEEP IT")
+    FLW_after_box
+    IF i = 0 THEN EXIT SUB
+    n = 0
+    FOR i = 0 TO FD_STATE.visibleCount - 1
+        k = FD_filtered(i)
+        IF FD_entries(k).selected THEN IF gj_fo_trash%(FLW_path_of$(k) + CHR$(0)) = 0 THEN n = n + 1: nm = RTRIM$(FD_entries(k).fileName): stuck = stuck + FLW_path_of$(k) + CHR$(1)
+    NEXT i
+    IF n > 0 THEN ' (a drive with no trash, or files that are not the user's)
+        i = DRAW_confirm%("Delete", _IIF(n = 1, "The trash did not take this one:" + CHR$(10) + CHR$(34) + nm + CHR$(34), "The trash did not take " + _TOSTR$(n) + " of them.") + CHR$(10) + CHR$(10) + "This drive may have none. Deleted now, " + _IIF(n = 1, "it is", "they are") + " gone for good.", "!GONE FOR GOOD|KEEP IT")
+        FLW_after_box
+        IF i THEN
+            n = 0
+            DO WHILE LEN(stuck)
+                k = INSTR(stuck, CHR$(1)): p = LEFT$(stuck, k - 1): stuck = MID$(stuck, k + 1)
+                IF gj_fo_remove%(p + CHR$(0)) = 0 THEN n = n + 1
+            LOOP
+            IF n THEN FLW.note = "NOT DELETED: NO RIGHT TO"
+        END IF
+    END IF
+    FLW_read ""
+END SUB
+
+''
+' CUT / COPY: the selected ones wait for PASTE (the Browser's PASTE takes them too).
+SUB FLW_take (cut AS INTEGER)
+    DIM i AS LONG, k AS LONG
+    IF FLW.selN < 1 THEN EXIT SUB
+    FD_CLIP_COUNT = 0: FD_CLIP_MODE = _IIF(cut, FD_CLIP_CUT, FD_CLIP_COPY)
+    FOR i = 0 TO FD_STATE.visibleCount - 1
+        k = FD_filtered(i)
+        IF FD_entries(k).selected _ANDALSO FD_CLIP_COUNT < FD_MAX_MULTI_RESULTS THEN FD_CLIP_FILES(FD_CLIP_COUNT) = FLW_path_of$(k): FD_CLIP_COUNT = FD_CLIP_COUNT + 1
+    NEXT i
+    FLW.note = FLW_nf$(FD_CLIP_COUNT, "FILE") + _IIF(cut, " TO MOVE", " TO COPY") + ": GO TO A FOLDER, CTRL+V"
+END SUB
+
+SUB FLW_paste
+    DIM i AS LONG, s AS STRING, d AS STRING, nm AS STRING, k AS LONG, bad AS LONG, last AS STRING, p AS LONG
+    FOR i = 0 TO FD_CLIP_COUNT - 1
+        s = RTRIM$(FD_CLIP_FILES(i)): nm = FD_PLAT_path_filename$(s)
+        IF FD_CLIP_MODE = FD_CLIP_CUT _ANDALSO FLW_clean$(FD_PLAT_path_parent$(s)) = FLW.cur THEN _CONTINUE ' (there already)
+        d = FD_PLAT_path_join$(FLW.cur, nm): k = 2: p = _INSTRREV(nm, "."): IF p < 2 THEN p = LEN(nm) + 1
+        DO WHILE _FILEEXISTS(d) _ORELSE _DIREXISTS(d)
+            d = FD_PLAT_path_join$(FLW.cur, LEFT$(nm, p - 1) + " " + _TOSTR$(k) + MID$(nm, p)): k = k + 1
+        LOOP
+        IF FD_CLIP_MODE = FD_CLIP_CUT THEN k = gj_fo_move%(s + CHR$(0), d + CHR$(0)) ELSE k = gj_fo_copy%(s + CHR$(0), d + CHR$(0))
+        IF k = 0 THEN bad = bad + 1 ELSE last = FD_PLAT_path_filename$(d)
+    NEXT i
+    IF FD_CLIP_MODE = FD_CLIP_CUT THEN FD_CLIP_COUNT = 0
+    FLW_read last
+    FLW.note = "": IF bad THEN FLW.note = FLW_nf$(bad, "FILE") + _IIF(FD_CLIP_MODE = FD_CLIP_CUT, " NOT MOVED", " NOT COPIED") + ": NO RIGHT TO, OR NO ROOM"
+END SUB
+
+''
+' The right-click menu at the pointer: of the row under it, or of the folder.
+SUB FLW_menu (ctx AS DIALOG_CTX, idx AS LONG)
+    DIM n AS INTEGER, e AS LONG, v AS INTEGER, p AS STRING, isDir AS INTEGER
+    IF idx >= 0 THEN
+        IF FD_entries(FD_filtered(idx)).selected = 0 THEN FLW_pick idx, 0: FLW_show ctx
+        e = FLW_one&: p = FLW.cur
+        IF e >= 0 THEN isDir = FD_entries(e).isDirectory: IF isDir THEN p = FLW_path_of$(e)
+    ELSE
+        e = -1: p = FLW.cur
+    END IF
+    POPUP_MENU_clear_items
+    IF idx >= 0 THEN
+        IF e >= 0 THEN
+            POPUP_MENU_set_item n, "OPEN", "", 1, 0: n = n + 1
+            POPUP_MENU_set_item n, "RENAME", "F2", 2, 0: n = n + 1
+        END IF
+        POPUP_MENU_set_item n, "CUT", "CTRL+X", 3, 0: n = n + 1
+        POPUP_MENU_set_item n, "COPY", "CTRL+C", 4, 0: n = n + 1
+        POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
+    ELSE
+        POPUP_MENU_set_item n, "NEW FOLDER", "", 8, 0: n = n + 1
+        IF FD_CLIP_COUNT > 0 THEN POPUP_MENU_set_item n, "PASTE " + _TOSTR$(FD_CLIP_COUNT) + _IIF(FD_CLIP_MODE = FD_CLIP_CUT, " (MOVE)", " (COPY)"), "CTRL+V", 9, 0: n = n + 1
+    END IF
+    IF idx < 0 _ORELSE isDir THEN POPUP_MENU_set_item n, _IIF(FLW_is_mine%(p), "REMOVE FROM MY PLACES", "ADD TO MY PLACES"), "", 5, 0: n = n + 1
+    POPUP_MENU_set_item n, "SHOW IN THE FILE MANAGER", "", 6, 0: n = n + 1
+    IF idx >= 0 THEN
+        POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
+        POPUP_MENU_set_item n, "DELETE", "DEL", 7, 0: n = n + 1
+    END IF
+    v = DRAW_modal_menu%(n, MOUSE_px%(_MOUSEX), MOUSE_px%(_MOUSEY), "filemenu")
+    FLW_after_box
+    FLW.note = ""
+    SELECT CASE v
+        CASE 1: IF isDir THEN FLW_go p, 0 ELSE FLW_ok ctx
+        CASE 2: FLW_rename e
+        CASE 3: FLW_take TRUE
+        CASE 4: FLW_take FALSE
+        CASE 5: FLW_mine_toggle p
+        CASE 6: FD_INPUT_reveal_folder_os p
+        CASE 7: FLW_delete
+        CASE 8: FLW_new_folder
+        CASE 9: FLW_paste
+    END SELECT
+END SUB
+
+' =============================================================================
+' The mouse and the keys
+' =============================================================================
+
+FUNCTION FLW_in% (ctx AS DIALOG_CTX, x AS LONG, y AS LONG, w AS LONG, h AS LONG)
+    FLW_in% = (ctx.mx >= x _ANDALSO ctx.my >= y _ANDALSO ctx.mx < x + w _ANDALSO ctx.my < y + h)
+END FUNCTION
+
+''
+' The panes, their scrollbars, the lines between them, the window's edges. TRUE = the form does
+' not see this frame's buttons and wheel.
+FUNCTION FLW_mouse% (ctx AS DIALOG_CTX)
+    DIM jc AS INTEGER, r2 AS INTEGER, c AS STRING, t0 AS LONG, tl AS LONG, hov AS LONG, w AS LONG, h AS LONG, y AS LONG, how AS INTEGER, x AS LONG, cw AS LONG, k AS INTEGER, inPl AS INTEGER, inLi AS INTEGER, b4 AS INTEGER, b5 AS INTEGER
+    jc = (ctx.justClicked <> 0 _ANDALSO ctx.moveDrag = 0): r2 = (ctx.mb2raw <> 0 _ANDALSO FLW.old2 = 0 _ANDALSO ctx.inputArmed <> 0): FLW.old2 = ctx.mb2raw
+    b4 = _MOUSEBUTTON(4): b5 = _MOUSEBUTTON(5)
+    IF b4 _ANDALSO FLW.old4 = 0 THEN FLW_step TRUE
+    IF b5 _ANDALSO FLW.old5 = 0 THEN FLW_step FALSE
+    FLW.old4 = b4: FLW.old5 = b5
+    IF jc _ORELSE r2 THEN FLW.note = "": FLW.sig = ""
+    c = "DEFAULT"
+    ' ----- a drag going on -----
+    IF FLW.held THEN
+        FLW_mouse% = TRUE
+        IF ctx.mb1raw = 0 THEN
+            IF FLW.held = FLW_H_SEEK THEN FD_STATE.mouseB1 = FALSE: k = FD_PV_mouse%(ctx.mx, ctx.my, FALSE)
+            FLW.held = 0: FLW.dirty = TRUE: EXIT FUNCTION
+        END IF
+        SELECT CASE FLW.held
+            CASE FLW_H_LIST
+                h = FD_STATE.contentH - FLW_hdr%: FLW_thumb h, FD_STATE.maxScroll, FD_STATE.scrollOffset, t0, tl
+                FD_STATE.scrollOffset = FLW.g0 + (ctx.my - FLW.gy) * FD_STATE.maxScroll \ _MAX(1, h - tl)
+            CASE FLW_H_PLACES
+                FLW_thumb FD_STATE.placesH, FLW.plMax, FLW.plTop, t0, tl
+                FLW.plTop = FLW.g0 + (ctx.my - FLW.gy) * FLW.plMax \ _MAX(1, FD_STATE.placesH - tl)
+            CASE FLW_H_LEFT: FLW_split_set FLW.g0 + ctx.mx - FLW.gx, FALSE: c = "HORIZONTAL"
+            CASE FLW_H_RIGHT: FLW_split_set FLW.g0 - ctx.mx + FLW.gx, TRUE: c = "HORIZONTAL"
+            CASE FLW_H_SEEK: FD_STATE.mouseB1 = TRUE: k = FD_PV_mouse%(ctx.mx, ctx.my, FALSE)
+            CASE FLW_H_SIZE
+                w = ctx.w: h = ctx.h
+                IF FLW.g1 AND 1 THEN w = _MAX(FLW_MIN_W, _MIN(INT(_WIDTH(0) / ctx.fs) - ctx.x, ctx.mx + 1 + FLW.gx))
+                IF FLW.g1 AND 2 THEN h = _MAX(FLW_MIN_H, _MIN(INT(_HEIGHT(0) / ctx.fs) - ctx.y, ctx.my + 1 + FLW.gy))
+                c = EXPL_item$("HORIZONTAL|VERTICAL|TOPLEFT_BOTTOMRIGHT", CINT(FLW.g1))
+                IF w <> ctx.w _ORELSE h <> ctx.h THEN
+                    ctx.w = w: ctx.h = h
+                    IF _DEST = ctx.imgHandle THEN _DEST 0
+                    SAFE_FREEIMAGE ctx.imgHandle: ctx.imgHandle = _NEWIMAGE(w, h, 32)
+                    UXW.fw = w - 2: UXW.fh = h - UXW.th - 1
+                    CFG.FD_DIALOG_W% = CINT(w * ctx.fs): CFG.FD_DIALOG_H% = CINT(h * ctx.fs)
+                END IF
+        END SELECT
+        FLW_scroll_range: FLW.dirty = TRUE
+        FLW_cursor c
+        EXIT FUNCTION
+    END IF
+    IF UXW.held THEN EXIT FUNCTION
+    ' ----- the edges, the lines between the panes -----
+    k = TXV_size_at%(ctx)
+    IF k THEN
+        k = _IIF(k = TXV_DRAG_SIZE_X, 1, _IIF(k = TXV_DRAG_SIZE_Y, 2, 3))
+        c = EXPL_item$("HORIZONTAL|VERTICAL|TOPLEFT_BOTTOMRIGHT", k)
+        IF jc THEN FLW.held = FLW_H_SIZE: FLW.g1 = k: FLW.gx = ctx.w - 1 - ctx.mx: FLW.gy = ctx.h - 1 - ctx.my: FLW_mouse% = TRUE
+    ELSEIF FLW_in%(ctx, FD_STATE.placesX + FD_STATE.placesW, FD_STATE.contentY, 4, FD_STATE.contentH) THEN
+        c = "HORIZONTAL": IF jc THEN FLW.held = FLW_H_LEFT: FLW.gx = ctx.mx: FLW.g0 = FD_STATE.placesW: FLW_mouse% = TRUE
+    ELSEIF FD_STATE.previewW > 0 _ANDALSO FLW_in%(ctx, FD_STATE.previewX - 4, FD_STATE.contentY, 4, FD_STATE.contentH) THEN
+        c = "HORIZONTAL": IF jc THEN FLW.held = FLW_H_RIGHT: FLW.gx = ctx.mx: FLW.g0 = FD_STATE.previewW: FLW_mouse% = TRUE
+    END IF
+    FLW_cursor c
+    IF c <> "DEFAULT" THEN EXIT FUNCTION
+    ' ----- the places -----
+    hov = 0
+    inPl = FLW_in%(ctx, FD_STATE.placesX, FD_STATE.contentY, FD_STATE.placesW, FD_STATE.placesH)
+    IF inPl THEN
+        FLW_mouse% = TRUE: y = ctx.my - FD_STATE.contentY
+        IF ctx.mwheel THEN FLW.plTop = FLW.plTop + ctx.mwheel * FLW_ROW * 3: FLW_scroll_range: FLW.dirty = TRUE
+        IF FLW.plMax > 0 _ANDALSO ctx.mx >= FD_STATE.placesX + FD_STATE.placesW - FLW_SB THEN
+            IF jc THEN
+                FLW_thumb FD_STATE.placesH, FLW.plMax, FLW.plTop, t0, tl
+                IF y < t0 _ORELSE y >= t0 + tl THEN FLW.plTop = (y - tl \ 2) * FLW.plMax \ _MAX(1, FD_STATE.placesH - tl): FLW_scroll_range
+                FLW.held = FLW_H_PLACES: FLW.gy = ctx.my: FLW.g0 = FLW.plTop: FLW.dirty = TRUE
+            END IF
+        ELSE
+            hov = (y - 2 + FLW.plTop) \ FLW_ROW + 1: IF hov < 1 _ORELSE hov > FLW.plN THEN hov = 0
+            IF hov THEN IF FLW_PL(hov).head THEN hov = 0
+            IF jc THEN IF UX_typing% THEN UX_blur
+            IF jc _ANDALSO hov > 0 THEN FLW_go FLW_PL(hov).path, 0
+        END IF
+    END IF
+    IF hov <> FLW.plHover THEN
+        FLW.plHover = hov: FLW.dirty = TRUE
+        UX_host_status _IIF(hov > 0, FLW_PL(_MAX(1, hov)).path, "")
+    END IF
+    ' ----- the files -----
+    hov = -1
+    inLi = FLW_in%(ctx, FD_STATE.contentX, FD_STATE.contentY, FD_STATE.contentW, FD_STATE.contentH)
+    IF inLi THEN
+        FLW_mouse% = TRUE: x = ctx.mx - FD_STATE.contentX: y = ctx.my - FD_STATE.contentY
+        IF ctx.mwheel THEN
+            IF (UX_mods% AND 1) <> 0 _ANDALSO FD_CFG.viewMode = FD_VIEW_THUMBNAILS THEN ' (bigger, smaller)
+                k = _MAX(32, _MIN(160, FD_CFG.thumbSize - ctx.mwheel * 16))
+                IF k <> FD_CFG.thumbSize THEN FD_CFG.thumbSize = k: FLW_thumbs_again: FLW_reveal
+            ELSE
+                FD_STATE.scrollOffset = FD_STATE.scrollOffset + ctx.mwheel * _IIF(FD_CFG.viewMode = FD_VIEW_THUMBNAILS, FLW_cell_h%, FLW_ROW * 3)
+            END IF
+            FLW_scroll_range: FLW.dirty = TRUE
+        END IF
+        IF FD_STATE.maxScroll > 0 _ANDALSO x >= FD_STATE.contentW - FLW_SB THEN
+            IF jc _ANDALSO y >= FLW_hdr% THEN
+                h = FD_STATE.contentH - FLW_hdr%: y = y - FLW_hdr%
+                FLW_thumb h, FD_STATE.maxScroll, FD_STATE.scrollOffset, t0, tl
+                IF y < t0 _ORELSE y >= t0 + tl THEN FD_STATE.scrollOffset = (y - tl \ 2) * FD_STATE.maxScroll \ _MAX(1, h - tl): FLW_scroll_range
+                FLW.held = FLW_H_LIST: FLW.gy = ctx.my: FLW.g0 = FD_STATE.scrollOffset: FLW.dirty = TRUE
+            END IF
+        ELSEIF y < FLW_hdr% THEN
+            IF jc THEN
+                FOR k = FD_SORT_NAME TO FD_SORT_DATE
+                    FLW_column k, w, cw
+                    IF cw > 0 _ANDALSO x >= w - 2 _ANDALSO x < w + cw + 2 THEN FLW_sort_by k: EXIT FOR
+                NEXT k
+            END IF
+        ELSE
+            hov = FLW_row_at&(x, y)
+            IF jc _ORELSE r2 THEN IF UX_typing% THEN UX_blur
+            IF jc THEN
+                IF hov < 0 THEN
+                    IF (UX_mods% AND 3) = 0 THEN FLW_none: FLW_picked
+                ELSEIF ctx.dblClick _ANDALSO FLW.selN = 1 _ANDALSO FD_STATE.selectedIndex = hov THEN
+                    IF FD_entries(FD_filtered(hov)).isDirectory THEN
+                        FLW_go FLW_path_of$(FD_filtered(hov)), 0
+                    ELSEIF FLW.mode = FLW_OPEN THEN
+                        FLW_ok ctx
+                    END IF
+                ELSE
+                    how = _IIF(UX_mods% AND 1, 1, _IIF(UX_mods% AND 2, 2, 0))
+                    FLW_pick hov, how
+                END IF
+            ELSEIF r2 THEN
+                IF hov < 0 THEN FLW_none: FLW_picked: FLW_show ctx
+                FLW_menu ctx, hov
+                hov = -1
+            END IF
+        END IF
+    END IF
+    IF hov >= FD_STATE.visibleCount THEN hov = -1 ' (another folder by now)
+    IF hov <> FD_STATE.hoverIndex THEN FD_STATE.hoverIndex = hov: FLW.dirty = TRUE
+    ' ----- the preview -----
+    IF FD_STATE.previewW > 0 _ANDALSO FLW_in%(ctx, FD_STATE.previewX, FD_STATE.contentY, FD_STATE.previewW, FD_STATE.contentH) THEN
+        FLW_mouse% = TRUE
+        IF jc THEN
+            FD_STATE.mouseB1 = TRUE
+            IF FD_PV_mouse%(ctx.mx, ctx.my, TRUE) THEN FLW.held = FLW_H_SEEK
+            FLW.dirty = TRUE
+        END IF
+    END IF
+END FUNCTION
+
+SUB FLW_cursor (c AS STRING)
+    IF c <> FLW.curW THEN _MOUSESHOW c: FLW.curW = c
+END SUB
+
+SUB FLW_thumbs_again ' (another size: made again)
+    DIM i AS LONG
+    FD_THUMB_invalidate_all
+    FOR i = 0 TO FD_STATE.entryCount - 1: FD_entries(i).thumbHandle = -1: FD_entries(i).thumbState = FD_THUMB_PENDING: NEXT i
+END SUB
+
+''
+' The places' / the preview's width, the files keeping some room.
+SUB FLW_split_set (w AS LONG, pv AS INTEGER)
+    DIM most AS LONG, v AS LONG
+    most = UXW.fw - 12 - 8 - 150 - _IIF(pv, VAL(UX_get$("PLW")), _IIF(FD_CFG.showPreview, VAL(UX_get$("PVW")), 0))
+    v = _MAX(60, _MIN(most, w))
+    ARTW_put _IIF(pv, "PVW", "PLW"), _TOSTR$(v)
+    IF pv THEN CFG.FD_DIALOG_PREVIEW_W% = CINT(v * FLW.fs) ELSE CFG.FD_DIALOG_PLACES_W% = CINT(v * FLW.fs)
+END SUB
+
+SUB FLW_type_path
+    FLW.typing = TRUE: FLW.note = "": FLW.sig = ""
+    ARTW_put "PATH", FLW.cur: ARTW_put "PTYPE", "1": FLW.focus = "PATH"
+END SUB
+
+SUB FLW_type_end
+    IF UX_typing% THEN UX_blur
+    FLW.typing = FALSE: FLW.note = "": FLW.sig = "": ARTW_put "PTYPE", "0"
+END SUB
+
+''
+' A move with the arrows: dx rows sideways, dy down.
+SUB FLW_move (dx AS LONG, dy AS LONG, ext AS INTEGER)
+    DIM i AS LONG, c AS LONG
+    IF FD_STATE.visibleCount < 1 THEN EXIT SUB
+    c = 1: IF FD_CFG.viewMode = FD_VIEW_THUMBNAILS THEN c = FLW_cols%
+    i = FD_STATE.selectedIndex
+    IF i < 0 THEN i = 0 ELSE i = i + dx + dy * c
+    FLW_pick _MAX(0, _MIN(FD_STATE.visibleCount - 1, i)), _IIF(ext, 2, 0)
+END SUB
+
+SUB FLW_key (ctx AS DIALOG_CTX, k AS LONG)
+    DIM ctrl AS INTEGER, alt AS INTEGER, foc AS STRING, page AS LONG, ext AS INTEGER, i AS LONG, r AS INTEGER, typed AS INTEGER
+    ctrl = UX_mods% AND 1: ext = UX_mods% AND 2: alt = UX_mods% AND 4
+    typed = UX_typing%: foc = UCASE$(UX_focused$)
+    IF k > 0 _ANDALSO k <> 100303 _ANDALSO k <> 100304 _ANDALSO k <> 100305 _ANDALSO k <> 100306 _ANDALSO LEN(FLW.note) > 0 THEN FLW.note = "": FLW.sig = ""
+    ' ----- whatever has the keyboard -----
+    SELECT CASE k
+        CASE 27
+            IF FLW.typing THEN
+                FLW_type_end
+            ELSEIF LEN(UX_get$("FIND")) THEN
+                IF typed THEN UX_blur
+                UX_set "FIND", ""
+            ELSE
+                ctx.done = TRUE: ctx.result = FALSE
+            END IF
+            EXIT SUB
+        CASE 13
+            IF FLW.typing THEN
+                IF typed THEN UX_blur
+                FLW_go UX_get$("PATH"), 0
+                IF FLW.typing THEN FLW.focus = "PATH" ELSE IF FLW.mode = FLW_SAVE THEN FLW.focus = "NAME"
+            ELSE
+                IF typed THEN UX_blur
+                FLW_read_fields
+                FLW_ok ctx
+                IF ctx.done = 0 _ANDALSO foc = "NAME" THEN FLW.focus = "NAME"
+            END IF
+            EXIT SUB
+        CASE 16128: FLW_read "": EXIT SUB ' (F5)
+        CASE 19200: IF alt THEN FLW_step TRUE: EXIT SUB
+        CASE 19712: IF alt THEN FLW_step FALSE: EXIT SUB
+        CASE 34304: UXW_key ctx, k: UX_use UXW.frm: EXIT SUB
+    END SELECT
+    IF ctrl THEN
+        SELECT CASE k
+            CASE 12, 76, 108: FLW_type_path: EXIT SUB ' (Ctrl+L)
+            CASE 72, 104: UX_set "HID", _IIF(FD_CFG.showHidden, "0", "-1"): EXIT SUB ' (Ctrl+H)
+        END SELECT
+    END IF
+    page = _MAX(1, (FD_STATE.contentH - FLW_hdr%) \ FLW_cell_h% - 1)
+    IF typed _ANDALSO foc = "FIND" THEN ' (the list can be gone through while a name is typed)
+        SELECT CASE k
+            CASE 18432: FLW_move 0, -1, FALSE: EXIT SUB
+            CASE 20480: FLW_move 0, 1, FALSE: EXIT SUB
+            CASE 18688: FLW_move 0, -page, FALSE: EXIT SUB
+            CASE 20736: FLW_move 0, page, FALSE: EXIT SUB
+        END SELECT
+    END IF
+    IF typed THEN UXW_key ctx, k: UX_use UXW.frm: EXIT SUB
+    ' ----- the list -----
+    SELECT CASE k
+        CASE 18432: FLW_move 0, -1, ext
+        CASE 20480: FLW_move 0, 1, ext
+        CASE 19200: IF FD_CFG.viewMode = FD_VIEW_THUMBNAILS THEN FLW_move -1, 0, ext
+        CASE 19712: IF FD_CFG.viewMode = FD_VIEW_THUMBNAILS THEN FLW_move 1, 0, ext
+        CASE 18688: FLW_move 0, -page, ext
+        CASE 20736: FLW_move 0, page, ext
+        CASE 18176: FLW_pick 0, _IIF(ext, 2, 0)
+        CASE 20224: FLW_pick FD_STATE.visibleCount - 1, _IIF(ext, 2, 0)
+        CASE 15360: FLW_rename FLW_one&
+        CASE 21248: FLW_delete
+        CASE 8: FLW_up
+        CASE 1, 3, 22, 24, 65, 97, 67, 99, 86, 118, 88, 120
+            IF ctrl = 0 THEN GOTO flw_letter
+            SELECT CASE k
+                CASE 1, 65, 97
+                    IF FD_STATE.visibleCount > 0 THEN
+                        FOR i = 0 TO FD_STATE.visibleCount - 1
+                            FD_entries(FD_filtered(i)).selected = (FD_entries(FD_filtered(i)).isDirectory = 0)
+                        NEXT i
+                        IF FD_STATE.selectedIndex < 0 THEN FD_STATE.selectedIndex = 0
+                        FLW_picked
+                    END IF
+                CASE 3, 67, 99: FLW_take FALSE
+                CASE 24, 88, 120: FLW_take TRUE
+                CASE 22, 86, 118: FLW_paste
+            END SELECT
+        CASE ELSE
+            flw_letter:
+            IF k > 32 _ANDALSO k < 127 _ANDALSO ctrl = 0 _ANDALSO alt = 0 THEN ' (just type: FIND)
+                IF UX_focus%("[name=FIND]") THEN r = UXD_key%(UXW.frm, k)
+                IF r = 0 THEN _LOGTRACE "FILE WINDOW: FIND did not take" + STR$(k)
+            ELSE
+                UXW_key ctx, k
+            END IF
+            UX_use UXW.frm
+    END SELECT
+END SUB
+
+''
+' FIND and NAME as they are now; what depends on them follows.
+SUB FLW_read_fields
+    DIM t AS STRING, i AS LONG, a AS LONG
+    t = _TRIM$(UX_get$("FIND"))
+    IF t <> FLW.find THEN
+        FLW.find = t: FD_STATE.scrollOffset = 0
+        FLW_none: FLW_list
+        a = -1
+        IF LEN(t) > 0 _ANDALSO FLW.mode = FLW_OPEN THEN ' (Enter opens the first one)
+            FOR i = FD_STATE.visibleCount - 1 TO 0 STEP -1
+                IF FD_entries(FD_filtered(i)).isDirectory = 0 _ORELSE a < 0 THEN a = i
+            NEXT i
+        END IF
+        IF a >= 0 THEN FLW_pick a, 0 ELSE FLW_picked
+    END IF
+    IF FLW.mode = FLW_SAVE THEN IF UX_get$("NAME") <> FLW.nm THEN FLW_named UX_get$("NAME")
+END SUB
+
+SUB FLW_click (ctx AS DIALOG_CTX, id AS STRING)
+    DIM t AS STRING, e AS STRING
+    FLW.note = "": FLW.sig = ""
+    SELECT CASE id
+        CASE "OK", "REPLACE": FLW_ok ctx
+        CASE "CANCEL", "KEEP": ctx.done = TRUE: ctx.result = FALSE
+        CASE "BACK": FLW_step TRUE
+        CASE "FWD": FLW_step FALSE
+        CASE "UP": FLW_up
+        CASE "MK": FLW_new_folder
+        CASE "CTYPE": FLW_type_path
+        CASE ELSE
+            SELECT CASE LEFT$(id, 2)
+                CASE "C_": FLW_go FLW_CR(VAL(MID$(id, 3))), 0
+                CASE "S_": FLW_sort_by VAL(MID$(id, 3))
+                CASE "T_"
+                    FLW.ty = _MAX(1, _MIN(FLW.tyN, VAL(MID$(id, 3)))): FLW.dirty = TRUE
+                    IF FLW.mode = FLW_SAVE THEN ' (its ending is the button's now)
+                        t = RTRIM$(FLW.nm)
+                        IF FLW_type_of%(t) THEN e = FLW_ends$(t, FLW_type_of%(t)): FLW.nm = LEFT$(t, LEN(t) - LEN(e)): ARTW_put "NAME", FLW.nm
+                    ELSE
+                        FLW_list: FLW_picked
+                    END IF
+            END SELECT
+    END SELECT
+END SUB
+
+' =============================================================================
+' The window
+' =============================================================================
+
+''
+' Show it. The answer: how many files (FLW.result the first, all in FD_multiResults), 0 = cancelled,
+' -1 = it can't be shown now (before the first frame): the library's dialog has to do.
+FUNCTION FLW_run& (mode AS INTEGER, title AS STRING, startDir AS STRING, filters AS STRING, defFilter AS INTEGER, defName AS STRING, defExt AS STRING, multi AS INTEGER)
+    DIM ctx AS DIALOG_CTX, keep AS UXW_OBJ, ev AS UX_EVENT_OBJ, d AS LONG, under AS LONG, z AS FLW_OBJ, st AS FD_STATE_OBJ, scl AS INTEGER, w AS LONG, h AS LONG, p AS STRING, nm AS STRING, iconWas AS INTEGER, k AS LONG, hit AS STRING, r AS INTEGER, m1 AS INTEGER, m2 AS INTEGER, m3 AS INTEGER
+    FLW_run& = -1
+    IF BOXW_ready% = 0 _ORELSE FLW.isOpen THEN EXIT FUNCTION
+    keep = UXW: ev = UX_EVENT: d = _DEST
+    IF DIALOG_DEPTH > 0 THEN under = _COPYIMAGE(0, 32) ' (the window it is opened from stays under it)
+    BROWSER_suspend_for_modal
+    FLW = z: FLW.isOpen = TRUE: FLW.mode = mode: FLW.multi = multi: FLW.dirty = TRUE
+    FD_PV_clear: FD_STATE = st
+    FD_STATE.imgHandle = -1: FD_STATE.screenShot = -1: FD_STATE.previewImgHandle = -1: FD_STATE.selectedIndex = -1: FD_STATE.hoverIndex = -1: FD_STATE.anchorIndex = -1
+    FD_load_config: iconWas = FD_CFG.iconScale
+    DRAW_FD_apply_font_scale
+    FD_THEME_init: DRAW_FD_load_icons: FD_THUMB_init
+    IF FD_CFG.thumbSize < 32 THEN FD_CFG.thumbSize = 64
+    IF FD_CFG.thumbSize > 160 THEN FD_CFG.thumbSize = 160
+    FLW_types filters, defFilter, defExt
+    ' where it starts: a folder, or a file in one
+    p = FLW_clean$(startDir): nm = _TRIM$(defName)
+    IF INSTR(startDir, "/") = 0 _ANDALSO INSTR(startDir, "\") = 0 _ANDALSO _DIREXISTS(startDir) = 0 THEN ' (only a name: at home, not where DRAW was started)
+        IF LEN(nm) = 0 _ANDALSO mode = FLW_SAVE THEN nm = _TRIM$(startDir)
+        p = ""
+    END IF
+    IF LEN(p) > 0 _ANDALSO _DIREXISTS(p) = 0 THEN
+        IF LEN(nm) = 0 _ANDALSO mode = FLW_SAVE THEN nm = FD_PLAT_path_filename$(p)
+        p = FD_PLAT_path_parent$(p)
+    END IF
+    IF LEN(p) = 0 _ORELSE _DIREXISTS(p) = 0 THEN p = FD_PLAT_get_home_dir$
+    IF INSTR(nm, "/") > 0 _ORELSE INSTR(nm, "\") > 0 THEN nm = FD_PLAT_path_filename$(nm)
+    ' its size
+    scl = DIALOG_fit_scale%(FLW_MIN_W, FLW_MIN_H, FD_CFG.contentFontScale)
+    w = _IIF(CFG.FD_DIALOG_W% > 0, CFG.FD_DIALOG_W% \ scl, 620): h = _IIF(CFG.FD_DIALOG_H% > 0, CFG.FD_DIALOG_H% \ scl, 400)
+    w = _MAX(FLW_MIN_W, _MIN(_WIDTH(0) \ scl - 8, w)): h = _MAX(FLW_MIN_H, _MIN(_HEIGHT(0) \ scl - 8, h))
+    UXW.scale = scl
+    UXW_open ctx, FLW_html$, CINT(w), CINT(h), title
+    IF UXW.frm <= 0 THEN
+        UXW = keep: UX_EVENT = ev: _DEST d: FLW.isOpen = FALSE
+        IF under < -1 THEN SAFE_FREEIMAGE under
+        FLW_free iconWas: BROWSER_resume_after_modal
+        EXIT FUNCTION
+    END IF
+    IF under < -1 THEN SAFE_FREEIMAGE ctx.screenShot: ctx.screenShot = under
+    IF CFG.FD_DIALOG_LAST_X% >= 0 _ANDALSO CFG.FD_DIALOG_LAST_Y% >= 0 THEN
+        ctx.x = _MAX(0, _MIN(INT(_WIDTH(0) / ctx.fs) - ctx.w, INT(CFG.FD_DIALOG_LAST_X% / ctx.fs)))
+        ctx.y = _MAX(0, _MIN(INT(_HEIGHT(0) / ctx.fs) - ctx.h, INT(CFG.FD_DIALOG_LAST_Y% / ctx.fs)))
+    END IF
+    FLW.fnt = ctx.fontH: FLW.fs = ctx.fs
+    UX_set "VIEW", _TOSTR$(FD_CFG.viewMode): UX_set "HID", _IIF(FD_CFG.showHidden, "-1", "0"): UX_set "PVB", _IIF(FD_CFG.showPreview, "-1", "0")
+    w = CFG.FD_DIALOG_PLACES_W%: h = CFG.FD_DIALOG_PREVIEW_W%
+    UX_set "PLW", "96": UX_set "PVW", "124"
+    IF w > 0 THEN FLW_split_set INT(w / ctx.fs), FALSE
+    IF h > 0 THEN FLW_split_set INT(h / ctx.fs), TRUE
+    IF mode = FLW_SAVE THEN UX_set "NAME", nm: FLW_named nm: FLW.focus = "NAME"
+    FLW_places
+    FLW_go p, 0
+    UXW.grab = TRUE
+    _KEYCLEAR
+    DO
+        DIALOG_poll_mouse ctx
+        UX_use UXW.frm
+        r = FLW_mouse%(ctx)
+        IF ctx.done THEN EXIT DO
+        UX_use UXW.frm
+        m1 = ctx.mb1raw: m2 = ctx.mb2raw: m3 = ctx.mb3raw
+        IF r THEN ctx.mb1raw = 0: ctx.mb2raw = 0: ctx.mb3raw = 0
+        UXW_feed ctx ' (UXW.grab: the keys and the wheel are read here)
+        ctx.mb1raw = m1: ctx.mb2raw = m2: ctx.mb3raw = m3
+        DO
+            k = _KEYHIT
+            IF k = 0 _ORELSE ctx.done <> 0 THEN EXIT DO
+            FLW_key ctx, k
+            UX_use UXW.frm
+        LOOP
+        DO WHILE UX_poll%
+            hit = "": IF UX_EVENT.kind = UX_EV_CLICK THEN hit = UCASE$(UX_EVENT.target)
+            IF LEN(hit) > 0 _ANDALSO ctx.done = 0 THEN FLW_read_fields: FLW_click ctx, hit: UX_use UXW.frm
+        LOOP
+        IF ctx.done THEN EXIT DO
+        IF FLW.typing _ANDALSO FLW.focus = "" _ANDALSO UCASE$(UX_focused$) <> "PATH" THEN FLW_type_end ' (a click elsewhere)
+        FLW_read_fields
+        k = VAL(UX_get$("VIEW")): IF k <> FD_CFG.viewMode THEN FD_CFG.viewMode = k: FD_STATE.scrollOffset = 0: FLW_scroll_range: FLW_reveal: FLW.dirty = TRUE
+        IF (FD_CFG.showHidden <> 0) <> ARTW_on%("HID") THEN FD_CFG.showHidden = ARTW_on%("HID"): FLW_list: FLW_picked
+        IF (FD_CFG.showPreview <> 0) <> ARTW_on%("PVB") THEN FD_CFG.showPreview = ARTW_on%("PVB"): FLW_picked
+        FLW_state
+        FLW_thumbs
+        IF FD_PV_tick% THEN FLW.dirty = TRUE
+        FLW_sync
+        FLW_show ctx
+        IF LEN(FLW.focus) THEN hit = FLW.focus: FLW.focus = "": UX_use UXW.frm: UXW_focus hit
+        FLW_dump ctx, TRUE
+    LOOP
+    IF ctx.result = 0 THEN FLW.count = 0: FLW.result = ""
+    FLW_dump ctx, FALSE
+    CFG.FD_DIALOG_LAST_X% = CINT(ctx.x * ctx.fs): CFG.FD_DIALOG_LAST_Y% = CINT(ctx.y * ctx.fs)
+    _MOUSESHOW "DEFAULT"
+    FLW_free iconWas
+    UXW_close ctx
+    IF DIALOG_DEPTH > 0 THEN POINTER_dialog_hide ' (back in the window under it)
+    UXW = keep: UX_EVENT = ev: _DEST d
+    _KEYCLEAR
+    FLW.isOpen = FALSE
+    BROWSER_resume_after_modal
+    FLW_run& = FLW.count
+END FUNCTION
+
+SUB FLW_free (iconWas AS INTEGER)
+    IF _DEST = FLW.ovl _ORELSE _DEST = FLW.plImg _ORELSE _DEST = FLW.liImg _ORELSE _DEST = FLW.pvImg THEN _DEST 0
+    SAFE_FREEIMAGE FLW.ovl: SAFE_FREEIMAGE FLW.plImg: SAFE_FREEIMAGE FLW.liImg: SAFE_FREEIMAGE FLW.pvImg
+    FLW.ovl = 0: FLW.plImg = 0: FLW.liImg = 0: FLW.pvImg = 0
+    REDIM FLW_ORD(0) AS STRING
+    FD_PV_clear
+    IF FD_STATE.previewImgHandle < -1 THEN SAFE_FREEIMAGE FD_STATE.previewImgHandle
+    FD_STATE.previewImgHandle = -1
+    FD_THUMB_cleanup
+    FD_ICONS_free_all
+    ' (the view and the sorting are kept; the sizes there are the library dialog's own)
+    FD_CFG.iconScale = iconWas
+    FD_STATE.dialogX = FD_CFG.dialogX: FD_STATE.dialogY = FD_CFG.dialogY: FD_STATE.dialogW = FD_CFG.dialogW: FD_STATE.dialogH = FD_CFG.dialogH
+    FD_STATE.placesW = FD_CFG.placesWidth: FD_STATE.previewW = FD_CFG.previewWidth
+    FD_init_columns
+    FD_save_config
+END SUB
+
+''
+' QA (DOCK_DUMP): <dump>.flw. FLW open mode result, FLWP the folder, FLWV view sort ascending hidden
+' preview, FLWN the name, FLWT the type's words, FLWG goes to, FLWK 0 / 1 / 2, FLWH the line, FLWS n selected,
+' FLWI selected x y w h name (what is in view), FLWL x y w h label|path, FLWY on x y w h words,
+' FLWC id x y w h. Viewport px.
+SUB FLW_dump (ctx AS DIALOG_CTX, isOpen AS INTEGER)
+    DIM r AS STRING, lf AS STRING, i AS LONG, x AS LONG, y AS LONG, w AS LONG, h AS LONG, k AS STRING, f AS INTEGER, e AS LONG
+    IF LEN(DOCK_DUMP_PATH) = 0 THEN EXIT SUB
+    lf = CHR$(10)
+    r = "FLW" + DOCK_n$(-(isOpen <> 0)) + DOCK_n$(FLW.mode) + " " + FLW.result + lf
+    IF isOpen THEN
+        r = r + "FLWP " + FLW.cur + lf + "FLWV" + DOCK_n$(FD_CFG.viewMode) + DOCK_n$(FD_CFG.sortField) + DOCK_n$(-(FD_CFG.sortAscending <> 0)) + DOCK_n$(-(FD_CFG.showHidden <> 0)) + DOCK_n$(-(FD_CFG.showPreview <> 0)) + lf
+        r = r + "FLWN " + FLW.nm + lf + "FLWG " + FLW.full + lf + "FLWK" + DOCK_n$(VAL(UX_get$("OKAY"))) + lf + "FLWH " + UX_get$("SAY") + lf + "FLWS" + DOCK_n$(FLW.selN) + DOCK_n$(FD_STATE.visibleCount) + lf + "FLWD" + DOCK_n$(-(FD_STATE.previewImgHandle < -1)) + DOCK_n$(FD_STATE.pvN) + " " + FLW.info + lf
+        FOR i = 0 TO FD_STATE.visibleCount - 1
+            FLW_cell i, x, y, w, h
+            IF y + h \ 2 < FLW_hdr% THEN _CONTINUE
+            IF y + h \ 2 > FD_STATE.contentH THEN EXIT FOR
+            e = FD_filtered(i)
+            r = r + "FLWI" + DOCK_n$(-(FD_entries(e).selected <> 0)) + FLW_qa_box$(ctx, FD_STATE.contentX + x, FD_STATE.contentY + y, w, h) + " " + RTRIM$(FD_entries(e).fileName) + lf
+        NEXT i
+        FOR i = 1 TO FLW.plN
+            r = r + "FLWL" + FLW_qa_box$(ctx, FD_STATE.placesX, FD_STATE.contentY + 2 + (i - 1) * FLW_ROW - FLW.plTop, FD_STATE.placesW - FLW_SB, FLW_ROW) + " " + FLW_PL(i).label + "|" + FLW_PL(i).path + lf
+        NEXT i
+        FOR i = 1 TO FLW.tyN: r = r + "FLWY" + DOCK_n$(-(i = FLW.ty)) + UXW_qa_box$(ctx, "T_" + _TOSTR$(i)) + " " + FLW_TY_LB(i) + lf: NEXT i
+        FOR i = 1 TO 24
+            k = EXPL_item$("BACK|FWD|UP|CTYPE|PATH|MK|FIND|VIEW_0|VIEW_1|VIEW_2|S_0|S_1|S_2|S_3|HID|PVB|PL|LI|PV|NAME|OK|CANCEL|REPLACE|KEEP", CINT(i))
+            r = r + "FLWC " + k + UXW_qa_box$(ctx, k) + lf
+        NEXT i
+        FOR i = 0 TO 99
+            k = UXW_qa_box$(ctx, "C_" + _TOSTR$(i)): IF LEN(k) = 0 THEN IF i > 40 THEN EXIT FOR ELSE _CONTINUE
+            r = r + "FLWC C_" + _TOSTR$(i) + k + lf
+        NEXT i
+    END IF
+    IF r = FLW.qa THEN EXIT SUB
+    FLW.qa = r
+    f = FREEFILE
+    OPEN DOCK_DUMP_PATH + ".flw" FOR OUTPUT AS #f
+    PRINT #f, r;
+    CLOSE #f
+END SUB
+
+FUNCTION FLW_qa_box$ (ctx AS DIALOG_CTX, x AS LONG, y AS LONG, w AS LONG, h AS LONG)
+    DIM z AS SINGLE, s AS SINGLE
+    s = ctx.fs: z = _MAX(1, SCRN.displayScale%)
+    FLW_qa_box$ = DOCK_n$(INT((ctx.x + x) * s / z)) + DOCK_n$(INT((ctx.y + y) * s / z)) + DOCK_n$(INT(w * s / z)) + DOCK_n$(INT(h * s / z))
+END FUNCTION

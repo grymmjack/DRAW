@@ -12,168 +12,14 @@
 $INCLUDEONCE
 
 
-' --------------------------------------------------------------------------
-' DRAW_pick_color& — Color picker with toolbar scale
-' --------------------------------------------------------------------------
+''
+' Choose a color: the window GUI/COLOR-WINDOW (CLW_). Cancelled = initialColor back, and
+' CP_STATE.result says which it was (CP_RESULT_OK / CP_RESULT_NONE).
 FUNCTION DRAW_pick_color& (title AS STRING, initialColor AS _UNSIGNED LONG)
-    ' CP_STATE is a singleton — if the color mixer owns it, we must
-    ' destroy its resources first, then re-init after the modal dialog.
-    DIM mixerWasInit AS INTEGER
-    mixerWasInit% = COLORMIXER.initialized%
-    IF mixerWasInit% THEN COLORMIXER_cleanup
-    BROWSER_suspend_for_modal
-    ' Right-click on the picker = its Scale menu (Rick 2026-12-04: "the size of the
-    ' color picker isn't scaleable? i couldn't right click on it to scale it"): the
-    ' picker ends with CP_RESULT_MENU, the menu runs, and it opens again at the new
-    ' Scale with the colour it had (OLD stays the colour it started with). The Scale
-    ' is the Color Mixer's (see cpScale below), set when the picker closes.
-    DIM curColor AS _UNSIGNED LONG, newScale AS SINGLE, scaleWas AS SINGLE, menuX AS INTEGER, menuY AS INTEGER
-    DIM chosenColor AS _UNSIGNED LONG, menuAgain AS INTEGER, pickResult AS INTEGER, fitMax AS INTEGER
-    curColor = initialColor
-    scaleWas = FPANEL_scale_set!(DP_MIXER): newScale = scaleWas
-    DO
-        CP_init curColor
-        CP_STATE.title = title ' (the caller's: "COLOR PICKER" before 2026-12-04)
-        CP_STATE.origColor = initialColor
-        CP_OPTIONS.hostMenu = -1
-
-        ' Wire DRAW theme colors into CP_THEME (same colors as floating mixer)
-        CP_THEME.bg~&              = THEME.CP_bg~&
-        CP_THEME.titleBg~&         = THEME.CP_title_bg~&
-        CP_THEME.titleHoverBg~&    = THEME.CP_title_hover_bg~&
-        CP_THEME.titleDragBg~&     = THEME.CP_title_drag_bg~&
-        CP_THEME.buttonBarBg~&     = THEME.CP_button_bar_bg~&
-        CP_THEME.contentBg~&       = THEME.CP_bg~&
-        CP_THEME.titleFg~&         = THEME.CP_title_fg~&
-        CP_THEME.text~&            = THEME.CP_text~&
-        CP_THEME.textBright~&      = THEME.CP_text_bright~&
-        CP_THEME.textDim~&         = THEME.CP_text_dim~&
-        CP_THEME.buttonBg~&        = THEME.CP_button_bg~&
-        CP_THEME.buttonHover~&     = THEME.CP_button_hover~&
-        CP_THEME.buttonText~&      = THEME.CP_button_text~&
-        CP_THEME.buttonSecondary~& = THEME.CP_button_secondary~&
-        CP_THEME.buttonSecHover~&  = THEME.CP_button_sec_hover~&
-        CP_THEME.buttonSecText~&   = THEME.CP_button_sec_text~&
-        CP_THEME.buttonFocus~&     = THEME.CP_button_focus~&
-        CP_THEME.closeFg~&         = THEME.CP_close_fg~&
-        CP_THEME.closeHoverBg~&    = THEME.CP_close_hover_bg~&
-        CP_THEME.border~&          = THEME.CP_border~&
-        CP_THEME.divider~&         = THEME.CP_divider~&
-        CP_THEME.sliderBg~&        = THEME.CP_slider_bg~&
-        CP_THEME.sliderBorder~&    = THEME.CP_slider_border~&
-        CP_THEME.overlay~&         = THEME.CP_overlay~&
-        CP_THEME.checkA~&          = THEME.CP_check_a~&
-        CP_THEME.checkB~&          = THEME.CP_check_b~&
-
-        ' Load themed font for modal picker
-        DIM cpModalFontFile AS STRING
-        DIM cpModalFontSize AS INTEGER
-        cpModalFontFile$ = THEME_font_path$(THEME.GLOBAL_FONT_FILE$)
-        cpModalFontSize% = THEME.GLOBAL_FONT_SIZE%
-        IF cpModalFontSize% < 1 THEN cpModalFontSize% = 8
-        IF _FILEEXISTS(cpModalFontFile$) THEN
-            CP_THEME.fontHandle& = _LOADFONT(cpModalFontFile$, cpModalFontSize%, "DONTBLEND")
-            IF CP_THEME.fontHandle& <= 0 THEN
-                CP_THEME.fontHandle& = 0
-            ELSE
-                DIM cpModalOldFont AS LONG
-                cpModalOldFont& = _FONT
-                _FONT CP_THEME.fontHandle&
-                CP_STATE.fontW = _FONTWIDTH
-                CP_STATE.fontH = _FONTHEIGHT
-                ' TTF fonts return 0 for _FONTWIDTH; measure a glyph instead
-                IF CP_STATE.fontW < 1 THEN
-                    CP_STATE.fontW = _UPRINTWIDTH("M")
-                END IF
-                CP_THEME.fontW% = CP_STATE.fontW
-                CP_THEME.fontH% = CP_STATE.fontH
-                _FONT cpModalOldFont&
-            END IF
-        ELSE
-            CP_THEME.fontHandle& = 0
-        END IF
-
-        ' Fall back to built-in font if themed font failed
-        IF CP_THEME.fontHandle& = 0 THEN
-            IF CFG.FD_FONT% = 8 THEN
-                CP_STATE.fontID = 8: CP_STATE.fontW = 8: CP_STATE.fontH = 8
-                TI_set_font 8, 8, 8
-            ELSEIF CFG.FD_FONT% = 16 THEN
-                CP_STATE.fontID = 16: CP_STATE.fontW = 8: CP_STATE.fontH = 16
-                TI_set_font 16, 8, 16
-            END IF
-        END IF
-        DIM cpScale AS INTEGER
-        cpScale = USCALE.colorPick%
-        ' the Color Mixer at a Scale of its own (right-click its title): the same
-        ' size as it (Rick 2026-11-16: the Color Ops picker came up tiny beside a
-        ' 2x mixer). The picker draws on page 0 in window px, as the mixer's Scale
-        ' counts them, so it takes that Scale as it is
-        IF INT(newScale) > 0 THEN cpScale = INT(newScale)
-        IF cpScale < 1 THEN cpScale = 1
-        CP_STATE.scale = cpScale
-        CP_THEME_scale_geometry
-        CP_layout_calculate
-        ' never bigger than the window (at 3x it ran off a 1080p screen's bottom)
-        fitMax = _MIN(_WIDTH(0) \ _MAX(1, CP_STATE.dialogW), _HEIGHT(0) \ _MAX(1, CP_STATE.dialogH))
-        IF fitMax < 1 THEN fitMax = 1
-        IF cpScale > fitMax THEN
-            cpScale = fitMax: CP_STATE.scale = cpScale
-            CP_layout_calculate ' (re-centred at the scale it gets)
-        END IF
-        DOCK_dump_modal "MODAL picker" + DOCK_n$(cpScale) + DOCK_n$(FPANEL_scale%(DP_MIXER)) + DOCK_n$(fitMax)
-
-        ' Rebuild hue bar image at correct scaled dimensions
-        IF CP_STATE.hueBarImage < -1 THEN SAFE_FREEIMAGE CP_STATE.hueBarImage
-        CP_STATE.hueBarImage = -1
-        CP_RENDER_build_hue_bar
-
-        ' Recreate TI hex widget at correct scaled position
-        IF CP_STATE.tiHexId > 0 THEN
-            DIM tiModalHexText AS STRING
-            tiModalHexText$ = TI_get_text$(CP_STATE.tiHexId)
-            TI_destroy CP_STATE.tiHexId
-            CP_STATE.tiHexId = TI_create%(CP_STATE.hexInputX, CP_STATE.hexY, CP_STATE.hexInputW, CP_THEME.hexInputH%)
-            IF CP_STATE.tiHexId > 0 THEN
-                TI_set_text CP_STATE.tiHexId, tiModalHexText$
-                CP_wire_hex_ti_theme
-            END IF
-        END IF
-
-        IF CP_STATE.imgHandle < -1 THEN SAFE_FREEIMAGE CP_STATE.imgHandle
-        CP_STATE.imgHandle = _NEWIMAGE(CP_STATE.dialogW, CP_STATE.dialogH, 32)
-        CP_STATE.dirty     = -1
-        CP_STATE.svDirty   = -1
-        CP_modal_loop
-        menuAgain = (CP_STATE.result = CP_RESULT_MENU)
-        pickResult = CP_STATE.result
-        IF CP_STATE.result = CP_RESULT_OK _ORELSE menuAgain THEN
-            chosenColor = _RGB32(CP_STATE.cR, CP_STATE.cG, CP_STATE.cB)
-        ELSE
-            chosenColor = initialColor
-        END IF
-        IF menuAgain THEN menuX = MOUSE_px%(_MOUSEX): menuY = MOUSE_px%(_MOUSEY)
-        ' Free modal picker font before cleanup
-        IF CP_THEME.fontHandle& > 0 THEN
-            _FREEFONT CP_THEME.fontHandle&
-            CP_THEME.fontHandle& = 0
-        END IF
-        CP_cleanup
-        IF menuAgain THEN
-            curColor = chosenColor
-            DRAW_pick_scale_menu menuX, menuY, newScale, fitMax
-        END IF
-    LOOP WHILE menuAgain
-    CP_OPTIONS.hostMenu = 0
-    ' Re-init color mixer if it was active before the modal dialog
-    IF mixerWasInit% THEN
-        COLORMIXER.initialized% = FALSE
-        COLORMIXER_ensure_initialized
-    END IF
-    BROWSER_resume_after_modal
-    IF newScale <> scaleWas THEN FPANEL_set_scale DP_MIXER, newScale ' (after the mixer is back: it resizes it)
-    CP_STATE.result = pickResult ' (the mixer's CP_init reset it: callers read OK / NONE here)
-    DRAW_pick_color& = chosenColor
+    DIM c AS _UNSIGNED LONG, ok AS INTEGER
+    ok = CLW_run%(title, initialColor, c)
+    CP_STATE.result = _IIF(ok, CP_RESULT_OK, CP_RESULT_NONE)
+    DRAW_pick_color& = _IIF(ok, c, initialColor)
 END FUNCTION
 
 
@@ -572,146 +418,66 @@ END SUB
 
 
 ' --------------------------------------------------------------------------
-' DRAW_open_file$ — Open file dialog (scale=1)
+' Opening, saving, choosing a folder: the window GUI/FILE-WINDOW (FLW_). The library's own
+' dialog only when that can't be shown (before the first frame).
 ' --------------------------------------------------------------------------
+
+''
+' How many files were chosen, 0 = cancelled. path = the first, all in FD_multiResults(0 ...).
+FUNCTION DRAW_FD_run& (mode AS INTEGER, title AS STRING, startDir AS STRING, filters AS STRING, defaultFilter AS INTEGER, defaultFileName AS STRING, defaultExt AS STRING, multi AS INTEGER, path AS STRING)
+    DIM n AS LONG
+    path = ""
+    IF DRAW_mb_batch%(title, "It needs a file name, and a command-line run can't ask.", MB_ICON_NONE) THEN EXIT FUNCTION
+    DRAW_FD_wait_release
+    n = FLW_run&(mode, title, startDir, filters, defaultFilter, defaultFileName, defaultExt, multi)
+    IF n >= 0 THEN DRAW_FD_run& = n: path = FLW.result: EXIT FUNCTION
+    BROWSER_suspend_for_modal
+    DRAW_FD_register_custom_places
+    FD_init CINT(VAL(EXPL_item$(_TOSTR$(FD_MODE_OPEN) + "|" + _TOSTR$(FD_MODE_SAVE) + "|" + _TOSTR$(FD_MODE_CHOOSE_FOLDER), mode + 1))), title, EXPL_item$("Open|Save|Select", mode + 1), startDir, filters, defaultFilter, defaultExt
+    IF multi THEN FD_STATE.multiSelect = -1: FD_STATE.anchorIndex = -1
+    DRAW_FD_load_icons
+    DRAW_FD_apply_font_scale
+    DRAW_FD_apply_scale_and_center
+    DRAW_FD_apply_theme
+    IF mode = FLW_SAVE _ANDALSO LEN(defaultFileName) > 0 THEN
+        FD_STATE.fileNameInput = defaultFileName
+        FD_STATE.fileNameCursor = LEN(defaultFileName)
+        IF FD_STATE.tiFileNameId >= 1 THEN TI_set_text FD_STATE.tiFileNameId, defaultFileName
+    END IF
+    FD_modal_loop
+    IF FD_STATE.confirmed THEN path = RTRIM$(FD_STATE.resultPath): DRAW_FD_run& = _IIF(multi, FD_STATE.resultCount, 1)
+    DRAW_FD_save_modal_state
+    FD_cleanup
+    BROWSER_resume_after_modal
+END FUNCTION
+
+''
+' One file to open, "" = cancelled. filters: "Images|*.png|*.gif|All files|*.*".
 FUNCTION DRAW_open_file$ (title AS STRING, startDir AS STRING, filters AS STRING, defaultFilter AS INTEGER)
-    DRAW_FD_wait_release
-    BROWSER_suspend_for_modal
-    DRAW_FD_register_custom_places
-    FD_init FD_MODE_OPEN, title, "Open", startDir, filters, defaultFilter, ""
-    DRAW_FD_load_icons
-    DRAW_FD_apply_font_scale
-    DRAW_FD_apply_scale_and_center
-    DRAW_FD_apply_theme
-    FD_modal_loop
-    DIM result AS STRING
-    IF FD_STATE.confirmed THEN
-        result = RTRIM$(FD_STATE.resultPath)
-    ELSE
-        result = ""
-    END IF
-    DRAW_FD_save_modal_state
-    FD_cleanup
-    BROWSER_resume_after_modal
-    DRAW_open_file$ = result
+    DIM p AS STRING
+    IF DRAW_FD_run&(FLW_OPEN, title, startDir, filters, defaultFilter, "", "", FALSE, p) > 0 THEN DRAW_open_file$ = p
 END FUNCTION
 
-
-' --------------------------------------------------------------------------
-' DRAW_open_files% — Multi-select open file dialog
-' Returns the number of selected files. Results are stored in FD_multiResults().
-' Each result can be retrieved via RTRIM$(FD_multiResults(i)) for i = 0..N-1.
-' --------------------------------------------------------------------------
+''
+' Several files to open: how many, their paths in FD_multiResults(0 TO n - 1).
 FUNCTION DRAW_open_files% (title AS STRING, startDir AS STRING, filters AS STRING, defaultFilter AS INTEGER)
-    DRAW_FD_wait_release
-    BROWSER_suspend_for_modal
-    DRAW_FD_register_custom_places
-    FD_init FD_MODE_OPEN, title, "Open", startDir, filters, defaultFilter, ""
-    FD_STATE.multiSelect = -1
-    FD_STATE.anchorIndex = -1
-    DRAW_FD_load_icons
-    DRAW_FD_apply_font_scale
-    DRAW_FD_apply_scale_and_center
-    DRAW_FD_apply_theme
-    FD_modal_loop
-    DIM resultCount AS INTEGER
-    IF FD_STATE.confirmed THEN
-        resultCount = FD_STATE.resultCount
-    ELSE
-        resultCount = 0
-    END IF
-    DRAW_FD_save_modal_state
-    FD_cleanup
-    BROWSER_resume_after_modal
-    DRAW_open_files% = resultCount
+    DIM p AS STRING
+    DRAW_open_files% = DRAW_FD_run&(FLW_OPEN, title, startDir, filters, defaultFilter, "", "", TRUE, p)
 END FUNCTION
 
-
-' --------------------------------------------------------------------------
-' DRAW_save_file$ — Save file dialog (scale=1)
-' --------------------------------------------------------------------------
+''
+' Where to save, "" = cancelled. A file that is there already was asked about in the window
+' (REPLACE IT): callers don't ask again.
 FUNCTION DRAW_save_file$ (title AS STRING, startDir AS STRING, filters AS STRING, defaultFilter AS INTEGER, defaultFileName AS STRING, defaultExt AS STRING)
-    DRAW_FD_wait_release
-    BROWSER_suspend_for_modal
-    DRAW_FD_register_custom_places
-    FD_init FD_MODE_SAVE, title, "Save", startDir, filters, defaultFilter, defaultExt
-    DRAW_FD_load_icons
-    DRAW_FD_apply_font_scale
-    DRAW_FD_apply_scale_and_center
-    DRAW_FD_apply_theme
-    IF LEN(defaultFileName) > 0 THEN
-        FD_STATE.fileNameInput  = defaultFileName
-        FD_STATE.fileNameCursor = LEN(defaultFileName)
-        IF FD_STATE.tiFileNameId >= 1 THEN TI_set_text FD_STATE.tiFileNameId, defaultFileName
-    END IF
-    FD_modal_loop
-    DIM result AS STRING
-    IF FD_STATE.confirmed THEN
-        result = RTRIM$(FD_STATE.resultPath)
-    ELSE
-        result = ""
-    END IF
-    DRAW_FD_save_modal_state
-    FD_cleanup
-    BROWSER_resume_after_modal
-    DRAW_save_file$ = result
+    DIM p AS STRING
+    IF DRAW_FD_run&(FLW_SAVE, title, startDir, filters, defaultFilter, defaultFileName, defaultExt, FALSE, p) > 0 THEN DRAW_save_file$ = p
 END FUNCTION
 
-
-' --------------------------------------------------------------------------
-' DRAW_save_as_file$ — Save-as dialog (scale=1)
-' --------------------------------------------------------------------------
-FUNCTION DRAW_save_as_file$ (title AS STRING, startDir AS STRING, filters AS STRING, defaultFilter AS INTEGER, defaultFileName AS STRING, defaultExt AS STRING)
-    DRAW_FD_wait_release
-    BROWSER_suspend_for_modal
-    DRAW_FD_register_custom_places
-    FD_init FD_MODE_SAVE_AS, title, "Save As", startDir, filters, defaultFilter, defaultExt
-    DRAW_FD_load_icons
-    DRAW_FD_apply_font_scale
-    DRAW_FD_apply_scale_and_center
-    DRAW_FD_apply_theme
-    IF LEN(defaultFileName) > 0 THEN
-        FD_STATE.fileNameInput  = defaultFileName
-        FD_STATE.fileNameCursor = LEN(defaultFileName)
-        IF FD_STATE.tiFileNameId >= 1 THEN TI_set_text FD_STATE.tiFileNameId, defaultFileName
-    END IF
-    FD_modal_loop
-    DIM result AS STRING
-    IF FD_STATE.confirmed THEN
-        result = RTRIM$(FD_STATE.resultPath)
-    ELSE
-        result = ""
-    END IF
-    DRAW_FD_save_modal_state
-    FD_cleanup
-    BROWSER_resume_after_modal
-    DRAW_save_as_file$ = result
-END FUNCTION
-
-
-' --------------------------------------------------------------------------
-' DRAW_choose_folder$ — Folder chooser dialog (scale=1)
-' --------------------------------------------------------------------------
+''
+' A folder, "" = cancelled.
 FUNCTION DRAW_choose_folder$ (title AS STRING, startDir AS STRING)
-    DRAW_FD_wait_release
-    BROWSER_suspend_for_modal
-    DRAW_FD_register_custom_places
-    FD_init FD_MODE_CHOOSE_FOLDER, title, "Select", startDir, "", 0, ""
-    DRAW_FD_load_icons
-    DRAW_FD_apply_font_scale
-    DRAW_FD_apply_scale_and_center
-    DRAW_FD_apply_theme
-    FD_modal_loop
-    DIM result AS STRING
-    IF FD_STATE.confirmed THEN
-        result = RTRIM$(FD_STATE.resultPath)
-    ELSE
-        result = ""
-    END IF
-    DRAW_FD_save_modal_state
-    FD_cleanup
-    BROWSER_resume_after_modal
-    DRAW_choose_folder$ = result
+    DIM p AS STRING
+    IF DRAW_FD_run&(FLW_FOLDER, title, startDir, "", 0, "", "", FALSE, p) > 0 THEN DRAW_choose_folder$ = p
 END FUNCTION
 
 

@@ -1,0 +1,469 @@
+$INCLUDEONCE
+' =============================================================================
+' GUI/COLOR-WINDOW.BM - choose a color (CLW_). See COLOR-WINDOW.BI.
+' =============================================================================
+
+' ----- the sums -----
+
+FUNCTION CLW_part! (n AS INTEGER, h AS SINGLE, s AS SINGLE, v AS SINGLE)
+    DIM k AS SINGLE
+    k = n + h / 60: k = k - 6 * INT(k / 6)
+    CLW_part! = v - v * s * _MAX(0, _MIN(1, _MIN(k, 4 - k)))
+END FUNCTION
+
+FUNCTION CLW_from_hsv~& (h AS SINGLE, s AS SINGLE, v AS SINGLE)
+    CLW_from_hsv~& = _RGB32(INT(255 * CLW_part!(5, h, s, v) + .5), INT(255 * CLW_part!(3, h, s, v) + .5), INT(255 * CLW_part!(1, h, s, v) + .5))
+END FUNCTION
+
+FUNCTION CLW_from_hsl~& (h AS SINGLE, s AS SINGLE, l AS SINGLE)
+    DIM v AS SINGLE, z AS SINGLE
+    v = l + s * _MIN(l, 1 - l)
+    IF v > 0 THEN z = 2 * (1 - l / v)
+    CLW_from_hsl~& = CLW_from_hsv~&(h, z, v)
+END FUNCTION
+
+SUB CLW_to_hsv (c AS _UNSIGNED LONG, h AS SINGLE, s AS SINGLE, v AS SINGLE)
+    DIM r AS SINGLE, g AS SINGLE, b AS SINGLE, d AS SINGLE
+    r = _RED32(c) / 255: g = _GREEN32(c) / 255: b = _BLUE32(c) / 255
+    v = _MAX(r, _MAX(g, b)): d = v - _MIN(r, _MIN(g, b))
+    h = 0: s = 0
+    IF v > 0 THEN s = d / v
+    IF d <= 0 THEN EXIT SUB
+    IF v = r THEN
+        h = (g - b) / d
+    ELSEIF v = g THEN
+        h = (b - r) / d + 2
+    ELSE
+        h = (r - g) / d + 4
+    END IF
+    h = h * 60: IF h < 0 THEN h = h + 360
+END SUB
+
+FUNCTION CLW_snap~& (c AS _UNSIGNED LONG)
+    DIM n AS INTEGER
+    n = CLW.snap - 1
+    IF n < 1 THEN CLW_snap~& = c: EXIT FUNCTION
+    CLW_snap~& = _RGB32(INT(INT(_RED32(c) / 255 * n + .5) * 255 / n + .5), INT(INT(_GREEN32(c) / 255 * n + .5) * 255 / n + .5), INT(INT(_BLUE32(c) / 255 * n + .5) * 255 / n + .5))
+END FUNCTION
+
+FUNCTION CLW_hex$ (c AS _UNSIGNED LONG)
+    CLW_hex$ = RIGHT$("00000" + HEX$(c AND &HFFFFFF~&), 6)
+END FUNCTION
+
+''
+' The color is c now (gray keeps the hue, black the saturation too).
+SUB CLW_set (c AS _UNSIGNED LONG)
+    DIM h AS SINGLE, s AS SINGLE, v AS SINGLE
+    CLW_to_hsv c, h, s, v
+    IF s > 0 _ANDALSO v > 0 THEN CLW.h = h
+    IF v > 0 THEN CLW.s = s
+    CLW.v = v
+    CLW.note = ""
+END SUB
+
+''
+' Slider i's value, 0 - 2 R G B, 3 - 5 H S L or H S V.
+FUNCTION CLW_val& (i AS INTEGER)
+    DIM c AS _UNSIGNED LONG, h AS SINGLE, s AS SINGLE, v AS SINGLE, l AS SINGLE, a AS SINGLE, z AS SINGLE
+    c = CLW.col
+    SELECT CASE i
+        CASE 0: CLW_val& = _RED32(c): EXIT FUNCTION
+        CASE 1: CLW_val& = _GREEN32(c): EXIT FUNCTION
+        CASE 2: CLW_val& = _BLUE32(c): EXIT FUNCTION
+    END SELECT
+    CLW_to_hsv c, h, s, v
+    IF s = 0 _ORELSE v = 0 THEN h = CLW.h
+    IF CLW.hsv THEN
+        IF v = 0 THEN s = CLW.s
+        l = v
+    ELSE
+        a = _MIN(_RED32(c), _MIN(_GREEN32(c), _BLUE32(c))) / 255
+        l = (v + a) / 2: z = 1 - ABS(2 * l - 1): s = 0
+        IF v > a _ANDALSO z > 0 THEN s = (v - a) / z
+    END IF
+    CLW_val& = INT(_IIF(i = 3, h, _IIF(i = 4, s, l) * 100) + .5)
+END FUNCTION
+
+FUNCTION CLW_top& (i AS INTEGER)
+    CLW_top& = _IIF(i < 3, 255, _IIF(i = 3, 360, 100))
+END FUNCTION
+
+''
+' The color with slider i at n.
+FUNCTION CLW_with~& (i AS INTEGER, n AS LONG)
+    DIM a AS LONG, b AS LONG, d AS LONG, k AS INTEGER
+    k = _IIF(i < 3, 0, 3)
+    a = CLW_val&(k): b = CLW_val&(k + 1): d = CLW_val&(k + 2)
+    IF i = k THEN a = n
+    IF i = k + 1 THEN b = n
+    IF i = k + 2 THEN d = n
+    IF i < 3 THEN
+        CLW_with~& = _RGB32(a, b, d)
+    ELSEIF CLW.hsv THEN
+        CLW_with~& = CLW_from_hsv~&(a, b / 100, d / 100)
+    ELSE
+        CLW_with~& = CLW_from_hsl~&(a, b / 100, d / 100)
+    END IF
+END FUNCTION
+
+SUB CLW_slide (i AS INTEGER, v AS LONG)
+    DIM n AS LONG, h AS SINGLE
+    n = _MAX(0, _MIN(CLW_top&(i), v)): h = CLW.h
+    IF i >= 3 _ANDALSO CLW.hsv <> 0 THEN ' (the square's own numbers: nothing lost by rounding)
+        IF i = 3 THEN CLW.h = n
+        IF i = 4 THEN CLW.s = n / 100
+        IF i = 5 THEN CLW.v = n / 100
+        CLW.note = ""
+    ELSE
+        CLW_set CLW_with~&(i, n)
+        IF i >= 3 THEN CLW.h = _IIF(i = 3, n, h)
+    END IF
+    CLW_now
+END SUB
+
+SUB CLW_now
+    CLW.col = CLW_snap~&(CLW_from_hsv~&(CLW.h, CLW.s, CLW.v))
+END SUB
+
+''
+' The palette's color nearest to c, -1 = it has none.
+FUNCTION CLW_near% (c AS _UNSIGNED LONG)
+    DIM i AS INTEGER, d AS SINGLE, best AS SINGLE, r AS INTEGER, p AS _UNSIGNED LONG
+    r = -1: best = 1E9
+    FOR i = 0 TO PAL_COLOR_COUNT% - 1
+        p = PAL(i).value~&
+        d = .3 * (_RED32(p) - _RED32(c)) ^ 2 + .59 * (_GREEN32(p) - _GREEN32(c)) ^ 2 + .11 * (_BLUE32(p) - _BLUE32(c)) ^ 2
+        IF d < best THEN best = d: r = i
+    NEXT i
+    CLW_near% = r
+END FUNCTION
+
+' ----- the pictures -----
+
+''
+' Row n's chip i: PAL the palette's, LAST the ones used last, MIX the foreground to the background.
+' FALSE = there is none.
+FUNCTION CLW_chip% (n AS STRING, i AS INTEGER, c AS _UNSIGNED LONG)
+    DIM t AS SINGLE, a AS _UNSIGNED LONG, b AS _UNSIGNED LONG
+    IF i < 0 THEN EXIT FUNCTION
+    SELECT CASE n
+        CASE "PAL": IF i >= PAL_COLOR_COUNT% THEN EXIT FUNCTION
+            c = PAL(i).value~&
+        CASE "LAST": IF i > 15 THEN EXIT FUNCTION
+            IF CP_COLOR_HISTORY(i) = 0 THEN EXIT FUNCTION
+            c = CP_COLOR_HISTORY(i)
+        CASE "MIX": IF i > 11 THEN EXIT FUNCTION
+            a = PAINT_COLOR~&: b = PAINT_BG_COLOR~&: t = i / 11
+            c = _RGB32(INT(_RED32(a) * (1 - t) + _RED32(b) * t + .5), INT(_GREEN32(a) * (1 - t) + _GREEN32(b) * t + .5), INT(_BLUE32(a) * (1 - t) + _BLUE32(b) * t + .5))
+        CASE ELSE: EXIT FUNCTION
+    END SELECT
+    c = c OR &HFF000000~&
+    CLW_chip% = TRUE
+END FUNCTION
+
+FUNCTION CLW_chip_w% (n AS STRING)
+    CLW_chip_w% = _IIF(n = "PAL", CLW.palW, 18)
+END FUNCTION
+
+FUNCTION CLW_chip_at% (n AS STRING, x AS LONG, y AS LONG)
+    IF n = "PAL" THEN CLW_chip_at% = (y \ CLW.palH) * CLW.palN + x \ CLW.palW ELSE CLW_chip_at% = x \ 18
+    IF x < 0 _ORELSE y < 0 _ORELSE x >= CLW_CHIPS_W THEN CLW_chip_at% = -1
+END FUNCTION
+
+SUB CLW_chips (n AS STRING, h AS INTEGER)
+    DIM img AS LONG, i AS INTEGER, c AS _UNSIGNED LONG, x AS INTEGER, y AS INTEGER, w AS INTEGER, k AS INTEGER, lit AS INTEGER
+    img = _NEWIMAGE(CLW_CHIPS_W, h, 32): _DEST img
+    w = CLW_chip_w%(n): k = _IIF(n = "PAL", CLW.palH, CLW_ROW_H)
+    DO WHILE CLW_chip%(n, i, c)
+        IF n = "PAL" THEN x = (i MOD CLW.palN) * w: y = (i \ CLW.palN) * k ELSE x = i * w: y = 0
+        LINE (x, y)-STEP(w - 2, k - 2), c, BF
+        lit = ((c AND &HFFFFFF~&) = (CLW.col AND &HFFFFFF~&))
+        IF lit THEN LINE (x, y)-STEP(w - 2, k - 2), _RGB32(255, 255, 255), B: LINE (x + 1, y + 1)-STEP(w - 4, k - 4), _RGB32(0, 0, 0), B
+        i = i + 1
+    LOOP
+    UX_canvas n, img
+    _DEST 0: SAFE_FREEIMAGE img
+END SUB
+
+SUB CLW_draw
+    DIM t AS STRING, img AS LONG, x AS LONG, y AS LONG, i AS INTEGER, c AS _UNSIGNED LONG, n AS LONG, d AS LONG, white AS _UNSIGNED LONG
+    t = STR$(CLW.h) + STR$(CLW.s) + STR$(CLW.v) + STR$(CLW.snap) + STR$(CLW.hsv)
+    IF t = CLW.drawn THEN EXIT SUB
+    CLW.drawn = t: d = _DEST: white = _RGB32(255, 255, 255)
+    ' the square, its hue the strip's
+    IF CLW.svImg >= -1 THEN CLW.svImg = _NEWIMAGE(CLW_SV_W, CLW_SV_H, 32): CLW.svHue = -1
+    IF CLW.svHue <> CLW.h _ORELSE CLW.svSnap <> CLW.snap THEN
+        CLW.svHue = CLW.h: CLW.svSnap = CLW.snap
+        _DEST CLW.svImg
+        FOR y = 0 TO CLW_SV_H - 1
+            FOR x = 0 TO CLW_SV_W - 1: PSET (x, y), CLW_snap~&(CLW_from_hsv~&(CLW.h, x / (CLW_SV_W - 1), 1 - y / (CLW_SV_H - 1))): NEXT x
+        NEXT y
+    END IF
+    img = _COPYIMAGE(CLW.svImg, 32): _DEST img
+    x = INT(CLW.s * (CLW_SV_W - 1) + .5): y = INT((1 - CLW.v) * (CLW_SV_H - 1) + .5)
+    LINE (x - 4, y - 4)-(x + 4, y + 4), _RGB32(0, 0, 0), B: LINE (x - 3, y - 3)-(x + 3, y + 3), white, B
+    UX_canvas "SV", img: _DEST 0: SAFE_FREEIMAGE img
+    ' the hues
+    img = _NEWIMAGE(CLW_HUE_W, CLW_SV_H, 32): _DEST img
+    FOR y = 0 TO CLW_SV_H - 1: LINE (0, y)-(CLW_HUE_W - 1, y), CLW_from_hsv~&(y * 360 / CLW_SV_H, 1, 1): NEXT y
+    y = INT(CLW.h / 360 * (CLW_SV_H - 1) + .5)
+    LINE (0, y - 2)-(CLW_HUE_W - 1, y + 2), _RGB32(0, 0, 0), B: LINE (0, y - 1)-(CLW_HUE_W - 1, y + 1), white, B
+    UX_canvas "HUE", img: _DEST 0: SAFE_FREEIMAGE img
+    ' each slider: the colors it goes through
+    FOR i = 0 TO 5
+        img = _NEWIMAGE(CLW_TR_W, CLW_TR_H, 32): _DEST img
+        n = CLW_top&(i)
+        FOR x = 0 TO CLW_TR_W - 1: LINE (x, 2)-(x, CLW_TR_H - 3), CLW_with~&(i, x * n \ (CLW_TR_W - 1)): NEXT x
+        x = 1 + CLW_val&(i) * (CLW_TR_W - 3) \ n
+        LINE (x - 2, 0)-(x + 2, CLW_TR_H - 1), _RGB32(0, 0, 0), B: LINE (x - 1, 1)-(x + 1, CLW_TR_H - 2), white, BF
+        UX_canvas "T" + _TOSTR$(i), img: _DEST 0: SAFE_FREEIMAGE img
+    NEXT i
+    ' was, now
+    FOR i = 0 TO 1
+        img = _NEWIMAGE(72, 24, 32): _DEST img: c = _IIF(i, CLW.col, CLW.old)
+        LINE (0, 0)-(71, 23), c, BF: LINE (0, 0)-(71, 23), THEME.FILE_DIALOG_border, B
+        UX_canvas _IIF(i, "NOW", "WAS"), img: _DEST 0: SAFE_FREEIMAGE img
+    NEXT i
+    CLW_chips "PAL", CLW.palT: CLW_chips "LAST", CLW_ROW_H: CLW_chips "MIX", CLW_ROW_H
+    _DEST d
+END SUB
+
+' ----- the form -----
+
+FUNCTION CLW_canvas$ (n AS STRING, w AS INTEGER, h AS INTEGER, hint AS STRING)
+    DIM z AS STRING
+    z = "width: " + _TOSTR$(w) + "px; height: " + _TOSTR$(h) + "px;"
+    CLW_canvas$ = "<canvas name='" + n + "' width='" + _TOSTR$(w) + "' height='" + _TOSTR$(h) + "' style='flex: 0 0 auto; border: 0; padding: 0; margin: 0; " + z + "' pixelated status=" + CHR$(34) + hint + CHR$(34) + "></canvas>"
+END FUNCTION
+
+FUNCTION CLW_html$
+    DIM h AS STRING, i AS INTEGER, q AS STRING, n AS STRING
+    q = CHR$(34)
+    h = "<style>" + ARTW_css$ + " .cols { display: flex; flex-direction: row; flex: 0 0 auto; } .lf { flex: 0 0 156px; width: 156px; margin-right: 12px; } .sq { display: flex; flex-direction: row; } .g8 { flex: 0 0 8px; width: 8px; } .rt { flex: 1 1 0; min-width: 0; }" + _
+        " .wn { display: flex; flex-direction: row; margin-top: 8px; } .wn > div { flex: 0 0 72px; width: 72px; margin-right: 12px; } .wn span { display: block; margin-bottom: 3px; }" + _
+        " .sl { display: flex; flex-direction: row; align-items: center; height: 18px; } .sl .l { flex: 0 0 14px; width: 14px; } .sl input { flex: 0 0 40px; width: 40px; height: 16px; margin-left: auto; }" + _
+        " .rt .row { margin: 1px 0; } .rt .row > .nm { flex: 0 0 48px; } .rt .row button { padding: 2px 5px; } .rt .row > button { margin-left: 4px; } #HEX { flex: 1 1 0; min-width: 0; height: 18px; }" + _
+        " .ux-segmented button.ux-pressed { background-color: #46648c; color: #ffffff; } .ch { display: flex; flex-direction: row; flex: 0 0 auto; margin-top: 6px; } .ch .nm { flex: 0 0 66px; width: 66px; margin-top: 3px; } #NEAR { padding: 2px 8px; } .fill { flex: 1 1 0; }</style>"
+    h = h + "<form id='COLOR_WINDOW'><div class='cols'><div class='lf'><div class='sq'>" + CLW_canvas$("SV", CLW_SV_W, CLW_SV_H, "ACROSS: HOW STRONG. DOWN: HOW DARK") + "<div class='g8'></div>" + CLW_canvas$("HUE", CLW_HUE_W, CLW_SV_H, "THE HUE") + "</div>" + _
+        "<div class='wn'><div><span>WAS</span>" + CLW_canvas$("WAS", 72, 24, "CLICK: BACK TO THIS ONE") + "</div><div><span>NOW</span>" + CLW_canvas$("NOW", 72, 24, "THE COLOR AS IT IS NOW") + "</div></div></div><div class='rt'>"
+    FOR i = 0 TO 5
+        n = _TOSTR$(i)
+        IF i = 3 THEN h = h + "<div class='row'><span class='nm'>SLIDERS</span>" + ARTW_seg$("SP", "HSL|HSV", "HSL|HSV", "HUE, SATURATION, LIGHTNESS|HUE, SATURATION, VALUE: AS THE SQUARE HAS THEM", "") + "</div>"
+        h = h + "<div class='sl' id='R" + n + "'><span class='l'>" + _IIF(i < 5, MID$("RGBHS", i + 1, 1), "{IIF(SP = 'HSV', 'V', 'L')}") + "</span>" + CLW_canvas$("T" + n, CLW_TR_W, CLW_TR_H, "DRAG IT, OR THE WHEEL: ONE STEP") + "<input type='text' name='N" + n + "' id='N" + n + "' maxlength='20' status='A NUMBER OR A SUM. THE WHEEL: ONE STEP'></div>"
+    NEXT i
+    h = h + "<div class='row'><span class='nm'>LEVELS</span>" + ARTW_seg$("LV", "0|2|3|4|6|8|12|16", "ALL|2|3|4|6|8|12|16", "HOW MANY STEPS RED, GREEN AND BLUE EACH HAVE", "") + "</div>"
+    h = h + "<div class='row'><span class='nm'>HEX</span><input type='text' name='HEX' id='HEX' maxlength='12' status='THE COLOR AS 3 OR 6 SIGNS'><button id='COPY' status='THE HEX CODE TO THE CLIPBOARD'>COPY</button><button id='PICK' status='CLICK ANY COLOR IN THE WINDOW OF DRAW'>PICK</button></div></div></div>"
+    IF PAL_COLOR_COUNT% > 0 THEN h = h + "<div class='ch'><span class='nm'>PALETTE</span>" + CLW_canvas$("PAL", CLW_CHIPS_W, CLW.palT, "") + "</div><div class='ch'><span class='nm'></span><button id='NEAR' enable-if=" + q + "INPAL = '0'" + q + " status='THE COLOR OF YOUR PALETTE THAT IS CLOSEST'>USE THE NEAREST</button></div>"
+    IF CP_COLOR_HISTORY(0) <> 0 THEN h = h + "<div class='ch'><span class='nm'>LAST USED</span>" + CLW_canvas$("LAST", CLW_CHIPS_W, CLW_ROW_H, "") + "</div>"
+    h = h + "<div class='ch'><span class='nm'>FG TO BG</span>" + CLW_canvas$("MIX", CLW_CHIPS_W, CLW_ROW_H, "") + "</div><div class='fill'></div>"
+    h = h + "<div class='say bad' show-if=" + q + "ERR <> ''" + q + ">{ERR}</div><div class='say' show-if=" + q + "ERR = ''" + q + ">{IIF(HINT <> '', HINT, SAY)}</div>" + _
+        "<div class='end'><button id='OK' enable-if=" + q + "ERR = ''" + q + ">USE IT</button><button id='CANCEL'>CANCEL</button></div>" + _
+        "<input type='hidden' name='ERR' value=''><input type='hidden' name='SAY' value=''><input type='hidden' name='HINT' value=''><input type='hidden' name='INPAL' value='1'></form>"
+    CLW_html$ = h
+END FUNCTION
+
+''
+' The number boxes and the hex code: what was typed goes to the color, the others follow it.
+SUB CLW_boxes
+    DIM i AS INTEGER, t AS STRING, foc AS STRING, n AS DOUBLE, nm AS STRING, k AS INTEGER, lb AS STRING, want AS STRING
+    IF UX_typing% THEN foc = UCASE$(UX_focused$)
+    FOR i = 0 TO 6
+        nm = _IIF(i = 6, "HEX", "N" + _TOSTR$(i))
+        t = UX_get$(nm)
+        IF foc = nm _ANDALSO t <> CLW_TXT(i) THEN
+            CLW_TXT(i) = t: CLW.bad = "": t = _TRIM$(t)
+            IF i = 6 THEN
+                t = UCASE$(t): IF LEFT$(t, 1) = "#" THEN t = MID$(t, 2)
+                FOR k = 1 TO LEN(t): IF INSTR("0123456789ABCDEF", MID$(t, k, 1)) = 0 THEN CLW.bad = "x"
+                NEXT k
+                IF LEN(t) = 3 THEN t = STRING$(2, MID$(t, 1, 1)) + STRING$(2, MID$(t, 2, 1)) + STRING$(2, MID$(t, 3, 1))
+                IF LEN(t) <> 6 _ORELSE LEN(CLW.bad) > 0 THEN
+                    CLW.bad = "HEX: 3 OR 6 SIGNS, 0 TO 9 AND A TO F"
+                ELSE
+                    CLW.snap = 0: UX_set "LV", "0": CLW_set _RGB32(VAL("&H" + MID$(t, 1, 2)), VAL("&H" + MID$(t, 3, 2)), VAL("&H" + MID$(t, 5, 2)))
+                END IF
+            ELSE
+                lb = MID$(_IIF(CLW.hsv, "RGBHSV", "RGBHSL"), i + 1, 1)
+                k = GJ_sum%(t, n)
+                IF k <> 1 _ORELSE n < 0 _ORELSE INT(n + .5) > CLW_top&(i) THEN CLW.bad = lb + ": 0 TO " + _TOSTR$(CLW_top&(i)) ELSE CLW_slide i, INT(n + .5)
+            END IF
+            CLW_now
+        END IF
+    NEXT i
+    IF UXW.ok <> 0 _ANDALSO LEN(CLW.bad) > 0 _ANDALSO LEN(UXW.from) > 0 THEN ' (Enter on a wrong value: it waits, the box keeps the keys)
+        UXW.ok = 0: IF UX_focus%("[name=" + UXW.from + "]") THEN EXIT SUB
+    END IF
+    IF LEN(foc) = 0 THEN CLW.bad = "" ' (left: the box shows the color again)
+    FOR i = 0 TO 6
+        nm = _IIF(i = 6, "HEX", "N" + _TOSTR$(i))
+        IF foc <> nm THEN
+            IF i = 6 THEN want = CLW_hex$(CLW.col) ELSE want = _TOSTR$(CLW_val&(i))
+            IF UX_get$(nm) <> want THEN UX_set nm, want
+            CLW_TXT(i) = want
+        END IF
+    NEXT i
+END SUB
+
+''
+' The line at the foot: the chip under the mouse, else where the color is in the palette.
+SUB CLW_say
+    DIM n AS INTEGER, t AS STRING
+    t = "#" + CLW_hex$(CLW.col): n = CLW_near%(CLW.col)
+    IF n >= 0 THEN
+        IF (PAL(n).value~& AND &HFFFFFF~&) = (CLW.col AND &HFFFFFF~&) THEN
+            t = t + ": COLOR " + _TOSTR$(n) + " OF YOUR PALETTE": ARTW_put "INPAL", "1"
+        ELSE
+            t = t + " IS NOT IN YOUR PALETTE. NEAREST: COLOR " + _TOSTR$(n) + ", #" + CLW_hex$(PAL(n).value~&): ARTW_put "INPAL", "0"
+        END IF
+    END IF
+    ARTW_put "SAY", _IIF(LEN(CLW.note) > 0, CLW.note, t)
+    ARTW_put "ERR", CLW.bad
+END SUB
+
+SUB CLW_canvas_ev (n AS STRING, what AS STRING, x AS LONG, y AS LONG, b AS INTEGER)
+    DIM i AS INTEGER, c AS _UNSIGNED LONG, t AS STRING
+    IF what = "LEAVE" THEN UX_host_status "": EXIT SUB
+    IF what = "MOVE" THEN
+        i = CLW_chip_at%(n, x, y)
+        IF CLW_chip%(n, i, c) THEN
+            t = "#" + CLW_hex$(c): IF n = "PAL" THEN t = "COLOR " + _TOSTR$(i) + ", " + t
+            UX_host_status t + ". DOUBLE-CLICK USES IT"
+        ELSEIF n = "PAL" _ORELSE n = "LAST" _ORELSE n = "MIX" THEN
+            UX_host_status ""
+        END IF
+        EXIT SUB
+    END IF
+    IF b <> 1 _ORELSE (what <> "DOWN" _ANDALSO what <> "DRAG") THEN EXIT SUB
+    IF UX_typing% THEN UX_blur
+    CLW.bad = ""
+    SELECT CASE n
+        CASE "SV": CLW.s = _MAX(0, _MIN(1, x / (CLW_SV_W - 1))): CLW.v = 1 - _MAX(0, _MIN(1, y / (CLW_SV_H - 1))): CLW.note = ""
+        CASE "HUE": CLW.h = _MAX(0, _MIN(359, y * 360 / CLW_SV_H)): CLW.note = ""
+        CASE "T0", "T1", "T2", "T3", "T4", "T5": i = VAL(MID$(n, 2)): CLW_slide i, INT((x - 1) * CLW_top&(i) / (CLW_TR_W - 3) + .5)
+        CASE "WAS": IF what = "DOWN" THEN CLW.snap = 0: UX_set "LV", "0": CLW_set CLW.old
+        CASE "PAL", "LAST", "MIX"
+            IF what = "DOWN" THEN
+                i = CLW_chip_at%(n, x, y)
+                IF CLW_chip%(n, i, c) THEN
+                    CLW.snap = 0: UX_set "LV", "0": CLW_set c
+                    t = n + STR$(i)
+                    IF t = CLW.lastC _ANDALSO TIMER(.001) - CLW.lastT < .4 _ANDALSO TIMER(.001) >= CLW.lastT THEN CLW.take = TRUE
+                    CLW.lastC = t: CLW.lastT = TIMER(.001)
+                END IF
+            END IF
+    END SELECT
+    CLW_now
+END SUB
+
+''
+' Show it. picked = the color; the answer: TRUE = USE IT, FALSE = cancelled.
+FUNCTION CLW_run% (title AS STRING, col0 AS _UNSIGNED LONG, picked AS _UNSIGNED LONG)
+    DIM ctx AS DIALOG_CTX, keep AS UXW_OBJ, ev AS UX_EVENT_OBJ, d AS LONG, under AS LONG, h AS INTEGER, scl AS INTEGER, fitMax AS INTEGER, newScale AS SINGLE, scaleWas AS SINGLE, again AS INTEGER, r2 AS INTEGER, old2 AS INTEGER, i AS INTEGER, hit AS STRING, c AS _UNSIGNED LONG, x AS INTEGER, y AS INTEGER, mx AS INTEGER, my AS INTEGER, placed AS INTEGER, r AS INTEGER
+    IF BOXW_ready% = 0 THEN EXIT FUNCTION
+    CLW.old = col0 OR &HFF000000~&: CLW.h = 0: CLW.s = 0: CLW.v = 0: CLW.snap = 0: CLW.note = "": CLW.bad = "": CLW.take = FALSE: CLW.lastC = "": CLW.svImg = 0
+    CLW_set CLW.old: CLW_now
+    ' the palette's rows: bigger chips when they are few
+    CLW.palW = 18: CLW.palH = CLW_ROW_H
+    IF PAL_COLOR_COUNT% > 54 THEN CLW.palW = 10: CLW.palH = 10
+    CLW.palN = CLW_CHIPS_W \ CLW.palW: CLW.palT = _MAX(1, (PAL_COLOR_COUNT% + CLW.palN - 1) \ CLW.palN) * CLW.palH
+    h = THEME.DIALOG_title_height% + 1 + 16 + 178 + CLW.palT + 6 + 26 + _IIF(CP_COLOR_HISTORY(0) <> 0, CLW_ROW_H + 6, 0) + CLW_ROW_H + 6 + 56
+    keep = UXW: ev = UX_EVENT: d = _DEST
+    IF DIALOG_DEPTH > 0 THEN under = _COPYIMAGE(0, 32) ' (the window it is opened from stays under it)
+    scaleWas = FPANEL_scale_set!(DP_MIXER): newScale = scaleWas ' (its Scale is the Color Mixer's)
+    DO
+        again = FALSE: CLW.drawn = ""
+        fitMax = _MAX(1, _MIN(_WIDTH(0) \ CLW_W, _HEIGHT(0) \ h))
+        scl = _MAX(1, _MIN(fitMax, _IIF(INT(newScale) > 0, INT(newScale), USCALE.colorPick%)))
+        DOCK_dump_modal "MODAL picker" + DOCK_n$(scl) + DOCK_n$(FPANEL_scale%(DP_MIXER)) + DOCK_n$(fitMax)
+        UXW.scale = scl
+        UXW_open ctx, CLW_html$, CLW_W, h, title
+        IF UXW.frm <= 0 THEN EXIT DO
+        IF under < -1 THEN SAFE_FREEIMAGE ctx.screenShot: ctx.screenShot = _COPYIMAGE(under, 32)
+        IF placed THEN ctx.x = _MAX(0, _MIN(INT(_WIDTH(0) / ctx.fs) - ctx.w, INT(x / ctx.fs))): ctx.y = _MAX(0, _MIN(INT(_HEIGHT(0) / ctx.fs) - ctx.h, INT(y / ctx.fs)))
+        UX_set "SP", _IIF(CLW.hsv, "HSV", "HSL"): UX_set "LV", _TOSTR$(CLW.snap)
+        old2 = TRUE
+        _KEYCLEAR
+        DO
+            DIALOG_poll_mouse ctx
+            UX_use UXW.frm
+            IF ctx.mwheel THEN
+                FOR i = 0 TO 5
+                    x = UX_box&("R" + _TOSTR$(i), 0) + 1: y = UX_box&("R" + _TOSTR$(i), 1) + UXW.th
+                    IF ctx.mx >= x _ANDALSO ctx.my >= y _ANDALSO ctx.my < y + UX_box&("R" + _TOSTR$(i), 3) _ANDALSO ctx.mx < x + UX_box&("R" + _TOSTR$(i), 2) THEN
+                        IF UX_typing% THEN UX_blur
+                        CLW_slide i, CLW_val&(i) - ctx.mwheel: EXIT FOR
+                    END IF
+                NEXT i
+                ctx.mwheel = 0
+            END IF
+            r2 = (ctx.mb2raw <> 0 _ANDALSO old2 = 0 _ANDALSO ctx.inputArmed <> 0): old2 = ctx.mb2raw
+            IF r2 _ANDALSO ctx.mx >= 0 _ANDALSO ctx.my >= 0 _ANDALSO ctx.mx < ctx.w _ANDALSO ctx.my < ctx.h THEN again = TRUE: EXIT DO
+            UXW_feed ctx
+            DO WHILE UX_poll%
+                hit = UCASE$(UX_EVENT.target)
+                IF UX_EVENT.kind = UX_EV_CANVAS THEN
+                    CLW_canvas_ev hit, UCASE$(UX_EVENT.value), UX_EVENT.x, UX_EVENT.y, UX_EVENT.button
+                ELSEIF UX_EVENT.kind = UX_EV_CLICK THEN
+                    SELECT CASE hit
+                        CASE "OK": UXW.ok = TRUE
+                        CASE "CANCEL": ctx.done = TRUE: ctx.result = FALSE
+                        CASE "COPY": _CLIPBOARD$ = CLW_hex$(CLW.col): CLW.note = CLW_hex$(CLW.col) + " IS ON THE CLIPBOARD"
+                        CASE "NEAR": i = CLW_near%(CLW.col): IF i >= 0 THEN CLW.snap = 0: UX_set "LV", "0": CLW_set PAL(i).value~&
+                        CASE "PICK"
+                            IF CP_eyedrop%(ctx.screenShot, ctx.fontH, scl, c) THEN CLW.snap = 0: UX_set "LV", "0": CLW_set c
+                            UXW.held = 0: old2 = TRUE: _DEST d
+                    END SELECT
+                    UX_use UXW.frm
+                    CLW_now
+                END IF
+            LOOP
+            IF (CLW.hsv <> 0) <> (UX_get$("SP") = "HSV") THEN CLW.hsv = (UX_get$("SP") = "HSV")
+            i = VAL(UX_get$("LV")): IF i <> CLW.snap THEN CLW.snap = i: CLW_now
+            CLW_boxes
+            IF (UXW.ok <> 0 _ORELSE CLW.take <> 0) _ANDALSO LEN(CLW.bad) = 0 _ANDALSO ctx.done = 0 THEN ctx.done = TRUE: ctx.result = TRUE
+            IF ctx.done THEN EXIT DO
+            CLW_say
+            CLW_draw
+            UXW_show ctx
+            CLW_dump ctx, TRUE
+        LOOP
+        r = (ctx.result <> 0 _ANDALSO again = 0)
+        CLW_dump ctx, FALSE
+        x = INT(ctx.x * ctx.fs): y = INT(ctx.y * ctx.fs): placed = TRUE
+        mx = MOUSE_px%(_MOUSEX): my = MOUSE_px%(_MOUSEY)
+        IF again THEN DRAW_pick_scale_menu mx, my, newScale, fitMax
+        SAFE_FREEIMAGE CLW.svImg: CLW.svImg = 0
+        UXW_close ctx
+    LOOP WHILE again
+    IF under < -1 THEN SAFE_FREEIMAGE under
+    IF DIALOG_DEPTH > 0 THEN POINTER_dialog_hide ' (back in the window under it)
+    UXW = keep: UX_EVENT = ev: _DEST d
+    IF newScale <> scaleWas THEN FPANEL_set_scale DP_MIXER, newScale
+    IF r THEN picked = CLW.col: CP_history_push picked: CLW_run% = TRUE
+END FUNCTION
+
+''
+' QA (DOCK_DUMP): <dump>.clw. CLW open result, CLWH the hex, CLWT the line, CLWE what is wrong,
+' CLWN the six numbers, CLWP chips in a palette row, their w h, CLWB id x y w h (viewport px).
+SUB CLW_dump (ctx AS DIALOG_CTX, isOpen AS INTEGER)
+    DIM r AS STRING, lf AS STRING, i AS INTEGER, k AS STRING, f AS INTEGER
+    IF LEN(DOCK_DUMP_PATH) = 0 THEN EXIT SUB
+    lf = CHR$(10)
+    r = "CLW" + DOCK_n$(-(isOpen <> 0)) + DOCK_n$(-(ctx.result <> 0)) + lf + "CLWH " + CLW_hex$(CLW.col) + lf
+    IF isOpen THEN
+        r = r + "CLWT " + UX_get$("SAY") + lf + "CLWE " + CLW.bad + lf + "CLWN"
+        FOR i = 0 TO 5: r = r + DOCK_n$(CLW_val&(i)): NEXT i
+        r = r + lf + "CLWP" + DOCK_n$(CLW.palN) + DOCK_n$(CLW.palW) + DOCK_n$(CLW.palH) + lf
+        FOR i = 1 TO 38
+            k = EXPL_item$("SV|HUE|WAS|NOW|T0|T1|T2|T3|T4|T5|N0|N1|N2|N3|N4|N5|SP_HSL|SP_HSV|LV_0|LV_2|LV_3|LV_4|LV_6|LV_8|LV_12|LV_16|HEX|COPY|PICK|PAL|NEAR|LAST|MIX|OK|CANCEL", i)
+            IF LEN(k) = 0 THEN EXIT FOR
+            r = r + "CLWB " + k + UXW_qa_box$(ctx, k) + lf
+        NEXT i
+    END IF
+    IF r = CLW.qa THEN EXIT SUB
+    CLW.qa = r
+    f = FREEFILE
+    OPEN DOCK_DUMP_PATH + ".clw" FOR OUTPUT AS #f
+    PRINT #f, r;
+    CLOSE #f
+END SUB

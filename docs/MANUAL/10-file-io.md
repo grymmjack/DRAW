@@ -102,6 +102,26 @@ Some SYSTEMS presets (the ZX Spectrum, for one) also bring the machine's **rules
 
 **The Browser's preview** (View → Panels → Browser, and the File → Open dialog) shows the picture of the file you select — `.draw` projects too. An animated GIF or APNG, or a PNG / `.draw` with frames, plays there at its own speed (GIF and APNG delays; a sheet's FPS and holds), with a play / pause box and a seek track under it: click the box to pause or play, click the track to jump to a frame, drag along it to scrub.
 
+### The file window
+
+Open, Save As, every export and every "choose a folder" use the same window.
+
+| Do this | To |
+| --- | --- |
+| Click a file | Pick it: the preview shows it, `Ctrl` and `Shift` click pick several |
+| Double-click, or `Enter` | Open it. On a folder: go in |
+| Click a part of the path | Go to that folder. Click the empty part, or `Ctrl+L`, to type a path |
+| Just type | FIND: only names with that in them. `Esc` shows them all again |
+| `Backspace`, `Alt+Left`, `Alt+Right` | Up one folder, back, forward (the mouse's side buttons too) |
+| Right-click | Rename, cut, copy, paste, delete, ADD TO MY PLACES, SHOW IN THE FILE MANAGER |
+| `F2`, `Del`, `F5`, `Ctrl+H` | Rename, delete, read the folder again, hidden files |
+
+At the left are your own places, the usual folders and the last four folders you opened from or saved to. LIST, DETAILS and PICTURES change how files are shown; drag the lines between the parts to make one wider. **DELETE** asks first and puts the file in the trash.
+
+**Saving:** the SAVE AS buttons are the types, and the line above SAVE says what the chosen one keeps (*KEEPS LAYERS ...*, *ONE FLAT PICTURE ...*). DRAW adds the ending. GOES TO shows the whole path. If that file is already there the button turns into **REPLACE IT**, and nothing is written until you press it. Click a file in the list to take its name.
+
+`Esc` closes the window. While you type a path or have something in FIND, the first `Esc` leaves that.
+
 ### Drag and drop
 
 Drag a file from your desktop or file manager onto DRAW. Where you let go decides what happens, and you choose each result in **Settings → General → Drag + Drop**:

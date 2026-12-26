@@ -32,7 +32,7 @@ EOF
 chmod +x "$VX/fake-tool"
 printf '[TOOL]\nNAME=fake\nEXE=%s\nDIR=%s\nARGS="{prompt}" --output-to {outdir} --name {outname} --home %s\n' "$VX/fake-tool" "$VX" "$HOME/models" > "$QA_CONFIG_DIR/DRAW.ai.cfg"
 draw_launch 15; wait_for 1.5 "launched"; assert_no_crash; dk_begin
-vx_cmd "new ai layer"; wait_for 1.0 "the dialog"; type_text "a blue square"; wait_for 0.6 "typed"; screenshot "inspector-ai-dialog"; key Return
+vx_cmd "new ai layer"; wait_for 1.0 "the dialog"; type_text "a blue square"; wait_for 0.6 "typed"; screenshot "inspector-ai-dialog"; key ctrl+Return
 for (( n = 0; n < 40; n++ )); do dk_settle; [[ "$(insp_fact MADE)" == 20* ]] && break; sleep 0.25; done
 dk_park; dk_settle; is "$(insp_kind)" AI "the kind"; is "$(insp_tabs)" "PROMPT|COMMAND|HISTORY" "its tabs"; is "$(insp_rows | paste -sd' ')" "*a blue square*" "its prompt"
 D="$(insp_fact MADE)"; is "$D" "20[0-9][0-9]-[01][0-9]-[0-3][0-9] [0-2][0-9]:[0-5][0-9]" "MADE"; is "$(insp_fact TOOL)" fake "TOOL"; screenshot "inspector-ai"

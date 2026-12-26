@@ -72,11 +72,11 @@ read -r _ _ XC XR _ <<< "$(grep -m1 '^TMG ' "$DK_DUMP")"
 (( XC == 40 && XR == 12 )) && pass "the saved .xb opens again: 40 x 12" || fail "the saved .xb reopens as ${XC:-?} x ${XR:-?}"
 assert_no_crash
 
-# 4 Save As a .bin: Shift+Tab off FILENAME, Ctrl+L the folder, Tab back, the name
+# 4 Save As a .bin: Ctrl+L the folder, Enter (FILENAME has the keyboard again), the name
 key Escape; wait_for 0.4 "editing ended"
 key ctrl+shift+s; wait_for 1.5 "Save As"
-key shift+Tab; key ctrl+l; wait_for 0.3 "path"; type_text "$TS_DIR"; key Return; wait_for 0.8 "in $TS_DIR"
-key Tab; wait_for 0.3 "FILENAME"; type_text "e-out.bin"
+key ctrl+l; wait_for 0.3 "path"; type_text "$TS_DIR"; key Return; wait_for 0.8 "in $TS_DIR"
+key ctrl+a; wait_for 0.3 "FILENAME"; type_text "e-out.bin"
 screenshot "textmode-save-as"
 key Return; wait_for 1.5 "saved .bin"
 check "len(b) >= 960 and b[0] == ord('Q') and b[2:4] == b'X\x4f' and b'SAUCE00' in b[-128:]" "$TS_DIR/e-out.bin" && pass "Save As e-out.bin: Binary Text, 40 x 12 pairs + SAUCE ($(wc -c < "$TS_DIR/e-out.bin") bytes)" || fail "e-out.bin: $( [[ -f "$TS_DIR/e-out.bin" ]] && wc -c < "$TS_DIR/e-out.bin" || echo missing)"

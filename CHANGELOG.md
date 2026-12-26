@@ -6,6 +6,10 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 ## Unreleased
 
+- **OPEN, SAVE and CHOOSE A FOLDER are a new window** (manual Ch. 10, *The file window*): one click picks, a double-click opens. Click any part of the path to go there, type to find a file, and see more of it in the preview. Your places, the usual folders and the last four you used are at the left. Saving has a button for each type and says what that type keeps.
+- **Saving over a file asks in the window itself**: the button turns into REPLACE IT and a line says why. It used to write over the file without a word when the ending was added for you.
+- **DELETE in the file window asks, and the file goes to the trash.** It used to be gone at once.
+- **The color window is new** (manual Ch. 3, *The color window*): your palette, the last colors you used and the steps from FG to BG are in it, with USE THE NEAREST. The lower sliders are HSL or HSV, SNAP is called LEVELS, and every number box takes a sum.
 - **Message, question and text boxes are new** (manual Ch. 10, *DRAW asks first*): each button says what it does, such as SAVE, DON'T SAVE, DELETE or KEEP IT. Press its first letter, click it, or use the arrows and `Enter`; `Esc` always leaves things as they are. A message can copy its text.
 - **SAVE is there whenever unsaved changes would be lost**: quitting, NEW, opening, importing an animation and the rest. A save you cancel stops there; opening another file used to go on and lose the picture.
 - **The message of a stop in an action can have several lines** (manual Ch. 17). RENAME on a stop opens the same box.
