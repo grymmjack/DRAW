@@ -108,6 +108,10 @@ DRAW records how a picture comes together, so you can play it back as a time-lap
 - **Edit > Canvas Recording > Delete...** removes the document's recording (it asks first); recording then starts again from the picture as it is. **Edit > Canvas Recording > Pause** is the same as clicking the badge.
 - **If you don't want any record**, turn off **Edit > Canvas Recording > Record Canvas** (or Settings > General > Canvas Recording > *Record Canvas*): nothing more is recorded or written. *Recording Limit (MB)* caps a document's recording (default 64 MB); above it the oldest frames are merged in pairs, so the start and the end are always there.
 
+<div align="center">
+  <img src="images/ch17-canvas-recording.png" alt="Chapter 17 - CANVAS RECORDING" style="max-width: 5.0in; width: 75%; height: auto;" />
+</div>
+
 ### Multi-layer awareness
 
 When an operation affects multiple layers (a multi-layer select-and-flip, a Smart Erase across visible layers, a group merge, etc.), DRAW records a single composite history step. Smart Erase additionally tracks per-layer erasure so undo / redo behaves intuitively per layer.

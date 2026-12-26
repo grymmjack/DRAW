@@ -617,7 +617,7 @@ current layer (greyed when the current layer is not a code layer).
 | **REFRESH CACHE** | Recompile and run (the same as clicking the button). |
 | **SHOW COMPILE LOG** | The compiler's and the program's output, the last failure on top. See [The compile log](#the-compile-log). |
 | **EMBED SOURCE** | Keep a copy of the program inside the `.draw` file. A tick shows it is on. |
-| **RASTERIZE CODE LAYER** | Turn it into an ordinary image layer you can paint on. Undoable with `Ctrl+Z`. |
+| **TURN IT INTO → PIXELS (RASTERIZE CODE)** | Turn it into an ordinary image layer you can paint on. Undoable with `Ctrl+Z`. |
 
 ### A code layer is read-only
 

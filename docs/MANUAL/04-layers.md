@@ -21,7 +21,11 @@ DRAW supports up to **256 layers** per canvas, of any kind (`NUM_LAYERS` in Sett
 
 **Duplicate** copies every selected layer. The copies sit side by side above the topmost one, are selected, and one undo removes them all. If there is no room for all of them, DRAW says so and copies none; *Settings → General → Maximum Layers* raises the limit, up to 256.
 
-You can also **drag a layer row** with the left mouse button to reorder. The panel shows where it will land: a **line** between two rows, indented as the layer will be, or a **group's row lit up** when it goes into that group. On a group, the top edge of its row means above it and the middle means into it. To put a layer below a group, drop it on the upper half of the next layer, or on the bottom edge of the last row. With several layers selected, drag any one of them: they all go, and land side by side in the order they had. Drop them on **+** to duplicate them, on the **folder** to group them, or on **X** to delete them. Each is one undo. **Right-click** any layer for the full context menu (rename, duplicate, delete, group, blend mode, etc.). On a short window the menu is taller than the screen: turn the wheel, or rest the pointer on the arrow at its cut edge, and it slides to the rest.
+You can also **drag a layer row** with the left mouse button to reorder. The panel shows where it will land: a **line** between two rows, indented as the layer will be, or a **group's row lit up** when it goes into that group. On a group, the top edge of its row means above it and the middle means into it. To put a layer below a group, drop it on the upper half of the next layer, or on the bottom edge of the last row. With several layers selected, drag any one of them: they all go, and land side by side in the order they had. Drop them on **+** to duplicate them, on the **folder** to group them, or on **X** to delete them. Each is one undo. **Right-click** any layer for its menu. RENAME, DUPLICATE, MERGE DOWN and DELETE are in it; the rest is in second menus: **BLEND MODE** (the row shows the one in use), **TURN IT INTO** (vector, ANSI, ASCII, PETSCII, UNICODE, a symbol, pixels), **LIVE EFFECTS** (on a layer that has some), **GROUP**, **SELECT ITS PIXELS** and **THIS PANEL**. A layer's own rows, such as EDIT SOURCE for a code layer, are there too. On a short window the menu is taller than the screen: turn the wheel, or rest the pointer on the arrow at its cut edge, and it slides to the rest.
+
+<div align="center">
+  <img src="images/ch04-layer-menu.png" alt="Chapter 4 - a layer's menu, TURN IT INTO open" style="max-width: 4.5in; width: 67%; height: auto;" />
+</div>
 
 > 🎨 **Try it — multi-layer sprite**
 > 1. Layer 1: scene/background.
@@ -93,7 +97,7 @@ A theme can bring its own pictures: `IMAGES/LAYERS/layer-type-text.png`, `layer-
 - **Thumbnail Shows** — **Content** (the default) zooms in on what's on the layer: the box round its non-transparent pixels, so a small logo on a big canvas is still easy to see. An empty layer shows just the checkerboard. **Canvas** shows the whole canvas, the same framing for every layer.
 - **Min Crop (px)** — for Content, the smallest area a thumbnail shows, in canvas pixels each way (default 16). It caps the zoom, so a single dot stays a dot instead of filling the thumbnail. Set it to 1 for no limit.
 
-**Right-click a thumbnail** for the same choices in place: **Tiny**, **Small** or **Medium** (the current size is checked), **Show Content** or **Show Canvas**, and **Hide Thumbnails**. With thumbnails off, the layer's right-click menu ends with **Show Thumbnails** (Small). A pick is saved like the setting.
+**Right-click a thumbnail** for the same choices in place: **Tiny**, **Small** or **Medium** (the current size is checked), **Show Content** or **Show Canvas**, and **Hide Thumbnails**. With thumbnails off, **THIS PANEL → SHOW THUMBNAILS** in the layer's right-click menu brings them back (Small). A pick is saved like the setting.
 
 **Selections from thumbnails.** `Ctrl`+click a layer's thumbnail and the selection becomes that layer's pixels, without changing the current layer (the same as **Selection from Layer**). `Ctrl+Shift`+click another layer's thumbnail to add its pixels. `Ctrl+Shift`+click a layer that is already in to take its pixels out again: where another layer in the selection has pixels too, those stay selected. `Ctrl+Shift`+click a thumbnail on a selection made some other way (a marquee, Select All) to add to it.
 
@@ -204,7 +208,7 @@ A code layer has a button on its row. Click it to recompile and redraw. While th
 - **Edit Source** — opens the program in your editor (Settings → CODE → Text Editor: the system's, VS Code, the QB64-PE IDE or any program).
 - **Refresh Cache** — recompile and redraw.
 - **Show Compile Log** — the compiler's and the program's output, the last failure on top, in a window you can move, resize and scroll.
-- **Rasterize Code Layer** — turn it into an ordinary picture layer you can paint on (undoable).
+- **TURN IT INTO → PIXELS (RASTERIZE CODE)** — turn it into an ordinary picture layer you can paint on (undoable).
 - **Embed Source** — keep a copy of the program inside the `.draw` file, so the picture still works if the `.draw.bas` file is moved or lost.
 
 **What a program gets**

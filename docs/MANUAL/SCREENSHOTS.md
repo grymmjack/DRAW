@@ -84,7 +84,7 @@ When all items are checked off, the manual is fully illustrated.
 - [ ] **`images/ch07-text-bar.png`** — Text property bar.
   - Setup: New canvas, press `T`, click on canvas to enter text mode.
   - Capture: Property bar at top with font dropdown, size, B/I/U/S toggles visible.
-- [ ] **`images/ch07-charmap.png`** — Character Map panel.
+- [x] **`images/ch07-charmap.png`** — Character Map panel.
   - Setup: VGA font, Character Mode enabled, `Ctrl+M` to open Character Map.
   - Action: Hover a block-shading glyph (e.g. `▒`).
   - Capture: Character Map panel docked right.
