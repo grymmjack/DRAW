@@ -31,6 +31,9 @@ is "$(cp_n 5-)" "*nvert*" "INVERT is found"; screenshot "pux-palette-found"
 for i in 1 2 3 4 5 6; do key BackSpace; done; for c in d o t " " t o o l; do type_text "$c"; done; wait_for 0.6 "typed"; dk_settle; is "$(cp_n 5-)" "Dot Tool*" "DOT TOOL is first"
 click $(row 0); wait_for 0.6 "clicked"; dk_settle; [[ -z "$(l CMDPAL)" ]] && pass "a click on the row closes it" || fail "still open"
 
+park_mouse; key question; wait_for 0.8 "open"; dk_settle; for c in d r a w " " s t r i n g " " l a y e r; do type_text "$c"; done; wait_for 0.6 "typed"; dk_settle
+is "$(cp_n 5-)" "Layer: New DRAW String Layer (QB64's DRAW commands)" "a long name, whole"; key Escape; wait_for 0.4 "closed"; dk_settle
+
 info "--- 3D COLOR SPACE ---"
 b() { l "C3DUB $1" | cut -d' ' -f3-6; }
 c3() { l C3DU | cut -d' ' -f"$1"; } # 2 space 3 view 4 slice on 5 cut

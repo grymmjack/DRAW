@@ -129,7 +129,7 @@ FUNCTION FONT_PREVIEW_render& (idx AS INTEGER)
         DIM measImg AS LONG
         measImg = _NEWIMAGE(8, 8, 32)            : _DEST measImg                                         : _FONT h
         nativeW = _PRINTWIDTH(txt)               : IF nativeW < 1 THEN nativeW = 1
-        srcH    = _FONTHEIGHT                    : IF srcH < 1 THEN srcH = sizePx
+        srcH = _MAX(_FONTHEIGHT, _UFONTHEIGHT) : IF srcH < 1 THEN srcH = sizePx ' (some fonts draw lower than _FONTHEIGHT says)
         _DEST oldDest                            : IF measImg < -1 THEN _FREEIMAGE measImg
         nativeImg = _NEWIMAGE(nativeW, srcH, 32) : IF nativeImg = 0 OR nativeImg = -1 THEN _FONT oldFont : EXIT FUNCTION
         _DEST nativeImg                          : CLS , bg                                              : _FONT h : COLOR fg, _RGBA32(0, 0, 0, 0) : _PRINTMODE _KEEPBACKGROUND
@@ -140,8 +140,21 @@ FUNCTION FONT_PREVIEW_render& (idx AS INTEGER)
     IF nativeImg = 0 OR nativeImg = -1 THEN EXIT FUNCTION
     IF srcH < 1 THEN srcH = 1
 
-    ' Scale content to preview height, clamp width to maxW (crop right), height to maxH.
-    sc      = sizePx / srcH
+    ' Only the rows with ink in them: as they are when they fit the preview height, else scaled to it.
+    ' Width is clamped to maxW (crop right), height to maxH.
+    DIM oldSrc AS LONG, y AS INTEGER, inkY AS INTEGER, inkH AS INTEGER, inkTop AS INTEGER
+    oldSrc = _SOURCE: _SOURCE nativeImg: inkY = -1
+    FOR y = 0 TO srcH - 1
+        FOR i = 0 TO nativeW - 1
+            IF POINT(i, y) <> bg THEN
+                IF inkY < 0 THEN inkY = y
+                inkH = y - inkY + 1: EXIT FOR
+            END IF
+        NEXT i
+    NEXT y
+    _SOURCE oldSrc
+    IF inkY < 0 THEN inkY = 0: inkH = srcH
+    sc = _IIF(inkH <= sizePx, 1, sizePx / inkH)
     scaledW = INT(nativeW * sc) : IF scaledW < 1 THEN scaledW = 1
     finalH  = sizePx            : IF finalH > maxH THEN finalH = maxH
     finalW  = scaledW           : IF finalW > maxW THEN finalW = maxW
@@ -149,7 +162,8 @@ FUNCTION FONT_PREVIEW_render& (idx AS INTEGER)
     result = _NEWIMAGE(finalW, finalH, 32)
     IF result < -1 THEN
         _DEST result: CLS , bg: _DONTBLEND result
-        _PUTIMAGE (0, 0)-(scaledW - 1, sizePx - 1), nativeImg, result, (0, 0)-(nativeW - 1, srcH - 1)
+        inkTop = (sizePx - INT(inkH * sc)) \ 2
+        _PUTIMAGE (0, inkTop)-(scaledW - 1, inkTop + INT(inkH * sc) - 1), nativeImg, result, (0, inkY)-(nativeW - 1, inkY + inkH - 1)
         _BLEND result: _DEST oldDest
     END IF
     IF nativeImg < -1 THEN _FREEIMAGE nativeImg
@@ -177,7 +191,7 @@ END FUNCTION
 FUNCTION FONT_PREVIEW_diskpath$ (idx AS INTEGER)
     DIM nm AS STRING, k AS STRING, sig AS STRING
     nm  = _TRIM$(FONT_LIST(idx).displayName)
-    sig = STR$(CFG.FONT_PREVIEW_SIZE%) + "|" + STR$(CFG.FONT_PREVIEW_MAX_W%) + "|" + STR$(CFG.FONT_PREVIEW_MAX_H%)
+    sig = "2" + STR$(CFG.FONT_PREVIEW_SIZE%) + "|" + STR$(CFG.FONT_PREVIEW_MAX_W%) + "|" + STR$(CFG.FONT_PREVIEW_MAX_H%)
     sig = sig + "|" + HEX$(FONT_PREVIEW_fg~&) + "|" + HEX$(FONT_PREVIEW_bg~&) + "|" + CFG.FONT_PREVIEW_SAMPLE$
     k                      = FP_replace$(nm, " ", "_") + "_" + LTRIM$(STR$(idx)) + "_" + HEX$(FP_hash&(RTRIM$(FONT_LIST(idx).path) + "|" + sig))
     FONT_PREVIEW_diskpath$ = PATHS_cache$("FONT-PREVIEWS/" + k + ".png")
@@ -208,17 +222,17 @@ FUNCTION FONT_PREVIEW_ensure& (idx AS INTEGER)
         li = _LOADIMAGE(dp, 32)
         IF li < -1 THEN
             FONT_PREVIEW_IMG(idx) = li: FONT_PREVIEW_STATE(idx) = 1
-            IF _WIDTH(li) > FONT_PREVIEW_MAX_STRIP_W THEN FONT_PREVIEW_MAX_STRIP_W = _WIDTH(li)
+            IF _WIDTH(li) > FONT_PREVIEW_MAX_STRIP_W THEN FONT_PREVIEW_MAX_STRIP_W = _WIDTH(li): FONT_PREVIEW_MORE = TRUE
             FONT_PREVIEW_ensure& = li: EXIT FUNCTION
         END IF
     END IF
 
-    IF FONT_PREVIEW_BUDGET <= 0 THEN EXIT FUNCTION ' try again next frame
+    IF FONT_PREVIEW_BUDGET <= 0 THEN FONT_PREVIEW_MORE = TRUE: EXIT FUNCTION ' try again next frame
     r = FONT_PREVIEW_render&(idx)
     FONT_PREVIEW_BUDGET = FONT_PREVIEW_BUDGET - 1
     IF r < -1 THEN
         FONT_PREVIEW_IMG(idx) = r: FONT_PREVIEW_STATE(idx) = 1
-        IF _WIDTH(r) > FONT_PREVIEW_MAX_STRIP_W THEN FONT_PREVIEW_MAX_STRIP_W = _WIDTH(r)
+        IF _WIDTH(r) > FONT_PREVIEW_MAX_STRIP_W THEN FONT_PREVIEW_MAX_STRIP_W = _WIDTH(r): FONT_PREVIEW_MORE = TRUE
         IF NOT FONT_PREVIEW_DIR_READY THEN PATHS_ensure_dir PATHS_cache$("FONT-PREVIEWS/"): FONT_PREVIEW_DIR_READY = TRUE
         _SAVEIMAGE dp, r ' persist for next session
         FONT_PREVIEW_ensure& = r
