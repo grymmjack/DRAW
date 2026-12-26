@@ -3902,8 +3902,8 @@ END FUNCTION
 
 
 ''
-' Hold E = temporary eraser (restores previous tool on release)
-' Tap E  = permanently switch to eraser tool
+' Hold E + click / drag = temporary eraser (restores previous tool on release)
+' Tap E, or hold it and never click = permanently switch to eraser tool
 '
 ' Uses _KEYDOWN for physical key state tracking. Must be called every frame
 ' before any EXIT SUB statements in KEYBOARD_input_handler.
@@ -3916,6 +3916,7 @@ SUB KEYBOARD_handle_eraser_hold ()
     STATIC eTempMode  AS INTEGER  ' currently in temporary eraser mode
     STATIC ePressTime AS DOUBLE   ' TIMER value when E was first pressed
     STATIC ePreTool   AS INTEGER  ' tool to restore when temp mode ends
+    STATIC eClicked   AS INTEGER  ' a mouse button was down while E was held
     STATIC eKeepTool  AS INTEGER  ' Dot / Spray: the tool stays, only its paint goes transparent
 
     ' Skip when modifiers are held (CTRL+E = clear selection, etc.)
@@ -3939,11 +3940,14 @@ SUB KEYBOARD_handle_eraser_hold ()
     DIM eIsDown AS INTEGER
     eIsDown% = _KEYDOWN(E_KEY_CODE)
 
+    IF eHeld% _ANDALSO (MOUSE.B1% _ORELSE MOUSE.B2%) THEN eClicked% = TRUE
+
     IF eIsDown% THEN
         IF NOT eHeld% THEN
             ' --- Key just went down ---
             eHeld%      = TRUE
             eTempMode%  = FALSE
+            eClicked%   = FALSE
             ePressTime# = TIMER
             ' Save current tool so we can restore it on release
             IF CURRENT_TOOL% <> TOOL_ERASER THEN
@@ -3982,7 +3986,13 @@ SUB KEYBOARD_handle_eraser_hold ()
     ELSE
         IF eHeld% THEN
             ' --- Key just released ---
-            IF eTempMode% _ANDALSO eKeepTool% THEN
+            IF eTempMode% _ANDALSO eClicked% = FALSE THEN
+                ' held, but nothing was clicked: they wanted the Eraser, so it stays
+                IF eKeepTool% THEN ERASER_deactivate ' (Dot / Spray had kept their tool)
+                eTempMode% = FALSE: eKeepTool% = FALSE
+                CMD_execute_action 118
+                IF ePreTool% <> TOOL_NULL _ANDALSO ePreTool% <> TOOL_ERASER THEN PREVIOUS_TOOL% = ePreTool%
+            ELSEIF eTempMode% _ANDALSO eKeepTool% THEN
                 ' Dot / Spray erase mode: back to painting with the saved color
                 ERASER_deactivate
                 eTempMode% = FALSE: eKeepTool% = FALSE
