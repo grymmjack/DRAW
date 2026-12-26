@@ -91,7 +91,7 @@ screenshot "new-image-setup-text"
 ni_click OK
 NS_X2="$(ns_get FONT_SIZE) $(ns_get TEXT_BOLD) $(ns_get TEXT_ALIGN) $(ns_get TEXT_OUTLINE) $(ns_get TEXT_SHADOW_X)"
 [[ "$NS_X2" == "$NS_X1" ]] && pass "OK: the Text tool's bar has them ($(ns_get FONT))" || fail "text applied: $NS_X2 (font $(ns_get FONT))"
-NS_FONTS=""
+NS_FONTS=""; rm -f "$DK_DUMP.box"
 for t in 1 2 3; do
     ni_open; ni_click OPT:FONT
     [[ "$t" == 1 ]] && { [[ "$NI_LIST" == 1 ]] && pass "FONT: the font list" || fail "font list: $(grep '^NEWIMGL' "$NI_F" | cut -c1-100)"; }
@@ -110,6 +110,7 @@ for t in 1 2 3; do
 done
 [[ "$NS_FONTS" != *"||"* && "$(echo "$NS_FONTS" | tr '|' '\n' | sed '/^$/d' | sort -u | wc -l)" -ge 2 ]] \
     && pass "RANDOM font: a font each time ($NS_FONTS)" || fail "random fonts: $NS_FONTS"
+grep -qi "limited font" "$DK_DUMP.box" 2>/dev/null && fail "RANDOM took a font without letters: its LIMITED FONT box is over the new picture ($NS_FONTS)" || pass "... each one can be typed with: no LIMITED FONT box"
 NS_X3="$(ns_get TEXT_BOLD) $(ns_get TEXT_ALIGN) $(ns_get TEXT_OUTLINE) $(ns_get TEXT_SHADOW_X)"
 [[ "$NS_X3" == "$NS_X0" ]] && pass "the next pictures put the text styles back by themselves ($NS_X3 - a setup is for its picture only, R4-97)" || fail "text styles after the next New: $NS_X3, wanted $NS_X0"
 ni_open; ni_click OPT:CHAR_MODE; ni_click OK

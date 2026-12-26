@@ -14,6 +14,8 @@ OPTION _EXPLICITARRAY
 ' Dialog context - carries all per-dialog state needed by helpers
 ' Set when a dialog absorbs a window-close request; DRAW.BAS acts on it once
 ' the modal loop has unwound.
+DIM SHARED DLGM_X AS DOUBLE, DLGM_Y AS DOUBLE ' where the pointer is for a dialog (DLGM_note), and what _MOUSEX / _MOUSEY said
+DIM SHARED DLGM_RX AS DOUBLE, DLGM_RY AS DOUBLE
 DIM SHARED DIALOG_EXIT_PENDING%
 ' How many dialogs are open (a box asked from inside a window keeps that window on the screen;
 ' LOOP_start puts it back to 0).
