@@ -37,7 +37,7 @@ BEFORE="$SNAP_RESULT"
 open_effect 1 6 ; wait_for 0.5 "Chromatic dialog open"
 screenshot "chromatic-dialog"
 fx_idle; fx_slide AMOUNT 68 ; wait_for 0.2 "Amount up"
-key Return ; wait_for 0.7 "Applied (OK), dialog closed"
+key Return ; wait_for 0.7 "Applied (OK), dialog closed"; fx_closed
 assert_no_crash
 
 park_mouse

@@ -32,7 +32,7 @@ BEFORE="$SNAP_RESULT"
 open_effect 5 0 ; wait_for 0.5 "Add Noise dialog open"
 screenshot "addnoise-dialog"
 fx_idle; fx_slide AMT 85 ; wait_for 0.2 "Amount up"
-key Return ; wait_for 0.7 "Applied (OK), dialog closed"
+key Return ; wait_for 0.7 "Applied (OK), dialog closed"; fx_closed
 assert_no_crash
 
 park_mouse

@@ -36,7 +36,7 @@ BEFORE="$SNAP_RESULT"
 open_effect 0 2 ; wait_for 0.5 "Threshold dialog open"
 screenshot "threshold-dialog"
 fx_idle; fx_slide CUTOFF 5 ; wait_for 0.3 "Level lowered"
-key Return ; wait_for 0.7 "Applied (OK), dialog closed"
+key Return ; wait_for 0.7 "Applied (OK), dialog closed"; fx_closed
 assert_no_crash
 
 park_mouse

@@ -42,7 +42,7 @@ screenshot "gamma-dialog"
 # the amount strongly positive (lighten midtones), then commit with Return
 # (keyboard OK — avoids per-dialog OK-button geometry).
 fx_idle; fx_slide AMOUNT 97 ; wait_for 0.3 "Amount raised"
-key Return ; wait_for 0.7 "Applied (OK), dialog closed"
+key Return ; wait_for 0.7 "Applied (OK), dialog closed"; fx_closed
 assert_no_crash
 
 park_mouse

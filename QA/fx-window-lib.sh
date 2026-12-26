@@ -30,6 +30,9 @@ fx_v() { sed -n "s/^FXWV $1=//p" <<< "$FX"; }
 fx_f() { awk -v l="$1" -v n="$2" '$1 == l { print $(n + 1); exit }' <<< "$FX"; }
 fx_box() { BX=""; read -r _ _ BX BY BW BH <<< "$(grep -m1 "^FXWB $1 " <<< "$FX")"; [[ -n "$BX" ]]; }
 fx_idle() { local i; for i in $(seq 1 30); do fx_read; [[ "$FX_ON" == 0 || "$(fx_f FXWR 2)" == 0 ]] && return 0; sleep 0.1; done; return 1; }
+# After OK: the window is gone and the canvas drawn again (a slow machine is still at it when
+# the clock says so: effect-colorize on the Mac compared the picture from before)
+fx_closed() { local i; for i in $(seq 1 40); do fx_read; [[ "$FX_ON" == 0 ]] && { qa_frames 2 0.2; return 0; }; sleep 0.1; done; fail "the effect window is still open"; return 1; }
 fx_open() {
     local i
     rm -f "$FX_DUMPF"

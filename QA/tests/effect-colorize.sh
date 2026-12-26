@@ -36,7 +36,7 @@ open_effect 0 3 ; wait_for 0.5 "Colorize dialog open"
 screenshot "colorize-dialog"
 fx_idle; fx_slide CZHUE 85 ; wait_for 0.2 "Hue moved"
 fx_slide CZSAT 92 ; wait_for 0.2 "Saturation up"
-key Return ; wait_for 0.7 "Applied (OK), dialog closed"
+key Return ; wait_for 0.7 "Applied (OK), dialog closed"; fx_closed
 assert_no_crash
 
 park_mouse

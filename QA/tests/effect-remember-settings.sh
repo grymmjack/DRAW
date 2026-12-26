@@ -35,7 +35,7 @@ fx_slide CSZ 96 ; wait_for 0.3 "Cell size increased"
 park_mouse; V1="$(fx_v CSZ)"
 fx_shot CSZ "K-slider-changed"
 CHANGED="$SNAP_RESULT"
-key Return ; wait_for 0.7 "Applied (OK)"
+key Return ; wait_for 0.7 "Applied (OK)"; fx_closed
 assert_no_crash
 
 # Reopen — must restore the remembered (large) cell size, not the default.

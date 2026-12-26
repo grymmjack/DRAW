@@ -35,7 +35,7 @@ BEFORE="$SNAP_RESULT"
 open_effect 1 1 ; wait_for 0.5 "Film Grain dialog open"
 screenshot "filmgrain-dialog"
 fx_idle; fx_slide AMOUNT 92 ; wait_for 0.2 "Amount up"
-key Return ; wait_for 0.7 "Applied (OK), dialog closed"
+key Return ; wait_for 0.7 "Applied (OK), dialog closed"; fx_closed
 assert_no_crash
 
 park_mouse

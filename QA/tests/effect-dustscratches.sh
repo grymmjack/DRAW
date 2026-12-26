@@ -34,7 +34,7 @@ BEFORE="$SNAP_RESULT"
 open_effect 5 2 ; wait_for 0.5 "Dust & Scratches dialog open"
 screenshot "dustscratches-dialog"
 fx_idle; fx_slide THR 50 ; wait_for 0.2 "Threshold set"
-key Return ; wait_for 0.7 "Applied (OK), dialog closed"
+key Return ; wait_for 0.7 "Applied (OK), dialog closed"; fx_closed
 assert_no_crash
 
 park_mouse

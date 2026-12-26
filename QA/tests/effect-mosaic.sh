@@ -35,7 +35,7 @@ BEFORE="$SNAP_RESULT"
 open_effect 4 2 ; wait_for 0.5 "Mosaic dialog open"
 screenshot "mosaic-dialog"
 fx_idle; fx_slide TSZ 85 ; wait_for 0.2 "Tile size up"
-key Return ; wait_for 0.7 "Applied (OK), dialog closed"
+key Return ; wait_for 0.7 "Applied (OK), dialog closed"; fx_closed
 assert_no_crash
 
 park_mouse
