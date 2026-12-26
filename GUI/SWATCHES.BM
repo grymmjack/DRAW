@@ -380,8 +380,9 @@ END FUNCTION
 SUB SWP_layout ()
     DIM f AS INTEGER, availW AS INTEGER, pass AS INTEGER
     f = FPANEL.fontH%
-    SWP.barY = FPANEL.titleH% + 2
-    SWP.barH = f + 4
+    SWP.barY = FPANEL.titleH%
+    SWP_bar_form
+    SWP.barH = PUX_fit_h%(DP_SWATCH, SWP.panelW): IF SWP.barH < 1 THEN SWP.barH = f + 4
     SWP.gridX = 3
     SWP.gridY = SWP.barY + SWP.barH + 2
     SWP.recH = 0: SWP.recShown = 0
@@ -596,30 +597,18 @@ SUB SWP_render ()
     FPANEL_title_bar SWP.panelW, "SWATCHES", SWP.closeHover
 
     ' bar: the set's name (opens the list) and the gear
-    DIM gx AS INTEGER, gy AS INTEGER, lbl AS STRING, lw AS INTEGER, fg AS _UNSIGNED LONG
+    DIM gx AS INTEGER, gy AS INTEGER, fg AS _UNSIGNED LONG
     DIM mbx AS INTEGER, mby AS INTEGER
+    SWP_bar_form
+    PUX_draw DP_SWATCH, 0, SWP.barY, SWP.panelW, SWP.barH
     SWP_gear_xy gx, gy
     SWP_menu_btn_xy mbx, mby
-    IF SWP.hoverBar = 1 _ORELSE SWP.menu = SWP_MENU_SETS THEN
-        LINE (2, SWP.barY)-(mbx - 4, SWP.barY + SWP.barH - 1), THEME.PANEL_button_hover_bg~&, BF
-        fg = THEME.PANEL_button_hover_fg~&
-    ELSE
-        LINE (2, SWP.barY)-(mbx - 4, SWP.barY + SWP.barH - 1), THEME.PANEL_button_bg~&, BF
-        fg = THEME.PANEL_button_fg~&
-    END IF
-    lbl = UCASE$(SWP.setLabel)
-    lw = mbx - 4 - 2 - 14
-    DO WHILE LEN(lbl) > 1 _ANDALSO _UPRINTWIDTH(lbl) > lw
-        lbl = LEFT$(lbl, LEN(lbl) - 1)
-    LOOP
-    FPANEL_text 5, SWP.barY + 2, lbl, fg
-    SWP_draw_arrow mbx - 10, SWP.barY + SWP.barH \ 2 - 1, fg
     ' the edit menu button: three lines
-    IF SWP.hoverBar = 3 _ORELSE SWP.menu = SWP_MENU_EDIT THEN fg = THEME.PANEL_icon_hover_fg~& ELSE fg = THEME.PANEL_icon_fg~&
+    IF SWP.menu = SWP_MENU_EDIT THEN fg = THEME.PANEL_button_on_fg~& ELSE fg = _IIF(SWP.hoverBar = 3, THEME.PANEL_button_hover_fg~&, THEME.PANEL_button_fg~&)
     LINE (mbx + 1, mby + 2)-(mbx + 9, mby + 3), fg, BF
     LINE (mbx + 1, mby + 5)-(mbx + 9, mby + 6), fg, BF
     LINE (mbx + 1, mby + 8)-(mbx + 9, mby + 9), fg, BF
-    IF SWP.hoverBar = 2 _ORELSE SWP.menu = SWP_MENU_GEAR THEN fg = THEME.PANEL_icon_hover_fg~& ELSE fg = THEME.PANEL_icon_fg~&
+    IF SWP.menu = SWP_MENU_GEAR THEN fg = THEME.PANEL_button_on_fg~& ELSE fg = _IIF(SWP.hoverBar = 2, THEME.PANEL_button_hover_fg~&, THEME.PANEL_button_fg~&)
     ADVCP_draw_gear gx, gy, fg
 
     ' grid
@@ -817,32 +806,39 @@ END SUB
 
 
 ''
-' The gear (11 x 11, native px) at the bar's right end.
-SUB SWP_gear_xy (x AS INTEGER, y AS INTEGER)
-    x = SWP.panelW - 11 - 4
-    y = SWP.barY + (SWP.barH - 11) \ 2
+' The bar (GUI/PANEL-UX): the set's name opens the list, then the edit menu and the gear - two
+' squares the panel draws its signs on. The one whose menu is open is lit.
+SUB SWP_bar_form ()
+    PUX_form DP_SWATCH, "<div class='g'>" + PUX_menu_btn$("SET", "SETNAME", SWP.menu = SWP_MENU_SETS) + "<button id='EDIT' class='ic" + _IIF(SWP.menu = SWP_MENU_EDIT, " on", "") + "'></button><button id='GEAR' class='ic" + _IIF(SWP.menu = SWP_MENU_GEAR, " on", "") + "'></button></div>" + TDFB_hidden$("SETNAME")
+    PUX_put DP_SWATCH, "SETNAME", UCASE$(SWP_ascii$(SWP.setLabel))
 END SUB
-
 
 ''
-' The edit menu's button (three lines), left of the gear: its top-left.
-SUB SWP_menu_btn_xy (x AS INTEGER, y AS INTEGER)
-    DIM gx AS INTEGER, gy AS INTEGER
-    SWP_gear_xy gx, gy
-    x = gx - 11 - 4: y = gy
+' The gear's sign (11 x 11, native px) on its button.
+SUB SWP_gear_xy (x AS INTEGER, y AS INTEGER)
+    SWP_sign_xy "GEAR", x, y
 END SUB
 
+''
+' The edit menu's sign (three lines), likewise.
+SUB SWP_menu_btn_xy (x AS INTEGER, y AS INTEGER)
+    SWP_sign_xy "EDIT", x, y
+END SUB
+
+SUB SWP_sign_xy (id AS STRING, x AS INTEGER, y AS INTEGER)
+    DIM w AS INTEGER, h AS INTEGER
+    PUX_box DP_SWATCH, id, x, y, w, h
+    x = x + (w - 11) \ 2: y = y + (h - 11) \ 2
+END SUB
 
 ''
 ' 1 = the set name, 2 = the gear, 3 = the edit menu button, 0 = none (native px).
 FUNCTION SWP_bar_at% (nx AS INTEGER, ny AS INTEGER)
-    DIM gx AS INTEGER, gy AS INTEGER, mx AS INTEGER, my AS INTEGER
-    IF ny < SWP.barY _ORELSE ny >= SWP.barY + SWP.barH THEN EXIT FUNCTION
-    SWP_gear_xy gx, gy
-    SWP_menu_btn_xy mx, my
-    IF nx >= gx - 2 _ANDALSO nx < gx + 13 THEN SWP_bar_at% = 2: EXIT FUNCTION
-    IF nx >= mx - 2 _ANDALSO nx < gx - 2 THEN SWP_bar_at% = 3: EXIT FUNCTION
-    IF nx >= 2 _ANDALSO nx <= mx - 4 THEN SWP_bar_at% = 1
+    DIM i AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER
+    FOR i = 1 TO 3
+        PUX_box DP_SWATCH, VEC_word$("SET GEAR EDIT", i - 1), x, y, w, h
+        IF nx >= x _ANDALSO nx < x + w _ANDALSO ny >= y _ANDALSO ny < y + h THEN SWP_bar_at% = i: EXIT FUNCTION
+    NEXT i
 END FUNCTION
 
 

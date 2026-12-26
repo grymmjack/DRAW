@@ -6,6 +6,9 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 ## Unreleased
 
+- **Panels and bars have the same buttons, boxes and sliders as the new windows**: HISTORY, ACTIONS, INSPECTOR, CHARACTER MAP, SWATCHES, 3D COLOR SPACE, MYPAINT BRUSHES, BRUSH PALETTE, ANIMATION, DRAW STRING, LAYERS, WORKFLOW BUTTONS, Tool Options, the Text bar, the lightbox's transport bar, MODEM PREVIEW and full screen animation. Every button lights under the mouse, and a theme's colors reach all of them.
+- **The command palette**: the mouse moves the highlight, a bar at the right shows where you are in the list, and it says so when nothing is found.
+- Fixed: a click in the HOTKEY QUICK REFERENCE ran the command one row further down.
 - New palette **$COLOR:32**: 256 of QB64-PE's named colors, each with its name as `$COLOR:32` defines it, sorted by family and lightness. The names show in the SWATCHES panel's LIST too, also in a picture you open again.
 - **EXTRACT IMAGES, CANVAS RECORDING, THEDRAW FONTS, PIXEL ART ANALYZER and the text window are new windows.** EXTRACT IMAGES (manual Ch. 10): the picture with a box round every file it makes, before anything is written. CANVAS RECORDING (Ch. 11): the size is a row of buttons and a typed rate takes the place of the old one. THEDRAW FONTS (Ch. 7): Up and Down go through the list while you type a name, a double-click uses a font. PIXEL ART ANALYZER (Ch. 14): click what it found and the picture goes there; GO THERE takes the canvas. The text window (compile logs, documentation) has FIND.
 - **The PALETTE PICKER is a new window** (manual Ch. 3): type a name or part of a hex value to find a color, move with the arrows, see its name and values. ANY COLOR... opens the color window. It is in the command palette too, for the foreground and the background.

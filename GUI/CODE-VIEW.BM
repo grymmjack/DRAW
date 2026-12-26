@@ -1171,12 +1171,38 @@ SUB CODEV_font_ensure ()
 END SUB
 
 ''
-' The button row's height (its units): the menu font's.
-FUNCTION CODEV_btn_h% ()
+' What is under the rows (GUI/PANEL-UX): the tab's buttons and how many rows there are. Side by side
+' in a wide panel, filling the width in a narrow one.
+SUB CODEV_form ()
+    DIM b AS INTEGER, h AS STRING, hid AS STRING
+    FOR b = 1 TO CODEVB_N
+        IF LEN(CODEV_btn_label$(b)) THEN h = h + PUX_btn$("B" + _TOSTR$(b), CODEV_btn_label$(b), "CAN" + _TOSTR$(b)): hid = hid + "CAN" + _TOSTR$(b) + "|"
+    NEXT b
+    PUX_form DP_CODEVIEW, "<div class='g" + _IIF(CODEV.w >= INSP_WIDE, " wide", "") + "'>" + h + "<span class='t'>{ROWS}</span></div>" + TDFB_hidden$(hid + "ROWS")
+    FOR b = 1 TO CODEVB_N
+        IF LEN(CODEV_btn_label$(b)) THEN PUX_put DP_CODEVIEW, "CAN" + _TOSTR$(b), _IIF(CODEV_btn_on%(b), "1", "0")
+    NEXT b
+    PUX_put DP_CODEVIEW, "ROWS", _TOSTR$(CODEV.rowsAll) + _IIF(CODEV.rowsAll = 1, " LINE", " LINES") + _IIF(INSP_history% <> 0 _ANDALSO CODEV.fromSeq <> 0, " (SINCE CLEAR)", "")
+END SUB
+
+FUNCTION CODEV_foot_h% (w AS INTEGER)
     DIM h AS INTEGER
-    h = HISTP_row_h%
-    CODEV_btn_h% = h
+    h = PUX_fit_h%(DP_CODEVIEW, w)
+    IF h < 1 THEN h = HISTP_row_h% + 4
+    CODEV_foot_h% = h
 END FUNCTION
+
+''
+' A button of the form was clicked.
+SUB CODEV_event (n AS STRING)
+    DIM b AS INTEGER
+    b = VAL(MID$(n, 2)): IF b < 1 _ORELSE b > CODEVB_N THEN EXIT SUB
+    SELECT CASE b
+        CASE CODEVB_COPY: IF CODEV_btn_on%(b) THEN CMD_execute_action CODEV_ACT_COPY
+        CASE CODEVB_SETTINGS: CMD_execute_action CODEV_ACT_SETTINGS
+        CASE ELSE: IF INSP_history% THEN CODEV_btn_do b ELSE INSP_btn_do b
+    END SELECT
+END SUB
 
 FUNCTION CODEV_btn_label$ (b AS INTEGER)
     CODEV_btn_label$ = INSP_btn$(b)
@@ -1200,34 +1226,30 @@ END FUNCTION
 ' Lay it out in the rect it was given (CODEV.x / y / w / h, its units): its header, the
 ' list, the buttons under it (left, as wide as their words).
 SUB CODEV_layout ()
-    DIM b AS INTEGER, x AS INTEGER, bw AS INTEGER
+    DIM b AS INTEGER, x AS INTEGER
     CODEV.rowH = CODEV_row_h%
-    CODEV.btnH = CODEV_btn_h%
-    CODEV.btnY = CODEV.y + CODEV.h - CODEV.btnH - 2
     b = INSP_sync% ' (its tabs, its facts; what is left is the list's)
+    CODEV_form
+    CODEV.btnH = CODEV_foot_h%(CODEV.w)
+    CODEV.btnY = CODEV.y + CODEV.h - CODEV.btnH
     x = CODEV.y + DOCK_own_header_u%(DP_CODEVIEW) + 2
-    INSP_layout x, CODEV.btnY - 2 - x
+    INSP_layout x, CODEV.btnY - x
     IF CODEV.listH < CODEV.rowH + 2 THEN CODEV.listH = CODEV.rowH + 2
     CODEV_wide
     CODEV.rowsFit = _MAX(1, (CODEV_list_b% - CODEV.listY) \ CODEV.rowH)
-    x = CODEV.x + 2
-    FOR b = 1 TO CODEVB_N
-        bw = 0: IF LEN(CODEV_btn_label$(b)) THEN bw = PSL_tw%(CODEV_btn_label$(b)) + 12
-        CODEV_BX(b) = x: CODEV_BW(b) = bw: IF bw THEN x = x + bw + 2
-    NEXT b
     CODEV_clamp
 END SUB
 
 ''
 ' The shortest it can be (its units): three rows and the buttons.
 FUNCTION CODEV_min_h% ()
-    CODEV_min_h% = DOCK_own_header_u%(DP_CODEVIEW) + 2 + 3 * CODEV_row_h% + 2 + 2 + CODEV_btn_h% + 2
+    CODEV_min_h% = DOCK_own_header_u%(DP_CODEVIEW) + 2 + 3 * CODEV_row_h% + 2 + 2 + CODEV_foot_h%(_IIF(CODEV.w > 0, CODEV.w, 200))
 END FUNCTION
 
 ''
 ' The height it asks of a dock row: eight rows and the buttons.
 FUNCTION CODEV_want_h% ()
-    CODEV_want_h% = DOCK_own_header_u%(DP_CODEVIEW) + 2 + 8 * CODEV_row_h% + 2 + 2 + CODEV_btn_h% + 2
+    CODEV_want_h% = DOCK_own_header_u%(DP_CODEVIEW) + 2 + 8 * CODEV_row_h% + 2 + 2 + CODEV_foot_h%(_IIF(CODEV.w > 0, CODEV.w, 200))
 END FUNCTION
 
 ''
@@ -1357,7 +1379,7 @@ END SUB
 
 SUB CODEV_render ()
     DIM oldFont AS LONG, r AS INTEGER, ry AS INTEGER, b AS INTEGER, lx AS INTEGER, lw AS INTEGER
-    DIM fg AS _UNSIGNED LONG, bg AS _UNSIGNED LONG, one AS _UNSIGNED LONG, t AS STRING, fl AS INTEGER, n AS INTEGER
+    DIM one AS _UNSIGNED LONG, t AS STRING, fl AS INTEGER, n AS INTEGER
     DIM sx AS INTEGER, sy1 AS INTEGER, sy2 AS INTEGER, th AS INTEGER, thY AS INTEGER, tx AS INTEGER
     DIM gw AS INTEGER, sw AS INTEGER, lang AS INTEGER, hist AS INTEGER
     IF CODEV.visible = 0 _ORELSE CODEV.w <= 0 _ORELSE CODEV.h <= 0 THEN EXIT SUB
@@ -1444,29 +1466,11 @@ SUB CODEV_render ()
         LINE (tx, sy1)-(tx + th - 1, sy1 + CODEV_SB_W - 2), THEME.PANEL_scrollbar_thumb~&, BF
     END IF
     ' the buttons
+    PUX_draw DP_CODEVIEW, CODEV.x, CODEV.btnY, CODEV.w, CODEV.btnH
     FOR b = 1 TO CODEVB_N
-        IF CODEV_BW(b) = 0 THEN _CONTINUE
-        IF CODEV_btn_on%(b) = 0 THEN
-            bg = THEME.PANEL_button_disabled_bg~&: fg = THEME.PANEL_disabled_fg~&
-        ELSEIF CODEV.hover = b THEN
-            bg = THEME.PANEL_button_hover_bg~&: fg = THEME.PANEL_button_hover_fg~&
-        ELSE
-            bg = THEME.PANEL_button_bg~&: fg = THEME.PANEL_button_fg~&
-        END IF
-        LINE (CODEV_BX(b), CODEV.btnY + 1)-(CODEV_BX(b) + CODEV_BW(b) - 1, CODEV.btnY + CODEV.btnH), bg, BF
-        LINE (CODEV_BX(b), CODEV.btnY + 1)-(CODEV_BX(b) + CODEV_BW(b) - 1, CODEV.btnY + CODEV.btnH), THEME.PANEL_button_border~&, B
-        IF THEMEED.started THEN THEMEED_seen _DEST, "", "CODEVB:" + _TRIM$(STR$(b)), "INSPECTOR BUTTON", CODEV_BX(b), CODEV.btnY, CODEV_BW(b), CODEV.btnH + 2, "K:PANEL_BUTTON_BG|K:PANEL_BUTTON_FG|K:PANEL_BUTTON_BORDER|K:PANEL_BUTTON_HOVER_BG|K:PANEL_BUTTON_HOVER_FG|K:PANEL_BUTTON_DISABLED_BG|K:PANEL_DISABLED_FG" ' Theme Edit
-        t = CODEV_btn_label$(b)
-        COLOR fg, _RGBA32(0, 0, 0, 0)
-        _UPRINTSTRING (CODEV_BX(b) + (CODEV_BW(b) - PSL_tw%(t)) \ 2, CODEV.btnY + 1 + (CODEV.btnH - _UFONTHEIGHT) \ 2), t
+        CODEV_BW(b) = 0: IF LEN(CODEV_btn_label$(b)) THEN PUX_box DP_CODEVIEW, "#B" + _TOSTR$(b), CODEV_BX(b), CODEV_BY(b), CODEV_BW(b), CODEV_BH(b)
+        IF THEMEED.started _ANDALSO CODEV_BW(b) > 0 THEN THEMEED_seen _DEST, "", "CODEVB:" + _TOSTR$(b), "INSPECTOR BUTTON", CODEV_BX(b), CODEV_BY(b), CODEV_BW(b), CODEV_BH(b), "K:PANEL_BUTTON_BG|K:PANEL_BUTTON_FG|K:PANEL_BUTTON_BORDER|K:PANEL_BUTTON_HOVER_BG|K:PANEL_BUTTON_HOVER_FG|K:PANEL_BUTTON_DISABLED_BG|K:PANEL_DISABLED_FG" ' Theme Edit
     NEXT b
-    ' how much: after the buttons
-    t = _TRIM$(STR$(CODEV.rowsAll)) + " LINES" + _IIF(hist <> 0 _ANDALSO CODEV.fromSeq <> 0, " (SINCE CLEAR)", "")
-    b = CODEVB_N
-    IF CODEV_BX(b) + CODEV_BW(b) + 8 + PSL_tw%(t) < CODEV.x + CODEV.w - 2 THEN
-        COLOR THEME.PANEL_disabled_fg~&, _RGBA32(0, 0, 0, 0)
-        _UPRINTSTRING (CODEV_BX(b) + CODEV_BW(b) + 8, CODEV.btnY + 1 + (CODEV.btnH - _UFONTHEIGHT) \ 2), t
-    END IF
     _FONT oldFont&
 END SUB
 
@@ -1480,7 +1484,7 @@ END SUB
 FUNCTION CODEV_hit% (mx AS INTEGER, my AS INTEGER)
     DIM b AS INTEGER, r AS INTEGER, lx AS INTEGER, lw AS INTEGER
     FOR b = 1 TO CODEVB_N
-        IF mx >= CODEV_BX(b) _ANDALSO mx < CODEV_BX(b) + CODEV_BW(b) _ANDALSO my >= CODEV.btnY _ANDALSO my <= CODEV.btnY + CODEV.btnH THEN CODEV_hit% = b: EXIT FUNCTION
+        IF mx >= CODEV_BX(b) _ANDALSO mx < CODEV_BX(b) + CODEV_BW(b) _ANDALSO my >= CODEV_BY(b) _ANDALSO my < CODEV_BY(b) + CODEV_BH(b) THEN CODEV_hit% = b: EXIT FUNCTION
     NEXT b
     r = INSP_hit%(mx, my): IF r THEN CODEV_hit% = r: EXIT FUNCTION
     lx = CODEV.lx: lw = CODEV.lw
@@ -1738,11 +1742,9 @@ FUNCTION CODEV_click% (inX AS INTEGER, inY AS INTEGER)
     my = PSURF_my%(DP_CODEVIEW, inY)
     id = CODEV_hit%(PSURF_mx%(DP_CODEVIEW, inX), my)
     SELECT CASE id
-        CASE CODEVB_COPY: IF CODEV_btn_on%(id) THEN CMD_execute_action CODEV_ACT_COPY
-        CASE CODEVB_CLEAR TO CODEVB_SAVE: IF INSP_history% THEN CODEV_btn_do id ELSE INSP_btn_do id
+        CASE CODEVB_COPY TO CODEVB_SETTINGS: PUX_press DP_CODEVIEW
         CASE INSP_HIT_FOLD: INSP_fold_facts
-        CASE INSP_HIT_TAB + 1 TO INSP_HIT_TAB + INSP_TAB_MAX: INSP_tab_to INSP_TABS(id - INSP_HIT_TAB)
-        CASE CODEVB_SETTINGS: CMD_execute_action CODEV_ACT_SETTINGS
+        CASE INSP_HIT_TAB + 1 TO INSP_HIT_TAB + INSP_TAB_MAX: PUX_press PUX_INSP_TABS
         CASE CODEVB_SCROLL
             CODEV.drag = TRUE
             CODEV_scroll_to my
@@ -2032,7 +2034,7 @@ FUNCTION CODEV_dump$ ()
     d = d + "CODEVO" + DOCK_n$(CODEV.olRec) + DOCK_n$(CODEV.olX1) + DOCK_n$(CODEV.olY1) + DOCK_n$(CODEV.olX2) + DOCK_n$(CODEV.olY2) + DOCK_n$(HISTORY.current) + lf
     IF CODEV.visible THEN
         FOR i = 1 TO CODEVB_N
-            d = d + "CODEVB" + DOCK_n$(i) + DOCK_n$(CODEV_BX(i)) + DOCK_n$(CODEV.btnY) + DOCK_n$(CODEV_BW(i)) + lf
+            d = d + "CODEVB" + DOCK_n$(i) + DOCK_n$(CODEV_BX(i)) + DOCK_n$(CODEV_BY(i)) + DOCK_n$(CODEV_BW(i)) + lf
         NEXT i
         FOR i = 1 TO _MIN(CODEV.rowsAll, 400)
             d = d + "CODEVR" + DOCK_n$(i) + DOCK_n$(CODEV_REC(i)) + DOCK_n$(CODEV_FL(i)) + " " + CODEV_TXT(i) + lf

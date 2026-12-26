@@ -57,7 +57,7 @@ ap_find() {
 # ap_reveal ROW: wheel the list until row ROW is on screen (the list follows the selection)
 ap_reveal() {
     local i
-    for i in 1 2 3 4 5 6 7 8; do
+    for i in $(seq 1 24); do
         ap_read
         if (( $1 - 1 < A_SC )); then scroll_up "$(vx $(( A_X + 60 )))" "$(vy $(( A_LY + 4 )))"
         elif (( $1 > A_SC + A_RF )); then scroll_down "$(vx $(( A_X + 60 )))" "$(vy $(( A_LY + 4 )))"

@@ -726,6 +726,7 @@ DO
     PERF_start PERF_MOUSE_INPUT
     ANIM_LB_view_push ' lightbox: the handler sees the view of the pane under the pointer (2.2)
     MOUSE_input_handler
+    PUX_frame ' the UX buttons of the panels that draw their own list (GUI/PANEL-UX)
     MPS_frame ' the MyPaint Brush Settings' form (GUI/MYPAINT-SET)
     LPP_frame ' the Layer Properties form: the mouse, what it draws, its changes to the code layer (GUI/LAYER-PROPS)
     DSP_frame ' the DRAW STRING panel: the editor's mouse, live render, one undo step per pause (GUI/DRAW-STR-PANEL)

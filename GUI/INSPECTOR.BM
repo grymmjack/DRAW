@@ -477,15 +477,12 @@ END SUB
 ' The tabs, the facts and what is left for the rows: y ... y + h is the panel between its header
 ' and its buttons. Sets CODEV.lx / lw / listY / listH.
 SUB INSP_layout (y AS INTEGER, h AS INTEGER)
-    DIM i AS INTEGER, x AS INTEGER, w AS INTEGER, r AS INTEGER, was AS LONG, y0 AS INTEGER, h0 AS INTEGER
+    DIM i AS INTEGER, r AS INTEGER, was AS LONG, y0 AS INTEGER, h0 AS INTEGER
     CODEV.lx = CODEV.x + 2: CODEV.lw = CODEV.w - 4: y0 = y: h0 = h
     INSP.tabH = 0: INSP.fw = 0: INSP.dw = 0
     IF INSP.tabN > 1 THEN
-        INSP.tabY = y: INSP.tabH = CODEV_btn_h%
-        x = CODEV.x + 2
-        w = 0: FOR i = 1 TO INSP.tabN: INSP_TW(i) = PSL_tw%(INSP_TABS(i)) + 10: w = w + INSP_TW(i) + 1: NEXT i
-        IF w > CODEV.lw THEN FOR i = 1 TO INSP.tabN: INSP_TW(i) = CODEV.lw \ INSP.tabN - 1: NEXT i
-        FOR i = 1 TO INSP.tabN: INSP_TX(i) = x: x = x + INSP_TW(i) + 1: NEXT i
+        INSP.tabY = y: INSP_tabs_form
+        INSP.tabH = _MAX(PUX_fit_h%(PUX_INSP_TABS, CODEV.w), 8)
         y0 = y + INSP.tabH: h0 = h - INSP.tabH
     END IF
     CODEV.listY = y0: CODEV.listH = h0
@@ -519,25 +516,29 @@ SUB INSP_layout (y AS INTEGER, h AS INTEGER)
     END IF
 END SUB
 
+''
+' The tabs (GUI/PANEL-UX): the one that shows is lit; they wrap in a narrow panel.
+SUB INSP_tabs_form
+    DIM i AS INTEGER, h AS STRING
+    FOR i = 1 TO INSP.tabN
+        h = h + "<button id='T" + _TOSTR$(i) + "'" + _IIF(i = INSP_tab_n%, " class='on'", "") + ">" + INSP_TABS(i) + "</button>"
+    NEXT i
+    PUX_form PUX_INSP_TABS, "<div class='g tabs'>" + h + "</div>"
+END SUB
+
+SUB INSP_event (n AS STRING) ' a tab was clicked
+    DIM i AS INTEGER
+    i = VAL(MID$(n, 2)): IF i >= 1 _ANDALSO i <= INSP.tabN THEN INSP_tab_to INSP_TABS(i)
+END SUB
+
 SUB INSP_render
-    DIM i AS INTEGER, r AS INTEGER, bg AS _UNSIGNED LONG, fg AS _UNSIGNED LONG, now1 AS INTEGER, t AS STRING
+    DIM i AS INTEGER, r AS INTEGER
+    FOR i = 1 TO INSP_TAB_MAX: INSP_TW(i) = 0: NEXT i
     IF INSP.tabH > 0 THEN
-        now1 = INSP_tab_n%
-        IF MENU_BAR.fontHandle& > 0 THEN _FONT MENU_BAR.fontHandle& ELSE _FONT 8 ' (what PSL_tw% measures; the caller puts its own back)
+        PUX_draw PUX_INSP_TABS, CODEV.x, INSP.tabY, CODEV.w, INSP.tabH
         FOR i = 1 TO INSP.tabN
-            IF i = now1 THEN
-                bg = THEME.PANEL_button_on_bg~&: fg = THEME.PANEL_button_on_fg~&
-            ELSEIF CODEV.hover = INSP_HIT_TAB + i THEN
-                bg = THEME.PANEL_button_hover_bg~&: fg = THEME.PANEL_button_hover_fg~&
-            ELSE
-                bg = THEME.PANEL_button_bg~&: fg = THEME.PANEL_button_fg~&
-            END IF
-            LINE (INSP_TX(i), INSP.tabY)-(INSP_TX(i) + INSP_TW(i) - 1, INSP.tabY + INSP.tabH - 2), bg, BF
-            COLOR fg, _RGBA32(0, 0, 0, 0)
-            t = INSP_TABS(i)
-            DO WHILE LEN(t) > 1 _ANDALSO PSL_tw%(t) > INSP_TW(i) - 4: t = LEFT$(t, LEN(t) - 1): LOOP
-            _UPRINTSTRING (INSP_TX(i) + (INSP_TW(i) - PSL_tw%(t)) \ 2, INSP.tabY + (INSP.tabH - 1 - _UFONTHEIGHT) \ 2), t
-            IF THEMEED.started THEN THEMEED_seen _DEST, "", "INSPT:" + _TOSTR$(i), "INSPECTOR TAB", INSP_TX(i), INSP.tabY, INSP_TW(i), INSP.tabH, "K:PANEL_BUTTON_BG|K:PANEL_BUTTON_FG|K:PANEL_BUTTON_ON_BG|K:PANEL_BUTTON_ON_FG|K:PANEL_BUTTON_HOVER_BG|K:PANEL_BUTTON_HOVER_FG" ' Theme Edit
+            PUX_box PUX_INSP_TABS, "#T" + _TOSTR$(i), INSP_TX(i), INSP_TY(i), INSP_TW(i), INSP_TH(i)
+            IF THEMEED.started _ANDALSO INSP_TW(i) > 0 THEN THEMEED_seen _DEST, "", "INSPT:" + _TOSTR$(i), "INSPECTOR TAB", INSP_TX(i), INSP_TY(i), INSP_TW(i), INSP_TH(i), "K:PANEL_BUTTON_BG|K:PANEL_BUTTON_FG|K:PANEL_BUTTON_ON_BG|K:PANEL_BUTTON_ON_FG|K:PANEL_BUTTON_HOVER_BG|K:PANEL_BUTTON_HOVER_FG" ' Theme Edit
         NEXT i
     END IF
     IF INSP.fw > 0 THEN
@@ -609,7 +610,7 @@ FUNCTION INSP_hit% (mx AS INTEGER, my AS INTEGER)
     DIM i AS INTEGER
     IF INSP.tabH > 0 _ANDALSO my >= INSP.tabY _ANDALSO my < INSP.tabY + INSP.tabH THEN
         FOR i = 1 TO INSP.tabN
-            IF mx >= INSP_TX(i) _ANDALSO mx < INSP_TX(i) + INSP_TW(i) THEN INSP_hit% = INSP_HIT_TAB + i: EXIT FUNCTION
+            IF mx >= INSP_TX(i) _ANDALSO mx < INSP_TX(i) + INSP_TW(i) _ANDALSO my >= INSP_TY(i) _ANDALSO my < INSP_TY(i) + INSP_TH(i) THEN INSP_hit% = INSP_HIT_TAB + i: EXIT FUNCTION
         NEXT i
     END IF
     IF INSP.dw > 0 THEN IF mx >= INSP.dx _ANDALSO mx < INSP.dx + INSP.dw _ANDALSO my >= INSP.dy _ANDALSO my < INSP.dy + INSP.dh THEN INSP_hit% = INSP_HIT_FOLD: EXIT FUNCTION
@@ -763,7 +764,7 @@ FUNCTION INSP_dump$
     IF CODEV.visible = 0 THEN EXIT FUNCTION
     d = "INSP" + DOCK_n$(CODEV.x) + DOCK_n$(CODEV.y) + DOCK_n$(CODEV.w) + DOCK_n$(CODEV.h) + DOCK_n$(INSP.kind) + DOCK_n$(INSP_tab_n%) + DOCK_n$(INSP.tabN) + DOCK_n$(INSP.fw) + DOCK_n$(INSP.fh) + " |" + INSP_kind_name$(INSP.kind) + "|" + STR$(INSP.lang) + lf
     FOR i = 1 TO INSP.tabN
-        d = d + "INSPT" + DOCK_n$(i) + DOCK_n$(INSP_TX(i)) + DOCK_n$(INSP.tabY) + DOCK_n$(INSP_TW(i)) + DOCK_n$(INSP.tabH) + " |" + INSP_TABS(i) + "|" + lf
+        d = d + "INSPT" + DOCK_n$(i) + DOCK_n$(INSP_TX(i)) + DOCK_n$(INSP_TY(i)) + DOCK_n$(INSP_TW(i)) + DOCK_n$(INSP_TH(i)) + " |" + INSP_TABS(i) + "|" + lf
     NEXT i
     IF INSP.dw > 0 THEN d = d + "INSPD" + DOCK_n$(INSP.dx) + DOCK_n$(INSP.dy) + DOCK_n$(INSP.dw) + DOCK_n$(INSP.dh) + lf
     IF INSP.xoMax > 0 THEN CODEV_hbar hx, hw, tx, tw: d = d + "INSPH" + DOCK_n$(INSP.xo) + DOCK_n$(INSP.xoMax) + DOCK_n$(hx) + DOCK_n$(CODEV_list_b% + 1) + DOCK_n$(hw) + DOCK_n$(CODEV_SB_W) + DOCK_n$(tx) + DOCK_n$(tw) + lf

@@ -305,7 +305,7 @@ SUB ANIM_LB_layout ()
     ANIM_LB_CW(LB_CTL_LAST) = ANIM_LB_CW(LB_CTL_FIRST)
     ANIM_LB_CW(LB_CTL_LOOP) = ANIM_LB_chip_w%("PING")
     ANIM_LB_CW(LB_CTL_TIME) = ANIM_LB_big_w%("0:00.0 / 0:00.0") + 8
-    ANIM_LB_CW(LB_CTL_FPS) = ANIM_LB_big_w%("- 120 FPS +") + 8
+    ANIM_LB_CW(LB_CTL_FPS) = ANIM_LB_big_w%("120 FPS") + 2 * ANIM_LB.rowH + 6
     ANIM_LB_CW(LB_CTL_SEEK) = 0
     ANIM_LB_CW(LB_CTL_COUNT) = ANIM_LB_big_w%(STRING$(_MAX(2 * LEN(_TRIM$(STR$(ANIM.count))) + 1, LEN(_TRIM$(ANIM_LB_EDIT)) + 1), "8")) + 10
     ANIM_LB_CW(LB_CTL_COPY) = ANIM_LB_chip_w%("COPY")
@@ -678,6 +678,7 @@ SUB ANIM_LB_render (dest AS LONG, src AS LONG)
     LINE (ANIM_LB.x1, by)-(ANIM_LB.x2, by), THEME.PANEL_divider~&
     LINE (ANIM_LB.x1, by + ANIM_LB.barH - 1)-(ANIM_LB.x2, by + ANIM_LB.barH - 1), THEME.PANEL_divider~&
     by = by + LB_BAR_PAD: ty = by + (rh - ANIM_LB.bigH) \ 2 ' the number boxes' text (big font)
+    PUX_at_begin PUX_LBBAR, ANIM_LB.x1, by ' (the buttons and boxes: a UX form; the big numbers and the seek bar go on top of it)
     FOR k = 1 TO LB_CTLS
         x = ANIM_LB_CX(k): w = ANIM_LB_CW(k)
         IF w > 0 THEN
@@ -688,23 +689,37 @@ SUB ANIM_LB_render (dest AS LONG, src AS LONG)
                 CASE LB_CTL_NEXT: ANIMP_chip_at x, by, w, rh, ">", FALSE, TRUE
                 CASE LB_CTL_LAST: ANIMP_chip_at x, by, w, rh, ">|", FALSE, TRUE
                 CASE LB_CTL_LOOP: ANIMP_chip_at x, by, w, rh, _TRIM$(MID$("FWD REV PINGONCE", ANIM.loopMode * 4 + 1, 4)), TRUE, TRUE
+                CASE LB_CTL_FPS ' a spinner: - / + at its ends (Shift: 10), the wheel
+                    PUX_at_field x, by, w, rh, "", FALSE, TRUE
+                    PUX_at_btn x, by, _MIN(rh, w \ 3), rh, "-", FALSE, FALSE, TRUE
+                    PUX_at_btn x + w - _MIN(rh, w \ 3), by, _MIN(rh, w \ 3), rh, "+", FALSE, FALSE, TRUE
+                CASE LB_CTL_COUNT: PUX_at_field x, by, w, rh, "", ANIM_LB.editing, TRUE ' click to type current / total
+                CASE LB_CTL_COPY: ANIMP_chip_at x, by, w, rh, "COPY", FALSE, TRUE
+                CASE LB_CTL_PASTE: ANIMP_chip_at x, by, w, rh, "PASTE", FALSE, TRUE
+                CASE LB_CTL_CUT: ANIMP_chip_at x, by, w, rh, "CUT", FALSE, TRUE
+                CASE LB_CTL_ADD: ANIMP_chip_at x, by, w, rh, "+", FALSE, ANIM_op_refusal$(ANIM_OP_APPEND) = ""
+                CASE LB_CTL_XS: ANIMP_chip_at x, by, w, rh, "X-SHEET", CFG.XSHEET% <> 0, TRUE
+            END SELECT
+        END IF
+    NEXT k
+    PUX_at_draw ANIM_LB.x2 - ANIM_LB.x1 + 1, rh
+    FOR k = 1 TO LB_CTLS
+        x = ANIM_LB_CX(k): w = ANIM_LB_CW(k)
+        IF w > 0 THEN
+            SELECT CASE k
                 CASE LB_CTL_TIME
                     t = ANIM_LB_time$(ANIM_LB_ticks_before&(ANIM.current)) + " / " + ANIM_LB_time$(ANIM_LB_ticks_before&(ANIM.count + 1))
                     ANIM_LB_big_text x + 4, ty, t, THEME.PANEL_label_fg~&
-                CASE LB_CTL_FPS ' a spinner: - / + at its ends (Shift: 10), the wheel
-                    ANIM_LB_big_text x + 4, ty, "-", THEME.PANEL_button_fg~&
-                    ANIM_LB_big_text x + w - 4 - ANIM_LB_big_w%("+"), ty, "+", THEME.PANEL_button_fg~&
+                CASE LB_CTL_FPS
                     t = _TRIM$(STR$(_MAX(1, ANIM.fps))) + " FPS"
                     ANIM_LB_big_text x + (w - ANIM_LB_big_w%(t)) \ 2, ty, t, THEME.PANEL_field_fg~&
                 CASE LB_CTL_SEEK ' taller, an 8 px handle (F3)
                     IF ANIM.count > 1 THEN frac = (ANIM.current - 1) / (ANIM.count - 1) ELSE frac = 0
                     ANIM_LB_seek_draw x, by + 3, w, rh - 6, frac, ANIM.count > 1
-                CASE LB_CTL_COUNT ' click to type current / total
+                CASE LB_CTL_COUNT
                     t = _TRIM$(STR$(ANIM.current)) + "/" + _TRIM$(STR$(ANIM.count))
                     IF ANIM_LB.editing THEN t = _TRIM$(ANIM_LB_EDIT)
                     IF ANIM_LB.confirmTo > 0 THEN t = "DEL?"
-                    LINE (x, by)-(x + w - 1, by + rh - 1), THEME.PANEL_field_bg~&, BF
-                    LINE (x, by)-(x + w - 1, by + rh - 1), _IIF(ANIM_LB.editing, THEME.PANEL_field_active_border~&, THEME.PANEL_field_border~&), B
                     IF ANIM_LB.editing _ANDALSO ANIM_LB.editFresh _ANDALSO ANIM_LB.confirmTo = 0 THEN ' all of it selected: a key replaces it
                         LINE (x + (w - ANIM_LB_big_w%(t)) \ 2 - 1, ty - 1)-(x + (w + ANIM_LB_big_w%(t)) \ 2, ty + ANIM_LB.bigH), THEME.PANEL_field_sel_bg~&, BF
                     END IF
@@ -712,11 +727,6 @@ SUB ANIM_LB_render (dest AS LONG, src AS LONG)
                     IF ANIM_LB.editing _ANDALSO ANIM_LB.editFresh = 0 THEN
                         LINE (x + (w + ANIM_LB_big_w%(t)) \ 2 + 1, ty)-STEP(0, ANIM_LB.bigH - 1), THEME.PANEL_field_caret~&
                     END IF
-                CASE LB_CTL_COPY: ANIMP_chip_at x, by, w, rh, "COPY", FALSE, TRUE
-                CASE LB_CTL_PASTE: ANIMP_chip_at x, by, w, rh, "PASTE", FALSE, TRUE
-                CASE LB_CTL_CUT: ANIMP_chip_at x, by, w, rh, "CUT", FALSE, TRUE
-                CASE LB_CTL_ADD: ANIMP_chip_at x, by, w, rh, "+", FALSE, ANIM_op_refusal$(ANIM_OP_APPEND) = ""
-                CASE LB_CTL_XS: ANIMP_chip_at x, by, w, rh, "X-SHEET", CFG.XSHEET% <> 0, TRUE
             END SELECT
         END IF
     NEXT k

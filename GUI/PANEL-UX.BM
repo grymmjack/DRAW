@@ -1,0 +1,354 @@
+''
+' DRAW - GUI/PANEL-UX.BM - UX buttons and fields in a dock panel (GUI/PANEL-UX.BI).
+' =============================================================================
+$INCLUDEONCE
+
+''
+' The look: a panel's buttons and boxes in the theme's panel colors, a row's height as its list's.
+FUNCTION PUX_css$ ()
+    PUX_css$ = TXP_css$ + " body { background-color: transparent; } form { display: block; margin: 0; padding: 0; background-color: transparent; } #F { display: block; padding: 0 2px 2px 2px; }" + _
+        " .g { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; margin-top: 2px; margin-right: -2px; } .g > button { flex: 1 1 auto; margin: 0 2px 1px 0; padding: 1px 3px; text-align: center; } .g > .t { flex: 1 1 0; min-width: 0; text-align: right; margin: 0 4px 0 6px; white-space: nowrap; overflow: hidden; color: var(--theme-panel-value-fg); }" + _
+        " button[disabled], button[disabled]:hover { opacity: 1; color: var(--theme-panel-disabled-fg); background-color: var(--theme-panel-button-disabled-bg); }" + _
+        " .g.wide > button { flex: 0 0 auto; padding: 1px 6px; } .g.tabs { margin-top: 0; } .g.tabs > button { flex: 0 1 auto; padding: 1px 5px; }" + _
+        " .g > button.dd { flex: 1 1 0; text-align: left; padding: 1px 4px; } .g > button.ic { flex: 0 0 15px; width: 15px; padding: 0; }" + _
+        " .g.nav { margin-top: 1px; flex-wrap: nowrap; } .g.nav > button { flex: 0 0 auto; } .g.nav > .t { flex: 1 1 0; margin: 0; padding: 0; text-align: center; }" + _
+        " .g > label { flex: 0 0 auto; margin: 0; white-space: nowrap; } .g > .sg { display: flex; flex-direction: row; flex: 1 1 auto; align-items: center; justify-content: center; }" + _
+        " button.sg { display: flex; flex-direction: row; align-items: center; justify-content: center; } button.sg > div { flex: 0 0 auto; } .dot { width: 7px; height: 7px; border-radius: 3px; background-color: var(--theme-panel-warning-fg); margin-right: 3px; }" + _
+        " .sq { width: 6px; height: 6px; background-color: var(--theme-panel-button-fg); margin-right: 3px; } .tri { width: 4px; margin-right: 4px; } .tri > div { height: 1px; background-color: var(--theme-panel-button-fg); }" + _
+        " button[disabled] .dot, button[disabled] .sq, button[disabled] .tri > div { background-color: var(--theme-panel-disabled-fg); }"
+END FUNCTION
+
+''
+' A button: id, its word, the value that must be 1 for it to be pressed ("" = always).
+FUNCTION PUX_btn$ (id AS STRING, label AS STRING, cond AS STRING)
+    PUX_btn$ = "<button id='" + id + "'" + _IIF(LEN(cond) > 0, " enable-if='" + cond + " = 1'", "") + ">" + label + "</button>"
+END FUNCTION
+
+''
+' One that opens a menu: {value}'s text and an arrow.
+FUNCTION PUX_menu_btn$ (id AS STRING, value AS STRING, lit AS INTEGER)
+    PUX_menu_btn$ = "<button id='" + id + "' class='dd" + _IIF(lit, " on", "") + "'><div class='t'>{" + value + "}</div><div class='ar'><div style='width: 5px;'></div><div style='width: 3px;'></div><div style='width: 1px;'></div></div></button>"
+END FUNCTION
+
+''
+' One with a sign before its word: sign "dot" (red), "sq", "tri".
+FUNCTION PUX_sign_btn$ (id AS STRING, sign AS STRING, label AS STRING, cond AS STRING)
+    DIM s AS STRING, i AS INTEGER
+    s = "<div class='" + sign + "'>"
+    IF sign = "tri" THEN
+        FOR i = 1 TO 7: s = s + "<div style='width: " + _TOSTR$(_IIF(i < 5, i, 8 - i)) + "px;'></div>": NEXT i
+    END IF
+    PUX_sign_btn$ = "<button id='" + id + "' class='sg'" + _IIF(LEN(cond) > 0, " enable-if='" + cond + " = 1'", "") + ">" + s + "</div><div>" + label + "</div></button>"
+END FUNCTION
+
+''
+' The form of panel id, made (again) when its body or the theme is another.
+SUB PUX_form (id AS INTEGER, body AS STRING)
+    DIM keep AS LONG, d AS LONG, f AS LONG, i AS LONG, css AS STRING
+    IF UXD_theme_changed%(PUX(id).gen) THEN PUX_drop id
+    IF PUX(id).src = body THEN EXIT SUB ' (one that did not load is not tried every frame)
+    PUX_drop id
+    keep = UX_CUR: d = _DEST: f = _FONT
+    _DEST 0
+    PUX(id).src = body
+    IF LEFT$(body, 7) = "<style>" THEN i = INSTR(body, "</style>"): css = MID$(body, 8, i - 8): i = i + 8 ELSE i = 1 ' (what only this panel needs)
+    PUX(id).frm = UX_load_string%("<style>" + PUX_css$ + css + "</style><form id='PANEL_" + _TOSTR$(id) + "'><div id='F'>" + MID$(body, i) + "</div></form>")
+    IF PUX(id).frm <= 0 THEN PUX(id).frm = 0: _LOGWARN "PANEL" + STR$(id) + ": its form did not load: " + UX_LAST_ERROR
+    _DEST d: _FONT f
+    IF keep > 0 THEN UX_use keep
+END SUB
+
+SUB PUX_drop (id AS INTEGER)
+    DIM keep AS LONG
+    IF PUX(id).frm > 0 THEN
+        keep = UX_CUR: UX_use PUX(id).frm: UX_free
+        IF keep > 0 _ANDALSO keep <> PUX(id).frm THEN UX_use keep
+    END IF
+    PUX(id).frm = 0: PUX(id).src = "": PUX(id).held = 0: PUX(id).over = 0: PUX(id).fitW = 0
+END SUB
+
+SUB PUX_put (id AS INTEGER, n AS STRING, v AS STRING)
+    DIM keep AS LONG
+    IF PUX(id).frm <= 0 THEN EXIT SUB
+    keep = UX_CUR: UX_use PUX(id).frm
+    IF UX_get$(n) <> v THEN UX_set n, v
+    IF keep > 0 THEN UX_use keep
+END SUB
+
+FUNCTION PUX_get$ (id AS INTEGER, n AS STRING)
+    DIM keep AS LONG
+    IF PUX(id).frm <= 0 THEN EXIT FUNCTION
+    keep = UX_CUR: UX_use PUX(id).frm
+    PUX_get$ = UX_get$(n)
+    IF keep > 0 THEN UX_use keep
+END FUNCTION
+
+FUNCTION PUX_fit_h% (id AS INTEGER, w AS INTEGER)
+    DIM keep AS LONG, r AS INTEGER
+    IF PUX(id).frm <= 0 _ORELSE w < 10 THEN EXIT FUNCTION
+    IF PUX(id).fitW <> w THEN
+        r = UXD_update%(PUX(id).frm, w, _MAX(PUX(id).h, 60))
+        keep = UX_CUR: UX_use PUX(id).frm
+        PUX(id).fitH = UX_box&("F", 3): PUX(id).fitW = w
+        IF keep > 0 THEN UX_use keep
+    END IF
+    PUX_fit_h% = PUX(id).fitH
+END FUNCTION
+
+SUB PUX_draw (id AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER)
+    DIM r AS INTEGER
+    PUX(id).x = x: PUX(id).y = y: PUX(id).w = w: PUX(id).h = h
+    IF PUX(id).frm <= 0 THEN EXIT SUB
+    r = UXD_update%(PUX(id).frm, w, h)
+    UXD_put PUX(id).frm, x, y
+END SUB
+
+''
+' Where thing n of the form is (the panel's units), as last drawn; w = 0: it is not there.
+SUB PUX_box (id AS INTEGER, n AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER)
+    DIM keep AS LONG
+    x = 0: y = 0: w = 0: h = 0
+    IF PUX(id).frm <= 0 THEN EXIT SUB
+    keep = UX_CUR: UX_use PUX(id).frm
+    IF UX_box&(n, 4) = 1 THEN x = PUX(id).x + UX_box&(n, 0): y = PUX(id).y + UX_box&(n, 1): w = UX_box&(n, 2): h = UX_box&(n, 3)
+    IF keep > 0 THEN UX_use keep
+END SUB
+
+''
+' From the panel's own click: a press was on the panel.
+SUB PUX_press (id AS INTEGER)
+    PUX(id).press = TRUE
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' The wheel over the form: the slider under the pointer.
+SUB PUX_wheel (id AS INTEGER, delta AS INTEGER)
+    IF PUX(id).frm <= 0 THEN EXIT SUB
+    UXD_wheel PUX(id).frm, SGN(delta)
+    PUX(id).over = TRUE ' (PUX_frame takes what it says)
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' Once a frame, after the mouse: each form's mouse, what it says, its new look.
+SUB PUX_frame ()
+    DIM id AS INTEGER, over AS INTEGER, mx AS INTEGER, my AS INTEGER, b AS INTEGER, keep AS LONG, q AS STRING, e AS STRING, i AS INTEGER, menus AS INTEGER, asked AS INTEGER
+    b = _IIF(MOUSE.B1%, 1, 0)
+    FOR id = 1 TO PUX_COUNT
+        IF PUX(id).frm <= 0 THEN _CONTINUE
+        IF asked = 0 THEN asked = TRUE: menus = POPUP_any_open%
+        over = (menus = 0): IF over THEN over = PUX_over%(id, MOUSE.RAW_X%, MOUSE.RAW_Y%)
+        IF PUX(id).press _ANDALSO b <> 0 THEN PUX(id).held = TRUE
+        PUX(id).press = 0
+        IF over = 0 _ANDALSO PUX(id).over = 0 _ANDALSO PUX(id).held = 0 THEN _CONTINUE
+        PUX_mouse PUX_panel%(id), mx, my: mx = mx - PUX(id).x: my = my - PUX(id).y
+        IF PUX(id).held THEN
+            UXD_mouse PUX(id).frm, mx, my, b
+            IF b = 0 THEN PUX(id).held = 0
+        ELSEIF over _ANDALSO b = 0 THEN
+            UXD_mouse PUX(id).frm, mx, my, 0
+        ELSE
+            UXD_mouse PUX(id).frm, -1, -1, 0
+        END IF
+        PUX(id).over = over
+        keep = UX_CUR: UX_use PUX(id).frm
+        q = ""
+        DO WHILE UX_poll%
+            IF UX_EVENT.kind = UX_EV_CLICK _ORELSE UX_EVENT.kind = UX_EV_CHANGE _ORELSE UX_EVENT.kind = UX_EV_INPUT THEN IF LEN(UX_EVENT.target) THEN q = q + UCASE$(UX_EVENT.target) + CHR$(10)
+            UX_use PUX(id).frm
+        LOOP
+        IF keep > 0 THEN UX_use keep
+        IF UXD_update%(PUX(id).frm, PUX(id).w, PUX(id).h) THEN GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+        DO WHILE LEN(q) ' (last: what it does may open a window or make the form again)
+            i = INSTR(q, CHR$(10)): e = LEFT$(q, i - 1): q = MID$(q, i + 1)
+            PUX_event id, e
+            GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+        LOOP
+    NEXT id
+END SUB
+
+''
+' The panel (DP_*) form id is in.
+FUNCTION PUX_panel% (id AS INTEGER)
+    SELECT CASE id
+        CASE PUX_INSP_TABS: PUX_panel% = DP_CODEVIEW
+        CASE PUX_LAYER_BAR: PUX_panel% = DP_LAYERS
+        CASE ELSE: PUX_panel% = id
+    END SELECT
+END FUNCTION
+
+''
+' Where the pointer is in panel id's own units.
+SUB PUX_mouse (id AS INTEGER, mx AS INTEGER, my AS INTEGER)
+    DIM rs AS SINGLE
+    SELECT CASE id
+        CASE DP_SWATCH ' (a window of the color panels' kind: its picture at its scale)
+            rs = SWP.renderScale: IF rs <= 0 THEN rs = 1
+            mx = INT((MOUSE.RAW_X% - SWP.dispX) / rs): my = INT((MOUSE.RAW_Y% - SWP.dispY) / rs)
+        CASE DP_CS3D
+            rs = CS3D.renderScale!: IF rs <= 0 THEN rs = 1
+            mx = INT((MOUSE.RAW_X% - CS3D.dispX%) / rs): my = INT((MOUSE.RAW_Y% - CS3D.dispY%) / rs)
+        CASE PUX_CMDPAL, PUX_LBBAR, PUX_XSTAGS: mx = MOUSE.RAW_X%: my = MOUSE.RAW_Y% ' (over the canvas, at its size)
+        CASE DP_ANIM: mx = ANIMP_mouse_nx%: my = ANIMP_mouse_ny%
+        CASE ELSE: mx = PSURF_mx%(id, MOUSE.RAW_X%): my = PSURF_my%(id, MOUSE.RAW_Y%)
+    END SELECT
+END SUB
+
+''
+' Is the pointer (viewport px) on panel id, nothing in front of it?
+FUNCTION PUX_over% (id AS INTEGER, mx AS INTEGER, my AS INTEGER)
+    SELECT CASE id
+        CASE DP_HISTORY: PUX_over% = HISTP_is_over_area%(mx, my)
+        CASE DP_ACTIONS: PUX_over% = ACTP_is_over_area%(mx, my)
+        CASE DP_SWATCH: PUX_over% = (SWP.menu = SWP_MENU_NONE _ANDALSO SWP.dragging = 0 _ANDALSO SWP.resizing = 0 _ANDALSO SWP_hit_window%(mx, my))
+        CASE DP_CS3D: PUX_over% = (CS3D.visible% <> 0 _ANDALSO CS3D.autoHidden% = 0 _ANDALSO CS3D.dragging% = 0 _ANDALSO C3D_STATE.dragging = C3D_DRAG_NONE _ANDALSO CS3D_hit_window%(mx, my))
+        CASE DP_CHARMAP: PUX_over% = (CHARMAP_pet_view% = 0 _ANDALSO CHARMAP_is_over_area%(mx, my))
+        CASE DP_ANIM: PUX_over% = (ANIMP.visible <> 0 _ANDALSO ANIMP.autoHidden = 0 _ANDALSO ANIMP.dragging = 0 _ANDALSO ANIMP_hit_window%(mx, my))
+        CASE DP_DRAWSTR: PUX_over% = (DSP.scrub = 0 _ANDALSO DSP.held = 0 _ANDALSO DSP_is_over_area%(mx, my))
+        CASE DP_LAYERS, PUX_LAYER_BAR: PUX_over% = (LAYER_PANEL.isDragging% = 0 _ANDALSO LAYER_PANEL_in_bounds%(mx, my))
+        CASE DP_TEXTBAR: PUX_over% = (TEXT_BAR_dd_open% = 0 _ANDALSO TEXT_BAR_in_bounds%(mx, my))
+        CASE DP_SELBAR: PUX_over% = (SELBAR.drag = 0 _ANDALSO SELBAR_is_over_area%(mx, my))
+        CASE DP_MYPAINT: PUX_over% = MYPP_is_over_area%(mx, my)
+        CASE DP_BRUSHES: PUX_over% = (BSP.drag = 0 _ANDALSO BSP_is_over_area%(mx, my))
+        CASE PUX_LBBAR: PUX_over% = (ANIM_LB_showing% <> 0 _ANDALSO ANIM_LB.shown <> 0 _ANDALSO ANIM_LB.seekHeld = 0 _ANDALSO ANIM_LB_ctl_at%(mx, my) <> LB_CTL_NONE _ANDALSO REGION_hit_test%(mx, my) = REGION_CANVAS)
+        CASE PUX_XSTAGS: PUX_over% = (ANIM_XS.shown <> 0 _ANDALSO my >= PUX(id).y _ANDALSO my < PUX(id).y + PUX(id).h _ANDALSO mx >= PUX(id).x _ANDALSO mx < PUX(id).x + PUX(id).w _ANDALSO REGION_hit_test%(mx, my) = REGION_CANVAS)
+        CASE DP_CODEVIEW, PUX_INSP_TABS: PUX_over% = CODEV_is_over_area%(mx, my)
+    END SELECT
+END FUNCTION
+
+''
+' Button (or box) n of panel id was clicked.
+SUB PUX_event (id AS INTEGER, n AS STRING)
+    SELECT CASE id
+        CASE DP_HISTORY: HISTP_event n
+        CASE DP_ACTIONS: ACTP_event n
+        CASE DP_CODEVIEW: CODEV_event n
+        CASE DP_CHARMAP: CHARMAP_event n
+        CASE DP_CS3D: CS3D_event n
+        CASE PUX_INSP_TABS: INSP_event n
+    END SELECT
+END SUB
+
+' ---------------------------------------------------------------------------
+' Controls placed one by one, where the panel's own layout says (GUI/PANEL-UX.BI)
+' ---------------------------------------------------------------------------
+
+SUB PUX_at_begin (id AS INTEGER, x AS INTEGER, y AS INTEGER)
+    PUX_AT_X = x: PUX_AT_Y = y: PUX_AT_BAR = FALSE: PUX_INKS = 0
+    PUX_AT_ID = id: PUX_AT_N = 0: PUX_AT_BODY = ""
+END SUB
+
+FUNCTION PUX_at_style$ (x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER)
+    PUX_at_style$ = " style='left: " + _TOSTR$(x - PUX_AT_X) + "px; top: " + _TOSTR$(y - PUX_AT_Y) + "px; width: " + _TOSTR$(w) + "px; height: " + _TOSTR$(h) + "px; line-height: " + _TOSTR$(_MAX(h - 2, 1)) + "px;'"
+END FUNCTION
+
+''
+' A button. hot: lit as under the mouse (a question that waits for it).
+SUB PUX_at_btn (x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, label AS STRING, lit AS INTEGER, hot AS INTEGER, enabled AS INTEGER)
+    IF PUX_AT_ID = 0 THEN EXIT SUB
+    PUX_AT_BODY = PUX_AT_BODY + "<button class='at" + _IIF(enabled = 0, " no", _IIF(lit, " on", _IIF(hot, " hot", ""))) + "'" + PUX_at_style$(x, y, w, h) + ">" + SLP_esc$(UCASE$(label)) + "</button>"
+END SUB
+
+''
+' A button that is only its picture (PUX_ink_img, or drawn on it after): a frame while the mouse is on it.
+SUB PUX_at_pic (x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, enabled AS INTEGER)
+    IF PUX_AT_ID = 0 THEN EXIT SUB
+    PUX_AT_BODY = PUX_AT_BODY + "<button class='at pic" + _IIF(enabled = 0, " no", "") + "'" + PUX_at_style$(x, y, w, h) + "></button>"
+END SUB
+
+''
+' A number box: what it says at its right; lit = being changed.
+SUB PUX_at_field (x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, t AS STRING, lit AS INTEGER, enabled AS INTEGER)
+    IF PUX_AT_ID = 0 THEN EXIT SUB
+    IF PUX_AT_N >= PUX_AT_MAX THEN EXIT SUB
+    PUX_AT_N = PUX_AT_N + 1: PUX_AT_V(PUX_AT_N) = t
+    PUX_AT_BODY = PUX_AT_BODY + "<div class='at fd" + _IIF(enabled = 0, " no", _IIF(lit, " on", "")) + "'" + PUX_at_style$(x, y, w, h) + ">{A" + _TOSTR$(PUX_AT_N) + "}</div>"
+END SUB
+
+''
+' A tick box s px wide (its word is the panel's).
+SUB PUX_at_check (x AS INTEGER, y AS INTEGER, s AS INTEGER, checked AS INTEGER, enabled AS INTEGER, hot AS INTEGER)
+    IF PUX_AT_ID = 0 THEN EXIT SUB
+    PUX_AT_BODY = PUX_AT_BODY + "<div class='at ck" + _IIF(checked, " on", "") + _IIF(enabled = 0, " no", _IIF(hot, " hot", "")) + "'" + PUX_at_style$(x, y, s, s) + "></div>"
+END SUB
+
+''
+' A slider's track, its thumb at frac (0 - 1; < 0 = no thumb).
+SUB PUX_at_track (x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, frac AS SINGLE, hot AS INTEGER)
+    DIM px AS INTEGER, th AS INTEGER
+    IF PUX_AT_ID = 0 THEN EXIT SUB
+    IF PUX_AT_N >= PUX_AT_MAX THEN EXIT SUB
+    th = _MIN(h, 5)
+    PUX_AT_BODY = PUX_AT_BODY + "<div class='at tk'" + PUX_at_style$(x, y + (h - th) \ 2, w, th) + "></div>"
+    IF frac < 0 THEN EXIT SUB
+    px = INT((w - 1) * _IIF(frac > 1, 1, frac))
+    PUX_AT_N = PUX_AT_N + 1: PUX_AT_V(PUX_AT_N) = _TOSTR$(px)
+    PUX_AT_BODY = PUX_AT_BODY + "<div class='at tf' style='left: " + _TOSTR$(x - PUX_AT_X + 1) + "px; top: " + _TOSTR$(y - PUX_AT_Y + (h - th) \ 2 + 1) + "px; height: " + _TOSTR$(th - 2) + "px; width: {A" + _TOSTR$(PUX_AT_N) + "}px;'></div>"
+    PUX_AT_N = PUX_AT_N + 1: PUX_AT_V(PUX_AT_N) = _TOSTR$(x - PUX_AT_X + px - 2)
+    PUX_AT_BODY = PUX_AT_BODY + "<div class='at tb" + _IIF(hot, " hot", "") + "' style='top: " + _TOSTR$(y - PUX_AT_Y + 1) + "px; width: 5px; height: " + _TOSTR$(h - 2) + "px; left: {A" + _TOSTR$(PUX_AT_N) + "}px;'></div>"
+END SUB
+
+''
+' A slider as a bar filled to frac (0 - 1), its value t on it.
+SUB PUX_at_meter (x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, frac AS SINGLE, t AS STRING)
+    IF PUX_AT_ID = 0 THEN EXIT SUB
+    IF PUX_AT_N + 1 >= PUX_AT_MAX THEN EXIT SUB
+    PUX_AT_BODY = PUX_AT_BODY + "<div class='at tk mt'" + PUX_at_style$(x, y, w, h) + "></div>"
+    PUX_AT_N = PUX_AT_N + 1: PUX_AT_V(PUX_AT_N) = _TOSTR$(INT((w - 2) * _MIN(1, _MAX(0, frac)) + 0.5))
+    PUX_AT_BODY = PUX_AT_BODY + "<div class='at tf' style='left: " + _TOSTR$(x - PUX_AT_X + 1) + "px; top: " + _TOSTR$(y - PUX_AT_Y + 1) + "px; height: " + _TOSTR$(h - 2) + "px; width: {A" + _TOSTR$(PUX_AT_N) + "}px;'></div>"
+    PUX_AT_N = PUX_AT_N + 1: PUX_AT_V(PUX_AT_N) = t
+    PUX_AT_BODY = PUX_AT_BODY + "<div class='at mv'" + PUX_at_style$(x, y + 1, w, h) + ">{A" + _TOSTR$(PUX_AT_N) + "}</div>"
+END SUB
+
+''
+' A button that opens a menu: its text at the left, an arrow.
+SUB PUX_at_menu (x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, t AS STRING, isOpen AS INTEGER)
+    IF PUX_AT_ID = 0 THEN EXIT SUB
+    IF PUX_AT_N >= PUX_AT_MAX THEN EXIT SUB
+    PUX_AT_N = PUX_AT_N + 1: PUX_AT_V(PUX_AT_N) = t
+    PUX_AT_BODY = PUX_AT_BODY + "<button class='at dd mn" + _IIF(isOpen, " hot", "") + "'" + PUX_at_style$(x, y, w, h) + "><div class='t'>{A" + _TOSTR$(PUX_AT_N) + "}</div><div class='ar'><div style='width: 5px;'></div><div style='width: 3px;'></div><div style='width: 1px;'></div></div></button>"
+END SUB
+
+SUB PUX_at_draw (w AS INTEGER, h AS INTEGER)
+    DIM id AS INTEGER, i AS INTEGER, hid AS STRING
+    IF PUX_AT_ID = 0 THEN EXIT SUB
+    id = PUX_AT_ID: PUX_AT_ID = 0
+    FOR i = 1 TO PUX_AT_N: hid = hid + "<input type='hidden' name='A" + _TOSTR$(i) + "' value=''>": NEXT i
+    PUX_form id, "<style>#F { position: relative; padding: 0; height: " + _TOSTR$(h) + "px; } .at { position: absolute; box-sizing: border-box; margin: 0; padding: 0; min-height: 0; text-align: center; white-space: nowrap; overflow: hidden; }" + _
+        " button.hot, button.hot:hover { color: var(--theme-panel-button-hover-fg); background-color: var(--theme-panel-button-hover-bg); }" + _
+        " button.at.no, button.at.no:hover { background-color: var(--theme-panel-button-disabled-bg); }" + _
+        " .fd { padding: 0 2px; text-align: right; color: var(--theme-panel-field-fg); background-color: var(--theme-panel-field-bg); border: 1px solid var(--theme-panel-field-border); } .fd:hover { border-color: var(--theme-panel-field-hover-border); } .fd.on, .fd.on:hover { border-color: var(--theme-panel-field-active-border); } .fd.no, .fd.no:hover { color: var(--theme-panel-disabled-fg); border-color: var(--theme-panel-field-border); }" + _
+        " button.at.pic, button.at.pic:hover, button.at.pic.no:hover { background-color: transparent; border-color: transparent; } button.at.pic:hover { border-color: var(--theme-icon-bar-button-hover-border); }" + _
+        " .tk { background-color: var(--theme-panel-slider-bg); border: 1px solid var(--theme-panel-slider-border); } .tf { background-color: var(--theme-panel-slider-fill); } .tb { background-color: var(--theme-panel-slider-thumb); } .tb.hot { background-color: var(--theme-panel-button-hover-bg); }" + _
+        " .tk.mt:hover { border-color: var(--theme-panel-field-hover-border); } .mv { color: var(--theme-panel-value-fg); pointer-events: none; } .at.mn { padding: 0 2px; text-align: left; color: var(--theme-panel-field-fg); }" + _
+        " .ck { background-color: var(--theme-panel-checkbox-bg); border: 1px solid var(--theme-panel-checkbox-border); } .ck.hot, .ck:hover { border-color: var(--theme-panel-checkbox-hover-border); } .ck.on { background-color: var(--theme-panel-checkbox-mark); } .ck.on.no { background-color: var(--theme-panel-disabled-fg); } .bar button { color: var(--theme-bar-button-fg); background-color: var(--theme-bar-button-bg); border-color: var(--theme-bar-button-border); } .bar button:hover, .bar button.hot { color: var(--theme-bar-button-hover-fg); background-color: var(--theme-bar-button-hover-bg); }" + _
+        " .bar .fd, .bar button.mn { color: var(--theme-bar-value-fg); background-color: transparent; border-color: var(--theme-bar-field-border); } .bar button.mn:hover, .bar button.mn.hot { background-color: var(--theme-bar-dropdown-button-hover-bg); }" + _
+        " .bar button.on, .bar button.on:hover { color: var(--theme-bar-button-on-fg); background-color: var(--theme-bar-button-on-bg); } .bar .tk { background-color: var(--theme-bar-slider-bg); border-color: var(--theme-bar-slider-border); } .bar .tk.mt:hover, .bar .tk.hot { border-color: var(--theme-bar-slider-hover-border); } .bar .tf { background-color: var(--theme-bar-slider-fill); }" + _
+        " .flat button { border-color: var(--theme-bar-button-bg); } .flat button.on, .flat button.on:hover { border-color: var(--theme-bar-button-on-bg); }</style><div" + _IIF(PUX_AT_BAR = 2, " class='bar flat'", _IIF(PUX_AT_BAR, " class='bar'", "")) + ">" + PUX_AT_BODY + "</div>" + hid
+    FOR i = 1 TO PUX_AT_N: PUX_put id, "A" + _TOSTR$(i), PUX_AT_V(i): NEXT i
+    PUX_draw id, PUX_AT_X, PUX_AT_Y, w, h
+    FOR i = 1 TO PUX_INKS
+        IF PUX_INK(i).img < -1 THEN
+            _PUTIMAGE (PUX_INK(i).x, PUX_INK(i).y)-(PUX_INK(i).x2, PUX_INK(i).y2), PUX_INK(i).img
+        ELSEIF PUX_INK(i).img = 0 THEN
+            COLOR PUX_INK(i).c, _RGBA32(0, 0, 0, 0)
+            _UPRINTSTRING (PUX_INK(i).x, PUX_INK(i).y), PUX_INK(i).t
+        END IF
+    NEXT i
+    PUX_INKS = 0
+END SUB
+
+''
+' On top of the form being placed: a picture, a text in the font of the moment.
+SUB PUX_ink_img (x AS INTEGER, y AS INTEGER, x2 AS INTEGER, y2 AS INTEGER, img AS LONG)
+    IF PUX_AT_ID = 0 _ORELSE PUX_INKS >= PUX_INK_MAX THEN EXIT SUB
+    PUX_INKS = PUX_INKS + 1
+    PUX_INK(PUX_INKS).img = img: PUX_INK(PUX_INKS).x = x: PUX_INK(PUX_INKS).y = y: PUX_INK(PUX_INKS).x2 = x2: PUX_INK(PUX_INKS).y2 = y2
+END SUB
+
+SUB PUX_ink_text (x AS INTEGER, y AS INTEGER, t AS STRING, c AS _UNSIGNED LONG)
+    IF PUX_AT_ID = 0 _ORELSE PUX_INKS >= PUX_INK_MAX THEN EXIT SUB
+    PUX_INKS = PUX_INKS + 1
+    PUX_INK(PUX_INKS).img = 0: PUX_INK(PUX_INKS).x = x: PUX_INK(PUX_INKS).y = y: PUX_INK(PUX_INKS).c = c: PUX_INK(PUX_INKS).t = t
+END SUB

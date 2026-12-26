@@ -1714,36 +1714,9 @@ SUB CHARMAP_handle_click (inX AS INTEGER, inY AS INTEGER, btn AS INTEGER)
     IF CHARMAP_pet_view% THEN CHARMAP_pet_click rawX, rawY, btn: EXIT SUB
     IF btn = 1 _ANDALSO CHARMAP_sb_press%(inX, inY) THEN EXIT SUB ' (a scrollbar: its thumb taken, INPUT/MOUSE drags it)
 
-    ' Check bottom bar click (mode toggle + page nav)
-    DIM navY1 AS INTEGER
-    navY1% = CHARMAP.panelY2% - CHARMAP_PAGE_INDICATOR_H + 1
-    IF rawY% >= navY1% AND rawY% <= CHARMAP.panelY2% THEN
-        IF rawX% >= CHARMAP.panelX1% AND rawX% <= CHARMAP.panelX2% THEN
-            ' Left ~14px is the mode toggle button
-            IF rawX% <= CHARMAP.panelX1% + 14 THEN
-                CHARMAP_toggle_unicode_mode
-                SOUND_play SND_MENU_HOVER
-                EXIT SUB
-            END IF
-            ' Right end: [x] PAGES
-            IF rawX% > CHARMAP.panelX2% - CHARMAP_PAGES_BOX_W THEN
-                CHARMAP_toggle_pages
-                SOUND_play SND_MENU_HOVER
-                EXIT SUB
-            END IF
-            ' Rest is page nav (Unicode mode with pages, one at a time)
-            IF CHARMAP.unicodeMode% AND CHARMAP.unicodePageCount% > 1 AND CFG.CHARMAP_SHOW_PAGES% = 0 THEN
-                DIM navMidX AS INTEGER
-                navMidX% = (CHARMAP.panelX1% + 14 + CHARMAP.panelX2% - CHARMAP_PAGES_BOX_W) \ 2
-                IF rawX% < navMidX% THEN
-                    CHARMAP_prev_page
-                ELSE
-                    CHARMAP_next_page
-                END IF
-                SOUND_play SND_MENU_HOVER
-            END IF
-            EXIT SUB
-        END IF
+    IF rawY% > CHARMAP.panelY2% - CHARMAP_PAGE_INDICATOR_H _ANDALSO rawY% <= CHARMAP.panelY2% THEN ' (the bar: its form)
+        IF btn = 1 THEN PUX_press DP_CHARMAP
+        EXIT SUB
     END IF
 
     cellIdx% = CHARMAP_hit_test_cell%(inX, inY) ' (it maps the pointer itself)
@@ -1799,6 +1772,20 @@ SUB CHARMAP_handle_click (inX AS INTEGER, inY AS INTEGER, btn AS INTEGER)
 
     CHARMAP_NEEDS_REDRAW% = TRUE
     FRAME_IDLE%           = FALSE
+END SUB
+
+
+''
+' A button of the bar was clicked (GUI/PANEL-UX).
+SUB CHARMAP_event (n AS STRING)
+    SELECT CASE n
+        CASE "UNI": CHARMAP_toggle_unicode_mode
+        CASE "PREV": CHARMAP_prev_page
+        CASE "NEXT": CHARMAP_next_page
+        CASE "ALL": CHARMAP_toggle_pages
+        CASE ELSE: EXIT SUB
+    END SELECT
+    SOUND_play SND_MENU_HOVER
 END SUB
 
 
@@ -2198,82 +2185,24 @@ SUB CHARMAP_render ()
         END IF
     NEXT sbAxis%
 
-    ' Bottom bar: mode toggle + page navigation (always visible)
-    DIM navBarY       AS INTEGER
-    DIM navBarH       AS INTEGER
-    DIM navLabel      AS STRING
-    DIM navLabelW     AS INTEGER
-    DIM navLabelX     AS INTEGER
-    DIM navFg         AS _UNSIGNED LONG
-    DIM navBg         AS _UNSIGNED LONG
-    DIM navArrowColor AS _UNSIGNED LONG
-    DIM modeLabel     AS STRING
-    DIM modeBg        AS _UNSIGNED LONG
-
     CHARMAP_zoom_draw ' (a TEXTMODE layer: the character big, above the page bar)
 
-    navBarH% = CHARMAP_PAGE_INDICATOR_H
-    navBarY% = CHARMAP.panelY2% - navBarH% + 1
-
-    navBg~&         = THEME.CHARMAP_GRID_FG~& ' Subtle bar background
-    navFg~&         = THEME.CHARMAP_FG~&
-    navArrowColor~& = THEME.CHARMAP_SELECTED_BG~&
-
-    ' Bar background
-    LINE (CHARMAP.panelX1%, navBarY%)-(CHARMAP.panelX2%, CHARMAP.panelY2%), navBg~&, BF
-
-    DIM prevFont2 AS LONG
-    prevFont2& = _FONT
-    _FONT 8                                   ' Use small built-in font for nav
-
-    ' Mode toggle button (left side)
-    IF CHARMAP.unicodeMode% THEN
-        modeLabel$ = "U"
-        modeBg~&   = navArrowColor~& ' Highlight when Unicode active
-    ELSE
-        modeLabel$ = "A"
-        modeBg~&   = navBg~&
-    END IF
-    LINE (CHARMAP.panelX1%, navBarY%)-(CHARMAP.panelX1% + 13, CHARMAP.panelY2%), modeBg~&, BF
-    COLOR navFg~&, modeBg~&
-    _UPRINTSTRING (CHARMAP.panelX1% + 4, navBarY% + 3), modeLabel$
-
-    ' [x] PAGES (right end): every page stacked down the map (CFG.CHARMAP_SHOW_PAGES)
-    DIM pgBoxX AS INTEGER
-    pgBoxX = CHARMAP.panelX2% - CHARMAP_PAGES_BOX_W + 1
-    LINE (pgBoxX + 3, navBarY% + 3)-(pgBoxX + 10, navBarY% + 10), navFg~&, B
-    IF CFG.CHARMAP_SHOW_PAGES% THEN LINE (pgBoxX + 5, navBarY% + 5)-(pgBoxX + 8, navBarY% + 8), navArrowColor~&, BF
-    COLOR navFg~&, navBg~&
-    _UPRINTSTRING (pgBoxX + 13, navBarY% + 3), "PAGES"
-
-    ' Page navigation (Unicode mode with pages, one page at a time)
-    IF CHARMAP.unicodeMode% AND CHARMAP.unicodePageCount% > 0 AND CFG.CHARMAP_SHOW_PAGES% = 0 THEN
-        navLabel$ = STR$(CHARMAP.unicodePage% + 1) + "/" + _TRIM$(STR$(CHARMAP.unicodePageCount%))
-        DIM navAreaX1 AS INTEGER, navAreaX2 AS INTEGER
-        navAreaX1% = CHARMAP.panelX1% + 15
-        navAreaX2 = pgBoxX - 1
-        navLabelW% = _PRINTWIDTH(_TRIM$(navLabel$))
-        navLabelX% = navAreaX1% + (navAreaX2 - navAreaX1% - navLabelW%) \ 2
-        IF navLabelX% < navAreaX1% + 10 THEN navLabelX% = navAreaX1% + 10
-
-        ' Left arrow "<"
-        IF CHARMAP.unicodePage% > 0 THEN
-            COLOR navArrowColor~&, navBg~&
-            _UPRINTSTRING (navAreaX1% + 2, navBarY% + 3), CHR$(17)
-        END IF
-
-        ' Page label
-        COLOR navFg~&, navBg~&
-        _UPRINTSTRING (navLabelX%, navBarY% + 3), _TRIM$(navLabel$)
-
-        ' Right arrow ">"
-        IF CHARMAP.unicodePage% < CHARMAP.unicodePageCount% - 1 THEN
-            COLOR navArrowColor~&, navBg~&
-            _UPRINTSTRING (navAreaX2 - 10, navBarY% + 3), CHR$(16)
-        END IF
-    END IF
-
-    _FONT prevFont2&
+    ' The bar under it (GUI/PANEL-UX): UNICODE, the page and its arrows, ALL PAGES
+    DIM pages AS INTEGER, bx AS INTEGER, by AS INTEGER, bw AS INTEGER, bh AS INTEGER, bn AS INTEGER
+    pages = (CHARMAP.unicodeMode% <> 0 _ANDALSO CHARMAP.unicodePageCount% > 1 _ANDALSO CFG.CHARMAP_SHOW_PAGES% = 0)
+    PUX_form DP_CHARMAP, "<div class='g nav'><button id='UNI'" + _IIF(CHARMAP.unicodeMode%, " class='on'", "") + ">UNICODE</button>" + _
+        _IIF(pages, "<button id='PREV' enable-if='CANPREV = 1'>&lt;</button><span class='t'>{PG}</span><button id='NEXT' enable-if='CANNEXT = 1'>&gt;</button>", "<span class='t'></span>") + _
+        "<button id='ALL'" + _IIF(CFG.CHARMAP_SHOW_PAGES%, " class='on'", "") + ">PAGES</button></div>" + TDFB_hidden$("PG|CANPREV|CANNEXT")
+    PUX_put DP_CHARMAP, "PG", _TOSTR$(CHARMAP.unicodePage% + 1) + "/" + _TOSTR$(CHARMAP.unicodePageCount%)
+    PUX_put DP_CHARMAP, "CANPREV", _IIF(CHARMAP.unicodePage% > 0, "1", "0")
+    PUX_put DP_CHARMAP, "CANNEXT", _IIF(CHARMAP.unicodePage% < CHARMAP.unicodePageCount% - 1, "1", "0")
+    LINE (CHARMAP.panelX1%, CHARMAP.panelY2% - CHARMAP_PAGE_INDICATOR_H + 1)-(CHARMAP.panelX2%, CHARMAP.panelY2%), THEME.PANEL_bg~&, BF
+    PUX_draw DP_CHARMAP, CHARMAP.panelX1%, CHARMAP.panelY2% - CHARMAP_PAGE_INDICATOR_H + 1, CHARMAP.panelX2% - CHARMAP.panelX1% + 1, CHARMAP_PAGE_INDICATOR_H
+    CMN_DUMP = ""
+    FOR bn = 1 TO 4
+        PUX_box DP_CHARMAP, VEC_word$("UNI PREV NEXT ALL", bn - 1), bx, by, bw, bh
+        IF bw > 0 THEN CMN_DUMP = CMN_DUMP + "CMN " + VEC_word$("UNI PREV NEXT ALL", bn - 1) + DOCK_n$(bx) + DOCK_n$(by) + DOCK_n$(bw) + DOCK_n$(bh) + CHR$(10)
+    NEXT bn
 
     _DEST oldDest&
 END SUB
@@ -3149,10 +3078,11 @@ SUB CHARMAP_zoom_draw ()
 END SUB
 
 ''
-' QA dump: the zoomed character (CMZ code x y scale; none while not drawn).
+' QA dump: the bar's buttons (CMN name x y w h, its units), the zoomed character (CMZ code x y scale; none while not drawn).
 FUNCTION CHARMAP_zoom_dump$ ()
-    IF CHARMAP.visible% = 0 _ORELSE CMZ_K = 0 THEN EXIT FUNCTION
-    CHARMAP_zoom_dump$ = "CMZ" + DOCK_n$(CMZ_CODE) + DOCK_n$(CMZ_X) + DOCK_n$(CMZ_Y) + DOCK_n$(CMZ_K) + CHR$(10)
+    IF CHARMAP.visible% = 0 THEN EXIT FUNCTION
+    IF CMZ_K = 0 THEN CHARMAP_zoom_dump$ = CMN_DUMP: EXIT FUNCTION
+    CHARMAP_zoom_dump$ = CMN_DUMP + "CMZ" + DOCK_n$(CMZ_CODE) + DOCK_n$(CMZ_X) + DOCK_n$(CMZ_Y) + DOCK_n$(CMZ_K) + CHR$(10)
 END FUNCTION
 
 ''
