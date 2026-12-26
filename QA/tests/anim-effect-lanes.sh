@@ -104,6 +104,7 @@ else
     NY=$(( $(ef_lane_y 16) + XLH / 2 )); NR=$(sed -n 's/.*16=\([0-9]*\):.*/\1/p' <<< "$LLN")
     right_click "$(ef_fmid $(( ${NR:-0} + 1 )))" "$NY"; wait_for 0.6 "noise key menu"; ef_read
     ef_pick 31053
+    key Escape; wait_for 0.4 "the menu closes (an on / off row leaves it open)"; ef_read
     [[ "$LLN" =~ 16=[0-3]:0:128 ]] && pass "NOISE key: From This Key: Frozen Grain (flag 128)" || fail "frozen grain: $(ef_s)"
     screenshot "effect-lanes"
     ef_key ctrl+z; ef_read
