@@ -1,6 +1,6 @@
 # Ch. 20  📋 Appendix: Quick Reference
 
-> **What you'll learn:** Where the canonical cheat sheet lives, plus a one-page summary of the most-used keyboard shortcuts, the 64 bundled palettes, and all 19 blend modes.
+> **What you'll learn:** Where the canonical cheat sheet lives, plus a one-page summary of the most-used keyboard shortcuts, the 67 bundled palettes, and all 19 blend modes.
 
 ---
 
@@ -190,12 +190,13 @@ The Annotate keys work only in the Annotate workspace. See [Ch. 22 — Workspace
 
 ---
 
-## All 64 bundled palettes
+## All 67 bundled palettes
 
 Located in [`ASSETS/PALETTES/`](../../ASSETS/PALETTES/). The full set includes:
 
 - **Console classics** — NES, PICO-8, Commodore 64, Game Boy (DMG and Pocket), MSX, Amiga, Atari.
 - **Arcade / DOS** — CGA, EGA, VGA.
+- **QB64-PE** — $COLOR:32, the named colors.
 - **Modern curated** — Endesga 32 / 64, DawnBringer 16 / 32, AAP-64, Sweetie 16, Resurrect 64.
 - **Lospec greatest hits** — and 40+ more available via DRAW's Lospec integration.
 
