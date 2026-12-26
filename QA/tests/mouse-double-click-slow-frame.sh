@@ -71,7 +71,7 @@ else
     ks_add_lane X 31101
     ks_add_lane Y 31102
     XY=$(( $(ks_lane_y 1) + XLH / 2 )); YY=$(( $(ks_lane_y 2) + XLH / 2 ))
-    PID=$(xdotool getwindowpid "$DRAW_WID" 2>/dev/null); PID=${PID:-$DRAW_PID}
+    PID=$DRAW_PID
     at() { local ax ay; _qa_to_screen_v "$1" "$2"; read -r ax ay <<< "$_QTS"; driver_input_move "$ax" "$ay"; SX=$ax; SY=$ay; }
     undo_to_start() { ks_key ctrl+z; ks_read; }
     XLANE() { [[ "$LLN" =~ (^|\ )1=([^ ]*) ]] && echo "${BASH_REMATCH[2]}"; }
