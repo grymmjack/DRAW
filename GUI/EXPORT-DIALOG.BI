@@ -22,7 +22,7 @@ $INCLUDEONCE
 CONST EXPD_ACT_OPEN = 3980 ' (3980 - 3989)
 CONST EXPD_W = 860, EXPD_H = 440
 CONST EXPD_EXT = ".xep"
-CONST EXPD_FMAX = 160, EXPD_SMAX = 80, EXPD_PMAX = 60
+CONST EXPD_FMAX = 200, EXPD_SMAX = 120, EXPD_PMAX = 60
 CONST EXPD_REST = 0.12       ' seconds a value rests before the preview is made again
 CONST EXPD_CLASH_LAYER = "CLASHES" ' the layer CLASH LAYER draws on: EXPORT leaves it out
 

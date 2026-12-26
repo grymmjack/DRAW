@@ -120,6 +120,8 @@ cv_click 20 20
 [[ "$G_NINE $G_CW $CV_W" == "-1 9 720" ]] && pass "ANSI 80X25: the layer is 9 px from the start (720 wide)" || fail "ANSI layer: nine $G_NINE cell $G_CW canvas $CV_W"
 type_text "AB"; wait_for 0.5 "typed"; key Escape; wait_for 0.5 "editing done"; dk_park; dk_settle; tm_read
 (( TM_SLOT == 0 )) && pass "Esc: nothing being edited" || fail "still editing slot $TM_SLOT"
+# (the preset's TEXTMODE workspace shows the TEXTMODE panel, and the Text bar then keeps only TEXTMODE + KIND: panel off)
+key question; wait_for 1.0 "Command palette"; type_text "TEXTMODE Panel (show"; wait_for 0.8 "filtered"; key Return; wait_for 1.0 "TEXTMODE panel off"; dk_park; dk_settle; tm_read
 tm_click 8
 [[ "$G_NINE $G_CW $CV_W" == "0 8 640" ]] && pass "9PX off: 8 px cells, 640 wide (no question: the strip was only black)" || fail "9PX off: nine $G_NINE cell $G_CW canvas $CV_W"
 screenshot "new-image-ansi-8px"
