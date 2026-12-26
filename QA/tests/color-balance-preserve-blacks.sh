@@ -8,8 +8,9 @@
 #
 # Draws a blue stroke + a black stroke, shifts RED up with Preserve Blacks ON,
 # and asserts the black stroke stays black while the blue stroke changes.
+# QA-OPTIONS: DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
-
+source "$DRAW_ROOT/QA/fx-window-lib.sh"
 info "=== Color Balance Preserve Blacks Test ==="
 
 canvas_focus b
@@ -37,13 +38,14 @@ snap_region "$BLU_X" "$BLU_Y" "$BLU_W" "$BLU_H" "cbpb-blue-before"
 BLUE_BEFORE="$SNAP_RESULT"
 
 # Open Color Balance, enable Preserve Blacks, shift RED up, apply.
-key question ; wait_for 0.5 "Command palette"
-type_text "Color Balance" ; wait_for 0.5 "Filtered"
-key Return ; wait_for 0.7 "CB dialog open"
-click 439 366 ; wait_for 0.3 "Preserve Blacks ON"      # toggle
-drag 477 265 580 265 ; wait_for 0.3 "Red shifted up"   # RED slider
+fx_open "Color Balance" COLOR-BALANCE
+fx_reset
+fx_click CBPRESERVEBLACKS
+fx_type REDSHIFT 120
+fx_read
+[[ "$(fx_v REDSHIFT)" == 120 && "$(fx_v CBPRESERVEBLACKS)" != 0 ]] && pass "the window: RED 120, PRESERVE BLACKS ticked" || fail "RED '$(fx_v REDSHIFT)', PRESERVE BLACKS '$(fx_v CBPRESERVEBLACKS)'"
 screenshot "cbpb-dialog"
-click 414 417 ; wait_for 0.7 "Applied (OK)"            # OK
+fx_click OK; wait_for 0.5 "applied"
 assert_no_crash
 
 park_mouse
