@@ -19,7 +19,7 @@ mkdir -p "$FW_DIR/home" "$FW_DIR/data" "$A/sub one/deep" "$A/zoo"
 magick -size 48x32 gradient:red-blue "PNG32:$A/big.png"
 magick -size 16x16 xc:lime "PNG32:$A/apple.png"
 magick -size 20x10 xc:red "PNG32:$A/Banana.png"
-echo x > "$A/.secret.png"
+echo x > "$A/.secret.png"; fw_hide "$A/.secret.png"
 touch -d '3 days ago' "$A/apple.png"; touch -d '40 days ago' "$A/Banana.png"
 OLD_HOME="$HOME"; OLD_XDG="${XDG_DATA_HOME-__unset__}"
 export HOME="$FW_DIR/home" XDG_DATA_HOME="$FW_DIR/data" DRAW_DATA_DIR="$FW_DIR/data/DRAW"
@@ -82,9 +82,9 @@ key ctrl+a; type_text "large.png"; key Return; bx_gone; wait_for 0.4 "renamed"
 fw_file large.png right_click; menu_row 7 "DELETE"; bx_wait "DELETE"; key Escape; bx_gone
 [[ -f "$A/large.png" ]] && pass "DELETE asks, and Esc keeps it" || fail "Esc deleted it"
 fw_file large.png right_click; menu_row 7 "DELETE"; bx_wait "DELETE"; bx_click B0; bx_gone; wait_for 0.5 "deleted"
-[[ ! -e "$A/large.png" && -f "$FW_DIR/data/Trash/files/large.png" ]] && pass "DELETE puts it in the trash" || fail "not in the trash"
+[[ ! -e "$A/large.png" ]] && fw_trashed "$FW_DIR" large.png && pass "DELETE puts it in the trash" || fail "not in the trash"
 fw_file zoo right_click; menu_row 5 "ADD TO MY PLACES"
-fw_read; grep -q "^FLWL .*|$A/zoo\$" <<< "$FWT" && pass "ADD TO MY PLACES" || fail "zoo is not among the places"
+fw_read; Z=; while IFS= read -r l; do [[ "$l" == "FLWL "* && "$(fw_unix "${l##*|}")" == "$A/zoo" ]] && Z=1; done <<< "$FWT"; [[ -n "$Z" ]] && pass "ADD TO MY PLACES" || fail "zoo is not among the places"
 
 # ----- a file opens -----
 fw_file apple.png double_click; wait_for 1.0 "opened"; dk_settle
