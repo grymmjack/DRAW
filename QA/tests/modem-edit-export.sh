@@ -39,7 +39,7 @@ B=$(md_n 3); if [[ -s "$VX/out.gif" ]]; then
     is "$(magick identify -format '%w %h %[fx:t]\n' "$VX/out.gif" | head -1)" "640 350 0" "a 640 x 350 GIF"
     T=$(magick identify -format '%T\n' "$VX/out.gif" | awk '{s += $1} END {print s}'); W=$(( B * 100 / 30 + 200 )); (( T > W - 12 && T < W + 12 )) && pass "it lasts $T hundredths: $B bytes at 30 a second + 2 s" || fail "it lasts $T, wanted about $W"
     is "$(magick "$VX/out.gif" -coalesce -delete 0--2 -format '%[hex:p{60,6}]' info: | cut -c1-6)" AA0000 "its last frame has the bar"
-    is "$(magick "$VX/out.gif[0]" -format '%[hex:p{60,6}]' info: | cut -c1-6)" 000000 "its first does not"
+    is "$(magick "$VX/out.gif" -coalesce -delete 1--1 -format '%[hex:p{60,6}]' info: | cut -c1-6)" 000000 "its first does not"
 else fail "no GIF"; fi
 exp 2 "$VX/fr.png"; N=$(find "$VX" -name 'fr_*.png' | wc -l); W=$(( (B * 15 + 29) / 30 + 1 )); is "$N" "$W" "a PNG a frame"
 L="$(find "$VX" -name 'fr_*.png' | sort | tail -1)"; [[ -n "$L" ]] && is "$(magick "$L" -format '%w %h %[hex:p{60,6}]' info: | cut -c1-14)" "640 350 AA0000" "the last one is the picture"

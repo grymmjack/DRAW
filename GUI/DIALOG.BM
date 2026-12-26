@@ -209,6 +209,31 @@ END FUNCTION
 
 
 ''
+' The buttons held in the mouse event read last: 1 left, 2 right, 4 middle.
+FUNCTION DLGM_buttons% ()
+    DLGM_buttons% = (_MOUSEBUTTON(1) AND 1) OR (_MOUSEBUTTON(2) AND 2) OR (_MOUSEBUTTON(3) AND 4)
+END FUNCTION
+
+''
+' After a _MOUSEINPUT: where that event was (was = the buttons before it). QB64-PE gives a
+' press or release the place the pointer has when the event is handled, not when it happened
+' (glfwGetCursorPos in its button callback): on a slow frame a click and a quick move away
+' released - or pressed - beside the control (2026-12-26, a list that did not open). So a button
+' event keeps the place of the move before it. A press only on Linux: a click into a macOS
+' window without the focus comes with no move before it.
+SUB DLGM_note (was AS INTEGER)
+    DIM now AS INTEGER, keep AS INTEGER
+    now = DLGM_buttons%
+    keep = ((was AND NOT now) <> 0)
+    $IF WIN OR MAC THEN
+    $ELSE
+        IF now <> was THEN keep = TRUE
+    $END IF
+    DLGM_RX = _MOUSEX: DLGM_RY = _MOUSEY
+    IF keep = 0 THEN DLGM_X = DLGM_RX: DLGM_Y = DLGM_RY
+END SUB
+
+''
 ' Poll mouse input, update dialog-relative coordinates and click transition.
 ' Call once per frame at the START of the input phase.
 '
@@ -271,11 +296,16 @@ SUB DIALOG_poll_mouse (ctx AS DIALOG_CTX)
     DIM AS INTEGER dlg_b1, dlg_b2, dlg_b3, dlg_owed
     dlg_b1% = FALSE: dlg_b2% = FALSE: dlg_b3% = FALSE
     dlg_owed = (ctx.omb1 <> 0 _ANDALSO _MOUSEBUTTON(1) = 0)
+    ' Where the pointer is: DLGM_X / Y, not _MOUSEX / _MOUSEY (see DLGM_note)
+    DIM dlg_was AS INTEGER
+    IF _MOUSEX <> DLGM_RX _ORELSE _MOUSEY <> DLGM_RY THEN DLGM_X = _MOUSEX: DLGM_Y = _MOUSEY: DLGM_RX = DLGM_X: DLGM_RY = DLGM_Y
     $IF MAC THEN
         DIM dlg_mac_hx AS SINGLE
         dlg_mac_hx! = 0
         DO UNTIL dlg_owed
+            dlg_was = DLGM_buttons%
             IF _MOUSEINPUT = 0 THEN EXIT DO
+            DLGM_note dlg_was
             ctx.mwheel = ctx.mwheel + _MOUSEWHEEL
             dlg_mac_hx! = dlg_mac_hx! + _MOUSEWHEEL(1)
             IF MOUSE_TILT_AXIS% > 0 THEN ctx.mtilt = ctx.mtilt + _MOUSEWHEEL(MOUSE_TILT_AXIS%)
@@ -296,7 +326,9 @@ SUB DIALOG_poll_mouse (ctx AS DIALOG_CTX)
         END IF
     $ELSE
         DO UNTIL dlg_owed
+            dlg_was = DLGM_buttons%
             IF _MOUSEINPUT = 0 THEN EXIT DO
+            DLGM_note dlg_was
             ctx.mwheel = ctx.mwheel + _MOUSEWHEEL
             IF MOUSE_TILT_AXIS% > 0 THEN ctx.mtilt = ctx.mtilt + _MOUSEWHEEL(MOUSE_TILT_AXIS%)
             IF _MOUSEBUTTON(1) THEN dlg_b1% = TRUE
@@ -313,8 +345,8 @@ SUB DIALOG_poll_mouse (ctx AS DIALOG_CTX)
     DIM dlgTE AS INTEGER
     dlgTE = THEMEED_dialog_input%(ctx.mwheel)
     IF ctx.fs <= 0 THEN ctx.fs = _MAX(1, ctx.scale) ' a ctx set up without DIALOG_init
-    ctx.mx = INT(_MOUSEX / ctx.fs) - ctx.x
-    ctx.my = INT(_MOUSEY / ctx.fs) - ctx.y
+    ctx.mx = INT(DLGM_X / ctx.fs) - ctx.x
+    ctx.my = INT(DLGM_Y / ctx.fs) - ctx.y
     ctx.mb1 = dlg_b1% OR _MOUSEBUTTON(1)
     ctx.mb1raw = ctx.mb1 ' snapshot the RAW button BEFORE inputArmed/widget swallows touch mb1
     ctx.mb2raw = dlg_b2% OR _MOUSEBUTTON(2)
@@ -1165,9 +1197,9 @@ SUB DIALOG_qa_dump (ctx AS DIALOG_CTX, isOpen AS INTEGER)
     IF d = last THEN EXIT SUB
     last = d
     qf = FREEFILE
-    OPEN DOCK_DUMP_PATH + ".dialog" FOR OUTPUT AS #qf
+    OPEN DOCK_DUMP_PATH + ".dialog" + ".tmp" FOR OUTPUT AS #qf
     PRINT #qf, d
-    CLOSE #qf
+    CLOSE #qf: QASYNC_dump_swap ".dialog"
 END SUB
 
 

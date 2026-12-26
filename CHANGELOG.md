@@ -28,6 +28,8 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - The Text bar's lists (font, size, style, and the TEXTMODE ones) take the same keys: arrows, `Enter`, `Esc`, a letter. `Right` goes into a font folder, `Left` comes back.
 - A UNICODE layer saved as `.ans` keeps its colors (256 and 24-bit). They used to become the nearest of the 16.
 - Fixed: grey rows in second menus looked normal and could be clicked.
+- Fixed: in a window, a click followed by a quick move could be missed when DRAW was busy.
+- Fixed: NEW IMAGE's FONT: RANDOM could take a font without A to Z, and its LIMITED FONT message came up over the new picture. It takes only fonts you can type with now.
 - **OPEN, SAVE and CHOOSE A FOLDER are a new window** (manual Ch. 10, *The file window*): one click picks, a double-click opens. Click any part of the path to go there, type to find a file, and see more of it in the preview. Your places, the usual folders and the last four you used are at the left. Saving has a button for each type and says what that type keeps.
 - **Saving over a file asks in the window itself**: the button turns into REPLACE IT and a line says why. It used to write over the file without a word when the ending was added for you.
 - **DELETE in the file window asks, and the file goes to the trash.** It used to be gone at once.

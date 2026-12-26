@@ -73,6 +73,18 @@ extern "C" int32_t gj_qa_dump_put(const char *p, const char *data, int32_t n) {
     if (fclose(f) != 0) ok = 0;
     return ok && gj_qa_swap(tmp, p) ? -1 : 0;
 }
+// gj_qa_dump_swap(path): a window's dump, written to path.tmp by BASIC, takes its place
+// (OPEN on the dump itself failed while a test was reading it: every PRINT after that was
+// error 52, and DRAW ended - daw, 2026-12-26). It waits a little: nobody writes it again.
+extern "C" int32_t gj_qa_dump_swap(const char *p) {
+    char tmp[4096];
+    if (snprintf(tmp, sizeof tmp, "%s.tmp", p) >= (int)sizeof tmp) return 0;
+    for (int i = 0; i < 15; i++) if (gj_qa_swap(tmp, p)) return -1;
+#if !defined(_WIN32)
+        else break;
+#endif
+    return 0;
+}
 extern "C" void gj_qa_sync_write(int32_t frame, int32_t inputs, int32_t streak, int32_t flags) {
     uint32_t rec[4];
     uint32_t v[4] = {(uint32_t)frame, (uint32_t)inputs, (uint32_t)streak, (uint32_t)flags};
