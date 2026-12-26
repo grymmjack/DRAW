@@ -53,10 +53,10 @@ check_side() { # SIDE (band-bottom | band-top) XOFF (click the X this far left o
 }
 
 # the middle of the X (the old code closed the Browser there - and the brush drew)
-check_side band-bottom 16
+check_side band-bottom 6
 # show it again (View > Browser), it comes back in its band
 key question; sleep 0.5; type_text "toggle browser"; sleep 0.3; key Return; sleep 0.8
 dk_park; dk_settle
 # the right end of the X, inside the corner's resize grip (the old code resized)
-check_side band-top 5
+check_side band-top 3
 assert_no_crash
