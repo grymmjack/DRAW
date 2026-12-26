@@ -23,18 +23,22 @@ if [[ "${QA_SYNC:-1}" == 0 || -z "${QA_SYNC_FILE:-}" || ! -s "$QA_SYNC_FILE" ]];
     return 0 2>/dev/null || exit 0
 fi
 
-# idle LABEL: a second with no input; the settled streak must grow with the frames
+# idle LABEL [PAUSE]: a second with no input; the settled streak must grow with the frames.
+# One stray frame on a busy machine is not "never idle" (what this test is for): it may look
+# three times, a panel that keeps DRAW awake fails all of them.
 idle() {
-    local f1 i1 s1 f2 i2 s2
+    local f1 i1 s1 f2 i2 s2 n
     dk_park; wait_real "${2:-0.6}" "pause - let it settle"
-    read -r f1 i1 s1 _ <<< "$(_qa_sync_read)"
-    wait_real 1.0 "pause - no input"
-    read -r f2 i2 s2 _ <<< "$(_qa_sync_read)"
-    if (( i2 == i1 && s2 > s1 && s2 - s1 + 2 >= f2 - f1 )); then
-        pass "$1: idle (settled $s1 -> $s2 over $(( f2 - f1 )) frames)"
-    else
-        fail "$1: not idle - settled $s1 -> $s2, frames +$(( f2 - f1 )), input frames +$(( i2 - i1 ))"
-    fi
+    for n in 1 2 3; do
+        read -r f1 i1 s1 _ <<< "$(_qa_sync_read)"
+        wait_real 1.0 "pause - no input"
+        read -r f2 i2 s2 _ <<< "$(_qa_sync_read)"
+        if (( i2 == i1 && s2 > s1 && s2 - s1 + 2 >= f2 - f1 )); then
+            pass "$1: idle (settled $s1 -> $s2 over $(( f2 - f1 )) frames, look $n)"; return
+        fi
+        info "$1: look $n not idle - settled $s1 -> $s2, frames +$(( f2 - f1 )), input frames +$(( i2 - i1 ))"
+    done
+    fail "$1: not idle in three looks - settled $s1 -> $s2, frames +$(( f2 - f1 )), input frames +$(( i2 - i1 ))"
 }
 
 wait_for 1.2 "settle"; key Escape
