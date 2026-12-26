@@ -97,7 +97,7 @@ read -r g0 n0 _ <<< "$NS_SG0"
 ni_click OK
 [[ "$(ns_get SMART_GUIDES) $(ns_get SMART_GUIDES_SNAP) $(ns_get ANGLE_SNAP)" == "$NS_SG1" && "$(grep -m1 '^ANGLE_SNAP_PIXEL_ART=' "$QA_CFG")" == "$NS_CF_AS" ]] \
     && pass "OK: applied, for this picture only (DRAW.cfg keeps $NS_CF_AS)" || fail "snap applied: $(grep '^NEWSET' "$DK_DUMP") / $(grep '^ANGLE_SNAP' "$QA_CFG")"
-ni_open; ni_click OPT:ANGLE_SNAP:${NS_SG0##* }; ni_click OPT:SMART_GUIDES; ni_click OPT:SMART_GUIDES_SNAP; ni_click OK
+ni_open; ni_click OK # (a plain New: a setup is for its picture only)
 [[ "$(ns_get SMART_GUIDES) $(ns_get SMART_GUIDES_SNAP) $(ns_get ANGLE_SNAP)" == "$NS_SG0" ]] && pass "and back: $NS_SG0" || fail "snap restore: $(grep '^NEWSET' "$DK_DUMP")"
 
 # --- CHARACTERS: char grid SHOW / SNAP, the Character Map ---
@@ -110,7 +110,7 @@ read -r c0 s0 m0 <<< "$NS_CH0"
 ni_click OK
 [[ "$(ns_get CHAR_GRID) $(ns_get CHAR_SNAP) $(ns_get CHARMAP)" == "$NS_CH1" ]] && pass "OK: the char grid and the Character Map as set" || fail "chars applied: $(grep '^NEWSET' "$DK_DUMP")"
 screenshot "new-image-setup-chars"
-ni_open; ni_click OPT:CHAR_GRID; ni_click OPT:CHAR_SNAP; ni_click OPT:CHARMAP; ni_click OK
+ni_open; ni_click OK
 [[ "$(ns_get CHAR_GRID) $(ns_get CHAR_SNAP) $(ns_get CHARMAP)" == "$NS_CH0" ]] && pass "and back: $NS_CH0" || fail "chars restore: $(grep '^NEWSET' "$DK_DUMP")"
 
 assert_no_crash

@@ -48,335 +48,144 @@ SUB COLORMIXER_init ()
     END IF
 END SUB
 
-' ---------------------------------------------------------------------------
-' COLORMIXER_ensure_initialized — Lazy-init the CP library state.
-' Deferred so that PAINT_COLOR~& and THEME fields are guaranteed valid
-' (see gotcha #17 re: THEME.BI include-order timing).
-' ---------------------------------------------------------------------------
+SUB COLORMIXER_in
+    DIM i AS INTEGER
+    COLORMIXER.keepCur = UX_CUR: CMX_KEEP_W = UXW: CMX_EV = UX_EVENT: CMX_KEEP_C = CLW
+    UXW = CMX_W: CLW = CMX_C
+    FOR i = 0 TO 6: CMX_KEEP_T(i) = CLW_TXT(i): CLW_TXT(i) = CMX_T(i): NEXT i
+    IF UXW.frm > 0 THEN UX_use UXW.frm
+END SUB
+
+SUB COLORMIXER_out
+    DIM i AS INTEGER
+    CMX_W = UXW: CMX_C = CLW
+    UXW = CMX_KEEP_W: UX_EVENT = CMX_EV: CLW = CMX_KEEP_C
+    FOR i = 0 TO 6: CMX_T(i) = CLW_TXT(i): CLW_TXT(i) = CMX_KEEP_T(i): NEXT i
+    IF COLORMIXER.keepCur > 0 THEN UX_use COLORMIXER.keepCur
+END SUB
+
+''
+' Laid out the first time it is needed (the theme and the foreground color are known by then).
 SUB COLORMIXER_ensure_initialized ()
     IF COLORMIXER.initialized% THEN EXIT SUB
-
-    ' Initialize CP with current foreground color
-    DIM initColor AS _UNSIGNED LONG
-    initColor~& = PAINT_COLOR~&
-    IF PAL_FG_IS_TRANSPARENT% THEN initColor~& = _RGB32(0, 0, 0)
-
-    CP_init initColor~&
-
-    ' Wire DRAW theme colors into CP_THEME (overrides library defaults)
-    CP_THEME.bg~&              = THEME.CP_bg~&
-    CP_THEME.titleBg~&         = THEME.CP_title_bg~&
-    CP_THEME.titleHoverBg~&    = THEME.CP_title_hover_bg~&
-    CP_THEME.titleDragBg~&     = THEME.CP_title_drag_bg~&
-    CP_THEME.buttonBarBg~&     = THEME.CP_button_bar_bg~&
-    CP_THEME.contentBg~&       = THEME.CP_bg~&
-    CP_THEME.titleFg~&         = THEME.CP_title_fg~&
-    CP_THEME.text~&            = THEME.CP_text~&
-    CP_THEME.textBright~&      = THEME.CP_text_bright~&
-    CP_THEME.textDim~&         = THEME.CP_text_dim~&
-    CP_THEME.buttonBg~&        = THEME.CP_button_bg~&
-    CP_THEME.buttonHover~&     = THEME.CP_button_hover~&
-    CP_THEME.buttonText~&      = THEME.CP_button_text~&
-    CP_THEME.buttonSecondary~& = THEME.CP_button_secondary~&
-    CP_THEME.buttonSecHover~&  = THEME.CP_button_sec_hover~&
-    CP_THEME.buttonSecText~&   = THEME.CP_button_sec_text~&
-    CP_THEME.buttonFocus~&     = THEME.CP_button_focus~&
-    CP_THEME.closeFg~&         = THEME.CP_close_fg~&
-    CP_THEME.closeHoverBg~&    = THEME.CP_close_hover_bg~&
-    CP_THEME.border~&          = THEME.CP_border~&
-    CP_THEME.divider~&         = THEME.CP_divider~&
-    CP_THEME.sliderBg~&        = THEME.CP_slider_bg~&
-    CP_THEME.sliderBorder~&    = THEME.CP_slider_border~&
-    CP_THEME.overlay~&         = THEME.CP_overlay~&
-    CP_THEME.checkA~&          = THEME.CP_check_a~&
-    CP_THEME.checkB~&          = THEME.CP_check_b~&
-
-    ' Load the same font as PREVIEW/MENUBAR/STATUS chrome
-    DIM cpFontFile AS STRING
-    DIM cpFontSize AS INTEGER
-    cpFontFile$ = THEME_font_path$(THEME.GLOBAL_FONT_FILE$)
-    cpFontSize% = THEME.GLOBAL_FONT_SIZE%
-    IF cpFontSize% < 1 THEN cpFontSize% = 8
-    IF _FILEEXISTS(cpFontFile$) THEN
-        CP_THEME.fontHandle& = _LOADFONT(cpFontFile$, cpFontSize%, "DONTBLEND")
-        IF CP_THEME.fontHandle& <= 0 THEN
-            _LOGWARN "COLORMIXER: _LOADFONT failed for " + cpFontFile$
-            CP_THEME.fontHandle& = 0
-        ELSE
-            ' Sync font metrics into CP_STATE for layout calculations
-            DIM cpOldFont AS LONG
-            cpOldFont& = _FONT
-            _FONT CP_THEME.fontHandle&
-            CP_STATE.fontW = _FONTWIDTH
-            CP_STATE.fontH = _FONTHEIGHT
-            ' TTF fonts return 0 for _FONTWIDTH; measure a glyph instead
-            IF CP_STATE.fontW < 1 THEN
-                CP_STATE.fontW = _UPRINTWIDTH("M")
-            END IF
-            CP_THEME.fontW% = CP_STATE.fontW
-            CP_THEME.fontH% = CP_STATE.fontH
-            _FONT cpOldFont&
-        END IF
-    ELSE
-        CP_THEME.fontHandle& = 0
-    END IF
-
-    ' Set title for the floating panel
-    CP_STATE.title = "COLOR MIXER"
-
-    ' Free screenshot — not needed for non-modal rendering
-    IF CP_STATE.screenShot < -1 THEN SAFE_FREEIMAGE CP_STATE.screenShot
-    CP_STATE.screenShot = -1
-
-    ' If font didn't load, fall back to built-in bitmap font config
-    IF CP_THEME.fontHandle& = 0 THEN
-        IF CFG.FD_FONT% = 16 THEN
-            CP_STATE.fontID = 16: CP_STATE.fontW = 8: CP_STATE.fontH = 16
-        ELSE
-            CP_STATE.fontID = 8: CP_STATE.fontW = 8: CP_STATE.fontH = 8
-        END IF
-    END IF
-
-    ' Render at native size, upscale via _PUTIMAGE (same as CP_RENDER_blit)
-    CP_STATE.scale = 1
-
-    ' Scale geometry to match font size (proportional to default 8×16 font)
-    CP_THEME_scale_geometry
-
-    ' Recalculate layout (+ hue bar, hex input, buffer) - docked, to its slot
+    FPANEL_ensure
+    COLORMIXER_take_paint
     COLORMIXER_relayout
-
-    ' Restore saved position or mark for auto-position
-    IF CFG.COLOR_MIXER_X% > -1 AND CFG.COLOR_MIXER_Y% > -1 THEN
+    ' the saved place, else COLORMIXER_auto_position
+    IF CFG.COLOR_MIXER_X% > -1 _ANDALSO CFG.COLOR_MIXER_Y% > -1 THEN
         COLORMIXER.dispX%      = CFG.COLOR_MIXER_X%
         COLORMIXER.dispY%      = CFG.COLOR_MIXER_Y%
         COLORMIXER.positioned% = TRUE
     END IF
-
-    COLORMIXER.lastSyncColor~& = initColor~&
-    COLORMIXER.initialized%    = TRUE
+    COLORMIXER.initialized% = TRUE
 END SUB
 
-' ---------------------------------------------------------------------------
-' COLORMIXER_relayout — Lay the picker out at its natural size or, docked, the
-' size its slot gives it (COLORMIXER.fitW / fitH): the SV field, sliders, hex
-' input and chip rows stretch across; spare height grows the SV field. Then
-' the hue bar, the hex input and the buffer follow the new geometry.
-' ---------------------------------------------------------------------------
+' =============================================================================
+' Where things go
+' =============================================================================
+
+''
+' Part i's height, with the space under it (0: under MORE, which is closed).
+FUNCTION COLORMIXER_part_h% (i AS INTEGER)
+    IF i > 1 _ANDALSO CFG.COLOR_MIXER_MORE% = 0 THEN EXIT FUNCTION
+    SELECT CASE i
+        CASE 1: COLORMIXER_part_h% = 20
+        CASE 2: COLORMIXER_part_h% = 48
+        CASE 3: COLORMIXER_part_h% = 66
+        CASE 4: COLORMIXER_part_h% = 32
+        CASE 5: COLORMIXER_part_h% = 40
+        CASE 6, 7: COLORMIXER_part_h% = 27
+    END SELECT
+END FUNCTION
+
+''
+' The size, floating or as its slot gives it (fitW / fitH), and where every part is; the form is
+' made again. Stacked: the field stretches across and takes the spare height. In a dock row: the
+' field takes the row's height, the parts go into columns beside it.
 SUB COLORMIXER_relayout ()
-    ' In a top / bottom dock row (Rick 2026-11-16: "size downward ... to fit
-    ' in bars vertically", "controls flush right"): sideways - the SV field
-    ' takes the row's height, the rows under it go beside it
-    DIM sideNow AS INTEGER
-    sideNow = (COLORMIXER.fitH% > 0 _ANDALSO COLORMIXER.docked% <> 0 _ANDALSO DOCK_in_row%(DP_MIXER) <> 0)
-    IF sideNow THEN
-        CP_STATE.fitW = 0: CP_STATE.fitH = 0
-        CP_STATE.svHFix = COLORMIXER_row_field_h%(COLORMIXER.fitH%)
+    DIM th AS INTEGER, i AS INTEGER, y AS INTEGER, w AS INTEGER, fh AS INTEGER, p AS INTEGER
+    th = FPANEL.titleH%: p = COLORMIXER_P
+    COLORMIXER.natW% = COLORMIXER_W
+    COLORMIXER.natH% = th + p + COLORMIXER_FIELD_H + p + COLORMIXER_more_h%
+    COLORMIXER.natH% = COLORMIXER.natH% + _IIF(CFG.COLOR_MIXER_MORE% <> 0, 0, COLORMIXER_P)
+    FOR i = 1 TO COLORMIXER_PARTS: COLORMIXER.natH% = COLORMIXER.natH% + COLORMIXER_part_h%(i): NEXT i
+    COLORMIXER.side% = (COLORMIXER.fitH% > 0 _ANDALSO COLORMIXER.docked% <> 0 _ANDALSO DOCK_in_row%(DP_MIXER) <> 0)
+    IF COLORMIXER.side% THEN
+        w = COLORMIXER_W: fh = COLORMIXER_row_field_h%(COLORMIXER.fitH%)
+        COLORMIXER.pw = COLORMIXER_side_flow%(p + fh + p, TRUE, COLORMIXER.fitW%)
+        COLORMIXER.ph = th + COLORMIXER.mainH
     ELSE
-        CP_STATE.fitW = COLORMIXER.fitW%: CP_STATE.fitH = COLORMIXER.fitH%
-        CP_STATE.svHFix = 0
+        w = _MAX(100, _IIF(COLORMIXER.fitW% > 0, COLORMIXER.fitW%, COLORMIXER_W))
+        fh = COLORMIXER_FIELD_H + _MAX(0, COLORMIXER.fitH% - COLORMIXER.natH%)
+        COLORMIXER.mainH = p + fh + p
+        y = COLORMIXER.mainH
+        FOR i = 1 TO COLORMIXER_PARTS
+            CMX_X(i) = 0: CMX_Y(i) = _IIF(COLORMIXER_part_h%(i) > 0, y, -1)
+            y = y + COLORMIXER_part_h%(i): IF i = 1 THEN y = y + COLORMIXER_more_h%
+        NEXT i
+        COLORMIXER.pw = w: COLORMIXER.ph = th + y + _IIF(CFG.COLOR_MIXER_MORE% <> 0, 0, COLORMIXER_P)
     END IF
-    ' MORE (Rick 2026-11-14): a disclosure row under OLD / NEW; closed, the panel
-    ' ends there - the field, the hue bar and the two swatches stay
-    CP_STATE.discloseH = COLORMIXER_more_h%
-    CP_STATE.collapsed = _IIF(CFG.COLOR_MIXER_MORE% <> 0, FALSE, TRUE)
-    ' a live panel, floating or docked: no OK / Cancel (Rick 2026-11-16: "i don't
-    ' need OK and cancel buttons on it", "same with when it's docked")
-    CP_STATE.noButtons = TRUE
-    CP_layout_calculate
-    COLORMIXER.natW% = CP_STATE.natW: COLORMIXER.natH% = CP_STATE.natH
-
-    ' Rebuild hue bar image at correct scaled dimensions
-    IF CP_STATE.hueBarImage < -1 THEN SAFE_FREEIMAGE CP_STATE.hueBarImage
-    CP_STATE.hueBarImage = -1
-    CP_RENDER_build_hue_bar
-
-    ' Recreate TI hex widget at correct scaled position
-    IF CP_STATE.tiHexId > 0 THEN
-        DIM tiHexText AS STRING
-        tiHexText$ = TI_get_text$(CP_STATE.tiHexId)
-        TI_destroy CP_STATE.tiHexId
-        CP_STATE.tiHexId = TI_create%(CP_STATE.hexInputX, CP_STATE.hexY, CP_STATE.hexInputW, CP_THEME.hexInputH%)
-        IF CP_STATE.tiHexId > 0 THEN
-            TI_set_text CP_STATE.tiHexId, tiHexText$
-            CP_wire_hex_ti_theme
-            TI_inputs(CP_STATE.tiHexId).autoSelect = TRUE ' Select-all on first click
-        END IF
-    END IF
-
-    ' (Re)create offscreen buffer at correct size
-    IF CP_STATE.imgHandle < -1 THEN SAFE_FREEIMAGE CP_STATE.imgHandle
-    CP_STATE.imgHandle = _NEWIMAGE(CP_STATE.dialogW, CP_STATE.dialogH, 32)
-    CP_STATE.dirty     = -1
-    CP_STATE.svDirty   = -1
-
-    ' Sideways: where each strip goes, and its buffer
-    COLORMIXER.side% = sideNow
-    IF COLORMIXER.sideImg& < -1 THEN SAFE_FREEIMAGE COLORMIXER.sideImg&
-    COLORMIXER.sideImg& = 0
-    IF sideNow THEN
-        COLORMIXER.sideW% = COLORMIXER_side_flow%(CP_STATE.previewY, TRUE, COLORMIXER.fitW%)
-        COLORMIXER.sideImg& = _NEWIMAGE(COLORMIXER.sideW%, COLORMIXER.sideH%, 32)
-    END IF
-
-    ' Compute display scale to fit work area
+    ' the pictures' sizes
+    CMX_C.hueW = COLORMIXER_HUE_W: CMX_C.svW = w - 2 * p - 5 - COLORMIXER_HUE_W: CMX_C.svH = fh
+    CMX_C.trW = w - 2 * p - 10 - 34: CMX_C.chW = w - 2 * p: CMX_C.chH = 12: CMX_C.palT = 0
+    CMX_C.swW = (w - 2 * p - 56) \ 2: CMX_C.swH = 16
+    IF CMX_C.svImg < -1 THEN SAFE_FREEIMAGE CMX_C.svImg
+    CMX_C.svImg = 0: CMX_C.drawn = ""
+    IF COLORMIXER.img < -1 THEN SAFE_FREEIMAGE COLORMIXER.img
+    COLORMIXER.img = _NEWIMAGE(COLORMIXER.pw, COLORMIXER.ph, 32)
+    COLORMIXER_form_drop
     COLORMIXER_compute_display_size
 END SUB
 
-' ---------------------------------------------------------------------------
-' The sideways layout (a dock row): the left block mainH tall (title bar + SV
-' field), then the stacked rows below it as strips, top to bottom in
-' columns as wide as the picker to its right, a new column when one would end
-' below the left block. Returns the panel's width (native px); place = TRUE
-' keeps the strips (CMX_*) and the height (sideH, sideMainH). maxW > 0: the
-' room the row gave it (COLORMIXER_fit) - a strip whose column would pass it
-' is left out, so an open MORE in a short row never runs off the window.
-' ---------------------------------------------------------------------------
-FUNCTION COLORMIXER_side_flow% (mainH AS INTEGER, place AS INTEGER, maxW AS INTEGER)
-    DIM n AS INTEGER, i AS INTEGER, cw AS INTEGER, top AS INTEGER, x AS INTEGER, y AS INTEGER, h AS INTEGER, mxY AS INTEGER
-    DIM y0(1 TO COLORMIXER_SIDE_MAX) AS INTEGER, y1(1 TO COLORMIXER_SIDE_MAX) AS INTEGER, rowH AS INTEGER
-    ' the strips: the stacked rows' y ranges (heights do not depend on the field)
-    n = 1: y0(n) = CP_STATE.previewY: y1(n) = CP_STATE.discloseY ' OLD / NEW
-    ' MORE: no strip sideways - a little triangle in the title bar instead
-    ' (Rick 2026-11-16: "a little triangle that opens it instead of a big more gap")
-    IF CP_STATE.discloseH > 0 THEN n = n + 1: y0(n) = CP_STATE.discloseY: y1(n) = CP_STATE.discloseY
-    IF CP_STATE.collapsed = 0 THEN
-        rowH = CP_THEME.sliderH% + CP_THEME.sliderGap%
-        n = n + 1: y0(n) = CP_STATE.sliderY: y1(n) = CP_STATE.sliderY + rowH * 3 + CP_THEME.sectionGap% ' RGB
-        n = n + 1: y0(n) = y1(n - 1): y1(n) = CP_STATE.hexY ' HSL
-        n = n + 1: y0(n) = CP_STATE.hexY: y1(n) = CP_STATE.posterizeY
-        n = n + 1: y0(n) = CP_STATE.posterizeY: y1(n) = CP_STATE.histY
-        n = n + 1: y0(n) = CP_STATE.histY: y1(n) = CP_STATE.blenderY
-        n = n + 1: y0(n) = CP_STATE.blenderY: y1(n) = CP_STATE.buttonBarY
-        n = n + 1: y0(n) = CP_STATE.buttonBarY: y1(n) = CP_STATE.dialogH - 1 ' (not the border row)
-    END IF
-    cw = CP_STATE.natW
-    top = CP_THEME.titleBarH%
-    x = cw: y = top: mxY = mainH
-    FOR i = 1 TO n
-        h = y1(i) - y0(i)
-        IF h > 0 _ANDALSO maxW > 0 _ANDALSO i > 1 THEN ' (OLD / NEW always shows)
-            IF (y > top _ANDALSO y + h > mainH _ANDALSO x + 2 * cw > maxW) _ORELSE x + cw > maxW THEN h = 0
+''
+' In a dock row: the parts in columns as wide as the panel's natural width, right of the field, a
+' new column when one would end below it (mainH tall, form px). Gives the panel's width; keep =
+' TRUE: it is laid out so. maxW > 0: the room the row gave it, a part whose column would pass it is
+' left out, so an open MORE in a short row never runs off the window.
+FUNCTION COLORMIXER_side_flow% (mainH AS INTEGER, keep AS INTEGER, maxW AS INTEGER)
+    DIM i AS INTEGER, x AS INTEGER, y AS INTEGER, h AS INTEGER, low AS INTEGER, top AS INTEGER
+    top = COLORMIXER_P: x = COLORMIXER_W: y = top: low = mainH
+    FOR i = 1 TO COLORMIXER_PARTS
+        h = COLORMIXER_part_h%(i)
+        IF h > 0 _ANDALSO maxW > 0 _ANDALSO i > 1 THEN ' (WAS / NOW always shows)
+            IF (y > top _ANDALSO y + h > mainH _ANDALSO x + 2 * COLORMIXER_W > maxW) _ORELSE x + COLORMIXER_W > maxW THEN h = 0
         END IF
-        IF h > 0 THEN
-            IF y > top _ANDALSO y + h > mainH THEN x = x + cw: y = top
-            IF place THEN CMX_SY0(i) = y0(i): CMX_SY1(i) = y1(i): CMX_DX(i) = x: CMX_DY(i) = y
-            y = y + h
-            IF y > mxY THEN mxY = y
-        ELSEIF place THEN
-            CMX_SY0(i) = 0: CMX_SY1(i) = 0
-        END IF
+        IF h > 0 _ANDALSO y > top _ANDALSO y + h > mainH THEN x = x + COLORMIXER_W: y = top
+        IF keep THEN CMX_X(i) = x: CMX_Y(i) = _IIF(h > 0, y, -1)
+        y = y + h: IF y > low THEN low = y
     NEXT i
-    IF place THEN
-        COLORMIXER.sideN% = n
-        COLORMIXER.sideMainH% = mainH
-        COLORMIXER.sideH% = mxY + 1 ' (+ the bottom border row)
-    END IF
-    COLORMIXER_side_flow% = x + cw
+    IF keep THEN COLORMIXER.mainH = low
+    COLORMIXER_side_flow% = x + COLORMIXER_W
 END FUNCTION
 
-' The SV field's height in a row nh native px tall, and the panel's width there
+' The field's height in a row nh native px tall, and the panel's width there
 FUNCTION COLORMIXER_row_field_h% (nh AS INTEGER)
-    COLORMIXER_row_field_h% = _MAX(COLORMIXER_ROW_FIELD_MIN, nh - 1 - CP_THEME.titleBarH% - CP_THEME.padding% - CP_THEME.sectionGap%)
+    COLORMIXER_row_field_h% = _MAX(COLORMIXER_ROW_FIELD_MIN, nh - FPANEL.titleH% - 2 * COLORMIXER_P)
 END FUNCTION
 
 FUNCTION COLORMIXER_row_min_h% ()
-    COLORMIXER_row_min_h% = 1 + CP_THEME.titleBarH% + CP_THEME.padding% + COLORMIXER_ROW_FIELD_MIN + CP_THEME.sectionGap%
+    DIM i AS INTEGER, h AS INTEGER
+    h = COLORMIXER_ROW_FIELD_MIN ' (MORE open: its tallest part fits)
+    FOR i = 1 TO COLORMIXER_PARTS: h = _MAX(h, COLORMIXER_part_h%(i)): NEXT i
+    COLORMIXER_row_min_h% = FPANEL.titleH% + 2 * COLORMIXER_P + h
 END FUNCTION
 
 FUNCTION COLORMIXER_row_w% (nh AS INTEGER)
-    COLORMIXER_row_w% = COLORMIXER_side_flow%(CP_THEME.titleBarH% + CP_THEME.padding% + COLORMIXER_row_field_h%(nh) + CP_THEME.sectionGap%, FALSE, 0)
+    COLORMIXER_row_w% = COLORMIXER_side_flow%(2 * COLORMIXER_P + COLORMIXER_row_field_h%(nh), FALSE, 0)
 END FUNCTION
-
-' The panel's native size (sideways or the picker's own)
-FUNCTION COLORMIXER_pw% ()
-    IF COLORMIXER.side% THEN COLORMIXER_pw% = COLORMIXER.sideW% ELSE COLORMIXER_pw% = CP_STATE.dialogW
-END FUNCTION
-
-FUNCTION COLORMIXER_ph% ()
-    IF COLORMIXER.side% THEN COLORMIXER_ph% = COLORMIXER.sideH% ELSE COLORMIXER_ph% = CP_STATE.dialogH
-END FUNCTION
-
-' Panel point (nx, ny) -> the picker's own (cx, cy); off every strip ->
-' far away. Mid-drag a point maps through the strip the press began in.
-SUB COLORMIXER_to_cp (nx AS INTEGER, ny AS INTEGER, cx AS INTEGER, cy AS INTEGER)
-    DIM i AS INTEGER, tb AS INTEGER
-    cx = nx: cy = ny
-    IF COLORMIXER.side% = 0 THEN EXIT SUB
-    tb = CP_THEME.titleBarH%
-    IF ny < tb _ANDALSO ny >= 0 THEN ' the title bar runs the whole width; its close box is at the right end
-        IF nx >= COLORMIXER.sideW% - tb THEN cx = nx - (COLORMIXER.sideW% - CP_STATE.dialogW) ELSE cx = _MIN(nx, CP_STATE.dialogW - tb - 1)
-        EXIT SUB
-    END IF
-    IF COLORMIXER.sideGrab% > 0 _ANDALSO MOUSE.B1% <> 0 THEN
-        i = COLORMIXER.sideGrab%
-        cx = nx - CMX_DX(i): cy = CMX_SY0(i) + ny - CMX_DY(i)
-        EXIT SUB
-    END IF
-    IF nx < CP_STATE.dialogW _ANDALSO ny < COLORMIXER.sideMainH% THEN EXIT SUB
-    FOR i = 1 TO COLORMIXER.sideN%
-        IF CMX_SY1(i) > CMX_SY0(i) _ANDALSO nx >= CMX_DX(i) _ANDALSO nx < CMX_DX(i) + CP_STATE.dialogW _ANDALSO ny >= CMX_DY(i) _ANDALSO ny < CMX_DY(i) + CMX_SY1(i) - CMX_SY0(i) THEN
-            cx = nx - CMX_DX(i): cy = CMX_SY0(i) + ny - CMX_DY(i)
-            EXIT SUB
-        END IF
-    NEXT i
-    cx = -1000: cy = -1000
-END SUB
-
-' The strip panel point (nx, ny) is on (0 = the left block / none)
-FUNCTION COLORMIXER_strip_at% (nx AS INTEGER, ny AS INTEGER)
-    DIM i AS INTEGER
-    IF COLORMIXER.side% = 0 THEN EXIT FUNCTION
-    FOR i = 1 TO COLORMIXER.sideN%
-        IF CMX_SY1(i) > CMX_SY0(i) _ANDALSO nx >= CMX_DX(i) _ANDALSO nx < CMX_DX(i) + CP_STATE.dialogW _ANDALSO ny >= CMX_DY(i) _ANDALSO ny < CMX_DY(i) + CMX_SY1(i) - CMX_SY0(i) THEN COLORMIXER_strip_at% = i: EXIT FUNCTION
-    NEXT i
-END FUNCTION
-
-' The picker's point (cx, cy) -> the panel's (nx, ny)
-SUB COLORMIXER_from_cp (cx AS INTEGER, cy AS INTEGER, nx AS INTEGER, ny AS INTEGER)
-    DIM i AS INTEGER
-    nx = cx: ny = cy
-    IF COLORMIXER.side% = 0 _ORELSE cy < COLORMIXER.sideMainH% THEN EXIT SUB
-    FOR i = 1 TO COLORMIXER.sideN%
-        IF cy >= CMX_SY0(i) _ANDALSO cy < CMX_SY1(i) THEN nx = CMX_DX(i) + cx: ny = CMX_DY(i) + cy - CMX_SY0(i): EXIT SUB
-    NEXT i
-END SUB
-
-' Compose the sideways panel from the picker's buffer (COLORMIXER_render)
-SUB COLORMIXER_side_compose ()
-    DIM oldDest AS LONG, i AS INTEGER, tb AS INTEGER, dw AS INTEGER
-    IF COLORMIXER.sideImg& >= -1 _ORELSE CP_STATE.imgHandle >= -1 THEN EXIT SUB
-    oldDest& = _DEST
-    _DEST COLORMIXER.sideImg&
-    CLS , CP_THEME.bg~&
-    dw = CP_STATE.dialogW: tb = CP_THEME.titleBarH%
-    _PUTIMAGE (0, 0), CP_STATE.imgHandle, COLORMIXER.sideImg&, (0, 0)-(dw - 1, COLORMIXER.sideMainH% - 1)
-    FOR i = 1 TO COLORMIXER.sideN%
-        IF CMX_SY1(i) > CMX_SY0(i) THEN _PUTIMAGE (CMX_DX(i), CMX_DY(i)), CP_STATE.imgHandle, COLORMIXER.sideImg&, (0, CMX_SY0(i))-(dw - 1, CMX_SY1(i) - 1)
-    NEXT i
-    ' one title bar across: the title, then the close box at the far right
-    LINE (0, 0)-(COLORMIXER.sideW% - 1, tb - 1), CP_THEME.titleBg~&, BF
-    _PUTIMAGE (0, 0), CP_STATE.imgHandle, COLORMIXER.sideImg&, (0, 0)-(dw - tb - 1, tb - 1)
-    _PUTIMAGE (COLORMIXER.sideW% - tb, 0), CP_STATE.imgHandle, COLORMIXER.sideImg&, (dw - tb, 0)-(dw - 1, tb - 1)
-    DIM mx AS INTEGER, my AS INTEGER, mw AS INTEGER, mh AS INTEGER
-    COLORMIXER_side_more_rect mx, my, mw, mh
-    ADVCP_draw_triangle mx, my, CFG.COLOR_MIXER_MORE% <> 0, _IIF(COLORMIXER.moreHover% <> 0, CP_THEME.textBright~&, CP_THEME.titleFg~&)
-    LINE (0, 0)-(COLORMIXER.sideW% - 1, COLORMIXER.sideH% - 1), CP_THEME.border~&, B
-    _DEST oldDest&
-END SUB
 
 ' Sideways: MORE's triangle in the title bar, left of the close box (native px)
 SUB COLORMIXER_side_more_rect (x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER)
     w = 9: h = 9
-    x = COLORMIXER.sideW% - CP_THEME.titleBarH% - w - 4
-    y = _MAX(0, (CP_THEME.titleBarH% - h) \ 2)
+    x = COLORMIXER.pw - FPANEL.titleH% - w - 4
+    y = _MAX(0, (FPANEL.titleH% - h) \ 2)
 END SUB
 
 FUNCTION COLORMIXER_over_side_more% (nx AS INTEGER, ny AS INTEGER)
     DIM x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER
-    IF COLORMIXER.side% = 0 _ORELSE CP_STATE.discloseH < 1 THEN EXIT FUNCTION
+    IF COLORMIXER.side% = 0 THEN EXIT FUNCTION
     COLORMIXER_side_more_rect x, y, w, h
-    COLORMIXER_over_side_more% = (nx >= x - 3 _ANDALSO nx < x + w + 3 _ANDALSO ny >= 0 _ANDALSO ny < CP_THEME.titleBarH%)
+    COLORMIXER_over_side_more% = (nx >= x - 3 _ANDALSO nx < x + w + 3 _ANDALSO ny >= 0 _ANDALSO ny < FPANEL.titleH%)
 END FUNCTION
 
 ' ---------------------------------------------------------------------------
@@ -392,29 +201,12 @@ END SUB
 
 ' The SV field's natural height, and the tallest it gets nw native px wide (1.5x its width)
 FUNCTION COLORMIXER_field_nat_h% ()
-    COLORMIXER_field_nat_h% = CP_THEME.svSize%
+    COLORMIXER_field_nat_h% = COLORMIXER_FIELD_H
 END FUNCTION
 
 FUNCTION COLORMIXER_field_max_h% (nw AS INTEGER)
-    COLORMIXER_field_max_h% = _MAX(CP_THEME.svSize%, (_MAX(nw, COLORMIXER.natW%) - CP_THEME.padding% * 2 - CP_THEME.hueGap% - CP_THEME.hueBarW%) * 3 \ 2)
+    COLORMIXER_field_max_h% = _MAX(COLORMIXER_FIELD_H, (_MAX(nw, COLORMIXER_W) - 2 * COLORMIXER_P - 5 - COLORMIXER_HUE_W) * 3 \ 2)
 END FUNCTION
-
-' ---------------------------------------------------------------------------
-' COLORMIXER_cleanup — Free all CP resources. Sets initialized = FALSE.
-' ---------------------------------------------------------------------------
-SUB COLORMIXER_cleanup ()
-    IF COLORMIXER.initialized% THEN
-        ' Free the themed font handle if we loaded one
-        IF CP_THEME.fontHandle& > 0 THEN
-            _FREEFONT CP_THEME.fontHandle&
-            CP_THEME.fontHandle& = 0
-        END IF
-        CP_cleanup
-        IF COLORMIXER.sideImg& < -1 THEN SAFE_FREEIMAGE COLORMIXER.sideImg&
-        COLORMIXER.sideImg& = 0: COLORMIXER.side% = FALSE
-        COLORMIXER.initialized% = FALSE
-    END IF
-END SUB
 
 ' ---------------------------------------------------------------------------
 ' COLORMIXER_toggle — Toggle panel visibility.
@@ -439,8 +231,7 @@ SUB COLORMIXER_toggle ()
         FPANEL_place REGION_COLOR_MIXER, COLORMIXER.dispX%, COLORMIXER.dispY%, COLORMIXER.dispW%, COLORMIXER.dispH%, COLORMIXER.dispX%, COLORMIXER.dispY%
         CFG.COLOR_MIXER_X% = COLORMIXER.dispX%
         CFG.COLOR_MIXER_Y% = COLORMIXER.dispY%
-        ' Sync with current FG colour on open
-        COLORMIXER_sync_from_paint
+        COLORMIXER.busy = 6: COLORMIXER.dirty = TRUE
     END IF
     CFG.COLOR_MIXER_VISIBLE% = COLORMIXER.visible%
     ' Force full render to clean screen 0 (mixer renders directly to screen 0)
@@ -489,8 +280,8 @@ END SUB
 ' within the work area.  Target: dialog height <= 75% of work area height.
 ' ---------------------------------------------------------------------------
 SUB COLORMIXER_compute_display_size ()
-    ' NOTE: No initialized% guard here — this is called from ensure_initialized
-    ' BEFORE initialized% is set to TRUE, but AFTER CP_layout_calculate has run.
+    ' NOTE: No initialized% guard here — COLORMIXER_ensure_initialized calls this
+    ' BEFORE initialized% is set to TRUE.
     '
     ' The mixer renders to screen 0 at FPANEL_scale% (by default the UI Scale, so
     ' the same pixel size as the menus - OUTPUT/SCALE.BM), but dispW/H are in
@@ -502,8 +293,8 @@ SUB COLORMIXER_compute_display_size ()
     ds% = SCRN.displayScale% : IF ds% < 1 THEN ds% = 1
 
     COLORMIXER.renderScale! = CSNG(ts) / CSNG(ds%)
-    COLORMIXER.dispW%       = INT(CSNG(COLORMIXER_pw%) * CSNG(ts) / CSNG(ds%) + 0.5)
-    COLORMIXER.dispH%       = INT(CSNG(COLORMIXER_ph%) * CSNG(ts) / CSNG(ds%) + 0.5)
+    COLORMIXER.dispW%       = INT(CSNG(COLORMIXER.pw) * CSNG(ts) / CSNG(ds%) + 0.5)
+    COLORMIXER.dispH%       = INT(CSNG(COLORMIXER.ph) * CSNG(ts) / CSNG(ds%) + 0.5)
 END SUB
 
 ' ---------------------------------------------------------------------------
@@ -550,190 +341,251 @@ SUB COLORMIXER_reset ()
     COLORMIXER.autoHidden% = FALSE
 END SUB
 
-' ---------------------------------------------------------------------------
-' COLORMIXER_render — Render the color mixer onto the destination image.
-' Must be called from the SkipToPointer section of SCREEN_render so it
-' COLORMIXER_render — Draw the color mixer panel directly to screen 0.
-' Called from SCREEN_render AFTER the canvas→screen0 upscale so the mixer
-' sits on top of the canvas. Auto-hides when any popup or menu is open so
-' those elements always appear above the panel.
-' ---------------------------------------------------------------------------
-SUB COLORMIXER_render ()
-    IF NOT COLORMIXER.visible% THEN EXIT SUB
-    IF COLORMIXER.autoHidden% THEN EXIT SUB
+' =============================================================================
+' The form
+' =============================================================================
 
-    COLORMIXER_ensure_initialized
+FUNCTION COLORMIXER_part$ (i AS INTEGER, body AS STRING)
+    IF CMX_Y(i) >= 0 THEN COLORMIXER_part$ = "<div class='pt' style='left: " + _TOSTR$(CMX_X(i) + COLORMIXER_P) + "px; top: " + _TOSTR$(CMX_Y(i)) + "px; width: " + _TOSTR$(CLW.chW) + "px; height: " + _TOSTR$(COLORMIXER_part_h%(i)) + "px;'>" + body + "</div>"
+END FUNCTION
 
-    COLORMIXER_clamp_to_work_area
+FUNCTION COLORMIXER_slider$ (i AS INTEGER, lb AS STRING)
+    DIM n AS STRING
+    n = _TOSTR$(i)
+    COLORMIXER_slider$ = "<div class='sl' id='R" + n + "'><span class='l'>" + lb + "</span>" + CLW_canvas$("T" + n, CLW.trW, CLW_TR_H, "DRAG IT, OR THE WHEEL: ONE STEP") + "<input type='text' name='N" + n + "' id='N" + n + "' maxlength='20' status='A NUMBER OR A SUM. THE WHEEL: ONE STEP'></div>"
+END FUNCTION
 
-    ' Register color mixer hitbox (floating panel)
-    REGION_set_bounds REGION_COLOR_MIXER, COLORMIXER.dispX%, COLORMIXER.dispY%, COLORMIXER.dispW%, COLORMIXER.dispH%, _IIF(COLORMIXER.docked% <> 0, ZORDER_DOCKED_WINDOW, ZORDER_FLOATING)
+FUNCTION COLORMIXER_html$ ()
+    DIM h AS STRING, q AS STRING
+    q = CHR$(34)
+    h = "<style>" + ARTW_css$ + " form { position: relative; padding: 0; margin: 0; } .pt { position: absolute; } .pt.fi { display: flex; flex-direction: row; } .g5 { flex: 0 0 5px; width: 5px; } .cap { height: 10px; }" + _
+        " .wn { display: flex; flex-direction: row; align-items: center; height: 16px; } .wn span { flex: 0 0 28px; width: 28px; } .wn span.r { padding-left: 4px; } .ux-segmented button { padding: 1px 4px; } .ux-segmented button.ux-pressed { background-color: #46648c; color: #ffffff; }" + _
+        " .sl { display: flex; flex-direction: row; align-items: center; height: 15px; } .sl .l { flex: 0 0 10px; width: 10px; } .sl input { flex: 0 0 31px; width: 31px; height: 14px; margin-left: auto; padding: 0 2px; }" + _
+        " .hx { display: flex; flex-direction: row; align-items: center; height: 18px; } .hx .l { flex: 0 0 24px; width: 24px; } #HEX { flex: 1 1 0; min-width: 0; height: 16px; padding: 0 2px; } .hx button { padding: 1px 3px; margin-left: 3px; } #NEAR { width: 100%; padding: 1px 0; margin: 0; } .bad { height: 16px; white-space: nowrap; overflow: hidden; }</style>"
+    h = h + "<form id='COLOR_MIXER'><div class='pt fi' style='left: " + _TOSTR$(COLORMIXER_P) + "px; top: " + _TOSTR$(COLORMIXER_P) + "px;'>" + CLW_canvas$("SV", CLW.svW, CLW.svH, "ACROSS: HOW STRONG. DOWN: HOW DARK") + "<div class='g5'></div>" + CLW_canvas$("HUE", CLW.hueW, CLW.svH, "THE HUE") + "</div>"
+    h = h + COLORMIXER_part$(1, "<div class='wn'><span>WAS</span>" + CLW_canvas$("WAS", CLW.swW, CLW.swH, "CLICK: BACK TO THIS ONE") + "<span class='r'>NOW</span>" + CLW_canvas$("NOW", CLW.swW, CLW.swH, "THE COLOR AS IT IS NOW") + "</div>")
+    h = h + COLORMIXER_part$(2, COLORMIXER_slider$(0, "R") + COLORMIXER_slider$(1, "G") + COLORMIXER_slider$(2, "B"))
+    h = h + COLORMIXER_part$(3, ARTW_seg$("SP", "HSL|HSV", "HSL|HSV", "HUE, SATURATION, LIGHTNESS|HUE, SATURATION, VALUE: AS THE SQUARE HAS THEM", "") + COLORMIXER_slider$(3, "H") + COLORMIXER_slider$(4, "S") + COLORMIXER_slider$(5, "{IIF(SP = 'HSV', 'V', 'L')}"))
+    h = h + COLORMIXER_part$(4, "<div class='cap'>LEVELS</div>" + ARTW_seg$("LV", "0|2|3|4|6|8|12|16", "ALL|2|3|4|6|8|12|16", "HOW MANY STEPS RED, GREEN AND BLUE EACH HAVE", ""))
+    h = h + COLORMIXER_part$(5, "<div class='hx'><span class='l'>HEX</span><input type='text' name='HEX' id='HEX' maxlength='7' status='THE COLOR AS 3 OR 6 SIGNS'><button id='COPY' status='THE HEX CODE TO THE CLIPBOARD'>COPY</button><button id='PICK' status='CLICK ANY COLOR IN THE WINDOW OF DRAW'>PICK</button></div>" + _
+        "<div class='bad' show-if=" + q + "ERR <> ''" + q + ">{ERR}</div><button id='NEAR' show-if=" + q + "ERR = ''" + q + " enable-if=" + q + "INPAL = '0'" + q + " status='THE COLOR OF YOUR PALETTE THAT IS CLOSEST'>USE THE NEAREST</button>")
+    h = h + COLORMIXER_part$(6, "<div class='cap'>LAST USED</div>" + CLW_canvas$("LAST", CLW.chW, CLW.chH, "CLICK: THE FOREGROUND. RIGHT-CLICK: THE BACKGROUND"))
+    h = h + COLORMIXER_part$(7, "<div class='cap'>FG TO BG</div>" + CLW_canvas$("MIX", CLW.chW, CLW.chH, "CLICK: THE FOREGROUND. RIGHT-CLICK: THE BACKGROUND"))
+    COLORMIXER_html$ = h + "<input type='hidden' name='ERR' value=''><input type='hidden' name='SAY' value=''><input type='hidden' name='INPAL' value='1'></form>"
+END FUNCTION
 
-    ' Keep blender's BG reference in sync with DRAW's current BG paint color
-    ' Compare and mark dirty so the blender strip re-renders immediately
-    IF CP_STATE.bgColorRef <> PAINT_BG_COLOR~& THEN
-        CP_STATE.bgColorRef = PAINT_BG_COLOR~&
-        CP_STATE.dirty      = -1
-    END IF
-
-    ' Push current paint color to color history when user commits a draw stroke
-    STATIC lastHistSaved AS INTEGER
-    IF HISTORY_saved_this_frame% AND NOT lastHistSaved% THEN
-        CP_history_push PAINT_COLOR~&
-    END IF
-    lastHistSaved% = HISTORY_saved_this_frame%
-
-    ' Sync colour from external changes (palette strip click, picker, etc.)
-    COLORMIXER_sync_from_paint
-
-    ' Clear hover state when mouse is outside panel (prevents stale highlights)
-    IF NOT COLORMIXER_hit_window%(MOUSE.RAW_X%, MOUSE.RAW_Y%) THEN
-        IF CP_STATE.dragging = CP_DRAG_NONE THEN
-            IF CP_STATE.hoverButton <> -1 OR CP_STATE.hoverPosterize <> -1 THEN
-                CP_STATE.hoverButton    = -1
-                CP_STATE.hoverPosterize = -1
-                CP_STATE.dirty          = -1
-            END IF
-        END IF
-    END IF
-
-    ' The MORE row's hover: redraw when it changes
-    DIM moH AS INTEGER
-    IF COLORMIXER_hit_window%(MOUSE.RAW_X%, MOUSE.RAW_Y%) _ANDALSO COLORMIXER.renderScale! > 0 THEN
-        DIM moX AS INTEGER, moY AS INTEGER
-        moX = INT((MOUSE.RAW_X% - COLORMIXER.dispX%) / COLORMIXER.renderScale!): moY = INT((MOUSE.RAW_Y% - COLORMIXER.dispY%) / COLORMIXER.renderScale!)
-        IF COLORMIXER.side% THEN
-            moH = COLORMIXER_over_side_more%(moX, moY)
-        ELSE
-            moH = COLORMIXER_over_more%(moX, moY)
-        END IF
-    END IF
-    IF moH <> COLORMIXER.moreHover% THEN COLORMIXER.moreHover% = moH: CP_STATE.dirty = -1
-
-    ' Render CP dialog to offscreen buffer if dirty
-    IF CP_STATE.dirty THEN
-        DIM oldDest AS LONG: oldDest& = _DEST
-        CP_RENDER_all ' Sets _DEST to CP_STATE.imgHandle
-        CP_STATE.dirty = 0
-        DIM moDest AS LONG: moDest& = _DEST: _DEST CP_STATE.imgHandle
-        ' Collapsed, the dialog ends a little past the MORE row - over the top
-        ' of the first slider: clear from the row down (keep the frame), so
-        ' nothing below MORE shows (BUGS.md 2026-11-15)
-        IF CP_STATE.collapsed THEN
-            LINE (1, CP_STATE.discloseY)-(CP_STATE.dialogW - 2, CP_STATE.dialogH - 2), CP_THEME.bg~&, BF
-        END IF
-        ' the row sits inside its slot with COLORMIXER_MORE_PAD above and below
-        FPANEL_disclosure CP_THEME.fontHandle&, CP_THEME.padding%, CP_STATE.discloseY + COLORMIXER_MORE_PAD, CP_STATE.dialogW - 2 * CP_THEME.padding%, CP_STATE.discloseH - 2 * COLORMIXER_MORE_PAD, "MORE", CFG.COLOR_MIXER_MORE% <> 0, COLORMIXER.moreHover%
-        _DEST moDest&
-        IF COLORMIXER.side% THEN COLORMIXER_side_compose
-
-        _DEST oldDest&
-    END IF
-
-    ' (menus / popups open over it are drawn back on top: POPUP_reblit_to_screen0)
-
-    ' Blit dialog to screen 0 using an integer toolbarScale upscale so that
-    ' fonts are never stretched to a non-integer ratio.
-    ' (dispX/Y are in viewport/canvas space; multiply by displayScale for the
-    ' physical pixel position on screen 0.)
-    IF CP_STATE.imgHandle < -1 THEN
-        DIM ts       AS SINGLE, ds AS INTEGER
-        ts = FPANEL_scale_f!(DP_MIXER)      : IF ts < 1 THEN ts = 1
-        ds% = SCRN.displayScale% : IF ds% < 1 THEN ds% = 1
-        DIM sx       AS LONG, sy AS LONG, sw AS LONG, sh AS LONG
-        sx& = CLNG(COLORMIXER.dispX%) * ds%
-        sy& = CLNG(COLORMIXER.dispY%) * ds%
-        sw& = CLNG(COLORMIXER_pw% * ts)
-        sh& = CLNG(COLORMIXER_ph% * ts)
-        DIM oldDest2 AS LONG: oldDest2& = _DEST
-        _DEST 0
-        IF COLORMIXER.side% _ANDALSO COLORMIXER.sideImg& < -1 THEN
-            HSC_put DP_MIXER, COLORMIXER.sideImg&, 0, 0, _WIDTH(COLORMIXER.sideImg&), _HEIGHT(COLORMIXER.sideImg&), sx&, sy&, sw&, sh&, 0 ' (a half step: smoothed - GUI/PANEL-SURFACE)
-        ELSE
-            HSC_put DP_MIXER, CP_STATE.imgHandle, 0, 0, _WIDTH(CP_STATE.imgHandle), _HEIGHT(CP_STATE.imgHandle), sx&, sy&, sw&, sh&, 0 ' (a half step: smoothed - GUI/PANEL-SURFACE)
-        END IF
-        _DEST oldDest2&
-    END IF
+SUB COLORMIXER_form_drop
+    DIM keep AS LONG
+    IF COLORMIXER.frm > 0 THEN keep = UX_CUR: UX_use COLORMIXER.frm: UX_free: IF keep > 0 _ANDALSO keep <> COLORMIXER.frm THEN UX_use keep
+    COLORMIXER.frm = 0: CMX_W.frm = 0: CMX_W.held = 0: COLORMIXER.typing = FALSE
+    COLORMIXER.dirty = TRUE: COLORMIXER.busy = 6
 END SUB
 
-' ---------------------------------------------------------------------------
-' COLORMIXER_mouse_input — Feed DRAW mouse events into the CP input system.
-' Called from MOUSE_input_handler when the mouse is over the panel or a
-' CP drag is in progress.
-' @param wheelDelta%  Mouse wheel delta for this frame
-' ---------------------------------------------------------------------------
-SUB COLORMIXER_mouse_input (wheelDelta AS INTEGER)
-    IF NOT COLORMIXER.visible% THEN EXIT SUB
-    IF COLORMIXER.autoHidden% THEN EXIT SUB
-    IF NOT COLORMIXER.initialized% THEN EXIT SUB
-
-    ' ── Title-bar drag: handled entirely in viewport (display) space ──
-    ' We intercept title-bar drag ourselves so CP's internal drag (which
-    ' clamps to _WIDTH(0)) doesn't break in the non-modal coordinate model.
-    DIM localX      AS INTEGER, localY AS INTEGER
-    DIM justPressed AS INTEGER, justReleased AS INTEGER
-    localX%       = MOUSE.RAW_X% - COLORMIXER.dispX%
-    localY%       = MOUSE.RAW_Y% - COLORMIXER.dispY%
-    justPressed%  = (MOUSE.B1% AND NOT MOUSE.OLD_B1%)
-    justReleased% = (NOT MOUSE.B1% AND MOUSE.OLD_B1%)
-
-    ' Scale local coords to native CP space for title-bar hit test
-    DIM nativeX AS INTEGER, nativeY AS INTEGER
-    IF COLORMIXER.renderScale! > 0 THEN
-        nativeX% = INT(localX% / COLORMIXER.renderScale!)
-        nativeY% = INT(localY% / COLORMIXER.renderScale!)
-    ELSE
-        nativeX% = localX%
-        nativeY% = localY%
+SUB COLORMIXER_form_ready ' between COLORMIXER_in and _out
+    DIM d AS LONG
+    IF UXD_theme_changed%(COLORMIXER.gen) THEN
+        IF COLORMIXER.frm > 0 THEN COLORMIXER_form_drop: UXW.frm = 0: UXW.held = 0
+        CLW.drawn = ""
     END IF
+    IF COLORMIXER.frm > 0 THEN EXIT SUB
+    d = _DEST: _DEST 0
+    COLORMIXER.frm = UX_load_string%(COLORMIXER_html$)
+    _DEST d
+    UXW.frm = COLORMIXER.frm: UXW.th = FPANEL.titleH%: UXW.title = "COLOR MIXER": UXW.fw = COLORMIXER.pw: UXW.fh = COLORMIXER.ph - UXW.th
+    IF COLORMIXER.frm <= 0 THEN COLORMIXER.frm = 0: UXW.frm = 0: _LOGWARN "COLOR MIXER: its form did not load: " + UX_LAST_ERROR: EXIT SUB
+    UX_use UXW.frm: UX_value_keys TRUE
+    ARTW_put "SP", _IIF(CLW.hsv, "HSV", "HSL"): ARTW_put "LV", _TOSTR$(CLW.snap)
+    CLW.drawn = "": COLORMIXER.dirty = TRUE: COLORMIXER.busy = 6
+END SUB
 
-    ' Close button X region (right edge of title bar)
-    DIM closeX AS INTEGER
-    closeX% = COLORMIXER_pw% - CP_THEME.titleBarH%
+' =============================================================================
+' A frame
+' =============================================================================
 
-    IF COLORMIXER.dragging% THEN
+''
+' The foreground color is the panel's now (it was changed elsewhere).
+SUB COLORMIXER_take_paint
+    DIM c AS _UNSIGNED LONG
+    c = _IIF(PAL_FG_IS_TRANSPARENT%, _RGB32(0, 0, 0), PAINT_COLOR~&)
+    COLORMIXER_in
+    CLW.old = c OR &HFF000000~&: CLW.snap = 0: CLW.bad = ""
+    IF UXW.frm > 0 THEN UX_set "LV", "0"
+    CLW_set CLW.old: CLW_now
+    COLORMIXER_out
+    COLORMIXER.lastSyncColor~& = c: COLORMIXER.busy = 6
+END SUB
+
+''
+' Once a frame, the pointer on it or not (DRAW.BAS, after the mouse).
+SUB COLORMIXER_tick
+    STATIC histWas AS INTEGER, bgWas AS _UNSIGNED LONG, histTop AS _UNSIGNED LONG
+    DIM i AS INTEGER, c AS _UNSIGNED LONG, foc AS INTEGER, over AS INTEGER
+    IF COLORMIXER.visible% = 0 _ORELSE COLORMIXER.autoHidden% <> 0 _ORELSE COLORMIXER.initialized% = 0 THEN EXIT SUB
+    ' a color painted with is one of the last used
+    IF HISTORY_saved_this_frame% <> 0 _ANDALSO histWas = 0 THEN CP_history_push PAINT_COLOR~&
+    histWas = HISTORY_saved_this_frame%
+    IF PAINT_BG_COLOR~& <> bgWas _ORELSE CP_COLOR_HISTORY(0) <> histTop THEN bgWas = PAINT_BG_COLOR~&: histTop = CP_COLOR_HISTORY(0): COLORMIXER.busy = _MAX(COLORMIXER.busy, 2)
+    c = _IIF(PAL_FG_IS_TRANSPARENT%, _RGB32(0, 0, 0), PAINT_COLOR~&)
+    IF c <> COLORMIXER.lastSyncColor~& THEN COLORMIXER_take_paint
+    over = COLORMIXER_hit_window%(MOUSE.RAW_X%, MOUSE.RAW_Y%)
+    IF over = 0 _ANDALSO COLORMIXER.over <> 0 _ANDALSO CMX_W.held = 0 THEN COLORMIXER_leave
+    IF COLORMIXER.busy = 0 _ANDALSO COLORMIXER.typing = 0 _ANDALSO COLORMIXER.frm > 0 THEN EXIT SUB
+    IF COLORMIXER.busy > 0 THEN COLORMIXER.busy = COLORMIXER.busy - 1
+    COLORMIXER_in
+    COLORMIXER_form_ready
+    IF UXW.frm > 0 THEN
+        COLORMIXER_events
+        IF (CLW.hsv <> 0) <> (UX_get$("SP") = "HSV") THEN CLW.hsv = (UX_get$("SP") = "HSV")
+        i = VAL(UX_get$("LV")): IF i <> CLW.snap THEN CLW.snap = i: CLW_now
+        foc = UX_typing%
+        IF foc <> 0 _ANDALSO COLORMIXER.typing = 0 THEN COLORMIXER.before = CLW.col
+        COLORMIXER.typing = foc
+        UXW.ok = 0
+        CLW_boxes
+        COLORMIXER_push_color
+        CLW_say
+        CLW_draw
+        IF UXD_update%(UXW.frm, UXW.fw, UXW.fh) THEN COLORMIXER.dirty = TRUE
+        UX_use UXW.frm
+    END IF
+    COLORMIXER_out
+    IF COLORMIXER.dirty THEN GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+''
+' What was clicked or dragged in the form.
+SUB COLORMIXER_events
+    DIM hit AS STRING, w AS STRING, i AS INTEGER, c AS _UNSIGNED LONG, snap AS LONG
+    DO WHILE UX_poll%
+        hit = UCASE$(UX_EVENT.target): COLORMIXER.busy = 6
+        IF UX_EVENT.kind = UX_EV_CANVAS THEN
+            w = UCASE$(UX_EVENT.value)
+            IF w = "DOWN" _ANDALSO UX_EVENT.button = 2 _ANDALSO (hit = "LAST" _ORELSE hit = "MIX") THEN
+                IF CLW_chip%(hit, CLW_chip_at%(hit, UX_EVENT.x, UX_EVENT.y), c) THEN PAINT_BG_COLOR~& = c: STATUS_NEEDS_REDRAW% = TRUE
+            ELSEIF w <> "MOVE" _ORELSE (hit <> "LAST" _ANDALSO hit <> "MIX") THEN ' (no "double-click uses it" here: one click does)
+                CLW_canvas_ev hit, w, UX_EVENT.x, UX_EVENT.y, UX_EVENT.button
+            END IF
+        ELSEIF UX_EVENT.kind = UX_EV_CLICK THEN
+            SELECT CASE hit
+                CASE "COPY": _CLIPBOARD$ = CLW_hex$(CLW.col): STATUS_flash CLW_hex$(CLW.col) + " IS ON THE CLIPBOARD"
+                CASE "NEAR": i = CLW_near%(CLW.col): IF i >= 0 THEN CLW.snap = 0: UX_set "LV", "0": CLW_set PAL(i).value~&: CLW_now
+                CASE "PICK"
+                    snap = _COPYIMAGE(0, 32)
+                    IF CP_eyedrop%(snap, FPANEL.font&, _MAX(1, INT(FPANEL_scale_f!(DP_MIXER))), c) THEN CLW.snap = 0: UX_set "LV", "0": CLW_set c: CLW_now
+                    SAFE_FREEIMAGE snap
+                    UXW.held = 0: POINTER_show_after_dialog: MOUSE_cleanup_after_dialog FALSE: INVALIDATE_scene
+            END SELECT
+        END IF
+        UX_use UXW.frm
+    LOOP
+END SUB
+
+''
+' What it shows is the foreground color.
+SUB COLORMIXER_push_color ()
+    IF CLW.col = (COLORMIXER.lastSyncColor~& OR &HFF000000~&) THEN EXIT SUB
+    PAINT_COLOR~&              = CLW.col
+    DRAW_COLOR~&               = CLW.col
+    PAL_FG_IS_TRANSPARENT%     = FALSE
+    COLORMIXER.lastSyncColor~& = CLW.col
+    STATUS_NEEDS_REDRAW%       = TRUE
+    COLORMIXER.busy            = _MAX(COLORMIXER.busy, 2) ' (FG TO BG follows)
+END SUB
+
+SUB COLORMIXER_leave ' the pointer went away
+    COLORMIXER.over = FALSE: COLORMIXER.busy = 6
+    IF COLORMIXER.moreHover% <> 0 _ORELSE COLORMIXER.closeHv <> 0 THEN COLORMIXER.moreHover% = 0: COLORMIXER.closeHv = 0: COLORMIXER.dirty = TRUE
+    IF COLORMIXER.frm <= 0 THEN EXIT SUB
+    COLORMIXER_in
+    UXD_mouse UXW.frm, -1, -1, 0: UXW.held = 0
+    UX_host_status ""
+    COLORMIXER_out
+END SUB
+
+''
+' The panel on screen 0, after the canvas was scaled up onto it, so it lies on top of that.
+SUB COLORMIXER_render ()
+    DIM ts AS SINGLE, ds AS INTEGER, d AS LONG, f AS LONG, mx AS INTEGER, my AS INTEGER, mw AS INTEGER, mh AS INTEGER
+    IF COLORMIXER.visible% = 0 _ORELSE COLORMIXER.autoHidden% <> 0 THEN EXIT SUB
+    COLORMIXER_ensure_initialized
+    COLORMIXER_clamp_to_work_area
+    REGION_set_bounds REGION_COLOR_MIXER, COLORMIXER.dispX%, COLORMIXER.dispY%, COLORMIXER.dispW%, COLORMIXER.dispH%, _IIF(COLORMIXER.docked% <> 0, ZORDER_DOCKED_WINDOW, ZORDER_FLOATING)
+    IF COLORMIXER.frm <= 0 THEN COLORMIXER.busy = 6: COLORMIXER_tick ' (the first time, or laid out again just now: it is there in this frame)
+    d = _DEST
+    IF COLORMIXER.dirty _ANDALSO COLORMIXER.img < -1 THEN
+        COLORMIXER.dirty = FALSE
+        _DEST COLORMIXER.img
+        CLS , THEME.PANEL_bg~&
+        UXD_put COLORMIXER.frm, 0, FPANEL.titleH%
+        _DEST COLORMIXER.img
+        f = FPANEL_begin&
+        FPANEL_title_bar COLORMIXER.pw, "COLOR MIXER", COLORMIXER.closeHv
+        COLORMIXER_more_rect mx, my, mw, mh
+        IF COLORMIXER.side% THEN
+            ADVCP_draw_triangle mx, my, CFG.COLOR_MIXER_MORE% <> 0, _IIF(COLORMIXER.moreHover%, THEME.PANEL_section_hover_fg~&, THEME.PANEL_title_fg~&)
+        ELSE
+            FPANEL_disclosure FPANEL.font&, mx, my + COLORMIXER_MORE_PAD, mw, mh - 2 * COLORMIXER_MORE_PAD, "More", CFG.COLOR_MIXER_MORE% <> 0, COLORMIXER.moreHover%
+        END IF
+        FPANEL_frame COLORMIXER.pw, COLORMIXER.ph
+        _FONT f
+    END IF
+    ' at a whole number of window px a dot (or a half step, smoothed): letters are never stretched
+    ts = FPANEL_scale_f!(DP_MIXER): IF ts < 1 THEN ts = 1
+    ds = SCRN.displayScale%: IF ds < 1 THEN ds = 1
+    _DEST 0
+    IF COLORMIXER.img < -1 THEN HSC_put DP_MIXER, COLORMIXER.img, 0, 0, _WIDTH(COLORMIXER.img), _HEIGHT(COLORMIXER.img), CLNG(COLORMIXER.dispX%) * ds, CLNG(COLORMIXER.dispY%) * ds, CLNG(COLORMIXER.pw * ts), CLNG(COLORMIXER.ph * ts), 0
+    _DEST d
+END SUB
+
+' =============================================================================
+' The mouse and the keys
+' =============================================================================
+
+''
+' TRUE: the panel keeps the mouse, off it too (it is moved, or something in it is dragged).
+FUNCTION COLORMIXER_holding%
+    COLORMIXER_holding% = (COLORMIXER.dragging% <> 0 _ORELSE CMX_W.held <> 0)
+END FUNCTION
+
+''
+' MOUSE_input_handler: the pointer is on the panel, or it keeps the mouse.
+SUB COLORMIXER_mouse_input (wheelDelta AS INTEGER)
+    DIM jp AS INTEGER, nx AS INTEGER, ny AS INTEGER, th AS INTEGER, b AS INTEGER, hv AS INTEGER, cl AS INTEGER, px AS INTEGER, py AS INTEGER, i AS INTEGER, over AS INTEGER, x AS LONG, y AS LONG
+    IF COLORMIXER.visible% = 0 _ORELSE COLORMIXER.autoHidden% <> 0 _ORELSE COLORMIXER.initialized% = 0 _ORELSE COLORMIXER.renderScale! <= 0 THEN EXIT SUB
+    jp = (MOUSE.B1% <> 0 _ANDALSO MOUSE.OLD_B1% = 0): th = FPANEL.titleH%
+    nx = INT((MOUSE.RAW_X% - COLORMIXER.dispX%) / COLORMIXER.renderScale!): ny = INT((MOUSE.RAW_Y% - COLORMIXER.dispY%) / COLORMIXER.renderScale!)
+    over = COLORMIXER_hit_window%(MOUSE.RAW_X%, MOUSE.RAW_Y%)
+
+    IF COLORMIXER.dragging% THEN ' by its title bar
         IF MOUSE.B1% THEN
             DOCK_native_drag DP_MIXER, MOUSE.RAW_X%, MOUSE.RAW_Y% ' over a dock target: preview
-            ' Update position from mouse delta; snap to / don't overlap other floating windows
-            DIM cmPrevX AS INTEGER, cmPrevY AS INTEGER
-            cmPrevX% = COLORMIXER.dispX% : cmPrevY% = COLORMIXER.dispY%
+            px = COLORMIXER.dispX%: py = COLORMIXER.dispY%
             COLORMIXER.dispX% = COLORMIXER.dragStartDX% + (MOUSE.RAW_X% - COLORMIXER.dragStartMX%)
             COLORMIXER.dispY% = COLORMIXER.dragStartDY% + (MOUSE.RAW_Y% - COLORMIXER.dragStartMY%)
             COLORMIXER_clamp_to_work_area
-            FPANEL_place REGION_COLOR_MIXER, COLORMIXER.dispX%, COLORMIXER.dispY%, COLORMIXER.dispW%, COLORMIXER.dispH%, cmPrevX%, cmPrevY%
+            FPANEL_place REGION_COLOR_MIXER, COLORMIXER.dispX%, COLORMIXER.dispY%, COLORMIXER.dispW%, COLORMIXER.dispH%, px, py ' (snaps to other floating windows)
             COLORMIXER_clamp_to_work_area
-            CFG.COLOR_MIXER_X% = COLORMIXER.dispX%
-            CFG.COLOR_MIXER_Y% = COLORMIXER.dispY%
-            SCENE_DIRTY%       = TRUE
-            FRAME_IDLE%        = FALSE
+            FRAME_IDLE% = FALSE
         ELSE
-            IF DOCK_native_drag_end%(DP_MIXER) THEN COLORMIXER.dragging% = FALSE: EXIT SUB ' docked
-            ' Released — end drag
             COLORMIXER.dragging% = FALSE
-            CFG.COLOR_MIXER_X%   = COLORMIXER.dispX%
-            CFG.COLOR_MIXER_Y%   = COLORMIXER.dispY%
-            SCENE_DIRTY%         = TRUE
+            IF DOCK_native_drag_end%(DP_MIXER) THEN EXIT SUB ' docked
         END IF
-        EXIT SUB ' Don't pass drag frames to CP
-    END IF
-
-    ' Detect title-bar click (not on close button) to start drag
-    DIM overPanel AS INTEGER
-    overPanel% = (localX% >= 0 AND localX% < COLORMIXER.dispW% AND localY% >= 0 AND localY% < COLORMIXER.dispH%)
-    ' sideways: MORE's triangle in the title bar (before the title drag)
-    IF justPressed% AND overPanel% _ANDALSO COLORMIXER_over_side_more%(nativeX%, nativeY%) THEN
-        MOUSE.UI_CHROME_CLICKED% = TRUE
-        COLORMIXER_set_more _IIF(CFG.COLOR_MIXER_MORE% <> 0, FALSE, TRUE)
+        CFG.COLOR_MIXER_X% = COLORMIXER.dispX%: CFG.COLOR_MIXER_Y% = COLORMIXER.dispY%
+        SCENE_DIRTY% = TRUE
         EXIT SUB
     END IF
-    IF justPressed% AND overPanel% THEN
-        DIM titleBarH AS INTEGER
-        ' the title bar CP draws (CP_THEME.titleBarH%, sized to the font), not the
-        ' 24px default: that took the top of the SV square / hue bar as a drag
-        ' (Rick, 2026-11-07: "i can't click the top section of the color ramp")
-        titleBarH% = INT(CP_THEME.titleBarH% * COLORMIXER.renderScale! + 0.5)
-        IF localY% < titleBarH% AND nativeX% < closeX% THEN
-            ' Start our own drag
+
+    COLORMIXER.over = TRUE: COLORMIXER.busy = 6
+    hv = (over <> 0 _ANDALSO COLORMIXER_over_more%(nx, ny)): cl = (over <> 0 _ANDALSO ny < th _ANDALSO nx >= COLORMIXER.pw - th)
+    IF hv <> COLORMIXER.moreHover% _ORELSE cl <> COLORMIXER.closeHv THEN COLORMIXER.moreHover% = hv: COLORMIXER.closeHv = cl: COLORMIXER.dirty = TRUE
+    IF jp _ANDALSO over THEN
+        IF hv THEN
+            MOUSE.UI_CHROME_CLICKED% = TRUE
+            COLORMIXER_set_more _IIF(CFG.COLOR_MIXER_MORE% <> 0, FALSE, TRUE)
+            EXIT SUB
+        END IF
+        IF cl THEN MOUSE.UI_CHROME_CLICKED% = TRUE: COLORMIXER_toggle: EXIT SUB
+        IF ny < th THEN
             COLORMIXER.dragging%    = LAYOUT_unlocked% ' Lock Layout: no move / resize
             COLORMIXER.dragStartMX% = MOUSE.RAW_X%
             COLORMIXER.dragStartMY% = MOUSE.RAW_Y%
@@ -742,240 +594,95 @@ SUB COLORMIXER_mouse_input (wheelDelta AS INTEGER)
             EXIT SUB
         END IF
     END IF
+    IF COLORMIXER.frm <= 0 THEN EXIT SUB
 
-    ' Sideways (a dock row): panel point -> the picker's own, through the strip
-    ' it is on (a press remembers the strip, so a drag keeps its mapping)
-    IF COLORMIXER.side% THEN
-        IF justPressed% THEN COLORMIXER.sideGrab% = COLORMIXER_strip_at%(nativeX%, nativeY%)
-        DIM cpX AS INTEGER, cpY AS INTEGER
-        COLORMIXER_to_cp nativeX%, nativeY%, cpX, cpY
-        nativeX% = cpX: nativeY% = cpY
-    END IF
-
-    ' The MORE row: open / close the rows under OLD / NEW
-    IF justPressed% AND overPanel% _ANDALSO CP_STATE.dragging = CP_DRAG_NONE _ANDALSO COLORMIXER_over_more%(nativeX%, nativeY%) THEN
-        MOUSE.UI_CHROME_CLICKED% = TRUE
-        COLORMIXER_set_more _IIF(CFG.COLOR_MIXER_MORE% <> 0, FALSE, TRUE)
-        EXIT SUB
-    END IF
-
-    ' ── Feed remaining interactions to CP ──
-    ' Keep CP_STATE.dialogX/Y at 0 so CP's coordinate space stays consistent.
-    CP_STATE.dialogX = 0
-    CP_STATE.dialogY = 0
-
-    ' Map viewport coords to CP native space
-    CP_STATE.mouseX     = nativeX%
-    CP_STATE.mouseY     = nativeY%
-    CP_STATE.mouseB1    = MOUSE.B1%
-    CP_STATE.oldMouseB1 = MOUSE.OLD_B1%
-    CP_STATE.mouseWheel = wheelDelta%
-
-    ' Right-click on blender strip = pick that blended color as the BG color
-    DIM justPressedB2 AS INTEGER
-    justPressedB2% = (MOUSE.B2% AND NOT MOUSE.OLD_B2%)
-    IF justPressedB2% AND NOT COLORMIXER.dragging% THEN
-        DIM blStripY AS INTEGER : blStripY% = CP_STATE.blenderY + CP_STATE.fontH + 4
-        DIM blStripH AS INTEGER : blStripH% = CP_THEME.histChipH%
-        IF nativeY% >= blStripY% AND nativeY% < blStripY% + blStripH% THEN
-            DIM blPad AS INTEGER : blPad% = CP_THEME.padding%
-            DIM blW2  AS INTEGER : blW2% = CP_STATE.dialogW - 2 * blPad%
-            DIM blNX  AS INTEGER : blNX% = nativeX% - blPad%
-            IF blNX% >= 0 AND blNX% < blW2% THEN
-                DIM blBGT AS SINGLE: blBGT! = CSNG(blNX%) / CSNG(blW2% - 1)
-                DIM blBGR AS INTEGER, blBGG AS INTEGER, blBGB AS INTEGER
-                blBGR%               = INT(CP_STATE.blenderFGR + (_RED32(CP_STATE.bgColorRef)   - CP_STATE.blenderFGR) * blBGT! + 0.5)
-                blBGG%               = INT(CP_STATE.blenderFGG + (_GREEN32(CP_STATE.bgColorRef) - CP_STATE.blenderFGG) * blBGT! + 0.5)
-                blBGB%               = INT(CP_STATE.blenderFGB + (_BLUE32(CP_STATE.bgColorRef)  - CP_STATE.blenderFGB) * blBGT! + 0.5)
-                PAINT_BG_COLOR~&     = _RGB32(blBGR%, blBGG%, blBGB%)
-                STATUS_NEEDS_REDRAW% = TRUE
-                FRAME_IDLE%          = FALSE
-                EXIT SUB
+    COLORMIXER_in
+    ' the wheel on a slider's row: one step
+    IF wheelDelta <> 0 _ANDALSO over <> 0 THEN
+        FOR i = 0 TO 5
+            x = UX_box&("R" + _TOSTR$(i), 0): y = UX_box&("R" + _TOSTR$(i), 1) + th
+            IF UX_box&("R" + _TOSTR$(i), 2) > 0 _ANDALSO nx >= x _ANDALSO ny >= y _ANDALSO ny < y + UX_box&("R" + _TOSTR$(i), 3) _ANDALSO nx < x + UX_box&("R" + _TOSTR$(i), 2) THEN
+                IF UX_typing% THEN UX_blur
+                CLW_slide i, CLW_val&(i) - wheelDelta: EXIT FOR
             END IF
-        END IF
-    END IF
-
-    ' Process mouse interactions (SV square, hue bar, sliders, buttons)
-    CP_INPUT_mouse
-    ' PICK ran its own loop (the eyedropper): DRAW's pointer and buttons are stale
-    IF CP_STATE.eyedropped THEN
-        CP_STATE.eyedropped = 0
-        POINTER_show_after_dialog
-        MOUSE_cleanup_after_dialog FALSE
-        INVALIDATE_scene
-    END IF
-
-    ' Reset dialogX/Y in case CP's title-bar drag set them
-    CP_STATE.dialogX = 0
-    CP_STATE.dialogY = 0
-
-    ' Process wheel (zoom posterize chips, fine-tune sliders)
-    IF wheelDelta% <> 0 THEN CP_INPUT_wheel
-
-    ' Sync position back to config
-    CFG.COLOR_MIXER_X% = COLORMIXER.dispX%
-    CFG.COLOR_MIXER_Y% = COLORMIXER.dispY%
-
-    ' Handle "done" (user clicked OK, Cancel, or X close button)
-    IF CP_STATE.done THEN
-        CP_STATE.done   = FALSE
-        CP_STATE.result = CP_RESULT_NONE
-        COLORMIXER_toggle
-        EXIT SUB
-    END IF
-
-    COLORMIXER_push_color
-END SUB
-
-
-' ---------------------------------------------------------------------------
-' COLORMIXER_push_color — Live colour sync: mixer → PAINT_COLOR. The FG<>BG
-' strip's FG end follows the new FG too (it stays put only while the strip
-' itself is being dragged, so the gradient doesn't slide under the pointer).
-' Rick, 2026-11-07: the strip kept the old FG until X swapped the colors.
-' ---------------------------------------------------------------------------
-SUB COLORMIXER_push_color ()
-    DIM mixerColor AS _UNSIGNED LONG
-    mixerColor~& = _RGB32(CP_STATE.cR, CP_STATE.cG, CP_STATE.cB)
-    IF mixerColor~& <> COLORMIXER.lastSyncColor~& THEN
-        PAINT_COLOR~&              = mixerColor~&
-        DRAW_COLOR~&               = mixerColor~&
-        PAL_FG_IS_TRANSPARENT%     = FALSE
-        COLORMIXER.lastSyncColor~& = mixerColor~&
-        STATUS_NEEDS_REDRAW%       = TRUE
-        FRAME_IDLE%                = FALSE
-        IF CP_STATE.dragging <> CP_DRAG_BLENDER THEN
-            CP_STATE.blenderFGR = CP_STATE.cR
-            CP_STATE.blenderFGG = CP_STATE.cG
-            CP_STATE.blenderFGB = CP_STATE.cB
-            CP_STATE.dirty      = -1
-        END IF
-    END IF
-END SUB
-
-
-' ---------------------------------------------------------------------------
-' COLORMIXER_hex_focused% — Is the mixer's hex box taking typing?
-' ---------------------------------------------------------------------------
-FUNCTION COLORMIXER_hex_focused% ()
-    IF COLORMIXER.initialized% = 0 _ORELSE COLORMIXER.visible% = 0 _ORELSE COLORMIXER.autoHidden% THEN EXIT FUNCTION
-    IF CP_STATE.tiHexId <= 0 THEN EXIT FUNCTION
-    COLORMIXER_hex_focused% = (TI_focusedId = CP_STATE.tiHexId)
-END FUNCTION
-
-
-' ---------------------------------------------------------------------------
-' COLORMIXER_blur_on_press — A press anywhere but on the mixer takes the focus
-' off its hex box, so DRAW's keys work again.
-' ---------------------------------------------------------------------------
-SUB COLORMIXER_blur_on_press (x AS INTEGER, y AS INTEGER)
-    IF COLORMIXER_hex_focused% = 0 THEN EXIT SUB
-    IF (MOUSE.B1% <> 0 _ANDALSO MOUSE.OLD_B1% = 0) _ORELSE (MOUSE.B2% <> 0 _ANDALSO MOUSE.OLD_B2% = 0) _ORELSE (MOUSE.B3% <> 0 _ANDALSO MOUSE.OLD_B3% = 0) THEN
-        ' Off the mixer, under a floating window over a docked mixer, or on
-        ' any other part of the mixer (square, sliders, chips): all leave
-        ' the box. Rick, 2026-11-07: "clicks away gives up focus".
-        IF COLORMIXER_hit_window%(x, y) = 0 _ORELSE WZ_blocked%(DP_MIXER, x, y) _ORELSE COLORMIXER_over_hex%(x, y) = 0 THEN
-            COLORMIXER_hex_blur
-        END IF
-    END IF
-END SUB
-
-
-' ---------------------------------------------------------------------------
-' COLORMIXER_hex_blur — Leave the hex box and show the current color in it.
-' Enter has applied a valid color by now; Esc, an invalid Enter, TAB or a
-' click away leave the color alone, so the typed text must not linger.
-' ---------------------------------------------------------------------------
-SUB COLORMIXER_hex_blur ()
-    TI_clear_focus
-    CP_sync_hex
-    CP_STATE.dirty    = -1
-    GUI_NEEDS_REDRAW% = TRUE
-END SUB
-
-
-' ---------------------------------------------------------------------------
-' COLORMIXER_over_hex% — Is the viewport point on the hex box?
-' ---------------------------------------------------------------------------
-FUNCTION COLORMIXER_over_hex% (x AS INTEGER, y AS INTEGER)
-    DIM rs AS SINGLE, hx AS INTEGER, hy AS INTEGER
-    IF CP_STATE.tiHexId <= 0 THEN EXIT FUNCTION
-    DIM px AS INTEGER, py AS INTEGER
-    rs = COLORMIXER.renderScale!: IF rs <= 0 THEN rs = 1
-    COLORMIXER_from_cp CP_STATE.hexInputX, CP_STATE.hexY, px, py
-    hx = COLORMIXER.dispX% + INT(px * rs)
-    hy = COLORMIXER.dispY% + INT(py * rs)
-    IF x < hx _ORELSE y < hy THEN EXIT FUNCTION
-    IF x >= hx + INT(CP_STATE.hexInputW * rs) _ORELSE y >= hy + INT(CP_THEME.hexInputH% * rs) THEN EXIT FUNCTION
-    COLORMIXER_over_hex% = TRUE
-END FUNCTION
-
-
-' ---------------------------------------------------------------------------
-' COLORMIXER_keys% — While the hex box has focus it gets every key (ENTER
-' applies the color, ESC / TAB leave it) and DRAW's shortcuts get none: TRUE.
-' (KEYBOARD_input_handler; INPUT_update_context sets CTX_TEXT_ACTIVE, which
-' blocks the dispatched keys, Delete / Backspace / digits included.)
-' Rick, 2026-11-07: Delete / Backspace in the hex box acted on the canvas.
-' ---------------------------------------------------------------------------
-FUNCTION COLORMIXER_keys% ()
-    DIM k AS LONG, ate AS INTEGER, kc AS STRING
-    IF COLORMIXER_hex_focused% = 0 THEN EXIT FUNCTION
-    COLORMIXER_keys% = TRUE
-    ' Keys arrive through INKEY$ (as in TBED_keys%): _KEYHIT is empty by now.
-    ' A two-byte INKEY$ code (CHR$(0) + scan) is the _KEYHIT code scan * 256:
-    ' Delete 21248, Left 19200, Right 19712, Home 18176, End 20224.
-    kc = INKEY$
-    IF kc = "" THEN kc = KEYHIT_CHAR$
-    DO WHILE LEN(kc) > 0 _ANDALSO COLORMIXER_hex_focused%
-        IF LEN(kc) = 2 THEN k& = ASC(kc, 2) * 256& ELSE k& = ASC(kc)
-        ate% = TI_process_key%(k&)
-        IF TI_inputs(CP_STATE.tiHexId).submitted THEN
-            CP_parse_hex_string TI_get_text$(CP_STATE.tiHexId) ' (ignores invalid text)
-            COLORMIXER_hex_blur
-        ELSEIF TI_inputs(CP_STATE.tiHexId).escaped _ORELSE TI_inputs(CP_STATE.tiHexId).tabbed THEN
-            COLORMIXER_hex_blur
-        END IF
-        ' Repaint this frame. FRAME_IDLE% alone is lost (the idle check runs
-        ' after the key handlers and resets it); GUI_NEEDS_REDRAW% survives.
-        ' A key that leaves _KEYHIT empty (BackSpace) otherwise showed only
-        ' with the next letter. Rick, 2026-11-07.
-        CP_STATE.dirty     = -1
-        GUI_NEEDS_REDRAW%  = TRUE
-        kc = INKEY$
-    LOOP
-    COLORMIXER_push_color
-END FUNCTION
-
-' ---------------------------------------------------------------------------
-' COLORMIXER_sync_from_paint — Sync mixer to current PAINT_COLOR~&.
-' Called each frame from COLORMIXER_render when an external colour change
-' is detected (palette strip click, picker tool, keyboard shortcut, etc.).
-' ---------------------------------------------------------------------------
-SUB COLORMIXER_sync_from_paint ()
-    IF NOT COLORMIXER.initialized% THEN EXIT SUB
-
-    DIM currentColor AS _UNSIGNED LONG
-    IF PAL_FG_IS_TRANSPARENT% THEN
-        currentColor~& = _RGB32(0, 0, 0)
+        NEXT i
     ELSE
-        currentColor~& = PAINT_COLOR~&
+        b = (MOUSE.B1% AND 1) OR (MOUSE.B2% AND 2)
+        IF UXW.held = 0 THEN ' (held since outside: no press here)
+            IF jp = 0 THEN b = b AND 2
+            IF MOUSE.OLD_B2% THEN b = b AND 1
+        END IF
+        IF UXW.held = 0 _ANDALSO (over = 0 _ORELSE ny < th) THEN
+            UXD_mouse UXW.frm, -1, -1, 0
+        ELSE
+            ' a click that gives a box the keyboard selects what is in it: typing replaces it
+            IF b <> 0 _ANDALSO UXW.held = 0 THEN COLORMIXER.boxWas = _IIF(UX_typing%, UX_focused$, "")
+            UXD_mouse UXW.frm, nx, ny - th, b
+            UX_use UXW.frm
+            IF b = 0 _ANDALSO UXW.held <> 0 THEN IF UX_typing% THEN IF UX_focused$ <> COLORMIXER.boxWas THEN UX_select_text
+            UXW.held = b
+        END IF
+        UX_use UXW.frm
+        COLORMIXER_events
+        COLORMIXER_push_color
     END IF
+    COLORMIXER_out
+END SUB
 
-    IF currentColor~& <> COLORMIXER.lastSyncColor~& THEN
-        CP_STATE.cR        = _RED32(currentColor~&)
-        CP_STATE.cG        = _GREEN32(currentColor~&)
-        CP_STATE.cB        = _BLUE32(currentColor~&)
-        CP_STATE.origColor = currentColor~&
-        CP_update_from_rgb
-        ' Also update blender FG endpoint so the gradient reflects the new FG
-        CP_STATE.blenderFGR        = CP_STATE.cR
-        CP_STATE.blenderFGG        = CP_STATE.cG
-        CP_STATE.blenderFGB        = CP_STATE.cB
-        CP_STATE.dirty             = -1
-        COLORMIXER.lastSyncColor~& = currentColor~&
+''
+' One of its boxes has the keyboard: every key is its own, DRAW's shortcuts get none
+' (INPUT_update_context sets CTX_TEXT_ACTIVE by this).
+FUNCTION COLORMIXER_typing%
+    DIM keep AS LONG
+    IF COLORMIXER.frm <= 0 _ORELSE COLORMIXER.visible% = 0 _ORELSE COLORMIXER.autoHidden% <> 0 THEN EXIT FUNCTION
+    keep = UX_CUR: UX_use COLORMIXER.frm
+    COLORMIXER_typing% = UX_typing%
+    IF keep > 0 THEN UX_use keep
+END FUNCTION
+
+SUB COLORMIXER_blur
+    COLORMIXER_in
+    IF UXW.frm > 0 THEN IF UX_typing% THEN UX_blur
+    COLORMIXER_out
+    COLORMIXER.busy = 6: GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+''
+' A press anywhere but on the panel ends the typing (one on it, the form does).
+SUB COLORMIXER_blur_on_press (x AS INTEGER, y AS INTEGER)
+    IF COLORMIXER_typing% = 0 THEN EXIT SUB
+    IF (MOUSE.B1% <> 0 _ANDALSO MOUSE.OLD_B1% = 0) _ORELSE (MOUSE.B2% <> 0 _ANDALSO MOUSE.OLD_B2% = 0) _ORELSE (MOUSE.B3% <> 0 _ANDALSO MOUSE.OLD_B3% = 0) THEN
+        IF COLORMIXER_hit_window%(x, y) = 0 _ORELSE WZ_blocked%(DP_MIXER, x, y) THEN COLORMIXER_blur
     END IF
 END SUB
+
+''
+' The key k (a _KEYHIT code), and those after it, to the box typed in. Enter leaves it, so does
+' Esc, which brings back the color there was before.
+FUNCTION COLORMIXER_key% (k AS LONG)
+    DIM kk AS LONG
+    IF k = 0 THEN EXIT FUNCTION
+    IF COLORMIXER_typing% = 0 THEN EXIT FUNCTION
+    COLORMIXER_key% = TRUE
+    COLORMIXER_in
+    kk = k
+    DO
+        SELECT CASE kk
+            CASE 13: CLW_boxes: UX_blur ' (what was typed counts first)
+            CASE 27
+                UX_blur
+                IF COLORMIXER.typing THEN CLW.snap = 0: UX_set "LV", "0": CLW_set COLORMIXER.before: CLW_now
+            CASE ELSE
+                IF UXD_key%(UXW.frm, kk) = 0 THEN _LOGTRACE "COLOR MIXER: no use for key" + STR$(kk)
+                UX_use UXW.frm
+        END SELECT
+        kk = _KEYHIT
+    LOOP UNTIL kk = 0 _ORELSE UX_typing% = 0
+    DO WHILE LEN(INKEY$): LOOP ' (the same presses wait there too: the Text tool would type them later)
+    COLORMIXER_push_color
+    COLORMIXER_out
+    COLORMIXER.busy = 6: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END FUNCTION
 
 ' ---------------------------------------------------------------------------
 ' COLORMIXER_hit_window% — Hit-test: is the screen pixel inside the panel?
@@ -996,60 +703,70 @@ FUNCTION COLORMIXER_hit_window% (rawX AS INTEGER, rawY AS INTEGER)
 END FUNCTION
 
 
-' ---------------------------------------------------------------------------
-' QA (DOCK_DUMP): CMIX <sv x y w h> <hue x y w h> <hex x y w h> <hex focused>
-' <FG> <BG> <strip FG end> <strip BG end> [hex text] — viewport px, colors RRGGBB.
-' ---------------------------------------------------------------------------
-' The MORE row's height (native px): a line of the panel font
+' =============================================================================
+' MORE
+' =============================================================================
+
+' Its row's height (native px): a line of the panel font; none in a dock row (a triangle there)
 FUNCTION COLORMIXER_more_h% ()
-    COLORMIXER_more_h% = _MAX(9, CP_STATE.fontH + 4) + 2 * COLORMIXER_MORE_PAD
+    COLORMIXER_more_h% = _MAX(9, FPANEL.fontH% + 2) + 2 * COLORMIXER_MORE_PAD
 END FUNCTION
 
-' Over the MORE row (native panel coords)?
+SUB COLORMIXER_more_rect (x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER) ' panel px
+    IF COLORMIXER.side% THEN COLORMIXER_side_more_rect x, y, w, h: EXIT SUB
+    x = COLORMIXER_P: w = COLORMIXER.pw - 2 * COLORMIXER_P: h = COLORMIXER_more_h%
+    y = FPANEL.titleH% + COLORMIXER.mainH + COLORMIXER_part_h%(1)
+END SUB
+
 FUNCTION COLORMIXER_over_more% (nx AS INTEGER, ny AS INTEGER)
-    IF CP_STATE.discloseH < 1 THEN EXIT FUNCTION
-    COLORMIXER_over_more% = (nx >= 0 _ANDALSO nx < CP_STATE.dialogW _ANDALSO ny >= CP_STATE.discloseY _ANDALSO ny < CP_STATE.discloseY + CP_STATE.discloseH)
+    DIM x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER
+    IF COLORMIXER.side% THEN COLORMIXER_over_more% = COLORMIXER_over_side_more%(nx, ny): EXIT FUNCTION
+    COLORMIXER_more_rect x, y, w, h
+    COLORMIXER_over_more% = (nx >= 0 _ANDALSO nx < COLORMIXER.pw _ANDALSO ny >= y _ANDALSO ny < y + h)
 END FUNCTION
 
-' Open (TRUE) / close the MORE rows: the panel grows / shrinks, the dock relays out
+' Open (TRUE) / close the parts under MORE: the panel grows / shrinks, the dock relays out
 SUB COLORMIXER_set_more (onOff AS INTEGER)
     CFG.COLOR_MIXER_MORE% = _IIF(onOff <> 0, TRUE, FALSE)
-    IF CFG.COLOR_MIXER_MORE% = 0 _ANDALSO COLORMIXER_hex_focused% THEN COLORMIXER_hex_blur ' (its box goes)
     IF COLORMIXER.initialized% THEN COLORMIXER_relayout
     SCREEN_compute_layout
     COLORMIXER_clamp_to_work_area
     CONFIG_save
-    CP_STATE.dirty = -1
     GUI_NEEDS_REDRAW% = TRUE: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
     INVALIDATE_scene
 END SUB
 
+''
+' QA (DOCK_DUMP), viewport px, colors RRGGBB:
+' CMIX <field x y w h> <hue x y w h> <hex x y w h> <a box is typed in> <FG> <BG> <FG TO BG's ends> [hex text]
+' CMXM x y w h open panelH side: MORE, 1 = open, the panel's height, 1 = in a dock row
+' CMXB id x y w h: a control.   CMXN the six numbers.   CMXE what is wrong
 FUNCTION COLORMIXER_dump$ ()
-    DIM rs AS SINGLE, ox AS INTEGER, oy AS INTEGER, d AS STRING
-    IF COLORMIXER.initialized% = 0 _ORELSE COLORMIXER.visible% = 0 _ORELSE COLORMIXER.autoHidden% THEN EXIT FUNCTION
-    rs = COLORMIXER.renderScale!: IF rs <= 0 THEN rs = 1
-    ox = COLORMIXER.dispX%: oy = COLORMIXER.dispY%
-    d = "CMIX"
-    d = d + DOCK_n$(ox + INT(CP_STATE.svX * rs)) + DOCK_n$(oy + INT(CP_STATE.svY * rs)) + DOCK_n$(INT(CP_STATE.svW * rs)) + DOCK_n$(INT(CP_STATE.svH * rs))
-    d = d + DOCK_n$(ox + INT(CP_STATE.hueBarX * rs)) + DOCK_n$(oy + INT(CP_STATE.hueBarY * rs)) + DOCK_n$(INT(CP_STATE.hueBarW * rs)) + DOCK_n$(INT(CP_STATE.hueBarH * rs))
-    DIM px AS INTEGER, py AS INTEGER
-    COLORMIXER_from_cp CP_STATE.hexInputX, CP_STATE.hexY, px, py
-    d = d + DOCK_n$(ox + INT(px * rs)) + DOCK_n$(oy + INT(py * rs)) + DOCK_n$(INT(CP_STATE.hexInputW * rs)) + DOCK_n$(INT(CP_THEME.hexInputH% * rs))
-    d = d + DOCK_n$(CP_STATE.tiHexId > 0 _ANDALSO TI_focusedId = CP_STATE.tiHexId)
-    d = d + " " + RIGHT$("00000" + HEX$(PAINT_COLOR~& AND &HFFFFFF~&), 6) + " " + RIGHT$("00000" + HEX$(PAINT_BG_COLOR~& AND &HFFFFFF~&), 6)
-    d = d + " " + RIGHT$("00000" + HEX$(_RGB32(CP_STATE.blenderFGR, CP_STATE.blenderFGG, CP_STATE.blenderFGB) AND &HFFFFFF~&), 6)
-    d = d + " " + RIGHT$("00000" + HEX$(CP_STATE.bgColorRef AND &HFFFFFF~&), 6)
-    IF CP_STATE.tiHexId > 0 THEN d = d + " [" + TI_get_text$(CP_STATE.tiHexId) + "]"
-    ' CMXM x y w h open panelH side: the MORE row (viewport px; sideways its
-    ' triangle in the title bar), 1 = open, the panel's height, 1 = sideways
-    DIM mw AS INTEGER, mh AS INTEGER
-    IF COLORMIXER.side% THEN
-        COLORMIXER_side_more_rect px, py, mw, mh
-    ELSE
-        COLORMIXER_from_cp CP_THEME.padding%, CP_STATE.discloseY, px, py
-        mw = CP_STATE.dialogW - 2 * CP_THEME.padding%: mh = CP_STATE.discloseH
-    END IF
-    d = d + CHR$(10) + "CMXM" + DOCK_n$(ox + INT(px * rs)) + DOCK_n$(oy + INT(py * rs)) + DOCK_n$(INT(mw * rs))
-    d = d + DOCK_n$(INT(mh * rs)) + DOCK_n$(_IIF(CFG.COLOR_MIXER_MORE% <> 0, 1, 0)) + DOCK_n$(COLORMIXER.dispH%) + DOCK_n$(_IIF(COLORMIXER.side% <> 0, 1, 0))
-    COLORMIXER_dump$ = d + CHR$(10)
+    DIM d AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, i AS INTEGER, k AS STRING, e AS STRING, th AS INTEGER, c AS _UNSIGNED LONG
+    IF COLORMIXER.initialized% = 0 _ORELSE COLORMIXER.visible% = 0 _ORELSE COLORMIXER.autoHidden% <> 0 _ORELSE COLORMIXER.frm <= 0 THEN EXIT FUNCTION
+    th = FPANEL.titleH%
+    COLORMIXER_in
+    d = "CMIX" + COLORMIXER_qa_box$(COLORMIXER_P, th + COLORMIXER_P, CLW.svW, CLW.svH) + COLORMIXER_qa_box$(COLORMIXER_P + CLW.svW + 5, th + COLORMIXER_P, CLW.hueW, CLW.svH)
+    d = d + COLORMIXER_qa_box$(UX_box&("HEX", 0), UX_box&("HEX", 1) + th, UX_box&("HEX", 2), UX_box&("HEX", 3)) + DOCK_n$(UX_typing%) + " " + CLW_hex$(PAINT_COLOR~&) + " " + CLW_hex$(PAINT_BG_COLOR~&)
+    IF CLW_chip%("MIX", 0, c) THEN d = d + " " + CLW_hex$(c)
+    IF CLW_chip%("MIX", 11, c) THEN d = d + " " + CLW_hex$(c)
+    d = d + " [" + UX_get$("HEX") + "]" + CHR$(10)
+    COLORMIXER_more_rect x, y, w, h
+    d = d + "CMXM" + COLORMIXER_qa_box$(x, y, w, h) + DOCK_n$(-(CFG.COLOR_MIXER_MORE% <> 0)) + DOCK_n$(COLORMIXER.dispH%) + DOCK_n$(-(COLORMIXER.side% <> 0)) + CHR$(10) + "CMXN"
+    FOR i = 0 TO 5: d = d + DOCK_n$(CLW_val&(i)): NEXT i
+    d = d + CHR$(10) + "CMXE " + CLW.bad + CHR$(10)
+    FOR i = 1 TO 40
+        k = EXPL_item$("WAS|NOW|T0|T1|T2|T3|T4|T5|N0|N1|N2|N3|N4|N5|SP_HSL|SP_HSV|LV_0|LV_2|LV_3|LV_4|LV_6|LV_8|LV_12|LV_16|HEX|COPY|PICK|NEAR|LAST|MIX", i)
+        IF LEN(k) = 0 THEN EXIT FOR
+        e = k: IF UX_box&(e, 2) <= 0 THEN e = "[data-canvas=" + k + "]" ' (the pictures have a name only)
+        IF UX_box&(e, 2) > 0 THEN d = d + "CMXB " + k + COLORMIXER_qa_box$(UX_box&(e, 0), UX_box&(e, 1) + th, UX_box&(e, 2), UX_box&(e, 3)) + CHR$(10)
+    NEXT i
+    COLORMIXER_out
+    COLORMIXER_dump$ = d
+END FUNCTION
+
+FUNCTION COLORMIXER_qa_box$ (x AS LONG, y AS LONG, w AS LONG, h AS LONG)
+    DIM rs AS SINGLE
+    rs = COLORMIXER.renderScale!
+    COLORMIXER_qa_box$ = DOCK_n$(COLORMIXER.dispX% + INT(x * rs)) + DOCK_n$(COLORMIXER.dispY% + INT(y * rs)) + DOCK_n$(INT(w * rs)) + DOCK_n$(INT(h * rs))
 END FUNCTION

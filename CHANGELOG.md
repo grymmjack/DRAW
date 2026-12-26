@@ -6,6 +6,15 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 ## Unreleased
 
+- **OPEN, SAVE and CHOOSE A FOLDER are a new window** (manual Ch. 10, *The file window*): one click picks, a double-click opens. Click any part of the path to go there, type to find a file, and see more of it in the preview. Your places, the usual folders and the last four you used are at the left. Saving has a button for each type and says what that type keeps.
+- **Saving over a file asks in the window itself**: the button turns into REPLACE IT and a line says why. It used to write over the file without a word when the ending was added for you.
+- **DELETE in the file window asks, and the file goes to the trash.** It used to be gone at once.
+- **The BROWSER panel has the parts of the new OPEN window** (manual Ch. 10, *The Browser panel*): your places, a path you can click, FIND, sorting, LIST, DETAILS and PICTURES, and the same right-click menu. Its DELETE asks and uses the trash too. Typing in it no longer reaches DRAW's shortcuts.
+- **The color window is new** (manual Ch. 3, *The color window*): your palette, the last colors you used and the steps from FG to BG are in it, with USE THE NEAREST. The lower sliders are HSL or HSV, SNAP is called LEVELS, and every number box takes a sum.
+- **The COLOR MIXER panel has the same parts** (manual Ch. 3): HSL or HSV, LEVELS, boxes that take a sum, PICK, USE THE NEAREST and the last colors used. Right-click a small color to make it the background.
+- **Message, question and text boxes are new** (manual Ch. 10, *DRAW asks first*): each button says what it does, such as SAVE, DON'T SAVE, DELETE or KEEP IT. Press its first letter, click it, or use the arrows and `Enter`; `Esc` always leaves things as they are. A message can copy its text.
+- **SAVE is there whenever unsaved changes would be lost**: quitting, NEW, opening, importing an animation and the rest. A save you cancel stops there; opening another file used to go on and lose the picture.
+- **The message of a stop in an action can have several lines** (manual Ch. 17). RENAME on a stop opens the same box.
 - **The TEXTMODE panel is new** (manual Ch. 7): the colors and F-keys stay at the top, everything else is on five tabs, DRAW, BLOCK, FILL, PAGE and (i). Marking a block brings up BLOCK. Lists, pictures for shapes, curves and frames, and boxes to type numbers in replace the rows of chips.
 - **TEXTMODE HELP**: HELP on the panel opens every TEXTMODE key on one sheet. It stays open while you draw, has its own scale, and lays itself out to the size you give it. At 1x it fits beside your art.
 - **IMPORT ANSI and EXPORT ANSI are new windows** (manual Ch. 10): the art at the left with zoom, buttons for the usual sizes and a box for any other. IMPORT can take just a region, and really draws with the file's own font and colors, or without them. EXPORT opens as wide as your picture, and a line you drag compares the two.
@@ -18,10 +27,23 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **ANSI layers in any color** (manual Ch. 7): pick a color that is not one of the 16 and it is used as it is. The layer moves to 256 or 24-bit color by itself, an .ans is written that way, and an .ans that has such colors keeps them when it is opened. Stay with the 16 and nothing changes.
 - **CRT EFFECT SETTINGS, STROKE SELECTION, RESIZE IMAGE WITH CONTENT and BLEND LAST EFFECT** are new windows that sit beside the picture and show the result on it. CRT: presets (TV, AMBER, GREEN SCREEN and your own), and CANCEL puts everything back. STROKE: any color. RESIZE: percent and KEEP SHAPE. BLEND: hold a button to see the picture before the effect.
 - **REMAP TO PALETTE twice in a row** (from the menu, `Ctrl+F` or an action) is safe. The second one freed a picture DRAW no longer owned.
+- **EDIT never touches DRAW's own effects** (CODE EFFECT and the INSPECTOR): an effect that came with DRAW is copied to your effects or shaders folder first, and the copy is what you edit. In the INSPECTOR the layer uses your copy from then on. A program effect runs again when you save it, as a shader does.
+- **A quick tap of an arrow key always nudges**, also when the computer is busy: with the Move tool, on a selection and in IMPORT IMAGE.
+- **A NEW IMAGE setup with CHARACTERS on** no longer leaves the Character Map open on the next picture.
+- **A double-click counts on a busy computer.** When DRAW was slow for a moment, the second click could get lost, and nothing opened.
+- **BLUR and PIXELATE keys on the X-sheet take a typed value again.** The value box only let 0 through.
+- **A quick tap of a numpad frame key never sets the paint opacity.** On a busy computer it could: numpad 1 went to the first frame and set 10%.
+- **RECOLOR and SHADE of a TEXTMODE gradient on a UNICODE layer** keep its characters. They used to turn into other ones.
+- **CONVERT TO ANSI and PETSCII** say so when ALL GLYPHS is at 0%, where the letters you pick in the CHARACTERS grid are not used.
+- Fixed: STROKE SELECTION showed the small color box of the fourth color on top of the word FG.
 - **`Ctrl+Z` after BLEND LAST EFFECT** gives back the whole effect. It used to jump past it, to the picture before the effect.
 - **Right-click the MyPaint brush in the toolbox** to show or hide the MyPaint brushes. The tool in use stays.
 - **View > PANELS lists the panels of the layer kinds by name**: 3D, FILL AND STROKE (vector), RIP, TELETEXT, SHADER, CODE, LIVE EFFECTS and SLICES, beside TEXTMODE and DRAW STRING. They were all behind LAYER PROPERTIES. With another layer selected, a click goes to the topmost layer of that kind.
 - **USED in the TEXTMODE panel** (manual Ch. 7): the characters, colors and color pairs a layer or a marked block uses, counted. Point at a row to light up its cells; paint with it, select its cells, replace it everywhere, or export the list as text or CSV.
+- **A `.draw` in a folder you can't write to opens**, and two DRAWs can open the same file at the same moment. DRAW put a scratch file beside the document for that; it is in its own cache folder now.
+- **21 more SYSTEMS in NEW IMAGE and EXPORT** (manual Ch. 10), each with its picture, size and palette: Atari TT and Falcon, Archimedes, C=128, TRS-80, Minitel, Timex 2048, SAM Coupé, ZX81, Amstrad Plus, Oric, Thomson, PC-98, X68000, Master System, ColecoVision, AGI, SCI, SCUMM, SIXEL and UTF-8 ANSI. EXPORT dims the machines whose own files DRAW can't write yet. New palettes: THOMSON (16), MINITEL (8).
+- **New pictures** for a layer's marks (effects, same on every frame, reference, Pass Through), the INSPECTOR button and the cursor marks of the Fill, Gradient and Transparency tools.
+- **The snapping buttons have their own pictures**: nine of a kind, in place of the words.
 - **The snapping buttons are on the edit bar of the Default workspace.** They were missing there. Your own copy of that workspace gets them too, unless you changed its edit bar.
 - **EDIT opens your text editor** for code layers, effects and shaders when Settings > CODE > OPEN WITH is SYSTEM. It used to open whatever your computer uses for `.bas` files, often the QB64-PE IDE.
 - **REMAP TO PALETTE matches colors your way** (manual Ch. 3): the picture's colors are listed with where each one goes. Drag a palette color onto a row, swap two rows, or click a color in the preview; pointing at a row lights up its pixels. **TO** remaps to any palette in the list and switches the strip to it, a preset keeps your matches, and `Ctrl+F` repeats the last remap.

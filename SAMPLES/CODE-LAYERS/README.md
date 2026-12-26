@@ -906,7 +906,7 @@ EFFECTS > CLIP EFFECT TO SELECTION on, only the selected pixels change.
 | The effects list | Grouped by folder: the shipped effects (`ASSETS/EFFECTS/<FOLDER>/`, a heading per folder), then **MY EFFECTS** (`EFFECTS` in DRAW's data folder, its sub-folders as groups of their own), then **OPENED** (files run with OPEN). A-Z in each group. Arrow keys, Home and End move through it. |
 | OPEN | Run any `.draw.bas` effect file. |
 | NEW | A new effect of your own, copied from a template into your effects folder and opened in your text editor (Settings > CODE > TEXT EDITOR). |
-| EDIT | Open the picked effect in your text editor. Save it and the preview runs again. |
+| EDIT | Open the picked effect in your text editor. One that came with DRAW is copied to your effects folder first, and the copy opens. Save it and the preview runs again. |
 | LOG | The last run's compile log and program output. |
 | Preview | The effect's result. The mouse wheel zooms, a middle-button drag pans, a middle click fits. **BEFORE** shows the picture without the effect. |
 | Controls (right) | The effect's own `'$UX:INPUT` form, the same controls as a code layer's [inputs](#inputs-the-layer-properties-panel). A change runs a new preview. |

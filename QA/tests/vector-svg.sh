@@ -92,6 +92,6 @@ undo
 vx_cmd "New Layer"; vx_settle; clip_put "$T"; [[ -z "$(vx_vec)" ]] && pass "a pixel layer" || fail "still a vector layer"
 key ctrl+v; wait_for 0.8 "paste"; vx_settle; is "$(vx_objs)" 1 "SVG pasted there: a vector layer of its own"; undo; [[ -z "$(vx_vec)" ]] && pass "one Ctrl+Z" || fail "still there"
 assert_no_crash
-P=$DRAW_PID; key ctrl+q; wait_real 0.8 "asks"; key Return; for (( n = 0; n < 40; n++ )); do kill -0 $P 2>/dev/null || break; sleep 0.1; done
+P=$DRAW_PID; key ctrl+q; wait_real 0.8 "asks"; key d; for (( n = 0; n < 40; n++ )); do kill -0 $P 2>/dev/null || break; sleep 0.1; done
 kill -0 $P 2>/dev/null && { fail "DRAW did not end"; screenshot "vector-svg-quit"; } || { [[ -f "$F" ]] && fail "the source file is left behind" || pass "the source file went with DRAW"; }
 vx_done

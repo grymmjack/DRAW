@@ -19,6 +19,7 @@
 # =============================================================================
 # QA-LAUNCH: self
 source "$DRAW_ROOT/QA/dock-lib.sh"
+source "$DRAW_ROOT/QA/art-window-lib.sh"
 info "=== EXPORT SCREEN + WINDOWS: a text UI as a QuickBASIC program ==="
 
 QU="/tmp/draw-qa-qbui-$$"; mkdir -p "$QU/home"
@@ -29,8 +30,7 @@ body = b"".join(bytes([65 + (c + r) % 26, 0x17]) for r in range(25) for c in ran
 sauce = b"SAUCE00" + b" " * 75 + b"20261221" + struct.pack("<I", len(body)) + bytes([5, 40]) + bytes(8) + bytes([0, 0]) + bytes(22)
 open(sys.argv[1], "wb").write(body + b"\x1a" + sauce[:128])
 PY
-TR_D="$DK_DUMP.trfx"
-draw_quit; draw_settle; rm -f "$TR_D"
+draw_quit; draw_settle; rm -f "$AW_DUMPF"
 export DRAW_EXTRA_ARGS="$QU/page.bin"
 draw_launch 15; wait_for 1.5 "a page opened"; DRAW_EXTRA_ARGS=""
 
@@ -42,12 +42,6 @@ cell_px() { # COL ROW -> CX CY the middle of that 8 x 16 cell on screen
 mark() { local x y; cell_px "$1" "$2"; x=$CX; y=$CY; cell_px "$3" "$4"; drag "$x" "$y" "$CX" "$CY"; wait_for 0.4 "a block marked"; dk_settle; }
 pal_cmd() { park_mouse; key question; wait_for 1.0 "palette"; type_text "$1"; wait_for 0.6 "filtered"; key Return; wait_for 1.2 "$1"; }
 type_path() { local i; for (( i = 0; i < 40; i++ )); do key BackSpace; done; type_text "$1"; wait_for 0.3 "typed"; key Return; wait_for 1.5 "$1"; }
-d_click() { # DUMP PREFIX CONTROL: click it in the open dialog
-    local x y w h
-    read -r _ _ x y w h _ <<< "$(grep -m1 "^$2 $3 " "$1" | tr -d '\r')"
-    [[ -n "$h" ]] || { fail "control $3 not shown"; return 1; }
-    click $(( x + w / 2 )) $(( y + h / 2 )); wait_for 0.5 "click $3"
-}
 
 # --- 1. two windows ------------------------------------------------------------------
 dk_begin
@@ -83,9 +77,9 @@ fi
 
 # --- 4 (first: DRAW's frames). TRANSITION TO FRAMES on window 2 -------------------------
 pal_cmd "transition to frames"
-d_click "$TR_D" TRFDC W:OPEN; d_click "$TR_D" TRFDC S:8; d_click "$TR_D" TRFDC X:EXPLODE
-grep -q "^TRFD 1 0 EXPLODE [A-Z]* OPEN 8 .* 9$" "$TR_D" && pass "TRANSITION TO FRAMES: EXPLODE, OPENING, 8 steps = 9 frames" || fail "dialog: $(grep -m1 '^TRFD ' "$TR_D")"
-d_click "$TR_D" TRFDC MAKE; wait_for 1.0 "asked"; key Return; wait_for 1.0 "made"; dk_settle
+aw_wait TRANSITION_TO_FRAMES; aw_click SHOW_OPEN; aw_type STEPS 8; aw_click STYLE_EXPLODE
+[[ "$(aw_v STYLE) $(aw_v SHOW) $(aw_v STEPS)" == "EXPLODE OPEN 8" && "$(aw_s 1)" == "9 FRAME"* ]] && pass "TRANSITION TO FRAMES: EXPLODE, OPENING, 8 steps = 9 frames" || fail "dialog: $(aw_v STYLE) $(aw_v SHOW) $(aw_v STEPS) [$(aw_s 1)] $(aw_err)"
+aw_click OK; wait_for 1.0 "asked"; key Return; wait_for 1.0 "made"; dk_settle
 grep '^TMHG \|^TMCR ' "$DK_DUMP" > "$QU/frames.txt"
 assert_no_crash
 draw_quit; draw_settle

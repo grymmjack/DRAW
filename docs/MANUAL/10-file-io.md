@@ -20,7 +20,7 @@ The dialog opens by itself when DRAW starts (with no file to open). Untick **SHO
 | --- | --- |
 | Tabs (left) | **COMMON**: the size tiles. **SYSTEMS**: set-ups for old computers and consoles. **QB**: the QBasic / QB64 `SCREEN` modes. **USER**: your saved presets. The dialog opens on the tab you used last. |
 | Size tiles (COMMON) | 16×16 up to 3840×2160. Click one to set WIDTH and HEIGHT; double-click to make the image straight away. The tile matching the size you have typed lights up. |
-| SYSTEMS | One tile per machine: a short name across the top (ANSI TEXT, APPLE ][ LO, C=64 PETSCII, EGA 1 …), a picture of it, and its size under it as `640x400` (hover for the full name; a machine with no picture yet shows its name instead): ANSI 80×25 / 80×50, Apple ][ lores / hires, Mac Classic, Atari 2600 / 400 / 800, Atari ST low / medium / high, Amiga lores (PAL, NTSC) and Workbench, BBC Micro, C=64 hires / multicolor, C=64 PETSCII, PET PETSCII, VIC-20, Teletext, ZX Spectrum, Amstrad CPC, CGA, EGA modes 1–4 (QBasic `SCREEN 7`–`10`), VGA, SVGA, Game Boy, NES, SNES, Genesis, MSX, PICO-8, TIC-80 and Commander X16 (320×240, its 256-colour VERA palette). Clicking one sets the size, palette, pixel shape and grid it needs (the C=64 multicolor tile: 320×200, 2X1 wide pixels, the C=64 palette); the hint line says what it is. BG COLOR, # FRAMES and # LAYERS stay as you set them. Double-click to make the image straight away. Machines with no fixed palette (Amiga lores, SNES, Genesis) keep your current one. The text-mode ones (ANSI 80×25 / 80×50, C=64 PETSCII, PET PETSCII) also pick the Text tool with **TEXTMODE** on (ANSI 80×25 / 80×50 or PETSCII 40×25, so the first click on the canvas makes a cell-grid layer; see *TEXTMODE ART* in chapter 7), in Character Mode with their font (QB64's 8×16 / 8×8, PETSCII, the PET's PETSCII), the character map and grid, and their colours: gray on EGA, light blue on C=64 blue, PET green on black. |
+| SYSTEMS | One tile per machine: a short name across the top (ANSI TEXT, APPLE ][ LO, C=64 PETSCII, EGA 1 …), a picture of it, and its size under it as `640x400` (hover for the full name; a machine with no picture yet shows its name instead): ANSI 80×25 / 80×50, Apple ][ lores / hires, Mac Classic, Atari 2600 / 400 / 800, Atari ST low / medium / high, Amiga lores (PAL, NTSC) and Workbench, BBC Micro, C=64 hires / multicolor, C=64 PETSCII, PET PETSCII, VIC-20, Teletext, ZX Spectrum, Amstrad CPC, CGA, EGA modes 1–4 (QBasic `SCREEN 7`–`10`), VGA, SVGA, Game Boy, NES, SNES, Genesis, MSX, PICO-8, TIC-80 and Commander X16 (320×240, its 256-colour VERA palette); also Atari TT and Falcon, Acorn Archimedes, C=128 (80 columns), TRS-80, Minitel, Timex 2048, SAM Coupé, ZX81, Amstrad Plus, Oric, Thomson MO5, PC-98, X68000, Master System, ColecoVision, the adventure game engines AGI, SCI and SCUMM, and SIXEL, UNICODE and UTF-8 ANSI for terminals. Clicking one sets the size, palette, pixel shape and grid it needs (the C=64 multicolor tile: 320×200, 2X1 wide pixels, the C=64 palette); the hint line says what it is. BG COLOR, # FRAMES and # LAYERS stay as you set them. Double-click to make the image straight away. Machines with no fixed palette (Amiga lores, SNES, Genesis) keep your current one. The text-mode ones (ANSI 80×25 / 80×50, UNICODE, UTF-8 ANSI, C=64 PETSCII, PET PETSCII) also pick the Text tool with **TEXTMODE** on (ANSI 80×25 / 80×50 or PETSCII 40×25, so the first click on the canvas makes a cell-grid layer; see *TEXTMODE ART* in chapter 7), in Character Mode with their font (QB64's 8×16 / 8×8, PETSCII, the PET's PETSCII), the character map and grid, and their colours: gray on EGA, light blue on C=64 blue, PET green on black. |
 | QB | One tile per `SCREEN` mode QB64 has: `SCREEN 0` text (80×25, 40×25, 80×50), 1, 2, 7, 8, 9, 10, 11, 12 and 13. Each sets the mode's size and palette (`SCREEN 13`: 320×200, VGA's 256 colors), with the grid set to its character cell (8×8, 8×14 or 8×16; shown for the text modes) so text and `LOCATE` positions line up. Click to load, double-click to make. |
 | USER | Your saved presets as tiles: click to load one, double-click to make it. |
 | WIDTH / HEIGHT | 1 – 4096 pixels. The **chain** icon beside WIDTH links them: change one and the other follows the shape they had when you linked them. The **flip** icon beside HEIGHT swaps them (portrait ↔ landscape). |
@@ -102,6 +102,33 @@ Some SYSTEMS presets (the ZX Spectrum, for one) also bring the machine's **rules
 
 **The Browser's preview** (View → Panels → Browser, and the File → Open dialog) shows the picture of the file you select — `.draw` projects too. An animated GIF or APNG, or a PNG / `.draw` with frames, plays there at its own speed (GIF and APNG delays; a sheet's FPS and holds), with a play / pause box and a seek track under it: click the box to pause or play, click the track to jump to a frame, drag along it to scrub.
 
+### The file window
+
+Open, Save As, every export and every "choose a folder" use the same window.
+
+| Do this | To |
+| --- | --- |
+| Click a file | Pick it: the preview shows it, `Ctrl` and `Shift` click pick several |
+| Double-click, or `Enter` | Open it. On a folder: go in |
+| Click a part of the path | Go to that folder. Click the empty part, or `Ctrl+L`, to type a path |
+| Just type | FIND: only names with that in them. `Esc` shows them all again |
+| `Backspace`, `Alt+Left`, `Alt+Right` | Up one folder, back, forward (the mouse's side buttons too) |
+| Right-click | Rename, cut, copy, paste, delete, ADD TO MY PLACES, SHOW IN THE FILE MANAGER |
+| `F2`, `Del`, `F5`, `Ctrl+H` | Rename, delete, read the folder again, hidden files |
+
+At the left are your own places, the usual folders and the last four folders you opened from or saved to. LIST, DETAILS and PICTURES change how files are shown; drag the lines between the parts to make one wider. **DELETE** asks first and puts the file in the trash.
+
+**Saving:** the SAVE AS buttons are the types, and the line above SAVE says what the chosen one keeps (*KEEPS LAYERS ...*, *ONE FLAT PICTURE ...*). DRAW adds the ending. GOES TO shows the whole path. If that file is already there the button turns into **REPLACE IT**, and nothing is written until you press it. Click a file in the list to take its name.
+
+`Esc` closes the window. While you type a path or have something in FIND, the first `Esc` leaves that.
+
+### The Browser panel
+
+**View → Panels → Browser** is the file window as a panel: it stays open while you draw, docked or floating. Places, path, FIND, sorting, the three views and the right-click menu work as described above. Drag the lines between its parts to make one wider; PREVIEW turns the preview off.
+
+- One click selects and shows the preview. Double-click opens the file, and asks first if your picture has unsaved changes.
+- Click in the panel to type in FIND or use its keys; click the canvas and the keys are DRAW's again.
+
 ### Drag and drop
 
 Drag a file from your desktop or file manager onto DRAW. Where you let go decides what happens, and you choose each result in **Settings → General → Drag + Drop**:
@@ -114,10 +141,25 @@ Drag a file from your desktop or file manager onto DRAW. Where you let go decide
 | The menu bar | **Open file in new window** (a separate DRAW). | Open file in current window |
 
 - Hold `Shift` while dropping to centre the picture on the canvas; without it, it goes to the top-left corner.
-- **Open file in current window** asks whether to save unsaved changes first (Yes / No / Cancel), as Recent Files does.
+- **Open file in current window** asks about unsaved changes first (SAVE, DON'T SAVE or stay), as Recent Files does.
 - A picture bigger than the canvas floats at its full size (drag it around); with **New layer from file** it opens the interactive Image Import instead.
 - Some files ignore the setting: a sound goes to the animation's X-sheet, a `.drawlayer` (a layer sent from another DRAW window) always becomes a new layer, and a project — `.draw`, Aseprite, DeluxePaint ILBM, ANSI — opens as the document rather than being placed. An animated GIF or APNG dropped on the canvas of a document with frames becomes a clip, and one dropped on a Drawer bin becomes an AnimBrush (Ch. 9).
 - In `DRAW.cfg`: `DROP_CANVAS=FLOAT|NEW_LAYER|CURRENT_WINDOW|NEW_WINDOW`, `DROP_BINS=APPEND|DROPPED_BIN`, `DROP_LAYER=NEW_LAYER|FLOAT`, `DROP_MENUBAR=NEW_WINDOW|CURRENT_WINDOW` (or `--option DROP_CANVAS=NEW_LAYER` for one run).
+
+### DRAW asks first
+
+Before unsaved changes would be lost (quit, New, open, import and so on) DRAW asks, with three buttons: **SAVE** saves and goes on, **DON'T SAVE** goes on without, and the last one takes you back. If you cancel the save, nothing else happens. **REVERT** has two: REVERT or KEEP MY CHANGES.
+
+These keys work in every box that asks something:
+
+| Key | What it does |
+| --- | --- |
+| A button's underlined letter | Presses that button (`S` = SAVE, `D` = DON'T SAVE) |
+| `Enter` or `Space` | Presses the button with the white border: the first one, until you move |
+| Arrows, `Tab` | Move to another button |
+| `Esc`, a click beside the box | The last button: nothing is changed |
+
+`Enter` on a delete question deletes. On a plain message **COPY THE TEXT** puts its text on the clipboard, handy for reporting a problem.
 
 ### Save options
 

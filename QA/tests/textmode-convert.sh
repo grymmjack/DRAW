@@ -224,6 +224,11 @@ tc_click W:2
 read -r _ PG_X PG_Y PG_W PG_H <<< "$(grep -m1 '^TCG ' "$TC_F")"
 [[ "$(tcm | cut -d' ' -f1-2)" == "2 256" && -n "$PG_H" ]] && pass "CHARS: the grid, every character allowed" || fail "chars view: TCM [$(tcm)] TCG [$PG_X $PG_Y $PG_W $PG_H]"
 screenshot "textmode-convert-chars"
+gn() { sed -n 's/^TCGN |//p' "$TC_F" | tr -d '\r'; } # why letters picked in the grid are not used
+[[ "$(tck GLYPHS)" == 0 && "$(gn)" == "ALL GLYPHS IS 0%: ONLY BLOCKS"* ]] && pass "ALL GLYPHS at 0%: said over the grid" || fail "the note at $(tck GLYPHS): '$(gn)'"
+read -r mx my <<< "$(tc_mid S:GLYPHS)"; scroll_up "$mx" "$my"; wait_for 0.8 "ALL GLYPHS up"
+[[ "$(tck GLYPHS)" -gt 0 && -z "$(gn)" ]] && pass "ALL GLYPHS at $(tck GLYPHS)%: no note" || fail "the note at $(tck GLYPHS): '$(gn)'"
+scroll_down "$mx" "$my"; wait_for 0.8 "ALL GLYPHS back"; [[ "$(tck GLYPHS)" == 0 ]] || fail "ALL GLYPHS: $(tck GLYPHS), wanted 0 again"
 tc_click PK:NONE
 [[ "$(tcm | cut -d' ' -f2)" == 0 && "$(tcs | cut -d' ' -f2)" == 1 ]] && pass "NONE: no characters - every cell a space" || fail "none: TCM [$(tcm)] TCS [$(tcs)]"
 read -r _ PG_X PG_Y PG_W PG_H <<< "$(grep -m1 '^TCG ' "$TC_F")" # (NONE may have scrolled the column)

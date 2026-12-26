@@ -19,3 +19,8 @@ new one, scope the change exactly as he says. "replace the pc-at" then meant the
 he corrected it to "leave the ibm pc one, just the at ones for ega", then CGA = his `IBM PC`.
 Check where an ICON is shared before repointing it, and ask if the scope is unclear. See
 [[feedback-rick-builds-same-checkout]] for finding his pictures in `DRAW Systems Icons.draw`.
+
+**Exception (Rick, 2026-12-25):** "can you try creating the systems images that we need - use ANSI 32
+palette. Adhere to similar designs", then "keep them all" after seeing the sheet. The 23 missing SYSTEMS
+pictures are Claude's, made as proposals first (`DEV/new-image-icons/systems-proposals/`). The rule stands
+for everything else: draw only when he asks, show proposals, install only what he keeps, never touch his.

@@ -32,8 +32,8 @@ click $(( HX + HW / 2 )) $(( HY + 1 )); settle
 click $(( SVX + SVW - 2 )) $(( SVY + 1 )); settle
 cmix; win
 info "after the clicks: FG $FG, mixer at $W_X,$W_Y"
-near() { # RRGGBB r g b: each channel within 16 of the target
-    local c=$1; (( ${2:-0} - 16 <= 16#${c:0:2} && 16#${c:0:2} <= ${2:-0} + 16 && $3 - 16 <= 16#${c:2:2} && 16#${c:2:2} <= $3 + 16 && $4 - 16 <= 16#${c:4:2} && 16#${c:4:2} <= $4 + 16 ))
+near() { # RRGGBB r g b: each channel within 20 of the target (a row of the hue bar is 4 degrees)
+    local c=$1; (( ${2:-0} - 20 <= 16#${c:0:2} && 16#${c:0:2} <= ${2:-0} + 20 && $3 - 20 <= 16#${c:2:2} && 16#${c:2:2} <= $3 + 20 && $4 - 20 <= 16#${c:4:2} && 16#${c:4:2} <= $4 + 20 ))
 }
 near "$FG" 255 0 0 \
     && pass "the top of the hue bar + the square's top-right corner pick pure red ($FG)" \
@@ -84,7 +84,7 @@ T1=$(tool); key b; settle
 # ---- D) Esc / an invalid ENTER / a click elsewhere IN the mixer leave the box
 #      and put the current color back in it (Rick: "when user hits enter, it
 #      gives up focus, when they hit esc ... also clicks away")
-shown() { local t="${HEXT#[}"; t="${t%]}"; [[ "${t^^}" == "#${FG^^}" ]]; }
+shown() { local t="${HEXT#[}"; t="${t%]}"; [[ "${t^^}" == "${FG^^}" ]]; }
 # click and type straight away: the focusing click selects all, so the typing
 # replaces the (full, 7-character) text
 click $(( TX + TW / 2 )) $(( TY + TH / 2 )); settle
@@ -102,7 +102,7 @@ key Escape; settle
 cmix
 [[ "$FOC" == "0" ]] && pass "Esc leaves the hex box" || fail "the hex box kept focus after Esc"
 [[ "$FG" == "$FG0" ]] && pass "Esc leaves the color alone ($FG)" || fail "Esc changed the color ($FG0 -> $FG)"
-shown && pass "after Esc the box shows the current color again ($HEXT)" || fail "after Esc the box still shows $HEXT, not #$FG"
+shown && pass "after Esc the box shows the current color again ($HEXT)" || fail "after Esc the box still shows $HEXT, not $FG"
 click $(( TX + TW / 2 )) $(( TY + TH / 2 )); settle
 type_text "#12"; settle
 cmix; [[ "$HEXT" == "[#12]" ]] && pass "invalid text is in the box before ENTER ($HEXT)" || fail "the box holds $HEXT before ENTER, not [#12]"
@@ -110,7 +110,7 @@ key Return; settle
 cmix
 [[ "$FOC" == "0" ]] && pass "ENTER on invalid text leaves the hex box" || fail "the hex box kept focus after an invalid ENTER"
 [[ "$FG" == "$FG0" ]] && pass "invalid text does not change the color ($FG)" || fail "invalid text changed the color ($FG0 -> $FG)"
-shown && pass "after an invalid ENTER the box shows the current color ($HEXT)" || fail "after an invalid ENTER the box still shows $HEXT, not #$FG"
+shown && pass "after an invalid ENTER the box shows the current color ($HEXT)" || fail "after an invalid ENTER the box still shows $HEXT, not $FG"
 click $(( TX + TW / 2 )) $(( TY + TH / 2 )); settle
 type_text "#ab"; settle
 cmix
@@ -119,7 +119,7 @@ click $(( SVX + SVW / 3 )) $(( SVY + SVH / 3 )); settle
 cmix
 [[ "$FOC" == "0" ]] && pass "a click on the color square leaves the hex box" || fail "the hex box kept focus after a click on the color square"
 [[ "$FG" != "$FG0" ]] && pass "that click still picks a color ($FG0 -> $FG)" || fail "the click on the square did not pick a color"
-shown && pass "the box shows the picked color ($HEXT)" || fail "the box shows $HEXT, not the picked #$FG"
+shown && pass "the box shows the picked color ($HEXT)" || fail "the box shows $HEXT, not the picked $FG"
 T2=$(tool); key b; settle; [[ "$(tool)" != "$T2" ]] || { key v; settle; }
 [[ "$(tool)" != "$T2" ]] && pass "after the in-mixer click, DRAW's keys work (tool $T2 -> $(tool))" || fail "after the in-mixer click, DRAW's keys still go to the box"
 assert_window_exists

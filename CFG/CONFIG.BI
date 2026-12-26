@@ -138,10 +138,10 @@ DO WHILE CONFIG_cmdArgIdx% <= CONFIG_cmdArgCount%
             IF NOT _FILEEXISTS(CONFIG_FILE_PATH$) THEN
                 ' Prompt user: create it or exit?
                 DIM CONFIG_msgResult%
-                CONFIG_msgResult% = DRAW_message_box%("Config File Not Found", _
+                CONFIG_msgResult% = DRAW_message_box_ex%("Config File Not Found", _
                     "Config file not found:" + CHR$(10) + CHR$(10) + _
                     _CWD$ + "/" + CONFIG_FILE_PATH$ + CHR$(10) + CHR$(10) + _
-                    "Create it with default settings?", MB_BTN_YES_NO, MB_ICON_WARNING)
+                    "Create it with default settings?", MB_BTN_YES_NO, MB_ICON_WARNING, "CREATE IT|QUIT")
                 IF CONFIG_msgResult% = MB_RESULT_1 THEN
                     ' User chose Yes - will be created by CONFIG_load with defaults
                 ELSE

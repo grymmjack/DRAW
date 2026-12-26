@@ -238,7 +238,7 @@ if [[ -x "$AX_QB" ]]; then
     # ([macOS] make 3.81 compares whole seconds: a compile right after another one gave b.run
     # again, which waits in its SLEEP - 0 runs, every Mac run up to 2026-12-18)
     [[ "$(uname)" == Darwin ]] && sleep 1.1
-    ( cd "$AX_DIR" && "$AX_QB" -x -w bc.bas -o bc.run > qbc.log 2>&1 && timeout --foreground -k 5 20 ./bc.run </dev/null > bc.txt 2>&1 )
+    ( cd "$AX_DIR" && "$AX_QB" -x -w bc.bas -o bc.run > qbc.log 2>&1 && timeout --foreground -k 5 20 ./bc.run </dev/null > bc.txt 2>&1 ); BC_RC=$?
     BC_ERR=$(grep -c '^ERR' "$AX_DIR/bc.txt" 2>/dev/null); BC_RUNS=$(grep -c '^RUN' "$AX_DIR/bc.txt" 2>/dev/null)
     BC_DATA=$(python3 - "$AX_DIR/b.bas" <<'PY'
 import sys
@@ -251,7 +251,7 @@ PY
 )
     [[ "${BC_ERR:-1} ${BC_RUNS:-0}" == "0 $BC_DATA" ]] && grep -q '^END' "$AX_DIR/bc.txt" && grep -aq '^RUN 2  3  14  1 ' "$AX_DIR/bc.txt" \
         && pass "the .bas player plays: every frame's $BC_DATA runs READ and drawn, no error (a ' after a DATA line was data: ERR 2 on every frame)" \
-        || fail "the .bas played: ${BC_ERR:-?} errors, ${BC_RUNS:-?} of $BC_DATA runs: $(grep -m3 '^ERR\|^RUN 2 ' "$AX_DIR/bc.txt" | tr '\n' '|') $(tail -2 "$AX_DIR/qbc.log" | tr '\n' ' ')"
+        || fail "the .bas played (exit $BC_RC, $(wc -c < "$AX_DIR/bc.txt" 2>/dev/null) bytes out): ${BC_ERR:-?} errors, ${BC_RUNS:-?} of $BC_DATA runs: $(grep -m3 '^ERR\|^RUN 2 ' "$AX_DIR/bc.txt" | tr '\n' '|') $(tail -2 "$AX_DIR/qbc.log" | tr '\n' ' ')"
 else
     info "qb64pe not found at $AX_QB: the .bas is not compiled"
 fi

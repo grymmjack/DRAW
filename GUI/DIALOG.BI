@@ -15,6 +15,9 @@ OPTION _EXPLICITARRAY
 ' Set when a dialog absorbs a window-close request; DRAW.BAS acts on it once
 ' the modal loop has unwound.
 DIM SHARED DIALOG_EXIT_PENDING%
+' How many dialogs are open (a box asked from inside a window keeps that window on the screen;
+' LOOP_start puts it back to 0).
+DIM SHARED DIALOG_DEPTH AS INTEGER
 ' A dialog opened from inside a dialog has closed (MOUSE_cleanup_after_dialog): the one
 ' polled next treats a still-held button as up until it is released (inputArmed) - the
 ' file browser's double-click otherwise landed on Settings' tab list behind it.

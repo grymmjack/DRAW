@@ -306,7 +306,7 @@ SUB ACTP_render ()
             ACTP.renX = xName - 3: ACTP.renY = ry: ACTP.renW = lx + lw - 1 - ACTP_SB_W - 1 - ACTP.renX
             _CONTINUE
         END IF
-        t = UCASE$(ACTS_NM(nd))
+        t = UCASE$(ACTS_line$(ACTS_NM(nd), " "))
         IF ACTS_D(nd) = 2 _ANDALSO ACTS_CMD(nd) = ACTS_CMD_STOP THEN t = "STOP: " + t
         tw = lx + lw - 1 - ACTP_SB_W - 2 - xName
         kt = UCASE$(ACTS_key_text$(nd))
@@ -705,7 +705,7 @@ SUB ACTP_command (act AS INTEGER)
         CASE ACTP_ACT_INSSTOP
             IF ACTS.recording = 0 _ANDALSO (ACTP.sel < 1 _ORELSE ACTP.sel > ACTS_N) THEN STATUS_flash "ACTIONS: PICK AN ACTION OR A STEP": EXIT SUB
             IF ACTS.recording = 0 _ANDALSO ACTS_D(ACTP.sel) = 0 THEN STATUS_flash "ACTIONS: PICK AN ACTION OR A STEP": EXIT SUB
-            nm = _TRIM$(DRAW_input_box_ex$("Insert Stop", "Play stops here and shows this message (CONTINUE goes on, STOP ends the play):", "", "message", TRUE))
+            nm = _TRIM$(DRAW_input_box_multiline$("Insert Stop", "Message:", "", "NAME MESSAGE"))
             IF LEN(nm) = 0 THEN EXIT SUB
             s = ACTS_insert_stop%(ACTP.sel, nm)
             IF s THEN ACTP.sel = s: ACTP_follow_sel: STATUS_flash "STOP INSERTED"
@@ -777,7 +777,7 @@ SUB ACTP_batch (nd AS INTEGER)
     IF LEN(oD) = 0 _ORELSE iD <> ACTS_BATCH_IN THEN oD = iD + PATHS_sep$ + "batch-out"
     oD = _TRIM$(DRAW_input_box_ex$("Batch: " + ACTS_NM(nd), "Save each result in this folder (made if missing; same names):", oD, "folder", TRUE))
     IF LEN(oD) = 0 THEN EXIT SUB
-    r = DRAW_message_box_ex%("Batch: " + ACTS_NM(nd), "Save the results as:", MB_BTN_OK_CANCEL, MB_ICON_QUESTION, "PNG|DRAW|Cancel")
+    r = DRAW_message_box_ex%("Batch: " + ACTS_NM(nd), "Save the results as:", MB_BTN_OK_CANCEL, MB_ICON_QUESTION, "PNG|DRAW|CANCEL")
     SELECT CASE r
         CASE MB_RESULT_1: ex = "png"
         CASE MB_RESULT_2: ex = "draw"
@@ -825,6 +825,13 @@ SUB ACTP_rename (nd AS INTEGER)
     IF nd < 1 _ORELSE nd > ACTS_N THEN EXIT SUB
     ACTP_ren_leave
     ACTP.sel = nd: ACTP_follow_sel
+    IF ACTS_D(nd) = 2 _ANDALSO ACTS_CMD(nd) = ACTS_CMD_STOP THEN ' (a stop's message can have lines: the box for a longer text)
+        POINTER_hide_for_dialog
+        h = _TRIM$(DRAW_input_box_multiline$("Stop", "Message:", ACTS_NM(nd), "NAME MESSAGE"))
+        POINTER_show_after_dialog: MOUSE_cleanup_after_dialog FALSE
+        IF LEN(h) > 0 _ANDALSO h <> ACTS_NM(nd) THEN ACTS_NM(nd) = h: ACTS_save_set ACTS_up%(nd, 0): ACTS_touch
+        EXIT SUB
+    END IF
     h = _TOSTR$(HISTP_row_h%)
     keep = UX_CUR: d = _DEST: fnt = _FONT
     _DEST 0
@@ -835,7 +842,7 @@ SUB ACTP_rename (nd AS INTEGER)
         UX_use ACTP.rf
         IF UX_focus%("[name=N]") THEN UXW_select
         ACTP.ren = nd: ACTP.renNew = TRUE: ACTP.renHeld = FALSE
-        STATUS_flash _IIF(ACTS_D(nd) = 2 _ANDALSO ACTS_CMD(nd) = ACTS_CMD_STOP, "THE STOP'S MESSAGE", "RENAME") + ": ENTER KEEPS, ESC DOES NOT"
+        STATUS_flash "RENAME: ENTER KEEPS, ESC DOES NOT"
     ELSE
         _LOGWARN "ACTIONS: the name's field did not load: " + UX_LAST_ERROR: ACTP.rf = 0
     END IF
@@ -988,7 +995,7 @@ SUB ACTP_delete (nd AS INTEGER)
     SELECT CASE ACTS_D(nd)
         CASE 0
             n = ACTS_end_of%(nd) - nd - 1
-            IF DRAW_confirm%("Delete Set", "Delete the action set '" + nm + "'" + _IIF(n > 0, " and everything in it", "") + "? Its file is deleted too.") = 0 THEN EXIT SUB
+            IF DRAW_delete%("Set", nm, _IIF(n > 0, "Its actions go with it. ", "") + "Its file is deleted. Undo does not bring it back.") = 0 THEN EXIT SUB
             f = ACTS_FILE(nd)
             IF ACTS.recording >= nd _ANDALSO ACTS.recording < ACTS_end_of%(nd) THEN ACTS_record_stop
             ACTS_keys_free nd, ACTS_end_of%(nd)
@@ -996,7 +1003,7 @@ SUB ACTP_delete (nd AS INTEGER)
             IF LEN(f) _ANDALSO _FILEEXISTS(f) THEN KILL f
         CASE 1
             IF ACTS_end_of%(nd) > nd + 1 THEN
-                IF DRAW_confirm%("Delete Action", "Delete the action '" + nm + "' and its steps?") = 0 THEN EXIT SUB
+                IF DRAW_delete%("Action", nm, "Its steps go with it. Undo does not bring it back.") = 0 THEN EXIT SUB
             END IF
             IF ACTS.recording = nd THEN ACTS_record_stop
             s = ACTS_up%(nd, 0)
@@ -1126,7 +1133,7 @@ FUNCTION ACTP_dump$ ()
             nd = ACTP_VIS(i)
             IF nd < 0 THEN d = d + "ACTPV" + DOCK_n$(i) + DOCK_n$(-nd) + " |" + ACTP_values$(-nd) + lf: _CONTINUE
             IF ACTS_KEY(nd) > 0 THEN d = d + "ACTPK" + DOCK_n$(nd) + DOCK_n$(ACTS_KEY(nd)) + " " + ACTS_key_text$(nd) + lf
-            d = d + "ACTPR" + DOCK_n$(i) + DOCK_n$(nd) + DOCK_n$(ACTS_D(nd)) + DOCK_n$(ACTS_ON(nd) <> 0) + DOCK_n$(ACTS_DLG(nd) <> 0) + DOCK_n$(ACTS_OPEN(nd) <> 0) + DOCK_n$(ACTS_CMD(nd)) + " " + ACTS_NM(nd) + lf
+            d = d + "ACTPR" + DOCK_n$(i) + DOCK_n$(nd) + DOCK_n$(ACTS_D(nd)) + DOCK_n$(ACTS_ON(nd) <> 0) + DOCK_n$(ACTS_DLG(nd) <> 0) + DOCK_n$(ACTS_OPEN(nd) <> 0) + DOCK_n$(ACTS_CMD(nd)) + " " + ACTS_line$(ACTS_NM(nd), "\n") + lf
         NEXT i
     END IF
     IF ACTP.mvOn THEN d = d + "ACTPM" + DOCK_n$(ACTP.mv) + DOCK_n$(ACTP.mvAt) + lf

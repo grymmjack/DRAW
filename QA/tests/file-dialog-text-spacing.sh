@@ -12,8 +12,12 @@
 # Check: in Save As, type 16 narrow letters (i), then 16 wide ones (M), and
 # measure how wide each run is drawn (the bounding box of what changed against
 # the empty field). Real widths: the i run is far narrower. Fixed cells: both
-# runs are the same width.
+# runs are the same width. Only the NAME box is looked at: the line under it says
+# the name too.
+#
+# QA-OPTIONS: DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
+source "$DRAW_ROOT/QA/file-window-lib.sh"
 info "=== File dialog: text at real letter widths ==="
 
 FS_T="$(mktemp -d /tmp/draw-qa-fdspace-XXXXXX)"
@@ -28,21 +32,23 @@ fs_clear() { local i; for i in $(seq 1 40); do key BackSpace; done; wait_for 0.3
 wake_draw
 key ctrl+shift+s
 wait_for 1.2 "Save As dialog open"
+fw_open "Save As"
 assert_no_crash
 screenshot "fdspace-dialog"
+read -r _ _ NX NY NW NH <<< "$(grep -m1 '^FLWC NAME ' <<< "$FWT")"
 
 fs_clear
 park_mouse
-snap_region 0 0 "$VIEWPORT_W" "$VIEWPORT_H" "fdspace-empty"; cp "$SNAP_RESULT" "$FS_T/empty.png"
+snap_region "$NX" "$NY" "$NW" "$NH" "fdspace-empty"; cp "$SNAP_RESULT" "$FS_T/empty.png"
 
 type_text "iiiiiiiiiiiiiiii"
 wait_for 0.3 "16 i typed"
-snap_region 0 0 "$VIEWPORT_W" "$VIEWPORT_H" "fdspace-i"; cp "$SNAP_RESULT" "$FS_T/i.png"
+snap_region "$NX" "$NY" "$NW" "$NH" "fdspace-i"; cp "$SNAP_RESULT" "$FS_T/i.png"
 
 fs_clear
 type_text "MMMMMMMMMMMMMMMM"
 wait_for 0.3 "16 M typed"
-snap_region 0 0 "$VIEWPORT_W" "$VIEWPORT_H" "fdspace-m"; cp "$SNAP_RESULT" "$FS_T/m.png"
+snap_region "$NX" "$NY" "$NW" "$NH" "fdspace-m"; cp "$SNAP_RESULT" "$FS_T/m.png"
 screenshot "fdspace-typed"
 
 FS_WI=$(fs_width "$FS_T/empty.png" "$FS_T/i.png")

@@ -1,9 +1,8 @@
 ''
 ' DRAW - GUI/COLOR-MIXER.BI
 ' =============================================================================
-' Color Mixer — floating non-modal color picker panel declarations.
-' Wraps the QB64_GJ_LIB COLOR_PICKER (CP module) in a DRAW-style floating
-' panel with live color editing that syncs with the current FG color.
+' Color Mixer - the color window's parts (GUI/COLOR-WINDOW) as a panel, floating or docked:
+' what is picked in it is the foreground color at once, and it follows that color.
 ' Toggle via organizer button or View > Color Mixer.
 ' State persists to DRAW.cfg.
 '
@@ -17,7 +16,7 @@ OPTION _EXPLICITARRAY
 TYPE COLOR_MIXER_OBJ
     visible       AS INTEGER        ' TRUE = panel is shown
     positioned    AS INTEGER        ' TRUE once auto-positioned
-    initialized   AS INTEGER        ' TRUE after first CP_init call
+    initialized   AS INTEGER        ' TRUE once laid out
     autoHidden    AS INTEGER        ' Auto-hidden while drawing over panel
     lastSyncColor AS _UNSIGNED LONG ' Last color synced to/from mixer
     renderScale   AS SINGLE         ' Scale factor for display (<= 1.0)
@@ -35,27 +34,39 @@ TYPE COLOR_MIXER_OBJ
     dragStartMY   AS INTEGER        ' Raw mouse Y at drag start
     dragStartDX   AS INTEGER        ' dispX at drag start
     dragStartDY   AS INTEGER        ' dispY at drag start
-    moreHover     AS INTEGER        ' the pointer is on the MORE row (redraw when it changes)
-    ' In a top / bottom dock row it lies sideways (COLORMIXER_side_flow): the
-    ' title bar + SV field at the left, as tall as the row; the picker's rows
-    ' under it (OLD / NEW, MORE, sliders, hex, ...) copied as strips into
-    ' columns to the right. The picker itself still lays out stacked.
-    side     AS INTEGER ' TRUE: laid sideways
+    moreHover     AS INTEGER        ' the pointer is on MORE
+    side     AS INTEGER ' TRUE: in a top / bottom dock row: the field as tall as the row, the rest in columns beside it
     fitRow   AS INTEGER ' (FPANEL_fit saw it in a row)
-    sideW    AS INTEGER ' the sideways panel (native px)
-    sideH    AS INTEGER
-    sideMainH AS INTEGER ' the left block's height: title bar + SV field (the stacked rows above OLD / NEW)
-    sideN    AS INTEGER ' strips in use
-    sideGrab AS INTEGER ' the strip a press began in (a drag keeps its mapping); 0 = the left block
-    sideImg  AS LONG    ' the composed sideways panel
+    pw       AS INTEGER ' the panel's size, with its title bar (native px)
+    ph       AS INTEGER
+    mainH    AS INTEGER ' the field and what is around it (form px)
+    ' ----- the form -----
+    frm      AS LONG
+    gen      AS LONG    ' the theme it was made with
+    img      AS LONG    ' the panel as drawn
+    dirty    AS INTEGER ' TRUE: draw it again
+    busy     AS INTEGER ' frames the form is still kept going after the last event
+    over     AS INTEGER ' TRUE: the pointer is on it
+    typing   AS INTEGER ' TRUE: one of its boxes had the keyboard last frame
+    before   AS _UNSIGNED LONG ' the color when the typing began: Esc brings it back
+    boxWas   AS STRING  ' the box typed in before the press
+    closeHv  AS INTEGER ' TRUE: the pointer is on the close cross
+    keepCur  AS LONG
 END TYPE
 
 DIM SHARED COLORMIXER AS COLOR_MIXER_OBJ
-CONST COLORMIXER_SIDE_MAX = 10 ' strips (stacked y ranges) placed beside the SV field
-CONST COLORMIXER_ROW_FIELD_MIN = 20 ' the SV field's least height in a row (native px)
-DIM SHARED CMX_SY0(1 TO COLORMIXER_SIDE_MAX) AS INTEGER ' strip i: stacked rows sy0 .. sy1 - 1,
-DIM SHARED CMX_SY1(1 TO COLORMIXER_SIDE_MAX) AS INTEGER '   shown at (dx, dy) in the sideways panel
-DIM SHARED CMX_DX(1 TO COLORMIXER_SIDE_MAX) AS INTEGER
-DIM SHARED CMX_DY(1 TO COLORMIXER_SIDE_MAX) AS INTEGER
+CONST COLORMIXER_W = 160 ' its natural width, the other color panels' too (native px)
+CONST COLORMIXER_P = 5   ' the margin round everything
+CONST COLORMIXER_FIELD_H = 92     ' the field's natural height
+CONST COLORMIXER_ROW_FIELD_MIN = 20 ' its least height in a row
+CONST COLORMIXER_HUE_W = 12
+CONST COLORMIXER_PARTS = 7 ' 1 WAS / NOW, then those under MORE: 2 R G B, 3 HSL / HSV, 4 LEVELS, 5 HEX, 6 LAST USED, 7 FG TO BG
+DIM SHARED CMX_X(1 TO COLORMIXER_PARTS) AS INTEGER ' where part i is (form px), CMX_Y = -1: not shown
+DIM SHARED CMX_Y(1 TO COLORMIXER_PARTS) AS INTEGER
 CONST COLORMIXER_MORE_PAD = 3 ' px above and below the MORE disclosure row
-
+' COLORMIXER_in puts these in the place of the current form, window and color, COLORMIXER_out
+' takes them back: every CLW_* call for the panel stands between the two.
+DIM SHARED CMX_W AS UXW_OBJ, CMX_KEEP_W AS UXW_OBJ
+DIM SHARED CMX_EV AS UX_EVENT_OBJ
+DIM SHARED CMX_C AS CLW_OBJ, CMX_KEEP_C AS CLW_OBJ
+DIM SHARED CMX_T(0 TO 6) AS STRING, CMX_KEEP_T(0 TO 6) AS STRING

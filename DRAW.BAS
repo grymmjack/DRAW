@@ -649,6 +649,8 @@ DO
         IF PENP_key%(k&) THEN k& = 0 ' ...a number of the Pen Control panel (GUI/PEN-PANEL)
         IF TXP_key%(k&) THEN k& = 0 ' ...FIND of the TEXTMODE panel (GUI/TEXTMODE-PANEL)
         IF ACTP_key%(k&) THEN k& = 0 ' ...a name typed in a row of the Actions palette (GUI/ACTIONS-PANEL)
+        IF BRF_key%(k&) THEN k& = 0 ' ...the Browser's path or FIND (GUI/BROWSER-FORM)
+        IF COLORMIXER_key%(k&) THEN k& = 0 ' ...a number or the hex code of the Color Mixer (GUI/COLOR-MIXER)
         IF DSP_key%(k&) THEN k& = 0 ' the DRAW STRING panel's editor has the focus: it takes the keys (GUI/DRAW-STR-PANEL)
     END IF
     LAST_KEYHIT_RAW& = k&
@@ -730,6 +732,7 @@ DO
     ANIM_LB_view_pop
     PALETTE_OPS_tick
     SWP_tick ' a selected swatch follows the color panels (live edit)
+    COLORMIXER_tick ' its form, and the color it shows (GUI/COLOR-MIXER)
     BROWSER_tick ' the Browser's thumbnails load one a frame wherever the pointer is (GUI/BROWSER)
     PALETTE_STRIP_watch_colors ' FG/BG changed elsewhere -> refresh the chip frames
     PERF_stop PERF_MOUSE_INPUT
@@ -1153,6 +1156,7 @@ FatalError:
 ' Runs at the start of the loop before any other code
 ' 
 SUB LOOP_start ()
+    DIALOG_DEPTH = 0 ' (no dialog is open out here)
     $IF MAC THEN
         STATIC lsCursorKept AS LONG ' (asked again until the window is there)
         IF lsCursorKept& = 0 THEN lsCursorKept& = gj_mac_cursor_keep&(_WINDOWHANDLE)

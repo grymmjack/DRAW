@@ -1,0 +1,424 @@
+$INCLUDEONCE
+' =============================================================================
+' GUI/BROWSER-FORM.BM - what is in the BROWSER panel (BRF_). See BROWSER-FORM.BI.
+' =============================================================================
+
+SUB BRF_in
+    BRF.keepCur = UX_CUR: BRF_KEEP_W = UXW: BRF_KEEP_EV = UX_EVENT
+    UXW = BRF_W
+    IF UXW.frm > 0 THEN UX_use UXW.frm
+END SUB
+
+SUB BRF_out
+    BRF_W = UXW: UXW = BRF_KEEP_W: UX_EVENT = BRF_KEEP_EV
+    IF BRF.keepCur > 0 THEN UX_use BRF.keepCur
+END SUB
+
+' =============================================================================
+' Its life
+' =============================================================================
+
+''
+' The panel's lists, at folder p (BROWSER_ensure_initialized; the size comes after it).
+SUB BRF_open (p AS STRING)
+    DIM z AS FLW_OBJ, st AS FD_STATE_OBJ, i AS LONG, k AS STRING, d AS STRING, w AS UXW_OBJ
+    FLW = z: FLW.dirty = TRUE: FLW.multi = TRUE: FLW.hitRow = -1
+    FD_PV_clear: FD_STATE = st
+    FD_STATE.imgHandle = -1: FD_STATE.screenShot = -1: FD_STATE.previewImgHandle = -1
+    FD_STATE.selectedIndex = -1: FD_STATE.hoverIndex = -1: FD_STATE.anchorIndex = -1: FD_STATE.lastClickIndex = -1
+    FD_load_config: FD_CFG.placesWidth = BRF.wantPl ' (0 = its default)
+    DRAW_FD_apply_browser_font_scale
+    FD_THEME_init: DRAW_FD_load_icons: FD_THUMB_init: FD_init_columns
+    FD_STATE.titleBarH = FPANEL.titleH%: FD_STATE.rowHeight = FLW_ROW: FD_STATE.columnHeaderH = FLW_ROW
+    FLW.mode = FLW_OPEN: FLW_types BROWSER_filter$, 0, "": FLW.mode = FLW_PANEL
+    k = THEME_font_path$(THEME.GLOBAL_FONT_FILE$) + STR$(THEME.DIALOG_font_size%)
+    IF BRF.fnt <= 0 _ORELSE k <> BRF.fntKey THEN
+        IF BRF.fnt > 16 THEN _FREEFONT BRF.fnt
+        BRF.fntKey = k: BRF.fnt = _LOADFONT(THEME_font_path$(THEME.GLOBAL_FONT_FILE$), THEME.DIALOG_font_size%, "DONTBLEND")
+        IF BRF.fnt <= 0 THEN BRF.fnt = 16
+    END IF
+    FLW.fnt = BRF.fnt: FLW.fs = BROWSER_ts!
+    BRF_W = w: BRF_W.th = FPANEL.titleH%: BRF.frm = 0: BRF.lay = TRUE: BRF.busy = 6
+    FLW.backN = BRF.backN: FLW.fwdN = BRF.fwdN
+    FOR i = 1 TO FLW_HIST: FLW_BACK(i) = BRF_BACK(i): FLW_FWD(i) = BRF_FWD(i): NEXT i
+    BRF_in
+    FLW_places
+    d = p: IF _DIREXISTS(d) = 0 THEN d = FD_PLAT_get_home_dir$
+    FLW_go d, 0
+    BRF_out
+END SUB
+
+''
+' After it was put away: what was typed, selected and scrolled to, in the same folder.
+SUB BRF_bring_back
+    DIM i AS LONG
+    IF FLW.cur <> BRF.cur _ORELSE LEN(BRF.cur) = 0 THEN BRF.cur = "": EXIT SUB
+    BRF_in
+    IF LEN(BRF.find) THEN FLW.find = BRF.find: FLW_list ' (the form gets it when it is made)
+    IF LEN(BRF.sel) THEN
+        FOR i = 0 TO FD_STATE.visibleCount - 1
+            IF INSTR(CHR$(1) + BRF.sel, CHR$(1) + RTRIM$(FD_entries(FD_filtered(i)).fileName) + CHR$(1)) THEN FD_entries(FD_filtered(i)).selected = TRUE: FD_STATE.selectedIndex = i: FD_STATE.anchorIndex = i
+        NEXT i
+        FLW_picked
+    END IF
+    FD_STATE.scrollOffset = BRF.scroll: FLW.plTop = BRF.plTop
+    FLW_scroll_range
+    BRF_out
+    BRF.cur = ""
+END SUB
+
+''
+' Put away: the images and the form go, where it was is kept.
+SUB BRF_close
+    DIM i AS LONG
+    IF FLW.mode <> FLW_PANEL THEN EXIT SUB
+    BRF.cur = FLW.cur: BRF.find = FLW.find: BRF.scroll = FD_STATE.scrollOffset: BRF.plTop = FLW.plTop: BRF.sel = ""
+    FOR i = 0 TO FD_STATE.visibleCount - 1
+        IF FD_entries(FD_filtered(i)).selected THEN BRF.sel = BRF.sel + RTRIM$(FD_entries(FD_filtered(i)).fileName) + CHR$(1)
+    NEXT i
+    BRF.backN = FLW.backN: BRF.fwdN = FLW.fwdN
+    FOR i = 1 TO FLW_HIST: BRF_BACK(i) = FLW_BACK(i): BRF_FWD(i) = FLW_FWD(i): NEXT i
+    FLW_free_images
+    BRF_form_drop
+    FLW.mode = FLW_OPEN
+END SUB
+
+SUB BRF_form_drop
+    DIM keep AS LONG
+    IF BRF.frm > 0 THEN keep = UX_CUR: UX_use BRF.frm: UX_free: IF keep > 0 _ANDALSO keep <> BRF.frm THEN UX_use keep
+    BRF.frm = 0: BRF_W.frm = 0: BRF_W.held = 0
+    FLW.crH = "": FLW.soH = "": FLW.sig = ""
+END SUB
+
+FUNCTION BRF_html$
+    DIM h AS STRING, q AS STRING, i AS INTEGER
+    q = CHR$(34)
+    h = "<style>" + FLW_css$ + " form { padding: 4px 0 0 0; } .bar { flex-wrap: wrap; margin: 0; padding: 0 4px; } .bar > * { margin-bottom: 4px; } .bar .g { margin-right: 6px; } .bar #UP { margin-right: 4px; }" + _
+        " #CR { flex: 4 1 150px; } #PATH { flex: 4 1 150px; } #FIND { flex: 1 1 92px; max-width: 160px; margin-right: 6px; } .bar .ck { margin: 0 8px 0 0; } .bar #MK { margin: 0 0 4px 0; } .bar button { padding: 2px 5px; }" + _
+        " .colm { display: flex; flex-direction: column; } .colm #PL { flex: 1 1 0; min-height: 0; } .gapv { flex: 0 0 4px; height: 4px; } .say { margin: 0; padding: 3px 5px 0 5px; height: 17px; border-top: 0; }</style>"
+    h = h + "<form id='BROWSER_PANEL'><div class='bar'><div class='g'><button id='BACK' class='tb' enable-if=" + q + "HASB = '1'" + q + " status='THE FOLDER BEFORE THIS ONE'>&lt;</button><button id='FWD' enable-if=" + q + "HASF = '1'" + q + " status='FORWARD AGAIN'>&gt;</button></div>" + _
+        "<button id='UP' enable-if=" + q + "HASU = '1'" + q + " status='UP ONE FOLDER'><img src='theme:FILEDIALOG/button-up-directory.png'></button>" + _
+        "<div id='CR' show-if=" + q + "PTYPE = '0'" + q + "></div><input type='text' id='PATH' name='PATH' maxlength='250' show-if=" + q + "PTYPE = '1'" + q + " status='ENTER GOES THERE, ESC LEAVES IT'>" + _
+        "<button id='MK' status='A NEW FOLDER IN THIS ONE'>NEW FOLDER</button><input type='text' id='FIND' name='FIND' maxlength='60' placeholder='FIND' status='ONLY WHAT HAS THIS IN ITS NAME'>"
+    h = h + "<div class='g' show-if=" + q + "LOW <> '2'" + q + ">" + ARTW_seg$("VIEW", "0|1|2", "LIST|DETAILS|PICTURES", "THE NAMES|THE NAMES, TYPES, SIZES AND DATES|WHAT IS IN THEM", "") + "</div><div class='g' id='SO' show-if=" + q + "LOW = '0'" + q + "></div><div class='g' show-if=" + q + "LOW = '0'" + q + ">" + _
+        ARTW_check$("HID", "HIDDEN FILES", "FILES AND FOLDERS THE SYSTEM HIDES", "") + ARTW_check$("PVB", "PREVIEW", _IIF(BRF.stack, "THE CHOSEN FILE UNDER THE PLACES", "THE CHOSEN FILE AT THE RIGHT"), "") + "</div></div>"
+    IF BRF.stack THEN
+        h = h + "<div class='pane'><div class='colm' style='flex: 0 0 {PLW}px; width: {PLW}px;'><div id='PL'></div><div class='gapv' show-if=" + q + "SPV = '1'" + q + "></div><div id='PV' show-if=" + q + "SPV = '1'" + q + " style='flex: 0 0 {PVH}px; height: {PVH}px;'></div></div><div class='gap'></div><div id='LI'></div></div>"
+    ELSE
+        h = h + "<div class='pane'><div id='PL' style='flex: 0 0 {PLW}px; width: {PLW}px;'></div><div class='gap'></div><div id='LI'></div><div class='gap'></div><div id='PV' show-if=" + q + "SPV = '1'" + q + " style='flex: 0 0 {PVW}px; width: {PVW}px;'></div></div>"
+    END IF
+    h = h + "<div class='say bad' show-if=" + q + "LOW = '0' and BAD = '1'" + q + ">{SAY}</div><div class='say' show-if=" + q + "LOW = '0' and BAD = '0'" + q + ">{IIF(HINT <> '', HINT, SAY)}</div>"
+    FOR i = 1 TO 13
+        h = h + "<input type='hidden' name='" + EXPL_item$("HASB|HASF|HASU|PTYPE|PLW|PVW|PVH|SPV|LOW|BAD|SAY|HINT|OKAY", i) + "' value='" + EXPL_item$("0|0|1|0|80|110|80|0|0|0|||0", i) + "'>"
+    NEXT i
+    BRF_html$ = h + "</form>"
+END FUNCTION
+
+''
+' The form is there, made for the theme and the place it is docked at. BRF_in has been called.
+SUB BRF_form_ready
+    DIM d AS LONG
+    IF UXD_theme_changed%(BRF.gen) _ORELSE BRF.stack <> (FD_STATE.pvStack <> 0) THEN
+        IF BRF.frm > 0 THEN BRF_form_drop: UXW.frm = 0: UXW.held = 0
+        FLW.dirty = TRUE
+    END IF
+    IF BRF.frm > 0 THEN EXIT SUB
+    BRF.stack = (FD_STATE.pvStack <> 0)
+    d = _DEST: _DEST 0
+    BRF.frm = UX_load_string%(BRF_html$)
+    _DEST d
+    UXW.frm = BRF.frm: UXW.th = FD_STATE.titleBarH: UXW.title = "BROWSER"
+    IF BRF.frm <= 0 THEN BRF.frm = 0: UXW.frm = 0: _LOGWARN "BROWSER: its form did not load: " + UX_LAST_ERROR: EXIT SUB
+    UX_use UXW.frm: UX_value_keys TRUE
+    BRF_push
+    UX_set "FIND", FLW.find
+    FLW.crH = "": FLW.soH = "": FLW.sig = "": FLW.typing = FALSE
+    BRF.lay = TRUE: BRF.busy = 6
+END SUB
+
+''
+' The view, the sorting, hidden files or the picture size were set from outside (Settings, a workspace).
+SUB BRF_shown
+    BRF_in
+    BRF_push
+    FLW_thumbs_again
+    FLW_list: FLW_picked
+    BRF_out
+    BRF.lay = TRUE: BRF.busy = 6: FD_STATE.dirty = TRUE
+END SUB
+
+SUB BRF_push ' the view as it is, into the form
+    IF UXW.frm <= 0 THEN EXIT SUB
+    ARTW_put "VIEW", _TOSTR$(FD_CFG.viewMode): ARTW_put "HID", _IIF(FD_CFG.showHidden, "-1", "0"): ARTW_put "PVB", _IIF(FD_CFG.showPreview, "-1", "0")
+END SUB
+
+' =============================================================================
+' Where things go
+' =============================================================================
+
+''
+' The panes into the size it has: the wanted widths, squeezed as FD_LAYOUT_clamp_panes does
+' (the preview first), and with little height the lower bars go.
+SUB BRF_layout
+    DIM low AS INTEGER, h AS LONG, ph AS LONG, r AS INTEGER, most AS LONG
+    BRF.lay = FALSE
+    IF UXW.frm <= 0 THEN EXIT SUB
+    UXW.fw = FD_STATE.dialogW: UXW.fh = _MAX(8, FD_STATE.dialogH - UXW.th)
+    FD_STATE.placesW = BRF.wantPl: FD_STATE.previewW = BRF.wantPv
+    FD_LAYOUT_clamp_panes
+    UX_use UXW.frm
+    ARTW_put "PLW", _TOSTR$(FD_STATE.placesW): ARTW_put "PVW", _TOSTR$(FD_STATE.previewW)
+    ARTW_put "SPV", _IIF(FD_CFG.showPreview <> 0 _ANDALSO (BRF.stack <> 0 _ORELSE FD_STATE.previewW > 0), "1", "0")
+    FOR low = 0 TO 2
+        ARTW_put "LOW", _TOSTR$(low)
+        r = UXD_update%(UXW.frm, UXW.fw, UXW.fh): UX_use UXW.frm
+        FLW.crH = "": FLW_sync
+        r = UXD_update%(UXW.frm, UXW.fw, UXW.fh): UX_use UXW.frm
+        h = UXW.fh - UX_box&("LI", 1) - _IIF(low = 0, 17, 0) ' (it keeps a height of its own when there is none)
+        IF h >= BRF_PANES_MIN THEN EXIT FOR
+    NEXT low
+    IF BRF.stack THEN
+        h = UX_box&("LI", 3): most = h - 4 - FLW_ROW * 2
+        ph = BRF.wantPvH: IF ph <= 0 THEN ph = h * 2 \ 5
+        ph = _MAX(40, _MIN(most, ph))
+        IF ph > most THEN ARTW_put "SPV", "0" ELSE ARTW_put "PVH", _TOSTR$(ph)
+        r = UXD_update%(UXW.frm, UXW.fw, UXW.fh): UX_use UXW.frm
+    END IF
+    IF r THEN FD_STATE.dirty = TRUE
+    FLW_geometry BRF_CTX
+    FLW.dirty = TRUE: FD_STATE.dirty = TRUE
+END SUB
+
+''
+' The context FLW_* get: the pointer in the panel's own px, its scale.
+SUB BRF_context
+    BRF_CTX.fs = BROWSER_ts!: BRF_CTX.w = FD_STATE.dialogW: BRF_CTX.h = FD_STATE.dialogH
+    BRF_CTX.imgHandle = FD_STATE.imgHandle: BRF_CTX.fontH = FLW.fnt: BRF_CTX.inputArmed = TRUE: BRF_CTX.moveDrag = 0: BRF_CTX.done = 0
+END SUB
+
+' =============================================================================
+' The mouse and the keys
+' =============================================================================
+
+''
+' BROWSER_mouse_input: FD_STATE has this frame's mouse, in the panel's px.
+SUB BRF_mouse
+    DIM jp AS INTEGER, t AS DOUBLE, taken AS INTEGER, b AS INTEGER, my AS INTEGER
+    IF BRF.frm <= 0 THEN EXIT SUB
+    BRF_in: BRF_context
+    BRF.over = TRUE: BRF.busy = 6
+    jp = (FD_STATE.mouseB1 <> 0 _ANDALSO FD_STATE.oldMouseB1 = 0)
+    BRF_CTX.mx = FD_STATE.mouseX: BRF_CTX.my = FD_STATE.mouseY: BRF_CTX.mb1raw = FD_STATE.mouseB1: BRF_CTX.mb2raw = FD_STATE.mouseB2: BRF_CTX.mwheel = FD_STATE.mouseWheel
+    BRF_CTX.justClicked = jp: BRF_CTX.dblClick = 0
+    IF jp THEN
+        t = TIMER(.001)
+        BRF_CTX.dblClick = (t - BRF.clickT >= 0 _ANDALSO BRF.clickT > 0 _ANDALSO (t - BRF.clickT < .4 _ORELSE ANIM_LOOP_TICK - BRF.clickN < 6) _ANDALSO ABS(FD_STATE.mouseX - BRF.clickX) < 5 _ANDALSO ABS(FD_STATE.mouseY - BRF.clickY) < 5)
+        BRF.clickT = t: BRF.clickN = ANIM_LOOP_TICK: IF BRF_CTX.dblClick THEN BRF.clickT = 0 ' (frames too: two quick clicks can be far apart when a frame is slow)
+        BRF.clickX = FD_STATE.mouseX: BRF.clickY = FD_STATE.mouseY
+    END IF
+    IF BRF_CTX.my >= UXW.th _ORELSE FLW.held <> 0 _ORELSE UXW.held <> 0 THEN taken = FLW_mouse%(BRF_CTX)
+    UX_use UXW.frm
+    b = (FD_STATE.mouseB1 AND 1) OR (FD_STATE.mouseB2 AND 2)
+    IF jp = 0 _ANDALSO (UXW.held AND 1) = 0 THEN b = b AND 2 ' (held since outside: no press here)
+    my = BRF_CTX.my - UXW.th
+    IF taken _ORELSE FLW.held <> 0 _ORELSE (my < 0 _ANDALSO UXW.held = 0) THEN
+        UXD_mouse UXW.frm, -1, -1, 0: UXW.held = 0
+        IF FLW.plHover > 0 THEN UX_host_status FLW_PL(FLW.plHover).path ' (leaving the form cleared it)
+    ELSE
+        UXD_mouse UXW.frm, BRF_CTX.mx, my, b: UXW.held = b
+    END IF
+    BRF.closeHv = (my < 0 _ANDALSO BRF_CTX.my >= 0 _ANDALSO BRF_CTX.mx >= FD_STATE.dialogW - UXW.th)
+    BRF_events
+    BRF_out
+END SUB
+
+SUB BRF_events ' what was clicked in the bars
+    DIM hit AS STRING
+    UX_use UXW.frm
+    DO WHILE UX_poll%
+        hit = "": IF UX_EVENT.kind = UX_EV_CLICK THEN hit = UCASE$(UX_EVENT.target)
+        IF LEN(hit) THEN BRF.busy = 6: FLW_read_fields: BRF_click hit: UX_use UXW.frm
+    LOOP
+END SUB
+
+SUB BRF_click (hit AS STRING)
+    IF hit <> "MK" THEN FLW_click BRF_CTX, hit: EXIT SUB
+    BRF_box TRUE: FLW_new_folder: BRF_box FALSE
+END SUB
+
+''
+' One of the small boxes, or the menu, comes / has gone: the panel stays as it is under it.
+SUB BRF_box (comes AS INTEGER)
+    IF comes THEN BROWSER.suspendDepth% = BROWSER.suspendDepth% + 1: EXIT SUB
+    BROWSER.suspendDepth% = BROWSER.suspendDepth% - 1
+    MOUSE_cleanup_after_dialog FALSE
+    BRF.busy = 6
+END SUB
+
+SUB BRF_leave ' the pointer went away
+    IF BRF.frm <= 0 _ORELSE BRF.over = 0 THEN EXIT SUB
+    BRF_in
+    UXD_mouse UXW.frm, -1, -1, 0
+    IF FLW.held = FLW_H_SEEK THEN FD_STATE.pvSeek = 0
+    UXW.held = 0: FLW.held = 0: FLW.later = 0
+    IF FLW.plHover <> 0 _ORELSE FD_STATE.hoverIndex <> -1 _ORELSE BRF.closeHv <> 0 THEN FLW.dirty = TRUE
+    FLW.plHover = 0: FD_STATE.hoverIndex = -1: BRF.closeHv = 0: FLW.curW = ""
+    UX_host_status ""
+    BRF_out
+    BRF.over = FALSE: BRF.busy = 6
+END SUB
+
+''
+' TRUE: a bar or a line of it is being dragged (the panel keeps the mouse, off it too).
+FUNCTION BRF_holding%
+    BRF_holding% = (BRF.frm > 0 _ANDALSO (FLW.held <> 0 _ORELSE BRF_W.held <> 0))
+END FUNCTION
+
+FUNCTION BRF_typing%
+    DIM keep AS LONG
+    IF BRF.frm <= 0 _ORELSE BROWSER.visible% = 0 _ORELSE BROWSER.autoHidden% <> 0 THEN EXIT FUNCTION
+    keep = UX_CUR: UX_use BRF.frm
+    BRF_typing% = UX_typing%
+    IF keep > 0 THEN UX_use keep
+END FUNCTION
+
+SUB BRF_blur
+    IF BRF.frm <= 0 THEN EXIT SUB
+    BRF_in
+    IF UX_typing% THEN UX_blur
+    IF FLW.typing THEN FLW_type_end
+    BRF_out
+    BRF.busy = 6
+END SUB
+
+''
+' The key k (a _KEYHIT code), and those after it, to the path or FIND while one has the keyboard.
+FUNCTION BRF_key% (k AS LONG)
+    DIM kk AS LONG, foc AS STRING, page AS LONG
+    IF k = 0 THEN EXIT FUNCTION
+    IF BRF_typing% = 0 THEN EXIT FUNCTION
+    BRF_key% = TRUE
+    BRF_in: BRF_context
+    kk = k
+    DO
+        foc = UCASE$(UX_focused$): page = _MAX(1, (FD_STATE.contentH - FLW_hdr%) \ FLW_cell_h% - 1)
+        SELECT CASE kk
+            CASE 27
+                IF FLW.typing THEN
+                    FLW_type_end
+                ELSE
+                    UX_blur: IF foc = "FIND" THEN UX_set "FIND", ""
+                END IF
+            CASE 13
+                UX_blur
+                IF FLW.typing THEN FLW_go UX_get$("PATH"), 0: IF FLW.typing THEN FLW.focus = "PATH"
+            CASE 18432, 20480, 18688, 20736
+                IF foc = "FIND" THEN FLW_move 0, _IIF(kk = 18432, -1, _IIF(kk = 20480, 1, _IIF(kk = 18688, -page, page))), FALSE
+            CASE ELSE
+                IF UXD_key%(UXW.frm, kk) = 0 THEN _LOGTRACE "BROWSER: no use for key" + STR$(kk)
+                UX_use UXW.frm
+        END SELECT
+        kk = _KEYHIT
+    LOOP UNTIL kk = 0 _ORELSE UX_typing% = 0
+    DO WHILE LEN(INKEY$): LOOP ' (the same presses wait there too: the Text tool would type them later)
+    BRF_out
+    BRF.busy = 6: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END FUNCTION
+
+' =============================================================================
+' A frame
+' =============================================================================
+
+''
+' Once a frame, the pointer on it or not (BROWSER_tick).
+SUB BRF_tick
+    STATIC wasB AS INTEGER ' (MOUSE.OLD_B1% has caught up by now)
+    DIM pr AS INTEGER, typed AS INTEGER, p AS STRING, k AS INTEGER
+    pr = (MOUSE.B1% <> 0 _ANDALSO wasB = 0): wasB = MOUSE.B1%
+    BRF_in
+    BRF_form_ready
+    IF UXW.frm <= 0 THEN BRF_out: EXIT SUB
+    BRF_context
+    typed = UX_typing%
+    IF pr _ANDALSO BRF.over = 0 _ANDALSO (typed <> 0 _ORELSE FLW.typing <> 0) THEN BRF_out: BRF_blur: BRF_in
+    IF BRF.lay THEN BRF_layout
+    IF BRF.busy > 0 _ORELSE typed <> 0 THEN
+        IF BRF.busy > 0 THEN BRF.busy = BRF.busy - 1
+        BRF_events
+        IF FLW.typing _ANDALSO FLW.focus = "" _ANDALSO UCASE$(UX_focused$) <> "PATH" THEN FLW_type_end ' (a click elsewhere)
+        FLW_read_fields
+        k = VAL(UX_get$("VIEW")): IF k <> FD_CFG.viewMode THEN FD_CFG.viewMode = k: FD_STATE.scrollOffset = 0: FLW_scroll_range: FLW_reveal: FLW.dirty = TRUE
+        IF (FD_CFG.showHidden <> 0) <> ARTW_on%("HID") THEN FD_CFG.showHidden = ARTW_on%("HID"): FLW_list: FLW_picked
+        IF (FD_CFG.showPreview <> 0) <> ARTW_on%("PVB") THEN FD_CFG.showPreview = ARTW_on%("PVB"): FLW_picked: BRF.lay = TRUE
+        FLW_state
+        FLW_sync
+        ARTW_put "HINT", _IIF(BRF.over, UX_STATUS, "")
+        IF BRF.lay THEN BRF_layout
+        IF UXD_update%(UXW.frm, UXW.fw, UXW.fh) THEN FD_STATE.dirty = TRUE
+        UX_use UXW.frm
+        FLW_geometry BRF_CTX
+        IF LEN(FLW.focus) THEN p = FLW.focus: FLW.focus = "": UXW_focus p: BRF.busy = 6
+        BROWSER_remember
+    END IF
+    FLW_thumbs
+    IF FLW.dirty THEN FD_STATE.dirty = TRUE
+    ' (what other parts of DRAW and the dumps read)
+    FD_STATE.navBackTop = FLW.backN - 1: FD_STATE.navFwdTop = FLW.fwdN - 1: FD_STATE.multiSelectCount = FLW.selN
+    FD_STATE.pathInputActive = FLW.typing: FD_STATE.searchFocus = (UCASE$(UX_focused$) = "FIND" _ANDALSO UX_typing% <> 0): FD_STATE.searchText = FLW.find: FD_STATE.searchLen = LEN(FLW.find)
+    BRF.pvbX = UX_box&("PVB", 0) + UX_box&("PVB", 2) \ 2: BRF.pvbY = UX_box&("PVB", 1) + UXW.th + UX_box&("PVB", 3) \ 2
+    FLW_dump BRF_CTX, TRUE
+    ' the right-click menu, once the row under it shows as selected
+    p = ""
+    IF FLW.menuIn > 0 THEN
+        FLW.menuIn = FLW.menuIn - 1: FRAME_IDLE% = FALSE: FD_STATE.dirty = TRUE
+        IF FLW.menuIn = 0 THEN
+            BRF_box TRUE: FLW_menu BRF_CTX, FLW.menuRow: BRF_box FALSE
+            p = FD_PLAT_trim_cstr$(FD_STATE.pendingOpenInDraw): FD_STATE.pendingOpenInDraw = ""
+        END IF
+    END IF
+    BRF_out
+    IF FD_STATE.dirty THEN FRAME_IDLE% = FALSE: SCENE_DIRTY% = TRUE
+    IF LEN(p) THEN BROWSER_open_in_draw p
+END SUB
+
+''
+' The panel's picture (FD_STATE.imgHandle), when something changed.
+SUB BRF_render
+    DIM d AS LONG, f AS LONG
+    BRF_in
+    BRF_form_ready
+    BRF_context
+    IF BRF.lay THEN BRF_layout
+    IF FD_STATE.dirty _ANDALSO FD_STATE.imgHandle < -1 THEN
+        FD_STATE.dirty = FALSE
+        d = _DEST: _DEST FD_STATE.imgHandle
+        CLS , THEME.PANEL_bg~&
+        IF UXW.frm > 0 THEN UXD_put UXW.frm, 0, UXW.th: UX_use UXW.frm: FLW_panes FD_STATE.imgHandle
+        _DEST FD_STATE.imgHandle
+        f = FPANEL_begin&: _PRINTMODE _KEEPBACKGROUND
+        FPANEL_title_bar FD_STATE.dialogW, "BROWSER", BRF.closeHv
+        _FONT f
+        _DEST d
+    END IF
+    BRF_out
+END SUB
+
+''
+' Its pictures at window px over it: at (sx, sy) on the screen, cut at sw x sh of the panel.
+SUB BRF_pictures (sx AS LONG, sy AS LONG, sw AS LONG, sh AS LONG)
+    DIM x AS LONG, y AS LONG, w AS LONG, h AS LONG
+    IF FLW.pics = 0 _ORELSE FLW.ovl >= -1 THEN EXIT SUB
+    x = CLNG(FLW.ox * FLW.fs): y = CLNG(FD_STATE.contentY * FLW.fs)
+    w = _MIN(_WIDTH(FLW.ovl), sw - x): h = _MIN(_HEIGHT(FLW.ovl), sh - y)
+    IF w > 0 _ANDALSO h > 0 THEN _PUTIMAGE (sx + x, sy + y), FLW.ovl, 0, (0, 0)-(w - 1, h - 1)
+END SUB
+
+''
+' Show folder p (Help > Examples).
+SUB BRF_go (p AS STRING)
+    BRF_in
+    FLW_go p, 0
+    BRF_out
+    BROWSER_remember
+    BRF.busy = 6: FD_STATE.dirty = TRUE
+END SUB

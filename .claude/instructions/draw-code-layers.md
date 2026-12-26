@@ -133,7 +133,9 @@ dialog `GUI/CODE-EFFECT` - see "Effects" below. Keep the runner generic: source 
   presets ASSETS/PRESETS/EFFECTS/<ID> from DEV/code-layers/preset-spec/EFFECTS/<ID>.txt
   (`presets.py build EFFECTS/<ID>`: effect ids may equal code-layer ids - WEAVE, GRID)); the user's: `<data>/EFFECTS/` (seeded with a `DRAW-LAYER.BM`
   copy, and `FX-KIT.BI/.BM` kept equal to the shipped ones by `CFX_keep_copy`); NEW copies
-  `ASSETS/CODE/NEW-EFFECT.draw.bas` there.
+  `ASSETS/CODE/NEW-EFFECT.draw.bas` there. EDIT (here, and the INSPECTOR's for a live effect:
+  `LFX_edit_file`) goes through `CFX_own_file$`: a shipped effect / shader is copied there first,
+  its `'../FX-KIT.` turned into `'FX-KIT.`; never `CLAY_edit_file` a file under ASSETS.
 - **The kit** `ASSETS/EFFECTS/FX-KIT.BI` (top: `$CONSOLE:ONLY`, ON ERROR, INPUT -> `PX()` +
   `FX_ORIG()`, `W&` / `H&`, `FX_FG~&` / `FX_BG~&` from `DRAW_DO_FG/BG`, a test picture by
   hand, `GOTO FX_Start`) + `FX-KIT.BM` (inputs, colour / blend modes, seeded noise, EDT

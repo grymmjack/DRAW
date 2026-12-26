@@ -10,8 +10,9 @@
 # asserts the result still contains many colours (not the ~2 of a B/W collapse).
 # The old code physically could not exceed 2 colours from the dither, so the
 # > 6 threshold is a hard guard.
+# QA-OPTIONS: DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
-
+source "$DRAW_ROOT/QA/fx-window-lib.sh"
 info "=== Posterize + Dither Colour Test ==="
 
 canvas_focus b
@@ -34,16 +35,14 @@ assert_no_crash
 STRIP_X=$(( CANVAS_CX - 90 )); STRIP_Y=$(( CANVAS_CY - 55 )); STRIP_W=180; STRIP_H=110
 
 # Open Posterize, turn on a dither mode, and apply.
-key question ; wait_for 0.5 "Command palette"
-type_text "Posterize" ; wait_for 0.5 "Filtered"
-key Return ; wait_for 0.7 "Posterize dialog open"
-# Dialog is centred; DITHER is now a DROPDOWN box ~ (478,311), OK ~ (414,395).
-# Open the dropdown, arrow to the first algorithm (index 1 = OFF is index 0),
-# and Enter to commit — keyboard nav avoids pixel-targeting a popup row.
-click 478 311 ; wait_for 0.4 "Dither dropdown open"
-key Down ; wait_for 0.2 "Highlight first algorithm"
-key Return ; wait_for 0.3 "Dither mode committed"
-click 414 395 ; wait_for 0.7 "Applied via OK"
+fx_open "Posterize" POSTERIZE
+fx_reset
+fx_click DITHER          # the list opens; Down = the first algorithm after OFF
+key Down; wait_for 0.2 "the first algorithm"
+key Return; wait_for 0.4 "picked"; fx_idle; fx_read
+[[ -n "$(fx_v DITHER)" && "$(fx_v DITHER)" != -1 ]] && pass "DITHER is on ($(fx_v DITHER))" || fail "DITHER is still '$(fx_v DITHER)'"
+screenshot "posterize-dither-window"
+fx_click OK; wait_for 0.5 "applied"
 assert_no_crash
 
 park_mouse

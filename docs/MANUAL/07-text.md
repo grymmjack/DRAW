@@ -410,7 +410,7 @@ Every number is a **slider with a number box beside it**: drag the slider, roll 
   - **DITHER:** from 0 to 1, how much of each cell's left-over colour is carried to the next cells. Higher gives smoother blends and more texture.
   - **SMOOTH:** higher means fewer shades that mix two different colours.
   - **DETAIL:** higher makes the characters follow edges pixel for pixel: sharper, with fewer shades.
-  - **ALL GLYPHS:** at 0% (the start) only blocks and shades are used. Higher lets the rest of the font (letters, lines) in where they fit an edge better.
+  - **ALL GLYPHS:** at 0% (the start) only blocks and shades are used. Higher lets the rest of the font (letters, lines) in where they fit an edge better. The letters you pick under **CHARACTERS** count only then.
   - Checkboxes for the shade characters, **HALF BLOCKS**, **ICE COLOURS** (bright backgrounds), and **INVERT (SWAP FG / BG)**, which swaps every cell's foreground and background (kaleidotron's *Invert*).
 - **PETSCII:** **ALL GLYPHS** runs from 0% (block characters only, the chunky look) to 100% (the whole set), and the screen colour is picked for you unless you set it. **PALETTE** picks the C=64 colours it is matched in, and the new layer gets them: **COLODORE** (DRAW's own), **PEPTO**, **PETMATE** or **VICE**.
 - **UNICODE:**

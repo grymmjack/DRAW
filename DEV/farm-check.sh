@@ -13,7 +13,7 @@
 #   DEV/farm-check.sh stats [HOST...]        # copy the hosts' QA results into the local qa-stats ledger
 #   QA_FARM_ENV='QA_TEST_TIMEOUT=1200' DEV/farm-check.sh qa ...   # extra env for the remote suite
 #
-# REF defaults to origin/<current branch>. Builds happen in each host's DRAW-fstest
+# REF defaults to origin/<current branch>; a bare branch name (main) means origin's. Builds happen in each host's DRAW-fstest
 # worktree (created if missing), never in the host's own checkout. Nothing opens a
 # window: builds are compile-only; titan's suite runs under Xvfb, mac / thinkpad drive
 # the real desktop (qa-harness drivers/macos, drivers/windows). Hosts = remote-dash.py.
@@ -61,6 +61,13 @@ host_os() { case "$1" in mac) echo macOS ;; titan) echo Linux ;; daw) echo "Wind
 
 host_line() { local h; for h in "${HOSTS[@]}"; do [[ "${h%%|*}" == "$1" ]] && { echo "$h"; return 0; }; done; return 1; }
 
+# far_ref REF - the REF to hand a host. A bare branch name ("main") would be the HOST's own
+# local branch there, which nothing pulls: a night's suite ran on code 361 commits old
+# (2026-12-25). So a branch origin has becomes origin/BRANCH; a SHA or a tag stays.
+far_ref() {
+    if [[ "$1" != origin/* ]] && git show-ref -q --verify "refs/remotes/origin/$1"; then echo "origin/$1"; else echo "$1"; fi
+}
+
 # remote script that syncs the worktree to REF and builds; prints "BUILD-OK <sha>" / "BUILD-FAIL"
 build_cmd() {
     local type=$1 dir=$2 comp=$3 ref=$4
@@ -106,6 +113,7 @@ EOF
 
 do_build() {
     local host=$1 ref=${2:-$REF_DEFAULT} line type dir comp out t0
+    ref=$(far_ref "$ref")
     line=$(host_line "$host") || { echo "unknown host $host"; return 2; }
     IFS='|' read -r _ type dir comp <<< "$line"
     t0=$(date +%s)
@@ -139,6 +147,7 @@ do_qa() {
     local host=$QA_HOST
     if host_line "${1:-}" >/dev/null; then host=$1; shift; fi
     local ref=${1:-$REF_DEFAULT} re=${2:-.} line type dir comp rdir probe=""
+    ref=$(far_ref "$ref")
     # the REGEX is matched against FILE names (foo.sh): one that matches none left the
     # remote test list empty, and the harness ran the WHOLE suite (2026-12-09: '^(a|b)$'
     # started 706 tests on mac + thinkpad) - check it against the local tests first

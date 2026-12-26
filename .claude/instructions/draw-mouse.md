@@ -110,3 +110,7 @@ toolbarW% = (TB_BTN_W * scale% * TB_COLS) + (TB_BTN_PADDING * scale% * (TB_COLS 
 ```
 
 Always use `TB_COLS` — never hardcode the column count.
+
+## Two presses in one frame (`MOUSE_AGAIN`)
+
+The drains read every waiting pointer event but the pipeline sees one button state a frame. On a slow frame a release and the next press both arrive at once, so button 1 looked held all along and the second click of a double-click was lost (2026-12-26). Both drains now stop at the second press and owe the rest: `MOUSE_AGAIN` = 3 down, 2 up, 1 down, 0 nothing owed, one step a frame, and `MOUSE_late_drain` leaves the queue alone while it is set. A press more than 4 viewport px from where the button was let go (`MOUSE_again_same%`) is no double-click: the last one counts, as before. Every place that drops the button state (`MOUSE_reset_buttons`, a dialog's cleanup, the suppress paths) sets it to 0 - a new one must too. Test: `mouse-double-click-slow-frame.sh`.

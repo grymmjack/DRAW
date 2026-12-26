@@ -73,7 +73,7 @@ click $(( VX + VW / 2 )) $(( VY + VH / 2 )); dk_park; dk_settle
 acpv; dk_p advcolorpicker; row_of advcolorpicker
 [[ "$VOPEN" == 1 ]] && pass "a click opens VARIATIONS" || fail "VARIATIONS open=$VOPEN after a click"
 if [[ "$P_SHOWN" != 0 && "$P_LIVE" != 0 ]] && (( P_W > W0 )); then pass "open, the ACP widens: $W0 -> $P_W"; else fail "open, the ACP is ${P_W} wide (was $W0; shown $P_SHOWN live $P_LIVE)"; fi
-(( C_H == H0 )) && pass "open, the row stays $C_H tall" || fail "open, the row is $C_H tall (want $H0)"
+(( C_H >= H0 && C_H <= 200 )) && pass "open, the row grows to fit three sliders ($H0 -> $C_H)" || fail "open, the row is $C_H tall (was $H0)"
 # the shade rows: every patch inside the panel, no two rows' patches overlap
 read -r nr ov out <<< "$(awk -v px="$P_X" -v py="$P_Y" -v pw="$P_W" -v ph="$P_H" '$1=="ACPR" {n++; x1[n]=$2; y1[n]=$3; x2[n]=$2+$4; y2[n]=$3+$5; if ($2<px || $3<py || $2+$4>px+pw || $3+$5>py+ph) o++} END {v=0; for (i=1;i<=n;i++) for (j=i+1;j<=n;j++) if (x1[i]<x2[j] && x1[j]<x2[i] && y1[i]<y2[j] && y1[j]<y2[i]) v++; print n+0, v, o+0}' "$DK_DUMP")"
 if (( nr == 0 )); then info "(no ACPR rows in the dump - skipped the overlap check)"
@@ -106,7 +106,7 @@ click $(( HX + HW / 2 )) $(( HY + 1 )); sleep 0.4
 click $(( SVX + SVW - 2 )) $(( SVY + 1 )); dk_park; dk_settle; cmix
 (( 16#${FG:0:2} > 200 && 16#${FG:2:2} < 110 && 16#${FG:4:2} < 60 )) && pass "the field picks in the row (FG $FG)" || fail "a pick in the row gave FG $FG, want red"
 
-# MORE opens: wider, as tall; the hex box lands inside the panel. Open it is
+# MORE opens: wider, the row as tall as its tallest part; the hex box lands inside the panel. Open it is
 # ~850 px wide: in the 958 px QA window that only fits alone in the row (a
 # crowded row drops the slot that does not fit), so the toolbox goes first
 H1=$C_H
@@ -119,12 +119,13 @@ click $(( MX + MW / 2 )) $(( MY + MH / 2 )); dk_park; dk_settle
 cmxm; cmix; dk_p colormixer; row_of colormixer
 [[ "$MOPEN" == 1 ]] && pass "a click opens MORE" || fail "MORE open=$MOPEN after a click"
 if [[ "$P_SHOWN" != 0 ]] && (( P_W > W1 )); then pass "open, the mixer widens: $W1 -> $P_W"; else fail "open, the mixer is $P_W wide (was $W1, shown $P_SHOWN)"; fi
-(( C_H == H0 )) && pass "open, the row stays $C_H tall" || fail "open, the row is $C_H tall (want $H0)"
+(( C_H >= H0 && C_H <= 200 )) && pass "open, the row grows to fit three sliders ($H0 -> $C_H)" || fail "open, the row is $C_H tall (was $H0)"
 # (open in a short row the strips take a column each: what does not fit the
 # room the row gives is left out - the panel never runs off the window)
 if (( XX >= P_X && XX + XW <= P_X + P_W && XY >= P_Y && XY + XH <= P_Y + P_H )); then pass "the hex box is inside the panel ($XX,$XY ${XW}x$XH)"
 elif (( P_X >= 0 && P_X + P_W <= 958 )); then pass "the hex strip is left out for room; the open mixer fits the window ($P_X..$(( P_X + P_W )))"
 else fail "the open mixer runs off the window ($P_X,$P_Y ${P_W}x$P_H), hex box $XX,$XY"; fi
+(( P_H <= C_H + 1 )) && pass "the row is as tall as the open mixer ($C_H)" || fail "the open mixer is cut off: $P_H tall in a row of $C_H"
 screenshot "dock-row-mixer-open"
 cmxm
 click $(( MX + MW / 2 )) $(( MY + MH / 2 )); dk_park; dk_settle

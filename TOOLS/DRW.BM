@@ -2488,8 +2488,9 @@ SUB DRW_load_from_png (filename AS STRING)
     LOOP
 
     IF found% THEN
-        ' Write decompressed project data to temp file for binary loader
-        tmpBin$ = filename$ + "~data.tmp"
+        ' Decompressed project data goes to a file of this DRAW's own for the binary loader (it was one beside
+        ' the document: a read-only folder has no room for it, and two DRAWs opening one file shared it)
+        tmpBin$ = PATHS_cache$("open-" + _TOSTR$(gj_getpid&) + "~data.tmp")
         fh%     = FREEFILE
         OPEN tmpBin$ FOR OUTPUT AS #fh%: CLOSE #fh% ' Truncate/create
         fh% = FREEFILE
@@ -2506,7 +2507,7 @@ SUB DRW_load_from_png (filename AS STRING)
             DIM drAxRaw AS STRING
             drAxRaw$ = _INFLATE$(MID$(drAxBlob$, 5), CVL(LEFT$(drAxBlob$, 4)))
             IF LEN(drAxRaw$) >= 4 THEN
-                tmpBin$ = filename$ + "~drawer.tmp"
+                tmpBin$ = PATHS_cache$("open-" + _TOSTR$(gj_getpid&) + "~drawer.tmp")
                 fh% = FREEFILE
                 OPEN tmpBin$ FOR OUTPUT AS #fh%: CLOSE #fh%
                 fh% = FREEFILE
@@ -2873,14 +2874,7 @@ END SUB
 '
 SUB DRW_new_canvas ()
     ' Prompt to save unsaved changes
-    IF CANVAS_DIRTY% THEN
-        POINTER_hide_for_dialog
-        DIM saveFirst AS INTEGER
-        saveFirst% = DRAW_message_box%("New Image", "You have unsaved changes. Continue without saving?", MB_BTN_YES_NO, MB_ICON_WARNING)
-        POINTER_show_after_dialog
-        MOUSE_cleanup_after_dialog FALSE
-        IF saveFirst% <> MB_RESULT_1 THEN EXIT SUB  ' User cancelled
-    END IF
+    IF DRAW_unsaved_ok%("New Image", "", "CANCEL") = 0 THEN EXIT SUB
 
     ' The NEW IMAGE dialog (GUI/NEW-IMAGE): size, background, frames, layers, grid
     DIM spec AS NEWIMG_SPEC
@@ -3009,18 +3003,12 @@ END SUB
 ' @return INTEGER TRUE when the document was created, FALSE when cancelled/invalid
 '
 FUNCTION DRW_new_from_image% (img AS LONG, title AS STRING)
-    DIM srcImg AS LONG, nW AS INTEGER, nH AS INTEGER, oldDest AS LONG, ans AS LONG
+    DIM srcImg AS LONG, nW AS INTEGER, nH AS INTEGER, oldDest AS LONG
     srcImg& = img&
     IF srcImg& >= -1 THEN EXIT FUNCTION
     nW% = _WIDTH(srcImg&)
     nH% = _HEIGHT(srcImg&)
-    IF CANVAS_DIRTY% THEN
-        POINTER_hide_for_dialog
-        ans& = DRAW_message_box%(title$, "You have unsaved changes. Continue without saving?", MB_BTN_YES_NO, MB_ICON_WARNING)
-        POINTER_show_after_dialog
-        MOUSE_cleanup_after_dialog FALSE
-        IF ans& <> MB_RESULT_1 THEN EXIT FUNCTION
-    END IF
+    IF DRAW_unsaved_ok%(title$, "", "CANCEL") = 0 THEN EXIT FUNCTION
     DRW_create_canvas_at_size nW%, nH%
     oldDest& = _DEST
     _DEST LAYERS(1).imgHandle&

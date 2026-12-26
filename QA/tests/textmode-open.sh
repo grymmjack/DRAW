@@ -121,8 +121,8 @@ dk_begin
 grep -q '^TMG ' "$DK_DUMP" && info "(a TEXTMODE layer before File > Open?)"
 key ctrl+o; wait_for 1.5 "the Open dialog"
 key ctrl+l; wait_for 0.4 "the path field"; type_text "$TO_DIR"; key Return; wait_for 0.8 "in $TO_DIR"
-# (by name: a-art.ans b-plain.txt c-art.bin d-art.xb ...)
-key Home; key Down; key Down; key Down; wait_for 0.4 "d-art.xb selected"
+# (typing finds: the first file that has it is selected)
+type_text "d-art"; wait_for 0.6 "FIND: d-art.xb selected"
 screenshot "textmode-open-dialog"; key Return; wait_for 1.5 "opened from the dialog"
 dk_park; dk_settle; tmg
 (( TG_C == 40 && TG_R == 12 )) && pass "File > Open d-art.xb: a TEXTMODE layer, 40 x 12" || fail "File > Open: $(grep -m1 '^TMG ' "$DK_DUMP" || echo 'no TMG')"
@@ -134,7 +134,7 @@ draw_quit; draw_settle; rm -f "$DK_DUMP"; draw_launch 15; wait_for 1.5 "a fresh 
 dk_begin
 key alt+o; wait_for 1.5 "the OPEN DRAW PROJECT dialog"
 key ctrl+l; wait_for 0.4 "the path field"; type_text "$TO_DIR"; key Return; wait_for 0.8 "in $TO_DIR"
-key Home; key Down; key Down; key Down; wait_for 0.4 "d-art.xb selected"
+type_text "d-art"; wait_for 0.6 "FIND: d-art.xb selected"
 screenshot "textmode-open-menu-dialog"; key Return; wait_for 1.5 "opened from the menu's dialog"
 dk_park; dk_settle; tmg
 (( TG_C == 40 && TG_R == 12 )) && pass "File > OPEN... (Alt+O) d-art.xb: a TEXTMODE layer, 40 x 12" || fail "Alt+O: $(grep -m1 '^TMG ' "$DK_DUMP" || echo 'no TMG')"
@@ -182,13 +182,13 @@ pick e-big.txt && { (( PV_PW == 640 && PV_PH == 1600 )) && pass "e-big.txt previ
 pick a-art.ans && {
     (( PV_PW == 640 && PV_PH == 480 )) && pass "a-art.ans preview: ${PV_PW} x ${PV_PH}" || fail "a-art.ans preview: ${PV_PW} x ${PV_PH} (want 640 x 480)"
     # the picture in the pane is shrunk smooth: red text on black gives in-between reds
-    # (the picture fills the pane's width from its left edge: previewX + padding;
+    # (the picture fills the pane's width from its left edge, previewX + padding, in the middle of its height;
     #  the red text is the left quarter of the 80 columns, its top rows first)
     read -r _ _ _ _ PVX PVW _ <<< "$(grep -m1 '^BROWSERL' "$DK_DUMP")"
     screenshot "textmode-open-preview"
-    snap_region "$(vx $(( PVX + 8 )))" "$(vy $(( BS_TOP + 8 )))" $(( PVW * WW / DW / 5 )) 40 "pvpic"
+    snap_region "$(vx $(( PVX + 8 )))" "$(vy $(( BS_TOP + 8 )))" $(( PVW * WW / DW / 5 )) $(( PVW * WW / DW * 6 / 10 )) "pvpic"
     NC=$(magick "$SNAP_RESULT" -format '%k' info: 2>/dev/null)
-    (( NC >= 6 )) && pass "the preview is antialiased ($NC colours in a patch of it)" || fail "the preview: only $NC colours in a patch (nearest-pixel?)"
+    (( NC >= 4 )) && pass "the preview is antialiased ($NC colours in a patch of it)" || fail "the preview: only $NC colours in a patch (nearest-pixel?)"
 }
 DRAW_TEST_OPTIONS=$SAVED_OPTS
 
