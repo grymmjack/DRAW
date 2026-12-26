@@ -184,7 +184,15 @@ cd_wait_idle 90 || fail "crash.draw.bas never finished (a dialog waiting?): $(cd
 CL=$(grep '^CLAY ' "$CD_DUMPF" | grep ' crash.draw.bas|')
 read -r _ _ CST _ <<< "$CL"
 [[ "$CST" == 2 && "${CL#*|}" == *"Illegal function call"* ]] && pass "an untrapped runtime error: error state, [${CL#*|}], no dialog" || fail "crash layer [$CL]"
-pgrep -f "CODE/.*/layer\.ru[n]" >/dev/null && fail "the program is still running (waiting on a dialog?)" || pass "the program ended"
+cd_running() { # a layer program of this DRAW (other tests run theirs beside it: told apart by the checkout in their environment)
+    local p
+    for p in $(pgrep -f "CODE/.*/layer\.ru[n]"); do
+        [[ -r /proc/$p/environ ]] || { [[ -d /proc ]] || return 0; continue; }
+        grep -qzF "$DRAW_ROOT" "/proc/$p/environ" 2>/dev/null && return 0
+    done
+    return 1
+}
+cd_running && fail "the program is still running (waiting on a dialog?)" || pass "the program ended"
 rm -f "$CD_DUMPF.drop"
 assert_no_crash
 
