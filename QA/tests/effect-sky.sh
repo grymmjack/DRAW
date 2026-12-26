@@ -26,7 +26,7 @@ BEFORE="$SNAP_RESULT"
 open_effect 6 5 ; wait_for 0.5 "Render Sky dialog open"
 screenshot "sky-dialog"
 fx_idle; fx_click SMODE2 ; wait_for 0.2 "Mode -> space"
-key Return ; wait_for 0.7 "Applied (OK), dialog closed"
+key Return ; wait_for 0.7 "Applied (OK), dialog closed"; fx_closed
 assert_no_crash
 
 park_mouse

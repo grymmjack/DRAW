@@ -37,7 +37,7 @@ BEFORE="$SNAP_RESULT"
 open_effect 2 1 ; wait_for 0.5 "Long Shadow dialog open"
 screenshot "longshadow-dialog"
 fx_idle; fx_slide LENGTH 97 ; wait_for 0.2 "Length up"
-key Return ; wait_for 0.7 "Applied (OK), dialog closed"
+key Return ; wait_for 0.7 "Applied (OK), dialog closed"; fx_closed
 assert_no_crash
 
 park_mouse

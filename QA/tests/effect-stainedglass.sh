@@ -34,7 +34,7 @@ BEFORE="$SNAP_RESULT"
 
 open_effect 4 1 ; wait_for 0.5 "Stained Glass dialog open"
 screenshot "stainedglass-dialog"
-key Return ; wait_for 0.7 "Applied (OK), dialog closed"
+key Return ; wait_for 0.7 "Applied (OK), dialog closed"; fx_closed
 assert_no_crash
 
 park_mouse
@@ -56,7 +56,7 @@ key ctrl+z ; wait_for 0.6 "Undo the stained glass"
 open_effect 4 1 ; wait_for 0.5 "Stained Glass dialog open (again)"
 fx_idle; fx_slide BDR 1 ; fx_is "$(fx_v BDR)" 0 "BORDER at its left end"
 screenshot "stainedglass-dialog-border0"
-key Return ; wait_for 0.7 "Applied with BORDER 0"
+key Return ; wait_for 0.7 "Applied with BORDER 0"; fx_closed
 assert_no_crash
 park_mouse
 snap_region "$GX" "$GY" "$GW" "$GH" "stainedglass-border0"

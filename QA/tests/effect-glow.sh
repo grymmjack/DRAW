@@ -36,7 +36,7 @@ open_effect 1 0 ; wait_for 0.5 "Glow dialog open"
 screenshot "glow-dialog"
 fx_idle; fx_slide GLRADIUS 85 ; wait_for 0.2 "Radius up"
 fx_slide GLINTEN 92 ; wait_for 0.2 "Intensity up"
-key Return ; wait_for 0.7 "Applied (OK), dialog closed"
+key Return ; wait_for 0.7 "Applied (OK), dialog closed"; fx_closed
 assert_no_crash
 
 park_mouse

@@ -37,7 +37,7 @@ BEFORE="$SNAP_RESULT"
 open_effect 1 2 ; wait_for 0.5 "Vignette dialog open"
 screenshot "vignette-dialog"
 fx_idle; fx_slide STRENGTH 97 ; wait_for 0.2 "Strength up"
-key Return ; wait_for 0.7 "Applied (OK), dialog closed"
+key Return ; wait_for 0.7 "Applied (OK), dialog closed"; fx_closed
 assert_no_crash
 
 park_mouse

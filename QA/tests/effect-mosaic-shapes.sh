@@ -51,7 +51,7 @@ for i in 1 2 3 4; do key Down; done
 wait_for 0.2 "Highlight Voronoi"
 key Return ; wait_for 0.3 "Shape = Voronoi"
 screenshot "mosaic-shape-voronoi"
-fx_click OK ; wait_for 0.7 "Applied (OK)"
+fx_click OK ; wait_for 0.7 "Applied (OK)"; fx_closed
 assert_no_crash
 
 park_mouse
