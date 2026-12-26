@@ -25,6 +25,7 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - A second menu that is taller than the window scrolls: with the wheel, the arrows at its ends or the keys. Its last rows used to be out of reach on a small screen.
 - Fixed: `Right` went to the next menu of the bar when the pointer had opened a second menu; it goes into that menu.
 - The Text bar's lists (font, size, style, and the TEXTMODE ones) take the same keys: arrows, `Enter`, `Esc`, a letter. `Right` goes into a font folder, `Left` comes back.
+- A UNICODE layer saved as `.ans` keeps its colors (256 and 24-bit). They used to become the nearest of the 16.
 - Fixed: grey rows in second menus looked normal and could be clicked.
 - **OPEN, SAVE and CHOOSE A FOLDER are a new window** (manual Ch. 10, *The file window*): one click picks, a double-click opens. Click any part of the path to go there, type to find a file, and see more of it in the preview. Your places, the usual folders and the last four you used are at the left. Saving has a button for each type and says what that type keeps.
 - **Saving over a file asks in the window itself**: the button turns into REPLACE IT and a line says why. It used to write over the file without a word when the ending was added for you.

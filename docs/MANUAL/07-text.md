@@ -241,7 +241,7 @@ A cell still has only two colors. Where a third comes in, the nearest of the two
 
 In a saved text file a symbol that takes one column in a terminal, like ✂, has a space after it, so the columns line up. An emoji takes two columns by itself and is saved as it is.
 
-Save it with **Export As** as `.utf8ans` (24-bit colors) or `.txt`, or as a picture. Every other text format gets the nearest ANSI cells, and the status bar says how many characters became `?`. Changing KIND back to ANSI does the same to the layer; `Ctrl+Z` brings it back. UTF-8 art with characters DOS never had opens as a UNICODE layer by itself.
+Save it with **Export As** as `.utf8ans` (24-bit colors) or `.txt`, or as a picture. An `.ans` keeps the colors and gets the nearest DOS characters; the other text formats get the nearest of the 16 colors too. The status bar says how many characters became `?`. Changing KIND back to ANSI does the same to the layer; `Ctrl+Z` brings it back. UTF-8 art with characters DOS never had opens as a UNICODE layer by itself.
 
 ### Fill on a TEXTMODE layer
 

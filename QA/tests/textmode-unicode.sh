@@ -28,6 +28,8 @@ is "$(grep -o '38;2;[0-9]*;7;9' "$VX/a.utf8ans" | sort -u | wc -l)" 40 "forty sh
 is "$(vx_px "$VX/a.png" 1,1)" 0AC81EFF "a sextant's part"; is "$(vx_px "$VX/a.png" 1,9)" 000000FF "and none below it"
 vx_run b "$VX/a.utf8ans" --export "$VX/b.png"; is "$(compare -metric AE "$VX/a.png" "$VX/b.png" null: 2>&1 | cut -d' ' -f1)" 0 "opened again: the same"
 LC_ALL=C grep -q $'\xe2' "$VX/a.ans" && fail "UTF-8 in an .ans" || pass "the .ans is CP437"
+COLS="$(LC_ALL=C grep -aoE '[34]8;(5;[0-9]+|2;[0-9]+;[0-9]+;[0-9]+)' "$VX/a.ans" | sort -u | wc -l)"
+(( COLS > 0 )) && pass "the .ans keeps its colors ($COLS past the 16)" || fail "the .ans has only the 16: $(tr '\033' '^' < "$VX/a.ans" | head -c 160)"
 vx_run s "$VX/in.utf8ans" --export "$VX/s.draw"; vx_run t "$VX/s.draw" --export "$VX/t.utf8ans"; cmp -s "$VX/a.utf8ans" "$VX/t.utf8ans" && pass "saved in a .draw and back" || fail "the .draw lost something"
 
 python3 - "$VX/many.utf8ans" <<'PY'
