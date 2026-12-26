@@ -116,6 +116,8 @@ TYPE MENU_FLY_OBJ
     item  AS INTEGER ' ... its MENU_ITEMS row
     rowY  AS INTEGER ' ... where that row is
     hover AS INTEGER ' its lit row, -1 = none
+    scroll    AS INTEGER ' one taller than the window: px gone at the top, the most there can be
+    scrollMax AS INTEGER
     x     AS INTEGER
     y     AS INTEGER
     w     AS INTEGER
