@@ -145,13 +145,15 @@ THEME.MENU_BAR_divider~&     = _RGB32(121, 121, 121)                        ' Sa
 THEME.MENU_BAR_sel_bg~&      = _RGB32(85, 85, 85)                           ' #555555 - darker highlight
 THEME.MENU_BAR_sel_fg~&      = _RGB32(255, 255, 255)                        ' White text on highlight
 THEME.MENU_BAR_disabled_fg~& = _RGB32(80, 80, 80)                           ' #505050 - dimmed disabled text
-THEME.MENU_SUB_bg~&          = _RGB32(121, 121, 121)                        ' #797979 - medium gray submenu
-THEME.MENU_SUB_fg~&          = _RGB32(0, 0, 0)                              ' Black text
-THEME.MENU_SUB_border~&      = _RGB32(0, 0, 0)                              ' Black border
-THEME.MENU_SUB_divider~&     = _RGB32(85, 85, 85)                           ' #555555 - subtle divider
-THEME.MENU_SUB_sel_bg~&      = _RGB32(85, 85, 85)                           ' #555555 - darker highlight
-THEME.MENU_SUB_disabled_fg~& = _RGB32(80, 80, 80)                           ' #505050 - dimmed disabled text
-THEME.MENU_SUB_sel_fg~&      = _RGB32(255, 255, 255)                        ' White text on highlight
+THEME.MENU_SUB_bg~&          = _RGB32(30, 30, 30)                          ' dark, as the windows
+THEME.MENU_SUB_fg~&          = _RGB32(208, 208, 208)                       ' Light text
+THEME.MENU_SUB_border~&      = _RGB32(106, 106, 106)                       ' A light edge
+THEME.MENU_SUB_divider~&     = _RGB32(60, 60, 60)                          ' Subtle rule
+THEME.MENU_SUB_sel_bg~&      = _RGB32(70, 100, 140)                        ' The row under the pointer
+THEME.MENU_SUB_disabled_fg~& = _RGB32(108, 108, 108)                       ' Not here right now
+THEME.MENU_SUB_sel_fg~&      = _RGB32(255, 255, 255)                       ' White text on it
+THEME.MENU_SUB_mark~&        = _RGB32(255, 220, 0)                         ' The mark in a box that is on
+THEME.MENU_SUB_delete_fg~&   = _RGB32(255, 128, 128)                       ' A row that deletes
 
 ' --- Layer panel ---
 THEME.LAYER_PANEL_header_height%      = 16                                  ' Header bar height in pixels
@@ -351,13 +353,13 @@ THEME.PALETTE_STRIP_sel_border_outer~&   = _RGB32(255, 255, 255)            ' Se
 THEME.PALETTE_STRIP_sel_border_inner~&   = _RGB32(0, 0, 0)                  ' Selected swatch inner border
 THEME.PALETTE_STRIP_inact_border_outer~& = _RGB32(80, 80, 80)               ' Inactive swatch outer border
 THEME.PALETTE_STRIP_inact_border_inner~& = _RGB32(0, 0, 0)                  ' Inactive swatch inner border
-THEME.PALETTE_MENU_bg~&                  = _RGB32(40, 40, 40)               ' Palette menu background
-THEME.PALETTE_MENU_fg~&                  = _RGB32(200, 200, 200)            ' Palette menu text
-THEME.PALETTE_MENU_hover_bg~&            = _RGB32(70, 70, 70)               ' Palette menu hover background
-THEME.PALETTE_MENU_selected_bg~&         = _RGB32(80, 100, 120)             ' Palette menu selected background
-THEME.PALETTE_MENU_border~&              = _RGB32(100, 100, 100)            ' Palette menu border
+THEME.PALETTE_MENU_bg~&                  = _RGB32(30, 30, 30)               ' Palette menu background
+THEME.PALETTE_MENU_fg~&                  = _RGB32(208, 208, 208)            ' Palette menu text
+THEME.PALETTE_MENU_hover_bg~&            = _RGB32(70, 100, 140)               ' Palette menu hover background
+THEME.PALETTE_MENU_selected_bg~&         = _RGB32(44, 48, 56)             ' Palette menu selected background
+THEME.PALETTE_MENU_border~&              = _RGB32(106, 106, 106)            ' Palette menu border
 THEME.PALETTE_MENU_current_fg~&          = _RGB32(255, 255, 255)            ' Palette menu current item text
-THEME.PALETTE_MENU_scroll_fg~&           = _RGB32(150, 150, 150)            ' Palette menu scroll indicator
+THEME.PALETTE_MENU_scroll_fg~&           = _RGB32(208, 208, 208)            ' Palette menu scroll indicator
 THEME.PALETTE_MENU_item_height%          = 12                               ' Palette menu item height
 
 ' --- Screen overlays ---
@@ -725,8 +727,8 @@ THEME.LOSPEC_checkbox_border~&   = _RGB32(90, 90, 90)
 THEME.LOSPEC_checkbox_fill~&     = _RGB32(40, 80, 160)
 THEME.LOSPEC_checkbox_dl_fill~&  = _RGB32(40, 120, 60)
 THEME.LOSPEC_downloaded_fg~&     = _RGB32(100, 190, 120)
-THEME.PALETTE_MENU_SEP_fg~&      = _RGB32(110, 110, 120)
-THEME.PALETTE_MENU_SEP_bg~&      = _RGB32(22, 22, 34)
+THEME.PALETTE_MENU_SEP_fg~&      = _RGB32(108, 108, 108)
+THEME.PALETTE_MENU_SEP_bg~&      = _RGB32(30, 30, 30)
 
 ' =============================================================================
 ' ICON BARS - the edit / advanced bar, toolbox and workflow buttons, button lists
@@ -886,15 +888,15 @@ THEME.BAR_item_hover_border~&            = _RGB32(200, 200, 200)                
 THEME.BAR_item_sel_border~&              = _RGB32(80, 80, 160)                     ' Outline of the chosen cell
 THEME.BAR_scrollbar_track~&              = _RGB32(38, 38, 52)                      ' Grid scrollbar track
 THEME.BAR_scrollbar_thumb~&              = _RGB32(200, 200, 200)                   ' Grid scrollbar thumb
-THEME.BAR_dropdown_bg~&                  = _RGB32(32, 32, 48)                      ' List background
-THEME.BAR_dropdown_fg~&                  = _RGB32(200, 200, 200)                   ' Item text, the list's arrows and scroll marks
-THEME.BAR_dropdown_border~&              = _RGB32(64, 64, 64)                      ' List outline
-THEME.BAR_dropdown_divider~&             = _RGB32(64, 64, 64)                      ' Lines between groups of items
-THEME.BAR_dropdown_hover_bg~&            = _RGB32(45, 55, 110)                     ' Item under the pointer
-THEME.BAR_dropdown_hover_fg~&            = _RGB32(230, 230, 255)                   ' Item text under the pointer
+THEME.BAR_dropdown_bg~&                  = _RGB32(30, 30, 30)                      ' List background
+THEME.BAR_dropdown_fg~&                  = _RGB32(208, 208, 208)                   ' Item text, the list's arrows and scroll marks
+THEME.BAR_dropdown_border~&              = _RGB32(106, 106, 106)                      ' List outline
+THEME.BAR_dropdown_divider~&             = _RGB32(60, 60, 60)                      ' Lines between groups of items
+THEME.BAR_dropdown_hover_bg~&            = _RGB32(70, 100, 140)                     ' Item under the pointer
+THEME.BAR_dropdown_hover_fg~&            = _RGB32(255, 255, 255)                   ' Item text under the pointer
 THEME.BAR_dropdown_preview_fg~&          = _RGB32(235, 238, 245)                   ' Font preview strip text (Settings' FONT_PREVIEW_FG wins when set)
 THEME.BAR_dropdown_preview_bg~&          = _RGB32(22, 24, 30)                      ' Font preview strip background (Settings' FONT_PREVIEW_BG wins when set)
-THEME.BAR_dropdown_sel_bg~&              = _RGB32(60, 80, 160)                     ' The current item
+THEME.BAR_dropdown_sel_bg~&              = _RGB32(44, 48, 56)                     ' The current item
 
 ' =============================================================================
 ' TEXT BAR - Rich text formatting bar (below menu bar when text tool active)
@@ -909,11 +911,11 @@ THEME.TEXT_BAR_BTN_FG~&                 = _RGB32(200, 200, 200)
 THEME.TEXT_BAR_BTN_BORDER~&             = _RGB32(64, 64, 80)
 THEME.TEXT_BAR_ICON_SELECTED_OPACITY%   = 255
 THEME.TEXT_BAR_ICON_DESELECTED_OPACITY% = 100
-THEME.TEXT_BAR_DROPDOWN_BG~&            = _RGB32(32, 32, 48)
-THEME.TEXT_BAR_DROPDOWN_FG~&            = _RGB32(200, 200, 200)
-THEME.TEXT_BAR_DROPDOWN_HIGHLIGHT~&     = _RGB32(60, 80, 160)
-THEME.TEXT_BAR_DROPDOWN_HOVER_BG~&      = _RGB32(45, 55, 110)
-THEME.TEXT_BAR_DROPDOWN_HOVER_FG~&      = _RGB32(230, 230, 255)
+THEME.TEXT_BAR_DROPDOWN_BG~&            = _RGB32(30, 30, 30)
+THEME.TEXT_BAR_DROPDOWN_FG~&            = _RGB32(208, 208, 208)
+THEME.TEXT_BAR_DROPDOWN_HIGHLIGHT~&     = _RGB32(44, 48, 56)
+THEME.TEXT_BAR_DROPDOWN_HOVER_BG~&      = _RGB32(70, 100, 140)
+THEME.TEXT_BAR_DROPDOWN_HOVER_FG~&      = _RGB32(255, 255, 255)
 ' Icon filenames (from ASSETS/THEMES/{theme}/IMAGES/TEXTBAR/)
 THEME.TEXT_BAR_ICON_BOLD$        = "IMAGES/TEXTBAR/tb-bold.png"
 THEME.TEXT_BAR_ICON_ITALIC$      = "IMAGES/TEXTBAR/tb-italic.png"

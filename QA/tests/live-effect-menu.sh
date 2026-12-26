@@ -15,7 +15,7 @@ add() { # ROW: right-click it, ADD LIVE EFFECT
     right_click $(( P_X + P_W / 2 )) $(( P_Y + G_HDR + $1 * G_ROW + G_ROW / 2 )); wait_for 0.6 "the layer menu"; dk_settle; menu
     for _ in 1 2 3 4 5 6; do [[ "$M_OPEN" == -1 ]] && break; sleep 0.3; menu; done
     dk_lpmenu_show 3940; ry=$DK_MR_Y; [[ -n "$ry" ]] || { fail "no ADD LIVE EFFECT row"; key Escape; return; }
-    click $(( M_X + M_W / 2 )) $(( ry + DK_MR_H / 2 )); wait_for 0.8 "ADD LIVE EFFECT"; dk_park; dk_settle
+    click $DK_MR_X $(( ry + DK_MR_H / 2 )); wait_for 0.8 "ADD LIVE EFFECT"; dk_park; dk_settle
 }
 up() { # WHAT: the panel is on the screen, on the effects page
     dk_p layerprops; local t; t=$(grep -m1 '^LPP ' "$DK_DUMP")

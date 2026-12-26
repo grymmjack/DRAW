@@ -20,7 +20,7 @@ source "$DRAW_ROOT/QA/dock-lib.sh"
 
 hp_vis() { awk '$1 == "HISTP" {print $2; exit}' "$DK_DUMP"; }
 view_open() {
-    dk_park; dk_settle
+    dk_mb_close; dk_park; dk_settle
     read -r _ _ VX VW <<< "$(grep -m1 '^MROOT view ' "$DK_DUMP")"
     click $(( VX + VW / 2 )) 6; wait_for 0.6 "VIEW menu open"
     for _w in $(seq 1 30); do grep -q '^MENUI' "$DK_DUMP" && break; sleep 0.1; done

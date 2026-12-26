@@ -69,7 +69,7 @@ dk_p layers
 right_click $(( P_X + 40 )) $(( P_Y + 26 )); wait_for 0.5 "layer menu"; dk_settle
 registered layerctx "layer context menu"
 popup_rect popup && steady "layer menu" "$PX" "$PY" "$PW" "$PH"
-key Escape; closed "layer context menu"
+key Escape; dk_settle; key Escape; closed "layer context menu" # (the first Esc may close a second menu only)
 
 # --- drawer context menu (probe down the drawer for a bin slot) ----------------------------
 if dk_visible drawer; then
@@ -119,7 +119,7 @@ if [[ -n "$ST_Y" ]]; then
     registered stripsize "color strip size menu"
     read -r _ MX MY MW _ <<< "$(grep -m1 '^PSM ' "$DK_DUMP")"
     [[ -n "$MX" ]] && steady "strip menu" "$MX" "$MY" "$MW" $(( 4 * 12 + 4 ))
-    key Escape; closed "color strip size menu"
+    key Escape; dk_settle; key Escape; closed "color strip size menu" # (the first Esc may close a second menu only)
 fi
 
 # --- the lightbox's loop menu (a sheet of 7 16x16 frames) ----------------------------------------

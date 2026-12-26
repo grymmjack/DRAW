@@ -55,7 +55,7 @@ mp_btn 1 "previous group"; mp_read
 
 # --- the group dropdown (a click on the name) -----------------------------------------
 dmenu() { read -r _ D_OPEN D_PANEL _ D_X D_Y D_W D_N <<< "$(grep -m1 '^DMENU ' "$DK_DUMP")"; }
-drow() { R_Y=""; read -r _ _ _ R_Y R_H R_CK <<< "$(awk -v v="$1" '$1 == "DMENUR" && $3 == v' "$DK_DUMP" | head -1)"; [[ -n "$R_Y" ]]; }
+drow() { R_Y=""; read -r _ _ _ R_Y R_H R_CK _ <<< "$(awk -v v="$1" '$1 == "DMENUR" && $3 == v' "$DK_DUMP" | head -1)"; [[ -n "$R_Y" ]]; }
 mp_btn 5 "the group dropdown"; dmenu
 (( D_OPEN != 0 && D_PANEL == 11 )) && pass "the group name opens a dropdown" || fail "dropdown: DMENU open '$D_OPEN' panel '$D_PANEL' (want 11)"
 NROWS=$(awk '$1 == "DMENUR" && $3 > 100' "$DK_DUMP" | wc -l)

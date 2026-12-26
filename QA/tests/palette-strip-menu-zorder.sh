@@ -19,7 +19,7 @@
 #    (no stale boxes copied over them)
 #  - no tooltip while it is open
 #
-# Dump: PSTRIP y h ... | PSM rx ry rw subRow sbX sbY sbW sbN | SCR w h ... |
+# Dump: PSTRIP y h ... | PSM rx ry rw subRow sbX sbY sbW | PSMR row value y h checked x w lit level (1: in the second menu) | SCR w h ... |
 # P drawer ... (dock-lib.sh) | PSURF id on k. Rows 12 px from the box top + 2.
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt HELP_CARD_ENABLED=FALSE
 # (tooltips stay on: the menu must hold them off)
@@ -29,7 +29,7 @@ info "=== Color strip menu: on top ==="
 dk_begin
 
 strip() { read -r _ ST_Y ST_H ST_FIT <<< "$(grep -m1 '^PSTRIP ' "$DK_DUMP")"; }
-psm() { PM_RX=""; read -r _ PM_RX PM_RY PM_RW PM_SUB PM_SX PM_SY PM_SW PM_SN <<< "$(grep -m1 '^PSM ' "$DK_DUMP")"; }
+psm() { PM_RX=""; read -r _ PM_RX PM_RY PM_RW PM_SUB PM_SX PM_SY PM_SW <<< "$(grep -m1 '^PSM ' "$DK_DUMP")"; PM_SN=$(awk '$1=="PSMR" && $10==1' "$DK_DUMP" | wc -l); }
 row_y() { echo $(( $1 + 2 + $2 * 12 + 6 )); }
 # NAME DPID VALUE: right-click NAME's handle, pick its menu row VALUE (20 Auto, 20+k = kx)
 pick_scale() {
@@ -100,7 +100,7 @@ hover $(( PM_RX + PM_RW / 2 )) "$(row_y "$PM_RY" 0)"; wait_for 0.6 "back on row 
 snap_region $(( PM_RX + 2 )) $(( PM_RY + 2 + 2 * 12 )) $(( PM_RW - 4 )) 22 "rows-2-3-b"; B=$SNAP_RESULT
 assert_regions_same "$A" "$B" "rows 2-3 unchanged while the pointer moves on row 0 (no stale boxes over them)"
 
-key Escape; wait_for 0.5 "closed"; dk_settle; psm
+key Escape; dk_settle; key Escape; wait_for 0.5 "closed"; dk_settle; psm
 [[ -z "$PM_RX" ]] && pass "Esc closes it" || fail "the menu stayed after Esc"
 (( DRAWER_1X )) && pick_scale drawer 3 20
 assert_no_crash

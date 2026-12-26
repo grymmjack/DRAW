@@ -3728,6 +3728,7 @@ END SUB
 SUB DRAWER_sets_menu_build (itemCount AS INTEGER)
     DIM i AS INTEGER, cur AS INTEGER, nm AS STRING, p AS INTEGER, up AS INTEGER, dn AS INTEGER, last AS INTEGER
     POPUP_MENU_clear_items
+    POPUP_COL = 1 ' (the column beside the menu)
     itemCount% = 0
     IF DRAWER_DSET_COUNT% < 1 THEN EXIT SUB
     POPUP_MENU_set_item itemCount%, UCASE$(DRAWER_set_mode_name$(DRAWER.mode%)) + " SETS", "", -1, POPUP_MENU_FLAG_DISABLED
@@ -3743,7 +3744,7 @@ SUB DRAWER_sets_menu_build (itemCount AS INTEGER)
         p = _INSTRREV(nm, "/")
         IF p > 0 THEN nm = MID$(nm, p + 1)
         IF LCASE$(RIGHT$(nm, 5)) = ".dset" THEN nm = LEFT$(nm, LEN(nm) - 5)
-        POPUP_MENU_set_item itemCount%, nm, "", DRAWER_CONTEXT_SET + i, POPUP_MENU_FLAG_RAW OR _IIF(i = cur, POPUP_MENU_FLAG_CHECKED, 0)
+        POPUP_MENU_set_item itemCount%, nm, "", DRAWER_CONTEXT_SET + i, POPUP_MENU_FLAG_RAW OR POPUP_round%(i = cur)
         itemCount% = itemCount% + 1
     NEXT i
     IF dn THEN POPUP_MENU_set_item itemCount%, "- MORE BELOW -", "", DRAWER_CONTEXT_SETS_DOWN, 0: itemCount% = itemCount% + 1
@@ -3768,6 +3769,40 @@ SUB DRAWER_sets_window (up AS INTEGER, dn AS INTEGER, last AS INTEGER)
     r = k - ABS(up)
     IF DRAWER_SETS_TOP + r - 1 < n THEN dn = -1: r = r - 1
     last = DRAWER_SETS_TOP + r - 1
+END SUB
+
+''
+' A key for the open menu (POPUP_keys%): Right goes over to the SETS column, Left comes
+' back; while it is there the item table holds that column. k = "" when it was used.
+SUB DRAWER_menu_key_side (k AS STRING)
+    DIM n AS INTEGER, i AS INTEGER
+    IF DRAWER.contextMenuOpen% = 0 _ORELSE DRAWER_SETS_N = 0 THEN EXIT SUB
+    IF POPUP_KEY_COL = 0 _ANDALSO k = CHR$(0) + CHR$(77) _ANDALSO POPUP_SUB_OPEN < 0 THEN
+        IF POPUP_KB = 0 THEN POPUP_KB_X = POPUP_PTR_X: POPUP_KB_Y = POPUP_PTR_Y
+        POPUP_KB = TRUE: POPUP_KEY_COL = 1: POPUP_ROW = -1
+        DRAWER_sets_menu_build n
+        FOR i = 0 TO n - 1: IF POPUP_MENU_FLAGS(i) AND POPUP_MENU_FLAG_CHECKED THEN POPUP_ROW = i
+        NEXT i
+        POPUP_N = n
+        IF POPUP_ROW < 0 THEN POPUP_ROW = POPUP_next_row%(-1, -1, 1, "")
+        POPUP_changed
+        k = ""
+    ELSEIF POPUP_KEY_COL THEN
+        DRAWER_sets_menu_build n
+        POPUP_N = n
+        IF k = CHR$(0) + CHR$(75) THEN
+            POPUP_KEY_COL = 0: k = ""
+            DRAWER_menu_key_done
+            POPUP_ROW = POPUP_next_row%(-1, -1, 1, "")
+            POPUP_changed
+        END IF
+    END IF
+END SUB
+
+' ... and after the key: the item table is the menu's again.
+SUB DRAWER_menu_key_done ()
+    DRAWER_context_menu_build DRAWER.contextMenuItems%
+    IF POPUP_KEY_COL = 0 THEN POPUP_N = DRAWER.contextMenuItems%
 END SUB
 
 ' Scroll the SETS column by d sets (the wheel, the MORE rows).
@@ -4021,22 +4056,22 @@ SUB DRAWER_context_menu_build (itemCount AS INTEGER)
     POPUP_MENU_set_item itemCount%, "", "", -1, POPUP_MENU_FLAG_DIVIDER
     itemCount% = itemCount% + 1
     IF DRAWER.mode% = DRAWER_MODE_BRUSH THEN
-        POPUP_MENU_set_item itemCount%, "SHOW STATIC BRUSHES", "", DRAWER_CONTEXT_FILTER, _IIF(fm AND DRAWER_FLT_STATIC, POPUP_MENU_FLAG_CHECKED, 0)
+        POPUP_MENU_set_item itemCount%, "SHOW STATIC BRUSHES", "", DRAWER_CONTEXT_FILTER, POPUP_box%(fm AND DRAWER_FLT_STATIC)
         itemCount% = itemCount% + 1
-        POPUP_MENU_set_item itemCount%, "SHOW ANIM BRUSHES", "", DRAWER_CONTEXT_FILTER + 1, _IIF(fm AND DRAWER_FLT_ANIM, POPUP_MENU_FLAG_CHECKED, 0)
+        POPUP_MENU_set_item itemCount%, "SHOW ANIM BRUSHES", "", DRAWER_CONTEXT_FILTER + 1, POPUP_box%(fm AND DRAWER_FLT_ANIM)
         itemCount% = itemCount% + 1
     ELSE
-        POPUP_MENU_set_item itemCount%, "SHOW ANY COLORS", "", DRAWER_CONTEXT_FILTER, _IIF(fm AND DRAWER_FLT_ANY, POPUP_MENU_FLAG_CHECKED, 0)
+        POPUP_MENU_set_item itemCount%, "SHOW ANY COLORS", "", DRAWER_CONTEXT_FILTER, POPUP_box%(fm AND DRAWER_FLT_ANY)
         itemCount% = itemCount% + 1
-        POPUP_MENU_set_item itemCount%, "SHOW FG + TRANSPARENT", "", DRAWER_CONTEXT_FILTER + 1, _IIF(fm AND DRAWER_FLT_FG_CLEAR, POPUP_MENU_FLAG_CHECKED, 0)
+        POPUP_MENU_set_item itemCount%, "SHOW FG + TRANSPARENT", "", DRAWER_CONTEXT_FILTER + 1, POPUP_box%(fm AND DRAWER_FLT_FG_CLEAR)
         itemCount% = itemCount% + 1
         IF fk AND DRAWER_FLT_BG_CLEAR THEN
-            POPUP_MENU_set_item itemCount%, "SHOW BG + TRANSPARENT", "", DRAWER_CONTEXT_FILTER + 2, _IIF(fm AND DRAWER_FLT_BG_CLEAR, POPUP_MENU_FLAG_CHECKED, 0)
+            POPUP_MENU_set_item itemCount%, "SHOW BG + TRANSPARENT", "", DRAWER_CONTEXT_FILTER + 2, POPUP_box%(fm AND DRAWER_FLT_BG_CLEAR)
         ELSE ' (a one-colour pattern paints in FG: there are none)
             POPUP_MENU_set_item itemCount%, "SHOW BG + TRANSPARENT", "", -1, POPUP_MENU_FLAG_DISABLED
         END IF
         itemCount% = itemCount% + 1
-        POPUP_MENU_set_item itemCount%, "SHOW FG + BG", "", DRAWER_CONTEXT_FILTER + 3, _IIF(fm AND DRAWER_FLT_FG_BG, POPUP_MENU_FLAG_CHECKED, 0)
+        POPUP_MENU_set_item itemCount%, "SHOW FG + BG", "", DRAWER_CONTEXT_FILTER + 3, POPUP_box%(fm AND DRAWER_FLT_FG_BG)
         itemCount% = itemCount% + 1
     END IF
 

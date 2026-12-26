@@ -1304,7 +1304,7 @@ Everything else is in the **Audio** menu: Sound FX toggle/volume/mute, Music tog
 ## Menu Bar · Command Palette
 
 ### Menu bar
-`Alt` (tap) open/close · `Ctrl+F11` toggle · `←`/`→` navigate menus · `↑`/`↓` items · `Enter` execute · `Esc` close. Each item shows its hotkey; toggles show checkmarks. A flyout (`>` / `<` item: the menu bar's, the palette strip's size menu, the Text bar's font folders) has an invisible half row above its first item and below its last: slipping onto it keeps the flyout open but selects nothing, and a click there does nothing.
+`Alt` (tap) open/close · `Ctrl+F11` toggle · `←`/`→` navigate menus (`→` also goes into a second menu, `←` / `Esc` come back) · `↑`/`↓` items · `A`-`Z` `0`-`9` the next row that starts with it · `Enter` execute · `Esc` close. The same keys work in every right-click menu, the palette list, the Swatches menus and the Color Picker's. Each item shows its hotkey. A box is on or off, and clicking it leaves the menu open; a round mark is the one in use. A second menu (`▶`: the menu bar's, a layer's, the palette strip's size menu, the Text bar's font folders) has an invisible half row above its first item and below its last: slipping onto it keeps the flyout open but selects nothing, and a click there does nothing.
 
 ### Command Palette (`?`)
 Type to filter (subsequence/fuzzy) · `↑`/`↓` navigate · `Enter` execute · `Esc` close · `Backspace` delete char. **Smart case:** a lowercase query is case-insensitive; an ALL-CAPS query is a case-sensitive acronym match (e.g. `TDF` → the one TheDraw command).

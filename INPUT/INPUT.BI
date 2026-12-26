@@ -500,6 +500,7 @@ DIM SHARED MOUSE_LATE_B1    AS INTEGER, MOUSE_LATE_B2 AS INTEGER, MOUSE_LATE_B3 
 ' machine): read in one go it looked held all along and the second click was lost. The
 ' drain stops at that second press, and the next frames report what is still owed, one
 ' a frame: 3 = down, 2 = up, 1 = down, 0 = nothing (the queue is read again).
+DIM SHARED MOUSE_DIALOG_N   AS INTEGER ' counts the windows closed (MOUSE_cleanup_after_dialog)
 DIM SHARED MOUSE_AGAIN      AS INTEGER
 DIM SHARED MOUSE_AGAIN_X    AS INTEGER, MOUSE_AGAIN_Y AS INTEGER ' where it was last let go (window px)
 

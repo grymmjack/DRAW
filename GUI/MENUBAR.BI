@@ -42,6 +42,7 @@ CONST MENU_ROOT_GAP       = 8  ' Gap between root menu labels
 CONST MENU_SUB_PAD_LEFT   = 16 ' Left padding in submenu (room for checkbox)
 CONST MENU_SUB_PAD_RIGHT  = 8  ' Right padding after hotkey text
 CONST MENU_SUB_HOTKEY_GAP = 16 ' Gap between label and hotkey column
+CONST MENU_ARROW_W        = 8  ' A row with a second menu: its arrow and the gap before it
 CONST MENU_CHECK_WIDTH    = 12 ' Width reserved for checkbox area
 
 ' Menu item structure
@@ -86,68 +87,46 @@ TYPE MENU_BAR_OBJ
     kbActive         AS INTEGER ' Keyboard navigation active (ignore mouse until it moves)
     lastMouseX       AS INTEGER ' Last mouse X for detecting actual movement
     lastMouseY       AS INTEGER ' Last mouse Y for detecting actual movement
-    ' Recent files submenu state
-    recentOpen       AS INTEGER ' TRUE when Recent Files submenu is showing
-    recentHover      AS INTEGER ' Hovered item in Recent submenu (-1 = none)
-    recentX          AS INTEGER ' Recent submenu X position
-    recentY          AS INTEGER ' Recent submenu Y position
-    recentW          AS INTEGER ' Recent submenu width
-    recentH          AS INTEGER ' Recent submenu height
-    recentItemIdx    AS INTEGER ' Child index of "RECENT" item in parent dropdown
-    ' Random Track submenu state
-    randomOpen       AS INTEGER ' TRUE when Random Track submenu is showing
-    randomHover      AS INTEGER ' Hovered item in Random submenu (-1 = none)
-    randomX          AS INTEGER ' Random submenu X position
-    randomY          AS INTEGER ' Random submenu Y position
-    randomW          AS INTEGER ' Random submenu width
-    randomH          AS INTEGER ' Random submenu height
-    randomItemIdx    AS INTEGER ' Child index of "RANDOM TRACK" item in parent dropdown
-    ' Transform submenu state (shared by Edit>Transform [pixels] and Select>Transform Selection)
-    transformOpen    AS INTEGER ' TRUE when Transform submenu is showing
-    transformSelMode AS INTEGER ' TRUE = the open flyout targets the SELECTION (Select menu), FALSE = pixels (Edit menu)
-    transformHover   AS INTEGER ' Hovered item in Transform submenu (-1 = none)
-    transformX       AS INTEGER ' Transform submenu X position
-    transformY       AS INTEGER ' Transform submenu Y position
-    transformW       AS INTEGER ' Transform submenu width
-    transformH       AS INTEGER ' Transform submenu height
-    transformItemIdx AS INTEGER ' Child index of "TRANSFORM..." item in parent dropdown
-    ' Layout submenu state
-    ' Preview Window submenu state
-    pvwOpen          AS INTEGER ' TRUE when Preview Window submenu is showing
-    pvwHover         AS INTEGER ' Hovered item (-1 = none)
-    pvwX             AS INTEGER ' Preview Window submenu X position
-    pvwY             AS INTEGER ' Preview Window submenu Y position
-    pvwW             AS INTEGER ' Preview Window submenu width
-    pvwH             AS INTEGER ' Preview Window submenu height
-    pvwItemIdx       AS INTEGER ' Child index of "PREVIEW WINDOW" item in parent dropdown
-    ' Preview Window > Recent sub-submenu state
-    pvwRecentOpen    AS INTEGER ' TRUE when Recent preview submenu is showing
-    pvwRecentHover   AS INTEGER ' Hovered item in Recent preview submenu (-1 = none)
-    pvwRecentX       AS INTEGER ' Recent preview submenu X position
-    pvwRecentY       AS INTEGER ' Recent preview submenu Y position
-    pvwRecentW       AS INTEGER ' Recent preview submenu width
-    pvwRecentH       AS INTEGER ' Recent preview submenu height
-    pvwRecentItemIdx AS INTEGER ' Child index of "RECENT" item in pvw submenu
-    ' Export As submenu state
-    exportOpen       AS INTEGER ' TRUE when Export As submenu is showing
-    exportHover      AS INTEGER ' Hovered item (-1 = none)
-    exportX          AS INTEGER ' Export submenu X position
-    exportY          AS INTEGER ' Export submenu Y position
-    exportW          AS INTEGER ' Export submenu width
-    exportH          AS INTEGER ' Export submenu height
-    exportItemIdx    AS INTEGER ' Child index of "EXPORT AS..." item in parent dropdown
-    ' Generic category flyout (data-driven; used by the EFFECTS category submenus)
-    genOpen          AS INTEGER ' TRUE when a generic category flyout is showing
-    genHover         AS INTEGER ' Hovered child in the flyout (-1 = none)
-    genX             AS INTEGER ' Flyout X position
-    genY             AS INTEGER ' Flyout Y position
-    genW             AS INTEGER ' Flyout width
-    genH             AS INTEGER ' Flyout height
-    genParent        AS INTEGER ' MENU_ITEMS index of the open category-parent row (-1 = none)
-    genItemIdx       AS INTEGER ' Child index of that parent row in the open dropdown
+END TYPE
+
+' A row of an open menu, as GUI/MENUBAR.BM MENUBAR_rows lists it
+CONST MENU_KIND_ROW = 0, MENU_KIND_RULE = 1, MENU_KIND_CAPTION = 2
+CONST MENU_CAPTION_ACT = -2 ' a caption's action id: small words over the rows below it
+CONST MENU_LV_MORE = 3      ' the level of the >> list (0 the dropdown, 1 and 2 the second menus)
+TYPE MENU_ROW_OBJ
+    label  AS STRING
+    hotkey AS STRING
+    act    AS INTEGER
+    kind   AS INTEGER ' MENU_ROW_*
+    usable AS INTEGER
+    mark   AS INTEGER ' MENU_MARK_BOX / _ROUND, 0 = none
+    isOn   AS INTEGER
+    fly    AS INTEGER ' the second menu it opens (MENU_FLY_*), 0 = none
+    item   AS INTEGER ' its MENU_ITEMS row, -1 = none
+    isFile AS INTEGER ' a file's name: kept as it is written
+    top    AS INTEGER ' from the menu's top edge
+END TYPE
+
+' The second menus: 1 beside the dropdown, 2 beside that one
+CONST MENU_FLY_RECENT = 1, MENU_FLY_RANDOM = 2, MENU_FLY_TRANSFORM = 3, MENU_FLY_PVW = 4
+CONST MENU_FLY_PVWREC = 5, MENU_FLY_EXPORT = 6, MENU_FLY_GEN = 7 ' (GEN: rows of the menu table)
+TYPE MENU_FLY_OBJ
+    kind  AS INTEGER ' 0 = closed
+    row   AS INTEGER ' the row that opened it
+    item  AS INTEGER ' ... its MENU_ITEMS row
+    rowY  AS INTEGER ' ... where that row is
+    hover AS INTEGER ' its lit row, -1 = none
+    x     AS INTEGER
+    y     AS INTEGER
+    w     AS INTEGER
+    h     AS INTEGER
 END TYPE
 
 DIM SHARED MENU_BAR        AS MENU_BAR_OBJ
+DIM SHARED MENU_FLY(1 TO 2) AS MENU_FLY_OBJ
+MENU_FLY(1).hover = -1: MENU_FLY(2).hover = -1
+DIM SHARED MENU_ROW(0 TO 199) AS MENU_ROW_OBJ
+DIM SHARED MENU_ROW_N AS INTEGER, MENU_ROW_H AS INTEGER
 REDIM SHARED MENU_ITEMS(MENU_MAX_ITEMS) AS MENU_ITEM_OBJ ' grows (REDIM _PRESERVE) as items register
 DIM SHARED MENU_ITEM_COUNT AS INTEGER
 ' ANIM > AnimBrush / Move Brush flyout parents (MENU_ITEMS index; < 0 = not

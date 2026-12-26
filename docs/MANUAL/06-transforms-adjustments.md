@@ -176,7 +176,7 @@ Every adjustment **preserves the alpha channel** and is undone in a single `Ctrl
 > 🎯 **Goal:** Stylize a layer with a large library of filters and generative effects.
 
 Beyond the Image-menu adjustments, DRAW has a dedicated **EFFECTS** menu organized
-into **flyout submenu categories** (hover a category to open its list). Every
+into **categories** (point at one and its effects open beside it). Every
 effect opens in the [effect window](#the-effect-window). Effects apply per-layer (multi-layer aware), preserve
 alpha where appropriate, and undo in a single `Ctrl+Z`.
 

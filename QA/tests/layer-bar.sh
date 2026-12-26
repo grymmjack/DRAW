@@ -37,7 +37,7 @@ settle() { wait_for "${2:-0.5}" "$1"; dk_park; dk_settle; }
 pick() { # VALUE in the open layer menu
     local ry rh; dk_lpmenu_show "$1"; ry=$DK_MR_Y; rh=$DK_MR_H
     if [[ -z "$ry" ]]; then fail "no menu row $1"; key Escape; return 1; fi
-    click $(( M_X + M_W / 2 )) $(( ry + rh / 2 )); settle "menu row $1" 0.6
+    click $DK_MR_X $(( ry + rh / 2 )); settle "menu row $1" 0.6; dk_menu_shut
 }
 row_y() { echo $(( P_Y + G_TOP + G_ROW * $1 + G_ROW / 2 )); }
 BY() { echo $(( B_Y + B_H / 2 )); }

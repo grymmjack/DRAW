@@ -32,8 +32,11 @@ am_settle() { { hover 300 250; wait_for 0.2 "render"; hover 305 252; wait_for 0.
 am_line() { am_settle; grep -m1 "^$1" "$AM_DUMP" 2>/dev/null; }
 am_cur() { am_line "ANIM " | awk '{print $4}'; }
 am_drawn() { am_line "ANIM " | awk '{print $13}'; }
+am_shut() { # an on / off row leaves the menu open
+    local i; for i in 1 2 3; do am_settle; grep -q '^MROW ' "$AM_DUMP" || return 0; key Escape; wait_for 0.3 "closed"; done
+}
 am_pick() { # ROW_Y_OFFSET LABEL - open ANIM, click the row at MENU y + offset
-    local ax aw mx my
+    local ax aw mx my; am_shut
     read -r _ _ ax aw <<< "$(am_line 'MROOT anim ')"
     [[ -z "$ax" ]] && { fail "$2: no ANIM menu"; return 1; }
     click $(( ax + aw / 2 )) 6
@@ -44,7 +47,7 @@ am_pick() { # ROW_Y_OFFSET LABEL - open ANIM, click the row at MENU y + offset
     wait_for 0.5 "$2"
 }
 am_fly() { # PARENT_ROW_OFFSET FLY_ROW_OFFSET LABEL [SHOT] - open ANIM, hover a flyout parent, click its row
-    local ax aw mx my fx fy
+    local ax aw mx my fx fy; am_shut
     read -r _ _ ax aw <<< "$(am_line 'MROOT anim ')"
     click $(( ax + aw / 2 )) 6
     wait_for 0.5 "ANIM menu open"

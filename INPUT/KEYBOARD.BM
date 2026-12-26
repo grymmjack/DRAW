@@ -850,63 +850,16 @@ END FUNCTION
 ' @return INTEGER - TRUE if the palette menu consumed the key event
 '
 FUNCTION KEYBOARD_handle_palette_menu% ()
-    IF NOT PALETTE_MENU_VISIBLE% THEN
-        KEYBOARD_handle_palette_menu% = FALSE
-        EXIT FUNCTION
-    END IF
-
-    IF _KEYDOWN(27) THEN  ' ESC key
-        PALETTE_MENU_hide
-        KEYBOARD_handle_palette_menu% = TRUE
-        EXIT FUNCTION
-    END IF
-    
-    ' Handle arrow key navigation
-    STATIC menuArrowUp AS INTEGER, menuArrowDown AS INTEGER
-    DIM menuArrowUpNow AS INTEGER, menuArrowDownNow AS INTEGER
-    menuArrowUpNow%   = ANIM_keydown%(18432)  ' Up arrow
-    menuArrowDownNow% = ANIM_keydown%(20480)  ' Down arrow
-    
-    IF menuArrowUpNow% AND NOT menuArrowUp% THEN
-        PALETTE_MENU_navigate_up
-    END IF
-    IF menuArrowDownNow% AND NOT menuArrowDown% THEN
-        PALETTE_MENU_navigate_down
-    END IF
-    menuArrowUp%   = menuArrowUpNow%
-    menuArrowDown% = menuArrowDownNow%
-    
-    ' Handle Enter to select current hover
-    STATIC menuEnterPressed AS INTEGER
-    DIM menuEnterNow        AS INTEGER
-    menuEnterNow% = _KEYDOWN(13)
-    IF menuEnterNow% AND NOT menuEnterPressed% THEN
-        IF PALETTE_MENU_HOVER% >= 0 AND PALETTE_MENU_HOVER% < PALETTE_LOADER_COUNT% THEN
-            DIM dummy AS INTEGER
-            dummy% = PALETTE_LOADER_load_by_index%(PALETTE_MENU_HOVER%)
-            PAL_set_defaults_by_size
-            PALETTE_STRIP_SCROLL_OFFSET% = 0
-            PALETTE_MENU_hide
-            menuEnterPressed%             = menuEnterNow%
-            KEYBOARD_handle_palette_menu% = TRUE
-            EXIT FUNCTION
-        END IF
-    END IF
-    menuEnterPressed% = menuEnterNow%
-    
-    ' Handle alphabetical navigation (a-z)
-    DIM menu_key AS STRING
-    menu_key$ = INKEY$
-    IF LEN(menu_key$) = 1 THEN
-        DIM menu_key_code AS INTEGER
-        menu_key_code% = ASC(menu_key$)
-        ' Check if it's a letter (a-z or A-Z)
-        IF (menu_key_code% >= 65 AND menu_key_code% <= 90) OR (menu_key_code% >= 97 AND menu_key_code% <= 122) THEN
-            PALETTE_MENU_jump_to_char menu_key$
-        END IF
-    END IF
-    
-    KEYBOARD_handle_palette_menu% = TRUE ' Consumed
+    DIM k AS STRING
+    IF PALETTE_MENU_VISIBLE% = 0 THEN EXIT FUNCTION
+    KEYBOARD_handle_palette_menu% = TRUE ' the list has the keys
+    DO
+        k = INKEY$
+        IF LEN(k) = 0 THEN EXIT DO
+        PALETTE_MENU_key k
+        IF PALETTE_MENU_VISIBLE% = 0 THEN EXIT FUNCTION
+    LOOP
+    IF _KEYDOWN(27) THEN PALETTE_MENU_hide ' (an Esc INKEY$ did not bring)
 END FUNCTION
 
 
@@ -3342,26 +3295,8 @@ SUB KEYBOARD_input_handler ()
     SAVE_selection_tick ' Export Selection waiting for a selection to be made
     IF FILL_ADJ_keys% THEN EXIT SUB ' D held while a fill is adjusted: the dither chord (GUI/FILL-ADJ)
 
-    IF DRAWER.contextMenuOpen% AND _KEYDOWN(27) THEN
-        DRAWER_context_menu_close
-        EXIT SUB
-    END IF
-
-    ' Close blend mode popup on Escape before other handlers
-    IF LAYER_PANEL.blendPopupOpen% AND _KEYDOWN(27) THEN
-        LAYER_PANEL_blend_popup_close
-        EXIT SUB
-    END IF
-    ' ... and the layer context menu, and a dock handle's menu
-    IF LAYER_PANEL.ctxMenuOpen% _ANDALSO _KEYDOWN(27) THEN
-        LAYER_PANEL_ctx_menu_close
-        EXIT SUB
-    END IF
-    IF DOCK_UI.menuOpen _ANDALSO _KEYDOWN(27) THEN
-        DOCK_UI.menuOpen = FALSE
-        DOCK_redraw
-        EXIT SUB
-    END IF
+    ' An open popup menu takes the keys: arrows, Enter, Esc, a row's first letter (GUI/POPUP-MENU)
+    IF POPUP_keys% THEN EXIT SUB
     ' the text bar's font / size / style lists (with no text box being edited
     ' the text tool's own Esc never ran, so the list stayed open and ate the
     ' next click - dock-textbar.sh)
@@ -3370,11 +3305,7 @@ SUB KEYBOARD_input_handler ()
         CALL SCENE_invalidate: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
         EXIT SUB
     END IF
-    IF ANIM_LB.menuOpen _ANDALSO _KEYDOWN(27) THEN ' the lightbox's menus (loop, strip, X-sheet rows): Esc closes them too
-        ANIM_LB.menuOpen = FALSE
-        ANIM_LB_changed
-        EXIT SUB
-    END IF
+    IF ADVCP_cm_keys% THEN EXIT SUB ' the Color Picker's menu
     IF SWP_key_input% THEN EXIT SUB ' the Swatches panel's menus (Esc) and keys while the pointer is on it
 
     ' Handle menu bar keyboard navigation (ALT tap, arrow keys, Enter, Escape)

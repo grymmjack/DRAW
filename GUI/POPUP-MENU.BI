@@ -12,14 +12,40 @@ CONST POPUP_MENU_FLAG_DIVIDER  = 1
 CONST POPUP_MENU_FLAG_DISABLED = 2
 CONST POPUP_MENU_FLAG_CHECKED  = 4
 CONST POPUP_MENU_FLAG_RAW      = 8 ' the label is user data (a file name): shown in its own case
+CONST POPUP_MENU_FLAG_RADIO    = 16  ' one of several can be on: a round mark (with CHECKED: filled)
+CONST POPUP_MENU_FLAG_TOGGLE   = 32  ' on or off: a box (with CHECKED: marked); a click leaves the menu open (POPUP_STAY)
+CONST POPUP_MENU_FLAG_SUB      = 64  ' opens a second menu: the rows between POPUP_MENU_sub_begin and _sub_end
+CONST POPUP_MENU_FLAG_CAPTION  = 128 ' a heading: dimmed, never hovered or clicked
 
 CONST POPUP_MENU_STRIP_H = 12 ' a menu taller than the screen: the arrow strip at its cut edge (POPUP_MENU_slide)
-CONST POPUP_MENU_MAX_ITEMS = 64 ' (the layer menu passed 40 with the record item - 2026-11-16)
+CONST POPUP_MENU_MAX_ITEMS = 160 ' (a menu's rows and those of its second menus: the color strip's has 90)
 
 DIM SHARED POPUP_MENU_LABELS(0 TO POPUP_MENU_MAX_ITEMS - 1) AS STRING * 64
 DIM SHARED POPUP_MENU_HOTKEYS(0 TO POPUP_MENU_MAX_ITEMS - 1) AS STRING * 24
 DIM SHARED POPUP_MENU_VALUES(0 TO POPUP_MENU_MAX_ITEMS - 1) AS INTEGER
 DIM SHARED POPUP_MENU_FLAGS(0 TO POPUP_MENU_MAX_ITEMS - 1) AS INTEGER
+DIM SHARED POPUP_MENU_PARENT(0 TO POPUP_MENU_MAX_ITEMS - 1) AS INTEGER ' the SUB row a second menu's row belongs to, -1 = the menu's own row
+DIM SHARED POPUP_BUILD_PARENT AS INTEGER ' (while a menu is built: the SUB row being filled)
+' The open menu, one at a time (the item table above is rebuilt every frame, this is not).
+' The keyboard's row holds until the mouse moves. POPUP_MENU_place starts a menu afresh.
+DIM SHARED POPUP_N AS INTEGER         ' its rows, second menus' included
+DIM SHARED POPUP_ROW AS INTEGER       ' the lit row, -1 = none
+DIM SHARED POPUP_SUB_OPEN AS INTEGER  ' the SUB row whose second menu shows, -1 = none
+DIM SHARED POPUP_SUB_HOVER AS INTEGER ' the lit row of the second menu, -1 = none
+DIM SHARED POPUP_SUB_X AS INTEGER, POPUP_SUB_Y AS INTEGER, POPUP_SUB_W AS INTEGER, POPUP_SUB_H AS INTEGER
+DIM SHARED POPUP_FONT AS LONG         ' the font it was measured with
+DIM SHARED POPUP_KB AS INTEGER, POPUP_KB_X AS INTEGER, POPUP_KB_Y AS INTEGER ' the keyboard holds the row; the pointer then
+DIM SHARED POPUP_PTR_X AS INTEGER, POPUP_PTR_Y AS INTEGER, POPUP_PTR_REST AS INTEGER ' the pointer last frame; frames it rested
+DIM SHARED POPUP_COL AS INTEGER       ' the item table holds the menu (0) or the column beside it (1: the Drawer's SETS)
+DIM SHARED POPUP_KEY_COL AS INTEGER   ' ... the one the keys are in
+DIM SHARED POPUP_PRESS AS INTEGER     ' Enter: 1 = the next mouse frame is a click on the lit row, 2 = it is that frame
+DIM SHARED POPUP_STAY AS INTEGER      ' the row just clicked is an on / off row: the menu stays open
+DIM SHARED POPUP_OVER AS INTEGER      ' the row under the pointer, greyed ones too (the status bar's text), -1 = none
+DIM SHARED POPUP_ESC_HELD AS INTEGER  ' this Esc closed a second menu: not the menu too, until it is let go
+DIM SHARED MENU_KB AS INTEGER, MENU_KB_X AS INTEGER, MENU_KB_Y AS INTEGER ' the menus that keep their own rows (palette list, Swatches, Color Picker): the keyboard holds the row until the mouse moves
+CONST POPUP_REST_FRAMES = 6 ' the pointer on its way to a second menu may cross other rows; resting this long on one takes it
+POPUP_ROW = -1: POPUP_SUB_OPEN = -1: POPUP_SUB_HOVER = -1: POPUP_OVER = -1: POPUP_BUILD_PARENT = -1
+CONST MENU_MARK_BOX = 1, MENU_MARK_ROUND = 2 ' MENU_row_mark's kinds
 
 ' Popups drawn this frame (POPUP_MENU_render notes its box): the floating /
 ' docked windows draw on screen 0 above SCRN.CANVAS&, so POPUP_reblit_to_screen0

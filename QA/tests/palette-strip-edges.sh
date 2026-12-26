@@ -24,7 +24,7 @@ dk_check "start"
 
 strip() { read -r _ ST_Y ST_H ST_FIT _ _ _ _ ST_EDGE ST_X ST_W ST_ON <<< "$(grep -m1 '^PSTRIP ' "$DK_DUMP")"; }
 geo()   { read -r _ G_CX G_CY G_CW G_CH G_PER G_LINES G_SCR G_VERT _ <<< "$(grep -m1 '^PSTRIPG ' "$DK_DUMP")"; }
-psm()   { PM_RX=""; read -r _ PM_RX PM_RY PM_RW PM_SUB PM_SX PM_SY PM_SW PM_SN <<< "$(grep -m1 '^PSM ' "$DK_DUMP")"; }
+psm()   { PM_RX=""; read -r _ PM_RX PM_RY PM_RW PM_SUB PM_SX PM_SY PM_SW <<< "$(grep -m1 '^PSM ' "$DK_DUMP")"; PM_SN=$(awk '$1=="PSMR" && $10==1' "$DK_DUMP" | wc -l); }
 fgidx() { read -r _ _ _ FG_IDX _ <<< "$(grep -m1 '^PCYC ' "$DK_DUMP")"; }
 row_y() { echo $(( $1 + 2 + $2 * 12 + 6 )); }
 # the viewport point of shown chip K (before the scroll)

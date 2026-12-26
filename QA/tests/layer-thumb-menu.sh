@@ -27,7 +27,7 @@ pick() {
     local ry rh
     dk_lpmenu_show "$1"; ry=$DK_MR_Y; rh=$DK_MR_H
     if [[ -z "$ry" ]]; then fail "no menu row $1"; key Escape; return 1; fi
-    click $(( M_X + M_W / 2 )) $(( ry + rh / 2 )); wait_for 0.6 "menu row $1"; dk_park; dk_settle
+    click $DK_MR_X $(( ry + rh / 2 )); wait_for 0.6 "menu row $1"; dk_park; dk_settle; dk_menu_shut
 }
 TOP_Y() { echo $(( P_Y + G_HDR + G_ROW / 2 )); }
 

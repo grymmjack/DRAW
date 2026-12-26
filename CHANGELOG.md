@@ -6,6 +6,10 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 ## Unreleased
 
+- New palette **$COLOR:32**: 256 of QB64-PE's named colors, each with its name as `$COLOR:32` defines it, sorted by family and lightness.
+- **All menus are new** (manual Ch. 1, *Menus*): dark like the windows, with fewer rows at once. The rest is in second menus: a layer's BLEND MODE, TURN IT INTO, GROUP; EDIT > SNAPPING and CANVAS RECORDING. A row that is on or off has a box, and clicking it leaves the menu open. DELETE is at the bottom, in red.
+- **Keys in every menu**: arrows, `Enter`, `Esc`, and a letter goes to the next row that starts with it. Also in the palette list, where the arrows used to stop working while the pointer was on it.
+- Fixed: grey rows in second menus looked normal and could be clicked.
 - **OPEN, SAVE and CHOOSE A FOLDER are a new window** (manual Ch. 10, *The file window*): one click picks, a double-click opens. Click any part of the path to go there, type to find a file, and see more of it in the preview. Your places, the usual folders and the last four you used are at the left. Saving has a button for each type and says what that type keeps.
 - **Saving over a file asks in the window itself**: the button turns into REPLACE IT and a line says why. It used to write over the file without a word when the ending was added for you.
 - **DELETE in the file window asks, and the file goes to the trash.** It used to be gone at once.

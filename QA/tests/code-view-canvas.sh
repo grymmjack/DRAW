@@ -104,7 +104,7 @@ fi
 # --- 6. Exact checked ---------------------------------------------------------------------------------
 row_xy "$BR"; right_click "$RX" "$RY"; wait_for 0.6 "the menu"; dk_settle; menu_read
 EX=$(awk '$1=="DMENUR" && $3==9206 {print $6; exit}' "$D")
-dk_pick 9206 "Exact"; cv_read
+dk_pick 9206 "Exact"; dk_menu_shut; cv_read
 grep -q '^CODEVB 4 ' "$D" || fail "no EXACT button in the dump"
 # (EXACT lists the steps pixel by pixel: the list scrolled to its end - right-click its last row)
 row_xy "$C_RA"; right_click "$RX" "$RY"; wait_for 0.6 "the menu again"; dk_settle; menu_read

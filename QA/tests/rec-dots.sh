@@ -85,7 +85,7 @@ else
     read -r MI_Y MI_H MI_C <<< "$(rd_menu_item 2670)"
     if [[ "$M_OPEN" == -1 && -n "$MI_Y" ]]; then
         [[ "$MI_C" == -1 ]] && pass "the layer menu has ARM FOR RECORDING, checked" || fail "layer menu item not checked ($MI_C)"
-        rd_hclick $(( M_X + M_W / 2 )) $(( MI_Y + MI_H / 2 )); rd_read
+        rd_hclick $(( M_X + M_W / 2 )) $(( MI_Y + MI_H / 2 )); rd_key Escape; rd_read
         [[ "$DOT" == 1 ]] && pass "picking it disarms the layer" || fail "menu pick: state '${DOT:-}'"
     else
         fail "the layer menu: open '$M_OPEN', no ARM FOR RECORDING item [$(grep '^LPMENUR ' "$RD_DUMPF" | awk '{print $3}' | tr '\n' ' ')]"

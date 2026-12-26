@@ -34,7 +34,7 @@ pal() { # QUERY - run a command palette entry
 }
 wsa() { awk '$1=="WSA" {print $2}' "$DK_DUMP"; }
 wspn() { read -r _ W_ON W_SAVES _ W_DC _ W_EBS _ W_ROWS _ <<< "$(grep -m1 '^WSPN ' "$DK_DUMP")"; }
-psm() { PM_RX=""; read -r _ PM_RX PM_RY PM_RW PM_SUB PM_SX PM_SY PM_SW PM_SN <<< "$(grep -m1 '^PSM ' "$DK_DUMP")"; }
+psm() { PM_RX=""; read -r _ PM_RX PM_RY PM_RW PM_SUB PM_SX PM_SY PM_SW <<< "$(grep -m1 '^PSM ' "$DK_DUMP")"; PM_SN=$(awk '$1=="PSMR" && $10==1' "$DK_DUMP" | wc -l); }
 row_y() { echo $(( $1 + 2 + $2 * 12 + 6 )); }
 strip_rows() { # SUBROW - the color strip's Max Rows submenu, row SUBROW (= SUBROW + 1 rows)
     local sy; sy=$(awk '$1=="PSTRIP" {print $2}' "$DK_DUMP")
