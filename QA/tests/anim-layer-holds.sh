@@ -18,6 +18,7 @@
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt ONION_SKIN=0
 # =============================================================================
 # QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
+source "$DRAW_ROOT/QA/box-lib.sh"
 info "=== Animation: per-layer holds ==="
 
 LH_PY="$DRAW_ROOT/QA/fixtures/png-chunk.py"
@@ -114,11 +115,14 @@ else
     click "$(fmid 5)" "$XYM"; wait_for 0.4 "click"; lh_read
     [[ "$LH" == "1-3" && "$A_CUR" == 5 ]] && pass "a click on frame 5's cell: frame 5 current, the hold untouched" || fail "click: $(lh_s)"
 
-    # -- Hold for N Frames... (3) on frame 5 --
+    # -- Hold for N Frames... on frame 5 --
     lh_palette "hold for n frames"
-    key ctrl+a; type_text "3"; key Return; wait_for 0.8 "hold dialog"; lh_read
-    # (frame 5 is current: its drawing holds 5-6 - the last frame caps it)
-    [[ "$LH" == "1-3 5-6" && "${C[6]}" == "${C0[5]}" ]] && pass "Hold for N Frames... (3) on frame 5: held 5-6 (capped at the last frame)" || fail "hold for n: $(lh_s)"
+    # (frame 5 is current: only 2 frames are left, so 3 is refused and the box stays)
+    bx_wait "*[Hh][Oo][Ll][Dd]*"
+    key ctrl+a; type_text "3"; key Return; wait_for 0.5 "3 refused"; bx_read
+    [[ "$BX_ON" == 1 ]] && pass "3 frames from frame 5 of 6: the box does not take it" || fail "the hold box took 3 at frame 5 of 6"
+    key ctrl+a; type_text "2"; key Return; wait_for 0.8 "hold dialog"; lh_read
+    [[ "$LH" == "1-3 5-6" && "${C[6]}" == "${C0[5]}" ]] && pass "Hold for N Frames... (2) on frame 5: held 5-6" || fail "hold for n: $(lh_s)"
 
     # -- Release Hold on frame 5: frame 6 blank --
     lh_palette "release hold"; lh_read
