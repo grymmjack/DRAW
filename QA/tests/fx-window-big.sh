@@ -22,7 +22,7 @@ for t in 3 4; do
     # the picture dragged to the left: the part's middle is not the canvas's any more
     fx_box PREVIEW; drag $(( BX + BW * 3 / 4 )) $(( BY + BH / 4 )) $(( BX + BW * 3 / 4 - 60 )) $(( BY + BH / 4 - 20 )); wait_for 0.3 "moved"; fx_idle
     X=$(fx_f FXWX 1); half "fxb-shown-$t" $(( BW / 2 + 10 )); SHOWN="$SNAP_RESULT"
-    fx_click OK; wait_for 0.5 "applied"
+    fx_click OK; wait_for 0.5 "applied"; fx_closed
     fx_open "blur..." BLUR
     fx_box PREVIEW; drag $(( BX + BW * 3 / 4 )) $(( BY + BH / 4 )) $(( BX + BW * 3 / 4 - 60 )) $(( BY + BH / 4 - 20 )); wait_for 0.3 "moved"; fx_idle
     fx_is "$(fx_f FXWX 1)" "$X" "the same part"
