@@ -61,4 +61,8 @@ cl_open; cl_is CLWH 123456 "USE IT: the foreground is that"
 cl_box LAST && pass "it is under LAST USED"
 cl_box PAL; double_click $(( BX + S1 * 7 / 2 )) $(( BY + 3 )); cl_gone && pass "a double-click on a color uses it"
 NEW="$(cl_v CLWH)"; [[ "$NEW" != 123456 ]] && pass "that color: $NEW" || fail "still 123456"
+dk_settle; read -r _ SX SY _ <<< "$(grep -m1 '^SBSW ' "$DK_DUMP")"
+middle_click $(( SX + 5 )) $(( SY + 6 )); for i in $(seq 1 30); do [[ "$(cl_v CLW)" == 1* ]] && break; sleep 0.1; done
+[[ "$(cl_v CLW)" == 1* ]] && pass "a middle-click opens it too (not the system's own)" || fail "a middle-click opened nothing"
+key Escape; cl_gone
 assert_no_crash

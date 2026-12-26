@@ -3978,5 +3978,244 @@ END FUNCTION
 
 SUB TEXT_BAR_update_dropdown_hover (inX AS INTEGER, inY AS INTEGER)
     IF DOCK_live%(DP_TEXTBAR) = 0 THEN EXIT SUB
+    IF TEXT_BAR_dd_open% _ANDALSO MENU_kb_has% THEN EXIT SUB ' (a row lit by a key holds until the mouse moves)
     TEXT_BAR_dd_hover_u PSURF_mx%(DP_TEXTBAR, inX), PSURF_my%(DP_TEXTBAR, inY)
 END SUB
+
+
+' =============================================================================
+' The keys of the open list (FONT and its folders, SIZE, STYLE, the TEXTMODE lists): as in
+' the menus - arrows, Enter, Esc, a row's first letter; Right / Enter goes into a folder.
+' =============================================================================
+
+''
+' KEYBOARD_input_handler: TRUE = a list is open (or the key that closed it is still down):
+' the keys are its.
+FUNCTION TEXT_BAR_dd_keys% ()
+    STATIC held AS LONG
+    DIM k AS STRING
+    IF held THEN
+        IF _KEYDOWN(held) THEN TEXT_BAR_dd_keys% = TRUE: EXIT FUNCTION
+        held = 0
+    END IF
+    IF TEXT_BAR_dd_open% = 0 THEN EXIT FUNCTION
+    TEXT_BAR_dd_keys% = TRUE
+    DO
+        k = INKEY$
+        IF LEN(k) = 0 THEN EXIT DO
+        SELECT CASE k
+            CASE CHR$(27): held = 27
+            CASE CHR$(13): held = 13: CMD_drop_enter ' (a warning the pick opens must not read this Enter too)
+        END SELECT
+        TEXT_BAR_dd_key MENU_key_is$(k)
+        IF held <> 0 _ORELSE TEXT_BAR_dd_open% = 0 THEN EXIT DO ' (one press of Esc / Enter is one step)
+    LOOP
+    IF held = 0 _ANDALSO TEXT_BAR_dd_open% <> 0 _ANDALSO _KEYDOWN(27) THEN held = 27: TEXT_BAR_dd_key "X" ' (an Esc INKEY$ did not bring)
+END FUNCTION
+
+''
+' Do the keys go to the folder's list beside the FONT list: once a row of it is lit.
+FUNCTION TEXT_BAR_dd_in_sub% ()
+    TEXT_BAR_dd_in_sub% = (TEXT_BAR.fontDropdownOpen% <> 0 _ANDALSO TEXT_BAR.fontSubOpen% <> 0 _ANDALSO TEXT_BAR.fontSubHoverRow% >= 0)
+END FUNCTION
+
+FUNCTION TEXT_BAR_dd_rows% ()
+    IF TMB.dd THEN
+        TEXT_BAR_dd_rows% = TMB_dd_count%
+    ELSEIF TEXT_BAR.sizeDropdownOpen% THEN
+        TEXT_BAR_dd_rows% = TEXT_BAR_SIZE_COUNT
+    ELSEIF TEXT_BAR.styleDropdownOpen% THEN
+        TEXT_BAR_dd_rows% = 1 + _IIF(TEXT_STYLE_COUNT% > 0, 1, 0) + TEXT_STYLE_COUNT%
+    ELSEIF TEXT_BAR_dd_in_sub% THEN
+        TEXT_BAR_dd_rows% = TEXT_BAR_sub_count%
+    ELSEIF TEXT_BAR.fontDropdownOpen% THEN
+        TEXT_BAR_dd_rows% = FONT_DD_COUNT%
+    END IF
+END FUNCTION
+
+FUNCTION TEXT_BAR_sub_count% ()
+    DIM i AS INTEGER, n AS INTEGER
+    FOR i = 0 TO FONT_LIST_COUNT% - 1
+        IF FONT_LIST_in_folder%(i, TEXT_BAR.fontSubFolderIdx%) THEN n = n + 1
+    NEXT i
+    TEXT_BAR_sub_count% = n
+END FUNCTION
+
+''
+' The font on row r of the open folder's list, -1 = none.
+FUNCTION TEXT_BAR_sub_font% (r AS INTEGER)
+    DIM i AS INTEGER, n AS INTEGER
+    TEXT_BAR_sub_font% = -1
+    FOR i = 0 TO FONT_LIST_COUNT% - 1
+        IF FONT_LIST_in_folder%(i, TEXT_BAR.fontSubFolderIdx%) THEN
+            IF n = r THEN TEXT_BAR_sub_font% = i: EXIT FUNCTION
+            n = n + 1
+        END IF
+    NEXT i
+END FUNCTION
+
+FUNCTION TEXT_BAR_dd_lit% ()
+    IF TMB.dd THEN
+        TEXT_BAR_dd_lit% = TMB.ddHover
+    ELSEIF TEXT_BAR.sizeDropdownOpen% THEN
+        TEXT_BAR_dd_lit% = TEXT_BAR.sizeDropdownHoverRow%
+    ELSEIF TEXT_BAR.styleDropdownOpen% THEN
+        TEXT_BAR_dd_lit% = TEXT_BAR.styleDropdownHoverRow%
+    ELSEIF TEXT_BAR_dd_in_sub% THEN
+        TEXT_BAR_dd_lit% = TEXT_BAR.fontSubHoverRow%
+    ELSE
+        TEXT_BAR_dd_lit% = TEXT_BAR.fontDropdownHoverRow%
+    END IF
+END FUNCTION
+
+''
+' The row of what is in use now, where the keys start (a font in a folder: the folder), -1 = none.
+FUNCTION TEXT_BAR_dd_used% ()
+    DIM r AS INTEGER
+    TEXT_BAR_dd_used% = -1
+    IF TMB.dd THEN TEXT_BAR_dd_used% = TMB_dd_selected%: EXIT FUNCTION
+    IF TEXT_BAR.styleDropdownOpen% THEN TEXT_BAR_dd_used% = _IIF(TEXT_STYLE_SELECTED% > 0, TEXT_STYLE_SELECTED% + 1, 0): EXIT FUNCTION
+    FOR r = 0 TO TEXT_BAR_dd_rows% - 1
+        IF TEXT_BAR.sizeDropdownOpen% THEN
+            IF TEXT_BAR_SIZES(r) = TEXT_BAR.selectedSize% THEN TEXT_BAR_dd_used% = r: EXIT FUNCTION
+        ELSEIF FONT_DD_TYPE(r) = FONT_DD_FOLDER THEN
+            IF FONT_LIST_in_folder%(TEXT_BAR.selectedFontIdx%, FONT_DD_VALUE(r)) THEN TEXT_BAR_dd_used% = r: EXIT FUNCTION
+        ELSEIF FONT_DD_VALUE(r) = TEXT_BAR.selectedFontIdx% THEN
+            TEXT_BAR_dd_used% = r: EXIT FUNCTION
+        END IF
+    NEXT r
+END FUNCTION
+
+''
+' The name on row r of the list the keys go to, "" = a line.
+FUNCTION TEXT_BAR_dd_name$ (r AS INTEGER)
+    DIM i AS INTEGER
+    IF r < 0 THEN EXIT FUNCTION
+    IF TMB.dd THEN
+        TEXT_BAR_dd_name$ = TMB_dd_item$(r)
+    ELSEIF TEXT_BAR.sizeDropdownOpen% THEN
+        TEXT_BAR_dd_name$ = _TRIM$(STR$(TEXT_BAR_SIZES(r)))
+    ELSEIF TEXT_BAR.styleDropdownOpen% THEN
+        IF r = 0 THEN TEXT_BAR_dd_name$ = "DEFAULT": EXIT FUNCTION
+        IF r = 1 THEN EXIT FUNCTION
+        IF TEXT_STYLES(r - 1).used = 0 THEN EXIT FUNCTION
+        TEXT_BAR_dd_name$ = _TRIM$(TEXT_STYLES(r - 1).label)
+        IF LEN(_TRIM$(TEXT_STYLES(r - 1).label)) = 0 THEN TEXT_BAR_dd_name$ = "STYLE" + STR$(r - 1)
+    ELSEIF TEXT_BAR_dd_in_sub% THEN
+        i = TEXT_BAR_sub_font%(r)
+        IF i >= 0 THEN TEXT_BAR_dd_name$ = _TRIM$(FONT_LIST(i).displayName)
+    ELSEIF FONT_DD_TYPE(r) = FONT_DD_FOLDER THEN
+        TEXT_BAR_dd_name$ = _TRIM$(FONT_FOLDER_NAME(FONT_DD_VALUE(r)))
+    ELSE
+        TEXT_BAR_dd_name$ = _TRIM$(FONT_LIST(FONT_DD_VALUE(r)).displayName)
+    END IF
+END FUNCTION
+
+''
+' The next row after r (dirY 1 / -1), going round; begins: only one that starts with it.
+FUNCTION TEXT_BAR_dd_next% (r AS INTEGER, dirY AS INTEGER, begins AS STRING)
+    DIM i AS INTEGER, k AS INTEGER, n AS INTEGER, nm AS STRING
+    TEXT_BAR_dd_next% = r
+    n = TEXT_BAR_dd_rows%: IF n < 1 THEN EXIT FUNCTION
+    i = r: IF i < 0 THEN i = _IIF(dirY > 0, -1, n)
+    FOR k = 1 TO n
+        i = i + dirY
+        IF i < 0 THEN i = n - 1
+        IF i >= n THEN i = 0
+        nm = UCASE$(TEXT_BAR_dd_name$(i))
+        IF LEN(nm) > 0 _ANDALSO (LEN(begins) = 0 _ORELSE LEFT$(nm, 1) = begins) THEN TEXT_BAR_dd_next% = i: EXIT FUNCTION
+    NEXT k
+END FUNCTION
+
+''
+' Light row r of the list the keys go to, scrolled into view; a folder's row shows its fonts.
+SUB TEXT_BAR_dd_light (r AS INTEGER)
+    DIM n AS INTEGER
+    IF r < 0 THEN EXIT SUB
+    IF TMB.dd THEN
+        TMB.ddHover = r
+    ELSEIF TEXT_BAR.sizeDropdownOpen% THEN
+        TEXT_BAR.sizeDropdownHoverRow% = r
+    ELSEIF TEXT_BAR.styleDropdownOpen% THEN
+        TEXT_BAR.styleDropdownHoverRow% = r
+    ELSEIF TEXT_BAR_dd_in_sub% THEN
+        TEXT_BAR.fontSubHoverRow% = r
+        n = _MAX(5, INT(SCRN.h& * 0.60) \ TEXT_BAR_font_row_h%) ' (as its render)
+        TEXT_BAR.fontSubScroll% = _MIN(r, _MAX(TEXT_BAR.fontSubScroll%, r - n + 1))
+    ELSE
+        TEXT_BAR.fontDropdownHoverRow% = r
+        n = TEXT_BAR_font_dropdown_max_visible%
+        TEXT_BAR.fontDropdownScroll% = _MIN(r, _MAX(TEXT_BAR.fontDropdownScroll%, r - n + 1))
+        TEXT_BAR.fontSubOpen% = (FONT_DD_TYPE(r) = FONT_DD_FOLDER)
+        TEXT_BAR.fontSubHoverRow% = -1
+        IF TEXT_BAR.fontSubOpen% THEN TEXT_BAR.fontSubFolderIdx% = FONT_DD_VALUE(r): TEXT_BAR.fontSubScroll% = 0
+        TEXT_BAR_CARD_SHOWN% = TEXT_BAR_hover_card_font%
+    END IF
+    TEXT_BAR.needsRedraw% = TRUE
+    MENU_kb_take
+END SUB
+
+''
+' One key for the open list, as MENU_key_is$ reads it.
+SUB TEXT_BAR_dd_key (c AS STRING)
+    DIM r AS INTEGER, i AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, did AS INTEGER
+    r = TEXT_BAR_dd_lit%
+    SELECT CASE LEFT$(c, 1)
+        CASE "X"
+            IF TEXT_BAR_dd_in_sub% THEN
+                TEXT_BAR_dd_light_folder
+            ELSE
+                TEXT_BAR_close_dropdowns
+                CALL SCENE_invalidate: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+            END IF
+        CASE "L": IF TEXT_BAR_dd_in_sub% THEN TEXT_BAR_dd_light_folder
+        CASE "R", "E"
+            IF r < 0 THEN EXIT SUB
+            IF TEXT_BAR_dd_in_sub% THEN
+                IF c = "E" THEN TEXT_BAR_select_font TEXT_BAR_sub_font%(r)
+                EXIT SUB
+            END IF
+            IF TEXT_BAR.fontDropdownOpen% _ANDALSO TMB.dd = 0 THEN
+                IF FONT_DD_TYPE(r) = FONT_DD_FOLDER THEN ' into it, on the font in use when it is in there
+                    TEXT_BAR_dd_light r
+                    IF TEXT_BAR_sub_count% = 0 THEN EXIT SUB
+                    TEXT_BAR.fontSubHoverRow% = 0
+                    w = 0
+                    FOR i = 0 TO TEXT_BAR_sub_count% - 1
+                        IF TEXT_BAR_sub_font%(i) = TEXT_BAR.selectedFontIdx% THEN w = i: EXIT FOR
+                    NEXT i
+                    TEXT_BAR_dd_light w
+                    EXIT SUB
+                END IF
+                x = TEXT_BAR.fontBtnX%: y = TEXT_BAR_font_dd_y% + (r - TEXT_BAR.fontDropdownScroll%) * 12
+            ELSEIF TEXT_BAR.sizeDropdownOpen% THEN
+                x = TEXT_BAR.sizeBtnX%: y = TEXT_BAR_size_dd_y% + r * 12
+            ELSEIF TEXT_BAR.styleDropdownOpen% THEN
+                x = TEXT_BAR.styleDDBtnX%: y = TEXT_BAR_style_dd_y% + r * 12
+            ELSEIF TMB_dd_box%(x, y, w, h) THEN
+                y = y + r * TMB_ROW_H
+            END IF
+            IF c = "E" THEN did = TEXT_BAR_click_u%(x + 3, y + 6): SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE ' (one way to pick: a click on the row)
+        CASE "U", "D"
+            IF r < 0 THEN r = TEXT_BAR_dd_used% ELSE r = TEXT_BAR_dd_next%(r, _IIF(c = "D", 1, -1), "")
+            IF r < 0 THEN r = TEXT_BAR_dd_next%(-1, _IIF(c = "D", 1, -1), "")
+            TEXT_BAR_dd_light r
+        CASE "=": TEXT_BAR_dd_light TEXT_BAR_dd_next%(r, 1, MID$(c, 2))
+    END SELECT
+END SUB
+
+' (out of the folder's list, back to its row)
+SUB TEXT_BAR_dd_light_folder ()
+    DIM r AS INTEGER
+    TEXT_BAR.fontSubHoverRow% = -1
+    FOR r = 0 TO FONT_DD_COUNT% - 1
+        IF FONT_DD_TYPE(r) = FONT_DD_FOLDER _ANDALSO FONT_DD_VALUE(r) = TEXT_BAR.fontSubFolderIdx% THEN TEXT_BAR_dd_light r: EXIT SUB
+    NEXT r
+END SUB
+
+''
+' QA: "TBDDK <open> <in a folder> <rows> <lit> <in use> <name>"
+FUNCTION TEXT_BAR_dd_dump$ ()
+    IF TEXT_BAR_dd_open% = 0 THEN EXIT FUNCTION
+    TEXT_BAR_dd_dump$ = "TBDDK 1" + STR$(-TEXT_BAR_dd_in_sub%) + STR$(TEXT_BAR_dd_rows%) + DOCK_n$(TEXT_BAR_dd_lit%) + DOCK_n$(TEXT_BAR_dd_used%) + " " + TEXT_BAR_dd_name$(TEXT_BAR_dd_lit%) + CHR$(10)
+END FUNCTION

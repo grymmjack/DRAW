@@ -50,7 +50,7 @@ Use the opacity slider in the organizer of the toolbox to set whatever opacity l
 
 > 🎯 **Goal:** Use the full RGB color picker and the live Color Mixer.
 
-Click either the FG or BG swatch in the status bar to open *the color window* (below). The Picker tool (`I`) on the canvas pairs an eyedropper with a **loupe overlay** that magnifies the area under the cursor and prints the RGB, alpha (**A:** 0–255), position and hex values for the pixel you'd sample. Under the box the hex comes with the pixel's opacity in percent (`#FDFDFD 50%`), so a see-through pixel shows as one: the loupe reads the picture you see, every visible layer merged, and a see-through pixel keeps the colour it was painted in. The Preview window's loupe shows the same.
+Click the FG or BG swatch in the status bar to pick a color of the palette (*the palette picker*); right-click or middle-click it to open *the color window* (below). The Picker tool (`I`) on the canvas pairs an eyedropper with a **loupe overlay** that magnifies the area under the cursor and prints the RGB, alpha (**A:** 0–255), position and hex values for the pixel you'd sample. Under the box the hex comes with the pixel's opacity in percent (`#FDFDFD 50%`), so a see-through pixel shows as one: the loupe reads the picture you see, every visible layer merged, and a see-through pixel keeps the colour it was painted in. The Preview window's loupe shows the same.
 
 The **Color Mixer panel** (`View → Panels → Color Mixer`) is *the color window* below as a panel. It stays open while you draw, floating or docked, and what you pick in it is the foreground color at once.
 

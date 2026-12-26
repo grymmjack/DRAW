@@ -24,11 +24,13 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **Keys in every menu**: arrows, `Enter`, `Esc`, and a letter goes to the next row that starts with it. Also in the palette list, where the arrows used to stop working while the pointer was on it.
 - A second menu that is taller than the window scrolls: with the wheel, the arrows at its ends or the keys. Its last rows used to be out of reach on a small screen.
 - Fixed: `Right` went to the next menu of the bar when the pointer had opened a second menu; it goes into that menu.
+- The Text bar's lists (font, size, style, and the TEXTMODE ones) take the same keys: arrows, `Enter`, `Esc`, a letter. `Right` goes into a font folder, `Left` comes back.
 - Fixed: grey rows in second menus looked normal and could be clicked.
 - **OPEN, SAVE and CHOOSE A FOLDER are a new window** (manual Ch. 10, *The file window*): one click picks, a double-click opens. Click any part of the path to go there, type to find a file, and see more of it in the preview. Your places, the usual folders and the last four you used are at the left. Saving has a button for each type and says what that type keeps.
 - **Saving over a file asks in the window itself**: the button turns into REPLACE IT and a line says why. It used to write over the file without a word when the ending was added for you.
 - **DELETE in the file window asks, and the file goes to the trash.** It used to be gone at once.
 - **The BROWSER panel has the parts of the new OPEN window** (manual Ch. 10, *The Browser panel*): your places, a path you can click, FIND, sorting, LIST, DETAILS and PICTURES, and the same right-click menu. Its DELETE asks and uses the trash too. Typing in it no longer reaches DRAW's shortcuts.
+- A middle-click on the status bar's FG or BG color opens the color window, not the system's own chooser.
 - **The color window is new** (manual Ch. 3, *The color window*): your palette, the last colors you used and the steps from FG to BG are in it, with USE THE NEAREST. The lower sliders are HSL or HSV, SNAP is called LEVELS, and every number box takes a sum.
 - **The COLOR MIXER panel has the same parts** (manual Ch. 3): HSL or HSV, LEVELS, boxes that take a sum, PICK, USE THE NEAREST and the last colors used. Right-click a small color to make it the background.
 - **Message, question and text boxes are new** (manual Ch. 10, *DRAW asks first*): each button says what it does, such as SAVE, DON'T SAVE, DELETE or KEEP IT. Press its first letter, click it, or use the arrows and `Enter`; `Esc` always leaves things as they are. A message can copy its text.

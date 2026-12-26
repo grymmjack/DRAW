@@ -35,6 +35,8 @@ DRAW ships with **620 color bitmap fonts** in the DPaint-style `.bmp` spriteshee
 
 When the text tool is active (or a text layer is being edited), a property bar appears with the font dropdown, size, and the standard formatting toggles (bold, italic, underline, strikethrough). With any other tool it is hidden, and the space it took goes back to the canvas.
 
+Its lists take the keys too: `Up` / `Down` start at what is in use, `Enter` uses the row, `Esc` closes, and a letter goes to the next row that starts with it. In the font list `Right` goes into a folder and `Left` comes back.
+
 The bar is a dock panel like the others. By default it is a row of its own along the top, under the menu bar. Drag the small grip on its top edge to move it:
 
 - **To the left or right edge** — it joins that column and its controls wrap into as many lines as the column's width needs (the bar is exactly as tall as its lines).

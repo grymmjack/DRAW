@@ -16,7 +16,7 @@
 '   SHIFT+L-CLICK chip         → Ramp: chips between the selected chip and this
 '                               one become an interpolated ramp (Gradient Blend
 '                               space), pixels follow; this chip becomes selected
-'   Double L-CLICK chip        → OS color dialog for that chip
+'   Double L-CLICK chip        → the color window for that chip
 '   L-DRAG chip                → Move it (a marked chip moves ALL marked chips)
 '   R-CLICK / R-DRAG chips     → Mark / unmark (drag paints the first chip's new state)
 '   M-CLICK chip               → Delete it (a marked chip deletes ALL marked)
