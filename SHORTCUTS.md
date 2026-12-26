@@ -702,7 +702,7 @@ Turn on `[TEXTMODE]` on the Text bar, then click the canvas to make a cell-grid 
 `Ctrl+S` / `Ctrl+Shift+S` work while typing: File > Save / Save As (a text-art document saves back as text art). Bar: `[IMPORT]` .ans .asc .nfo .diz .bin .xb .tnd .seq · `[EXPORT]` .ans .asc .bin (with SAUCE), PETSCII .seq, a QB64 .bas that redraws the screen · `[EDITOR...]` opens the layer in an external editor (Moebius, PabloDraw ...: exported to the last `[EXPORT]` file, else a cache file; none set up yet: pick the program; several: pick from the list; right-click: the editors + ADD EDITOR..., right-click an editor: EDIT EDITOR... / DELETE; DRAW.cfg `TEXTMODE_EDITORS`) · `[EDIT SAUCE]` title / author / group / date / font / comments + iCE, 8 / 9 px, aspect · `CANVAS` 80X25 / 80X50 / 40X25 (each brings its font: _FONT 16 / _FONT 8, PETSCII its own) · `[CANVAS...]` any COLUMNS X ROWS (e.g. 160X100 for an XBIN, up to 400 x 2000), resized from the top left - cells past a new edge go, new ones are blank, the font is kept · `FONT` _FONT 16 / _FONT 8 / PETSCII, or any bitmap font from the font list · `[ICE COLOR]` · `[9PX]` · PETSCII `BG:` FREE (any BG per cell - illegal on a C=64) / ONE (one screen colour, $D021: picking a BG sets it) / ECM (4 screen colours $D021-$D024, 64 characters); the cells keep their own BG, so back to FREE loses nothing · `[SCREEN...]` (ONE / ECM) sets the screen colours.
 
 ### Fonts
-Middle-click the Text toolbar icon → load TTF/OTF. **TheDraw (TDF)** fonts: `[TDF]` text-bar button / Tools → TheDraw Font / palette `tdf`. Browser keys: type filter · `Tab` cycle focus · `↑/↓` move · `PgUp/PgDn` page · `Home/End` first/last · `F2` favorite · `Enter` use · `Esc` cancel. **CBF** (color bitmap) fonts chosen from the font dropdown.
+Middle-click the Text toolbar icon → load TTF/OTF. **TheDraw (TDF)** fonts: `[TDF]` text-bar button / Tools → TheDraw Font / palette `tdf`. Its window: type to find · `↑/↓` `PgUp/PgDn` go through the list while you type · `F2` favorite · `Enter` or a double-click uses it · `Esc` cancel. **CBF** (color bitmap) fonts chosen from the font dropdown.
 
 ---
 
@@ -1460,12 +1460,23 @@ Config priority: `--config` > OS-specific (`DRAW.macOS/linux/windows.cfg`) > `DR
 
 ---
 
-## Pixel Art Analyzer (overlay)
+## Pixel Art Analyzer
 
-When the Pixel Art Analyzer overlay is open (Help / Tools → Pixel Art Analyzer):
+In the Pixel Art Analyzer's window (Image → Pixel Art Analyzer):
 
 | Keys | Action |
 |------|--------|
+| `↑` / `↓`, `PgUp` / `PgDn`, `Home` / `End` | Go through what it found |
+| `Enter`, double-click a row | GO THERE: close, the canvas at that place |
+| `1`–`8` | A kind on / off (jaggies / islands / banding / fat pixels / dithering / contrast / values / noise) |
+| `0` / `9` | All kinds / none |
+| `[` / `]` | How sure it must be, − / + |
+| `Space` | The marks on / off |
+| `G` | The picture in grey |
+| Wheel, drag on the picture | Zoom, move |
+| `Esc` | Close |
+
+------|--------|
 | `Esc` | Close |
 | `Space` | Toggle overlay |
 | `G` | Toggle grayscale |

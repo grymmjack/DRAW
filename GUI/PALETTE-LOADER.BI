@@ -42,6 +42,7 @@ END TYPE
 DIM SHARED PALETTE_LIST(0 TO 255) AS PALETTE_INFO
 DIM SHARED PALETTE_LOADER_COUNT%
 DIM SHARED PALETTE_LOADER_CURRENT_IDX%
+DIM SHARED PALETTE_READ_NAME$            ' The "Name:" of the file PALETTE_LOADER_read% read last
 DIM SHARED PALETTE_EMBEDDED_NAME$        ' Name of embedded palette (when not found in GPL files)
 DIM SHARED PALETTE_EMBEDDED_ACTIVE%      ' TRUE when using embedded palette from DRW file
 

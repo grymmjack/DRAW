@@ -3,7 +3,7 @@
 ' =============================================================================
 ' The read-only text viewer (TEXT-VIEW.BI): TXV_show opens it modal and returns
 ' when it is closed (OK, Enter, Esc or the title bar's [x]).
-' Window: DIALOG_CTX (title bar drag + close box, window resize, scale). The
+' Window: a UX form (GUI/UX-WINDOW) that can be resized. The
 ' text: QB64's 8x16 VGA font (_FONT 16, the QB64-PE IDE's), kept in its own case.
 ' =============================================================================
 $INCLUDEONCE
@@ -16,88 +16,118 @@ $INCLUDEONCE
 ' @param text     STRING The text: LF (or CR LF) between lines, tabs become 4 spaces
 '
 SUB TXV_show (title AS STRING, subtitle AS STRING, text AS STRING)
-    DIM ctx AS DIALOG_CTX, k AS LONG, sc AS INTEGER
+    DIM ctx AS DIALOG_CTX, sc AS INTEGER, hit AS STRING, keep AS UXW_OBJ, ev AS UX_EVENT_OBJ, d AS LONG
     DIM w AS INTEGER, h AS INTEGER, ax AS INTEGER, ay AS INTEGER, aw AS INTEGER, ah AS INTEGER
-    DIM shiftDn AS INTEGER, ctrlDn AS INTEGER, cDown AS INTEGER, cWas AS INTEGER, qa AS STRING, qaWas AS STRING
-    DIM curWant AS STRING, curNow AS STRING, maxW AS INTEGER, maxH AS INTEGER
+    DIM shiftDn AS INTEGER, cDown AS INTEGER, cWas AS INTEGER, fDown AS INTEGER, fWas AS INTEGER, qa AS STRING, qaWas AS STRING
+    DIM curWant AS STRING, curNow AS STRING, maxW AS INTEGER, maxH AS INTEGER, r1 AS INTEGER, now AS DOUBLE, note AS STRING
 
     TXV_split text
-    TXV.top = 0: TXV.lft = 0: TXV.drag = TXV_DRAG_NONE: TXV.copiedT = 0
+    TXV.top = 0: TXV.lft = 0: TXV.drag = TXV_DRAG_NONE: TXV.copiedT = 0: TXV.find = "": TXV.hits = 0: TXV.hit = 0
     ' the text is drawn in window pixels (TXV_draw), 8 x 16 a character: in dialog px that is / the scale
     sc = _MAX(1, USCALE.dialog%)
 
     ' a first size that shows the text if it is small, else a good part of it
-    maxW = _WIDTH(0) \ _MAX(1, USCALE.dialog%) - 16
-    maxH = _HEIGHT(0) \ _MAX(1, USCALE.dialog%) - 16
-    w = _MIN(TXV.maxLen, 110) * 8 \ sc + 16 + TXV_SB + 6
-    IF w < 400 THEN w = 400
-    IF w > maxW THEN w = maxW
-    h = THEME.DIALOG_title_height% + 22 + _MIN(_MAX(TXV.n, 8), 30) * 16 \ sc + 6 + TXV_SB + TXV_BTN_H + 16
-    IF h > maxH THEN h = maxH
-    IF w < TXV_MIN_W THEN w = TXV_MIN_W
-    IF h < TXV_MIN_H THEN h = TXV_MIN_H
+    maxW = _WIDTH(0) \ sc - 16
+    maxH = _HEIGHT(0) \ sc - 16
+    w = _MAX(TXV_MIN_W, _MIN(maxW, _MAX(480, _MIN(TXV.maxLen, 110) * 8 \ sc + 16 + TXV_SB + 6)))
+    h = _MAX(TXV_MIN_H, _MIN(maxH, THEME.DIALOG_title_height% + 28 + _MIN(_MAX(TXV.n, 8), 30) * 16 \ sc + 6 + TXV_SB + 40))
 
-    POINTER_hide_for_dialog
-    DIALOG_init ctx, w, h
+    keep = UXW: ev = UX_EVENT: d = UXW_dest&
+    UXW_open ctx, TXV_html$, w, h, title
+    IF UXW.frm = 0 THEN UXW = keep: UX_EVENT = ev: UXW_dest_back d: EXIT SUB
+    UX_set "PATH", UXW_u8$(subtitle)
     curNow = "DEFAULT"
 
     DO
         DIALOG_poll_mouse ctx
-        TXV_area ctx, ax, ay, aw, ah
+        TXV_area ax, ay, aw, ah
         TXV_fit ctx, aw, ah
 
-        ' ===== keys =====
-        shiftDn = _KEYDOWN(100304) _ORELSE _KEYDOWN(100303)
-        ctrlDn = _KEYDOWN(100306) _ORELSE _KEYDOWN(100305)
-        DO
-            k = _KEYHIT
-            IF k = 0 _ORELSE ctx.done <> 0 THEN EXIT DO
-            SELECT CASE k
-                CASE 13, 27: ctx.done = TRUE: ctx.result = (k = 13)
-                CASE 18432: TXV.top = TXV.top - 1 ' Up
-                CASE 20480: TXV.top = TXV.top + 1 ' Down
-                CASE 19200: TXV.lft = TXV.lft - 4 ' Left
-                CASE 19712: TXV.lft = TXV.lft + 4 ' Right
-                CASE 18688: TXV.top = TXV.top - (TXV.rows - 1) ' PgUp
-                CASE 20736: TXV.top = TXV.top + (TXV.rows - 1) ' PgDn
-                CASE 18176: TXV.top = 0: TXV.lft = 0 ' Home
-                CASE 20224: TXV.top = TXV.n: TXV.lft = 0 ' End
-            END SELECT
-        LOOP
-        ' Ctrl+C copies (a _KEYDOWN edge: _KEYHIT misses Ctrl combos on Linux)
-        cDown = ctrlDn _ANDALSO (_KEYDOWN(99) _ORELSE _KEYDOWN(67))
-        IF cDown _ANDALSO cWas = 0 THEN TXV_copy
-        cWas = cDown
-
         ' ===== wheel: down the text, Shift / tilt across it =====
+        shiftDn = _KEYDOWN(100304) _ORELSE _KEYDOWN(100303)
         IF ctx.mwheel <> 0 THEN
             IF shiftDn THEN TXV.lft = TXV.lft + ctx.mwheel * 4 ELSE TXV.top = TXV.top + ctx.mwheel * 3
+            ctx.mwheel = 0
         END IF
         IF ctx.mtilt <> 0 THEN TXV.lft = TXV.lft + ctx.mtilt * 4
 
-        ' ===== mouse: bars, resize, buttons =====
+        ' ===== mouse: bars, resize =====
         IF ctx.done = 0 THEN TXV_mouse ctx, ax, ay, aw, ah
+
+        ' ===== the form: keys, the box, the buttons =====
+        r1 = ctx.mb1raw: IF TXV.drag THEN ctx.mb1raw = 0 ' (the drag is this window's)
+        UXW_feed ctx
+        ctx.mb1raw = r1
+        hit = ""
+        DO WHILE UX_poll%
+            IF UX_EVENT.kind = UX_EV_CLICK THEN hit = UCASE$(UX_EVENT.target)
+        LOOP
+        UX_use UXW.frm
+        IF UCASE$(UXW_437$(UX_get$("FIND"))) <> TXV.find THEN TXV_find UCASE$(UXW_437$(UX_get$("FIND")))
+        SELECT CASE UXW.key
+            CASE 18432: TXV.top = TXV.top - 1 ' Up
+            CASE 20480: TXV.top = TXV.top + 1 ' Down
+            CASE 19200: TXV.lft = TXV.lft - 4 ' Left
+            CASE 19712: TXV.lft = TXV.lft + 4 ' Right
+            CASE 18688: TXV.top = TXV.top - (TXV.rows - 1) ' PgUp
+            CASE 20736: TXV.top = TXV.top + (TXV.rows - 1) ' PgDn
+            CASE 18176: TXV.top = 0: TXV.lft = 0 ' Home
+            CASE 20224: TXV.top = TXV.n: TXV.lft = 0 ' End
+            CASE 15616: hit = _IIF(shiftDn, "PREV", "NEXT") ' F3
+        END SELECT
+        ' Ctrl+C copies, Ctrl+F goes to the box (_KEYDOWN edges: _KEYHIT misses Ctrl combos on Linux)
+        cDown = _KEYDOWN(100306) _ORELSE _KEYDOWN(100305)
+        fDown = cDown _ANDALSO (_KEYDOWN(102) _ORELSE _KEYDOWN(70))
+        cDown = cDown _ANDALSO (_KEYDOWN(99) _ORELSE _KEYDOWN(67))
+        IF cDown _ANDALSO cWas = 0 _ANDALSO UX_typing% = 0 THEN hit = "COPY"
+        IF fDown _ANDALSO fWas = 0 THEN UXW_focus "FIND"
+        cWas = cDown: fWas = fDown
+        IF UXW.ok _ANDALSO UXW.from = "FIND" _ANDALSO LEN(TXV.find) > 0 THEN
+            hit = _IIF(shiftDn, "PREV", "NEXT") ' (Enter in the box: the next one; the keyboard stays there)
+        ELSEIF UXW.ok THEN
+            hit = "OK"
+        END IF
+        SELECT CASE hit
+            CASE "OK": ctx.done = TRUE: ctx.result = TRUE
+            CASE "COPY": TXV_copy
+            CASE "NEXT": TXV_go 1
+            CASE "PREV": TXV_go -1
+        END SELECT
         TXV_clamp
 
         ' the pointer's shape over a resize edge (set only when it changes)
-        curWant = "DEFAULT"
-        SELECT CASE TXV_size_at%(ctx)
+        SELECT CASE _IIF(TXV.drag >= TXV_DRAG_SIZE_XY, TXV.drag, TXV_size_at%(ctx))
             CASE TXV_DRAG_SIZE_XY: curWant = "TOPLEFT_BOTTOMRIGHT"
             CASE TXV_DRAG_SIZE_X: curWant = "HORIZONTAL"
             CASE TXV_DRAG_SIZE_Y: curWant = "VERTICAL"
-        END SELECT
-        SELECT CASE TXV.drag
-            CASE TXV_DRAG_SIZE_XY: curWant = "TOPLEFT_BOTTOMRIGHT"
-            CASE TXV_DRAG_SIZE_X: curWant = "HORIZONTAL"
-            CASE TXV_DRAG_SIZE_Y: curWant = "VERTICAL"
+            CASE ELSE: curWant = "DEFAULT"
         END SELECT
         IF curWant <> curNow THEN _MOUSESHOW curWant: curNow = curWant
 
+        ' ===== the words in the foot =====
+        now = TIMER(.001) - TXV.copiedT
+        IF TXV.copiedT > 0 _ANDALSO now >= 0 _ANDALSO now < 1.5 THEN
+            note = "COPIED TO THE CLIPBOARD"
+        ELSE
+            note = "LINES " + _TOSTR$(TXV.top + 1) + "-" + _TOSTR$(_MIN(TXV.top + TXV.rows, TXV.n)) + " OF " + _TOSTR$(TXV.n)
+            IF TXV.lft > 0 THEN note = note + ", COLUMN " + _TOSTR$(TXV.lft + 1)
+        END IF
+        TXV_say "WHERE", note
+        IF LEN(TXV.find) = 0 THEN
+            note = ""
+        ELSEIF TXV.hits = 0 THEN
+            note = "NOT THERE"
+        ELSE
+            note = _TOSTR$(TXV.hit) + " OF " + _TOSTR$(TXV.hits)
+        END IF
+        TXV_say "FOUND", note
+        TXV_say "ANY", _TOSTR$(TXV.hits)
+
         ' ===== draw =====
-        TXV_area ctx, ax, ay, aw, ah ' (a resize this frame)
-        DIALOG_draw_frame ctx, title
+        UXW_draw ctx
+        TXV_area ax, ay, aw, ah ' (a resize this frame)
         TXV_fit ctx, aw, ah
-        TXV_draw ctx, subtitle, ax, ay, aw, ah
+        TXV_draw ctx, ax, ay, aw, ah
 
         ' --- QA (DOCK_DUMP): <dump>.textview ---
         IF LEN(DOCK_DUMP_PATH) THEN
@@ -109,12 +139,61 @@ SUB TXV_show (title AS STRING, subtitle AS STRING, text AS STRING)
     LOOP UNTIL ctx.done
 
     IF LEN(DOCK_DUMP_PATH) THEN TXV_qa_write "TXV 0"
-    REDIM TXV_LN(0) AS STRING
+    IF curNow <> "DEFAULT" THEN _MOUSESHOW "DEFAULT"
+    REDIM TXV_LN(0) AS STRING: REDIM TXV_HL(0) AS LONG, TXV_HC(0) AS LONG
     TXV.n = 0
     IF TXV.ovl < -1 THEN SAFE_FREEIMAGE TXV.ovl
     TXV.ovl = 0
-    DIALOG_cleanup ctx
-    POINTER_show_after_dialog
+    UXW_close ctx
+    UXW = keep: UX_EVENT = ev: UXW_dest_back d
+END SUB
+
+FUNCTION TXV_html$ ()
+    DIM q AS STRING
+    q = CHR$(34)
+    TXV_html$ = "<style>" + ARTW_css$ + " .path { display: flex; flex-direction: row; flex: 0 0 14px; height: 14px; line-height: 14px; margin-bottom: 4px; white-space: nowrap; overflow: hidden; } .path .p { flex: 1 1 0; overflow: hidden; } .path .w { flex: 0 0 auto; margin-left: 10px; } #BOX { flex: 1 1 0; min-height: 20px; }" + _
+        " .bar { display: flex; flex-direction: row; align-items: center; flex: 0 0 auto; margin-top: 7px; } .bar button { flex: 0 0 auto; padding: 2px 10px; margin-left: 4px; } .bar #FIND { flex: 1 1 0; min-width: 60px; margin-left: 6px; }" + _
+        " .bar #OK { padding: 2px 22px; } .bar .n { flex: 0 0 74px; margin-left: 8px; white-space: nowrap; overflow: hidden; } .bar .f { flex: 0 0 auto; margin-left: 14px; }</style>" + _
+        "<form id='TEXT_VIEW'><div class='path'><span class='p'>{PATH}</span><span class='w'>{WHERE}</span></div><div id='BOX'></div><div class='bar'><button id='COPY' style='margin-left: 0;' status='ALL OF IT TO THE CLIPBOARD (CTRL+C)'>COPY</button>" + _
+        "<span class='f'>FIND</span><input type='text' id='FIND' name='FIND' value='' maxlength='80' status='CTRL+F. ENTER GOES TO THE NEXT ONE'><button id='PREV' enable-if='ANY > 0' status='THE ONE BEFORE (SHIFT+F3)'>PREV</button><button id='NEXT' enable-if='ANY > 0' status='THE NEXT ONE (F3)'>NEXT</button><span class='n'>{FOUND}</span>" + _
+        "<button id='OK'>OK</button></div><input type='hidden' name='PATH' value=" + q + q + "><input type='hidden' name='WHERE' value=''><input type='hidden' name='FOUND' value=''><input type='hidden' name='ANY' value='0'></form>"
+END FUNCTION
+
+SUB TXV_say (n AS STRING, t AS STRING)
+    IF UX_get$(n) <> t THEN UX_set n, t
+END SUB
+
+''
+' Every place t (in capitals) is in; the view goes to the first one from the line at the top on.
+SUB TXV_find (t AS STRING)
+    DIM i AS LONG, p AS LONG, u AS STRING
+    TXV.find = t: TXV.hits = 0: TXV.hit = 0
+    IF LEN(t) = 0 THEN EXIT SUB
+    FOR i = 1 TO TXV.n
+        u = UCASE$(TXV_LN(i)): p = INSTR(u, t)
+        DO WHILE p > 0
+            TXV.hits = TXV.hits + 1
+            IF TXV.hits > UBOUND(TXV_HL) THEN REDIM _PRESERVE TXV_HL(TXV.hits * 2 + 50) AS LONG, TXV_HC(TXV.hits * 2 + 50) AS LONG
+            TXV_HL(TXV.hits) = i: TXV_HC(TXV.hits) = p
+            IF TXV.hit = 0 _ANDALSO i > TXV.top THEN TXV.hit = TXV.hits
+            p = INSTR(p + LEN(t), u, t)
+        LOOP
+    NEXT i
+    IF TXV.hits > 0 THEN TXV.hit = _MAX(1, TXV.hit): TXV_go 0
+END SUB
+
+''
+' The found place by places on (round the ends), brought into view.
+SUB TXV_go (by AS INTEGER)
+    DIM l AS LONG, c AS LONG
+    IF TXV.hits = 0 THEN EXIT SUB
+    TXV.hit = TXV.hit + by
+    IF TXV.hit > TXV.hits THEN TXV.hit = 1
+    IF TXV.hit < 1 THEN TXV.hit = TXV.hits
+    l = TXV_HL(TXV.hit) - 1: c = TXV_HC(TXV.hit) - 1
+    IF l < TXV.top _ORELSE l >= TXV.top + TXV.rows THEN TXV.top = l - TXV.rows \ 3
+    IF c < TXV.lft _ORELSE c + LEN(TXV.find) > TXV.lft + TXV.cols THEN TXV.lft = _IIF(c + LEN(TXV.find) <= TXV.cols, 0, c - 4)
+    TXV_clamp
 END SUB
 
 
@@ -154,15 +233,13 @@ END SUB
 
 
 ''
-' The text box in dialog px (the bars go right of it and under it).
+' The text box in dialog px: the form's #BOX (the bars go right of it and under it).
 '
-SUB TXV_area (ctx AS DIALOG_CTX, ax AS INTEGER, ay AS INTEGER, aw AS INTEGER, ah AS INTEGER)
-    ax = 8
-    ay = THEME.DIALOG_title_height% + 20
-    aw = ctx.w - 16 - TXV_SB - 1
-    ah = ctx.h - ay - 8 - TXV_BTN_H - 8 - TXV_SB - 1
-    IF aw < 20 THEN aw = 20
-    IF ah < 20 THEN ah = 20
+SUB TXV_area (ax AS INTEGER, ay AS INTEGER, aw AS INTEGER, ah AS INTEGER)
+    UX_use UXW.frm
+    ax = 1 + UX_box&("#BOX", 0): ay = UXW.th + UX_box&("#BOX", 1)
+    aw = _MAX(20, UX_box&("#BOX", 2) - TXV_SB - 2)
+    ah = _MAX(20, UX_box&("#BOX", 3) - TXV_SB - 2)
 END SUB
 
 
@@ -216,11 +293,11 @@ END SUB
 
 ''
 ' The pointer: grab / page the scrollbars, resize from an edge or the corner,
-' the COPY and OK buttons.
+' (the buttons are the form's).
 '
 SUB TXV_mouse (ctx AS DIALOG_CTX, ax AS INTEGER, ay AS INTEGER, aw AS INTEGER, ah AS INTEGER)
     DIM vx AS INTEGER, hy AS INTEGER, t0 AS INTEGER, tl AS INTEGER, nw AS INTEGER, nh AS INTEGER
-    DIM bx AS INTEGER, by AS INTEGER, maxW AS INTEGER, maxH AS INTEGER, sz AS INTEGER
+    DIM maxW AS INTEGER, maxH AS INTEGER, sz AS INTEGER
     vx = ax + aw + 1: hy = ay + ah + 1
 
     IF ctx.justClicked _ANDALSO ctx.moveDrag = 0 THEN
@@ -247,12 +324,6 @@ SUB TXV_mouse (ctx AS DIALOG_CTX, ax AS INTEGER, ay AS INTEGER, aw AS INTEGER, a
             ELSE
                 TXV.drag = TXV_DRAG_HTHUMB: TXV.dragOff = ctx.mx - (ax + t0)
             END IF
-        ELSE
-            by = ctx.h - 8 - TXV_BTN_H
-            bx = 8
-            IF DIALOG_hit%(ctx, bx, by, 64, TXV_BTN_H) THEN TXV_copy
-            bx = ctx.w - 8 - 64
-            IF DIALOG_hit%(ctx, bx, by, 64, TXV_BTN_H) THEN ctx.done = TRUE: ctx.result = TRUE
         END IF
     END IF
 
@@ -279,6 +350,7 @@ SUB TXV_mouse (ctx AS DIALOG_CTX, ax AS INTEGER, ay AS INTEGER, aw AS INTEGER, a
                 IF ctx.imgHandle < -1 THEN SAFE_FREEIMAGE ctx.imgHandle
                 ctx.w = nw: ctx.h = nh
                 ctx.imgHandle = _NEWIMAGE(ctx.w, ctx.h, 32)
+                UXW.fw = ctx.w - 2: UXW.fh = ctx.h - UXW.th - 1
             END IF
     END SELECT
 END SUB
@@ -299,23 +371,11 @@ END SUB
 
 
 ''
-' One frame of the viewer under DIALOG_draw_frame: the subtitle, the text box
-' and its bars, the size grip, COPY / OK.
+' One frame of the viewer over its form: the text box and its bars, the size grip.
 '
-SUB TXV_draw (ctx AS DIALOG_CTX, subtitle AS STRING, ax AS INTEGER, ay AS INTEGER, aw AS INTEGER, ah AS INTEGER)
-    DIM i AS LONG, r AS INTEGER, s AS STRING, vx AS INTEGER, hy AS INTEGER, t0 AS INTEGER, tl AS INTEGER
-    DIM bx AS INTEGER, by AS INTEGER, room AS INTEGER, note AS STRING, d AS DOUBLE, gx AS INTEGER, gy AS INTEGER
-
-    ' --- the subtitle (a path: its own case), cut from the left to fit ---
-    _FONT ctx.fontH
-    s = subtitle
-    room = aw + TXV_SB
-    IF _UPRINTWIDTH(s) > room THEN
-        DO WHILE LEN(s) > 1 _ANDALSO _UPRINTWIDTH("..." + s) > room: s = MID$(s, 2): LOOP
-        s = "..." + s
-    END IF
-    COLOR THEME.DIALOG_label_fg~&
-    _UPRINTSTRING (ax, DIALOG_ink_y%(THEME.DIALOG_title_height% + 3, 14)), s
+SUB TXV_draw (ctx AS DIALOG_CTX, ax AS INTEGER, ay AS INTEGER, aw AS INTEGER, ah AS INTEGER)
+    DIM i AS LONG, r AS INTEGER, s AS STRING, vx AS INTEGER, hy AS INTEGER, t0 AS INTEGER, tl AS INTEGER, k AS LONG, x AS LONG
+    DIM gx AS INTEGER, gy AS INTEGER
 
     ' --- the text ---
     LINE (ax, ay)-(ax + aw, ay + ah), THEME.DIALOG_field_bg~&, BF
@@ -335,6 +395,12 @@ SUB TXV_draw (ctx AS DIALOG_CTX, subtitle AS STRING, ax AS INTEGER, ay AS INTEGE
     CLS , THEME.DIALOG_field_bg~&
     _FONT 16
     _PRINTMODE _KEEPBACKGROUND
+    FOR k = 1 TO TXV.hits ' (the found places under the text, the one gone to brighter)
+        i = TXV_HL(k) - 1 - TXV.top
+        IF i >= TXV.rows THEN EXIT FOR
+        x = 2 + (TXV_HC(k) - 1 - TXV.lft) * 8
+        IF i >= 0 THEN LINE (x, 2 + i * 16)-(x + LEN(TXV.find) * 8 - 1, 17 + i * 16), _IIF(k = TXV.hit, _RGB32(176, 104, 16), _RGB32(70, 70, 40)), BF
+    NEXT k
     COLOR THEME.DIALOG_field_fg~&
     FOR r = 0 TO TXV.rows - 1
         i = TXV.top + 1 + r
@@ -353,22 +419,6 @@ SUB TXV_draw (ctx AS DIALOG_CTX, subtitle AS STRING, ax AS INTEGER, ay AS INTEGE
     TXV_thumb aw, TXV.cols, TXV.maxLen, TXV.lft, t0, tl
     IF TXV.maxLen > TXV.cols THEN LINE (ax + t0 + 1, hy + 1)-(ax + t0 + tl - 1, hy + TXV_SB - 2), _IIF(TXV.drag = TXV_DRAG_HTHUMB, THEME.DIALOG_field_active_border~&, THEME.DIALOG_list_border~&), BF
 
-    ' --- COPY / where you are / OK ---
-    _FONT ctx.fontH
-    by = ctx.h - 8 - TXV_BTN_H
-    DIALOG_draw_button_role ctx, 8, by, 64, TXV_BTN_H, "COPY", DLG_BTN_PLAIN
-    bx = ctx.w - 8 - 64
-    DIALOG_draw_button_role ctx, bx, by, 64, TXV_BTN_H, "OK", DLG_BTN_PRIMARY
-    d = TIMER(.001) - TXV.copiedT
-    IF TXV.copiedT > 0 _ANDALSO d >= 0 _ANDALSO d < 1.5 THEN
-        note = "COPIED TO THE CLIPBOARD"
-    ELSE
-        note = "LINES" + STR$(TXV.top + 1) + "-" + _TRIM$(STR$(_MIN(TXV.top + TXV.rows, TXV.n))) + " OF" + STR$(TXV.n)
-        IF TXV.lft > 0 THEN note = note + "  COLUMN" + STR$(TXV.lft + 1)
-    END IF
-    COLOR THEME.DIALOG_label_fg~&
-    _UPRINTSTRING (8 + 64 + 10, DIALOG_ink_y%(by, TXV_BTN_H + 1)), note
-
     ' --- the size grip: three diagonals in the corner ---
     gx = ctx.w - 3: gy = ctx.h - 3
     FOR r = 0 TO 2
@@ -378,10 +428,17 @@ END SUB
 
 
 ''
-' QA (DOCK_DUMP): <dump>.textview - TXV 1 lines longest top left rows cols w h.
+' QA (DOCK_DUMP): <dump>.textview - TXV 1 lines longest top left rows cols w h hit hits, then
+' TXVC id x y w h (viewport px).
 '
 FUNCTION TXV_qa_line$ (ctx AS DIALOG_CTX)
-    TXV_qa_line$ = "TXV 1" + DOCK_n$(TXV.n) + DOCK_n$(TXV.maxLen) + DOCK_n$(TXV.top) + DOCK_n$(TXV.lft) + DOCK_n$(TXV.rows) + DOCK_n$(TXV.cols) + DOCK_n$(ctx.w) + DOCK_n$(ctx.h)
+    DIM r AS STRING, i AS INTEGER, id AS STRING
+    r = "TXV 1" + DOCK_n$(TXV.n) + DOCK_n$(TXV.maxLen) + DOCK_n$(TXV.top) + DOCK_n$(TXV.lft) + DOCK_n$(TXV.rows) + DOCK_n$(TXV.cols) + DOCK_n$(ctx.w) + DOCK_n$(ctx.h) + DOCK_n$(TXV.hit) + DOCK_n$(TXV.hits)
+    FOR i = 1 TO 6
+        id = EXPL_item$("BOX|COPY|FIND|PREV|NEXT|OK", i)
+        r = r + CHR$(10) + "TXVC " + id + UXW_qa_box$(ctx, id)
+    NEXT i
+    TXV_qa_line$ = r
 END FUNCTION
 
 SUB TXV_qa_write (t AS STRING)

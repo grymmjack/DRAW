@@ -5,7 +5,7 @@
 # that can stand in a program; DRAW takes it from its list and keeps its colors,
 # their order and names (read from what EXPORT PALETTE writes).
 # QA-TIMEOUT: 120
-# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
+# QA-OPTIONS: WORKSPACE=default SWATCHES_VISIBLE=1 SWATCHES_SET= SWATCHES_VIEW=1 SWATCHES_SCALE=0 DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 source "$DRAW_ROOT/QA/menu-lib.sh"
@@ -41,5 +41,16 @@ print("OK" if a == b and nm == ["Name: $COLOR:32"] else "%d / %d rows, %s, first
 PY
 )
 [[ "$R" == OK ]] && pass "DRAW keeps the 256 colors, their order and names; it is called \$COLOR:32" || fail "written out again: $R"
+
+# --- the Swatches panel's list says the names (Rick 2026-12-26: "or they aren't displayable in the swatches list mode") ---
+source "$DRAW_ROOT/QA/swatches-lib.sh"
+sw_name() { sw_cell "$1"; hover $(( C_X + C_W / 2 )) $(( C_Y + C_H / 2 )); dk_settle; C3_N=$(sed -n 's/^SWATH //p' "$DK_DUMP"); }
+sw_name 1; sw_expect "entry 1 is called" "$C3_N" "1 Black"
+sw_name 8; C3_8=$(sed -n '/^ *[0-9]/p' "$C3_F" | sed -n 8p | cut -f2); sw_expect "entry 8 is called" "$C3_N" "8 $C3_8"
+screenshot "palette-color32-names"
+# a .draw keeps the colors: opened again they have their names
+key ctrl+shift+s; wait_for 1.2 "Save As"; key ctrl+a; type_text "$C3_D/names.draw"; wait_for 0.3 "typed"; key Return; wait_for 1.2 "saved"; [[ -s "$C3_D/names.draw" ]] || fail "no names.draw"
+DRAW_EXTRA_ARGS="$C3_D/names.draw"; sw_quit_wait; draw_launch 15; DRAW_EXTRA_ARGS=""; wait_for 1.0 "opened again"
+sw_name 8; sw_expect "opened again, entry 8 is called" "$C3_N" "8 $C3_8"
 assert_no_crash
 rm -rf -- "${C3_D:?}"

@@ -4,10 +4,11 @@
 # (Rick 2026-11-16, screenshot: "when pixel art analyzer is on it shows borders
 # of the docks" - the rows went to empty outlined boxes while it was open). Its
 # frozen chrome is now the screen as shown with the canvas cut out, not
-# SCRN.GUI& (which lacks the docked panels):
+# SCRN.GUI& (which lacks the docked panels). Since 2026-12-26 it is a window over the screen;
+# what is left to look at is the row after it:
 #   - the toolbox in a top row; the row's buttons snapped
 #   - Help -> Pixel Art Analyzer (via the command palette)
-#   - the row looks the same with it open (its buttons still drawn)
+#   - the row looks the same when it is closed again
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
@@ -31,12 +32,8 @@ for (( qi = 0; qi < ${#Q}; qi++ )); do type_text "${Q:qi:1}"; done
 wait_for 1.0 "typed"
 key Return; wait_for 3.0 "the analyzer"
 screenshot "dock-row-analyzer"
-snap_region "$RX" "$RY" "$RW" "$RH" "row-during"; DURING=$SNAP_RESULT
-N1=$(colors "$DURING")
-info "with the analyzer open: $N1 colours"
-(( N1 >= 4 && N1 * 2 >= N0 )) && pass "the row's buttons are still drawn ($N1 colours, $N0 before)" || fail "the row went flat with the analyzer open ($N0 -> $N1 colours)"
-assert_regions_same "$BEFORE" "$DURING" "the row looks as it did with the analyzer open"
-
-key Escape; wait_for 1.0 "analyzer closed"
+key Escape; wait_for 1.0 "analyzer closed"; dk_park; dk_settle
+snap_region "$RX" "$RY" "$RW" "$RH" "row-after"; AFTER=$SNAP_RESULT
+assert_regions_same "$BEFORE" "$AFTER" "the row looks as it did, with the analyzer closed again"
 assert_window_exists
 info "=== Pixel Art Analyzer with rows done ==="

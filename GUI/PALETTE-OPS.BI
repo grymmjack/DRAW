@@ -90,6 +90,7 @@ REDIM SHARED PALETTE_OPS_EDIT_OFF(0) AS LONG
 ' Document palette state - snapshot of modified palette for switching back
 DIM SHARED PALETTE_DOC_EXISTS AS INTEGER                  ' TRUE when document palette has been created
 DIM SHARED PALETTE_DOC_COLORS(0 TO 255) AS _UNSIGNED LONG ' Snapshot of PAL() colors
+DIM SHARED PALETTE_DOC_LABELS(0 TO 255) AS STRING ' ... and their names
 DIM SHARED PALETTE_DOC_COUNT  AS INTEGER                  ' Color count in document palette
 PALETTE_DOC_EXISTS% = FALSE
 PALETTE_DOC_COUNT%  = 0

@@ -22,6 +22,15 @@ Press `T` to grab the Text tool, then click on the canvas to drop a text caret. 
 
 DRAW ships with **620 color bitmap fonts** in the DPaint-style `.bmp` spritesheet format. Their pixels are preserved verbatim — no antialiasing, no recoloring — at a fixed native height per font. PSF, BDF, and Fontaption formats are also supported.
 
+### TheDraw fonts
+
+**TheDraw** fonts are letters made of text blocks, from the BBS days. DRAW comes with 3757 of them. **[TDF]** on the Text bar (or **Tools → TheDraw Font**) opens them:
+
+- **FIND** takes part of a name, `Up` / `Down` go through the list meanwhile. **FAVORITES**, **COLOR**, **BLOCK** and **OUTLINE** show only those; `F2` marks a favorite, **RANDOM** picks one for you.
+- **WORDS** is what the picture says. **SPACING**, **OUTLINE** (19 styles, for outline fonts), **SCALE** and **SMOOTH** change how the font is used.
+- A **preset** is a font with these settings: type a name and **SAVE**, click it to take it back.
+- **USE THIS FONT**, `Enter` or a double-click. **CANCEL** leaves the font and the settings as they were.
+
 ### The Text Property Bar
 
 When the text tool is active (or a text layer is being edited), a property bar appears with the font dropdown, size, and the standard formatting toggles (bold, italic, underline, strikethrough). With any other tool it is hidden, and the space it took goes back to the canvas.

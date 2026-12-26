@@ -57,6 +57,7 @@ TYPE ARTW_OBJ
     sNew    AS INTEGER
     tick    AS INTEGER ' the pick row's tick last frame
     focus   AS STRING  ' a field that gets the keyboard once it is enabled
+    ownPoll AS INTEGER ' TRUE: the owner has polled the mouse itself (a list of its own took its part)
     qx      AS STRING  ' QA: a line of the owner's (ARTWX)
     qa      AS STRING  ' the dump written last
 END TYPE

@@ -6,7 +6,10 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 ## Unreleased
 
-- New palette **$COLOR:32**: 256 of QB64-PE's named colors, each with its name as `$COLOR:32` defines it, sorted by family and lightness.
+- New palette **$COLOR:32**: 256 of QB64-PE's named colors, each with its name as `$COLOR:32` defines it, sorted by family and lightness. The names show in the SWATCHES panel's LIST too, also in a picture you open again.
+- **EXTRACT IMAGES, CANVAS RECORDING, THEDRAW FONTS, PIXEL ART ANALYZER and the text window are new windows.** EXTRACT IMAGES (manual Ch. 10): the picture with a box round every file it makes, before anything is written. CANVAS RECORDING (Ch. 11): the size is a row of buttons and a typed rate takes the place of the old one. THEDRAW FONTS (Ch. 7): Up and Down go through the list while you type a name, a double-click uses a font. PIXEL ART ANALYZER (Ch. 14): click what it found and the picture goes there; GO THERE takes the canvas. The text window (compile logs, documentation) has FIND.
+- EXTRACT IMAGES is in the command palette. Two pieces with the same layer's name no longer write over each other.
+- Fixed: in the PIXEL ART ANALYZER a click could pick another row than the one under the mouse when a kind was hidden.
 - **All menus are new** (manual Ch. 1, *Menus*): dark like the windows, with fewer rows at once. The rest is in second menus: a layer's BLEND MODE, TURN IT INTO, GROUP; EDIT > SNAPPING and CANVAS RECORDING. A row that is on or off has a box, and clicking it leaves the menu open. DELETE is at the bottom, in red.
 - **Keys in every menu**: arrows, `Enter`, `Esc`, and a letter goes to the next row that starts with it. Also in the palette list, where the arrows used to stop working while the pointer was on it.
 - Fixed: grey rows in second menus looked normal and could be clicked.

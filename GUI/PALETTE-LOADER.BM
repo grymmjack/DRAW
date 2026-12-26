@@ -1152,6 +1152,7 @@ END SUB
 ' palette is left alone. How many colors; 0 = it cannot be read.
 FUNCTION PALETTE_LOADER_read% (idx AS INTEGER, c() AS _UNSIGNED LONG, nm() AS STRING)
     DIM f AS STRING, fh AS INTEGER, l AS STRING, n AS INTEGER, k AS INTEGER, w AS STRING, v(1 TO 3) AS INTEGER
+    PALETTE_READ_NAME$ = ""
     IF idx < 0 _ORELSE idx >= PALETTE_LOADER_COUNT% THEN EXIT FUNCTION
     f = RTRIM$(PALETTE_LIST(idx).filename)
     IF LEFT$(f, 1) <> "/" _ANDALSO LEFT$(f, 2) <> "./" _ANDALSO LEFT$(f, 2) <> ".\" _ANDALSO MID$(f, 2, 2) <> ":\" _ANDALSO MID$(f, 2, 2) <> ":/" THEN f = "./ASSETS/PALETTES/" + f
@@ -1162,6 +1163,7 @@ FUNCTION PALETTE_LOADER_read% (idx AS INTEGER, c() AS _UNSIGNED LONG, nm() AS ST
         LINE INPUT #fh, l
         l = _TRIM$(l)
         IF RIGHT$(l, 1) = CHR$(13) THEN l = LEFT$(l, LEN(l) - 1)
+        IF LEFT$(l, 5) = "Name:" THEN PALETTE_READ_NAME$ = _TRIM$(MID$(l, 6))
         IF LEN(l) = 0 _ORELSE INSTR("0123456789", LEFT$(l + "x", 1)) = 0 THEN _CONTINUE ' (an "R G B name" line; headers, comments skipped)
         l = l + " "
         FOR k = 1 TO 3
@@ -1175,6 +1177,54 @@ FUNCTION PALETTE_LOADER_read% (idx AS INTEGER, c() AS _UNSIGNED LONG, nm() AS ST
     LOOP
     CLOSE #fh
     PALETTE_LOADER_read% = n
+END FUNCTION
+
+''
+' The strip's chips named from palette file idx, by color (a .draw keeps the colors, not the names).
+SUB PALETTE_LOADER_name_chips (idx AS INTEGER)
+    DIM c(0 TO 255) AS _UNSIGNED LONG, nm(0 TO 255) AS STRING, n AS INTEGER, i AS INTEGER, k AS INTEGER
+    n = PALETTE_LOADER_read%(idx, c(), nm())
+    FOR i = 0 TO PAL_COLOR_COUNT% - 1
+        PAL(i).label = ""
+        IF i < n THEN
+            IF ((c(i) XOR PAL(i).value) AND &HFFFFFF~&) = 0 THEN PAL(i).label = nm(i): _CONTINUE
+        END IF
+        FOR k = 0 TO n - 1
+            IF ((c(k) XOR PAL(i).value) AND &HFFFFFF~&) = 0 THEN PAL(i).label = nm(k): EXIT FOR
+        NEXT k
+    NEXT i
+END SUB
+
+''
+' The palette whose file says "Name: nm" and has the strip's colors, -1 = none. A palette taken
+' from the list goes by that name from then on (DRW_save writes it), a fresh list says its file's.
+FUNCTION PALETTE_LOADER_by_header% (nm AS STRING)
+    DIM i AS INTEGER, k AS INTEGER, n AS INTEGER, c(0 TO 255) AS _UNSIGNED LONG, t(0 TO 255) AS STRING
+    PALETTE_LOADER_by_header% = -1
+    IF LEFT$(nm, 1) = "[" _ORELSE LEFT$(nm, 1) = "(" THEN EXIT FUNCTION
+    FOR i = 0 TO PALETTE_LOADER_COUNT% - 1
+        IF UCASE$(RTRIM$(PALETTE_LIST(i).pname)) = UCASE$(nm) THEN EXIT FUNCTION ' (it is in the list as it is)
+    NEXT i
+    FOR i = 0 TO PALETTE_LOADER_COUNT% - 1
+        n = PALETTE_LOADER_read%(i, c(), t())
+        IF n = PAL_COLOR_COUNT% _ANDALSO n > 0 _ANDALSO UCASE$(PALETTE_READ_NAME$) = UCASE$(nm) THEN
+            FOR k = 0 TO n - 1
+                IF (c(k) XOR PAL(k).value) AND &HFFFFFF~& THEN EXIT FOR
+            NEXT k
+            IF k = n THEN PALETTE_LOADER_by_header% = i: EXIT FUNCTION
+        END IF
+    NEXT i
+END FUNCTION
+
+''
+' Chip i's name to show; "" when it only repeats its number or its hex value (a Lospec file).
+FUNCTION PALETTE_LOADER_chip_name$ (i AS INTEGER)
+    DIM t AS STRING, h AS STRING
+    t = _TRIM$(PAL(i).label): h = UCASE$(t)
+    IF h = "COLOR " + _TRIM$(STR$(i)) _ORELSE h = "UNTITLED" THEN EXIT FUNCTION
+    IF LEFT$(h, 1) = "#" THEN h = MID$(h, 2)
+    IF h = RIGHT$("000000" + HEX$(PAL(i).value AND &HFFFFFF~&), 6) THEN EXIT FUNCTION
+    PALETTE_LOADER_chip_name$ = t
 END FUNCTION
 
 ''

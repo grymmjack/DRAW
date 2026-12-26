@@ -818,6 +818,7 @@ Save in your editor, and with `AUTO` the layer redraws by itself.
 - scroll with the scrollbars, the mouse wheel, `Shift`+wheel (sideways), the arrow keys,
   `PgUp` / `PgDn`, `Home` / `End`;
 - **COPY** (or `Ctrl+C`) puts the whole log on the clipboard;
+- **FIND** (`Ctrl+F`) lights every place a word is in; `Enter` or `F3` goes to the next one, `Shift+F3` to the one before;
 - **OK**, `Enter` or `Esc` closes it.
 
 A compile error looks like:
