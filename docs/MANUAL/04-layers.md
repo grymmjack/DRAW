@@ -76,13 +76,13 @@ Names start in one line on the left. Everything DRAW has to say about a layer si
 | Mark | Means |
 |---|---|
 | A picture of the kind, or `[T]` text, `[AI]`, `[C]` clip | What kind of layer it is. Pixel layers have none. On a code layer it is a button: run it again, or open its code. |
-| A blend picture (`PT` for Pass Through) | The blend mode, when it isn't Normal. |
-| `fx` | Live effects. Click it to open them. Dim means switched off, red means one has a mistake. |
+| A blend picture (a box with two bars for Pass Through) | The blend mode, when it isn't Normal. |
+| **FX** | Live effects. Click it to open them. Dim means switched off, red means one has a mistake. |
 | A crossed-out brush | You can't paint here: a group, or a layer DRAW draws for you. |
-| `[=]` | Same on every frame. |
-| `[R]` | Reference layer: shown, left out of exports. |
+| A film strip with an arrow | Same on every frame. |
+| **R** | Reference layer: shown, left out of exports. |
 
-When the panel is too narrow for all of them, the ones that only inform go first. `fx` and a code layer's button stay.
+When the panel is too narrow for all of them, the ones that only inform go first. FX and a code layer's button stay.
 
 A theme can bring its own pictures: `IMAGES/LAYERS/layer-type-text.png`, `layer-icon-fx.png` and so on. DRAW uses each one as soon as it exists.
 

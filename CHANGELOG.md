@@ -32,6 +32,7 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **View > PANELS lists the panels of the layer kinds by name**: 3D, FILL AND STROKE (vector), RIP, TELETEXT, SHADER, CODE, LIVE EFFECTS and SLICES, beside TEXTMODE and DRAW STRING. They were all behind LAYER PROPERTIES. With another layer selected, a click goes to the topmost layer of that kind.
 - **USED in the TEXTMODE panel** (manual Ch. 7): the characters, colors and color pairs a layer or a marked block uses, counted. Point at a row to light up its cells; paint with it, select its cells, replace it everywhere, or export the list as text or CSV.
 - **A `.draw` in a folder you can't write to opens**, and two DRAWs can open the same file at the same moment. DRAW put a scratch file beside the document for that; it is in its own cache folder now.
+- **New pictures** for a layer's marks (effects, same on every frame, reference, Pass Through), the INSPECTOR button and the cursor marks of the Fill, Gradient and Transparency tools.
 - **The snapping buttons have their own pictures**: nine of a kind, in place of the words.
 - **The snapping buttons are on the edit bar of the Default workspace.** They were missing there. Your own copy of that workspace gets them too, unless you changed its edit bar.
 - **EDIT opens your text editor** for code layers, effects and shaders when Settings > CODE > OPEN WITH is SYSTEM. It used to open whatever your computer uses for `.bas` files, often the QB64-PE IDE.

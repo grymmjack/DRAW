@@ -6,52 +6,8 @@ picture: until it exists DRAW shows a word, a name or what it shows today.
 
 | Group | How many | Size |
 |---|---|---|
-| Cursor marks | 2 | 7 x 7 |
-| Layers panel: types and marks | 16 | 8 x 9 |
 | NEW IMAGE > SYSTEMS (and EXPORT) | 23 | up to 32 x 32 |
-
-## Snapping bar and cursor marks (2026-12-24)
-
-The nine snapping buttons are drawn (Snap-BAR.psd, 2026-12-25).
-
-**Cursor marks:** `ASSETS/THEMES/DEFAULT/IMAGES/<name>.png`, about 7 x 7. They sit beside the cursor
-of the Fill, Gradient and Transparency tools.
-
-| File | Mark | What to draw |
-|---|---|---|
-| `cursor-on-stroke.png` | The stroke is under the pointer | A short slanted line |
-| `cursor-on-fill.png` | The fill is under the pointer | A small box |
-
-## Layers panel: types and marks (2026-12-24)
-
-**Where:** `ASSETS/THEMES/DEFAULT/IMAGES/LAYERS/<name>.png`. A DARK version is optional.
-**Size:** 8 x 9, like `layer-code-refresh.png`. Up to 9 x 9 fits.
-**Must read on:** the dark grey row and the blue selected row.
-
-DRAW picks each one up at its next start, as soon as the file exists (`GUI/LAYER-MARKS.BM`). How they look today
-and where they sit: `DEV/layer-icons/layer-types-labelled.png` and `row-layout-mockup.png`.
-
-| File | Layer | Today |
-|---|---|---|
-| `layer-type-text.png` | Text | Done 2026-12-24 |
-| `layer-type-textmode.png` | TEXTMODE (all four kinds) | Done 2026-12-24 |
-| `layer-type-draw-string.png` | DRAW STRING | Done 2026-12-24 |
-| `layer-type-vector.png` | Vector | Done 2026-12-24 |
-| `layer-type-rip.png` | RIP | Done 2026-12-24 |
-| `layer-type-teletext.png` | Teletext | Done 2026-12-24 |
-| `layer-type-3d.png` | 3D | Done 2026-12-24 |
-| `layer-type-shader.png` | Shader | Done 2026-12-24 |
-| `layer-type-ai.png` | AI | Done 2026-12-24 |
-| `layer-type-clip.png` | Clip (AnimBrush) | Done 2026-12-24 |
-| `layer-type-symbol.png` | Symbol | Done 2026-12-24 |
-| `layer-type-symbol-instance.png` | Symbol instance | Done 2026-12-24 |
-
-| File | Size | Means | Today |
-|---|---|---|---|
-| `layer-icon-fx.png` | 10 x 8 | Live effects (DRAW dims it when they are off) | drawn in code |
-| `layer-icon-same.png` | 8 x 9 | Same on every frame | `[=]` in letters |
-| `layer-icon-reference.png` | 8 x 9 | Reference layer | `[R]` in letters |
-| `layer-blend-passthrough.png` | 16 x 14 | A group's Pass Through | `PT` in letters |
+| Reselect (optional) | 1 | 16 x 16 |
 
 ## Reselect (2026-12-24, optional)
 
@@ -134,13 +90,11 @@ and MouseText, Atari ST SPECTRUM 512, Amiga EHB / HAM6 / AGA / HAM8 / ASCII, BBC
 MODE 1 / 2, ZX ULAPLUS / MULTICOLOR / GIGASCREEN, MSX2 / MSX2+, Atari 800 GR.8 / 9 / 15 and ATASCII,
 Prestel and BBC Mode 7 (Teletext).
 
-## Status bar: INSPECTOR
-
-| File | For | Idea |
-|---|---|---|
-| `IMAGES/STATUS/inspector.png` (16x16) | The INSPECTOR's on / off button, left of the palette name, over the color strip and the status bar (the button is 20 x 22). The letter i until the picture exists | A magnifier over code lines, or `< >` under a lens |
-| `IMAGES/STATUS/inspector-small.png` (9x9) | The same button when the color strip is on another edge: only the thin status bar is left | The lens alone |
-
 ## Done
 
 - `Apple IIGS.png` (2026-12-23)
+- The nine snapping buttons (2026-12-25)
+- Layer kinds: all of `IMAGES/LAYERS/layer-type-*.png` (2026-12-24)
+- Layer marks: `layer-icon-fx.png`, `layer-icon-same.png`, `layer-icon-reference.png`, `layer-blend-passthrough.png` (2026-12-25)
+- Cursor marks: `cursor-on-stroke.png`, `cursor-on-fill.png` (2026-12-25)
+- INSPECTOR button: `STATUS/inspector.png`, `STATUS/inspector-small.png` (2026-12-25)

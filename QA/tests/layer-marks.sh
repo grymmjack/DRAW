@@ -3,9 +3,10 @@
 # layer-marks.sh - QA test: the marks at the right of a layer's row (GUI/LAYER-MARKS)
 #   1. every kind of layer: the names begin in one line, the marks lie side by side between the name and
 #      the opacity bar, none over another; no [T] in a name
-#   2. a blend mode shows its picture (16 px), a group's Pass Through its letters until it has one
+#   2. a blend mode shows its picture (16 px), a group's Pass Through too
 #   3. too little room: the marks that only tell go, a code layer's button and fx stay; with thumbnails too
 #   4. a picture of a kind in the theme's IMAGES/LAYERS is used instead of the letters
+#   5. same on every frame, reference, fx and a group's Pass Through: the theme's own pictures, 9 px wide
 # Dump: LMARK slot what x y w h row (what: 1 kind, 2 blend, 3 fx, 4 no paint, 5 same, 6 reference, 7 record dot),
 #       LNAME slot x w
 # QA-TIMEOUT: 180
@@ -52,5 +53,16 @@ else
     cp "$DRAW_ROOT/ASSETS/THEMES/DEFAULT/IMAGES/LAYERS/layer-icon-lock-on.png" "$PIC"; go; vx_cmd "New Vector Layer"; vx_settle; W="$(mark 0 1)"; rm -f "$PIC"
     [[ "$W" == 7 ]] && pass "layer-type-vector.png is used (7 px)" || fail "the vector layer's mark is '$W' wide"
 fi
+assert_no_crash
+info "--- an animation's marks ---"
+D=$(mktemp -d /tmp/draw-qa-marks-XXXX)
+magick -size 64x16 xc:none -fill "#c04040" -draw "rectangle 2,6 5,9" -fill "#40c040" -draw "rectangle 20,6 24,9" "PNG32:$D/plain.png"
+python3 "$DRAW_ROOT/QA/fixtures/png-chunk.py" put "$D/plain.png" "$D/sheet.png" drAn "$(python3 -c "import struct;print(struct.pack('<10h',1,16,16,0,0,4,2,12,0,0).hex())")"
+draw_quit; draw_settle; rm -f "$VX_DUMP"; DRAW_EXTRA_ARGS="$D/sheet.png --effect INVERT --option LAYER_PANEL_WIDTH=170"; draw_launch 15; DRAW_EXTRA_ARGS=""; wait_for 1.2 "launched"; vx_settle; dk_p layers
+vx_cmd "Layer Same on Every Frame"; vx_settle; vx_cmd "Reference Layer"; vx_settle
+R=$(awk '$1 == "LMARK" && $3 == 5 {print $8; exit}' "$DK_DUMP"); W="$(mark ${R:-0} 3) $(mark ${R:-0} 5) $(mark ${R:-0} 6)"
+[[ "$W" == "9 9 9" ]] && pass "fx, same on every frame, reference: their pictures" || fail "fx / same / reference are '$W' wide, wanted 9 9 9"
+vx_cmd "New Group"; vx_settle; W="$(mark 0 2)"; [[ "$W" == 9 ]] && pass "Pass Through: its picture" || fail "Pass Through is '$W' wide, wanted 9"
+tidy "an animation"; screenshot "layer-marks-anim"; rm -rf "$D"
 assert_no_crash
 vx_done
