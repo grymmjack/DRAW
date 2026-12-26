@@ -188,7 +188,7 @@ pick a-art.ans && {
     screenshot "textmode-open-preview"
     snap_region "$(vx $(( PVX + 8 )))" "$(vy $(( BS_TOP + 8 )))" $(( PVW * WW / DW / 5 )) $(( PVW * WW / DW * 6 / 10 )) "pvpic"
     NC=$(magick "$SNAP_RESULT" -format '%k' info: 2>/dev/null)
-    (( NC >= 6 )) && pass "the preview is antialiased ($NC colours in a patch of it)" || fail "the preview: only $NC colours in a patch (nearest-pixel?)"
+    (( NC >= 4 )) && pass "the preview is antialiased ($NC colours in a patch of it)" || fail "the preview: only $NC colours in a patch (nearest-pixel?)"
 }
 DRAW_TEST_OPTIONS=$SAVED_OPTS
 

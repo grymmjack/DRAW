@@ -140,6 +140,10 @@ END FUNCTION
 
 ' ----- the pictures -----
 
+SUB CLW_sizes ' the window's
+    CLW.svW = CLW_SV_W: CLW.svH = CLW_SV_H: CLW.hueW = CLW_HUE_W: CLW.trW = CLW_TR_W: CLW.chW = CLW_CHIPS_W: CLW.chH = CLW_ROW_H: CLW.swW = 72: CLW.swH = 24
+END SUB
+
 ''
 ' Row n's chip i: PAL the palette's, LAST the ones used last, MIX the foreground to the background.
 ' FALSE = there is none.
@@ -162,18 +166,18 @@ FUNCTION CLW_chip% (n AS STRING, i AS INTEGER, c AS _UNSIGNED LONG)
 END FUNCTION
 
 FUNCTION CLW_chip_w% (n AS STRING)
-    CLW_chip_w% = _IIF(n = "PAL", CLW.palW, 18)
+    CLW_chip_w% = _IIF(n = "PAL", CLW.palW, _MIN(18, CLW.chW \ _IIF(n = "MIX", 12, 16)))
 END FUNCTION
 
 FUNCTION CLW_chip_at% (n AS STRING, x AS LONG, y AS LONG)
-    IF n = "PAL" THEN CLW_chip_at% = (y \ CLW.palH) * CLW.palN + x \ CLW.palW ELSE CLW_chip_at% = x \ 18
-    IF x < 0 _ORELSE y < 0 _ORELSE x >= CLW_CHIPS_W THEN CLW_chip_at% = -1
+    IF n = "PAL" THEN CLW_chip_at% = (y \ CLW.palH) * CLW.palN + x \ CLW.palW ELSE CLW_chip_at% = x \ CLW_chip_w%(n)
+    IF x < 0 _ORELSE y < 0 _ORELSE x >= CLW.chW THEN CLW_chip_at% = -1
 END FUNCTION
 
 SUB CLW_chips (n AS STRING, h AS INTEGER)
     DIM img AS LONG, i AS INTEGER, c AS _UNSIGNED LONG, x AS INTEGER, y AS INTEGER, w AS INTEGER, k AS INTEGER, lit AS INTEGER
-    img = _NEWIMAGE(CLW_CHIPS_W, h, 32): _DEST img
-    w = CLW_chip_w%(n): k = _IIF(n = "PAL", CLW.palH, CLW_ROW_H)
+    img = _NEWIMAGE(CLW.chW, h, 32): _DEST img
+    w = CLW_chip_w%(n): k = _IIF(n = "PAL", CLW.palH, CLW.chH)
     DO WHILE CLW_chip%(n, i, c)
         IF n = "PAL" THEN x = (i MOD CLW.palN) * w: y = (i \ CLW.palN) * k ELSE x = i * w: y = 0
         LINE (x, y)-STEP(w - 2, k - 2), c, BF
@@ -187,44 +191,45 @@ END SUB
 
 SUB CLW_draw
     DIM t AS STRING, img AS LONG, x AS LONG, y AS LONG, i AS INTEGER, c AS _UNSIGNED LONG, n AS LONG, d AS LONG, white AS _UNSIGNED LONG
-    t = STR$(CLW.h) + STR$(CLW.s) + STR$(CLW.v) + STR$(CLW.snap) + STR$(CLW.hsv)
+    t = STR$(CLW.h) + STR$(CLW.s) + STR$(CLW.v) + STR$(CLW.snap) + STR$(CLW.hsv) + STR$(CLW.old) + STR$(PAINT_COLOR~&) + STR$(PAINT_BG_COLOR~&) + STR$(CP_COLOR_HISTORY(0)) + STR$(CP_COLOR_HISTORY(1))
     IF t = CLW.drawn THEN EXIT SUB
     CLW.drawn = t: d = _DEST: white = _RGB32(255, 255, 255)
     ' the square, its hue the strip's
-    IF CLW.svImg >= -1 THEN CLW.svImg = _NEWIMAGE(CLW_SV_W, CLW_SV_H, 32): CLW.svHue = -1
+    IF CLW.svImg >= -1 THEN CLW.svImg = _NEWIMAGE(CLW.svW, CLW.svH, 32): CLW.svHue = -1
     IF CLW.svHue <> CLW.h _ORELSE CLW.svSnap <> CLW.snap THEN
         CLW.svHue = CLW.h: CLW.svSnap = CLW.snap
         _DEST CLW.svImg
-        FOR y = 0 TO CLW_SV_H - 1
-            FOR x = 0 TO CLW_SV_W - 1: PSET (x, y), CLW_snap~&(CLW_from_hsv~&(CLW.h, x / (CLW_SV_W - 1), 1 - y / (CLW_SV_H - 1))): NEXT x
+        FOR y = 0 TO CLW.svH - 1
+            FOR x = 0 TO CLW.svW - 1: PSET (x, y), CLW_snap~&(CLW_from_hsv~&(CLW.h, x / (CLW.svW - 1), 1 - y / (CLW.svH - 1))): NEXT x
         NEXT y
     END IF
     img = _COPYIMAGE(CLW.svImg, 32): _DEST img
-    x = INT(CLW.s * (CLW_SV_W - 1) + .5): y = INT((1 - CLW.v) * (CLW_SV_H - 1) + .5)
+    x = INT(CLW.s * (CLW.svW - 1) + .5): y = INT((1 - CLW.v) * (CLW.svH - 1) + .5)
     LINE (x - 4, y - 4)-(x + 4, y + 4), _RGB32(0, 0, 0), B: LINE (x - 3, y - 3)-(x + 3, y + 3), white, B
     UX_canvas "SV", img: _DEST 0: SAFE_FREEIMAGE img
     ' the hues
-    img = _NEWIMAGE(CLW_HUE_W, CLW_SV_H, 32): _DEST img
-    FOR y = 0 TO CLW_SV_H - 1: LINE (0, y)-(CLW_HUE_W - 1, y), CLW_from_hsv~&(y * 360 / CLW_SV_H, 1, 1): NEXT y
-    y = INT(CLW.h / 360 * (CLW_SV_H - 1) + .5)
-    LINE (0, y - 2)-(CLW_HUE_W - 1, y + 2), _RGB32(0, 0, 0), B: LINE (0, y - 1)-(CLW_HUE_W - 1, y + 1), white, B
+    img = _NEWIMAGE(CLW.hueW, CLW.svH, 32): _DEST img
+    FOR y = 0 TO CLW.svH - 1: LINE (0, y)-(CLW.hueW - 1, y), CLW_from_hsv~&(y * 360 / CLW.svH, 1, 1): NEXT y
+    y = INT(CLW.h / 360 * (CLW.svH - 1) + .5)
+    LINE (0, y - 2)-(CLW.hueW - 1, y + 2), _RGB32(0, 0, 0), B: LINE (0, y - 1)-(CLW.hueW - 1, y + 1), white, B
     UX_canvas "HUE", img: _DEST 0: SAFE_FREEIMAGE img
     ' each slider: the colors it goes through
     FOR i = 0 TO 5
-        img = _NEWIMAGE(CLW_TR_W, CLW_TR_H, 32): _DEST img
+        img = _NEWIMAGE(CLW.trW, CLW_TR_H, 32): _DEST img
         n = CLW_top&(i)
-        FOR x = 0 TO CLW_TR_W - 1: LINE (x, 2)-(x, CLW_TR_H - 3), CLW_with~&(i, x * n \ (CLW_TR_W - 1)): NEXT x
-        x = 1 + CLW_val&(i) * (CLW_TR_W - 3) \ n
+        FOR x = 0 TO CLW.trW - 1: LINE (x, 2)-(x, CLW_TR_H - 3), CLW_with~&(i, x * n \ (CLW.trW - 1)): NEXT x
+        x = 1 + CLW_val&(i) * (CLW.trW - 3) \ n
         LINE (x - 2, 0)-(x + 2, CLW_TR_H - 1), _RGB32(0, 0, 0), B: LINE (x - 1, 1)-(x + 1, CLW_TR_H - 2), white, BF
         UX_canvas "T" + _TOSTR$(i), img: _DEST 0: SAFE_FREEIMAGE img
     NEXT i
     ' was, now
     FOR i = 0 TO 1
-        img = _NEWIMAGE(72, 24, 32): _DEST img: c = _IIF(i, CLW.col, CLW.old)
-        LINE (0, 0)-(71, 23), c, BF: LINE (0, 0)-(71, 23), THEME.FILE_DIALOG_border, B
+        img = _NEWIMAGE(CLW.swW, CLW.swH, 32): _DEST img: c = _IIF(i, CLW.col, CLW.old)
+        LINE (0, 0)-(CLW.swW - 1, CLW.swH - 1), c, BF: LINE (0, 0)-(CLW.swW - 1, CLW.swH - 1), THEME.FILE_DIALOG_border, B
         UX_canvas _IIF(i, "NOW", "WAS"), img: _DEST 0: SAFE_FREEIMAGE img
     NEXT i
-    CLW_chips "PAL", CLW.palT: CLW_chips "LAST", CLW_ROW_H: CLW_chips "MIX", CLW_ROW_H
+    IF CLW.palT > 0 THEN CLW_chips "PAL", CLW.palT
+    CLW_chips "LAST", CLW.chH: CLW_chips "MIX", CLW.chH
     _DEST d
 END SUB
 
@@ -337,9 +342,9 @@ SUB CLW_canvas_ev (n AS STRING, what AS STRING, x AS LONG, y AS LONG, b AS INTEG
     IF UX_typing% THEN UX_blur
     CLW.bad = ""
     SELECT CASE n
-        CASE "SV": CLW.s = _MAX(0, _MIN(1, x / (CLW_SV_W - 1))): CLW.v = 1 - _MAX(0, _MIN(1, y / (CLW_SV_H - 1))): CLW.note = ""
-        CASE "HUE": CLW.h = _MAX(0, _MIN(359, y * 360 / CLW_SV_H)): CLW.note = ""
-        CASE "T0", "T1", "T2", "T3", "T4", "T5": i = VAL(MID$(n, 2)): CLW_slide i, INT((x - 1) * CLW_top&(i) / (CLW_TR_W - 3) + .5)
+        CASE "SV": CLW.s = _MAX(0, _MIN(1, x / (CLW.svW - 1))): CLW.v = 1 - _MAX(0, _MIN(1, y / (CLW.svH - 1))): CLW.note = ""
+        CASE "HUE": CLW.h = _MAX(0, _MIN(359, y * 360 / CLW.svH)): CLW.note = ""
+        CASE "T0", "T1", "T2", "T3", "T4", "T5": i = VAL(MID$(n, 2)): CLW_slide i, INT((x - 1) * CLW_top&(i) / (CLW.trW - 3) + .5)
         CASE "WAS": IF what = "DOWN" THEN CLW.snap = 0: UX_set "LV", "0": CLW_set CLW.old
         CASE "PAL", "LAST", "MIX"
             IF what = "DOWN" THEN
@@ -361,6 +366,7 @@ FUNCTION CLW_run% (title AS STRING, col0 AS _UNSIGNED LONG, picked AS _UNSIGNED 
     DIM ctx AS DIALOG_CTX, keep AS UXW_OBJ, ev AS UX_EVENT_OBJ, d AS LONG, under AS LONG, h AS INTEGER, scl AS INTEGER, fitMax AS INTEGER, newScale AS SINGLE, scaleWas AS SINGLE, again AS INTEGER, r2 AS INTEGER, old2 AS INTEGER, i AS INTEGER, hit AS STRING, c AS _UNSIGNED LONG, x AS INTEGER, y AS INTEGER, mx AS INTEGER, my AS INTEGER, placed AS INTEGER, r AS INTEGER
     IF BOXW_ready% = 0 THEN EXIT FUNCTION
     CLW.old = col0 OR &HFF000000~&: CLW.h = 0: CLW.s = 0: CLW.v = 0: CLW.snap = 0: CLW.note = "": CLW.bad = "": CLW.take = FALSE: CLW.lastC = "": CLW.svImg = 0
+    CLW_sizes
     CLW_set CLW.old: CLW_now
     ' the palette's rows: bigger chips when they are few
     CLW.palW = 18: CLW.palH = CLW_ROW_H

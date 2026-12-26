@@ -6,26 +6,13 @@ picture: until it exists DRAW shows a word, a name or what it shows today.
 
 | Group | How many | Size |
 |---|---|---|
-| Snapping bar and cursor marks | 8 | 16 x 16, 7 x 7 |
+| Cursor marks | 2 | 7 x 7 |
 | Layers panel: types and marks | 16 | 8 x 9 |
 | NEW IMAGE > SYSTEMS (and EXPORT) | 23 | up to 32 x 32 |
 
 ## Snapping bar and cursor marks (2026-12-24)
 
-**Buttons:** `ASSETS/THEMES/DEFAULT/IMAGES/EDITBAR/<name>.png`, 16 x 16 like the rest of the bar.
-Until one exists its button shows a short word.
-
-| File | Button |
-|---|---|
-| `eb-snap.png` | All snapping on or off |
-| `eb-snap-grid.png` | Snap to grid |
-| `eb-snap-guides.png` | Snap to guides |
-| `eb-snap-slices.png` | Snap to slices |
-| `eb-snap-objects.png` | Snap to objects |
-| `eb-snap-pixels.png` | Snap to pixels |
-
-`eb-snap-grid.png` can wait: `COMMANDS/toggle-snap-to-grid.png` is 16 x 16 and does the same job.
-Angle snap, character grid and smart guides have icons already.
+The nine snapping buttons are drawn (Snap-BAR.psd, 2026-12-25).
 
 **Cursor marks:** `ASSETS/THEMES/DEFAULT/IMAGES/<name>.png`, about 7 x 7. They sit beside the cursor
 of the Fill, Gradient and Transparency tools.

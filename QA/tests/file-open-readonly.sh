@@ -37,7 +37,7 @@ random.seed(7)
 open(sys.argv[2], "wb").write(bytes(random.randrange(256) for _ in range(4000)))
 PY
 chmod 444 "$RO_DIR/art.ans" "$RO_DIR/junk.bin"
-trap 'chmod 644 "$RO_DIR"/* 2>/dev/null; rm -rf -- "${RO_DIR:?}"' EXIT
+trap 'chmod 755 "$RO_DIR/locked" 2>/dev/null; rm -rf -- "${RO_DIR:?}"' EXIT
 [[ -w "$RO_DIR/art.ans" ]] && { skip "file-open-readonly: chmod 444 left art.ans writable here"; return 0; }
 
 settle() { wait_for 0.5 "$1"; dk_park; dk_settle; }
@@ -59,4 +59,14 @@ DRAW_EXTRA_ARGS="$RO_DIR/junk.bin"; draw_launch 15; DRAW_EXTRA_ARGS=""
 wait_for 1.5 "opened junk.bin"; assert_no_crash
 settle "opened"
 [[ -f "$RO_DIR/junk.bin" && ! -w "$RO_DIR/junk.bin" && $(qa_fsize "$RO_DIR/junk.bin") == 4000 ]] && pass "junk.bin untouched (4000 bytes, still read-only)" || fail "junk.bin changed: $(ls -l "$RO_DIR/junk.bin")"
+assert_no_crash
+
+# --- a .draw in a folder nothing can be written to (its scratch file went beside it) ---
+mkdir -p "$RO_DIR/locked"; cp "$DRAW_ROOT/SAMPLES/ANIMPROJECTS/farm/farm.draw" "$RO_DIR/locked/doc.draw"; chmod 444 "$RO_DIR/locked/doc.draw"; chmod 555 "$RO_DIR/locked"
+draw_quit; draw_settle; rm -f "$DK_DUMP"
+DRAW_EXTRA_ARGS="$RO_DIR/locked/doc.draw"; draw_launch 15; DRAW_EXTRA_ARGS=""
+wait_for 1.5 "opened doc.draw"; assert_no_crash; settle "opened"
+N=$(grep -c '^LNAME ' "$DK_DUMP"); (( N > 1 )) && pass "a .draw in a read-only folder opens ($N layers)" || fail "the .draw did not open: $N layers"
+screenshot "file-open-readonly-draw"
+chmod 755 "$RO_DIR/locked"
 assert_no_crash

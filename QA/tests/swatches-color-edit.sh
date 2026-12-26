@@ -31,11 +31,10 @@ if grep -q '^WIN colormixer ' "$DK_DUMP"; then pass "the Color Mixer is open"; e
 
 # A. double-click Red 1: the dialog, hex 12AB34, OK
 dbl_entry 1
-key Tab; wait_for 0.15 "hex field"
-key BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace
-type_text "12AB34"; wait_for 0.15 "typed"
-key Return; wait_for 0.15 "hex committed"
-key Return; wait_for 0.6 "OK"
+read -r _ _ BX BY BW BH <<< "$(grep -m1 '^CLWB HEX ' "$DK_DUMP.clw")"
+click $(( BX + BW / 2 )) $(( BY + BH / 2 )); wait_for 0.2 "hex field"
+key ctrl+a; type_text "12AB34"; wait_for 0.3 "typed"
+key Return; wait_for 0.6 "USE IT"
 dk_settle; sw_read; sw_edit_state; sw_name
 sw_cell 1; sw_expect "double-click + OK: swatch 1" "$C_HEX" "12AB34"
 sw_expect "... one undo step" "$SE_UNDO" 1
@@ -61,7 +60,7 @@ sw_cell 3; sw_expect "... the color unchanged" "$C_HEX" "6E0000"
 # D. live: Red 4 selected, the mixer changes it
 sw_click 4; sw_read; sw_name
 sw_expect "Red 4 is the FG" "$SN_FG" "870000"
-mixer_click 30 30; sw_name; sw_edit_state
+mixer_click 30 15; sw_name; sw_edit_state
 sw_cell 4
 if [[ "$SN_FG" != "870000" ]]; then pass "the mixer changed the FG ($SN_FG)"; else fail "the mixer click did not change the FG"; fi
 sw_expect "live: swatch 4 is the new FG" "$C_HEX" "$SN_FG"
@@ -81,7 +80,7 @@ sw_geo; click $(( E_X + E_W / 2 )) $(( E_Y + E_H / 2 )); dk_settle
 sw_menu_click 17; key Escape; dk_settle
 if grep -q '^SWATCHES_LIVE_EDIT=FALSE' "$QA_CFG"; then pass "the option was saved off"; else fail "SWATCHES_LIVE_EDIT not saved FALSE ($(grep '^SWATCHES_LIVE_EDIT' "$QA_CFG"))"; fi
 sw_click 5; sw_edit_state; U0=$SE_UNDO
-mixer_click 60 40; sw_name; sw_edit_state
+mixer_click 60 18; sw_name; sw_edit_state
 sw_cell 5; sw_expect "option off: swatch 5 unchanged" "$C_HEX" "A00000"
 sw_expect "... no undo step" "$SE_UNDO" "$U0"
 

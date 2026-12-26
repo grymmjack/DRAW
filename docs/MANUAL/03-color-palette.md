@@ -52,14 +52,11 @@ Use the opacity slider in the organizer of the toolbox to set whatever opacity l
 
 Click either the FG or BG swatch in the status bar to open *the color window* (below). The Picker tool (`I`) on the canvas pairs an eyedropper with a **loupe overlay** that magnifies the area under the cursor and prints the RGB, alpha (**A:** 0–255), position and hex values for the pixel you'd sample. Under the box the hex comes with the pixel's opacity in percent (`#FDFDFD 50%`), so a see-through pixel shows as one: the loupe reads the picture you see, every visible layer merged, and a see-through pixel keeps the colour it was painted in. The Preview window's loupe shows the same.
 
-The **Color Mixer panel** is a floating, persistent alternative to the modal picker. Open it from `View → Panels → Color Mixer` (or via the Command Palette). It exposes:
+The **Color Mixer panel** (`View → Panels → Color Mixer`) is *the color window* below as a panel. It stays open while you draw, floating or docked, and what you pick in it is the foreground color at once.
 
-- RGB sliders — adjust Red, Green, Blue independently.
-- HSV sliders — adjust Hue, Saturation, Value.
-- A hex input field — paste any hex value directly.
-- FG and BG swatches — click to apply the mixed color.
-
-Because the mixer is non-modal, you can keep it open while drawing and tweak colors live: every change applies at once, so it has no OK / Cancel buttons (floating or docked; those belong to the picker a dialog opens for one color). Its visibility is persisted in `DRAW.cfg`.
+- It has the square and hue bar, WAS and NOW, the sliders, LEVELS, HEX, COPY, PICK, USE THE NEAREST, LAST USED and FG TO BG. **MORE** folds everything under WAS and NOW away.
+- **LAST USED** and **FG TO BG**: a click takes the color as the foreground, a right-click as the background.
+- Click a box and type: the old text is replaced. `Enter` leaves the box, `Esc` leaves it and brings the color back.
 
 ### The color window
 

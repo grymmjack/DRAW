@@ -3,7 +3,8 @@ $INCLUDEONCE
 ' GUI/COLOR-WINDOW.BI - choose a color, as a UX window (CLW_). Callers use DRAW_pick_color&
 ' (GUI/GJ-DIALOG-SCALE). The square and the hue strip, RGB + HSL or HSV sliders with number
 ' boxes, LEVELS, the hex code, the palette, the colors used last, FG to BG. The pictures are
-' canvases of the form drawn here in dialog px. Right-click = its Scale (the Color Mixer's).
+' canvases of the form drawn here in dialog px. The COLOR MIXER panel (GUI/COLOR-MIXER) has a
+' CLW of its own and uses the same parts. Right-click = its Scale (the Color Mixer's).
 ' QA: <dump>.clw (CLW_dump), test color-window.sh.
 ' =============================================================================
 
@@ -22,6 +23,14 @@ TYPE CLW_OBJ
     v    AS SINGLE
     snap AS INTEGER ' LEVELS, 0 = all
     hsv  AS INTEGER ' TRUE: the lower sliders are HSV, else HSL (kept between windows)
+    svW  AS INTEGER ' the sizes of the pictures: the window's (CLW_sizes) or the COLOR MIXER panel's
+    svH  AS INTEGER
+    hueW AS INTEGER
+    trW  AS INTEGER
+    chW  AS INTEGER
+    chH  AS INTEGER
+    swW  AS INTEGER
+    swH  AS INTEGER
     old  AS _UNSIGNED LONG
     col  AS _UNSIGNED LONG ' the color now
     bad  AS STRING  ' what is wrong with the box typed in

@@ -7,7 +7,7 @@
 #      dropped there it stays a floating window and the row is as it was
 #   2. with the bars away the same drop docks it; moving it along its own row still works
 # QA-TIMEOUT: 200
-# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt COLOR_MIXER_VISIBLE=1 TOOLTIPS_DISABLED=TRUE EDIT_BAR_VISIBLE=1 ADV_BAR_VISIBLE=1
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt COLOR_MIXER_VISIBLE=1 TOOLTIPS_DISABLED=TRUE COLOR_MIXER_SCALE=2.5 COLOR_MIXER_MORE=FALSE EDIT_BAR_VISIBLE=1 ADV_BAR_VISIBLE=1
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Dock rows: no room, no drop ==="
