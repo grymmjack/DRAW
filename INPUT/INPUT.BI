@@ -381,6 +381,11 @@ CONST KEY_TAP_CMD = 16  ' Cmd / Super in a tap's modifier bits (MOD_CTRL / SHIFT
 DIM SHARED KEY_PEND_N AS INTEGER
 DIM SHARED KEY_PEND_KC(1 TO INPUT_MAX_TAPS) AS LONG
 DIM SHARED KEY_PEND_MODS(1 TO INPUT_MAX_TAPS) AS INTEGER
+' The arrows are no bindings where they nudge (Move, a selection, IMPORT IMAGE): those ask
+' INPUT_arrow%, which also knows a tap one slow frame hid (1 up, 2 left, 3 right, 4 down).
+DIM SHARED KEY_ARROW_TAP(0 TO 4)  AS LONG    ' the detection pass that found the tap
+DIM SHARED KEY_ARROW_MODS(0 TO 4) AS INTEGER ' the modifiers it was made with
+DIM SHARED KEY_ARROW_SEEN(0 TO 4) AS LONG    ' the pass INPUT_arrow% last saw it down
 DIM SHARED KEY_ENTER_NOTED AS INTEGER ' _KEYHIT gave an Enter press since the command palette / a menu opened (CMD_drop_enter)
 DIM SHARED KEY_TAP_SEQ_MODS AS INTEGER ' modifiers down so far in the _KEYHIT sequence
 DIM SHARED KEY_POLLED_DOWN(0 TO 65535) AS _BYTE ' the key was down at the last edge detection (auto-repeat is not a tap)

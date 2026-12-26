@@ -153,3 +153,7 @@ r% = INPUT_register_key%(115, 0, allMods%, 0, CTX_TEXT_ACTIVE OR CTX_DRAWING_IN_
 
 Before migrating a bare letter, grep the legacy handlers for that key to find every
 mode that already claims it.
+
+## Arrow keys outside the table (`INPUT_arrow%`)
+
+The nudges (Move tool, selection, IMPORT IMAGE) poll the arrows in `INPUT/KEYBOARD`, so a tap that began and ended within one slow frame did nothing (2026-12-26). They ask `INPUT_arrow%(kc)` now, not `ANIM_keydown%`: it is also TRUE for one pass after `INPUT_detect_taps` found such a tap, if the modifiers it was made with are the ones held now (a Ctrl+arrow whose Ctrl is up again must not become a plain one). The caller keeps its own "down last frame" flag, which makes it one step. Use it for a new arrow nudge; not for keys that act while held. Test: `arrow-tap-slow-frame.sh`.

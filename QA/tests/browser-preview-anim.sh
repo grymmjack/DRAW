@@ -76,8 +76,8 @@ bwin
 MIDX=$(( (PV_BX + PV_TX + PV_TW) / 2 )); PICY=$(( PV_BY - 40 ))
 snap_region $(( $(vx $MIDX) - 8 )) "$(vy $PICY)" 16 4 "pv-a"; SA=$SNAP_RESULT
 # (the GIF loops every 0.4 s and a snap takes ~0.25 s, so 0.15 s + a snap can land on the
-# same frame a loop later: try a second gap before calling it still)
-for gap in 0.15 0.07; do
+# same frame a loop later: try other gaps before calling it still)
+for gap in 0.15 0.07 0.22 0.11 0.31 0.05; do
     wait_for $gap "a frame later"
     snap_region $(( $(vx $MIDX) - 8 )) "$(vy $PICY)" 16 4 "pv-b"; SB=$SNAP_RESULT
     [[ "$(compare -metric AE -fuzz 2% "$SA" "$SB" /dev/null 2>&1 | awk '{print int($1)}')" != 0 ]] && break
