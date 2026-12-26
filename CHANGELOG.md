@@ -6,6 +6,9 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 ## Unreleased
 
+- **Message, question and text boxes are new** (manual Ch. 10, *DRAW asks first*): each button says what it does, such as SAVE, DON'T SAVE, DELETE or KEEP IT. Press its first letter, click it, or use the arrows and `Enter`; `Esc` always leaves things as they are. A message can copy its text.
+- **SAVE is there whenever unsaved changes would be lost**: quitting, NEW, opening, importing an animation and the rest. A save you cancel stops there; opening another file used to go on and lose the picture.
+- **The message of a stop in an action can have several lines** (manual Ch. 17). RENAME on a stop opens the same box.
 - **The TEXTMODE panel is new** (manual Ch. 7): the colors and F-keys stay at the top, everything else is on five tabs, DRAW, BLOCK, FILL, PAGE and (i). Marking a block brings up BLOCK. Lists, pictures for shapes, curves and frames, and boxes to type numbers in replace the rows of chips.
 - **TEXTMODE HELP**: HELP on the panel opens every TEXTMODE key on one sheet. It stays open while you draw, has its own scale, and lays itself out to the size you give it. At 1x it fits beside your art.
 - **IMPORT ANSI and EXPORT ANSI are new windows** (manual Ch. 10): the art at the left with zoom, buttons for the usual sizes and a box for any other. IMPORT can take just a region, and really draws with the file's own font and colors, or without them. EXPORT opens as wide as your picture, and a line you drag compares the two.

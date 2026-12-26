@@ -96,6 +96,7 @@ ap_menu() { # VALUE LABEL [ROW]: right-click (on row ROW, else the list's top) a
     if dk_menu_has "$1"; then dk_pick "$1" "$2"; else fail "its menu has no '$2' [$(grep '^DMENUR ' "$DK_DUMP" | tr '\n' '|')]"; key Escape; fi
     dk_park; dk_settle
 }
+ap_msg() { wait_for 1.0 "the message box"; key ctrl+a; local l n=0; for l in "$@"; do (( n++ )) && key Return; type_text "$l"; done; wait_for 0.3 "typed"; [[ $n == 2 ]] && screenshot "actions-palette-stop-lines"; key ctrl+Return; wait_for 1.0 "OK"; dk_park; dk_settle; }
 ap_name() { wait_for 1.0 "the name box"; key ctrl+a; type_text "$1"; wait_for 0.3 "typed"; key Return; wait_for 1.0 "named"; dk_park; dk_settle; }
 setf() { tr -d '\r' < "$SETF"; } # (the file as text: QB64-PE's PRINT # may end lines CRLF)
 steps_of() { # NAME: the steps listed under action NAME
@@ -245,10 +246,10 @@ key Escape; dk_park
 # ap_find_cmd CMD: R_ROW / R_NODE of the first row whose command is CMD
 ap_find_cmd() { R_ROW=""; R_NODE=""; read -r _ R_ROW R_NODE _ <<< "$(awk -v c="$1" '$1=="ACTPR" && $4==2 && $8==c { print; exit }' "$DK_DUMP")"; [[ -n "$R_ROW" ]]; }
 ap_find "Mirror Both Ways" 1
-ap_menu 9110 "Insert Stop..." "$R_ROW"; ap_name "QA end"
+ap_menu 9110 "Insert Stop..." "$R_ROW"; ap_msg "QA end"
 if ap_find "QA end" 2 && (( R_CMD == -1 )); then pass "Insert Stop on an action: a stop step at its end"; else fail "no stop row [$(grep '^ACTPR ' "$DK_DUMP" | cut -d' ' -f4,8- | tr '\n' '|')]"; fi
 if ap_find_cmd 1803; then
-    ap_menu 9110 "Insert Stop..." "$R_ROW"; ap_name "QA pause"
+    ap_menu 9110 "Insert Stop..." "$R_ROW"; ap_msg "QA pause"
     screenshot "actions-palette-stops"
 fi
 ORD=$(setf | awk '/^ACTION 1 [01] Mirror Both Ways$/ {on=1; next} /^(ACTION|SET) / {on=0} on && /^STEP / {printf "%s,", $2}')
@@ -268,6 +269,10 @@ ap_read
 key ctrl+z; wait_for 0.8 "undo"; key ctrl+z; wait_for 0.8 "undo"; park_mouse
 snap_region $(( DX - 20 )) $(( DY - 20 )) 41 41 "ap-s2"
 assert_regions_same "$S0" "$SNAP_RESULT" "two Ctrl+Z undo both plays (a stopped play is one undo step)"
+# (a message of two lines, from RENAME; back to one)
+ap_find "QA end" 2; ap_click "$R_ROW" name; ap_btn 7; ap_msg "QA end" "line two"
+setf | grep -qF 'STEP -1 1 0 QA end\nline two' && pass "a message of two lines, one line in the file" || fail "in the file: $(setf | grep -m2 'STEP -1')"
+ap_find_cmd -1; ap_click "$(awk '$1=="ACTPR" && $8==-1 { r=$2 } END { print r }' "$DK_DUMP")" name; ap_btn 7; ap_msg "QA end"
 ap_find "QA pause" 2; ap_click "$R_ROW" name; ap_btn 6
 ap_find "QA end" 2; ap_click "$R_ROW" name; ap_btn 6
 ! ap_find "QA pause" 2 && ! ap_find "QA end" 2 && ! setf | grep -q '^STEP -1 ' && pass "DELETE removes the stops (no asking), from the file too" || fail "stops left [$(setf | grep '^STEP -1' | tr '\n' '|')]"

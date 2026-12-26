@@ -1,0 +1,285 @@
+$INCLUDEONCE
+' =============================================================================
+' GUI/BOX-WINDOW.BM - the small shared boxes as UX windows (BOXW_). See BOX-WINDOW.BI.
+' =============================================================================
+
+''
+' TRUE when a box can be a UX window now: DRAW has drawn a frame, and this is not inside one.
+FUNCTION BOXW_ready% ()
+    BOXW_ready% = (SCENE_CACHE < -1 _ANDALSO BOXW.busy = 0)
+END FUNCTION
+
+''
+' Button i (0 on) of "A|!B|C" without its "!", "" = there is none.
+FUNCTION BOXW_label$ (labels AS STRING, i AS INTEGER)
+    DIM t AS STRING
+    t = EXPL_item$(labels, i + 1)
+    IF LEFT$(t, 1) = "!" THEN t = MID$(t, 2)
+    BOXW_label$ = t
+END FUNCTION
+
+''
+' The words of a preset (MB_BTN_*) when the caller gave none.
+FUNCTION BOXW_preset$ (buttons AS INTEGER)
+    SELECT CASE buttons
+        CASE MB_BTN_OK_CANCEL: BOXW_preset$ = "OK|CANCEL"
+        CASE MB_BTN_YES_NO: BOXW_preset$ = "YES|NO"
+        CASE MB_BTN_YES_NO_CANCEL: BOXW_preset$ = "YES|NO|CANCEL"
+        CASE MB_BTN_RETRY_CANCEL: BOXW_preset$ = "RETRY|CANCEL"
+        CASE ELSE: BOXW_preset$ = "OK"
+    END SELECT
+END FUNCTION
+
+''
+' A message as HTML: a line that is only a path or a 'name' is white and keeps its case; what
+' comes after an empty line is gray. A line the caller broke by hand joins the one before it.
+FUNCTION BOXW_text_html$ (msg AS STRING)
+    DIM p AS LONG, e AS LONG, ln AS STRING, r AS STRING, para AS STRING, gray AS INTEGER, raw AS INTEGER, q AS STRING, h AS STRING
+    p = 1
+    DO WHILE p <= LEN(msg) + 1
+        e = INSTR(p, msg, CHR$(10)): IF e = 0 THEN e = LEN(msg) + 1
+        ln = _TRIM$(MID$(msg, p, e - p)): p = e + 1
+        q = LEFT$(ln, 1): raw = FALSE
+        IF (q = "'" _ORELSE q = CHR$(34)) _ANDALSO LEN(ln) > 2 _ANDALSO INSTR(2, ln, q) = LEN(ln) THEN
+            raw = TRUE: ln = MID$(ln, 2, LEN(ln) - 2)
+        ELSEIF INSTR(ln, "/") > 0 _ORELSE INSTR(ln, "\") > 0 THEN
+            raw = (GJ_UI_MSG$(ln) = ln)
+        END IF
+        IF LEN(para) > 0 _ANDALSO (raw <> 0 _ORELSE LEN(ln) = 0 _ORELSE LEN(para) < 30 _ORELSE INSTR(".:?!)", RIGHT$(para, 1)) > 0) THEN
+            h = h + "<p" + _IIF(gray, " class='sub'", "") + ">" + UX_html_text$(GJ_UI_MSG$(para)) + "</p>": para = ""
+        END IF
+        IF raw THEN
+            h = h + "<p class='keep'>" + UX_html_text$(ln) + "</p>"
+        ELSEIF LEN(ln) = 0 THEN
+            IF LEN(h) > 0 _ANDALSO LEN(r) = 0 THEN gray = TRUE: h = h + "<p class='gap'></p>"
+        ELSE
+            IF LEN(para) THEN para = para + " " + ln ELSE para = ln
+        END IF
+        r = "": IF LEN(ln) = 0 THEN r = "-" ' (two empty lines are one gap)
+    LOOP
+    IF LEN(para) THEN h = h + "<p" + _IIF(gray, " class='sub'", "") + ">" + UX_html_text$(GJ_UI_MSG$(para)) + "</p>"
+    BOXW_text_html$ = h
+END FUNCTION
+
+FUNCTION BOXW_css$ ()
+    BOXW_css$ = "<style>body { margin: 0; overflow: hidden; } form { display: block; padding: 0; width: 100%; } p { margin: 0; line-height: 14px; overflow-wrap: anywhere; } .sub { color: #a8a8a8; } .keep { color: #ffffff; } .gap { height: 6px; }" + _
+        " .box { display: flex; flex-direction: row; padding: 10px 8px; overflow-y: auto; } .ic { flex: 0 0 30px; margin-right: 10px; } .ic img { width: 30px; height: 30px; } .txt { flex: 1 1 0; min-width: 0; padding-top: 2px; }" + _
+        " .in { padding: 8px; } .in p { margin-bottom: 6px; } .row { display: flex; flex-direction: row; align-items: center; } .row.tall { align-items: flex-start; } .row > .lbl { flex: 0 0 76px; } .row > input[type=text] { flex: 1 1 0; min-width: 0; } .row > textarea { flex: 1 1 0; min-width: 0; height: 76px; }" + _
+        " .hint { padding: 5px 8px; height: 24px; line-height: 14px; border-top: 1px solid var(--theme-dialog-divider); white-space: nowrap; overflow: hidden; } .good { color: #8be28b; } .bad { color: #ffb060; }" + _
+        " .end { display: flex; flex-direction: row; padding: 1px 5px 5px 5px; } .end button { flex: 1 1 0; padding: 3px 0; margin: 0 3px; border-width: 1px; white-space: nowrap; }"
+END FUNCTION
+
+''
+' A button's HTML and, in css, its colours. under: B0, B1 ... of a question - its first letter
+' underlined, a white border while it is the one Enter presses (FOC).
+FUNCTION BOXW_button$ (id AS STRING, t AS STRING, role AS INTEGER, under AS INTEGER, attrs AS STRING, css AS STRING)
+    DIM w AS STRING
+    DIM bg AS _UNSIGNED LONG, hov AS _UNSIGNED LONG, bd AS _UNSIGNED LONG, fg AS _UNSIGNED LONG
+    css = css + FXW_button_css$(id, role)
+    DIALOG_button_colors role, bg, hov, bd, fg
+    w = UX_html_text$(UCASE$(t)): IF under THEN w = "<u>" + UX_html_text$(UCASE$(LEFT$(t, 1))) + "</u>" + UX_html_text$(UCASE$(MID$(t, 2)))
+    BOXW_button$ = "<button id='" + id + "'" + attrs + _IIF(under, " style=" + CHR$(34) + "border-color: {IIF(FOC = '" + MID$(id, 2) + "', '#ffffff', '" + LEFT$(UX_css_color$(bd), 7) + "')};" + CHR$(34), "") + ">" + w + "</button>"
+END FUNCTION
+
+''
+' Open the box: html is measured first, so it is as tall as its text needs (or the window has;
+' then .box scrolls). The window under it stays on the screen. FALSE = its form did not load.
+FUNCTION BOXW_open% (ctx AS DIALOG_CTX, css AS STRING, body AS STRING, w AS INTEGER, title AS STRING, scl AS INTEGER)
+    DIM f AS LONG, was AS LONG, h AS LONG, bh AS LONG, d AS LONG, maxH AS LONG, under AS LONG, r AS INTEGER, more AS STRING
+    was = UX_CUR: d = _DEST: _DEST 0
+    f = UX_load_string%(css + "</style>" + body)
+    IF f > 0 THEN
+        r = UXD_update%(f, w - 2, 600)
+        UX_use f: h = UX_box&("form", 3) + 1: bh = UX_box&(".box", 3)
+        UX_free
+    END IF
+    IF was > 0 THEN UX_use was
+    _DEST d
+    IF f <= 0 _ORELSE h < 20 THEN _LOGWARN "BOX " + title + ": the form did not load: " + UX_LAST_ERROR: EXIT FUNCTION
+    maxH = _HEIGHT(0) \ DIALOG_fit_scale%(w, 160, scl) - THEME.DIALOG_title_height% - 12
+    IF h > maxH _ANDALSO bh > 0 THEN more = " .box { height: " + _TOSTR$(_MAX(40, bh - (h - maxH))) + "px; }": h = maxH
+    IF DIALOG_DEPTH > 0 THEN under = _COPYIMAGE(0, 32) ' (the window it is asked from, not the bare canvas)
+    BOXW.busy = TRUE
+    UXW.scale = scl
+    UXW_open ctx, css + more + "</style>" + body, w, h + THEME.DIALOG_title_height% + 1, title
+    BOXW.busy = 0
+    IF under < -1 THEN
+        IF UXW.frm > 0 THEN SAFE_FREEIMAGE ctx.screenShot: ctx.screenShot = under ELSE SAFE_FREEIMAGE under
+    END IF
+    BOXW_open% = (UXW.frm > 0)
+END FUNCTION
+
+''
+' A click beside the box is Esc, as it always was.
+FUNCTION BOXW_outside% (ctx AS DIALOG_CTX)
+    BOXW_outside% = (ctx.justClicked <> 0 _ANDALSO (ctx.mx < 0 _ORELSE ctx.my < 0 _ORELSE ctx.mx >= ctx.w _ORELSE ctx.my >= ctx.h))
+END FUNCTION
+
+''
+' A question or a message. labels: see BOX-WINDOW.BI; copyBtn adds COPY THE TEXT.
+' Which button: 0 on, MB_RESULT_NONE = closed. MB_STATE.result has it too.
+FUNCTION BOXW_message% (title AS STRING, message AS STRING, icon AS INTEGER, labels AS STRING, copyBtn AS INTEGER)
+    DIM ctx AS DIALOG_CTX, keep AS UXW_OBJ, ev AS UX_EVENT_OBJ, css AS STRING, body AS STRING, n AS INTEGER, i AS INTEGER, t AS STRING, role AS INTEGER, w AS INTEGER, longest AS INTEGER
+    DIM foc AS INTEGER, focWas AS INTEGER, hit AS INTEGER, k AS LONG, r AS INTEGER, hint AS STRING, u AS STRING, d AS LONG, all AS STRING, pic AS STRING, fnt AS LONG, atY AS LONG
+    BOXW_message% = MB_RESULT_NONE: MB_STATE.result = MB_RESULT_NONE
+    keep = UXW: ev = UX_EVENT: d = _DEST: fnt = _FONT
+    all = labels: IF copyBtn THEN all = all + "|COPY THE TEXT"
+    DO WHILE n < BOXW_MAX
+        t = BOXW_label$(all, n): IF LEN(t) = 0 THEN EXIT DO
+        IF LEN(t) > longest THEN longest = LEN(t)
+        role = _IIF(n = 0, DLG_BTN_PRIMARY, DLG_BTN_PLAIN)
+        IF LEFT$(EXPL_item$(all, n + 1), 1) = "!" THEN role = DLG_BTN_DANGER
+        body = body + BOXW_button$("B" + _TOSTR$(n), t, role, TRUE, "", css)
+        n = n + 1
+    LOOP
+    SELECT CASE icon
+        CASE MB_ICON_INFO: pic = "info"
+        CASE MB_ICON_WARNING: pic = "notice"
+        CASE MB_ICON_ERROR: pic = "error"
+        CASE MB_ICON_QUESTION: pic = "question"
+    END SELECT
+    IF LEN(pic) THEN pic = "<div class='ic'><img src='theme:MSGBOX/" + pic + ".png'></div>"
+    body = "<form id='BOX'><div class='box' id='TXT'>" + pic + "<div class='txt'>" + BOXW_text_html$(message) + "</div></div><div class='hint' id='SAY'>{SAY}</div><div class='end' id='END'>" + body + "</div><input type='hidden' name='SAY' value=''><input type='hidden' name='FOC' value='0'></form>"
+    w = _MAX(340, n * (longest * 8 + 22) + 10): IF LEN(message) > 260 THEN w = _MAX(w, 440)
+    IF w > _WIDTH(0) THEN w = _WIDTH(0)
+    IF BOXW_open%(ctx, BOXW_css$ + css, body, w, title, USCALE.msgBox%) = 0 THEN
+        UXW = keep: UX_EVENT = ev: _DEST d: _FONT fnt
+        BOXW_message% = MB_RESULT_NONE - 1: EXIT FUNCTION ' (the caller shows the library's)
+    END IF
+    UXW.grab = TRUE: hit = -9: focWas = 0
+    _KEYCLEAR
+    DO
+        UXW_input ctx
+        IF ctx.mwheel THEN UXD_wheel UXW.frm, ctx.mwheel: UX_use UXW.frm
+        DO WHILE UX_poll%
+            IF UX_EVENT.kind = UX_EV_CLICK _ANDALSO LEN(UX_EVENT.target) = 2 _ANDALSO LEFT$(UX_EVENT.target, 1) = "B" THEN hit = VAL(MID$(UX_EVENT.target, 2))
+        LOOP
+        DO
+            k = _KEYHIT
+            IF k <= 0 THEN _CONTINUE
+            SELECT CASE k
+                CASE 27: hit = _IIF(copyBtn, 0, n - 1)
+                CASE 13, 32: hit = foc
+                CASE 9: foc = (foc + _IIF(UX_mods% AND 2, n - 1, 1)) MOD n: hint = ""
+                CASE 19712: foc = (foc + 1) MOD n: hint = ""
+                CASE 19200: foc = (foc + n - 1) MOD n: hint = ""
+                CASE 18432, 20480: atY = UX_scroll&("#TXT", -1): atY = UX_scroll&("#TXT", _MAX(0, atY + _IIF(k = 18432, -14, 14)))
+                CASE 34304: UXIN_open UXW.frm, UXW.title: UX_use UXW.frm
+                CASE 33 TO 126
+                    IF (UX_mods% AND 5) = 0 THEN
+                        r = -1
+                        FOR i = n - 1 TO 0 STEP -1
+                            IF UCASE$(LEFT$(BOXW_label$(all, i), 1)) = UCASE$(CHR$(k)) THEN r = i
+                        NEXT i
+                        IF r < 0 _ANDALSO n > _IIF(copyBtn, 2, 1) THEN r = INSTR("YN", UCASE$(CHR$(k))) - 1
+                        IF r >= 0 THEN hit = r
+                    END IF
+            END SELECT
+        LOOP UNTIL k = 0 _ORELSE hit > -9
+        IF hit > -9 _ANDALSO copyBtn <> 0 _ANDALSO hit = n - 1 THEN
+            _CLIPBOARD$ = title + CHR$(10) + message
+            hint = "THE TEXT IS ON THE CLIPBOARD": hit = -9
+        END IF
+        IF BOXW_outside%(ctx) THEN ctx.done = TRUE
+        IF hit > -9 THEN ctx.done = TRUE: ctx.result = TRUE
+        IF ctx.done THEN EXIT DO
+        IF foc <> focWas THEN focWas = foc: UX_set "FOC", _TOSTR$(foc)
+        u = "ENTER: " + BOXW_label$(all, foc)
+        IF n > 1 _ANDALSO copyBtn = 0 THEN u = u + ".  ESC: " + BOXW_label$(all, n - 1)
+        IF LEN(hint) THEN u = hint
+        IF UX_get$("SAY") <> UCASE$(u) THEN UX_set "SAY", UCASE$(u)
+        UXW_show ctx
+        BOXW_dump ctx, TRUE, title, message, UCASE$(u), "", n
+    LOOP
+    BOXW_dump ctx, FALSE, title, "", "", _TOSTR$(hit), 0
+    UXW_close ctx
+    IF DIALOG_DEPTH > 0 THEN POINTER_dialog_hide ' (back in the window under it: its pointer stays away)
+    UXW = keep: UX_EVENT = ev: _DEST d: _FONT fnt
+    IF hit < 0 THEN hit = MB_RESULT_NONE
+    MB_STATE.result = hit
+    BOXW_message% = hit
+END FUNCTION
+
+''
+' A value, a name (rule: see MB-CHECK.BM, "" = anything goes) or, with area, a longer text.
+' ok FALSE = cancelled; failed = the form did not load (the caller shows the library's).
+FUNCTION BOXW_input$ (title AS STRING, message AS STRING, text0 AS STRING, placeholder AS STRING, rule AS STRING, area AS INTEGER, marked AS INTEGER, failed AS INTEGER)
+    DIM ctx AS DIALOG_CTX, keep AS UXW_OBJ, ev AS UX_EVENT_OBJ, css AS STRING, body AS STRING, lb AS STRING, w AS INTEGER, d AS LONG, fnt AS LONG, hit AS STRING, q AS STRING
+    DIM t AS STRING, was AS STRING, sayT AS STRING, v AS STRING, good AS INTEGER, over AS INTEGER, first AS INTEGER, m AS STRING
+    failed = FALSE: MB_STATE.result = MB_RESULT_NONE
+    keep = UXW: ev = UX_EVENT: d = _DEST: fnt = _FONT: q = CHR$(34)
+    lb = _TRIM$(message): IF RIGHT$(lb, 1) = ":" THEN lb = LEFT$(lb, LEN(lb) - 1)
+    IF LEN(lb) > 11 _ORELSE INSTR(lb, CHR$(10)) > 0 THEN m = BOXW_text_html$(message): lb = "" ' (a sentence goes over the field)
+    IF LEN(lb) = 0 _ANDALSO LEN(m) = 0 THEN lb = "VALUE"
+    body = "<form id='BOX'><div class='in'>" + m + "<div class='row" + _IIF(area, " tall", "") + "'>" + _IIF(LEN(lb) > 0, "<span class='lbl'>" + UX_html_text$(UCASE$(lb)) + "</span>", "")
+    IF area THEN body = body + "<textarea name='VAL' id='VAL'></textarea>" ELSE body = body + "<input type='text' name='VAL' id='VAL' placeholder='" + UX_html_text$(placeholder) + "'>"
+    body = body + "</div></div><div class='hint good' show-if=" + q + "OKAY <> '0'" + q + ">{SAY}</div><div class='hint bad' show-if=" + q + "OKAY = '0'" + q + ">{SAY}</div>"
+    body = body + "<div class='end' id='END' show-if=" + q + "OKAY <> '2'" + q + ">" + BOXW_button$("OK", "OK", DLG_BTN_PRIMARY, 0, " enable-if=" + q + "OKAY <> '0'" + q, css) + BOXW_button$("CANCEL", "CANCEL", DLG_BTN_CANCEL, 0, "", css) + "</div>"
+    body = body + "<div class='end' show-if=" + q + "OKAY = '2'" + q + ">" + BOXW_button$("REPLACE", "REPLACE IT", DLG_BTN_DANGER, 0, "", css) + BOXW_button$("KEEP", "CANCEL", DLG_BTN_PLAIN, 0, "", css) + "</div>"
+    body = body + "<input type='hidden' name='OKAY' value='1'><input type='hidden' name='SAY' value=''></form>"
+    w = _IIF(area <> 0 _ORELSE LEN(text0) > 40 _ORELSE LEN(placeholder) > 40, 440, 340)
+    IF w > _WIDTH(0) THEN w = _WIDTH(0)
+    IF BOXW_open%(ctx, BOXW_css$ + css, body, w, title, USCALE.inputBox%) = 0 THEN
+        UXW = keep: UX_EVENT = ev: _DEST d: _FONT fnt: failed = TRUE: EXIT FUNCTION
+    END IF
+    UX_set "VAL", text0
+    first = TRUE: was = CHR$(0)
+    _KEYCLEAR
+    DO
+        UXW_input ctx
+        hit = ""
+        DO WHILE UX_poll%
+            IF UX_EVENT.kind = UX_EV_CLICK THEN hit = UCASE$(UX_EVENT.target)
+        LOOP
+        IF hit = "OK" _ORELSE hit = "REPLACE" THEN UXW.ok = TRUE
+        IF hit = "CANCEL" _ORELSE hit = "KEEP" THEN ctx.done = TRUE: ctx.result = FALSE
+        t = UX_get$("VAL")
+        IF t <> was THEN
+            was = t
+            good = MB_check%(rule, t, sayT, v): over = (good <> 0 _ANDALSO LEFT$(sayT, 12) = "THERE IS ONE")
+            IF over THEN sayT = "THERE IS ONE WITH THIS NAME"
+            IF LEN(sayT) = 0 THEN sayT = _IIF(area, "ENTER STARTS A NEW LINE. CTRL+ENTER IS OK", "ENTER: OK.  ESC: CANCEL")
+            UX_set "SAY", sayT
+            UX_set "OKAY", _IIF(good = 0, "0", _IIF(over, "2", "1"))
+        END IF
+        IF UXW.ok <> 0 _ANDALSO good <> 0 _ANDALSO ctx.done = 0 THEN ctx.done = TRUE: ctx.result = TRUE
+        IF BOXW_outside%(ctx) THEN ctx.done = TRUE: ctx.result = FALSE
+        IF ctx.done THEN EXIT DO
+        UXW_show ctx
+        IF first THEN
+            first = FALSE
+            IF marked <> 0 _ANDALSO area = 0 THEN UXW_focus "VAL" ELSE IF UX_focus%("[name=VAL]") = 0 THEN _LOGTRACE "BOX: no keyboard"
+        END IF
+        BOXW_dump ctx, TRUE, title, message, sayT, t, 0
+    LOOP
+    IF ctx.result THEN BOXW_input$ = v: MB_STATE.result = MB_RESULT_1
+    BOXW_dump ctx, FALSE, title, "", "", _IIF(ctx.result, v, ""), 0
+    UXW_close ctx
+    IF DIALOG_DEPTH > 0 THEN POINTER_dialog_hide ' (back in the window under it: its pointer stays away)
+    UXW = keep: UX_EVENT = ev: _DEST d: _FONT fnt
+END FUNCTION
+
+''
+' QA (DOCK_DUMP): <dump>.box - BOX open title, BOXT the text (one line), BOXH the hint, BOXV the
+' value (closed: the answer), BOXC id x y w h (viewport px).
+SUB BOXW_dump (ctx AS DIALOG_CTX, isOpen AS INTEGER, title AS STRING, message AS STRING, hint AS STRING, v AS STRING, n AS INTEGER)
+    DIM r AS STRING, lf AS STRING, i AS INTEGER, f AS INTEGER, m AS STRING
+    IF LEN(DOCK_DUMP_PATH) = 0 THEN EXIT SUB
+    lf = CHR$(10)
+    m = message: i = INSTR(m, lf)
+    DO WHILE i: ASC(m, i) = 124: i = INSTR(m, lf): LOOP
+    r = "BOX" + DOCK_n$(-(isOpen <> 0)) + " " + UCASE$(title) + lf + "BOXV " + v + lf
+    IF isOpen THEN
+        r = r + "BOXT " + m + lf + "BOXH " + hint + lf
+        FOR i = 0 TO n - 1: r = r + "BOXC B" + _TOSTR$(i) + UXW_qa_box$(ctx, "B" + _TOSTR$(i)) + lf: NEXT i
+        IF n = 0 THEN
+            r = r + "BOXC VAL" + UXW_qa_box$(ctx, "VAL") + lf + "BOXC OK" + UXW_qa_box$(ctx, "OK") + lf + "BOXC CANCEL" + UXW_qa_box$(ctx, "CANCEL") + lf + "BOXC REPLACE" + UXW_qa_box$(ctx, "REPLACE") + lf
+        END IF
+    END IF
+    IF r = BOXW.qa THEN EXIT SUB
+    BOXW.qa = r
+    f = FREEFILE
+    OPEN DOCK_DUMP_PATH + ".box" FOR OUTPUT AS #f
+    PRINT #f, r;
+    CLOSE #f
+END SUB

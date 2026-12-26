@@ -325,7 +325,8 @@ END FUNCTION
 
 ' --------------------------------------------------------------------------
 ' DRAW_message_box_ex% — the same, with its own button labels: labels = "A|B[|C]" (up
-' to three; the first is the default, the last answers Escape). "" = buttons' preset.
+' to three; the first is the default, the last answers Escape; "!A" = red, it throws
+' something away). "" = buttons' preset. A UX window (GUI/BOX-WINDOW).
 ' --------------------------------------------------------------------------
 FUNCTION DRAW_message_box_ex% (title AS STRING, message AS STRING, buttons AS INTEGER, icon AS INTEGER, labels AS STRING)
     DIM lb AS STRING, k AS INTEGER, bn AS INTEGER
@@ -335,13 +336,19 @@ FUNCTION DRAW_message_box_ex% (title AS STRING, message AS STRING, buttons AS IN
         DRAW_message_box_ex% = bn: EXIT FUNCTION ' (the last button: Escape's answer)
     END IF
     BROWSER_suspend_for_modal
+    IF BOXW_ready% THEN
+        lb = labels: IF LEN(lb) = 0 THEN lb = BOXW_preset$(buttons)
+        bn = BOXW_message%(title, message, icon, lb, _IIF(LEN(labels) = 0 _ANDALSO buttons = MB_BTN_OK, TRUE, FALSE))
+        IF bn >= MB_RESULT_NONE THEN BROWSER_resume_after_modal: DRAW_message_box_ex% = bn: EXIT FUNCTION
+    END IF
+    ' (before the first frame: the library's own box)
     DRAW_mb_clean_backdrop
     MB_init MB_MODE_MESSAGE, title, message, buttons, icon, "", ""
     IF LEN(labels) THEN
         lb = labels: bn = 0
         DO WHILE LEN(lb) _ANDALSO bn < MB_MAX_BUTTONS
             k = INSTR(lb, "|"): IF k = 0 THEN k = LEN(lb) + 1
-            MB_buttons(bn).label = LEFT$(lb, k - 1)
+            MB_buttons(bn).label = LEFT$(lb, k - 1): IF ASC(lb + " ", 1) = 33 THEN MB_buttons(bn).label = MID$(lb, 2, k - 2)
             MB_buttons(bn).isDefault = (bn = 0): MB_buttons(bn).isCancel = 0: MB_buttons(bn).hotkey = 0
             lb = MID$(lb, k + 1): bn = bn + 1
         LOOP
@@ -416,6 +423,11 @@ END FUNCTION
 FUNCTION DRAW_input_box_ex$ (title AS STRING, message AS STRING, defaultText AS STRING, placeholder AS STRING, autoSelect AS INTEGER)
     IF DRAW_mb_batch%(title, message, MB_ICON_NONE) THEN EXIT FUNCTION
     BROWSER_suspend_for_modal
+    DIM boxText AS STRING, boxFailed AS INTEGER
+    IF BOXW_ready% THEN
+        boxText = BOXW_input$(title, message, defaultText, placeholder, MB_RULE, FALSE, autoSelect, boxFailed)
+        IF boxFailed = 0 THEN BROWSER_resume_after_modal: DRAW_input_box_ex$ = boxText: EXIT FUNCTION
+    END IF
     MB_STATE.autoSelectText = autoSelect
     DRAW_mb_clean_backdrop
     MB_init MB_MODE_INPUT, title, message, MB_BTN_OK_CANCEL, MB_ICON_NONE, defaultText, placeholder
@@ -465,67 +477,18 @@ END FUNCTION
 
 
 ' --------------------------------------------------------------------------
-' DRAW_input_box_multiline — like DRAW_input_box_ex but the text field is a
-' multi-line area (Enter inserts a newline; submit with the OK button). Grows the
-' input + dialog by a few rows before the offscreen buffer is allocated.
+' DRAW_input_box_multiline$ — a longer text (Enter starts a new line, Ctrl+Enter is OK).
+' rule as DRAW_ask$ ("NAME MESSAGE": it may not be empty). "" = cancelled.
 ' --------------------------------------------------------------------------
-FUNCTION DRAW_input_box_multiline$ (title AS STRING, message AS STRING, defaultText AS STRING, placeholder AS STRING)
+FUNCTION DRAW_input_box_multiline$ (title AS STRING, message AS STRING, defaultText AS STRING, rule AS STRING)
+    DIM t AS STRING, failed AS INTEGER
     IF DRAW_mb_batch%(title, message, MB_ICON_NONE) THEN EXIT FUNCTION
+    IF BOXW_ready% = 0 THEN EXIT FUNCTION
     BROWSER_suspend_for_modal
-    MB_STATE.autoSelectText = 0
-    DRAW_mb_clean_backdrop
-    MB_init MB_MODE_INPUT, title, message, MB_BTN_OK_CANCEL, MB_ICON_NONE, defaultText, placeholder
-    DRAW_mb_font_and_scale
-    ' Make the input a multi-line area and grow input + dialog by 5 extra rows.
-    DRAW_mb_grow_input MB_STATE.lineHeight * 5
-    MB_modal_loop
-    DIM result AS STRING
-    result = MB_input_result$
-    MB_cleanup
+    t = BOXW_input$(title, message, defaultText, "", rule, TRUE, FALSE, failed)
     BROWSER_resume_after_modal
-    DRAW_input_box_multiline$ = result
+    DRAW_input_box_multiline$ = t
 END FUNCTION
-
-
-' DRAW's dialog font (CFG.FD_FONT) and scale (the input box scale, fitted to the window).
-SUB DRAW_mb_font_and_scale
-    IF CFG.FD_FONT% = 8 THEN
-        MB_STATE.fontID     = 8: MB_STATE.fontW = 8: MB_STATE.fontH = 8
-        MB_STATE.lineHeight = 10
-        TI_set_font 8, 8, 8
-    ELSEIF CFG.FD_FONT% = 16 THEN
-        MB_STATE.fontID     = 16: MB_STATE.fontW = 8: MB_STATE.fontH = 16
-        MB_STATE.lineHeight = 18
-        TI_set_font 16, 8, 16
-    END IF
-    DIM mbScale AS INTEGER
-    mbScale = USCALE.inputBox%
-    IF mbScale < 1 THEN mbScale = 1
-    MB_STATE.scale = mbScale
-    MB_layout_calculate
-    DRAW_mb_fit_window
-END SUB
-
-
-' Make an input box's field a multi-line area `extra` px taller: the dialog grows,
-' its button bar moves down with it and it is centred again. Then its buffer.
-SUB DRAW_mb_grow_input (extra AS INTEGER)
-    IF MB_STATE.tiInputId > 0 THEN
-        MB_STATE.inputH     = MB_STATE.inputH + extra
-        MB_STATE.dialogH    = MB_STATE.dialogH + extra
-        MB_STATE.buttonBarY = MB_STATE.buttonBarY + extra
-        MB_STATE.dialogY    = (_HEIGHT(0) \ MB_STATE.scale - MB_STATE.dialogH) \ 2
-        IF MB_STATE.dialogY < 0 THEN MB_STATE.dialogY = 0
-        TI_inputs(MB_STATE.tiInputId).x         = MB_STATE.inputX
-        TI_inputs(MB_STATE.tiInputId).y         = MB_STATE.inputY
-        TI_inputs(MB_STATE.tiInputId).w         = MB_STATE.inputW
-        TI_inputs(MB_STATE.tiInputId).h         = MB_STATE.inputH
-        TI_inputs(MB_STATE.tiInputId).multiline = -1
-    END IF
-    IF MB_STATE.imgHandle < -1 THEN SAFE_FREEIMAGE MB_STATE.imgHandle
-    MB_STATE.imgHandle = _NEWIMAGE(MB_STATE.dialogW, MB_STATE.dialogH, 32)
-    MB_STATE.dirty     = -1
-END SUB
 
 
 ' --------------------------------------------------------------------------
@@ -538,22 +501,43 @@ END SUB
 
 
 ' --------------------------------------------------------------------------
-' DRAW_confirm% — Yes/No confirmation with toolbar scale
+' DRAW_confirm% — a question with two answers: labels "DO IT|DON'T" ("!DO IT|KEEP IT" when it
+' throws something away). TRUE = the first.
 ' --------------------------------------------------------------------------
-FUNCTION DRAW_confirm% (title AS STRING, message AS STRING)
-    DIM r AS INTEGER
-    r             = DRAW_message_box%(title, message, MB_BTN_YES_NO, MB_ICON_QUESTION)
-    DRAW_confirm% = (r = MB_RESULT_1)
+FUNCTION DRAW_confirm% (title AS STRING, message AS STRING, labels AS STRING)
+    DRAW_confirm% = (DRAW_message_box_ex%(title, message, MB_BTN_YES_NO, MB_ICON_QUESTION, labels) = MB_RESULT_1)
 END FUNCTION
 
 
 ' --------------------------------------------------------------------------
-' DRAW_warning% — OK/Cancel warning with toolbar scale
+' DRAW_delete% — "Delete this preset?" its name, and what happens then. TRUE = DELETE.
 ' --------------------------------------------------------------------------
-FUNCTION DRAW_warning% (title AS STRING, message AS STRING)
+FUNCTION DRAW_delete% (what AS STRING, nm AS STRING, note AS STRING)
+    DRAW_delete% = DRAW_confirm%("Delete " + what, "Delete this " + LCASE$(what) + "?" + CHR$(10) + CHR$(34) + nm + CHR$(34) + CHR$(10) + CHR$(10) + note, "!DELETE|KEEP IT")
+END FUNCTION
+
+
+' --------------------------------------------------------------------------
+' DRAW_unsaved_ok% — the document is about to go: TRUE = go on (nothing unsaved, saved now, or
+' DON'T SAVE). SAVE is Ctrl+S's save; a save that did not happen (its dialog cancelled) stops.
+' note: one more line ("" = none); stay: the last button's words.
+' --------------------------------------------------------------------------
+FUNCTION DRAW_unsaved_ok% (title AS STRING, note AS STRING, stay AS STRING)
     DIM r AS INTEGER
-    r             = DRAW_message_box%(title, message, MB_BTN_OK_CANCEL, MB_ICON_WARNING)
-    DRAW_warning% = (r = MB_RESULT_1)
+    DRAW_unsaved_ok% = TRUE
+    IF CANVAS_DIRTY% = 0 THEN EXIT FUNCTION
+    POINTER_hide_for_dialog
+    r = DRAW_message_box_ex%(title, "This picture has changes you did not save." + _IIF(LEN(note) > 0, CHR$(10) + CHR$(10) + note, ""), MB_BTN_YES_NO_CANCEL, MB_ICON_WARNING, "SAVE|!DON'T SAVE|" + stay)
+    POINTER_show_after_dialog
+    DO WHILE _MOUSEINPUT: LOOP
+    MOUSE_force_buttons_up
+    MOUSE_cleanup_after_dialog FALSE
+    IF r = MB_RESULT_1 THEN
+        SAVE_image
+        DRAW_unsaved_ok% = (CANVAS_DIRTY% = 0)
+    ELSE
+        DRAW_unsaved_ok% = (r = MB_RESULT_2)
+    END IF
 END FUNCTION
 
 

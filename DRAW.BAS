@@ -1153,6 +1153,7 @@ FatalError:
 ' Runs at the start of the loop before any other code
 ' 
 SUB LOOP_start ()
+    DIALOG_DEPTH = 0 ' (no dialog is open out here)
     $IF MAC THEN
         STATIC lsCursorKept AS LONG ' (asked again until the window is there)
         IF lsCursorKept& = 0 THEN lsCursorKept& = gj_mac_cursor_keep&(_WINDOWHANDLE)

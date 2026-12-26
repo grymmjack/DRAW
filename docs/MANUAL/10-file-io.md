@@ -114,10 +114,25 @@ Drag a file from your desktop or file manager onto DRAW. Where you let go decide
 | The menu bar | **Open file in new window** (a separate DRAW). | Open file in current window |
 
 - Hold `Shift` while dropping to centre the picture on the canvas; without it, it goes to the top-left corner.
-- **Open file in current window** asks whether to save unsaved changes first (Yes / No / Cancel), as Recent Files does.
+- **Open file in current window** asks about unsaved changes first (SAVE, DON'T SAVE or stay), as Recent Files does.
 - A picture bigger than the canvas floats at its full size (drag it around); with **New layer from file** it opens the interactive Image Import instead.
 - Some files ignore the setting: a sound goes to the animation's X-sheet, a `.drawlayer` (a layer sent from another DRAW window) always becomes a new layer, and a project — `.draw`, Aseprite, DeluxePaint ILBM, ANSI — opens as the document rather than being placed. An animated GIF or APNG dropped on the canvas of a document with frames becomes a clip, and one dropped on a Drawer bin becomes an AnimBrush (Ch. 9).
 - In `DRAW.cfg`: `DROP_CANVAS=FLOAT|NEW_LAYER|CURRENT_WINDOW|NEW_WINDOW`, `DROP_BINS=APPEND|DROPPED_BIN`, `DROP_LAYER=NEW_LAYER|FLOAT`, `DROP_MENUBAR=NEW_WINDOW|CURRENT_WINDOW` (or `--option DROP_CANVAS=NEW_LAYER` for one run).
+
+### DRAW asks first
+
+Before unsaved changes would be lost (quit, New, open, import and so on) DRAW asks, with three buttons: **SAVE** saves and goes on, **DON'T SAVE** goes on without, and the last one takes you back. If you cancel the save, nothing else happens. **REVERT** has two: REVERT or KEEP MY CHANGES.
+
+These keys work in every box that asks something:
+
+| Key | What it does |
+| --- | --- |
+| A button's underlined letter | Presses that button (`S` = SAVE, `D` = DON'T SAVE) |
+| `Enter` or `Space` | Presses the button with the white border: the first one, until you move |
+| Arrows, `Tab` | Move to another button |
+| `Esc`, a click beside the box | The last button: nothing is changed |
+
+`Enter` on a delete question deletes. On a plain message **COPY THE TEXT** puts its text on the clipboard, handy for reporting a problem.
 
 ### Save options
 
