@@ -8,6 +8,7 @@
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 source "$DRAW_ROOT/QA/vector-lib.sh"
+source "$DRAW_ROOT/QA/art-window-lib.sh"
 vn_helpers
 info "=== vector layers: a gradient's dither ==="
 echo '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect x="40" y="30" width="100" height="60" fill="#00ff00"/></svg>' > "$VX/a.svg"
@@ -22,7 +23,7 @@ click $X $Y; wait_for 0.6 "bin 1"; c 90 60; vx_settle
 w "$(di)" "0 0" "laid from a bin with no dither"
 right_click $X $Y; wait_for 0.6 "its menu"; vx_settle
 read -r _ _ PX PY PW PH <<< "$(grep -m1 '^POPUP' "$VX_DUMP")"; click $(( PX + PW / 2 )) $(( PY + 8 )); wait_for 1 "GRADIENT EDITOR"
-read -r _ SCR_W SCR_H _ <<< "$(grep "^SCR " "$VX_DUMP")"; click $(( SCR_W / 2 )) $(( SCR_H / 2 + 63 )); wait_for 0.6 "its dither"; screenshot "vector-gradient-dither-editor"
+aw_click DITHER; key Down; wait_for 0.2 "the next"; key Return; wait_for 0.6 "its dither"; screenshot "vector-gradient-dither-editor"
 key Return; wait_for 0.8 "OK"; vx_settle
 w "$(sel)" "0" "the bin: ORDERED 2X2"
 w "$(di | cut -d' ' -f1)" "1" "the object has it too"; D=$(di); screenshot "vector-gradient-dither"
