@@ -72,9 +72,9 @@ else
     fi
 
     # --- 4. its own title bar ----------------------------------------------------------------------------
-    drag $(( X0 + DW / 2 )) "$TY" $(( X0 + DW / 2 - 40 )) $(( TY + 30 )); wait_for 0.6 "drag the title"
+    drag $(( X0 + DW / 2 )) "$TY" $(( X0 + DW / 2 - 40 )) $(( TY + 20 )); wait_for 0.6 "drag the title" # (it stays within the window: there is not much room under it)
     cv
-    (( D_X == X0 - 40 && D_Y == Y0 + 30 )) && pass "a drag from its title bar moves it (-40, +30: $D_X,$D_Y)" || fail "title drag: $X0,$Y0 -> $D_X,$D_Y (want $(( X0 - 40 )),$(( Y0 + 30 )))"
+    (( D_X == X0 - 40 && D_Y == Y0 + 20 )) && pass "a drag from its title bar moves it (-40, +20: $D_X,$D_Y)" || fail "title drag: $X0,$Y0 -> $D_X,$D_Y (want $(( X0 - 40 )),$(( Y0 + 20 )))"
     screenshot "dialog-title-drag-moved"
     key Escape; wait_for 0.6 "closed"
 fi
