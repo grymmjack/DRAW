@@ -68,7 +68,7 @@ pv
 (( PV_N == 4 && PV_PLAY == -1 && PV_BS > 0 )) && pass "a-anim.gif: 4 frames, playing, controls drawn" || fail "a-anim.gif: $(pv_s)"
 (( PV_PW == 24 && PV_PH == 24 )) && pass "its picture 24x24" || fail "picture ${PV_PW}x$PV_PH"
 SEEN=" $PV_K"
-for t in 1 2 3 4 5 6; do wait_for 0.25 "playing"; dk_settle; pv; SEEN+=" $PV_K"; done
+for t in 0.25 0.33 0.21 0.37 0.25 0.31; do wait_real $t "playing"; dk_settle; pv; SEEN+=" $PV_K"; done
 DISTINCT=$(echo $SEEN | tr ' ' '\n' | sort -u | wc -l)
 (( DISTINCT >= 3 )) && pass "it plays: frames seen [$SEEN ]" || fail "it does not move on: frames seen [$SEEN ]"
 bwin

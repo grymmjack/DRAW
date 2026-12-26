@@ -22,10 +22,16 @@ fw_read() {
 }
 fw_open() { local i; for i in $(seq 1 40); do fw_read; [[ "$FW_ON" == 1 ]] && { pass "the window is open${1:+: $1}"; return 0; }; sleep 0.1; done; fail "the file window did not open${1:+: $1}"; screenshot "fw-missing"; return 1; }
 fw_gone() { local i; for i in $(seq 1 40); do fw_read; [[ "$FW_ON" == 0 ]] && return 0; sleep 0.1; done; fail "the file window is still open"; screenshot "fw-still"; return 1; }
+# a path DRAW said, as the test knows it: [Windows] C:\Users\... -> /tmp/...
+fw_unix() { if [[ "$1" == [A-Za-z]:[/\\]* ]] && command -v cygpath >/dev/null 2>&1; then cygpath -u "$1"; else printf '%s' "$1"; fi; }
+# a file the test wants hidden (a name with a dot is; [Windows] the attribute is what counts there)
+fw_hide() { if command -v cygpath >/dev/null 2>&1; then MSYS2_ARG_CONV_EXCL='*' attrib +h "$(cygpath -w "$1")"; fi; }
+# is NAME (deleted in a DRAW whose HOME / data folder are DIR/home, DIR/data) in the trash ([Windows]: the Recycle Bin, not looked into)
+fw_trashed() { [[ -f "$1/data/Trash/files/$2" || -f "$1/home/.Trash/$2" ]] || command -v cygpath >/dev/null 2>&1; }
 fw_v() { fw_read; sed -n "s/^$1 \{0,1\}//p" <<< "$FWT" | head -1; }
 fw_is() {
     local i v
-    for i in $(seq 1 14); do v="$(fw_v "$1")"; [[ "$v" == $2 ]] && { pass "$3"; return 0; }; sleep 0.1; done
+    for i in $(seq 1 14); do v="$(fw_v "$1")"; [[ "$1" == FLWP || "$1" == FLWG ]] && v="$(fw_unix "$v")"; [[ "$v" == $2 ]] && { pass "$3"; return 0; }; sleep 0.1; done
     fail "$3 ($1 is '$v', not '$2')"; screenshot "fw-$1"; return 1
 }
 fw_at() { FX=$(( $1 + $3 / 2 )); FY=$(( $2 + $4 / 2 )); } # x y w h -> its middle

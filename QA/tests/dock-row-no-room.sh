@@ -17,6 +17,10 @@ over() { # NAME KIND ANCHOR: drag it there, look, let go
     dk_point "$2" "$3" || { fail "no drop point $2 $3"; return 1; }
     mouse_down "$GX" "$GY"; qa_frames 2 0.2; hover $(( (GX + TX) / 2 )) $(( (GY + TY) / 2 )); qa_frames 2 0.1; hover "$TX" "$TY"; qa_frames 3 0.3
     sleep 0.3; K=$(tgt); screenshot "dock-row-$4"; mouse_up; qa_frames 3 0.5; dk_park; dk_settle; }
+# (COLOR_MIXER_SCALE is in window pixels: at DISPLAY_SCALE 1 - a Retina Mac - 2.5 is twice as wide beside the toolbox)
+if (( DISPLAY_SCALE == 1 || ${QA_BACKING:-1} > 1 )); then
+    draw_quit; draw_settle; DRAW_TEST_OPTIONS+=" --option COLOR_MIXER_SCALE=1.25"; draw_launch 15
+fi
 dk_begin
 dk_floating colormixer || dk_move colormixer float
 dk_move toolbox band-top # (the bars at the sides leave the row too narrow for both)
