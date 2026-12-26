@@ -233,7 +233,7 @@ SUB ANIM_numpad_fire (b AS INTEGER, twins AS INTEGER)
     ' no device queue time (NP_DEVT) stops it, so numpad 0 turned the lightbox on and
     ' off again in one tap, numpad 8 the X-sheet (thinkpad QA 2026-12-16)
     IF NUMPAD_held%(b) THEN NP_HELD(b) = -1
-    ANIM_SW_B = b: ANIM_SW_MASK = twins: ANIM_SW_T = TIMER(.001): ANIM_SW_F = NP_FRAME
+    ANIM_SW_MASK(b) = twins: ANIM_SW_T(b) = TIMER(.001): ANIM_SW_F(b) = NP_FRAME
     CMD_execute_action ANIM_numpad_action%(b)
 END SUB
 
@@ -243,18 +243,25 @@ END SUB
 ' twin of a press already run, or a press this frame's poll had not seen yet
 ' (run here).
 FUNCTION ANIM_numpad_code% (k AS LONG, src AS INTEGER)
-    DIM b AS INTEGER
+    DIM b AS INTEGER, fired AS INTEGER
     IF k <= 0 THEN EXIT FUNCTION
     b = NUMPAD_of%(k)
     IF b = 0 _ORELSE b > NP_N THEN EXIT FUNCTION
     IF ANIM_numpad_action%(b) = 0 THEN EXIT FUNCTION
-    IF ANIM_SW_B = b _ANDALSO (ANIM_SW_MASK AND src) <> 0 _ANDALSO NUMPAD_recent%(ANIM_SW_T, ANIM_SW_F, .3) THEN
-        ANIM_SW_MASK = ANIM_SW_MASK AND (3 - src)
+    fired = (ANIM_SW_T(b) > 0)
+    IF fired THEN fired = NUMPAD_recent%(ANIM_SW_T(b), ANIM_SW_F(b), .3)
+    IF fired _ANDALSO (ANIM_SW_MASK(b) AND src) <> 0 THEN
+        ANIM_SW_MASK(b) = ANIM_SW_MASK(b) AND (3 - src)
         ANIM_numpad_code% = TRUE
         EXIT FUNCTION
     END IF
     IF ANIM_key_ok%(b) = 0 THEN EXIT FUNCTION
-    IF NUMPAD_sent%(k) <> b THEN EXIT FUNCTION
+    IF NUMPAD_sent%(k) <> b THEN
+        ' two taps in one slow frame are one action but two codes: the second is the
+        ' numpad's too (it set the opacity to 10%, 2026-12-25)
+        ANIM_numpad_code% = fired
+        EXIT FUNCTION
+    END IF
     ANIM_numpad_fire b, 3 - src
     ANIM_numpad_code% = TRUE
 END FUNCTION
@@ -327,8 +334,11 @@ END SUB
 ' _KEYDOWN for the legacy arrow / Home / End / PgUp handlers (INPUT/KEYBOARD):
 ' FALSE while that code is a held numpad frame key (Num Lock off, numpad 4 =
 ' Left), so it does not also nudge a selection or flip a brush.
+' Asked before and after the read: a tap can end between the two.
 FUNCTION ANIM_keydown% (kc AS LONG)
-    IF _KEYDOWN(kc) = 0 THEN EXIT FUNCTION
+    DIM pad AS INTEGER
+    pad = ANIM_numpad_masks%(kc)
+    IF _KEYDOWN(kc) = 0 _ORELSE pad THEN EXIT FUNCTION
     ' [macOS] a numpad key that went down after this frame's poll is only in the device queue yet
     $IF MAC THEN
         NUMPAD_dev

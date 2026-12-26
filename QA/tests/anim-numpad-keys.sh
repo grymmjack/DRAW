@@ -86,6 +86,15 @@ NK_O=$(nk_opacity)
 [[ "$NK_O" == 100 ]] && pass "the numpad digits left the opacity alone (100%)" \
     || fail "a numpad digit changed the opacity to '$NK_O'%"
 
+# many quick taps: one that ends while DRAW reads the keys is still the numpad's (2026-12-25:
+# on a busy machine a tapped numpad 1 set the opacity to 10%)
+park_mouse
+for NK_I in $(seq 1 60); do raw_seq key KP_1; sleep 0.0$(( NK_I % 9 + 1 )); done
+wait_for 0.5 "60 quick taps of numpad 1"
+NK_O=$(nk_opacity); NK_C=$(nk_cur)
+[[ "$NK_O" == 100 && "$NK_C" == 1 ]] && pass "60 quick taps of numpad 1: frame 1, opacity still 100%" \
+    || fail "60 quick taps of numpad 1: frame '$NK_C', opacity '$NK_O'"
+
 # -- Num Lock off: the same keys send End / Left / Begin / PgUp --
 set_numlock off
 nk_expect KP_Prior hold 7 "Num Lock off, numpad 9 (PgUp)"

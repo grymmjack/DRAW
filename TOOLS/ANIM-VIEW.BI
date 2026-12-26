@@ -50,7 +50,9 @@ CONST ANIM_ACT_PLAY_PING = 2597
 CONST ANIM_ACT_PREVIEW_FRAME = 2507 ' ANIM > Preview Shows Frame
 ' A numpad key taken as a frame key also arrives as a plain code (INKEY$ "4",
 ' _KEYHIT 52): those twins are dropped (ANIM_numpad_code%).
-DIM SHARED ANIM_SW_B AS INTEGER    ' numpad key whose twins are still to come
-DIM SHARED ANIM_SW_MASK AS INTEGER ' which: 1 = _KEYHIT, 2 = INKEY$
-DIM SHARED ANIM_SW_T AS DOUBLE
-DIM SHARED ANIM_SW_F AS LONG      ' NP_FRAME when it fired
+' A numpad key that ran its action: when (TIMER, NP_FRAME; 0 = never) and which of its
+' plain-code twins are still to come (1 = _KEYHIT, 2 = INKEY$). One entry a key: two
+' different keys can be tapped within one slow frame.
+DIM SHARED ANIM_SW_MASK(1 TO NP_N) AS INTEGER
+DIM SHARED ANIM_SW_T(1 TO NP_N) AS DOUBLE
+DIM SHARED ANIM_SW_F(1 TO NP_N) AS LONG
