@@ -80,7 +80,9 @@ END SUB
 ' brush-palette on Windows: SOFT 20 after three) - so they wait for the next frame.
 '
 SUB MOUSE_late_drain ()
-    DIM n AS INTEGER, b AS INTEGER
+    DIM n AS INTEGER, b AS INTEGER, was AS INTEGER, pressed AS INTEGER
+    IF MOUSE_AGAIN THEN EXIT SUB ' (the rest of the queue comes after the press still owed)
+    was = _MOUSEBUTTON(1)
     DO WHILE _MOUSEINPUT
         n = n + 1
         MOUSE_smp_add MOUSE_px%(_MOUSEX), MOUSE_px%(_MOUSEY) ' (next frame's stroke samples)
@@ -95,12 +97,29 @@ SUB MOUSE_late_drain ()
         IF _MOUSEBUTTON(3) _ANDALSO MOUSE.B3% = 0 THEN MOUSE_LATE_B3 = TRUE
         FOR b = 4 TO MOUSE_BTN_AVAIL%: IF _MOUSEBUTTON(b) _ANDALSO MOUSE_BTN(b) = 0 THEN MOUSE_XB_LATCH(b) = TRUE
         NEXT
+        IF _MOUSEBUTTON(1) _ANDALSO was = 0 THEN ' pressed: the second time since the last frame's state?
+            IF MOUSE_again_same% THEN
+                IF MOUSE.B1% THEN MOUSE_AGAIN = 2: EXIT DO
+                IF pressed THEN MOUSE_AGAIN = 3: EXIT DO
+            END IF
+            pressed = TRUE
+        END IF
+        IF _MOUSEBUTTON(1) = 0 _ANDALSO was THEN MOUSE_AGAIN_X = MOUSE_px%(_MOUSEX): MOUSE_AGAIN_Y = MOUSE_px%(_MOUSEY)
+        was = _MOUSEBUTTON(1)
     LOOP
     IF n THEN
         MOUSE.RAW_X% = MOUSE_px%(_MOUSEX) \ SCRN.displayScale%
         MOUSE.RAW_Y% = MOUSE_px%(_MOUSEY) \ SCRN.displayScale%
     END IF
 END SUB
+
+
+''
+' Is the pointer where button 1 was last let go? (Two clicks in different places within
+' one frame are no double-click: the last one counts, as before.)
+FUNCTION MOUSE_again_same% ()
+    MOUSE_again_same% = (ABS(MOUSE_px%(_MOUSEX) - MOUSE_AGAIN_X) <= 4 * SCRN.displayScale% _ANDALSO ABS(MOUSE_px%(_MOUSEY) - MOUSE_AGAIN_Y) <= 4 * SCRN.displayScale%)
+END FUNCTION
 
 
 ''
@@ -205,7 +224,11 @@ SUB MOUSE_drain_update_state (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS I
         mac_hx! = MOUSE_LATE_HX
     $END IF
     MOUSE_late_clear
-    DO WHILE _MOUSEINPUT
+    DIM b1Was AS INTEGER, b1Pressed AS INTEGER, b1Owed AS INTEGER ' (MOUSE_AGAIN)
+    b1Owed% = MOUSE_AGAIN: b1Was% = _MOUSEBUTTON(1): b1Pressed% = drainB1%
+    IF MOUSE_AGAIN THEN MOUSE_AGAIN = MOUSE_AGAIN - 1
+    DO WHILE b1Owed% = 0
+        IF _MOUSEINPUT = 0 THEN EXIT DO
         MOUSE_FRAME_EVTS% = MOUSE_FRAME_EVTS% + 1
         MOUSE_smp_add MOUSE_px%(_MOUSEX), MOUSE_px%(_MOUSEY)
         wheel_delta% = wheel_delta% + _MOUSEWHEEL
@@ -219,6 +242,15 @@ SUB MOUSE_drain_update_state (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS I
         ' a thumb button clicked within one frame: the same (MOUSE_BTN below)
         FOR xbLatch% = 4 TO MOUSE_BTN_AVAIL%: IF _MOUSEBUTTON(xbLatch%) THEN MOUSE_XB_LATCH(xbLatch%) = TRUE
         NEXT
+        IF _MOUSEBUTTON(1) _ANDALSO b1Was% = 0 THEN ' pressed: let go and pressed again in this frame?
+            IF MOUSE_again_same% THEN
+                IF MOUSE.B1% THEN b1Owed% = 2: MOUSE_AGAIN = 1: EXIT DO ' (up now, down next)
+                IF b1Pressed% THEN b1Owed% = 3: MOUSE_AGAIN = 2: EXIT DO ' (down now, up, down)
+            END IF
+            b1Pressed% = TRUE
+        END IF
+        IF _MOUSEBUTTON(1) = 0 _ANDALSO b1Was% THEN MOUSE_AGAIN_X = MOUSE_px%(_MOUSEX): MOUSE_AGAIN_Y = MOUSE_px%(_MOUSEY)
+        b1Was% = _MOUSEBUTTON(1)
     LOOP
     $IF MAC THEN
         ' [macOS] Shift+wheel arrives as a HORIZONTAL scroll (macOS turns a Shift-held
@@ -424,6 +456,7 @@ SUB MOUSE_drain_update_state (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS I
 
     ' Update button states: pressed during the drain OR pressed now (R4-96)
     MOUSE.B1% = drainB1% OR _MOUSEBUTTON(1)
+    IF b1Owed% THEN MOUSE.B1% = (b1Owed% <> 2) ' (a press read earlier: MOUSE_AGAIN)
     MOUSE.B2% = drainB2% OR _MOUSEBUTTON(2)
     MOUSE.B3% = drainB3% OR _MOUSEBUTTON(3)
 
@@ -519,6 +552,7 @@ END SUB
 SUB MOUSE_reset_buttons ()
     ' Clear any pending mouse input first
     DO WHILE _MOUSEINPUT : LOOP
+    MOUSE_AGAIN = 0
     
     ' Read actual current button states from hardware
     DIM current_b1 AS INTEGER
@@ -545,6 +579,7 @@ END SUB
 SUB MOUSE_force_buttons_up ()
     ' Clear any pending mouse input first
     DO WHILE _MOUSEINPUT : LOOP
+    MOUSE_AGAIN = 0
     MOUSE_late_clear
     
     ' Force all buttons to UP (FALSE) state
@@ -585,7 +620,7 @@ END SUB
 SUB MOUSE_cleanup_after_dialog (centerMouse AS INTEGER)
     ' Drain mouse input buffer
     DO WHILE _MOUSEINPUT: LOOP
-    MOUSE_late_clear
+    MOUSE_late_clear: MOUSE_AGAIN = 0
 
     ' NOTE: We intentionally do NOT re-center / warp the OS pointer here.
     ' The legacy `centerMouse` parameter is kept for ABI compatibility with
@@ -682,7 +717,7 @@ FUNCTION MOUSE_handle_refimg_reposition% ()
     DIM rawX        AS INTEGER, rawY AS INTEGER
     wheel_delta% = 0
     DIM b1 AS INTEGER ' (pressed during the drain OR now: a click inside one slow frame, R4-96)
-    wheel_delta% = MOUSE_LATE_WHEEL: b1% = MOUSE_LATE_B1: MOUSE_late_clear
+    wheel_delta% = MOUSE_LATE_WHEEL: b1% = MOUSE_LATE_B1: MOUSE_late_clear: MOUSE_AGAIN = 0
     DO WHILE _MOUSEINPUT
         wheel_delta% = wheel_delta% + _MOUSEWHEEL
         IF _MOUSEBUTTON(1) THEN b1% = TRUE
@@ -746,7 +781,7 @@ FUNCTION MOUSE_handle_image_import% ()
     ' buttons 1-3 latched during the drain on every OS (R4-96: see MOUSE_drain_update_state)
     DIM drainB1 AS INTEGER, drainB2 AS INTEGER, drainB3 AS INTEGER
     drainB1% = MOUSE_LATE_B1: drainB2% = MOUSE_LATE_B2: drainB3% = MOUSE_LATE_B3
-    MOUSE_late_clear
+    MOUSE_late_clear: MOUSE_AGAIN = 0
     DO WHILE _MOUSEINPUT
         wheel_delta% = wheel_delta% + _MOUSEWHEEL
         IF _MOUSEBUTTON(1) THEN drainB1% = TRUE
@@ -797,6 +832,7 @@ FUNCTION MOUSE_handle_image_import% ()
     ' Suppress button input after native dialogs (same as normal mode)
     IF MOUSE.SUPPRESS_FRAMES% > 0 THEN
         DO WHILE _MOUSEINPUT: LOOP
+        MOUSE_AGAIN   = 0
         MOUSE.B1%     = FALSE
         MOUSE.B2%     = FALSE
         MOUSE.B3%     = FALSE
@@ -5745,6 +5781,7 @@ END SUB
 FUNCTION MOUSE_handle_suppress_frames% ()
     IF MOUSE.SUPPRESS_FRAMES% > 0 THEN
         DO WHILE _MOUSEINPUT : LOOP ' Drain any late-arriving events
+        MOUSE_AGAIN   = 0
         MOUSE.B1%     = FALSE
         MOUSE.B2%     = FALSE
         MOUSE.B3%     = FALSE

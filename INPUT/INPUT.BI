@@ -491,6 +491,12 @@ DIM SHARED MOUSE_FRAME_EVTS AS INTEGER
 DIM SHARED MOUSE_LATE_WHEEL AS INTEGER, MOUSE_LATE_TILT AS INTEGER
 DIM SHARED MOUSE_LATE_HX    AS SINGLE
 DIM SHARED MOUSE_LATE_B1    AS INTEGER, MOUSE_LATE_B2 AS INTEGER, MOUSE_LATE_B3 AS INTEGER
+' Button 1 let go and pressed again within one slow frame (a double-click on a busy
+' machine): read in one go it looked held all along and the second click was lost. The
+' drain stops at that second press, and the next frames report what is still owed, one
+' a frame: 3 = down, 2 = up, 1 = down, 0 = nothing (the queue is read again).
+DIM SHARED MOUSE_AGAIN      AS INTEGER
+DIM SHARED MOUSE_AGAIN_X    AS INTEGER, MOUSE_AGAIN_Y AS INTEGER ' where it was last let go (window px)
 
 ' Every pointer position of a frame (Rick 2026-11-17: fast pen strokes came out
 ' as straight lines between frames). Both _MOUSEINPUT drains (MOUSE_drain_update_state

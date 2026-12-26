@@ -41,11 +41,7 @@ NS_T1="$(no_get TOOL) $(no_get BRUSH_SIZE) $(no_get BRUSH_SHAPE) $(no_get ANTIAL
 ni_click OK
 NS_T2="$(ns_get TOOL) $(ns_get BRUSH_SIZE) $(ns_get BRUSH_SHAPE) $(ns_get ANTIALIAS) $(ns_get PIXEL_PERFECT)"
 [[ "$NS_T2" == "TEXT 7 ROUND 1 0" ]] && pass "OK: the new image starts with the Text tool, a 7 px round brush, AA" || fail "tools applied: $NS_T2 / $(grep '^NEWDOC' "$DK_DUMP")"
-read -r t0 b0 h0 a0 p0 <<< "$NS_T0"
-ni_open; ni_click OPT:TOOL; ni_pick "$t0"; ni_type OPT:BRUSH_SIZE "$b0"; key Tab; wait_for 0.3 "Tab"; ni_click "OPT:BRUSH_SHAPE:$h0"
-[[ "$a0" == 0 ]] && ni_click OPT:ANTIALIAS
-[[ "$p0" == 1 ]] && ni_click OPT:PIXEL_PERFECT
-ni_click OK
+ni_open; ni_click OK # (a plain New: a setup is for its picture only)
 NS_T3="$(ns_get TOOL) $(ns_get BRUSH_SIZE) $(ns_get BRUSH_SHAPE) $(ns_get ANTIALIAS) $(ns_get PIXEL_PERFECT)"
 [[ "$NS_T3" == "$NS_T0" ]] && pass "and back: $NS_T0" || fail "tools restore: $NS_T0 -> $NS_T3"
 
@@ -65,7 +61,7 @@ screenshot "new-image-setup-paint"
 ni_click OK
 NS_P2="$(ns_get PAINT_MODE) $(ns_get PATTERN_SLOT) $(ns_get PATTERN_TILE)"
 [[ "$NS_P2" == "$NS_P1" && "$(ns_get MYPAINT_BRUSH)" == "$NS_MYP" ]] && pass "OK: pattern mode with bin 3, the tile view, the MyPaint brush" || fail "paint applied: $NS_P2 myp [$(ns_get MYPAINT_BRUSH)]"
-ni_open; ni_click OPT:PAINT_MODE:BRUSH; ni_type OPT:BRUSH_SLOT 2; key Tab; wait_for 0.3 "Tab"; ni_click OPT:PATTERN_TILE; ni_click OK
+ni_open; ni_click OPT:PAINT_MODE:BRUSH; ni_type OPT:BRUSH_SLOT 2; key Tab; wait_for 0.3 "Tab"; ni_click OK
 # (DRAW ships the brush bins empty: an empty bin leaves the plain brush)
 [[ "$(ns_get PAINT_MODE) $(ns_get BRUSH_SLOT) $(ns_get PATTERN_TILE)" == "BRUSH 0 ${NS_P0##* }" ]] && pass "BRUSH mode; brush bin 2 is empty - the plain brush; TILE back" || fail "brush bin: $(grep '^NEWSET' "$DK_DUMP" | tr '|' '\n' | grep -E 'PAINT|SLOT|TILE' | tr '\n' ' ')"
 ni_open; ni_click OK
@@ -79,7 +75,7 @@ read -r f0 c0 <<< "$NS_F0"
 [[ "$NS_F1" == "$(( 1 - f0 )) $(( 1 - c0 ))" ]] && pass "FILL ADJUST / GRID CELLS toggled ($NS_F0 -> $NS_F1)" || fail "fill: $NS_F0 -> $NS_F1"
 ni_click OK
 [[ "$(ns_get FILL_ADJUST) $(ns_get FILL_CELL)" == "$NS_F1" ]] && pass "OK: fill adjust and cell fill as set" || fail "fill applied: $(ns_get FILL_ADJUST) $(ns_get FILL_CELL)"
-ni_open; ni_click OPT:FILL_ADJUST; ni_click OPT:FILL_CELL; ni_click OK
+ni_open; ni_click OK
 [[ "$(ns_get FILL_ADJUST) $(ns_get FILL_CELL)" == "$NS_F0" ]] && pass "and back: $NS_F0" || fail "fill restore: $(ns_get FILL_ADJUST) $(ns_get FILL_CELL)"
 
 # --- TEXT: font (RANDOM), size, styles, align, outline / shadow, Character Mode ---
@@ -118,8 +114,7 @@ NS_X3="$(ns_get TEXT_BOLD) $(ns_get TEXT_ALIGN) $(ns_get TEXT_OUTLINE) $(ns_get 
 [[ "$NS_X3" == "$NS_X0" ]] && pass "the next pictures put the text styles back by themselves ($NS_X3 - a setup is for its picture only, R4-97)" || fail "text styles after the next New: $NS_X3, wanted $NS_X0"
 ni_open; ni_click OPT:CHAR_MODE; ni_click OK
 [[ "$(ns_get CHAR_MODE) $(ns_get CHARMAP) $(ns_get CHAR_GRID) $(ns_get CHAR_SNAP)" == "1 1 1 1" ]] && pass "CHARACTERS (Character Mode): the map, the char grid and snap with it" || fail "char mode: $(ns_get CHAR_MODE) $(ns_get CHARMAP) $(ns_get CHAR_GRID) $(ns_get CHAR_SNAP)"
-ni_open; ni_click OPT:CHAR_MODE; ni_click OPT:CHARMAP
-ni_click OK
+ni_open; ni_click OK
 [[ "$(ns_get CHAR_MODE) $(ns_get CHARMAP) $(ns_get CHAR_GRID) $(ns_get TEXT_BOLD) $(ns_get TEXT_ALIGN) $(ns_get TEXT_OUTLINE) $(ns_get TEXT_SHADOW_X)" == "0 0 0 $NS_X0" ]] \
     && pass "and back: Character Mode off (char grid with it), map off, text styles as they were" || fail "text restore: $(ns_get CHAR_MODE) $(ns_get CHARMAP) $(ns_get CHAR_GRID) $(ns_get TEXT_BOLD) $(ns_get TEXT_ALIGN) $(ns_get TEXT_OUTLINE) $(ns_get TEXT_SHADOW_X)"
 
