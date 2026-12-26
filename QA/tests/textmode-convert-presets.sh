@@ -96,8 +96,8 @@ if [[ "$(uname -s)" == Linux ]]; then
     FAST=""
     for n in 1 2 3 4; do
         drag $(( R_X + R_W / 4 )) $(( R_Y + R_H / 2 )) $(( R_X + R_W + 40 )) $(( R_Y + R_H / 2 )); wait_real 0.5 "dragged"
-        _qa_to_screen_v "$mx" "$my"; read -r ax ay <<< "$_QTS"; xdotool mousemove "$ax" "$ay"; sleep 0.1
-        xdotool click --repeat 2 --delay 20 1; wait_real 0.7 "a very fast double-click"; FAST+="$(tck DETAIL) "
+        _qa_to_screen_v "$mx" "$my"; read -r ax ay <<< "$_QTS"; driver_input_move "$ax" "$ay"; sleep 0.1
+        driver_input_seq down 1 sleep 10 up 1 sleep 10 down 1 sleep 10 up 1; wait_real 0.7 "a very fast double-click"; FAST+="$(tck DETAIL) "
     done
     [[ "$FAST" == "100 100 100 100 " ]] && pass "a double-click faster than a frame counts too (4 of 4)" || fail "fast dblclick: DETAIL $FAST(want 100 each)"
 fi

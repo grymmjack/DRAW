@@ -64,9 +64,10 @@ else
     rt_cmd "arm layer for recording"; rt_read
     [[ "$DOT" == 3 ]] || fail "arming: dot '${DOT:-}'"
     rt_key v
-    PID=$(xdotool getwindowpid "$DRAW_WID" 2>/dev/null); PID=${PID:-$DRAW_PID}
+    PID=$DRAW_PID
     at_x() { [[ "$(rt_lane 1)" == 0:$1:* ]]; }
-    frozen() { park_mouse; sleep 0.5; kill -STOP "$PID"; xdotool key "$1"; sleep 0.1; kill -CONT "$PID"; wait_for 0.6 "$1 in one frame"; rt_read; }
+    tap() { local k i ks; IFS=+ read -ra ks <<< "$1"; for k in "${ks[@]}"; do raw_key down "$k"; done; for (( i = ${#ks[@]} - 1; i >= 0; i-- )); do raw_key up "${ks[$i]}"; done; }
+    frozen() { park_mouse; sleep 0.5; kill -STOP "$PID"; tap "$1"; sleep 0.1; kill -CONT "$PID"; wait_for 0.6 "$1 in one frame"; rt_read; }
     for R in 1 2 3 4; do
         frozen Right
         at_x "$R" && pass "tap $R while DRAW was busy: X = $R" || fail "tap $R while DRAW was busy: X '$(rt_lane 1)', wanted $R - $(rt_s)"
@@ -77,7 +78,7 @@ else
         rt_key Right; rt_read
         at_x "$R" && pass "Right as usual: one step (X = $R)" || fail "Right as usual: X '$(rt_lane 1)', wanted $R"
     done
-    park_mouse; xdotool keydown Right; sleep 0.15; xdotool keyup Right; wait_for 0.6 "held"; rt_read
+    park_mouse; raw_key down Right; sleep 0.15; raw_key up Right; wait_for 0.6 "held"; rt_read
     at_x 8 && pass "Right held a moment: one step (X = 8)" || fail "Right held a moment: X '$(rt_lane 1)', wanted 8"
 fi
 assert_no_crash
