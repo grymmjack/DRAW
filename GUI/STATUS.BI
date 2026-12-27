@@ -21,6 +21,12 @@ DIM SHARED STATUS_FG_SWATCH_Y    AS INTEGER
 ' edge (or off) at the right end of the status bar. STATUS_insp_place says where.
 CONST STATUS_INSP_ROOM = 23 ' what the color strip leaves for it
 CONST STATUS_INSP_TIPID = 851 ' its tooltip's id (GUI/TOOLTIP)
+' [macOS] the window's bottom right corner is round and takes a press as a resize: the bar's end stays clear of it
+$IF MAC THEN
+    CONST STATUS_CORNER = 10
+$ELSE
+    CONST STATUS_CORNER = 0
+$END IF
 DIM SHARED STATUS_INSP_X1    AS INTEGER ' X2 < X1 = not there
 DIM SHARED STATUS_INSP_Y1    AS INTEGER
 DIM SHARED STATUS_INSP_X2    AS INTEGER

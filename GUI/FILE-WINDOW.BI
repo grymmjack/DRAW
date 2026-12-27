@@ -63,6 +63,7 @@ TYPE FLW_OBJ
     plTop   AS LONG    ' the places' scroll, its most, the one under the pointer
     plMax   AS LONG
     plHover AS INTEGER
+    lineAt  AS INTEGER ' the line between two panes under the pointer, or dragged (FLW_H_LEFT / _RIGHT / _STACK), lit
     fnt     AS LONG
     fs      AS SINGLE  ' window px a dialog px
     dirty   AS INTEGER ' TRUE: draw the panes again

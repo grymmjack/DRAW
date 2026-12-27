@@ -124,7 +124,7 @@ At the left are your own places, the usual folders and the last four folders you
 
 ### The Browser panel
 
-**View → Panels → Browser** is the file window as a panel: it stays open while you draw, docked or floating. Places, path, FIND, sorting, the three views and the right-click menu work as described above. Drag the lines between its parts to make one wider; PREVIEW turns the preview off.
+**View → Panels → Browser** is the file window as a panel: it stays open while you draw, docked or floating. Places, path, FIND, sorting, the three views and the right-click menu work as described above. Drag the lines between its parts to make one wider (a line lights up when the pointer is on it); PREVIEW turns the preview off.
 
 - One click selects and shows the preview. Double-click opens the file, and asks first if your picture has unsaved changes.
 - Click in the panel to type in FIND or use its keys; click the canvas and the keys are DRAW's again.

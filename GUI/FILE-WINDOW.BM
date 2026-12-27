@@ -11,8 +11,13 @@ $INCLUDEONCE
 ' A folder's path as the window keeps it: whole, no slash at its end (but for "/" and "C:\").
 FUNCTION FLW_clean$ (p AS STRING)
     DIM t AS STRING
+    DIM i AS LONG
     t = FD_PLAT_normalize_path$(RTRIM$(p))
     IF LEN(t) > 0 _ANDALSO FLW_whole%(t) = 0 THEN t = FD_PLAT_path_join$(_STARTDIR$, t)
+    i = 2 ' (DRAW//SAMPLES is DRAW/SAMPLES; the first two may be a [Windows] \\SERVER)
+    DO WHILE i < LEN(t)
+        IF INSTR("/\", MID$(t, i, 1)) > 0 _ANDALSO INSTR("/\", MID$(t, i + 1, 1)) > 0 THEN t = LEFT$(t, i) + MID$(t, i + 2) ELSE i = i + 1
+    LOOP
     DO WHILE LEN(t) > 1 _ANDALSO (RIGHT$(t, 1) = "/" _ORELSE RIGHT$(t, 1) = "\")
         IF LEN(t) = 3 _ANDALSO MID$(t, 2, 1) = ":" THEN EXIT DO
         t = LEFT$(t, LEN(t) - 1)
@@ -962,6 +967,12 @@ SUB FLW_panes (img AS LONG)
     _PUTIMAGE (FD_STATE.placesX, FD_STATE.contentY), FLW.plImg, img
     _PUTIMAGE (FD_STATE.contentX, FD_STATE.contentY), FLW.liImg, img
     IF FD_STATE.previewW >= 8 THEN _PUTIMAGE (FD_STATE.previewX, FD_STATE.previewY), FLW.pvImg, img
+    _DEST img ' (the line that a press would take)
+    SELECT CASE FLW.lineAt
+        CASE FLW_H_LEFT: LINE (FD_STATE.contentX - 3, FD_STATE.contentY)-STEP(1, FD_STATE.contentH - 1), THEME.FILE_DIALOG_value_fg, BF
+        CASE FLW_H_RIGHT: LINE (FD_STATE.previewX - 3, FD_STATE.contentY)-STEP(1, FD_STATE.contentH - 1), THEME.FILE_DIALOG_value_fg, BF
+        CASE FLW_H_STACK: LINE (FD_STATE.previewX, FD_STATE.previewY - 3)-STEP(FD_STATE.previewW - 1, 1), THEME.FILE_DIALOG_value_fg, BF
+    END SELECT
 END SUB
 
 ' =============================================================================
@@ -1324,10 +1335,29 @@ FUNCTION FLW_in% (ctx AS DIALOG_CTX, x AS LONG, y AS LONG, w AS LONG, h AS LONG)
 END FUNCTION
 
 ''
+' The line between two panes under the pointer, 0 = none: the 4 px between them and what is empty
+' beside them - the place of a scrollbar that is not there, the preview's border (Rick 2026-12-27:
+' maximized, with every file in sight, only 4 px of a wide empty strip could be dragged).
+FUNCTION FLW_line_at% (ctx AS DIALOG_CTX)
+    DIM a AS LONG, b AS LONG
+    a = FD_STATE.placesX + FD_STATE.placesW - _IIF(FLW.plMax > 0, 0, 3): b = FD_STATE.contentX + 2
+    IF FLW_in%(ctx, a, FD_STATE.contentY, b - a, FD_STATE.contentH) THEN FLW_line_at% = FLW_H_LEFT: EXIT FUNCTION
+    IF FD_STATE.previewW < 1 THEN EXIT FUNCTION
+    IF FLW.mode = FLW_PANEL _ANDALSO FD_STATE.pvStack <> 0 THEN
+        IF FLW_in%(ctx, FD_STATE.previewX, FD_STATE.previewY - 5, FD_STATE.previewW, 8) THEN FLW_line_at% = FLW_H_STACK
+        EXIT FUNCTION
+    END IF
+    a = FD_STATE.contentX + FD_STATE.contentW
+    IF FD_STATE.maxScroll < 1 THEN a = a - _IIF(FD_CFG.viewMode = FD_VIEW_THUMBNAILS, FLW_SB + 3, 3)
+    b = FD_STATE.previewX + 5
+    IF FLW_in%(ctx, a, FD_STATE.contentY, b - a, FD_STATE.contentH) THEN FLW_line_at% = FLW_H_RIGHT
+END FUNCTION
+
+''
 ' The panes, their scrollbars, the lines between them, the window's edges. TRUE = the form does
 ' not see this frame's buttons and wheel.
 FUNCTION FLW_mouse% (ctx AS DIALOG_CTX)
-    DIM jc AS INTEGER, r2 AS INTEGER, c AS STRING, t0 AS LONG, tl AS LONG, hov AS LONG, w AS LONG, h AS LONG, y AS LONG, how AS INTEGER, x AS LONG, cw AS LONG, k AS INTEGER, inPl AS INTEGER, inLi AS INTEGER, b4 AS INTEGER, b5 AS INTEGER, pan AS INTEGER
+    DIM jc AS INTEGER, r2 AS INTEGER, c AS STRING, t0 AS LONG, tl AS LONG, hov AS LONG, w AS LONG, h AS LONG, y AS LONG, how AS INTEGER, x AS LONG, cw AS LONG, k AS INTEGER, inPl AS INTEGER, inLi AS INTEGER, b4 AS INTEGER, b5 AS INTEGER, pan AS INTEGER, ln AS INTEGER
     pan = (FLW.mode = FLW_PANEL): FLW.hitRow = -1
     jc = (ctx.justClicked <> 0 _ANDALSO ctx.moveDrag = 0): r2 = (ctx.mb2raw <> 0 _ANDALSO FLW.old2 = 0 _ANDALSO ctx.inputArmed <> 0): FLW.old2 = ctx.mb2raw
     b4 = _MOUSEBUTTON(4): b5 = _MOUSEBUTTON(5): IF pan THEN b4 = FD_STATE.mouseB4: b5 = FD_STATE.mouseB5 ' (only over the panel)
@@ -1379,15 +1409,16 @@ FUNCTION FLW_mouse% (ctx AS DIALOG_CTX)
         k = _IIF(k = TXV_DRAG_SIZE_X, 1, _IIF(k = TXV_DRAG_SIZE_Y, 2, 3))
         c = EXPL_item$("HORIZONTAL|VERTICAL|TOPLEFT_BOTTOMRIGHT", k)
         IF jc THEN FLW.held = FLW_H_SIZE: FLW.g1 = k: FLW.gx = ctx.w - 1 - ctx.mx: FLW.gy = ctx.h - 1 - ctx.my: FLW_mouse% = TRUE
-    ELSEIF FLW_in%(ctx, FD_STATE.placesX + FD_STATE.placesW, FD_STATE.contentY, 4, FD_STATE.contentH) THEN
-        c = "HORIZONTAL": IF jc THEN FLW.held = FLW_H_LEFT: FLW.gx = ctx.mx: FLW.g0 = FD_STATE.placesW: FLW_mouse% = TRUE
-    ELSEIF pan <> 0 _ANDALSO FD_STATE.pvStack <> 0 THEN
-        IF FD_STATE.previewW > 0 _ANDALSO FLW_in%(ctx, FD_STATE.previewX, FD_STATE.previewY - 4, FD_STATE.previewW, 4) THEN c = "VERTICAL": IF jc THEN FLW.held = FLW_H_STACK: FLW.gy = ctx.my: FLW.g0 = FD_STATE.previewH: FLW_mouse% = TRUE
-    ELSEIF FD_STATE.previewW > 0 _ANDALSO FLW_in%(ctx, FD_STATE.previewX - 4, FD_STATE.contentY, 4, FD_STATE.contentH) THEN
-        c = "HORIZONTAL": IF jc THEN FLW.held = FLW_H_RIGHT: FLW.gx = ctx.mx: FLW.g0 = FD_STATE.previewW: FLW_mouse% = TRUE
+    ELSEIF FLW_line_at%(ctx) = FLW_H_LEFT THEN
+        ln = FLW_H_LEFT: c = "HORIZONTAL": IF jc THEN FLW.held = FLW_H_LEFT: FLW.gx = ctx.mx: FLW.g0 = FD_STATE.placesW: FLW_mouse% = TRUE
+    ELSEIF FLW_line_at%(ctx) = FLW_H_STACK THEN
+        ln = FLW_H_STACK: c = "VERTICAL": IF jc THEN FLW.held = FLW_H_STACK: FLW.gy = ctx.my: FLW.g0 = FD_STATE.previewH: FLW_mouse% = TRUE
+    ELSEIF FLW_line_at%(ctx) = FLW_H_RIGHT THEN
+        ln = FLW_H_RIGHT: c = "HORIZONTAL": IF jc THEN FLW.held = FLW_H_RIGHT: FLW.gx = ctx.mx: FLW.g0 = FD_STATE.previewW: FLW_mouse% = TRUE
     END IF
+    IF ln <> FLW.lineAt THEN FLW.lineAt = ln: FLW.dirty = TRUE
     FLW_cursor c
-    IF c <> "DEFAULT" THEN EXIT FUNCTION
+    IF c <> "DEFAULT" _ANDALSO ctx.mwheel = 0 THEN EXIT FUNCTION
     ' ----- the places -----
     hov = 0
     inPl = FLW_in%(ctx, FD_STATE.placesX, FD_STATE.contentY, FD_STATE.placesW, FD_STATE.placesH)
@@ -1812,7 +1843,7 @@ SUB FLW_dump (ctx AS DIALOG_CTX, isOpen AS INTEGER)
     r = "FLW" + DOCK_n$(-(isOpen <> 0)) + DOCK_n$(FLW.mode) + " " + FLW.result + lf
     IF isOpen THEN
         r = r + "FLWP " + FLW.cur + lf + "FLWV" + DOCK_n$(FD_CFG.viewMode) + DOCK_n$(FD_CFG.sortField) + DOCK_n$(-(FD_CFG.sortAscending <> 0)) + DOCK_n$(-(FD_CFG.showHidden <> 0)) + DOCK_n$(-(FD_CFG.showPreview <> 0)) + lf
-        r = r + "FLWN " + FLW.nm + lf + "FLWG " + FLW.full + lf + "FLWK" + DOCK_n$(VAL(UX_get$("OKAY"))) + lf + "FLWH " + UX_get$("SAY") + lf + "FLWS" + DOCK_n$(FLW.selN) + DOCK_n$(FD_STATE.visibleCount) + lf + "FLWD" + DOCK_n$(-(FD_STATE.previewImgHandle < -1)) + DOCK_n$(FD_STATE.pvN) + " " + FLW.info + lf
+        r = r + "FLWN " + FLW.nm + lf + "FLWG " + FLW.full + lf + "FLWK" + DOCK_n$(VAL(UX_get$("OKAY"))) + lf + "FLWB" + DOCK_n$(FLW.lineAt) + lf + "FLWH " + UX_get$("SAY") + lf + "FLWS" + DOCK_n$(FLW.selN) + DOCK_n$(FD_STATE.visibleCount) + lf + "FLWD" + DOCK_n$(-(FD_STATE.previewImgHandle < -1)) + DOCK_n$(FD_STATE.pvN) + " " + FLW.info + lf
         FOR i = 0 TO FD_STATE.visibleCount - 1
             FLW_cell i, x, y, w, h
             IF y + h \ 2 < FLW_hdr% THEN _CONTINUE
