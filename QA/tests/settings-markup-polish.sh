@@ -115,9 +115,13 @@ tab_go 10 PEN
 tab_go 12 CODE
 l=$(grep -m1 "^SETTAB 11 " <<< "$S"); read -r _ _ TX TY TW TH <<< "$l"
 read -r _ _ SX SY SW SH <<< "$(grep -m1 '^SETTAB 0 ' <<< "$S")"
-click $(( TX + TW / 2 )) $(( TY + TH / 2 ))
 RX=$(( SX + SW + 4 )); RY=$(( SY + 4 )); RW=600; RH=300
-QA_SNAP_NOW=1 snap_region $RX $RY $RW $RH "textmode-first"; A=$SNAP_RESULT
+snap_region $RX $RY $RW $RH "code-page"; P=$SNAP_RESULT
+click $(( TX + TW / 2 )) $(( TY + TH / 2 ))
+for i in $(seq 1 40); do # (the first picture that is not the CODE page: the tab switches as the button goes up)
+    QA_SNAP_NOW=1 snap_region $RX $RY $RW $RH "textmode-first"; A=$SNAP_RESULT
+    [[ "$(magick compare -metric AE "$P" "$A" null: 2>&1)" == 0* ]] || break
+done
 wait_real 1 "the page settles"
 snap_region $RX $RY $RW $RH "textmode-settled"; B=$SNAP_RESULT
 assert_regions_same "$A" "$B" "TEXTMODE: the first frame after the tab click is the settled page" 10

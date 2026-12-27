@@ -69,7 +69,6 @@ SUB SETTINGS_show_dialog ()
 
     ' --- Reset tab state ---
     SETTINGS.activeTab      = savedTab%
-    SETTINGS.hoverTab       = -1
     SETTINGS.scrollY        = 0
     SETTINGS.contentH       = 0
     SETTINGS.pendingChanges = FALSE
@@ -100,6 +99,7 @@ SUB SETTINGS_show_dialog ()
     ' --- Shadow copy of CFG ---
     SETTINGS_load_shadow
     SETUX_close ' (a markup tab loads again with this copy)
+    SETFR_open
 
     ' --- Drain stale input ---
     _KEYCLEAR
@@ -146,7 +146,7 @@ SUB SETTINGS_show_dialog ()
         ' ---- Input phase ----
         DIALOG_poll_mouse SETTINGS.ctx
         SETTINGS_handle_keyboard
-        SETTINGS_handle_tabs
+        SETFR_input
         SETTINGS_handle_content_input
 
         ' ---- Idle detection ----
@@ -172,9 +172,8 @@ SUB SETTINGS_show_dialog ()
 
             DIALOG_draw_frame SETTINGS.ctx, "SETTINGS"
 
-            SETTINGS_draw_tabs
+            SETFR_draw ' (the tabs and the foot; the page goes into the hole they leave)
             SETTINGS_draw_content
-            SETTINGS_draw_button_bar
 
             ' ---- Scroll handler runs AFTER widget input so widgets can
             ' claim ctx.mwheel first (e.g. spinner under cursor). The
@@ -191,6 +190,7 @@ SUB SETTINGS_show_dialog ()
         END IF
     LOOP UNTIL SETTINGS.ctx.done
     SETUX_close
+    SETFR_close
     IF SETTINGS_VARS_OVL < -1 THEN SAFE_FREEIMAGE SETTINGS_VARS_OVL
     SETTINGS_VARS_OVL = 0
 
@@ -528,67 +528,139 @@ END SUB
 
 
 ' =============================================================================
-' TAB SIDEBAR
+' THE FRAME: the tabs at the left and the foot, one form (GUI/UX-WINDOW's look) that
+' fills the window and leaves a hole for the tab's own page (GUI/SETTINGS-UX)
 ' =============================================================================
 
-SUB SETTINGS_handle_tabs ()
-    DIM i AS INTEGER, ty AS INTEGER
-    SETTINGS.hoverTab = -1
+''
+' The tabs, the one shown lit.
+FUNCTION SETFR_tabs$ ()
+    DIM i AS INTEGER, r AS STRING
+    FOR i = 0 TO SETTINGS_TAB_COUNT - 1
+        r = r + "<a id='TAB_" + _TOSTR$(i) + "' class='tab" + _IIF(i = SETTINGS.activeTab, " on", "") + "'>" + UX_html_text$(UCASE$(SETTINGS_TAB_NAMES(i))) + "</a>"
+    NEXT i
+    SETFR_tabs$ = r
+END FUNCTION
 
-    ' Only respond if mouse is in the tab sidebar area
-    IF SETTINGS.ctx.mx < 0 OR SETTINGS.ctx.mx >= SETTINGS_TAB_W THEN EXIT SUB
-    IF SETTINGS.ctx.my <= SETTINGS_TITLE_H THEN EXIT SUB
+FUNCTION SETFR_html$ ()
+    DIM h AS STRING
+    h = "<style>" + UXW_css$ + " form { padding: 0; } .side { flex: 0 0 " + _TOSTR$(SETTINGS_TAB_W) + "px; overflow: auto; border-right: 1px solid var(--theme-dialog-divider); background-color: var(--theme-dialog-tab-bar-bg); }"
+    h = h + " .tab { display: block; height: " + _TOSTR$(SETTINGS_TAB_H - 1) + "px; line-height: " + _TOSTR$(SETTINGS_TAB_H - 1) + "px; padding: 0 0 0 5px; border-left: 2px solid transparent; text-decoration: none; white-space: nowrap; border-bottom: 1px solid var(--theme-dialog-divider); color: var(--theme-dialog-tab-fg); }" + _
+        " .tab:hover { background-color: var(--theme-dialog-tab-hover-bg); color: var(--theme-dialog-tab-hover-fg); } .tab.on { background-color: var(--theme-dialog-tab-sel-bg); color: var(--theme-dialog-tab-sel-fg); border-left-color: var(--ux-accent); }"
+    h = h + " .foot { margin: 0; height: " + _TOSTR$(SETTINGS_BTN_BAR_H - 2) + "px; padding: 0 " + _TOSTR$(SETTINGS_PADDING) + "px; border-top: 1px solid var(--theme-dialog-divider); background-color: var(--theme-dialog-bar-bg); }" + _
+        " .foot .say { margin: 0 8px; } .foot #RESET { margin-left: 0; }" + FXW_button_css$("OK", DLG_BTN_PRIMARY) + FXW_button_css$("RESET", DLG_BTN_WARN) + FXW_button_css$("CANCEL", DLG_BTN_CANCEL) + "</style>"
+    h = h + "<form id='SETTINGS'><div class='main'><div class='side' id='TABS'>" + SETFR_tabs$ + "</div></div>"
+    h = h + "<div class='foot'><button id='RESET' status='EVERY SETTING AS DRAW CAME. NOTHING COUNTS UNTIL OK'>RESET ALL TO DEFAULT</button><span class='say'>{HINT}</span>"
+    h = h + "<button id='APPLY' status='USE THEM NOW, THIS WINDOW STAYS'>APPLY</button><button id='OK' status='USE THEM (ENTER)'>OK</button><button id='CANCEL' status='CHANGES NOT APPLIED ARE DROPPED (ESC)'>CANCEL</button></div>"
+    SETFR_html$ = h + "<input type='hidden' name='HINT' value=''></form>"
+END FUNCTION
 
-    FOR i% = 0 TO SETTINGS_TAB_COUNT - 1
-        ty% = SETTINGS_TITLE_H + 1 + i% * SETTINGS_TAB_H
-        IF SETTINGS.ctx.my >= ty% AND SETTINGS.ctx.my < ty% + SETTINGS_TAB_H THEN
-            SETTINGS.hoverTab = i%
-            IF SETTINGS.ctx.justClicked THEN
-                ' Switch tab - at its top (Rick 2026-12-21: from the bottom of ANIMATION,
-                ' PEN CONTROL came up scrolled to its bottom - a remembered position, and
-                ' tabs 10+ were never reset when Settings opened)
-                SETTINGS.activeTab = i%
-                SETTINGS.scrollY = 0
-                ' Close any open dropdown
-                SW_DD.openId = -1
-            END IF
-            EXIT FOR
-        END IF
-    NEXT i%
+SUB SETFR_open ()
+    DIM keep AS LONG, d AS LONG
+    SETFR_close
+    keep = UX_CUR: d = _DEST: _DEST 0
+    SETFR.frm = UX_load_string%(SETFR_html$)
+    _DEST d
+    SETFR.shown = SETTINGS.activeTab: SETFR.held = 0
+    IF SETFR.frm <= 0 THEN ' (without its buttons it could not be left)
+        _LOGERROR "SETTINGS: its frame did not load: " + UX_LAST_ERROR
+        SETFR.frm = 0: SETTINGS.ctx.done = TRUE: SETTINGS.ctx.result = FALSE: STATUS_flash "SETTINGS: ITS FORM DID NOT LOAD"
+    END IF
+    IF keep > 0 THEN UX_use keep
 END SUB
 
-
-SUB SETTINGS_draw_tabs ()
-    DIM i AS INTEGER, ty AS INTEGER, fontH AS INTEGER
-    fontH% = DIALOG_font_height%(SETTINGS.ctx)
-
-    ' Tab sidebar background
-    LINE (1, SETTINGS_TITLE_H + 1)-(SETTINGS_TAB_W - 1, SETTINGS.ctx.h - 2), THEME.DIALOG_tab_bar_bg~&, BF
-
-    FOR i% = 0 TO SETTINGS_TAB_COUNT - 1
-        ty% = SETTINGS_TITLE_H + 1 + i% * SETTINGS_TAB_H
-
-        ' Tab button background
-        IF i% = SETTINGS.activeTab THEN
-            LINE (1, ty%)-(SETTINGS_TAB_W - 1, ty% + SETTINGS_TAB_H - 1), THEME.DIALOG_tab_sel_bg~&, BF
-            COLOR THEME.DIALOG_tab_sel_fg~&
-        ELSEIF i% = SETTINGS.hoverTab THEN
-            LINE (1, ty%)-(SETTINGS_TAB_W - 1, ty% + SETTINGS_TAB_H - 1), THEME.DIALOG_tab_hover_bg~&, BF
-            COLOR THEME.DIALOG_tab_hover_fg~&
-        ELSE
-            COLOR THEME.DIALOG_tab_fg~&
-        END IF
-
-        _UPRINTSTRING (8, ty% + (SETTINGS_TAB_H - fontH%) \ 2), UCASE$(SETTINGS_TAB_NAMES(i%))
-        IF THEMEED.started THEN THEMEED_seen SETTINGS.ctx.imgHandle, "DLG", "DLG:TAB" + _TRIM$(STR$(i%)), "TAB " + UCASE$(SETTINGS_TAB_NAMES(i%)), 1, ty%, SETTINGS_TAB_W - 1, SETTINGS_TAB_H, "@SETTINGS_draw_tabs"
-
-        ' Bottom border
-        LINE (1, ty% + SETTINGS_TAB_H - 1)-(SETTINGS_TAB_W - 1, ty% + SETTINGS_TAB_H - 1), THEME.DIALOG_divider~&
-    NEXT i%
-
-    ' Vertical divider
-    LINE (SETTINGS_TAB_W, SETTINGS_TITLE_H + 1)-(SETTINGS_TAB_W, SETTINGS.ctx.h - SETTINGS_BTN_BAR_H - 1), THEME.DIALOG_divider~&
+SUB SETFR_close ()
+    DIM keep AS LONG
+    IF SETFR.frm <= 0 THEN EXIT SUB
+    keep = UX_CUR
+    UX_use SETFR.frm: UX_free
+    IF keep > 0 _ANDALSO keep <> SETFR.frm THEN UX_use keep
+    SETFR.frm = 0
 END SUB
+
+''
+' The mouse of this frame into the frame's form, and what was pressed.
+SUB SETFR_input ()
+    DIM b AS INTEGER, mx AS INTEGER, my AS INTEGER, inPage AS INTEGER, keep AS LONG, tg AS STRING
+    IF SETFR.frm <= 0 THEN EXIT SUB
+    keep = UX_CUR
+    mx = SETTINGS.ctx.mx - 1: my = SETTINGS.ctx.my - SETTINGS_TITLE_H - 1
+    IF SETTINGS.ctx.inputArmed _ANDALSO SETTINGS.ctx.moveDrag = 0 _ANDALSO SETTINGS.scrollDrag = 0 THEN b = (SETTINGS.ctx.mb1raw AND 1)
+    inPage = (mx >= SETTINGS_TAB_W _ANDALSO my < SETTINGS.viewportH)
+    IF SETFR.held = 0 _ANDALSO (inPage _ORELSE mx < 0 _ORELSE my < 0 _ORELSE SETFR.away <> 0) THEN
+        UXD_mouse SETFR.frm, -1, -1, 0
+        SETFR.away = (b <> 0) ' (a press that began on the page is the page's until it ends)
+    ELSE
+        UXD_mouse SETFR.frm, mx, my, b: SETFR.held = b
+        IF mx < SETTINGS_TAB_W _ANDALSO SETTINGS.ctx.mwheel <> 0 THEN UXD_wheel SETFR.frm, SETTINGS.ctx.mwheel ' (a small window: more tabs than fit)
+    END IF
+    UX_use SETFR.frm
+    DO WHILE UX_poll%
+        IF UX_EVENT.kind = UX_EV_CLICK THEN tg = UX_EVENT.target
+    LOOP
+    IF keep > 0 _ANDALSO keep <> SETFR.frm THEN UX_use keep
+    IF LEN(tg) THEN SETFR_click tg: SETTINGS.needsRedraw = TRUE
+END SUB
+
+SUB SETFR_click (tg AS STRING)
+    DIM oldScale AS INTEGER, was AS DRAW_CONFIG
+    IF LEFT$(tg, 4) = "TAB_" THEN
+        ' at its top (Rick 2026-12-21: from the bottom of ANIMATION, PEN CONTROL came up scrolled to its bottom)
+        SETTINGS.activeTab = VAL(MID$(tg, 5)): SETTINGS.scrollY = 0
+        SW_DD.openId = -1
+        EXIT SUB
+    END IF
+    SELECT CASE tg
+        CASE "OK", "CANCEL"
+            SETTINGS.ctx.result = (tg = "OK"): SETTINGS.ctx.done = TRUE
+        CASE "APPLY"
+            oldScale = SCRN.displayScale%
+            SETTINGS_apply_shadow
+            IF SCRN.displayScale% <> oldScale THEN SETTINGS.reopenNeeded = TRUE: SETTINGS.ctx.done = TRUE ' (opens again at the new size)
+            IF SETTINGS.ctx.done = 0 THEN SETFR_open ' (the theme can be another one)
+        CASE "RESET"
+            ' into the copy only: CONFIG_set_defaults writes CFG, so it is put back
+            was = CFG
+            CONFIG_set_defaults
+            SETTINGS_CFG = CFG: CFG = was
+    END SELECT
+END SUB
+
+SUB SETFR_draw ()
+    DIM keep AS LONG
+    IF SETFR.frm <= 0 THEN EXIT SUB
+    keep = UX_CUR
+    UX_use SETFR.frm
+    IF SETFR.shown <> SETTINGS.activeTab THEN
+        SETFR.shown = SETTINGS.activeTab
+        IF UX_html%("TABS", SETFR_tabs$) = 0 THEN _LOGWARN "SETTINGS: its tabs are missing"
+    END IF
+    IF UX_get$("HINT") <> UX_STATUS THEN UX_set "HINT", UX_STATUS
+    IF UXD_update%(SETFR.frm, SETTINGS.ctx.w - 2, SETTINGS.ctx.h - SETTINGS_TITLE_H - 2) THEN SETTINGS.needsRedraw = TRUE
+    UXD_put SETFR.frm, 1, SETTINGS_TITLE_H + 1
+    IF keep > 0 _ANDALSO keep <> SETFR.frm THEN UX_use keep
+END SUB
+
+''
+' QA: what its foot says.
+FUNCTION SETFR_hint$ ()
+    DIM keep AS LONG
+    IF SETFR.frm <= 0 THEN EXIT FUNCTION
+    keep = UX_CUR
+    UX_use SETFR.frm: SETFR_hint$ = UX_get$("HINT")
+    IF keep > 0 _ANDALSO keep <> SETFR.frm THEN UX_use keep
+END FUNCTION
+
+''
+' QA: " x y w h" (window px) of one of its parts.
+FUNCTION SETFR_qa_box$ (id AS STRING)
+    DIM keep AS LONG
+    IF SETFR.frm <= 0 THEN EXIT FUNCTION
+    keep = UX_CUR
+    UX_use SETFR.frm
+    SETFR_qa_box$ = DOCK_n$(SETTINGS.ctx.x + 1 + UX_box&("#" + id, 0)) + DOCK_n$(SETTINGS.ctx.y + SETTINGS_TITLE_H + 1 + UX_box&("#" + id, 1)) + DOCK_n$(UX_box&("#" + id, 2)) + DOCK_n$(UX_box&("#" + id, 3))
+    IF keep > 0 _ANDALSO keep <> SETFR.frm THEN UX_use keep
+END FUNCTION
 
 
 ' =============================================================================
@@ -615,7 +687,7 @@ SUB SETTINGS_draw_content ()
     ' If the mouse is outside the content viewport (e.g. in the button bar or tab
     ' sidebar) we suppress justClicked so no widget inside the content fires on
     ' that event.  The saved value is restored before END SUB so that
-    ' SETTINGS_draw_button_bar (called after us) still sees the real click.
+    ' SETTINGS_handle_scroll (called after us) still sees the real click.
     DIM savedJC        AS INTEGER : savedJC% = SETTINGS.ctx.justClicked
     DIM mouseInContent AS INTEGER
     mouseInContent% = (SETTINGS.ctx.mx >= clipX1% AND SETTINGS.ctx.mx <= clipX2% AND _
@@ -668,7 +740,7 @@ SUB SETTINGS_draw_content ()
         SETTINGS_vars_overlay clipX1%, clipY1%, clipY2%
     END IF
 
-    ' Restore justClicked so button bar and other chrome see the real value
+    ' Restore justClicked so the scrollbar sees the real value
     SETTINGS.ctx.justClicked = savedJC%
 
     ' Draw scrollbar if content overflows
@@ -717,8 +789,10 @@ SUB SETTINGS_draw_active_tab (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, c
         PRINT #qf, "SETCLIP" + DOCK_n$(SETTINGS_QA_CLIPY) + DOCK_n$(SETTINGS_QA_CLIPY + SETTINGS_QA_CLIPH) ' (the content's window px rows: a box outside them is scrolled away)
         DIM qt AS INTEGER ' SETTAB <n> x y w h: each tab's button (window px), so a test can click any tab
         FOR qt = 0 TO SETTINGS_TAB_COUNT - 1
-            PRINT #qf, "SETTAB" + DOCK_n$(qt) + DOCK_n$(SETTINGS.ctx.x + 1) + DOCK_n$(SETTINGS.ctx.y + SETTINGS_TITLE_H + 1 + qt * SETTINGS_TAB_H) + DOCK_n$(SETTINGS_TAB_W - 2) + DOCK_n$(SETTINGS_TAB_H)
+            PRINT #qf, "SETTAB" + DOCK_n$(qt) + SETFR_qa_box$("TAB_" + _TOSTR$(qt))
         NEXT qt
+        FOR qt = 1 TO 4: PRINT #qf, "SETBTN " + VEC_word$("RESET APPLY OK CANCEL", qt - 1) + SETFR_qa_box$(VEC_word$("RESET APPLY OK CANCEL", qt - 1)): NEXT qt ' (the foot)
+        PRINT #qf, "SETHINT " + SETFR_hint$
         IF SETTINGS.activeTab = SETTINGS_TAB_ANIMATION THEN PRINT #qf, SETTINGS_QA_ANIM
         ' a tab drawn from markup (GUI/SETTINGS-UX): its controls' boxes + SETUXV values
         IF SETUX.frm > 0 _ANDALSO SETUX.tab = SETTINGS.activeTab _ANDALSO qaJumped = 0 THEN SETTINGS_qa_boxes qf: SETUX_qa_values qf
@@ -866,68 +940,3 @@ SUB SETTINGS_draw_scrollbar ()
         LINE (sbX% + 1, thumbY%)-(sbX% + SETTINGS_SCROLL_W - 2, thumbY% + thumbH% - 1), thumbClr~&, BF
     END IF
 END SUB
-
-
-' =============================================================================
-' BUTTON BAR (OK / Cancel / Apply)
-' =============================================================================
-
-SUB SETTINGS_draw_button_bar ()
-    DIM barY AS INTEGER
-    barY% = SETTINGS.ctx.h - SETTINGS_BTN_BAR_H
-
-    ' Divider
-    LINE (1, barY%)-(SETTINGS.ctx.w - 2, barY%), THEME.DIALOG_divider~&
-
-    ' Bar background
-    LINE (1, barY% + 1)-(SETTINGS.ctx.w - 2, SETTINGS.ctx.h - 2), THEME.DIALOG_bar_bg~&, BF
-
-    ' Button positions (right-aligned)
-    DIM gap     AS INTEGER : gap% = 6
-    DIM bY      AS INTEGER : bY% = barY% + (SETTINGS_BTN_BAR_H - SETTINGS_BTN_H) \ 2
-    DIM cancelX AS INTEGER : cancelX% = SETTINGS.ctx.w - SETTINGS_PADDING - SETTINGS_BTN_W
-    DIM okX     AS INTEGER : okX% = cancelX% - gap% - SETTINGS_BTN_W
-    DIM applyX  AS INTEGER : applyX% = okX% - gap% - SETTINGS_BTN_W
-    ' RESET ALL TO DEFAULT — wide button, bottom-LEFT. Auto-fit to its label (the
-    ' dialog font is active here, so _PRINTWIDTH is accurate).
-    DIM resetW  AS INTEGER : resetW% = _PRINTWIDTH("RESET ALL TO DEFAULT") + SETTINGS_PADDING * 2
-    DIM resetX  AS INTEGER : resetX% = SETTINGS_PADDING
-
-    ' Draw buttons
-    DIALOG_draw_button_role SETTINGS.ctx, resetX%, bY%, resetW%, SETTINGS_BTN_H, "RESET ALL TO DEFAULT", DLG_BTN_PLAIN
-    DIALOG_draw_button_role SETTINGS.ctx, okX%, bY%, SETTINGS_BTN_W, SETTINGS_BTN_H, "OK", DLG_BTN_PLAIN
-    DIALOG_draw_button_role SETTINGS.ctx, cancelX%, bY%, SETTINGS_BTN_W, SETTINGS_BTN_H, "Cancel", DLG_BTN_PLAIN
-    DIALOG_draw_button_role SETTINGS.ctx, applyX%, bY%, SETTINGS_BTN_W, SETTINGS_BTN_H, "Apply", DLG_BTN_PLAIN
-
-    ' Handle clicks
-    IF DIALOG_hit%(SETTINGS.ctx, okX%, bY%, SETTINGS_BTN_W, SETTINGS_BTN_H) THEN
-        SETTINGS.ctx.result = TRUE
-        SETTINGS.ctx.done   = TRUE
-    END IF
-    IF DIALOG_hit%(SETTINGS.ctx, cancelX%, bY%, SETTINGS_BTN_W, SETTINGS_BTN_H) THEN
-        SETTINGS.ctx.result = FALSE
-        SETTINGS.ctx.done   = TRUE
-    END IF
-    IF DIALOG_hit%(SETTINGS.ctx, applyX%, bY%, SETTINGS_BTN_W, SETTINGS_BTN_H) THEN
-        DIM applyOldScale AS INTEGER : applyOldScale% = SCRN.displayScale%
-        SETTINGS_apply_shadow
-        SETTINGS.pendingChanges = FALSE
-        ' If the effective display scale changed, close dialog so it reopens at the new size
-        IF SCRN.displayScale% <> applyOldScale% THEN
-            SETTINGS.reopenNeeded = TRUE
-            SETTINGS.ctx.done     = TRUE
-        END IF
-    END IF
-    IF DIALOG_hit%(SETTINGS.ctx, resetX%, bY%, resetW%, SETTINGS_BTN_H) THEN
-        ' Load factory defaults into the SHADOW config only — the live CFG stays
-        ' untouched until the user clicks Apply/OK (Cancel discards). CONFIG_set_defaults
-        ' writes into CFG (pure field assignments), so save/restore CFG around it.
-        DIM rstSavedCfg   AS DRAW_CONFIG : rstSavedCfg = CFG
-        CONFIG_set_defaults
-        SETTINGS_CFG            = CFG
-        CFG                     = rstSavedCfg
-        SETTINGS.pendingChanges = TRUE
-    END IF
-END SUB
-
-

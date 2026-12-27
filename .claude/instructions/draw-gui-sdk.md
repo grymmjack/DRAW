@@ -336,6 +336,12 @@ as the fallback. One form at a time: another tab's page closes the last one and 
   `CODE_QB64PE_NOTE` / `CODE_EDITOR_NOTE` (cached by path). CODE's VARS list is raw HTML from
   `SETUX_options$("CODE_VARS")` - in the UI font: "QB64 8" in a page draws at 2x the UI text at
   display scale 2.
+- **The frame** (2026-12-27): the tabs at the left and the foot (RESET ALL TO DEFAULT, hint, APPLY / OK /
+  CANCEL) are one UX form of their own in `GUI/SETTINGS` (`SETFR_open` / `_input` / `_click` / `_draw`,
+  `SETFR_html$`); the page is drawn into the hole between them. A tab switches when the button goes up on
+  it; APPLY opens the frame again (the theme may have changed). The scroll bar stays DRAW's own: it shows
+  the Scrollbar setting live. Dump `SETTAB n x y w h`, `SETBTN RESET|APPLY|OK|CANCEL x y w h`, `SETHINT text`;
+  QA `settings-frame.sh`, `settings-frame-ok.sh`.
 - **Preset rows**: a second control on the same key (a `role="segmented"` row of preset values beside a
   number box) has `name=` the key and the id `p_<KEY>`: both show the value, either sets it (FONTS & TEXT).
 - **QA**: on any markup tab, `SETTMB key x y w h` per bound input (its element id `c_<KEY>`; a preset

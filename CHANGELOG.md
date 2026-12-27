@@ -55,6 +55,7 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **REMAP TO PALETTE twice in a row** (from the menu, `Ctrl+F` or an action) is safe. The second one freed a picture DRAW no longer owned.
 - **EDIT never touches DRAW's own effects** (CODE EFFECT and the INSPECTOR): an effect that came with DRAW is copied to your effects or shaders folder first, and the copy is what you edit. In the INSPECTOR the layer uses your copy from then on. A program effect runs again when you save it, as a shader does.
 - **A quick tap of an arrow key always nudges**, also when the computer is busy: with the Move tool, on a selection and in IMPORT IMAGE.
+- **The SETTINGS window looks like the other windows**: OK is green and RESET ALL TO DEFAULT stands out, the line between them says what the button under the mouse does, and in a small DRAW window the tabs scroll.
 - **A quick tap of `>` or `<` always rotates**, also when the computer is busy. The same for `` ` ``, `/` and `F9` with a brush, and the flip, scale and rotate keys of IMPORT IMAGE.
 - **A NEW IMAGE setup with CHARACTERS on** no longer leaves the Character Map open on the next picture.
 - **A double-click counts on a busy computer.** When DRAW was slow for a moment, the second click could get lost, and nothing opened.
