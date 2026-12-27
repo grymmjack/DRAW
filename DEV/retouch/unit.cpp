@@ -86,6 +86,64 @@ int main() {
         CHECK(pink == 0, "pink left: %d", pink); CHECK(off < 500, "stripes: %d px of 1800 off", off);
         p = fill(rgb(9, 9, 9)); Pic all(W * H, 0xFFFFFFFFu); start(p, &all); rtc_mark_sel(); rtc_heal(); rtc_end(); // (nothing known anywhere: it must end)
     }
+    { // CLONE's source flipped, turned, scaled; the stamp moved; as a brush
+        opts(); rtc_tip_round(10, 0); Pic p = fill(rgb(90, 90, 90)); // an F: 5 x 7, its middle at 22, 23
+        const char *f[7] = {"#####", "#....", "#....", "####.", "#....", "#....", "#...."}; const uint32_t R = rgb(255, 0, 0);
+        for (int y = 0; y < 7; ++y) for (int x = 0; x < 5; ++x) if (f[y][x] == '#') p[(20 + y) * W + 20 + x] = R;
+        const Pic was = p;
+        auto stamp = [&](int x, int y) { p = was; rtc_clone_at(x, y); start(p); rtc_dab(RTC_CLONE, x, y, 1, 22 - x, 23 - y); rtc_end(); };
+        auto at = [&](int x, int y) { return p[y * W + x] == R; };
+        auto F = [&](int x, int y) { return x >= 0 && y >= 0 && x < 5 && y < 7 && f[y][x] == '#'; };
+        auto is = [&](auto g) { int bad = 0; for (int j = -5; j <= 5; ++j) for (int i = -5; i <= 5; ++i) { int u, v; g(i, j, u, v); bad += at(60 + i, 50 + j) != F(u + 2, v + 3); } return bad; };
+        rtc_clone_turn(0); rtc_clone_scale(100, 0); stamp(60, 50); CHECK(is([](int i, int j, int &u, int &v) { u = i; v = j; }) == 0, "as it is");
+        rtc_clone_turn(1); stamp(60, 50); CHECK(is([](int i, int j, int &u, int &v) { u = -i; v = j; }) == 0, "left - right");
+        rtc_clone_turn(1); rtc_clone_turn(2); stamp(60, 50); CHECK(is([](int i, int j, int &u, int &v) { u = i; v = -j; }) == 0, "top - bottom");
+        rtc_clone_turn(0); rtc_clone_turn(3); stamp(60, 50); CHECK(at(63, 48) && at(57, 48) && at(63, 52) && !at(57, 52), "clockwise: the stem on top, the long arm right"); CHECK(is([](int i, int j, int &u, int &v) { u = j; v = -i; }) == 0, "clockwise");
+        rtc_clone_turn(1); stamp(60, 50); CHECK(is([](int i, int j, int &u, int &v) { u = j; v = i; }) == 0, "then flipped, as it is seen");
+        rtc_clone_turn(1); rtc_clone_turn(4); CHECK(rtc_clone_m(0) == 1 && rtc_clone_m(1) == 0 && rtc_clone_m(2) == 0 && rtc_clone_m(3) == 1, "and back");
+        for (int i = 0; i < 4; ++i) rtc_clone_turn(4);
+        CHECK(rtc_clone_m(0) == 1 && rtc_clone_m(3) == 1, "four turns");
+        rtc_clone_scale(200, 0); stamp(60, 50); int big = 0; for (int y = 36; y < 64; ++y) for (int x = 46; x < 74; ++x) big += at(x, y); CHECK(big == 4 * 14, "twice as big: %d", big); CHECK(rtc_clone_x(63, 50, 22 - 60) == 23 && rtc_clone_y(60, 47, 23 - 50) == 21, "where it comes from %d %d", rtc_clone_x(63, 50, 22 - 60), rtc_clone_y(60, 47, 23 - 50));
+        rtc_clone_scale(50, 1); Pic q = fill(rgb(90, 90, 90)); for (int y = 0; y < 40; ++y) for (int x = 0; x < 40; ++x) q[y * W + x] = (x + y) & 1 ? rgb(0, 0, 0) : rgb(200, 200, 200);
+        p = q; rtc_clone_at(70, 60); start(p); rtc_dab(RTC_CLONE, 70, 60, 1, 20 - 70, 20 - 60); rtc_end(); const int g = rtc_r(p[60 * W + 70]); CHECK(g > 85 && g < 115, "half as big, smooth: a checkerboard is gray (%d)", g);
+        rtc_clone_scale(400, 1); stamp(60, 50); bool mid = false; for (int y = 42; y < 58; ++y) for (int x = 52; x < 68; ++x) { const int r = rtc_r(p[y * W + x]); if (r > 110 && r < 235) mid = true; } CHECK(mid, "bigger, smooth: colors in between");
+        rtc_clone_scale(100, 0); p = was; start(p); rtc_clone_at(50, 40); rtc_dab(RTC_CLONE, 50, 40, 1, 22 - 50, 23 - 40); rtc_again(); CHECK(diff(p, was) == 0, "moved: the first place is as it was"); rtc_clone_at(60, 50); rtc_dab(RTC_CLONE, 60, 50, 1, 22 - 60, 23 - 50); rtc_end(); Pic m = p; stamp(60, 50); CHECK(diff(p, m) == 0, "... and the copy is whole in the new one");
+        Pic o((size_t)rtc_tip_w() * rtc_tip_h()); rtc_clone_turn(1); CHECK(rtc_clone_brush(P(p), W, H, 0, 0, P(o), 22, 23) > 200 && o[7 * 21 + 12] == R && o[8 * 21 + 8] != R && !o[0], "the brush is the flipped F in the round tip");
+        rtc_clone_turn(0); CHECK(rtc_clone_brush(P(p), W, H, 0, 0, P(o), -400, 23) == 0, "nothing out there");
+    }
+    { // the outline: what is in it, on it, nothing else
+        auto loop = [](std::initializer_list<RtcXY> l) { rtc_loop_cut(0); for (const RtcXY &p : l) rtc_loop_add(p.x, p.y); };
+        auto count = [](const Pic &o) { int c = 0; for (uint32_t k : o) c += k != 0; return c; };
+        opts(); Pic o(W * H, 5), m(W * H, 0);
+        loop({{10, 10}, {29, 10}, {29, 10}, {29, 24}, {10, 24}}); CHECK(rtc_loop_n() == 4, "the same point twice is one: %d", rtc_loop_n());
+        rtc_loop_show(P(o), W, H, 7, 0, 0, 0, 0); CHECK(count(o) == 20 * 15 && o[10 * W + 10] == 7 && o[24 * W + 29] == 7 && !o[25 * W + 20] && !o[17 * W + 9], "a box, its line too: %d", count(o));
+        for (int y = 0; y < H; ++y) for (int x = 0; x < 20; ++x) m[y * W + x] = 0xFFFFFFFFu;
+        rtc_loop_show(P(o), W, H, 7, P(m), 0, 0, 0); CHECK(count(o) == 10 * 15, "inside the selection only: %d", count(o));
+        rtc_loop_cut(2); rtc_loop_show(P(o), W, H, 7, 0, 1, 29, 24); CHECK(count(o) > 140 && count(o) < 175 && !o[24 * W + 10], "two and the pointer: a triangle, %d", count(o));
+        loop({{10, 10}, {40, 10}, {40, 40}, {10, 40}, {10, 10}, {40, 10}, {40, 40}, {10, 40}}); rtc_loop_show(P(o), W, H, 7, 0, 0, 0, 0); CHECK(count(o) == 31 * 31, "twice round is full: %d", count(o));
+        loop({{-50, -40}, {300, -40}, {300, 200}, {-50, 200}}); rtc_loop_show(P(o), W, H, 7, 0, 0, 0, 0); CHECK(count(o) == W * H, "past every edge: %d", count(o));
+        loop({{200, 200}, {220, 200}, {210, 240}}); rtc_loop_show(P(o), W, H, 7, 0, 0, 0, 0); CHECK(count(o) == 0, "all outside");
+        loop({{0, 0}, {10, 1}, {40, 2}}); CHECK(!rtc_loop_round(), "a line is not closed"); loop({{0, 0}, {20, 0}, {20, 20}, {0, 20}}); CHECK(rtc_loop_round(), "most of the way round is");
+        // a thing on stripes, on a layer with an apron: gone, all else as it was; the lock and the selection hold
+        Pic q(W * H); for (int i = 0; i < W * H; ++i) q[i] = (i / W) % 8 < 4 ? rgb(200, 180, 90) : rgb(60, 80, 160); Pic p = q;
+        for (int y = 30; y < 50; ++y) for (int x = 40; x < 64; ++x) p[y * W + x] = rgb(255, 0, 255);
+        const Pic was = p; loop({{27, 17}, {56, 17}, {56, 42}, {27, 42}}); // canvas px; the layer's are 10, 10 more
+        rtc_begin(P(p), W, H, 10, 10, 0, 0, 0, 0); rtc_loop_mark(); const int k = rtc_heal(); rtc_end(); int pink = 0, out = 0;
+        for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) { pink += p[y * W + x] == rgb(255, 0, 255); if (x < 37 || x > 66 || y < 27 || y > 52) out += p[y * W + x] != was[y * W + x]; }
+        CHECK(k == 30 * 26 && pink == 0 && out == 0, "healed %d, pink %d, outside %d", k, pink, out);
+        p = was; rtc_begin(P(p), W, H, 10, 10, P(m), W, H, 0); rtc_loop_mark(); rtc_heal(); rtc_end(); CHECK(diff(p, was) == 0, "the selection is elsewhere");
+        loop({{1, 1}, {2, 2}}); start(p); rtc_loop_mark(); CHECK(rtc_heal() == 0, "two points hold nothing"); rtc_end(); rtc_loop_cut(0);
+    }
+    { // plain ground with other things about: none of them is copied into the hole
+        opts(); int in = 0;
+        for (int t = 0; t < 40; ++t) {
+            Pic p = fill(rgb(64, 128, 192)); auto box = [&](int x, int y, int w, int h, uint32_t c) { for (int j = y; j < y + h; ++j) for (int i = x; i < x + w; ++i) p[j * W + i] = c; };
+            box(30, 30, 16, 14, rgb(240, 32, 32)); box(64, 20, 9, 9, rgb(240, 200, 32)); box(10, 56, 8, 8, rgb(20, 20, 20));
+            rtc_loop_cut(0); rtc_loop_add(27, 27); rtc_loop_add(49, 27); rtc_loop_add(49 + t % 3, 47); rtc_loop_add(27, 47); start(p); rtc_loop_mark(); rtc_heal(); rtc_end();
+            for (int j = 27; j < 48; ++j) for (int i = 27; i < 49; ++i) in += p[j * W + i] != rgb(64, 128, 192);
+        }
+        CHECK(in == 0, "other things in the hole: %d px", in); rtc_loop_cut(0);
+    }
     { // empty layer, tip past every edge
         opts(); rtc_tip_round(20, 50); Pic p = fill(0), q = p; start(p); for (int t = 0; t < 8; ++t) { rtc_dab(t, -5, -5, 1, 3, 3); rtc_dab(t, W + 5, H + 5, 1, 3, 3); rtc_mark(-3, -3); rtc_heal(); } rtc_end(); CHECK(diff(p, q) == 0, "clear stays clear");
     }

@@ -27,7 +27,7 @@
 | MyPaint | SIZE (DRAW's brush size, or the brush's own when **SIZE = BRUSH** is off), OPAQUE, PRESSURE (the mouse's), TWIST, and buttons for the BRUSHES palette and the full SETTINGS panel. |
 | Move | FLIP H / V, ROTATE CCW / CW, SCALE 50% / 2X — the selection, or the layer. While a **transform** is up (any tool): APPLY / CANCEL. |
 | Crop | W / H of the crop box, APPLY / CANCEL, TRIM (to the artwork), WHOLE IMAGE (box the whole canvas). |
-| Retouch tools | SHAPE, the brush, what each tool needs, STRENGTH, ADDS UP, COLORS, PREVIEW: see [Retouch Tools](#retouch-tools). |
+| Retouch tools | MODE, the brush, what each tool needs, STRENGTH, ADDS UP, COLORS, PREVIEW: see [Retouch Tools](#retouch-tools). |
 | Zoom, Pan | ZOOM − / +, 100%, FIT, CENTER. |
 | Marquee, Lasso, Polygon Lasso, Magic Wand | The selection options — see Ch. 05, *Tool Options (the Selection Bar)*. |
 | Text | The Text Bar — see Ch. 07. |
@@ -291,15 +291,31 @@ Eight brushes in the toolbox (also **Tools → RETOUCH** and the command palette
 | ![pixelate](../../ASSETS/THEMES/DEFAULT/IMAGES/TOOLBOX/pixelate.png) **PIXELATE** | big squares | the same |
 | ![scramble](../../ASSETS/THEMES/DEFAULT/IMAGES/TOOLBOX/scramble.png) **SCRAMBLE** | mixes the pixels up, no new colors | the same |
 
-The brush **shows what a click would do** before you press (**PREVIEW** in Tool Options turns that off). A stroke is one undo step; `Esc` while you drag takes it back. `Shift` and a press draws a straight line from the end of the last stroke. `[` and `]` size the brush.
+The brush **shows what a click would do** before you press (**PREVIEW** in Tool Options turns that off). A stroke is one undo step; `Esc` while you drag takes it back. `Shift` and a press draws a straight line from the end of the last stroke. `[` and `]`, or `Ctrl` + wheel, size the brush; `Alt` + wheel changes its feather.
 
-**CLONE.** `Alt`-click the place to copy from, then paint. **MOVES ALONG** keeps the distance between source and brush from stroke to stroke; **SAME START** goes back to the same point each time.
+**CLONE.** `Alt`-click the place to copy from, then paint. (**SOURCE: SET** and a click does the same as `Alt`-click.) **COPIES** says how:
 
-**HEAL.** Rest on a scratch or a speck: what it takes for the spot turns red. Click, and it is gone. **FINDS** sets how faint a spot may be. **ALL UNDER IT** takes everything under the brush. For a bigger thing, select it and press **HEAL THE SELECTION**.
+- **RELATIVE**: the source keeps its distance to the brush, stroke after stroke.
+- **ABSOLUTE**: every stroke starts from the source's point again.
+- **STAMP**: one press puts down one whole copy. Hold the button to move it before you let go.
+
+The **SOURCE** buttons change the copy, and the brush shows it: **FLIP H**, **FLIP V**, **90 CW**, **90 CCW** and **SCALE** (25 to 400%; **SMOOTH** mixes colors, off keeps the pixels). They add up until **RESTORE**. **MAKE BRUSH** turns what a click would put down into your custom brush and picks the Brush tool.
+
+**HEAL.** Rest on a scratch or a speck: what it takes for the spot turns red. Click, and it is gone. **FINDS** sets how faint a spot may be. **ALL UNDER IT** takes everything under the brush. For a bigger thing, use OUTLINE.
+
+**MODE: OUTLINE** (HEAL only) needs no filling in. Draw a line round the thing and let go, or click its corners, or both. What will go is red. Everything inside is healed when you close it:
+
+| To | Do |
+|---|---|
+| close it and heal | let go of a line that went most of the way round; or click the first point, double-click, right-click, press `Enter` or **FINISH** |
+| take the last piece back | `Backspace` or `Ctrl+Z` |
+| drop it | `Esc` or **CANCEL** |
+
+A line that did not go round stays open: carry on with corners. The heal is one undo step. If the thing is already selected, press **HEAL THE SELECTION**.
 
 In Tool Options:
 
-- **SHAPE**: a **SOFT ROUND** brush with its own RADIUS and FEATHER, the **CURRENT BRUSH** you paint with, or the **CUSTOM BRUSH**.
+- **MODE**: **SOFT** is a round brush with its own RADIUS and FEATHER, **BRUSH** the one you paint with, **CUSTOM** the custom brush. HEAL also has **OUTLINE** (above).
 - **STRENGTH**: kept for each tool.
 - **ADDS UP**: **ONCE A STROKE** never goes further than the strength, however often you pass; **KEEPS GOING** gets stronger the longer you rub, or hold still.
 - **COLORS**: **PALETTE ONLY** gives only colors of your palette, for pixel art.

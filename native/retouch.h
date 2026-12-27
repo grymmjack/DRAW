@@ -10,6 +10,8 @@
 //   rtc_begin, rtc_dab ..., rtc_end  a stroke on a layer
 //   rtc_preview                      one dab's result into a small picture, the layer untouched
 //   rtc_spot, rtc_heal               HEAL: what stands out; take it out
+//   rtc_clone_*                      CLONE's source turned, flipped, scaled; as a brush
+//   rtc_loop_*                       HEAL's OUTLINE: points round a thing, all inside goes
 //
 // Colors are mixed weighted by alpha, so a clear pixel's color never leaks in. ONCE A STROKE: a
 // pixel is the picture before the stroke, moved toward the effect by the most the brush covered it
@@ -27,6 +29,7 @@ enum { RTC_CLONE, RTC_HEAL, RTC_DODGE, RTC_BURN, RTC_SHARPEN, RTC_BLUR, RTC_PIXE
 enum { RTC_O_KEEP, RTC_O_PALETTE, RTC_O_RANGE, RTC_O_BOX, RTC_O_SIZE, RTC_O_AMOUNT, RTC_O_BLOCK, RTC_O_REACH, RTC_O_FIND, RTC_O_ALL, RTC_O_COUNT };
 
 struct RtcImg { uint32_t *p; int32_t w, h; };
+struct RtcXY { int32_t x, y; };
 static int32_t rtc_opt[RTC_O_COUNT] = {0, 0, 0, 0, 4, 120, 8, 8, 60, 0};
 static std::vector<float> rtc_tip;              // the brush: how much it covers, rtc_tw x rtc_th
 static int32_t rtc_tw = 0, rtc_th = 0, rtc_tx = 0, rtc_ty = 0; // ... and where its middle is
@@ -153,6 +156,57 @@ static void rtc_blur(const uint32_t *s, int32_t W, int32_t H, int32_t x0, int32_
     }
 }
 
+// ---- CLONE's source: a px dx dy from the middle of the copy is, in the source, M (dx dy) / scale from its point ----
+static int32_t rtc_cm[4] = {1, 0, 0, 1}, rtc_cs = 100, rtc_csm = 0, rtc_cax = 0, rtc_cay = 0; // M; scale %; smooth; the copy's middle, canvas px
+// 0 as it was, 1 left - right, 2 top - bottom, 3 a quarter turn clockwise, 4 counterclockwise: as the copy is seen now
+extern "C" void rtc_clone_turn(int32_t k) {
+    int32_t *m = rtc_cm;
+    const int32_t a = m[0], b = m[1], c = m[2], d = m[3];
+    if (k == 0) { m[0] = m[3] = 1; m[1] = m[2] = 0; }
+    else if (k == 1) { m[0] = -a; m[2] = -c; }
+    else if (k == 2) { m[1] = -b; m[3] = -d; }
+    else if (k == 3) { m[0] = -b; m[1] = a; m[2] = -d; m[3] = c; }
+    else if (k == 4) { m[0] = b; m[1] = -a; m[2] = d; m[3] = -c; }
+}
+extern "C" int32_t rtc_clone_m(int32_t i) { return i < 0 || i > 3 ? 0 : rtc_cm[i]; }
+extern "C" void rtc_clone_scale(int32_t pct, int32_t smooth) { rtc_cs = std::max(1, pct); rtc_csm = smooth; }
+extern "C" void rtc_clone_at(int32_t x, int32_t y) { rtc_cax = x; rtc_cay = y; }
+static inline int32_t rtc_shrink(int32_t v) { return rtc_cs == 100 ? v : (int32_t)std::floor(v * 100.0 / rtc_cs); }
+static inline void rtc_clone_uv(int32_t dx, int32_t dy, int32_t &u, int32_t &v) { dx = rtc_shrink(dx); dy = rtc_shrink(dy); u = rtc_cm[0] * dx + rtc_cm[1] * dy; v = rtc_cm[2] * dx + rtc_cm[3] * dy; }
+// where the px at canvas x y is copied from (cx cy = the source's point less the copy's middle)
+extern "C" int32_t rtc_clone_x(int32_t x, int32_t y, int32_t cx) { int32_t u, v; rtc_clone_uv(x - rtc_cax, y - rtc_cay, u, v); return rtc_cax + cx + u; }
+extern "C" int32_t rtc_clone_y(int32_t x, int32_t y, int32_t cy) { int32_t u, v; rtc_clone_uv(x - rtc_cax, y - rtc_cay, u, v); return rtc_cay + cy + v; }
+// the copy's px dx dy from its middle; the source's point is sx sy of r. false = nothing there
+static bool rtc_clone_px(const uint32_t *r, int32_t W, int32_t H, int32_t sx, int32_t sy, int32_t dx, int32_t dy, RtcF &t) {
+    if (rtc_cs == 100 || !rtc_csm) {
+        int32_t u, v;
+        rtc_clone_uv(dx, dy, u, v); u += sx; v += sy;
+        if (u < 0 || v < 0 || u >= W || v >= H) return false;
+        t = rtc_f(r[(size_t)v * W + u]); return true;
+    }
+    const float k = 100.0f / rtc_cs, gx = (dx + 0.5f) * k - 0.5f, gy = (dy + 0.5f) * k - 0.5f;
+    float sum = 0;
+    t = {0, 0, 0, 0};
+    auto add = [&](int32_t x, int32_t y, float w) {
+        if (w <= 0) return;
+        const int32_t u = sx + rtc_cm[0] * x + rtc_cm[1] * y, v = sy + rtc_cm[2] * x + rtc_cm[3] * y;
+        if (u < 0 || v < 0 || u >= W || v >= H) return;
+        const RtcF f = rtc_f(r[(size_t)v * W + u]);
+        t.a += f.a * w; t.r += f.r * w; t.g += f.g * w; t.b += f.b * w; sum += w;
+    };
+    if (k > 1) { // smaller: the average of what lands on it
+        const int32_t n = (int32_t)std::ceil(k) * 2;
+        for (int32_t j = 0; j < n; ++j) for (int32_t i = 0; i < n; ++i) add((int32_t)std::lround(gx + ((i + 0.5f) / n - 0.5f) * k), (int32_t)std::lround(gy + ((j + 0.5f) / n - 0.5f) * k), 1);
+    } else { // bigger: between the four px round it
+        const int32_t x = (int32_t)std::floor(gx), y = (int32_t)std::floor(gy);
+        const float fx = gx - x, fy = gy - y;
+        add(x, y, (1 - fx) * (1 - fy)); add(x + 1, y, fx * (1 - fy)); add(x, y + 1, (1 - fx) * fy); add(x + 1, y + 1, fx * fy);
+    }
+    if (sum <= 0) return false;
+    t.a /= sum; t.r /= sum; t.g /= sum; t.b /= sum;
+    return true;
+}
+
 struct RtcDab { // where one dab reads and writes
     int32_t tool, W, H, ox, oy;
     const uint32_t *s;            // the effect reads this (layer px)
@@ -229,9 +283,7 @@ static void rtc_run(const RtcDab &q, int32_t x, int32_t y, float k) {
         const RtcF p = rtc_f(was);
         RtcF t;
         if (q.tool == RTC_CLONE) {
-            const int32_t U = X + q.cx, V = Y + q.cy;
-            if (U < 0 || V < 0 || U >= q.W || V >= q.H) continue; // (nothing there to copy)
-            t = rtc_f(q.r[(size_t)V * q.W + U]);
+            if (!rtc_clone_px(q.r, q.W, q.H, rtc_cax + q.cx + q.ox, rtc_cay + q.cy + q.oy, X - q.ox - rtc_cax, Y - q.oy - rtc_cay, t)) continue; // (nothing there to copy)
         } else if (q.tool == RTC_DODGE || q.tool == RTC_BURN) {
             const float r = (float)rtc_r(was), g = (float)rtc_g(was), b = (float)rtc_b(was), L = (r * 0.3f + g * 0.59f + b * 0.11f) / 255, a = rtc_a(was) / 255.0f;
             const int32_t rg = rtc_opt[RTC_O_RANGE];
@@ -290,6 +342,15 @@ extern "C" void rtc_dab(int32_t tool, int32_t x, int32_t y, double strength, int
     rtc_run(q, x + rtc_ox, y + rtc_oy, (float)strength * (keep ? 0.35f : 1.0f));
     rtc_grow(x + rtc_ox, y + rtc_oy, 0);
 }
+// the stroke so far taken back, the stroke goes on (STAMP: the copy is moved while the button is down)
+extern "C" void rtc_again() {
+    if (!rtc_l.p) return;
+    for (int32_t y = rtc_by1; y <= rtc_by2; ++y) if (rtc_bx2 >= rtc_bx1) {
+        const size_t z = (size_t)y * rtc_l.w + rtc_bx1, n = (size_t)(rtc_bx2 - rtc_bx1 + 1);
+        std::copy_n(rtc_base.begin() + z, n, rtc_l.p + z); std::fill_n(rtc_done.begin() + z, n, 0.0f);
+    }
+    rtc_bx1 = rtc_l.w; rtc_by1 = rtc_l.h; rtc_bx2 = rtc_by2 = -1;
+}
 // a line of dabs, each a quarter of the brush from the last (the first point not: it had its own)
 extern "C" void rtc_line(int32_t tool, int32_t x1, int32_t y1, int32_t x2, int32_t y2, double strength, int32_t cx, int32_t cy) {
     const int32_t st = std::max(1, std::min(rtc_tw, rtc_th) / 8), dx = x2 - x1, dy = y2 - y1, n = (int32_t)std::ceil(std::sqrt((double)dx * dx + (double)dy * dy) / st);
@@ -317,6 +378,25 @@ extern "C" void rtc_preview(intptr_t px, int32_t w, int32_t h, int32_t ox, int32
     RtcDab q = {tool, w, h, ox, oy, l, lay.empty() ? l : lay.data(), o, dx, dy, rtc_tw, nullptr, rtc_sel.empty() ? nullptr : rtc_sel.data(), cx, cy};
     rtc_run(q, x + ox, y + oy, (float)strength * (rtc_opt[RTC_O_KEEP] && tool != RTC_CLONE ? 0.35f : 1.0f));
     for (size_t i = 0; i < was.size(); ++i) if (o[i] == was[i]) o[i] = 0;
+}
+
+// what CLONE puts down from canvas sx sy, as a picture of its own (the tip's size): how many px are not clear
+extern "C" int32_t rtc_clone_brush(intptr_t px, int32_t w, int32_t h, int32_t ox, int32_t oy, intptr_t out, int32_t sx, int32_t sy) {
+    if (!px || !out || rtc_tip.empty()) return 0;
+    uint32_t *o = (uint32_t *)out;
+    std::vector<uint32_t> lay;
+    const uint32_t *l = (const uint32_t *)px;
+    rtc_ox = ox; rtc_oy = oy;
+    if (!rtc_from.empty()) { rtc_lay(l, w, h, lay); l = lay.data(); }
+    int32_t n = 0;
+    for (int32_t j = 0; j < rtc_th; ++j) for (int32_t i = 0; i < rtc_tw; ++i) {
+        RtcF t;
+        uint32_t c = 0;
+        const float v = rtc_tip[(size_t)j * rtc_tw + i];
+        if (v > 0 && rtc_clone_px(l, w, h, sx + ox, sy + oy, i - rtc_tx, j - rtc_ty, t)) { c = rtc_u(t); c = (c & 0xFFFFFFu) | (uint32_t)rtc_cl(rtc_a(c) * v) << 24; if (!rtc_a(c)) c = 0; }
+        o[(size_t)j * rtc_tw + i] = c; n += c != 0;
+    }
+    return n;
 }
 
 // ---- HEAL ----
@@ -402,6 +482,73 @@ extern "C" void rtc_mark_sel() {
         rtc_sx1 = std::min(rtc_sx1, x); rtc_sy1 = std::min(rtc_sy1, y); rtc_sx2 = std::max(rtc_sx2, x); rtc_sy2 = std::max(rtc_sy2, y);
     }
 }
+// ---- the OUTLINE: canvas px, one after the other; a px's middle is its point ----
+static std::vector<RtcXY> rtc_loop;
+extern "C" int32_t rtc_loop_n() { return (int32_t)rtc_loop.size(); }
+extern "C" void rtc_loop_cut(int32_t n) { if (n >= 0 && n < (int32_t)rtc_loop.size()) rtc_loop.resize(n); }
+extern "C" void rtc_loop_add(int32_t x, int32_t y) { if (rtc_loop.empty() || rtc_loop.back().x != x || rtc_loop.back().y != y) rtc_loop.push_back({x, y}); }
+extern "C" int32_t rtc_loop_x(int32_t i) { return i < 0 || i >= (int32_t)rtc_loop.size() ? 0 : rtc_loop[i].x; }
+extern "C" int32_t rtc_loop_y(int32_t i) { return i < 0 || i >= (int32_t)rtc_loop.size() ? 0 : rtc_loop[i].y; }
+// is it round enough to be meant closed: its ends nearer to each other than half the way along it
+extern "C" int32_t rtc_loop_round() {
+    double len = 0;
+    if (rtc_loop.size() < 3) return 0;
+    for (size_t i = 1; i < rtc_loop.size(); ++i) len += std::hypot((double)rtc_loop[i].x - rtc_loop[i - 1].x, (double)rtc_loop[i].y - rtc_loop[i - 1].y);
+    return std::hypot((double)rtc_loop.back().x - rtc_loop[0].x, (double)rtc_loop.back().y - rtc_loop[0].y) * 2 < len;
+}
+// every px inside and on the line, w x h, moved by ox oy: put(x, y), some of them more than once. A loop
+// that crosses itself is full all the same.
+template <class F> static void rtc_loop_each(const std::vector<RtcXY> &p, int32_t ox, int32_t oy, int32_t w, int32_t h, F put) {
+    const size_t n = p.size();
+    if (!n) return;
+    int32_t y1 = p[0].y, y2 = p[0].y;
+    for (const RtcXY &q : p) { y1 = std::min(y1, q.y); y2 = std::max(y2, q.y); }
+    std::vector<std::pair<double, int>> c;
+    for (int32_t y = std::max(y1, -oy); y <= std::min(y2, h - 1 - oy); ++y) {
+        c.clear();
+        for (size_t i = 0; i < n; ++i) {
+            const RtcXY &a = p[i], &b = p[(i + 1) % n];
+            if ((a.y <= y) == (b.y <= y)) continue;
+            c.push_back({a.x + (double)(y - a.y) * (b.x - a.x) / (b.y - a.y), a.y <= y ? 1 : -1});
+        }
+        std::sort(c.begin(), c.end());
+        int in = 0;
+        for (size_t i = 0; i + 1 < c.size(); ++i) {
+            in += c[i].second;
+            if (in) for (int32_t x = std::max(-ox, (int32_t)std::ceil(c[i].first)); x <= std::min((double)(w - 1 - ox), std::floor(c[i + 1].first)); ++x) put(x + ox, y + oy);
+        }
+    }
+    for (size_t i = 0; i < n; ++i) { // (the line itself)
+        const RtcXY &a = p[i], &b = p[(i + 1) % n];
+        const int32_t k = std::max(std::abs(b.x - a.x), std::abs(b.y - a.y));
+        for (int32_t j = 0; j <= k; ++j) {
+            const int32_t x = a.x + ox + (k ? (int32_t)std::lround((double)(b.x - a.x) * j / k) : 0), y = a.y + oy + (k ? (int32_t)std::lround((double)(b.y - a.y) * j / k) : 0);
+            if (x >= 0 && y >= 0 && x < w && y < h) put(x, y);
+        }
+    }
+}
+// what it holds so far (and the pointer at px py, if more), in color col on a clear picture w x h of canvas
+// px; mask = the selection, the same size or 0
+extern "C" void rtc_loop_show(intptr_t out, int32_t w, int32_t h, uint32_t col, intptr_t mask, int32_t more, int32_t px, int32_t py) {
+    if (!out) return;
+    uint32_t *o = (uint32_t *)out;
+    const uint32_t *m = (const uint32_t *)mask;
+    std::memset(o, 0, (size_t)w * h * 4);
+    std::vector<RtcXY> p = rtc_loop;
+    if (more) p.push_back({px, py});
+    rtc_loop_each(p, 0, 0, w, h, [&](int32_t x, int32_t y) { const size_t z = (size_t)y * w + x; if (!m || rtc_a(m[z])) o[z] = col; });
+}
+// in a stroke (rtc_begin): all inside goes
+extern "C" void rtc_loop_mark() {
+    if (!rtc_l.p || rtc_loop.size() < 3) return;
+    rtc_spots.assign((size_t)rtc_l.w * rtc_l.h, 0);
+    rtc_loop_each(rtc_loop, rtc_ox, rtc_oy, rtc_l.w, rtc_l.h, [&](int32_t x, int32_t y) {
+        const size_t z = (size_t)y * rtc_l.w + x;
+        if (!rtc_sel.empty() && !rtc_sel[z]) return;
+        rtc_spots[z] = 1;
+        rtc_sx1 = std::min(rtc_sx1, x); rtc_sy1 = std::min(rtc_sy1, y); rtc_sx2 = std::max(rtc_sx2, x); rtc_sy2 = std::max(rtc_sy2, y);
+    });
+}
 // the marked px so far, canvas w x h, for the red over a drag
 extern "C" int32_t rtc_marks(intptr_t out, int32_t w, int32_t h, uint32_t col) {
     if (!out || rtc_spots.empty() || rtc_sx2 < rtc_sx1) return 0;
@@ -410,7 +557,6 @@ extern "C" int32_t rtc_marks(intptr_t out, int32_t w, int32_t h, uint32_t col) {
     return 1;
 }
 
-struct RtcXY { int32_t x, y; };
 // one piece of what goes: the place near it whose surroundings fit best is copied in, and the
 // difference along the edge is spread smoothly over it
 static void rtc_piece(std::vector<uint32_t> &s, std::vector<uint8_t> &gone, int32_t W, int32_t H, const std::vector<RtcXY> &ins, uint32_t *d) {
@@ -442,7 +588,22 @@ static void rtc_piece(std::vector<uint32_t> &s, std::vector<uint8_t> &gone, int3
             c += r * r + g * g + b * b + a * a; ++n;
             if (c > lim * edge.size()) return 1e18;
         }
-        return n ? c / n : 1e18;
+        if (!n) return 1e18;
+        c /= n;
+        if (c >= lim) return c;
+        double o = 0; int32_t k = 0; // what is in it and looks like nothing round the hole: another thing would be copied in
+        const size_t si = std::max<size_t>(1, ins.size() / 90), se = std::max<size_t>(1, edge.size() / 24);
+        for (size_t i = 0; i < ins.size(); i += si, ++k) {
+            const uint32_t q = s[(size_t)(ins[i].y + ay) * W + ins[i].x + ax];
+            double m = 1e18;
+            for (size_t j = 0; j < edge.size() && m > 0; j += se) {
+                const uint32_t p = s[(size_t)edge[j].y * W + edge[j].x];
+                const double r = rtc_r(p) - rtc_r(q), g = rtc_g(p) - rtc_g(q), b = rtc_b(p) - rtc_b(q), a = rtc_a(p) - rtc_a(q);
+                m = std::min(m, r * r + g * g + b * b + a * a);
+            }
+            o += m;
+        }
+        return c + o / k;
     };
     double best = 1e17; int32_t bx = 0, by = 0; bool have = false;
     const int32_t span = std::max(x2 - x1, y2 - y1) + 1, reach = std::max(12, (int32_t)(span * 2.5));
@@ -521,15 +682,21 @@ extern "C" int32_t rtc_heal() {
         for (auto &c : cells) if (!c.empty()) pcs.push_back(c);
     }
     std::vector<uint8_t> did(pcs.size(), 0);
+    std::vector<double> known(pcs.size(), -2); // (counted again only where something beside it was filled)
+    std::vector<int32_t> own((size_t)W * H, -1);
+    for (size_t i = 0; i < pcs.size(); ++i) for (const RtcXY &p : pcs[i]) own[(size_t)p.y * W + p.x] = (int32_t)i;
     for (size_t k = 0; k < pcs.size(); ++k) { // the piece with the most known px beside it is next
         size_t pick = pcs.size(); double most = -1;
         for (size_t i = 0; i < pcs.size(); ++i) if (!did[i]) {
-            int32_t c = 0;
-            for (const RtcXY &p : pcs[i]) for (int32_t b = -1; b < 2; ++b) for (int32_t a = -1; a < 2; ++a) { const int32_t u = p.x + a, v = p.y + b; if (u >= 0 && v >= 0 && u < W && v < H && !gone[(size_t)v * W + u]) ++c; }
-            const double f = c / std::sqrt((double)pcs[i].size());
-            if (f > most) { most = f; pick = i; }
+            if (known[i] < -1) {
+                int32_t c = 0;
+                for (const RtcXY &p : pcs[i]) for (int32_t b = -1; b < 2; ++b) for (int32_t a = -1; a < 2; ++a) { const int32_t u = p.x + a, v = p.y + b; if (u >= 0 && v >= 0 && u < W && v < H && !gone[(size_t)v * W + u]) ++c; }
+                known[i] = c / std::sqrt((double)pcs[i].size());
+            }
+            if (known[i] > most) { most = known[i]; pick = i; }
         }
         did[pick] = 1; rtc_piece(s, gone, W, H, pcs[pick], rtc_l.p);
+        for (const RtcXY &p : pcs[pick]) for (int32_t b = -1; b < 2; ++b) for (int32_t a = -1; a < 2; ++a) { const int32_t u = p.x + a, v = p.y + b; if (u >= 0 && v >= 0 && u < W && v < H && own[(size_t)v * W + u] >= 0) known[own[(size_t)v * W + u]] = -2; }
     }
     rtc_bx1 = std::min(rtc_bx1, rtc_sx1); rtc_by1 = std::min(rtc_by1, rtc_sy1); rtc_bx2 = std::max(rtc_bx2, rtc_sx2); rtc_by2 = std::max(rtc_by2, rtc_sy2);
     rtc_spots.clear();

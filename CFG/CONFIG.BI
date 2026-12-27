@@ -749,7 +749,10 @@ TYPE DRAW_CONFIG
     RETOUCH_PALETTE                 AS INTEGER        ' ... TRUE = only colors of the palette
     RETOUCH_PREVIEW                 AS INTEGER        ' ... TRUE = the result shows in the brush before a click
     RETOUCH_ALIGNED                 AS INTEGER        ' CLONE: TRUE = the source moves along, stroke after stroke
+    RETOUCH_CLONE_STAMP             AS INTEGER        ' CLONE, not aligned: TRUE = one press, one copy
+    RETOUCH_CLONE_SMOOTH            AS INTEGER        ' CLONE: a scaled copy mixes colors
     RETOUCH_ALL_LAYERS              AS INTEGER        ' CLONE, HEAL: TRUE = they look at all layers
+    RETOUCH_OUTLINE                 AS INTEGER        ' HEAL: TRUE = a line round the thing instead of a brush
     RETOUCH_HEAL_ALL                AS INTEGER        ' HEAL: TRUE = all under the brush goes, FALSE = what stands out
     RETOUCH_FINDS                   AS INTEGER        ' ... how faint a spot it finds, 10-95
     RETOUCH_RANGE                   AS INTEGER        ' DODGE, BURN: 0 all, 1 shadows, 2 midtones, 3 highlights

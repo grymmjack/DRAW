@@ -34,7 +34,7 @@ vn_at 130 50; hover $(( AX - 1 )) $AY; sleep 0.2; raw_key down alt; sleep 0.3; h
 w "$(R 8,9,10)" "-1 130 50" "Alt + click: the source"; w "$(R 2)" "CLONE" "still CLONE (no eyedropper)"
 vn_at 60 80; hover $AX $AY; over; screenshot "retouch-clone"
 at 60 80; snap a; w "$(px a 60,80 63,80 60,87)" "F02020FF 4080C0FF 808080FF" "a copy of it, brush-sized"
-at 64 80; snap a; w "$(px a 60,80)" "F02020FF" "MOVES ALONG: the next stroke goes on from there"; undo; undo; snap a; same o a "two undos"
+at 64 80; snap a; w "$(px a 60,80)" "F02020FF" "RELATIVE: the next stroke goes on from there"; undo; undo; snap a; same o a "two undos"
 
 # 2
 tool Heal; vn_at 130 50; hover $AX $AY; over; screenshot "retouch-heal"

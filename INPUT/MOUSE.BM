@@ -4736,13 +4736,23 @@ SUB WHEEL_dispatch_canvas (actionId AS INTEGER)
         CASE 407
             WHEEL_zoom_at_cursor 0  ' Zoom Out
         CASE 601
-            BRUSH_SIZE_decrease
+            IF WHEEL_sizes% THEN CMD_execute_action 601
         CASE 602
-            BRUSH_SIZE_increase
+            IF WHEEL_sizes% THEN CMD_execute_action 602
         CASE ELSE
             CMD_execute_action actionId%
     END SELECT
 END SUB
+
+''
+' Has the tool in hand a size for Ctrl+wheel: the brush's (it draws with it), or its own (MyPaint, Warp,
+' the retouch tools: 601 / 602 know)? With any other tool the brush stays as it is (Rick, 2026-12-27).
+FUNCTION WHEEL_sizes%
+    SELECT CASE CURRENT_TOOL%
+        CASE TOOL_BRUSH, TOOL_DOT, TOOL_ERASER, TOOL_SPRAY, TOOL_LINE, TOOL_POLYGON, TOOL_RECT, TOOL_ELLIPSE, TOOL_BEZIER, TOOL_SMART_SHAPES, TOOL_SS_POLYGON TO TOOL_SS_3D_TEXT: WHEEL_sizes% = -1
+        CASE TOOL_MYPAINT, TOOL_WARP, TOOL_RETOUCH: WHEEL_sizes% = -1
+    END SELECT
+END FUNCTION
 
 ''
 ' Mouse wheel handler (GUI scroll, brush size, zoom).
@@ -4851,6 +4861,9 @@ SUB MOUSE_handle_wheel (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS INTEGER
                 END IF
             END IF
             MOUSE.SW% = 0    ' Consume
+        ELSEIF MODIFIERS.alt% _ANDALSO MODIFIERS.ctrl% = 0 _ANDALSO MODIFIERS.shift% = 0 _ANDALSO RTCH_wants% _ANDALSO FPANEL_window_at%(rawX%, rawY%) = 0 THEN
+            RTCH_feather_step -SGN(MOUSE.SW%) ' (the retouch tools: FEATHER - TOOLS/RETOUCH)
+            MOUSE.SW% = 0
         ELSEIF VECS_wheel%(rawX%, rawY%, MOUSE.SW%) THEN ' (over a vector object's stroke: its width - TOOLS/VECTOR-STYLE)
             MOUSE.SW% = 0
         ' Check if CTRL+SHIFT is held for reference image / canvas border opacity adjustment
@@ -5954,6 +5967,7 @@ SUB MOUSE_handle_tool_phase (rawX AS INTEGER, rawY AS INTEGER)
     ' A vector layer: the Move tool is the black arrow (TOOLS/VECTOR-ARROW)
     IF NOT SCRN.panning% THEN
         IF RTCH_wants% THEN RTCH_mouse: EXIT SUB ' (the retouch tools - TOOLS/RETOUCH)
+        IF LEN(RTCH_LOOP) THEN RTCH_loop_drop ' (HEAL's outline: another tool drops it)
         IF RTCH.doing = 1 THEN RTCH_release ' (another tool in the middle of a stroke: the stroke ends here)
         IF WRP_wants% THEN WRP_mouse: EXIT SUB ' (the Warp tool, pixel and vector layers - TOOLS/WARP)
         IF SLC_wants% THEN SLC_mouse rawX%, rawY%: EXIT SUB ' (the Slice tool, on any layer - TOOLS/SLICE)

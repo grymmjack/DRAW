@@ -532,8 +532,12 @@ The manual's [Ch. 25](docs/MANUAL/25-vector-layers.md) has the whole story. On a
 | `L-Drag` · `R-Drag` | The tool · its opposite (Dodge / Burn, Sharpen / Blur) |
 | `Alt+L-Click` | Clone: the place to copy from |
 | `Shift+L-Click` | A straight line from the last stroke's end |
-| `[` / `]` | Brush size |
+| `[` / `]` · `Ctrl+Wheel` | Brush size |
+| `Alt+Wheel` | Feather |
 | `Esc` while dragging | Take the stroke back |
+| Heal, MODE: OUTLINE: `L-Drag` · `L-Click` | Draw round the thing · its corners |
+| ... `Enter` · `R-Click` · `Dbl-Click` · click the first point | Close the outline and heal all inside |
+| ... `Backspace` · `Ctrl+Z` · `Esc` | Take the last piece back · the same · drop the outline |
 
 ### Slice tool (`Alt+K`, any layer)
 | Input | Action |
