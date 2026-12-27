@@ -22,7 +22,7 @@ $INCLUDEONCE
 CONST FXW_W = 540             ' the window (dialog px)
 CONST FXW_H = 330             ' ... an effect's flags w= h= view= (the preview's width) may ask for more
 CONST FXW_N_FX = 42           ' effects here (FXW_index%)
-CONST FXW_P_MAX = 16          ' an effect's values, MIX and BLEND among them
+CONST FXW_P_MAX = 20          ' an effect's values, MIX and BLEND among them
 CONST FXW_PR_MAX = 60         ' presets listed
 CONST FXW_WHOLE_MAX = 307200  ' a canvas up to this many pixels (640 x 480) previews whole; a bigger one the part in view
 CONST FXW_QUICK = 0.06        ' seconds: a preview this quick follows the slider; a slower one waits until the value rests ...
@@ -124,6 +124,7 @@ DIM SHARED FXW_LB(1 TO FXW_P_MAX) AS STRING  ' ... label
 DIM SHARED FXW_TY(1 TO FXW_P_MAX) AS INTEGER ' ... FXW_T_*
 DIM SHARED FXW_LO(1 TO FXW_P_MAX) AS LONG
 DIM SHARED FXW_HI(1 TO FXW_P_MAX) AS LONG
+DIM SHARED FXW_SP(1 TO FXW_P_MAX) AS INTEGER ' ... steps a whole number: 1, 10 = tenths (step="0.1")
 DIM SHARED FXW_DF(1 TO FXW_P_MAX) AS STRING  ' ... default
 DIM SHARED FXW_V(1 TO FXW_P_MAX) AS STRING   ' ... value now
 DIM SHARED FXW_XT(1 TO FXW_P_MAX) AS STRING  ' ... unit, or a radio's choices (A|B|C)

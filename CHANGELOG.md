@@ -6,12 +6,24 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 ## Unreleased
 
+- **FILM, a live effect that looks like a projected print** (manual Ch. 26): grain in clumps, colored if you like, a faded and tinted print, flicker, jitter, jumps, warp, dust, hairs and scratches. Six looks to start from, SILENT 1910 to 35 MM. It replaces GRAIN; pictures and styles that use GRAIN still work.
+- **EFFECTS > STYLIZE > FILM GRAIN has all of it too**, with the same looks as presets, and STAY IN PALETTE for pixel art.
+- **A live effect's settings can change over the frames.** Click the diamond beside a setting in LAYER PROPERTIES, go to another frame, move the slider. On the X-sheet each is a row under its layer, and + LANE lists them all. On the command line: `--effect-set MIX@1=0`.
+- **HEAL has an OUTLINE mode** (manual Ch. 2): draw a line round the thing, or click its corners, and everything inside is healed. No filling in with a brush.
+- **CLONE can flip, turn and scale its source** (manual Ch. 2): FLIP H, FLIP V, 90 CW, 90 CCW, SCALE, RESTORE. COPIES is RELATIVE, ABSOLUTE or STAMP (one press, one whole copy), and MAKE BRUSH turns the source into your custom brush.
+- **The custom brush's keys work on CLONE's source**: with CLONE in hand `Home` / `End` flip it, `>` / `<` turn it, `PgUp` / `PgDn` scale it, `/` puts it back to 100%.
+- **The marching ants can have your own two colors and be 1, 2 or 3 px wide** (Settings > GRID & GUIDES > SELECTION OUTLINE).
+- Fixed: a custom brush painted outside the selection, and over a locked layer's transparent pixels. Now it stays inside like every other tool, also when it erases, sprays or draws lines.
+- **`Ctrl` + wheel sizes the tool in hand.** RADIUS with the retouch tools (`Alt` + wheel: FEATHER), and their own size with Warp and MyPaint. With a tool that has no brush it no longer changes your brush.
+- **Eight retouch tools** (toolbox, Tools > RETOUCH; manual Ch. 2): **CLONE** (`Alt`-click the source), **HEAL** (rest on a scratch, it turns red; click, it is gone), **DODGE**, **BURN**, **SHARPEN**, **BLUR**, **PIXELATE**, **SCRAMBLE**. The right button does the opposite. The brush shows the result before you press, and PALETTE ONLY keeps pixel art in its colors. HEAL THE SELECTION takes out bigger things. In a toolbox you arranged yourself, add them with View > Customize Toolbars.
 - **Zoomed out, the picture is as sharp as your screen allows.** It used to be shrunk at the interface's resolution and enlarged again, so with DISPLAY SCALE 2x or 3x a big picture looked blocky. Zooms between the whole steps are sharp too.
 - **View > ACTUAL PIXELS** (`Ctrl+Alt+0`): one pixel of the picture is one pixel of the screen. The status bar says **1:1**, and the wheel stops there on its way.
+- **A selection's outline is thin and lies outside the pixels you selected**, so their edges show at any zoom. It was as thick as a pixel of the picture and lay on top of them. The same for the wand, the ellipse, the lasso and the polygon.
 - **VIGNETTE has a COLOR** (black at first), and **MOSAIC / TESSELLATE has USE CUSTOM SIZE** with a WIDTH and a HEIGHT, for every shape.
 - **The menus show the pictures of the layer kinds**: LAYER > NEW LAYER OF KIND, and TURN IT INTO in a layer's right-click menu, have the same picture beside a row as the Layers panel has on that kind of layer.
 - **`Enter` in one of a window's text boxes never closes it any more.** It takes what you typed (a sum becomes its number: `40*2` is 80) and leaves the box; `Enter` again, with no box being typed in, is OK. The same in every window with more than one box: SAVE AS, effects, CONVERT TO. Where there is only one (a layer's name, one value), `Enter` is OK at once. `Ctrl+Enter` is OK right away. Holding `Enter` does one thing only.
 - **TEXTMODE pages have real frames** (manual Ch. 7). Adding, copying, moving and deleting frames takes the characters along; typing in a frame stays in it; CANVAS and FONT set the size of every frame. Saving a text file asks whether it is this frame or all of them side by side.
+- Fixed: a double `Enter` in a value box could also finish what was going on under it, a Move Brush or a transform, on a slow computer.
 - Fixed: an `.ogg` on the X-sheet had no waveform, and was missing where several clips play together.
 - Fixed: drawing in frame 2 of a TEXTMODE page made a new layer and cut the canvas back to one page, so the frame went dark and EXPORT ANSIMATION said it was not on the sheet.
 - Fixed: CANVAS 80X25 on a page saved 81 columns wide left its frames at 81, or cleared the page.

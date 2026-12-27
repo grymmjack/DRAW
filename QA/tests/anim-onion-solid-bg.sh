@@ -41,7 +41,7 @@ draw_launch 15
 wait_for 1.5 "bounce-ball loaded"
 assert_no_crash
 os_read
-[[ "${LB_SHOWN:-}" == -1 ]] || { os_key KP_0; os_read; }
+for n in 1 2 3; do [[ "${LB_SHOWN:-}" == -1 ]] && break; os_key KP_0; os_read; done # (again: read before it was up, the first press shut it)
 for (( n = 0; n < 8 && A_CUR != 4; n++ )); do os_key KP_5; os_read; done
 if [[ "${LB_SHOWN:-}" != -1 || "$A_COUNT" != 8 || "$A_CUR" != 4 ]]; then
     fail "lightbox on frame 4 of 8: shown '${LB_SHOWN:-}', frames '$A_COUNT', current '$A_CUR'"

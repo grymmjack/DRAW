@@ -45,7 +45,7 @@ END FUNCTION
 FUNCTION LFXP_key$ ' the form is made again when this changes
     DIM i AS INTEGER, s AS STRING, id AS LONG, e AS INTEGER
     id = LAYERS(CURRENT_LAYER%).historyId&: e = LFXP_entry%
-    s = "LFXP" + STR$(LFXP_narrow%) + STR$(id) + STR$(LFX_SEL) + STR$(LFX_STALE(CURRENT_LAYER%)) + STR$(LEN(LFX_COPIED) > 0) + BLEND_round$
+    s = "LFXP" + STR$(LFXP_narrow%) + STR$(id) + STR$(LFX_SEL) + STR$(LFX_STALE(CURRENT_LAYER%)) + STR$(LEN(LFX_COPIED) > 0) + BLEND_round$ + STR$(ANIM_has_frames%)
     FOR i = 1 TO LFX_N: IF LFX_ID(i) = id THEN s = s + "|" + LFX_name$(i) + STR$(LFX_ON(i)) + LFX_ERR(i)
     NEXT i
     IF e THEN s = s + CODEL_hash$(LFX_SRC(e)): IF INSTR(LFX_SRC(e), "sampler2D") THEN s = s + SHD_layer_options$(0)
@@ -125,25 +125,84 @@ FUNCTION LFXP_more$ ' the ADD list's code effects and styles
 END FUNCTION
 
 FUNCTION LFXP_vals$
-    DIM e AS INTEGER, s AS STRING, l AS STRING, p AS LONG, q AS LONG, i AS INTEGER, id AS LONG, k AS STRING
+    DIM e AS INTEGER, s AS STRING, l AS STRING, p AS LONG, q AS LONG, i AS INTEGER, id AS LONG, k AS STRING, f AS INTEGER, inF AS INTEGER, v AS STRING
+    IF ANIM_has_frames% THEN f = ANIM.current: inF = ANIM_XL_in%(CURRENT_LAYER%)
     l = CHR$(10): e = LFXP_entry%: s = "ADD=" + l: id = LAYERS(CURRENT_LAYER%).historyId&
     IF e = 0 THEN LFXP_vals$ = s: EXIT FUNCTION
     FOR i = 1 TO LFX_count%(id)
         q = LFX_at%(id, i): k = "_" + _TOSTR$(i) + "="
-        s = s + "ON" + k + _IIF(LFX_ON(q), "1", "0") + l + "MIX" + k + _TOSTR$(LFX_MIX(q)) + l + "BLEND" + k + _TOSTR$(LFX_BLEND(q)) + l
+        s = s + "ON" + k + _IIF(LFX_ON(q), "1", "0") + l + "MIX" + k + _TOSTR$(LFX_mix_at%(q, f, inF)) + l + "BLEND" + k + _TOSTR$(LFX_BLEND(q)) + l
     NEXT i
     IF LFX_KIND(e) = LFX_SHADER THEN
-        p = 1
-        DO WHILE p <= LEN(LFX_VALS(e))
-            q = INSTR(p, LFX_VALS(e), l): IF q = 0 THEN q = LEN(LFX_VALS(e)) + 1
-            IF q > p THEN s = s + "I_" + MID$(LFX_VALS(e), p, q - p) + l
+        p = 1: v = LFX_vals_at$(e, f, inF)
+        DO WHILE p <= LEN(v)
+            q = INSTR(p, v, l): IF q = 0 THEN q = LEN(v) + 1
+            IF q > p THEN s = s + "I_" + MID$(v, p, q - p) + l
             p = q + 1
         LOOP
     END IF
     LFXP_vals$ = s
 END FUNCTION
 
-SUB LFXP_take (v AS STRING)
+''
+' What can have keys (LPP_KN): every entry's MIX_n, and the selected one's own settings I_<NAME>.
+SUB LFXP_keyables
+    DIM i AS INTEGER, e AS INTEGER
+    LPP.nk = 0: IF ANIM_has_frames% = 0 THEN EXIT SUB
+    FOR i = 1 TO LFX_count%(LAYERS(CURRENT_LAYER%).historyId&)
+        IF LPP.nk < LPP_KMAX THEN LPP.nk = LPP.nk + 1: LPP_KN(LPP.nk) = "MIX_" + _TOSTR$(i)
+    NEXT i
+    e = LFXP_entry%: IF e = 0 THEN EXIT SUB
+    LFX_keyables e
+    FOR i = 2 TO LFX_KA_N: IF LPP.nk < LPP_KMAX THEN LPP.nk = LPP.nk + 1: LPP_KN(LPP.nk) = "I_" + LFX_KA_NM(i)
+    NEXT i
+END SUB
+
+FUNCTION LFXP_key_of% (j AS INTEGER, nm AS STRING) ' keyable value j: its entry, its lane's name
+    IF j < 1 _ORELSE j > LPP.nk THEN EXIT FUNCTION
+    IF LEFT$(LPP_KN(j), 4) = "MIX_" THEN nm = "@MIX": LFXP_key_of% = LFX_at%(LAYERS(CURRENT_LAYER%).historyId&, VAL(MID$(LPP_KN(j), 5))): EXIT FUNCTION
+    nm = MID$(LPP_KN(j), 3): LFXP_key_of% = LFXP_entry%
+END FUNCTION
+
+FUNCTION LFXP_rel% ' this frame as the keys count (from 1)
+    LFXP_rel% = ANIM.current - ANIM_XL_in%(CURRENT_LAYER%) + 1
+END FUNCTION
+
+FUNCTION LFXP_key_state% (j AS INTEGER) ' 0 one value, 1 it changes over the frames, 2 a key on this one
+    DIM e AS INTEGER, i AS INTEGER, nm AS STRING
+    e = LFXP_key_of%(j, nm): i = LFX_lane_of%(e, nm): IF i = 0 THEN EXIT FUNCTION
+    LFXP_key_state% = 1 - CLAY_lane_has_key%(CLAY_MAX + e, i, LFXP_rel%)
+END FUNCTION
+
+''
+' A click on diamond j: a key on this frame with the value it shows, or that key taken away.
+SUB LFXP_key_click (j AS INTEGER)
+    DIM e AS INTEGER, nm AS STRING, b AS STRING, id AS LONG, cur AS STRING, ok AS INTEGER, st AS INTEGER
+    LFXP_commit: e = LFXP_key_of%(j, nm): IF e = 0 THEN EXIT SUB
+    IF LFXP_rel% < 1 THEN STATUS_flash "BEFORE THE CLIP'S IN FRAME: NO KEYS HERE": EXIT SUB
+    id = LAYERS(CURRENT_LAYER%).historyId&: b = LFX_state$(id): st = LFXP_key_state%(j)
+    UX_use LPP.form: cur = CLAY_val_of$(UX_values$, LPP_KN(j), ok)
+    IF LFX_key%(e, nm, LFXP_rel%, cur, st = 2) = 0 THEN STATUS_flash "KEYFRAMES: AT MOST" + STR$(CLAY_LN_MAX) + " SETTINGS CAN HAVE KEYS": EXIT SUB
+    IF LFX_lane_of%(e, nm) = 0 THEN LFXP_put e, nm, cur ' (the last key gone: it keeps the value it shows)
+    LFX_changed: LFX_record CURRENT_LAYER%, b, _IIF(st = 2, "Keyframe Removed", "Live Effect Keyframe")
+    STATUS_flash _IIF(st = 2, "KEYFRAME REMOVED: ", "KEYFRAME: ") + _IIF(nm = "@MIX", "MIX", LFX_label$(e, nm)) + _IIF(st = 2, "", " = " + cur) + " AT FRAME" + STR$(ANIM.current)
+    ANIM_LB_changed: LPP.src = "": LPP_redraw
+END SUB
+
+SUB LFXP_put (e AS INTEGER, nm AS STRING, v AS STRING) ' its one value, for every frame
+    IF nm = "@MIX" THEN LFX_MIX(e) = _MAX(0, _MIN(100, VAL(v))) ELSE LFX_VALS(e) = CLAY_val_put$(LFX_VALS(e), nm, _IIF(v = "-1", _IIF(LFX_is_check%(e, nm), "1", v), v))
+END SUB
+
+''
+' Setting nm of entry e is v in the form, it was o: where it has keys, a key on this frame. FALSE: it has none.
+FUNCTION LFXP_keyed% (e AS INTEGER, nm AS STRING, v AS STRING, o AS STRING)
+    DIM r AS INTEGER
+    IF LFX_keyed%(e) = 0 _ORELSE LFX_lane_of%(e, nm) = 0 THEN EXIT FUNCTION
+    LFXP_keyed% = -1
+    IF v <> o _ANDALSO LFXP_rel% >= 1 THEN r = LFX_key%(e, nm, LFXP_rel%, v, 0)
+END FUNCTION
+
+SUB LFXP_take (v AS STRING, prev AS STRING)
     DIM e AS INTEGER, i AS INTEGER, t AS STRING, ok AS INTEGER, id AS LONG, n AS INTEGER, p AS LONG, q AS LONG, l AS STRING, o AS STRING, k AS STRING, vals AS STRING, was AS STRING
     id = LAYERS(CURRENT_LAYER%).historyId&: t = CLAY_val_of$(v, "ADD", ok)
     IF LEN(t) THEN
@@ -156,18 +215,19 @@ SUB LFXP_take (v AS STRING)
     FOR n = 1 TO LFX_count%(id)
         i = LFX_at%(id, n): k = "_" + _TOSTR$(n)
         t = CLAY_val_of$(v, "ON" + k, ok): IF ok THEN LFX_ON(i) = (VAL(t) <> 0)
-        t = CLAY_val_of$(v, "MIX" + k, ok): IF ok THEN LFX_MIX(i) = _MAX(0, _MIN(100, VAL(t)))
+        t = CLAY_val_of$(v, "MIX" + k, ok): IF ok THEN IF LFXP_keyed%(i, "@MIX", t, CLAY_val_of$(prev, "MIX" + k, ok)) = 0 THEN LFX_MIX(i) = _MAX(0, _MIN(100, VAL(t)))
         t = CLAY_val_of$(v, "BLEND" + k, ok): IF ok THEN LFX_BLEND(i) = VAL(t)
     NEXT n
     IF LFX_KIND(e) = LFX_SHADER THEN
-        p = 1: vals = LFX_VALS(e)
+        p = 1: vals = LFX_plain$(LFX_VALS(e))
         DO WHILE p <= LEN(v)
             q = INSTR(p, v, CHR$(10)): IF q = 0 THEN q = LEN(v) + 1
             l = MID$(v, p, q - p): p = q + 1: q = INSTR(l, "="): IF LEFT$(l, 2) <> "I_" _ORELSE q < 4 THEN _CONTINUE
             k = MID$(l, 3, q - 3): l = MID$(l, q + 1): IF l = "-1" THEN IF k = "LIVE" THEN l = "1"
+            IF LFXP_keyed%(e, UCASE$(k), l, CLAY_val_of$(prev, "I_" + k, ok)) THEN _CONTINUE
             o = CLAY_val_of$(vals, k, ok): IF ok = 0 _ORELSE o <> l THEN vals = CLAY_val_put$(vals, k, l)
         LOOP
-        LFX_VALS(e) = vals
+        LFX_VALS(e) = vals + LFX_keys_line$(e)
     END IF
     IF LFX_state$(id) = was THEN EXIT SUB
     IF LEN(LFXP_BEFORE) = 0 _ORELSE LFXP_FOR <> id THEN LFXP_commit: LFXP_BEFORE = was: LFXP_FOR = id

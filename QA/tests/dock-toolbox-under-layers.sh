@@ -18,11 +18,11 @@ colw() { dk_p "$1"; dk_slot "$P_SLOT"; dk_col "$S_COL"; CX=$C_X; CW=$C_W; CSIDE=
 inner_x() { if (( $1 == 1 )); then echo $(( $2 + $3 )); else echo "$2"; fi; }
 out_dx()  { if (( $1 == 1 )); then echo "$2"; else echo $(( - $2 )); fi; }
 tb_grid() { # TBC columns, TBR rows, TBRX rightmost button edge
-    TBC=$(awk '$1 == "BTN" && $2 == "toolbox" {print $(NF-3)}' "$DK_DUMP" | sort -un | wc -l)
-    TBR=$(awk '$1 == "BTN" && $2 == "toolbox" {print $(NF-2)}' "$DK_DUMP" | sort -un | wc -l)
-    TBRX=$(awk '$1 == "BTN" && $2 == "toolbox" {r = $(NF-3) + $(NF-1); if (r > m) m = r} END {print m + 0}' "$DK_DUMP")
+    TBC=$(awk '$1 == "BTN" && $2 == "toolbox" && $(NF-1) > 0 {print $(NF-3)}' "$DK_DUMP" | sort -un | wc -l)
+    TBR=$(awk '$1 == "BTN" && $2 == "toolbox" && $(NF-1) > 0 {print $(NF-2)}' "$DK_DUMP" | sort -un | wc -l)
+    TBRX=$(awk '$1 == "BTN" && $2 == "toolbox" && $(NF-1) > 0 {r = $(NF-3) + $(NF-1); if (r > m) m = r} END {print m + 0}' "$DK_DUMP")
     # button pitch: the step between the first two column x's (scale-aware)
-    PITCH=$(awk '$1 == "BTN" && $2 == "toolbox" {print $(NF-3)}' "$DK_DUMP" | sort -un | head -2 | awk 'NR==1 {a=$1} NR==2 {print $1 - a}')
+    PITCH=$(awk '$1 == "BTN" && $2 == "toolbox" && $(NF-1) > 0 {print $(NF-3)}' "$DK_DUMP" | sort -un | head -2 | awk 'NR==1 {a=$1} NR==2 {print $1 - a}')
 }
 
 dk_move_expect toolbox below layers; dk_check "toolbox under the layers"

@@ -430,6 +430,36 @@ END SUB
 
 
 ''
+' CUSTOM_BRUSH_render onto something to be painted: only what is selected changes (by as much as it
+' is, a soft selection), and a layer with its transparent pixels locked keeps them clear - what
+' PAINT_pset_with_symmetry does for the plain brush. (cx, cy) = the canvas pixel at dest's place (0, 0):
+' 0, 0 for a layer; an animation's cell (TOOLS/ANIM-BRUSH) says which part of the selection it takes.
+'
+SUB CUSTOM_BRUSH_render_in (x AS INTEGER, y AS INTEGER, dest AS LONG, cx AS LONG, cy AS LONG)
+    DECLARE LIBRARY "../native/stamp_clip"
+        SUB gj_stamp_keep (BYVAL img AS _OFFSET, BYVAL iw AS LONG, BYVAL ih AS LONG, BYVAL x AS LONG, BYVAL y AS LONG, BYVAL w AS LONG, BYVAL h AS LONG)
+        SUB gj_stamp_clip (BYVAL img AS _OFFSET, BYVAL iw AS LONG, BYVAL ox AS LONG, BYVAL oy AS LONG, BYVAL sel AS LONG, BYVAL bx1 AS LONG, BYVAL by1 AS LONG, BYVAL bx2 AS LONG, BYVAL by2 AS LONG, BYVAL mask AS _OFFSET, BYVAL mw AS LONG, BYVAL mh AS LONG, BYVAL lock AS LONG)
+    END DECLARE
+    DIM sel AS INTEGER, lk AS INTEGER, aw AS INTEGER, ah AS INTEGER, m AS _MEM, k AS _MEM
+    sel = SELECTION_has_active%
+    IF CURRENT_LAYER% >= 1 _ANDALSO CURRENT_LAYER% <= MAX_LAYERS THEN lk = LAYERS(CURRENT_LAYER%).opacityLock%
+    IF (sel = 0 _ANDALSO lk = 0) _ORELSE CUSTOM_BRUSH.ACTIVE% = 0 _ORELSE dest >= -1 THEN CUSTOM_BRUSH_render x, y, dest: EXIT SUB
+    SELECTION_layer_apron dest, aw, ah
+    m = _MEMIMAGE(dest)
+    gj_stamp_keep m.OFFSET, _WIDTH(dest), _HEIGHT(dest), x + aw - 1, y + ah - 1, CUSTOM_BRUSH.WIDE% + 2, CUSTOM_BRUSH.HEIGHT% + 2
+    CUSTOM_BRUSH_render x, y, dest
+    IF sel _ANDALSO MARQUEE.WAND_HAS_SELECTION <> 0 _ANDALSO MARQUEE.SELECTION_MASK < -1 THEN
+        k = _MEMIMAGE(MARQUEE.SELECTION_MASK)
+        gj_stamp_clip m.OFFSET, _WIDTH(dest), cx - aw, cy - ah, 1, MARQUEE.WAND_MIN_X, MARQUEE.WAND_MIN_Y, MARQUEE.WAND_MAX_X, MARQUEE.WAND_MAX_Y, k.OFFSET, _WIDTH(MARQUEE.SELECTION_MASK), _HEIGHT(MARQUEE.SELECTION_MASK), lk
+        _MEMFREE k
+    ELSE
+        gj_stamp_clip m.OFFSET, _WIDTH(dest), cx - aw, cy - ah, sel, MARQUEE.BOX.x, MARQUEE.BOX.y, MARQUEE.BOX.x + MARQUEE.BOX.w - 1, MARQUEE.BOX.y + MARQUEE.BOX.h - 1, 0, 0, 0, lk
+    END IF
+    _MEMFREE m
+END SUB
+
+
+''
 ' Stamp the custom brush onto the painting surface at the given position
 ' @param x INTEGER X position (top-left corner)
 ' @param y INTEGER Y position (top-left corner)
@@ -442,7 +472,7 @@ SUB CUSTOM_BRUSH_stamp (x AS INTEGER, y AS INTEGER)
     END IF
     
     ' Stamp at the master position
-    CUSTOM_BRUSH_render x%, y%, LAYER_current_image&
+    CUSTOM_BRUSH_render_in x%, y%, LAYER_current_image&, 0, 0
     
     ' Apply symmetry if enabled - mirror the stamp around symmetry center
     IF SYMMETRY.MODE% > 0 THEN
@@ -464,7 +494,7 @@ SUB CUSTOM_BRUSH_stamp (x AS INTEGER, y AS INTEGER)
         FOR sym_i% = 0 TO sym_count% - 1
             mir_x% = mx%(sym_i%) - CUSTOM_BRUSH.WIDE% \ 2
             mir_y% = my%(sym_i%) - CUSTOM_BRUSH.HEIGHT% \ 2
-            CUSTOM_BRUSH_render mir_x%, mir_y%, LAYER_current_image&
+            CUSTOM_BRUSH_render_in mir_x%, mir_y%, LAYER_current_image&, 0, 0
         NEXT sym_i%
     END IF
 END SUB

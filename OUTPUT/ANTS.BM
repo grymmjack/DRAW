@@ -1,0 +1,113 @@
+''
+' DRAW - OUTPUT/ANTS.BM
+' =============================================================================
+' The outline of a selection (Rick 2026-12-27: "a finer outline for marquee tools - it obfuscates
+' the edge pixel right now since it's fully chunky"). It was as thick as a canvas pixel and lay on
+' the edge pixels. Now it is a window pixel wide and lies just outside them: the outlines are kept
+' in window px and SCREEN_upscale_rect paints them after it enlarged the canvas (ANTS_put). At
+' display scale 1, and in the lightbox's panes (a view of their own), they go on the canvas.
+'
+$INCLUDEONCE
+
+''
+' Before outlines are drawn: into which list (0 anew every frame, 1 with the scene). Empties it.
+SUB ANTS_begin (which AS INTEGER)
+    DECLARE LIBRARY "../native/ants"
+        SUB gj_ants_look (BYVAL c1 AS _UNSIGNED LONG, BYVAL c2 AS _UNSIGNED LONG)
+        SUB gj_ants_clear (BYVAL which AS LONG)
+        FUNCTION gj_ants_count& (BYVAL which AS LONG)
+        SUB gj_ants_box (BYVAL which AS LONG, BYVAL ox AS DOUBLE, BYVAL oy AS DOUBLE, BYVAL z AS DOUBLE, BYVAL x AS LONG, BYVAL y AS LONG, BYVAL w AS LONG, BYVAL h AS LONG, BYVAL t AS LONG)
+        FUNCTION gj_ants_mask& (BYVAL mask AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG)
+        SUB gj_ants_mask_add (BYVAL which AS LONG, BYVAL ox AS DOUBLE, BYVAL oy AS DOUBLE, BYVAL z AS DOUBLE, BYVAL t AS LONG)
+        SUB gj_ants_line (BYVAL which AS LONG, BYVAL x1 AS DOUBLE, BYVAL y1 AS DOUBLE, BYVAL x2 AS DOUBLE, BYVAL y2 AS DOUBLE, BYVAL col AS _UNSIGNED LONG, BYVAL at AS DOUBLE)
+        SUB gj_ants_ellipse (BYVAL which AS LONG, BYVAL cx AS DOUBLE, BYVAL cy AS DOUBLE, BYVAL rx AS DOUBLE, BYVAL ry AS DOUBLE)
+        SUB gj_ants_put (BYVAL which AS LONG, BYVAL dst AS _OFFSET, BYVAL dw AS LONG, BYVAL dh AS LONG, BYVAL gui AS _OFFSET, BYVAL gw AS LONG, BYVAL sc AS LONG, BYVAL x1 AS LONG, BYVAL y1 AS LONG, BYVAL x2 AS LONG, BYVAL y2 AS LONG, BYVAL phase AS LONG, BYVAL t AS LONG)
+    END DECLARE
+    ANTS_LIST = which
+    gj_ants_clear which
+    gj_ants_look CFG.ANTS_COLOR_1~&, CFG.ANTS_COLOR_2~&
+END SUB
+
+''
+' How thick, in px of a screen with sc of them a viewport px (Settings > GRID > SELECTION OUTLINE: 1 - 3 times).
+FUNCTION ANTS_thick% (sc AS INTEGER)
+    ANTS_thick% = _MAX(1, sc \ 2) * _MAX(1, _MIN(3, CFG.ANTS_WIDTH%))
+END FUNCTION
+
+''
+' The view as it is now (the lightbox swaps zoom, offset and SCRN.CANVAS& for a pane's). ANTS_close after.
+SUB ANTS_open ()
+    DIM dx AS LONG, dy AS LONG, zw AS LONG, zh AS LONG
+    ANTS_NOW = ANTS_LIST: ANTS_SC = SCRN.displayScale%
+    IF ANTS_SC < 2 _ORELSE ANIM_LB.overlay THEN ANTS_NOW = 2: ANTS_SC = 1: gj_ants_clear 2
+    zw = SCRN.canvasW& * SCRN.zoom!: zh = SCRN.canvasH& * SCRN.zoom!
+    dx = (SCRN.w& - zw) \ 2 + SCRN.offsetX% + SCRN.panelShiftX%
+    dy = (SCRN.h& - zh) \ 2 + SCRN.offsetY% + SCRN.panelShiftY%
+    ANTS_OX = dx * ANTS_SC: ANTS_OY = dy * ANTS_SC: ANTS_Z = SCRN.zoom! * ANTS_SC
+END SUB
+
+SUB ANTS_close ()
+    DIM m AS _MEM
+    IF ANTS_NOW <> 2 _ORELSE SCRN.CANVAS& >= -1 THEN EXIT SUB
+    m = _MEMIMAGE(SCRN.CANVAS&)
+    gj_ants_put 2, m.OFFSET, _WIDTH(SCRN.CANVAS&), _HEIGHT(SCRN.CANVAS&), 0, 0, 1, 0, 0, _WIDTH(SCRN.CANVAS&) - 1, _HEIGHT(SCRN.CANVAS&) - 1, ANTS_PHASE, ANTS_thick%(1)
+    _MEMFREE m
+    gj_ants_clear 2
+END SUB
+
+''
+' Round a box of canvas pixels.
+SUB ANTS_box (x AS LONG, y AS LONG, w AS LONG, h AS LONG)
+    ANTS_open
+    gj_ants_box ANTS_NOW, ANTS_OX, ANTS_OY, ANTS_Z, x, y, w, h, ANTS_thick%(ANTS_SC)
+    ANTS_close
+END SUB
+
+''
+' Round what a mask (canvas size) selects; fresh = the mask changed since the last call.
+SUB ANTS_mask (mask AS LONG, fresh AS INTEGER)
+    DIM m AS _MEM, n AS LONG
+    IF fresh THEN
+        m = _MEMIMAGE(mask)
+        n = gj_ants_mask&(m.OFFSET, _WIDTH(mask), _HEIGHT(mask))
+        _MEMFREE m
+        IF n = 0 THEN EXIT SUB
+    END IF
+    ANTS_open
+    gj_ants_mask_add ANTS_NOW, ANTS_OX, ANTS_OY, ANTS_Z, ANTS_thick%(ANTS_SC)
+    ANTS_close
+END SUB
+
+''
+' The path of a selection being drawn, canvas px (the middle of a pixel): col (white = color 1), color 2 beside it.
+SUB ANTS_line (x1 AS LONG, y1 AS LONG, x2 AS LONG, y2 AS LONG, col AS _UNSIGNED LONG)
+    DIM c AS _UNSIGNED LONG
+    c = col: IF (c AND &HFFFFFF~&) = &HFFFFFF~& THEN c = (c AND &HFF000000~&) OR (CFG.ANTS_COLOR_1~& AND &HFFFFFF~&)
+    gj_ants_line ANTS_NOW, ANTS_OX + (x1 + 0.5) * ANTS_Z, ANTS_OY + (y1 + 0.5) * ANTS_Z, ANTS_OX + (x2 + 0.5) * ANTS_Z, ANTS_OY + (y2 + 0.5) * ANTS_Z, c, 0
+END SUB
+
+SUB ANTS_ellipse (cx AS DOUBLE, cy AS DOUBLE, rx AS DOUBLE, ry AS DOUBLE)
+    gj_ants_ellipse ANTS_NOW, ANTS_OX + cx * ANTS_Z, ANTS_OY + cy * ANTS_Z, rx * ANTS_Z, ry * ANTS_Z
+END SUB
+
+''
+' They march: before a frame that paints all of them (not while a menu is open: only what changed
+' is painted then).
+SUB ANTS_tick ()
+    IF MENUBAR_is_open% = 0 THEN ANTS_PHASE = INT(TIMER(.001) * 8)
+END SUB
+
+''
+' Viewport rect (x1, y1)-(x2, y2) was just enlarged onto screen 0 (SCREEN_upscale_rect, the sizes
+' checked there): the outlines over it, not over panels.
+SUB ANTS_put (x1 AS LONG, y1 AS LONG, x2 AS LONG, y2 AS LONG)
+    DIM g AS _MEM, d AS _MEM, k AS INTEGER, sc AS LONG
+    IF gj_ants_count&(0) + gj_ants_count&(1) = 0 _ORELSE SCRN.GUI& >= -1 THEN EXIT SUB
+    IF _WIDTH(SCRN.GUI&) <> SCRN.w& _ORELSE _HEIGHT(SCRN.GUI&) <> SCRN.h& THEN EXIT SUB
+    sc = SCRN.displayScale%
+    g = _MEMIMAGE(SCRN.GUI&): d = _MEMIMAGE(0)
+    FOR k = 1 TO 0 STEP -1
+        gj_ants_put k, d.OFFSET, _WIDTH(0), _HEIGHT(0), g.OFFSET, SCRN.w&, sc, x1, y1, x2, y2, ANTS_PHASE * sc, ANTS_thick%(SCRN.displayScale%)
+    NEXT k
+    _MEMFREE g: _MEMFREE d
+END SUB

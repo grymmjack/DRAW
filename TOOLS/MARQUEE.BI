@@ -96,7 +96,6 @@ TYPE MARQUEE_OBJ
     WAND_MAX_X         AS INTEGER      ' Bounding box of mask selection (max X)
     WAND_MAX_Y         AS INTEGER      ' Bounding box of mask selection (max Y)
     WAND_HAS_SELECTION AS INTEGER      ' Whether mask-based selection is active
-    WAND_EDGE_COUNT    AS LONG         ' Number of cached edge pixels
     WAND_EDGE_DIRTY    AS INTEGER      ' TRUE when edge cache needs rebuild
     USER_CREATED       AS INTEGER      ' TRUE if user manually created selection (vs auto for move)
     SELECTION_MODE     AS INTEGER      ' Selection mode: 0 = replace, 1 = add (Shift), 2 = subtract (Alt)
@@ -153,8 +152,6 @@ DIM SHARED SEL_POINTS_X(SEL_MAX_POINTS) AS INTEGER
 DIM SHARED SEL_POINTS_Y(SEL_MAX_POINTS) AS INTEGER
 
 ' Cached edge pixel coordinates for wand outline (rebuilt when selection changes)
-DIM SHARED WAND_EDGE_X(0) AS INTEGER
-DIM SHARED WAND_EDGE_Y(0) AS INTEGER
 
 
 ' Magic Wand functions

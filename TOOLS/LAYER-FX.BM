@@ -35,7 +35,7 @@ FUNCTION LFX_has% (slot AS INTEGER) ' ... with something in it that shows?
     IF LAYERS(slot).imgHandle& = 0 THEN EXIT FUNCTION
     id = LAYERS(slot).historyId&
     FOR i = 1 TO LFX_N
-        IF LFX_ID(i) = id _ANDALSO LFX_ON(i) <> 0 _ANDALSO LFX_MIX(i) > 0 THEN LFX_has% = -1: EXIT FUNCTION
+        IF LFX_ID(i) = id _ANDALSO LFX_shows%(i) THEN LFX_has% = -1: EXIT FUNCTION
     NEXT i
 END FUNCTION
 
@@ -76,7 +76,240 @@ SUB LFX_put_state (id AS LONG, st AS STRING)
     LFX_changed
 END SUB
 
+' =============================================================================
+' Keys (see LAYER-FX.BI)
+' =============================================================================
+FUNCTION LFX_plain$ (v AS STRING) ' values without the ~KEYS line
+    DIM p AS LONG, e AS LONG
+    LFX_plain$ = v: IF INSTR(v, "~KEYS=") = 0 THEN EXIT FUNCTION
+    p = 1: IF LEFT$(v, 6) <> "~KEYS=" THEN p = INSTR(v, CHR$(10) + "~KEYS=") + 1: IF p = 1 THEN EXIT FUNCTION
+    e = INSTR(p, v, CHR$(10)): IF e = 0 THEN e = LEN(v)
+    LFX_plain$ = LEFT$(v, p - 1) + MID$(v, e + 1)
+END FUNCTION
+
+SUB LFX_keys_sync
+    DIM e AS INTEGER, t AS STRING, ok AS INTEGER, ch AS INTEGER
+    FOR e = 1 TO LFX_KEYED_MAX
+        t = "": IF e <= LFX_N THEN IF INSTR(LFX_VALS(e), "~KEYS=") THEN t = CLAY_val_of$(LFX_VALS(e), "~KEYS", ok)
+        IF t = LFX_KSEEN(e) THEN _CONTINUE
+        IF LEN(t) THEN CLAY_lanes_put CLAY_MAX + e, _BASE64DECODE$(t) ELSE CLAY_lanes_clear CLAY_MAX + e
+        LFX_KSEEN(e) = t: ch = -1
+    NEXT e
+    IF ch THEN ANIM_LB_changed
+END SUB
+
+FUNCTION LFX_keys_store% (e AS INTEGER) ' the row into the entry's values: TRUE = they changed
+    DIM t AS STRING
+    IF e < 1 _ORELSE e > LFX_KEYED_MAX _ORELSE e > LFX_N THEN EXIT FUNCTION
+    t = CLAY_lanes$(CLAY_MAX + e): IF LEN(t) THEN t = _BASE64ENCODE$(t)
+    IF t = LFX_KSEEN(e) THEN EXIT FUNCTION
+    LFX_VALS(e) = LFX_plain$(LFX_VALS(e)): IF LEN(t) THEN LFX_VALS(e) = LFX_VALS(e) + "~KEYS=" + t + CHR$(10)
+    LFX_KSEEN(e) = t: LFX_keys_store% = -1
+END FUNCTION
+
+FUNCTION LFX_keys_line$ (e AS INTEGER) ' ... to put after values made anew
+    IF e < 1 _ORELSE e > LFX_KEYED_MAX THEN EXIT FUNCTION
+    IF LEN(LFX_KSEEN(e)) THEN LFX_keys_line$ = "~KEYS=" + LFX_KSEEN(e) + CHR$(10)
+END FUNCTION
+
+FUNCTION LFX_keys_flush% (slot AS INTEGER, prune AS INTEGER) ' ... of all of the layer's effects (an X-sheet edit)
+    DIM e AS INTEGER
+    FOR e = 1 TO _MIN(LFX_N, LFX_KEYED_MAX)
+        IF LFX_ID(e) = LAYERS(slot).historyId& THEN
+            IF prune THEN CLAY_xl_prune CLAY_MAX + e
+            IF LFX_keys_store%(e) THEN LFX_keys_flush% = -1
+        END IF
+    NEXT e
+END FUNCTION
+
+FUNCTION LFX_keyed% (e AS INTEGER) ' some of entry e's settings change over the frames
+    IF e < 1 _ORELSE e > LFX_KEYED_MAX THEN EXIT FUNCTION
+    IF CLAY_LN_N(CLAY_MAX + e) THEN LFX_keyed% = ANIM_has_frames%
+END FUNCTION
+
+FUNCTION LFX_lane_of% (e AS INTEGER, nm AS STRING)
+    IF e >= 1 _ANDALSO e <= LFX_KEYED_MAX THEN LFX_lane_of% = CLAY_lane_of%(CLAY_MAX + e, nm)
+END FUNCTION
+
+FUNCTION LFX_shows% (e AS INTEGER) ' it is on, and there is some of it on some frame
+    IF LFX_ON(e) = 0 THEN EXIT FUNCTION
+    IF LFX_MIX(e) > 0 THEN LFX_shows% = -1: EXIT FUNCTION
+    IF LFX_keyed%(e) THEN LFX_shows% = (LFX_lane_of%(e, "@MIX") > 0)
+END FUNCTION
+
+''
+' Entry e's values / its MIX on document frame f (0 = no frames); inF = the frame its keys count from.
+FUNCTION LFX_vals_at$ (e AS INTEGER, f AS INTEGER, inF AS INTEGER)
+    DIM v AS STRING, i AS INTEGER, k AS INTEGER, x AS SINGLE, nm AS STRING, st AS DOUBLE
+    v = LFX_plain$(LFX_VALS(e)): LFX_vals_at$ = v
+    IF f < 1 _ORELSE LFX_keyed%(e) = 0 THEN EXIT FUNCTION
+    k = CLAY_MAX + e
+    FOR i = 1 TO CLAY_LN_N(k)
+        nm = CLAY_LN_NAME(k, i): IF nm = "@MIX" THEN _CONTINUE
+        x = CLIP_lane_keyed!(CLAY_LN_KEYS(k, i), f - inF, LFX_lane_dflt!(e, i))
+        SELECT CASE CLAY_LN_KIND(k, i)
+            CASE CLAY_LK_CHECK: v = CLAY_val_put$(v, nm, _IIF(x < -0.5, "1", "0"))
+            CASE CLAY_LK_CHOICE: v = CLAY_val_put$(v, nm, _TOSTR$(CLNG(x)))
+            CASE ELSE: st = CLAY_LN_STEP(k, i): v = CLAY_val_put$(v, nm, CLAY_num$(_IIF(st > 0, _ROUND(x / _MAX(st, 1E-6)) * st, x)))
+        END SELECT
+    NEXT i
+    LFX_vals_at$ = v
+END FUNCTION
+
+FUNCTION LFX_mix_at% (e AS INTEGER, f AS INTEGER, inF AS INTEGER)
+    DIM i AS INTEGER
+    LFX_mix_at% = LFX_MIX(e): IF f < 1 _ORELSE LFX_keyed%(e) = 0 THEN EXIT FUNCTION
+    i = LFX_lane_of%(e, "@MIX"): IF i THEN LFX_mix_at% = _MAX(0, _MIN(100, CLNG(CLIP_lane_keyed!(CLAY_LN_KEYS(CLAY_MAX + e, i), f - inF, LFX_MIX(e)))))
+END FUNCTION
+
+FUNCTION LFX_lane_dflt! (e AS INTEGER, i AS INTEGER) ' the value it has where it has no keys
+    DIM ok AS INTEGER, k AS INTEGER, t AS STRING
+    k = CLAY_MAX + e: IF e < 1 _ORELSE e > LFX_N _ORELSE i < 1 _ORELSE i > CLAY_LN_N(k) THEN EXIT FUNCTION
+    IF CLAY_LN_NAME(k, i) = "@MIX" THEN LFX_lane_dflt! = LFX_MIX(e): EXIT FUNCTION
+    t = CLAY_val_of$(LFX_VALS(e), CLAY_LN_NAME(k, i), ok)
+    LFX_lane_dflt! = LFX_key_num!(t, CLAY_LN_KIND(k, i))
+END FUNCTION
+
+FUNCTION LFX_key_num! (t AS STRING, kind AS INTEGER) ' a setting's text as a key's value (a checkbox: -1 / 0)
+    LFX_key_num! = VAL(t): IF kind = CLAY_LK_CHECK THEN LFX_key_num! = (VAL(t) <> 0 _ORELSE LCASE$(t) = "true")
+END FUNCTION
+
+FUNCTION LFX_lane_name$ (e AS INTEGER, i AS INTEGER)
+    DIM nm AS STRING
+    IF e < 1 _ORELSE e > LFX_N THEN EXIT FUNCTION
+    nm = CLAY_LN_NAME(CLAY_MAX + e, i)
+    IF nm = "@MIX" THEN
+        nm = "MIX"
+    ELSE
+        nm = LFX_label$(e, nm)
+    END IF
+    LFX_lane_name$ = nm + " (" + LFX_name$(e) + ")"
+END FUNCTION
+
+SUB LFX_can_key (nm AS STRING, kind AS INTEGER, lo AS SINGLE, hi AS SINGLE, stp AS SINGLE, opt AS STRING)
+    IF LFX_KA_N >= LFX_KEYABLE_MAX THEN EXIT SUB
+    LFX_KA_N = LFX_KA_N + 1: LFX_KA_NM(LFX_KA_N) = nm: LFX_KA(LFX_KA_N).kind = kind: LFX_KA(LFX_KA_N).lo = lo: LFX_KA(LFX_KA_N).hi = hi: LFX_KA(LFX_KA_N).stp = stp: LFX_KA_OPT(LFX_KA_N) = opt
+END SUB
+
+''
+' Entry e's settings that can have keys, in LFX_KA(1 ... LFX_KA_N): its MIX, then a shader's numbers,
+' checkboxes, lists, points and TIME (not its colors and pictures; a code effect: its MIX).
+SUB LFX_keyables (e AS INTEGER)
+    DIM i AS INTEGER, a AS STRING, nm AS STRING, o AS STRING, isInt AS INTEGER
+    LFX_KA_N = 0: LFX_can_key "@MIX", CLAY_LK_NUM, 0, 100, 1, ""
+    IF LFX_KIND(e) <> LFX_SHADER THEN EXIT SUB
+    SHD_inputs LFX_SRC(e)
+    FOR i = 1 TO SHD_INN
+        a = SHD_IN_ATTR(i): nm = UCASE$(SHD_IN_NAME(i)): isInt = (SHD_IN_KIND(i) = SHD_INT)
+        SELECT CASE SHD_IN_KIND(i)
+            CASE SHD_FLOAT, SHD_INT: LFX_can_key nm, CLAY_LK_NUM, VAL(SHD_attr$(a, "min", "0")), VAL(SHD_attr$(a, "max", _IIF(isInt, "10", "1"))), VAL(SHD_attr$(a, "step", _IIF(isInt, "1", "0.01"))), ""
+            CASE SHD_BOOL: LFX_can_key nm, CLAY_LK_CHECK, -1, 0, 0, ""
+            CASE SHD_LIST: o = UCASE$(AI_replace$(SHD_attr$(a, "choices", ""), ",", CHR$(10))) + CHR$(10): LFX_can_key nm, CLAY_LK_CHOICE, 0, LFX_lf_count%(o) - 1, 1, o
+            CASE SHD_POINT_IN: LFX_can_key nm + "_X", CLAY_LK_NUM, -1, 2, 0.01, "": LFX_can_key nm + "_Y", CLAY_LK_NUM, -1, 2, 0.01, ""
+        END SELECT
+    NEXT i
+    IF SHD_uses_time%(LFX_SRC(e)) THEN LFX_can_key "TIME", CLAY_LK_NUM, -9999, 9999, 0.1, ""
+END SUB
+
+FUNCTION LFX_lf_count% (s AS STRING)
+    DIM i AS LONG, n AS INTEGER
+    FOR i = 1 TO LEN(s): n = n - (ASC(s, i) = 10): NEXT i
+    LFX_lf_count% = n
+END FUNCTION
+
+''
+' Setting nm of entry e gets a key with the value t (its text) at frame rel (from 1); remove: the key there
+' goes. In its values at once (LFX_changed and the undo step are the caller's). FALSE: it can't have keys.
+FUNCTION LFX_key% (e AS INTEGER, nm AS STRING, rel AS INTEGER, t AS STRING, remove AS INTEGER)
+    DIM i AS INTEGER, j AS INTEGER, k AS INTEGER, r AS INTEGER
+    IF e < 1 _ORELSE e > LFX_KEYED_MAX _ORELSE e > LFX_N _ORELSE rel < 1 THEN EXIT FUNCTION
+    k = CLAY_MAX + e: i = CLAY_lane_of%(k, nm)
+    IF i = 0 THEN
+        IF remove THEN EXIT FUNCTION
+        LFX_keyables e
+        FOR j = 1 TO LFX_KA_N: IF LFX_KA_NM(j) = nm THEN i = CLAY_lane_add%(k, nm, LFX_KA(j).stp, LFX_KA(j).kind, LFX_KA(j).lo, LFX_KA(j).hi, LFX_KA_OPT(j)): EXIT FOR
+        NEXT j
+        IF i = 0 THEN EXIT FUNCTION
+    END IF
+    CLAY_lane_key k, i, rel, CLAY_lane_clamp!(k, i, LFX_key_num!(t, CLAY_LN_KIND(k, i))), remove
+    r = LFX_keys_store%(e): LFX_key% = -1
+END FUNCTION
+
+FUNCTION LFX_lanes_n% (slot AS INTEGER) ' the keyed settings of all of the layer's effects: rows of the X-sheet
+    DIM e AS INTEGER, n AS INTEGER
+    IF LFX_N = 0 _ORELSE slot < 1 _ORELSE slot > MAX_LAYERS THEN EXIT FUNCTION
+    FOR e = 1 TO _MIN(LFX_N, LFX_KEYED_MAX): IF LFX_ID(e) = LAYERS(slot).historyId& THEN n = n + CLAY_LN_N(CLAY_MAX + e)
+    NEXT e
+    LFX_lanes_n% = n
+END FUNCTION
+
+FUNCTION LFX_lane_id% (slot AS INTEGER, j AS INTEGER) ' the j-th of them as an X-sheet lane id
+    DIM e AS INTEGER, n AS INTEGER
+    n = j
+    FOR e = 1 TO _MIN(LFX_N, LFX_KEYED_MAX)
+        IF LFX_ID(e) <> LAYERS(slot).historyId& THEN _CONTINUE
+        IF n <= CLAY_LN_N(CLAY_MAX + e) THEN LFX_lane_id% = CLAY_xl_id%(CLAY_MAX + e, n): EXIT FUNCTION
+        n = n - CLAY_LN_N(CLAY_MAX + e)
+    NEXT e
+END FUNCTION
+
+''
+' The X-sheet's + LANE menu: a second menu for each of the layer's effects with the settings that have no
+' keys yet; n rows so far. LFX_menu_pick: row v of them (a key on the current frame at the value it has).
+SUB LFX_menu_add (slot AS INTEGER, n AS INTEGER)
+    DIM i AS INTEGER, j AS INTEGER, e AS INTEGER, first AS INTEGER, t AS STRING
+    LFX_MENU_N = 0
+    FOR i = 1 TO LFX_count%(LAYERS(slot).historyId&)
+        e = LFX_at%(LAYERS(slot).historyId&, i): IF e > LFX_KEYED_MAX THEN EXIT FOR
+        LFX_keyables e: first = -1
+        FOR j = 1 TO LFX_KA_N
+            IF LFX_lane_of%(e, LFX_KA_NM(j)) _ORELSE LFX_MENU_N >= UBOUND(LFX_MENU_E) _ORELSE n >= POPUP_MENU_MAX_ITEMS - 2 THEN _CONTINUE
+            IF first THEN
+                IF LFX_MENU_N = 0 _ANDALSO n > 0 THEN POPUP_MENU_set_item n, "", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
+                POPUP_MENU_sub_begin n, LFX_name$(e), "": first = 0
+            END IF
+            LFX_MENU_N = LFX_MENU_N + 1: LFX_MENU_E(LFX_MENU_N) = e: LFX_MENU_NM(LFX_MENU_N) = LFX_KA_NM(j)
+            t = LFX_KA_NM(j): IF t = "@MIX" THEN t = "MIX"
+            POPUP_MENU_set_item n, LFX_label$(e, t), "", XL_V_FX + LFX_MENU_N, 0: n = n + 1
+        NEXT j
+        IF first = 0 THEN POPUP_MENU_sub_end
+    NEXT i
+END SUB
+
+FUNCTION LFX_is_check% (e AS INTEGER, nm AS STRING)
+    DIM j AS INTEGER
+    LFX_keyables e
+    FOR j = 1 TO LFX_KA_N: IF LFX_KA_NM(j) = nm THEN LFX_is_check% = (LFX_KA(j).kind = CLAY_LK_CHECK): EXIT FUNCTION
+    NEXT j
+END FUNCTION
+
+FUNCTION LFX_label$ (e AS INTEGER, nm AS STRING) ' setting nm as the form says it
+    DIM j AS INTEGER, n AS STRING, s AS STRING
+    LFX_label$ = nm: IF LFX_KIND(e) <> LFX_SHADER _ORELSE nm = "@MIX" THEN EXIT FUNCTION
+    SHD_inputs LFX_SRC(e): n = nm
+    IF RIGHT$(nm, 2) = "_X" _ORELSE RIGHT$(nm, 2) = "_Y" THEN n = LEFT$(nm, LEN(nm) - 2): s = " " + RIGHT$(nm, 1)
+    FOR j = 1 TO SHD_INN
+        IF UCASE$(SHD_IN_NAME(j)) = nm THEN LFX_label$ = UCASE$(SHD_attr$(SHD_IN_ATTR(j), "label", nm)): EXIT FUNCTION
+        IF LEN(s) THEN IF UCASE$(SHD_IN_NAME(j)) = n THEN LFX_label$ = UCASE$(SHD_attr$(SHD_IN_ATTR(j), "label", n)) + s: EXIT FUNCTION
+    NEXT j
+END FUNCTION
+
+SUB LFX_menu_pick (slot AS INTEGER, v AS INTEGER)
+    DIM e AS INTEGER, nm AS STRING, before AS STRING, t AS STRING, ok AS INTEGER, rel AS INTEGER
+    IF v < 1 _ORELSE v > LFX_MENU_N THEN EXIT SUB
+    e = LFX_MENU_E(v): nm = LFX_MENU_NM(v): IF e > LFX_N THEN EXIT SUB
+    IF LFX_ID(e) <> LAYERS(slot).historyId& THEN EXIT SUB
+    before = LFX_state$(LFX_ID(e)): rel = _MAX(1, ANIM.current - ANIM_XL_in%(slot) + 1)
+    IF nm = "@MIX" THEN t = _TOSTR$(LFX_MIX(e)) ELSE t = CLAY_val_of$(LFX_VALS(e), nm, ok)
+    IF LFX_key%(e, nm, rel, t, 0) = 0 THEN EXIT SUB
+    LFX_changed: LFX_record slot, before, "Live Effect Keyframe"
+    IF ANIM_XL_is_open%(slot) = 0 THEN ANIM_XL_toggle slot
+    ANIM_LB_changed
+    STATUS_flash LFX_lane_name$(e, LFX_lane_of%(e, nm)) + ": A KEY ON FRAME" + STR$(ANIM.current)
+END SUB
+
 SUB LFX_changed ()
+    LFX_keys_sync
     LFX_GEN = LFX_GEN + 1
     BLEND_invalidate_cache: INVALIDATE_canvas: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE: GUI_NEEDS_REDRAW% = TRUE
 END SUB
@@ -97,7 +330,7 @@ SUB LFX_new_document ()
     DIM i AS INTEGER
     FOR i = LFX_N TO 1 STEP -1: LFX_remove i: NEXT i
     FOR i = 1 TO MAX_LAYERS: LFX_free i: NEXT i
-    LFX_job_stop: LFX_SEL = 0: LFX_FAILED_SIG = "": LFXP_OPEN = 0: LFXP_SHUT = 0: LFXP_BEFORE = ""
+    LFX_job_stop: LFX_SEL = 0: LFX_FAILED_SIG = "": LFXP_OPEN = 0: LFXP_SHUT = 0: LFXP_BEFORE = "": LFX_keys_sync
 END SUB
 
 SUB LFX_free (slot AS INTEGER)
@@ -120,7 +353,7 @@ FUNCTION LFX_make_sig$ (slot AS INTEGER, src AS LONG, below AS LONG)
     DIM i AS INTEGER, j AS INTEGER, s AS STRING, id AS LONG, t AS INTEGER, ok AS INTEGER
     id = LAYERS(slot).historyId&
     s = MKL$(id) + MKL$(LFX_GEN) + MKD$(SHD_hash#(src)) + MKI$(_WIDTH(src)) + MKI$(_HEIGHT(src)) + MKI$(LAYERS(slot).apronW%) + MKI$(LAYERS(slot).apronH%)
-    IF ANIM_has_frames% THEN s = s + CLIP_layout_sig$
+    IF ANIM_has_frames% THEN s = s + CLIP_layout_sig$ + MKI$(ANIM_XL_in%(slot))
     FOR i = 1 TO LFX_N
         IF LFX_ID(i) <> id _ORELSE LFX_ON(i) = 0 _ORELSE LFX_KIND(i) <> LFX_SHADER THEN _CONTINUE
         IF INSTR(LFX_SRC(i), "uPalette") THEN s = s + CODEL_hash$(DSTRX_palette$)
@@ -138,9 +371,9 @@ END FUNCTION
 ' The shaders who(1 ... n), one after the other, over the canvas part of cur (each frame by itself).
 ' full: at full mix (the caller mixes). FALSE: SHD_ERR.
 FUNCTION LFX_shaders% (slot AS INTEGER, cur AS LONG, who() AS INTEGER, n AS INTEGER, full AS INTEGER, below AS LONG)
-    DIM f AS INTEGER, nf AS INTEGER, j AS INTEGER, cx AS LONG, cy AS LONG, cw AS LONG, ch AS LONG, ax AS LONG, ay AS LONG, m AS _MEM, t AS DOUBLE, ok AS INTEGER, fr AS INTEGER, e AS INTEGER
+    DIM f AS INTEGER, nf AS INTEGER, j AS INTEGER, cx AS LONG, cy AS LONG, cw AS LONG, ch AS LONG, ax AS LONG, ay AS LONG, m AS _MEM, t AS DOUBLE, ok AS INTEGER, fr AS INTEGER, e AS INTEGER, v AS STRING, inF AS INTEGER
     ax = LAYERS(slot).apronW%: ay = LAYERS(slot).apronH%: IF LAYERS(slot).layerType% = LAYER_TYPE_GROUP THEN ax = 0: ay = 0
-    nf = 1: fr = ANIM_has_frames%: IF fr THEN nf = ANIM.count
+    nf = 1: fr = ANIM_has_frames%: IF fr THEN nf = ANIM.count: inF = ANIM_XL_in%(slot)
     shp_begin: m = _MEMIMAGE(cur)
     FOR f = 1 TO nf
         cx = 0: cy = 0: cw = SCRN.canvasW&: ch = SCRN.canvasH&: t = 0
@@ -148,8 +381,8 @@ FUNCTION LFX_shaders% (slot AS INTEGER, cur AS LONG, who() AS INTEGER, n AS INTE
         IF fr THEN t = SHD_frame_time#(f)
         shp_chain m.OFFSET, _WIDTH(cur), ax + cx, ay + cy, cw, ch
         FOR j = 1 TO n
-            e = who(j): shp_pass LFX_SRC(e), LEN(LFX_SRC(e)), _IIF(full, 1, LFX_MIX(e) / 100)
-            SHD_set_inputs LFX_SRC(e), LFX_VALS(e), "", _IIF(fr, f, 0), t + _IIF(LFX_live%(e), SHD_live_time#, 0) + VAL(CLAY_val_of$(LFX_VALS(e), "TIME", ok)), below, cx, cy, cw, ch
+            e = who(j): v = LFX_vals_at$(e, _IIF(fr, f, 0), inF): shp_pass LFX_SRC(e), LEN(LFX_SRC(e)), _IIF(full, 1, LFX_mix_at%(e, _IIF(fr, f, 0), inF) / 100)
+            SHD_set_inputs LFX_SRC(e), v, "", _IIF(fr, f, 0), t + _IIF(LFX_live%(e), SHD_live_time#, 0) + VAL(CLAY_val_of$(v, "TIME", ok)), below, cx, cy, cw, ch
         NEXT j
     NEXT f
     IF SHD_run% THEN
@@ -192,13 +425,13 @@ FUNCTION LFX_build% (slot AS INTEGER, src AS LONG, below AS LONG)
     id = LAYERS(slot).historyId&: r = 1
     cur = _COPYIMAGE(src, 32): IF cur >= -1 THEN EXIT FUNCTION
     FOR i = 1 TO LFX_N
-        IF LFX_ID(i) <> id _ORELSE LFX_ON(i) = 0 _ORELSE LFX_MIX(i) <= 0 THEN _CONTINUE
+        IF LFX_ID(i) <> id _ORELSE LFX_shows%(i) = 0 THEN _CONTINUE
         IF LFX_KIND(i) = LFX_SHADER _ANDALSO LFX_BLEND(i) = BLEND_NORMAL THEN n = n + 1: who(n) = i: _CONTINUE
         r = _MIN(r, LFX_batch%(slot, cur, who(), n, 0, below)): n = 0
         IF LFX_KIND(i) = LFX_SHADER THEN ' its picture blended over what went in
             tmp = _COPYIMAGE(cur, 32): one(1) = i
             r = _MIN(r, LFX_batch%(slot, tmp, one(), 1, -1, below))
-            IF LEN(LFX_ERR(i)) = 0 THEN LAYER_blend_composite cur, tmp, LFX_BLEND(i), LFX_MIX(i) * 255& \ 100
+            IF LEN(LFX_ERR(i)) = 0 THEN LFX_lay slot, cur, tmp, i
             _FREEIMAGE tmp
         ELSE
             r = _MIN(r, LFX_program%(slot, cur, i))
@@ -210,6 +443,20 @@ FUNCTION LFX_build% (slot AS INTEGER, src AS LONG, below AS LONG)
     LFX_IMG(slot) = cur: LFX_STALE(slot) = 0: LFX_BUILDS = LFX_BUILDS + 1: LFX_build% = -1
     LAYERS(slot).apronCacheValid% = FALSE: LAYERS(slot).opacityCacheVal% = -1
 END FUNCTION
+
+''
+' Picture p (entry e at full, as big as cur) over cur with its blend mode and MIX: a keyed MIX frame by frame.
+SUB LFX_lay (slot AS INTEGER, cur AS LONG, p AS LONG, e AS INTEGER)
+    DIM f AS INTEGER, x AS LONG, y AS LONG, w AS LONG, h AS LONG, ax AS LONG, ay AS LONG, inF AS INTEGER, mx AS INTEGER
+    IF LFX_keyed%(e) = 0 _ORELSE LFX_lane_of%(e, "@MIX") = 0 THEN LAYER_blend_composite cur, p, LFX_BLEND(e), LFX_MIX(e) * 255& \ 100: EXIT SUB
+    ax = LAYERS(slot).apronW%: ay = LAYERS(slot).apronH%: IF LAYERS(slot).layerType% = LAYER_TYPE_GROUP THEN ax = 0: ay = 0
+    inF = ANIM_XL_in%(slot)
+    FOR f = 1 TO ANIM.count
+        IF ANIM_cell_rect%(f, x, y, w, h) = 0 THEN EXIT FOR
+        mx = LFX_mix_at%(e, f, inF)
+        IF mx > 0 THEN LAYER_blend_composite_region cur, p, LFX_BLEND(e), mx * 255& \ 100, ax + x, ay + y, ax + x + w - 1, ay + y + h - 1
+    NEXT f
+END SUB
 
 ' =============================================================================
 ' Code effects in a stack
@@ -223,7 +470,7 @@ FUNCTION LFX_program% (slot AS INTEGER, cur AS LONG, e AS INTEGER)
     ax = LAYERS(slot).apronW%: ay = LAYERS(slot).apronH%: IF LAYERS(slot).layerType% = LAYER_TYPE_GROUP THEN ax = 0: ay = 0
     w = SCRN.canvasW&: h = SCRN.canvasH&
     im = _NEWIMAGE(w, h, 32): _DONTBLEND im: _PUTIMAGE (0, 0), cur, im, (ax, ay)-(ax + w - 1, ay + h - 1): _BLEND im
-    sig = LFX_PATH(e) + "|" + STR$(gj_file_stamp&&(LFX_PATH(e) + CHR$(0))) + "|" + LFX_VALS(e) + "|" + MKD$(SHD_hash#(im)) + MKI$(w) + MKI$(h)
+    sig = LFX_PATH(e) + "|" + STR$(gj_file_stamp&&(LFX_PATH(e) + CHR$(0))) + "|" + LFX_plain$(LFX_VALS(e)) + "|" + MKD$(SHD_hash#(im)) + MKI$(w) + MKI$(h)
     tag = _TOSTR$(LFX_ID(e)) + "|" + LFX_PATH(e)
     FOR i = 1 TO LFX_POOL
         IF LFX_POOL_IMG(i) < -1 THEN
@@ -239,16 +486,16 @@ FUNCTION LFX_program% (slot AS INTEGER, cur AS LONG, e AS INTEGER)
             LFX_ERR(e) = LFX_FAILED_MSG
         ELSEIF LFX_JOB.state = 0 _ORELSE LFX_JOB_SIG <> sig THEN ' (one that waits for an older input: this one instead)
             LFX_job_stop
-            LFX_JOB.state = 1: LFX_JOB.slot = slot: LFX_JOB.img = im: im = 0: LFX_JOB_SIG = sig: LFX_JOB_TAG = tag: LFX_JOB_PATH = LFX_PATH(e): LFX_JOB_VALS = LFX_VALS(e)
+            LFX_JOB.state = 1: LFX_JOB.slot = slot: LFX_JOB.img = im: im = 0: LFX_JOB_SIG = sig: LFX_JOB_TAG = tag: LFX_JOB_PATH = LFX_PATH(e): LFX_JOB_VALS = LFX_plain$(LFX_VALS(e))
         END IF
     END IF
     IF im < -1 THEN _FREEIMAGE im
     IF res = 0 THEN EXIT FUNCTION
-    IF LFX_BLEND(e) = BLEND_NORMAL THEN
+    IF LFX_BLEND(e) = BLEND_NORMAL _ANDALSO (LFX_keyed%(e) = 0 _ORELSE LFX_lane_of%(e, "@MIX") = 0) THEN
         m = _MEMIMAGE(cur): m2 = _MEMIMAGE(res): shp_mix m.OFFSET, _WIDTH(cur), ax, ay, m2.OFFSET, w, h, LFX_MIX(e) / 100: _MEMFREE m: _MEMFREE m2
     ELSE
         tmp = _COPYIMAGE(cur, 32): m = _MEMIMAGE(tmp): m2 = _MEMIMAGE(res): shp_mix m.OFFSET, _WIDTH(tmp), ax, ay, m2.OFFSET, w, h, 1: _MEMFREE m: _MEMFREE m2
-        LAYER_blend_composite cur, tmp, LFX_BLEND(e), LFX_MIX(e) * 255& \ 100: _FREEIMAGE tmp
+        LFX_lay slot, cur, tmp, e: _FREEIMAGE tmp
     END IF
 END FUNCTION
 
@@ -473,6 +720,11 @@ END FUNCTION
 FUNCTION LFX_cli_set% (slot AS INTEGER, k AS STRING, v AS STRING) ' on the entry added last
     DIM e AS INTEGER, ok AS INTEGER, i AS INTEGER, o AS STRING
     e = LFX_at%(LAYERS(slot).historyId&, LFX_count%(LAYERS(slot).historyId&)): IF e = 0 THEN EXIT FUNCTION
+    i = INSTR(k, "@")
+    IF i > 1 THEN ' NAME@FRAME: a key
+        o = UCASE$(LEFT$(k, i - 1)): IF o = "MIX" THEN o = "@MIX"
+        LFX_cli_set% = LFX_key%(e, o, VAL(MID$(k, i + 1)), v, 0): LFX_changed: EXIT FUNCTION
+    END IF
     SELECT CASE UCASE$(k)
         CASE "MIX": LFX_MIX(e) = _MAX(0, _MIN(100, VAL(v)))
         CASE "BLEND"
@@ -710,17 +962,30 @@ FUNCTION LFX_style_text$ (id AS LONG)
     LFX_style_text$ = s
 END FUNCTION
 
+''
+' Values v of a [GRAIN] in a style (the shader before FILM: AMOUNT SIZE COLORS SPEED) as FILM's: grain alone.
+FUNCTION LFX_old_grain$ (v AS STRING)
+    DIM i AS INTEGER, ok AS INTEGER, s AS STRING, a AS STRING
+    s = v
+    FOR i = 0 TO 10: s = CLAY_val_put$(s, VEC_word$("COLORGR WASHOUT TINTAMT FLICKER JITTER JUMPS WARP OFFSET DUST HAIRS SCRATCHES ", i), "0"): NEXT i
+    a = CLAY_val_of$(v, "AMOUNT", ok): s = CLAY_val_put$(s, "GRAIN", _IIF(ok, a, "15"))
+    a = CLAY_val_of$(v, "COLORS", ok): IF ok THEN IF VAL(a) THEN s = CLAY_val_put$(s, "COLORGR", "100")
+    a = CLAY_val_of$(v, "SPEED", ok): s = CLAY_val_put$(s, "RATE", _IIF(ok _ANDALSO VAL(a) >= 1, a, "12"))
+    LFX_old_grain$ = s
+END FUNCTION
+
 FUNCTION LFX_style_read$ (t AS STRING) ' as a state (effects that are not here are left out)
-    DIM p AS LONG, e AS LONG, l AS STRING, s AS STRING, q AS LONG, kind AS INTEGER, on1 AS INTEGER, mix AS INTEGER, bl AS INTEGER, path AS STRING, src AS STRING, v AS STRING, i AS INTEGER, n AS STRING
+    DIM p AS LONG, e AS LONG, l AS STRING, s AS STRING, q AS LONG, kind AS INTEGER, on1 AS INTEGER, mix AS INTEGER, bl AS INTEGER, path AS STRING, src AS STRING, v AS STRING, i AS INTEGER, n AS STRING, old AS INTEGER
     p = 1
     DO
         e = INSTR(p, t, CHR$(10)): IF e = 0 THEN e = LEN(t) + 1
         l = _TRIM$(MID$(t, p, e - p)): IF RIGHT$(l, 1) = CHR$(13) THEN l = LEFT$(l, LEN(l) - 1)
         IF LEFT$(l, 1) = "[" _ORELSE p > LEN(t) THEN
+            IF old THEN v = LFX_old_grain$(v)
             IF kind THEN s = s + CLAY_lp$(MKI$(kind) + MKI$(on1) + MKI$(mix) + MKI$(bl) + CLAY_lp$(path) + CLAY_lp$(src) + CLAY_lp$(v))
             IF p > LEN(t) THEN EXIT DO
             kind = 0: on1 = -1: mix = 100: bl = BLEND_NORMAL: v = "": src = "": n = UCASE$(MID$(l, 2, LEN(l) - 2))
-            i = SHD_find%(n)
+            i = SHD_find%(n): old = 0: IF i THEN old = (n = "GRAIN" _ANDALSO SHD_NAME(i) = "FILM")
             IF i THEN
                 kind = LFX_SHADER: path = CLAY_abs$(SHD_PATH(i)): src = CLAY_read_file$(path): v = LFX_first$(src)
             ELSE

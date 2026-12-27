@@ -37,6 +37,22 @@ CONST LFX_MAX = 256, LFX_POOL = 16
 CONST LFX_SHADER = 1, LFX_CODE = 2
 CONST LFX_CHUNK_VERSION = 1
 
+' Keys: a setting of an effect can change over the frames, on the X-sheet under its layer. Entry e's lanes are
+' row CLAY_MAX + e of the code layers' value lanes (CLAY_LN_*, TOOLS/CODE-LAYER-RUN.BI) with the setting's name
+' (@MIX = how much of the effect); a clip's count from its In. What is kept (undo, the .draw, a style, a copy) is
+' a line ~KEYS= in LFX_VALS(e): LFX_keys_sync reads it into the row, LFX_keys_store writes it after an edit.
+CONST LFX_KEYED_MAX = CLAY_ROWS - CLAY_MAX
+CONST LFX_KEYABLE_MAX = 68
+DIM SHARED LFX_KSEEN(1 TO LFX_KEYED_MAX) AS STRING ' the ~KEYS the row was read from / written to
+TYPE LFX_KEYABLE_TYPE
+    kind AS INTEGER ' CLAY_LK_*
+    stp AS SINGLE
+    lo AS SINGLE
+    hi AS SINGLE
+END TYPE
+DIM SHARED LFX_KA(1 TO LFX_KEYABLE_MAX) AS LFX_KEYABLE_TYPE, LFX_KA_NM(1 TO LFX_KEYABLE_MAX) AS STRING, LFX_KA_OPT(1 TO LFX_KEYABLE_MAX) AS STRING, LFX_KA_N AS INTEGER
+DIM SHARED LFX_MENU_E(1 TO 250) AS INTEGER, LFX_MENU_NM(1 TO 250) AS STRING, LFX_MENU_N AS INTEGER ' the X-sheet's + LANE menu
+
 DIM SHARED LFX_N AS INTEGER, LFX_GEN AS LONG
 DIM SHARED LFX_ID(1 TO LFX_MAX) AS LONG ' the layer's historyId
 DIM SHARED LFX_KIND(1 TO LFX_MAX) AS INTEGER, LFX_ON(1 TO LFX_MAX) AS INTEGER, LFX_MIX(1 TO LFX_MAX) AS INTEGER, LFX_BLEND(1 TO LFX_MAX) AS INTEGER

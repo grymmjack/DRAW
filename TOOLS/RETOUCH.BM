@@ -1,0 +1,1108 @@
+$INCLUDEONCE
+' =============================================================================
+' TOOLS/RETOUCH.BM - the retouch tools (RTCH_). See RETOUCH.BI.
+' =============================================================================
+
+FUNCTION RTCH_wants%
+    RTCH_wants% = (CURRENT_TOOL% = TOOL_RETOUCH _ANDALSO TRANSFORM.ACTIVE = 0)
+END FUNCTION
+
+FUNCTION RTCH_now%
+    RTCH_now% = _MAX(0, _MIN(7, CFG.RETOUCH_TOOL%))
+END FUNCTION
+
+FUNCTION RTCH_name$ (t AS INTEGER)
+    RTCH_name$ = _TRIM$(MID$("CLONE   HEAL    DODGE   BURN    SHARPEN BLUR    PIXELATESCRAMBLE", t * 8 + 1, 8))
+END FUNCTION
+
+FUNCTION RTCH_nice$ (t AS INTEGER) ' (Undo's list, the command names)
+    RTCH_nice$ = LEFT$(RTCH_name$(t), 1) + LCASE$(MID$(RTCH_name$(t), 2))
+END FUNCTION
+
+FUNCTION RTCH_by_name% (n AS STRING)
+    DIM i AS INTEGER, r AS INTEGER
+    r = -1
+    FOR i = 0 TO 7: IF RTCH_name$(i) = UCASE$(_TRIM$(n)) THEN r = i
+    NEXT i
+    RTCH_by_name% = r
+END FUNCTION
+
+''
+' The right button's tool.
+FUNCTION RTCH_other% (t AS INTEGER)
+    SELECT CASE t
+        CASE RTCH_DODGE: RTCH_other% = RTCH_BURN
+        CASE RTCH_BURN: RTCH_other% = RTCH_DODGE
+        CASE RTCH_SHARPEN: RTCH_other% = RTCH_BLUR
+        CASE RTCH_BLUR: RTCH_other% = RTCH_SHARPEN
+        CASE ELSE: RTCH_other% = t
+    END SELECT
+END FUNCTION
+
+SUB RTCH_redraw
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE: GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+''
+' Another document: nothing of the old one stays.
+SUB RTCH_new_document
+    IF RTCH.doing = 1 THEN rtc_end
+    RTCH.doing = 0: RTCH.has = 0: RTCH.src = 0: RTCH.tied = 0: RTCH.pick = 0: RTCH.scale = 0: rtc_clone_turn 0
+    RTCH_loop_drop
+    RTCH_free_stroke
+    IF RTCH.pimg < -1 THEN _FREEIMAGE RTCH.pimg
+    RTCH.pimg = 0: RTCH_PKEY = "": RTCH_FLATKEY = ""
+END SUB
+
+SUB RTCH_free_stroke
+    IF RTCH.img < -1 THEN _FREEIMAGE RTCH.img
+    IF RTCH.mask < -1 THEN _FREEIMAGE RTCH.mask
+    IF RTCH.red < -1 THEN _FREEIMAGE RTCH.red
+    RTCH.img = 0: RTCH.mask = 0: RTCH.red = 0
+END SUB
+
+' =============================================================================
+' WHAT THE NATIVE PART NEEDS TO KNOW
+' =============================================================================
+
+''
+' The brush, the options, the palette. The px of the brush are made again only when they change.
+SUB RTCH_ready (tool AS INTEGER)
+    DIM k AS STRING, img AS LONG, w AS LONG, a AS _MEM, i AS INTEGER, sh AS INTEGER
+    sh = RTCH_shape%
+    SELECT CASE sh
+        CASE 1
+            w = BRUSH_SIZE_pixels% + 6
+            k = "B" + STR$(BRUSH_SIZE.SHAPE) + STR$(BRUSH_SIZE.SOFT) + STR$(w) + STR$(CFG.ANTIALIAS%)
+            IF k <> RTCH_TIPKEY THEN
+                img = BSP_make_thumb&(BRUSH_SIZE.SHAPE, BRUSH_SIZE.SOFT, BRUSH_SIZE_pixels%, w, _RGB32(255, 255, 255), FALSE)
+                IF img < -1 THEN a = _MEMIMAGE(img): rtc_tip_image a.OFFSET, w, w, (w - 1) \ 2, (w - 1) \ 2, 0, 0: _MEMFREE a: _FREEIMAGE img
+            END IF
+        CASE 2
+            k = "C" + STR$(RTCH_custom_img&) + STR$(CUSTOM_BRUSH.ACTIVE) + STR$(CUSTOM_BRUSH.FLIP_H) + STR$(CUSTOM_BRUSH.FLIP_V) + STR$(CUSTOM_BRUSH_SAVED.FLIP_H) + STR$(CUSTOM_BRUSH_SAVED.FLIP_V)
+            img = RTCH_custom_img&
+            k = k + STR$(_WIDTH(img)) + STR$(_HEIGHT(img))
+            IF k <> RTCH_TIPKEY THEN
+                a = _MEMIMAGE(img)
+                rtc_tip_image a.OFFSET, _WIDTH(img), _HEIGHT(img), _WIDTH(img) \ 2, _HEIGHT(img) \ 2, _IIF(CUSTOM_BRUSH.ACTIVE, CUSTOM_BRUSH.FLIP_H, CUSTOM_BRUSH_SAVED.FLIP_H), _IIF(CUSTOM_BRUSH.ACTIVE, CUSTOM_BRUSH.FLIP_V, CUSTOM_BRUSH_SAVED.FLIP_V)
+                _MEMFREE a
+            END IF
+        CASE ELSE
+            k = "R" + STR$(CFG.RETOUCH_RADIUS%) + STR$(CFG.RETOUCH_FEATHER%)
+            IF k <> RTCH_TIPKEY THEN rtc_tip_round CFG.RETOUCH_RADIUS%, CFG.RETOUCH_FEATHER%
+    END SELECT
+    RTCH_TIPKEY = k
+    rtc_set 0, CFG.RETOUCH_KEEP% <> 0
+    rtc_set 1, CFG.RETOUCH_PALETTE% <> 0
+    rtc_set 2, CFG.RETOUCH_RANGE%
+    rtc_set 3, CFG.RETOUCH_BOX% <> 0
+    rtc_set 4, CFG.RETOUCH_BLUR%
+    rtc_set 5, CFG.RETOUCH_SHARPEN%
+    rtc_set 6, CFG.RETOUCH_SQUARES%
+    rtc_set 7, CFG.RETOUCH_REACH%
+    rtc_set 8, CFG.RETOUCH_FINDS%
+    rtc_set 9, CFG.RETOUCH_HEAL_ALL% <> 0
+    rtc_clone_scale RTCH_scale%, CFG.RETOUCH_CLONE_SMOOTH% <> 0
+    IF CFG.RETOUCH_PALETTE% THEN
+        k = ""
+        FOR i = 0 TO _MIN(255, PAL_COLOR_COUNT - 1): k = k + MKL$(PAL(i).value): NEXT i
+        IF k <> RTCH_PALKEY THEN
+            rtc_pal_clear
+            FOR i = 0 TO _MIN(255, PAL_COLOR_COUNT - 1): rtc_pal_add PAL(i).value: NEXT i
+            RTCH_PALKEY = k
+        END IF
+    END IF
+    RTCH_read tool
+END SUB
+
+''
+' READS ALL LAYERS: the picture as seen, for CLONE and HEAL. Kept until something changes.
+SUB RTCH_read (tool AS INTEGER)
+    DIM k AS STRING, i AS INTEGER, f AS LONG, a AS _MEM
+    IF tool <= RTCH_HEAL _ANDALSO CFG.RETOUCH_ALL_LAYERS% <> 0 THEN
+        k = MKL$(HISTORY.current%) + MKL$(HISTORY.count%) + MKL$(UNDO_SEQ) + MKL$(SCRN.canvasW&) + MKL$(SCRN.canvasH&) + MKL$(RTCH.strokes)
+        FOR i = 1 TO MAX_LAYERS
+            IF LAYERS(i).imgHandle& <> 0 THEN k = k + MKI$(LAYERS(i).zIndex%) + MKI$(LAYERS(i).visible%) + MKI$(LAYERS(i).opacity%) + MKI$(LAYERS(i).blendMode%) + MKL$(LAYERS(i).historyId&)
+        NEXT i
+        IF k <> RTCH_FLATKEY THEN
+            f = LAYERS_flatten&
+            IF f < -1 THEN a = _MEMIMAGE(f): rtc_read a.OFFSET, _WIDTH(f), _HEIGHT(f): _MEMFREE a: _FREEIMAGE f
+            RTCH_FLATKEY = k
+        END IF
+    ELSEIF LEN(RTCH_FLATKEY) THEN
+        rtc_read 0, 0, 0: RTCH_FLATKEY = ""
+    END IF
+END SUB
+
+''
+' SHAPE as it can be: CUSTOM BRUSH only while there is one.
+FUNCTION RTCH_shape%
+    RTCH_shape% = CFG.RETOUCH_SHAPE%
+    IF CFG.RETOUCH_SHAPE% = 2 THEN IF RTCH_custom_img& >= -1 THEN RTCH_shape% = 0
+END FUNCTION
+
+FUNCTION RTCH_custom_img&
+    IF CUSTOM_BRUSH.ACTIVE _ANDALSO CUSTOM_BRUSH.IMAGE < -1 THEN RTCH_custom_img& = CUSTOM_BRUSH.IMAGE: EXIT FUNCTION
+    IF CUSTOM_BRUSH_SAVED.VALID _ANDALSO CUSTOM_BRUSH_SAVED.IMAGE < -1 THEN RTCH_custom_img& = CUSTOM_BRUSH_SAVED.IMAGE
+END FUNCTION
+
+''
+' Where it may paint, canvas size: the selection, inside an animation's frame. 0 = everywhere.
+FUNCTION RTCH_make_mask&
+    DIM x AS LONG, y AS LONG, w AS LONG, h AS LONG, m AS LONG, oldD AS LONG
+    IF WRP_hold_box%(x, y, w, h) = 0 THEN EXIT FUNCTION
+    m = _NEWIMAGE(SCRN.canvasW&, SCRN.canvasH&, 32)
+    IF m >= -1 THEN EXIT FUNCTION
+    oldD = _DEST: _DEST m: _DONTBLEND m
+    CLS , _RGBA32(0, 0, 0, 0)
+    IF w > 0 _ANDALSO h > 0 THEN
+        IF SELECTION_has_active% _ANDALSO MARQUEE.WAND_HAS_SELECTION <> 0 _ANDALSO MARQUEE.SELECTION_MASK < -1 THEN
+            _DONTBLEND MARQUEE.SELECTION_MASK
+            _PUTIMAGE (x, y), MARQUEE.SELECTION_MASK, m, (x, y)-(x + w - 1, y + h - 1)
+        ELSE
+            LINE (x, y)-(x + w - 1, y + h - 1), _RGB32(255, 255, 255), BF
+        END IF
+    END IF
+    _DEST oldD
+    RTCH_make_mask& = m
+END FUNCTION
+
+FUNCTION RTCH_strength# (t AS INTEGER)
+    DIM p AS DOUBLE
+    p = 1: IF PEN_active% THEN p = PEN_stroke_pressure!
+    RTCH_strength# = RTCH_str%(t) / 100# * p
+END FUNCTION
+
+' =============================================================================
+' THE POINTER
+' =============================================================================
+
+SUB RTCH_mouse
+    DIM p1 AS INTEGER, p2 AS INTEGER
+    p1 = (MOUSE.B1% _ANDALSO MOUSE.OLD_B1% = 0): p2 = (MOUSE.B2% _ANDALSO MOUSE.OLD_B2% = 0)
+    IF RTCH_outline% _ANDALSO RTCH.doing <> 1 THEN RTCH_loop_mouse p1, p2: EXIT SUB
+    IF RTCH.doing = 0 _ANDALSO (p1 _ORELSE p2) THEN
+        RTCH_press _IIF(p1, 1, 2)
+    ELSEIF RTCH.doing THEN
+        IF _IIF(RTCH.btn = 1, MOUSE.B1%, MOUSE.B2%) THEN
+            IF RTCH.doing = 1 THEN RTCH_hold
+        ELSE
+            RTCH_release
+        END IF
+    END IF
+    IF MOUSE.X% <> RTCH.hx _ORELSE MOUSE.Y% <> RTCH.hy _ORELSE MODIFIERS.alt% <> RTCH.halt THEN
+        SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE ' (the ring and what is in it)
+        RTCH.hx = MOUSE.X%: RTCH.hy = MOUSE.Y%: RTCH.halt = MODIFIERS.alt%
+    END IF
+END SUB
+
+SUB RTCH_press (btn AS INTEGER)
+    DIM l AS INTEGER, img AS LONG, a AS _MEM, m AS _MEM, mo AS _OFFSET, mw AS LONG, mh AS LONG
+    l = CURRENT_LAYER%
+    RTCH.doing = 2: RTCH.btn = btn
+    IF REGION_hit_test%(MOUSE.RAW_X%, MOUSE.RAW_Y%) > REGION_CANVAS THEN EXIT SUB
+    RTCH.tool = RTCH_now%: IF btn = 2 THEN RTCH.tool = RTCH_other%(RTCH.tool)
+    IF RTCH_picks% _ANDALSO RTCH.tool = RTCH_CLONE THEN ' where to copy from
+        RTCH.src = -1: RTCH.tied = 0: RTCH.pick = 0: RTCH.sx = MOUSE.X%: RTCH.sy = MOUSE.Y%
+        STATUS_flash "CLONE: COPIES FROM " + _TOSTR$(RTCH.sx) + ", " + _TOSTR$(RTCH.sy) + ". NOW PAINT"
+        RTCH_redraw: EXIT SUB
+    END IF
+    IF FAD_can%(l) = 0 THEN STATUS_flash RTCH_name$(RTCH.tool) + ": A PICTURE LAYER": EXIT SUB
+    IF LAYERS(l).visible% = 0 THEN STATUS_flash RTCH_name$(RTCH.tool) + ": THE LAYER IS HIDDEN": EXIT SUB
+    IF RTCH.tool = RTCH_CLONE THEN
+        IF RTCH.src = 0 THEN STATUS_flash "CLONE: SAY WHERE TO COPY FROM FIRST (ALT + CLICK, OR SOURCE: SET)": EXIT SUB
+        IF RTCH.tied = 0 _ORELSE CFG.RETOUCH_ALIGNED% = 0 THEN RTCH.cx = RTCH.sx - MOUSE.X%: RTCH.cy = RTCH.sy - MOUSE.Y%: RTCH.ax = MOUSE.X%: RTCH.ay = MOUSE.Y%: RTCH.tied = -1
+        rtc_clone_at RTCH.ax, RTCH.ay
+    END IF
+    RTCH_free_stroke
+    RTCH_ready RTCH.tool
+    img = LAYERS(l).imgHandle&
+    RTCH.slot = l: RTCH.id = LAYERS(l).historyId&
+    RTCH.img = _COPYIMAGE(img, 32)
+    RTCH.mask = RTCH_make_mask&
+    IF RTCH.mask < -1 THEN m = _MEMIMAGE(RTCH.mask): mo = m.OFFSET: mw = _WIDTH(RTCH.mask): mh = _HEIGHT(RTCH.mask)
+    a = _MEMIMAGE(img)
+    rtc_begin a.OFFSET, _WIDTH(img), _HEIGHT(img), LAYERS(l).apronW%, LAYERS(l).apronH%, mo, mw, mh, LAYERS(l).opacityLock% <> 0
+    PEN_stroke_begin
+    RTCH.doing = 1
+    IF RTCH.tool = RTCH_HEAL THEN
+        rtc_mark MOUSE.X%, MOUSE.Y%: RTCH_red
+    ELSE
+        ' (Shift + press: a straight line from where the last stroke ended)
+        IF MODIFIERS.shift% _ANDALSO RTCH.has _ANDALSO RTCH_stamps%(RTCH.tool) = 0 THEN rtc_line RTCH.tool, RTCH.lx, RTCH.ly, MOUSE.X%, MOUSE.Y%, RTCH_strength#(RTCH.tool), RTCH.cx, RTCH.cy
+        rtc_dab RTCH.tool, MOUSE.X%, MOUSE.Y%, RTCH_strength#(RTCH.tool), RTCH.cx, RTCH.cy
+    END IF
+    _MEMFREE a
+    IF RTCH.mask < -1 THEN _MEMFREE m
+    RTCH.lx = MOUSE.X%: RTCH.ly = MOUSE.Y%: RTCH.has = -1: RTCH.t = TIMER(.001)
+    MOUSE_SMP_N = 0 ' (positions before the press are not the stroke)
+    FAD_dirty l
+END SUB
+
+SUB RTCH_hold
+    DIM a AS _MEM, img AS LONG, k AS INTEGER, s AS DOUBLE, t AS DOUBLE
+    FRAME_IDLE% = FALSE
+    img = LAYERS(RTCH.slot).imgHandle&
+    IF img >= -1 _ORELSE LAYERS(RTCH.slot).historyId& <> RTCH.id _ORELSE RTCH.slot <> CURRENT_LAYER% THEN RTCH_drop: EXIT SUB ' (the layer went: an undo, another document)
+    a = _MEMIMAGE(img)
+    IF rtc_layer&(a.OFFSET, _WIDTH(img), _HEIGHT(img)) = 0 THEN _MEMFREE a: RTCH_drop: EXIT SUB
+    s = RTCH_strength#(RTCH.tool)
+    t = TIMER(.001) - RTCH.t: IF t < 0 THEN t = 1 ' (midnight)
+    IF MOUSE.X% <> RTCH.lx _ORELSE MOUSE.Y% <> RTCH.ly THEN
+        IF RTCH_stamps%(RTCH.tool) THEN ' (one copy: it goes along until the button is up)
+            RTCH.lx = MOUSE.X%: RTCH.ly = MOUSE.Y%: RTCH.ax = RTCH.lx: RTCH.ay = RTCH.ly: RTCH.cx = RTCH.sx - RTCH.lx: RTCH.cy = RTCH.sy - RTCH.ly
+            rtc_again: rtc_clone_at RTCH.ax, RTCH.ay
+            rtc_dab RTCH.tool, RTCH.lx, RTCH.ly, s, RTCH.cx, RTCH.cy
+        ELSE
+            FOR k = 1 TO MOUSE_SMP_N: RTCH_go MOUSE_SMP_X(k), MOUSE_SMP_Y(k), s: NEXT k ' (all the places the pointer was in this frame)
+            RTCH_go MOUSE.X%, MOUSE.Y%, s
+        END IF
+        IF RTCH.tool = RTCH_HEAL THEN RTCH_red
+        FAD_dirty RTCH.slot
+    ELSEIF CFG.RETOUCH_KEEP% <> 0 _ANDALSO RTCH.tool > RTCH_HEAL _ANDALSO t >= .06 THEN
+        rtc_dab RTCH.tool, RTCH.lx, RTCH.ly, s, 0, 0: RTCH.t = TIMER(.001)
+        FAD_dirty RTCH.slot
+    END IF
+    MOUSE_SMP_N = 0
+    _MEMFREE a
+END SUB
+
+SUB RTCH_go (x AS INTEGER, y AS INTEGER, s AS DOUBLE)
+    IF x = RTCH.lx _ANDALSO y = RTCH.ly THEN EXIT SUB
+    IF RTCH.tool = RTCH_HEAL THEN rtc_mark_line RTCH.lx, RTCH.ly, x, y ELSE rtc_line RTCH.tool, RTCH.lx, RTCH.ly, x, y, s, RTCH.cx, RTCH.cy
+    RTCH.lx = x: RTCH.ly = y: RTCH.t = TIMER(.001)
+END SUB
+
+''
+' HEAL: what was gone over so far, in red.
+SUB RTCH_red
+    DIM a AS _MEM, n AS LONG
+    IF RTCH.red >= -1 THEN RTCH.red = _NEWIMAGE(SCRN.canvasW&, SCRN.canvasH&, 32)
+    IF RTCH.red >= -1 THEN EXIT SUB
+    a = _MEMIMAGE(RTCH.red): n = rtc_marks&(a.OFFSET, SCRN.canvasW&, SCRN.canvasH&, RTCH_RED_COLOR~&): _MEMFREE a
+END SUB
+
+FUNCTION RTCH_RED_COLOR~&
+    RTCH_RED_COLOR~& = _RGBA32(255, 40, 40, 200)
+END FUNCTION
+
+SUB RTCH_release
+    DIM a AS _MEM, img AS LONG, ok AS INTEGER
+    IF RTCH.doing <> 1 THEN RTCH.doing = 0: EXIT SUB
+    RTCH.doing = 0
+    img = LAYERS(RTCH.slot).imgHandle&
+    IF img < -1 _ANDALSO LAYERS(RTCH.slot).historyId& = RTCH.id THEN
+        a = _MEMIMAGE(img)
+        ok = (rtc_layer&(a.OFFSET, _WIDTH(img), _HEIGHT(img)) <> 0)
+        IF ok _ANDALSO RTCH.tool = RTCH_HEAL THEN
+            RTCH.healed = rtc_heal&
+            IF RTCH.healed = 0 THEN STATUS_flash "HEAL: NOTHING STANDS OUT HERE"
+        END IF
+        _MEMFREE a
+        IF ok THEN RTCH_record RTCH_nice$(RTCH.tool)
+    END IF
+    rtc_end
+    MEXP_end
+    RTCH_free_stroke
+    RTCH.strokes = RTCH.strokes + 1
+    RTCH_redraw
+END SUB
+
+''
+' One undo step, if anything changed.
+SUB RTCH_record (label AS STRING)
+    DIM flags AS LONG
+    IF RTCH.img >= -1 THEN EXIT SUB
+    IF HISTORY_image_differs%(RTCH.img, LAYERS(RTCH.slot).imgHandle&) = 0 THEN EXIT SUB
+    IF SELECTION_has_active% _ORELSE LAYERS(RTCH.slot).opacityLock% THEN flags = HISTORY_FLAG_CLIPPED
+    HISTORY_record_brush RTCH.id, RTCH.slot, 0, flags, RTCH.img, label
+    RTCH.img = 0: HISTORY_saved_this_frame% = TRUE
+    FAD_dirty RTCH.slot
+END SUB
+
+''
+' The stroke is over and nothing is written down (its layer is not there any more).
+SUB RTCH_drop
+    rtc_end: MEXP_end
+    RTCH_free_stroke
+    RTCH.doing = 2
+    RTCH_redraw
+END SUB
+
+''
+' Esc: the stroke taken back.
+FUNCTION RTCH_escape%
+    IF RTCH_wants% = 0 THEN EXIT FUNCTION
+    IF LEN(RTCH_LOOP) THEN RTCH_loop_drop: RTCH_escape% = -1: EXIT FUNCTION
+    IF RTCH.pick THEN RTCH.pick = 0: RTCH_redraw: RTCH_escape% = -1: EXIT FUNCTION
+    IF RTCH.doing <> 1 THEN EXIT FUNCTION
+    IF RTCH.img < -1 _ANDALSO LAYERS(RTCH.slot).imgHandle& < -1 _ANDALSO LAYERS(RTCH.slot).historyId& = RTCH.id THEN
+        _DONTBLEND RTCH.img: _DONTBLEND LAYERS(RTCH.slot).imgHandle&
+        _PUTIMAGE (0, 0), RTCH.img, LAYERS(RTCH.slot).imgHandle&
+        _BLEND LAYERS(RTCH.slot).imgHandle&
+        FAD_dirty RTCH.slot
+    END IF
+    RTCH_drop
+    RTCH_escape% = -1
+END FUNCTION
+
+''
+' HEAL THE SELECTION, or (outline) what the outline holds: all of it goes, filled from what is round it.
+SUB RTCH_heal_area (outline AS INTEGER)
+    DIM l AS INTEGER, img AS LONG, a AS _MEM, m AS _MEM, mo AS _OFFSET, mw AS LONG, mh AS LONG
+    l = CURRENT_LAYER%
+    IF outline = 0 _ANDALSO SELECTION_has_active% = 0 THEN STATUS_flash "HEAL: SELECT WHAT HAS TO GO FIRST": EXIT SUB
+    IF FAD_can%(l) = 0 THEN STATUS_flash "HEAL: A PICTURE LAYER": EXIT SUB
+    IF RTCH.doing = 1 THEN EXIT SUB
+    RTCH_free_stroke
+    RTCH_ready RTCH_HEAL
+    img = LAYERS(l).imgHandle&
+    RTCH.slot = l: RTCH.id = LAYERS(l).historyId&
+    RTCH.img = _COPYIMAGE(img, 32): RTCH.mask = RTCH_make_mask&
+    IF outline = 0 _ANDALSO RTCH.mask >= -1 THEN RTCH_free_stroke: EXIT SUB
+    a = _MEMIMAGE(img)
+    IF RTCH.mask < -1 THEN m = _MEMIMAGE(RTCH.mask): mo = m.OFFSET: mw = _WIDTH(RTCH.mask): mh = _HEIGHT(RTCH.mask)
+    rtc_begin a.OFFSET, _WIDTH(img), _HEIGHT(img), LAYERS(l).apronW%, LAYERS(l).apronH%, mo, mw, mh, LAYERS(l).opacityLock% <> 0
+    IF outline THEN rtc_loop_mark ELSE rtc_mark_sel
+    RTCH.healed = rtc_heal&
+    rtc_end
+    _MEMFREE a
+    IF RTCH.mask < -1 THEN _MEMFREE m
+    RTCH_record _IIF(outline, "Heal outline", "Heal selection")
+    RTCH_free_stroke
+    RTCH.strokes = RTCH.strokes + 1
+    STATUS_flash _IIF(RTCH.healed, "HEALED " + _TOSTR$(RTCH.healed) + " PIXELS", "HEAL: NOTHING THERE")
+    RTCH_redraw
+END SUB
+
+' =============================================================================
+' CLONE'S SOURCE: flipped, turned and scaled as the copy is seen (rtc_clone_*), until RESTORE
+' =============================================================================
+
+''
+' Does a click say where to copy from (Alt held, or SOURCE: SET)?
+FUNCTION RTCH_picks%
+    RTCH_picks% = (MODIFIERS.alt% <> 0 _ORELSE RTCH.pick <> 0)
+END FUNCTION
+
+''
+' STAMP: one press, one whole copy.
+FUNCTION RTCH_stamps% (t AS INTEGER)
+    RTCH_stamps% = (t = RTCH_CLONE _ANDALSO CFG.RETOUCH_ALIGNED% = 0 _ANDALSO CFG.RETOUCH_CLONE_STAMP% <> 0)
+END FUNCTION
+
+FUNCTION RTCH_scale%
+    RTCH_scale% = _IIF(RTCH.scale, RTCH.scale, 100)
+END FUNCTION
+
+SUB RTCH_source_do (k AS INTEGER) ' 1 flip H, 2 flip V, 3 clockwise, 4 counterclockwise, 5 restore, 6 make brush
+    IF RTCH.doing = 1 THEN EXIT SUB
+    SELECT CASE k
+        CASE 1 TO 4
+            rtc_clone_turn k
+            STATUS_flash "CLONE: " + _TRIM$(MID$("FLIPPED LEFT - RIGHT FLIPPED TOP - BOTTOM TURNED CLOCKWISE    TURNED COUNTERCLOCKW.", k * 21 - 20, 21))
+        CASE 5: rtc_clone_turn 0: RTCH.scale = 0: STATUS_flash "CLONE: THE SOURCE AS IT IS"
+        CASE 6: RTCH_make_brush: EXIT SUB
+    END SELECT
+    RTCH.tied = 0 ' (the next press starts from the source's point again)
+    RTCH_redraw
+END SUB
+
+''
+' CLONE is the tool in hand (nothing being typed).
+FUNCTION RTCH_cloning%
+    RTCH_cloning% = (RTCH_wants% <> 0 _ANDALSO RTCH_now% = RTCH_CLONE _ANDALSO TEXT.ACTIVE = 0)
+END FUNCTION
+
+''
+' A key that flips, turns or scales the custom brush (or the layer): with CLONE in hand it does it to
+' CLONE's source (Rick, 2026-12-27: "like it does for brush mode"). act = the key's action; TRUE = done.
+FUNCTION RTCH_clone_key% (act AS INTEGER)
+    DIM v AS INTEGER
+    IF RTCH_cloning% = 0 THEN EXIT FUNCTION
+    SELECT CASE act
+        CASE 315, 1105: RTCH_source_do 1
+        CASE 316, 1106: RTCH_source_do 2
+        CASE 319, 1111: RTCH_source_do 3
+        CASE 320, 1112: RTCH_source_do 4
+        CASE 317, 318, 1107, 1108, 1109
+            IF RTCH.doing <> 1 THEN
+                v = 100
+                IF act = 318 _ORELSE act = 1107 THEN v = RTCH_scale% * 2
+                IF act = 317 _ORELSE act = 1108 THEN v = RTCH_scale% \ 2
+                RTCH.scale = _MAX(25, _MIN(400, v)): RTCH.tied = 0
+                STATUS_flash "CLONE: THE SOURCE AT " + _TOSTR$(RTCH_scale%) + "%"
+                RTCH_redraw
+            END IF
+        CASE ELSE: EXIT FUNCTION
+    END SELECT
+    RTCH_clone_key% = -1
+END FUNCTION
+
+''
+' What a press would put down, as the custom brush; the Brush tool takes it in hand.
+SUB RTCH_make_brush
+    DIM l AS INTEGER, img AS LONG, b AS LONG, w AS LONG, h AS LONG, n AS LONG, a AS _MEM, o AS _MEM
+    l = CURRENT_LAYER%
+    IF RTCH.src = 0 THEN STATUS_flash "CLONE: SAY WHERE TO COPY FROM FIRST (ALT + CLICK, OR SOURCE: SET)": EXIT SUB
+    IF FAD_can%(l) = 0 THEN STATUS_flash "CLONE: A PICTURE LAYER": EXIT SUB
+    RTCH_ready RTCH_CLONE
+    img = LAYERS(l).imgHandle&: w = rtc_tip_w&: h = rtc_tip_h&
+    IF w < 1 _ORELSE h < 1 THEN EXIT SUB
+    b = _NEWIMAGE(w, h, 32)
+    IF b >= -1 THEN EXIT SUB
+    a = _MEMIMAGE(img): o = _MEMIMAGE(b)
+    n = rtc_clone_brush&(a.OFFSET, _WIDTH(img), _HEIGHT(img), LAYERS(l).apronW%, LAYERS(l).apronH%, o.OFFSET, RTCH.sx, RTCH.sy)
+    _MEMFREE a: _MEMFREE o
+    IF n = 0 THEN _FREEIMAGE b: STATUS_flash "CLONE: NOTHING THERE TO MAKE A BRUSH OF": EXIT SUB
+    CUSTOM_BRUSH_reset: CUSTOM_BRUSH_clear_stash
+    CUSTOM_BRUSH.IMAGE& = b
+    CUSTOM_BRUSH.WIDE% = w: CUSTOM_BRUSH.HEIGHT% = h: CUSTOM_BRUSH.ORIG_WIDTH% = w: CUSTOM_BRUSH.ORIG_HEIGHT% = h
+    CUSTOM_BRUSH.HAS_TRANSPARENCY% = TRUE: CUSTOM_BRUSH.BG_COLOR~& = PAINT_BG_COLOR~&
+    CUSTOM_BRUSH.ACTIVE% = TRUE
+    SOUND_play SND_CLIPBOARD
+    CMD_execute_action 101 ' (the Brush tool)
+    STATUS_flash "A BRUSH OF " + _TOSTR$(w) + " X " + _TOSTR$(h) + ": PAINT WITH IT"
+    RTCH_redraw
+END SUB
+
+' =============================================================================
+' HEAL'S OUTLINE: a line round the thing instead of a brush. Its points are the native part's
+' (rtc_loop_*); RTCH_LOOP has where each piece began, so one can be taken back.
+' =============================================================================
+
+FUNCTION RTCH_outline%
+    RTCH_outline% = (CFG.RETOUCH_OUTLINE% <> 0 _ANDALSO RTCH_now% = RTCH_HEAL)
+END FUNCTION
+
+SUB RTCH_loop_drop
+    IF LEN(RTCH_LOOP) = 0 _ANDALSO RTCH.doing <> 3 THEN EXIT SUB
+    RTCH_LOOP = "": rtc_loop_cut 0
+    IF RTCH.doing = 3 THEN RTCH.doing = 2 ' (the button is still down: nothing more until it is up)
+    IF RTCH.red < -1 THEN _FREEIMAGE RTCH.red
+    RTCH.red = 0: RTCH_PKEY = ""
+    RTCH_redraw
+END SUB
+
+''
+' Backspace, Ctrl+Z while there is an outline: its last piece goes. TRUE = there was one.
+FUNCTION RTCH_loop_back%
+    IF RTCH_wants% = 0 _ORELSE LEN(RTCH_LOOP) = 0 THEN EXIT FUNCTION
+    RTCH_loop_back% = -1
+    IF RTCH.doing = 3 THEN EXIT FUNCTION
+    IF LEN(RTCH_LOOP) = 4 THEN RTCH_loop_drop: EXIT FUNCTION
+    rtc_loop_cut CVL(RIGHT$(RTCH_LOOP, 4)): RTCH_LOOP = LEFT$(RTCH_LOOP, LEN(RTCH_LOOP) - 4)
+    RTCH_redraw
+END FUNCTION
+
+''
+' Enter, a right-click, FINISH, the last corner on the first: all inside goes. TRUE = there was an outline.
+FUNCTION RTCH_loop_close%
+    IF RTCH_wants% = 0 _ORELSE LEN(RTCH_LOOP) = 0 THEN EXIT FUNCTION
+    RTCH_loop_close% = -1
+    IF rtc_loop_n& < 3 THEN STATUS_flash "HEAL: AN OUTLINE NEEDS 3 CORNERS": EXIT FUNCTION
+    RTCH_heal_area -1
+    RTCH_loop_drop
+END FUNCTION
+
+''
+' Is canvas px x, y (as seen on the screen) on point i of the outline?
+FUNCTION RTCH_loop_near% (i AS LONG, x AS INTEGER, y AS INTEGER)
+    DIM a AS LONG, b AS LONG
+    a = x - rtc_loop_x&(i): b = y - rtc_loop_y&(i)
+    RTCH_loop_near% = (SQR(a * a + b * b) * SCRN.zoom! <= 7)
+END FUNCTION
+
+SUB RTCH_loop_mouse (p1 AS INTEGER, p2 AS INTEGER)
+    DIM n AS LONG, k AS INTEGER, l AS INTEGER, x AS INTEGER, y AS INTEGER, z AS INTEGER
+    x = MOUSE.X%: y = MOUSE.Y%: n = rtc_loop_n&: l = CURRENT_LAYER%
+    IF RTCH.doing = 0 _ANDALSO (p1 _ORELSE p2) THEN
+        RTCH.doing = 2: RTCH.btn = _IIF(p1, 1, 2)
+        IF REGION_hit_test%(MOUSE.RAW_X%, MOUSE.RAW_Y%) > REGION_CANVAS THEN EXIT SUB
+        IF p2 THEN z = RTCH_loop_close%: EXIT SUB
+        IF FAD_can%(l) = 0 THEN STATUS_flash "HEAL: A PICTURE LAYER": EXIT SUB
+        IF LAYERS(l).visible% = 0 THEN STATUS_flash "HEAL: THE LAYER IS HIDDEN": EXIT SUB
+        IF n > 2 THEN
+            IF RTCH_loop_near%(0, x, y) THEN z = RTCH_loop_close%: EXIT SUB
+            IF CLAY_since#(RTCH.lt) < .4 _ANDALSO RTCH_loop_near%(n - 1, x, y) THEN z = RTCH_loop_close%: EXIT SUB
+        END IF
+        RTCH_LOOP = RTCH_LOOP + MKL$(n): rtc_loop_add x, y
+        RTCH.doing = 3: RTCH.rx = MOUSE.RAW_X%: RTCH.ry = MOUSE.RAW_Y%: RTCH.far = 0: RTCH.lt = TIMER(.001)
+        MOUSE_SMP_N = 0
+        RTCH_redraw
+    ELSEIF RTCH.doing THEN
+        IF RTCH.doing = 3 THEN
+            FRAME_IDLE% = FALSE
+            IF ABS(MOUSE.RAW_X% - RTCH.rx) > 4 _ORELSE ABS(MOUSE.RAW_Y% - RTCH.ry) > 4 THEN RTCH.far = -1
+            IF x <> RTCH.lx _ORELSE y <> RTCH.ly THEN
+                FOR k = 1 TO MOUSE_SMP_N: rtc_loop_add MOUSE_SMP_X(k), MOUSE_SMP_Y(k): NEXT k
+                rtc_loop_add x, y: SCENE_DIRTY% = TRUE
+            END IF
+            MOUSE_SMP_N = 0
+        END IF
+        IF _IIF(RTCH.btn = 1, MOUSE.B1%, MOUSE.B2%) = 0 THEN
+            z = RTCH.doing: RTCH.doing = 0
+            IF z = 3 THEN
+                IF RTCH.far = 0 THEN
+                    rtc_loop_cut CVL(RIGHT$(RTCH_LOOP, 4)) + 1 ' (a click: one corner, however the hand shook)
+                ELSEIF rtc_loop_n& > 2 THEN ' a drag most of the way round, or back to the start: closed
+                    IF (LEN(RTCH_LOOP) = 4 _ANDALSO rtc_loop_round& <> 0) _ORELSE (LEN(RTCH_LOOP) > 4 _ANDALSO RTCH_loop_near%(0, x, y) <> 0) THEN z = RTCH_loop_close%
+                END IF
+                RTCH_redraw
+            END IF
+        END IF
+    END IF
+    IF x <> RTCH.lx _ORELSE y <> RTCH.ly THEN SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+    RTCH.lx = x: RTCH.ly = y
+END SUB
+
+''
+' The outline and, in see-through red, what it holds with the pointer as its next corner.
+SUB RTCH_loop_render (dx AS LONG, dy AS LONG)
+    DIM k AS STRING, a AS _MEM, m AS _MEM, mo AS _OFFSET, mask AS LONG, more AS INTEGER
+    DIM z AS DOUBLE, n AS LONG, i AS LONG, j AS INTEGER, x AS LONG, y AS LONG, u AS LONG, v AS LONG
+    IF LEN(RTCH_LOOP) = 0 THEN EXIT SUB
+    n = rtc_loop_n&: z = SCRN.zoom!
+    more = (RTCH.doing <> 3 _ANDALSO REGION_hit_test%(MOUSE.RAW_X%, MOUSE.RAW_Y%) <= REGION_CANVAS)
+    k = "L" + MKL$(n) + MKL$(rtc_loop_x&(n - 1)) + MKL$(rtc_loop_y&(n - 1)) + MKI$(more) + _IIF(more, MKI$(MOUSE.X%) + MKI$(MOUSE.Y%), "") + MKL$(SCRN.canvasW&) + MKL$(SCRN.canvasH&)
+    IF k <> RTCH_PKEY _ORELSE RTCH.red >= -1 THEN
+        IF RTCH.red < -1 THEN IF _WIDTH(RTCH.red) <> SCRN.canvasW& _ORELSE _HEIGHT(RTCH.red) <> SCRN.canvasH& THEN _FREEIMAGE RTCH.red: RTCH.red = 0
+        IF RTCH.red >= -1 THEN RTCH.red = _NEWIMAGE(SCRN.canvasW&, SCRN.canvasH&, 32)
+        IF RTCH.red < -1 THEN
+            mask = RTCH_make_mask&
+            IF mask < -1 THEN m = _MEMIMAGE(mask): mo = m.OFFSET
+            a = _MEMIMAGE(RTCH.red)
+            rtc_loop_show a.OFFSET, SCRN.canvasW&, SCRN.canvasH&, _RGBA32(255, 40, 40, 110), mo, more, MOUSE.X%, MOUSE.Y%
+            _MEMFREE a
+            IF mask < -1 THEN _MEMFREE m: _FREEIMAGE mask
+        END IF
+        RTCH_PKEY = k
+    END IF
+    IF RTCH.red < -1 THEN RTCH_put RTCH.red, 0, 0, dx, dy
+    FOR j = 1 TO 0 STEP -1 ' (dark under light: seen on any picture)
+        u = dx + INT((rtc_loop_x&(0) + .5) * z): v = dy + INT((rtc_loop_y&(0) + .5) * z)
+        FOR i = 1 TO n
+            IF i < n THEN
+                x = dx + INT((rtc_loop_x&(i) + .5) * z): y = dy + INT((rtc_loop_y&(i) + .5) * z)
+            ELSEIF more THEN
+                x = dx + INT((MOUSE.X% + .5) * z): y = dy + INT((MOUSE.Y% + .5) * z)
+            ELSE
+                EXIT FOR
+            END IF
+            LINE (u + j, v + j)-(x + j, y + j), _IIF(j, _RGB32(30, 30, 30), THEME.TRANSFORM_FRAME_COLOR~&)
+            u = x: v = y
+        NEXT i
+    NEXT j
+    ' its first point: a click there closes it (filled when the pointer is on it)
+    x = dx + INT((rtc_loop_x&(0) + .5) * z): y = dy + INT((rtc_loop_y&(0) + .5) * z)
+    LINE (x - 4, y - 4)-(x + 4, y + 4), _RGB32(30, 30, 30), BF
+    LINE (x - 3, y - 3)-(x + 3, y + 3), THEME.TRANSFORM_FRAME_COLOR~&, BF
+    IF n < 3 _ORELSE RTCH_loop_near%(0, MOUSE.X%, MOUSE.Y%) = 0 THEN LINE (x - 2, y - 2)-(x + 2, y + 2), _RGB32(30, 30, 30), BF
+END SUB
+
+' =============================================================================
+' COMMANDS
+' =============================================================================
+
+SUB RTCH_action (act AS INTEGER)
+    SELECT CASE act
+        CASE RTCH_ACT_TOOL0 TO RTCH_ACT_TOOL0 + 7: RTCH_select_tool act - RTCH_ACT_TOOL0
+        CASE RTCH_ACT_PALETTE
+            CFG.RETOUCH_PALETTE% = (CFG.RETOUCH_PALETTE% = 0): CONFIG_save
+            STATUS_flash "RETOUCH: " + _IIF(CFG.RETOUCH_PALETTE%, "ONLY THE PALETTE'S COLORS", "ANY COLOR")
+        CASE RTCH_ACT_KEEP
+            CFG.RETOUCH_KEEP% = (CFG.RETOUCH_KEEP% = 0): CONFIG_save
+            STATUS_flash "RETOUCH: " + _IIF(CFG.RETOUCH_KEEP%, "KEEPS GOING", "ONCE A STROKE")
+        CASE RTCH_ACT_PREVIEW
+            CFG.RETOUCH_PREVIEW% = (CFG.RETOUCH_PREVIEW% = 0): CONFIG_save
+            STATUS_flash "RETOUCH: PREVIEW IN THE BRUSH " + _IIF(CFG.RETOUCH_PREVIEW%, "ON", "OFF")
+        CASE RTCH_ACT_HEAL_SEL: RTCH_loop_drop: RTCH_heal_area 0
+        CASE RTCH_ACT_SRC + 1 TO RTCH_ACT_SRC + 6: RTCH_source_do act - RTCH_ACT_SRC
+    END SELECT
+    RTCH_redraw
+END SUB
+
+SUB RTCH_select_tool (t AS INTEGER)
+    IF RTCH.doing = 1 THEN RTCH_release
+    RTCH_loop_drop: RTCH.pick = 0
+    IF CFG.RETOUCH_TOOL% <> t THEN CFG.RETOUCH_TOOL% = t: CONFIG_save
+    IF CURRENT_TOOL% <> TOOL_RETOUCH THEN
+        IF CURRENT_TOOL% <> TOOL_PICKER THEN PREVIOUS_TOOL% = CURRENT_TOOL%
+        CURRENT_TOOL% = TOOL_RETOUCH
+        TOOLS_reset_all FALSE
+        FILL_deactivate: PICKER_deactivate
+        RTCH.has = 0
+    END IF
+    IF FAD_can%(CURRENT_LAYER%) = 0 THEN STATUS_flash RTCH_name$(t) + ": WORKS ON PICTURE LAYERS": EXIT SUB
+    SELECT CASE t
+        CASE RTCH_CLONE: STATUS_flash "CLONE: ALT + CLICK WHERE TO COPY FROM, THEN PAINT"
+        CASE RTCH_HEAL: STATUS_flash _IIF(CFG.RETOUCH_OUTLINE%, "HEAL: DRAW ROUND IT, OR CLICK ITS CORNERS", "HEAL: CLICK A SPOT. WHAT IS RED GOES")
+        CASE RTCH_DODGE: STATUS_flash "DODGE: LIGHTER. RIGHT BUTTON: BURN"
+        CASE RTCH_BURN: STATUS_flash "BURN: DARKER. RIGHT BUTTON: DODGE"
+        CASE RTCH_SHARPEN: STATUS_flash "SHARPEN. RIGHT BUTTON: BLUR"
+        CASE RTCH_BLUR: STATUS_flash "BLUR. RIGHT BUTTON: SHARPEN"
+        CASE RTCH_PIXELATE: STATUS_flash "PIXELATE: SQUARES OF ONE COLOR"
+        CASE RTCH_SCRAMBLE: STATUS_flash "SCRAMBLE: MIXES THE PIXELS UP"
+    END SELECT
+END SUB
+
+FUNCTION RTCH_enabled% (act AS INTEGER)
+    IF act = RTCH_ACT_HEAL_SEL THEN RTCH_enabled% = (SELECTION_has_active% <> 0 _ANDALSO FAD_can%(CURRENT_LAYER%) <> 0) ELSE RTCH_enabled% = -1
+END FUNCTION
+
+''
+' [ and ] with the tool in hand.
+SUB RTCH_size_step (d AS INTEGER)
+    IF RTCH_outline% THEN STATUS_flash "HEAL: THE OUTLINE HAS NO SIZE": EXIT SUB
+    IF RTCH_shape% = 1 THEN
+        IF d > 0 THEN BRUSH_SIZE_increase ELSE BRUSH_SIZE_decrease
+        STATUS_flash "BRUSH: " + _TOSTR$(BRUSH_SIZE_pixels%) + " PX"
+    ELSE
+        CFG.RETOUCH_RADIUS% = _MAX(2, _MIN(64, CFG.RETOUCH_RADIUS% + d * _MAX(1, CFG.RETOUCH_RADIUS% \ 10)))
+        STATUS_flash RTCH_name$(RTCH_now%) + ": RADIUS " + _TOSTR$(CFG.RETOUCH_RADIUS%)
+    END IF
+    RTCH_redraw
+END SUB
+
+''
+' Alt+wheel: FEATHER, by 5.
+SUB RTCH_feather_step (d AS INTEGER)
+    IF RTCH_outline% _ORELSE RTCH_shape% <> 0 THEN STATUS_flash RTCH_name$(RTCH_now%) + ": MODE: SOFT HAS A FEATHER": EXIT SUB
+    CFG.RETOUCH_FEATHER% = _MAX(0, _MIN(100, CFG.RETOUCH_FEATHER% + d * 5))
+    STATUS_flash RTCH_name$(RTCH_now%) + ": FEATHER " + _TOSTR$(CFG.RETOUCH_FEATHER%) + "%"
+    RTCH_redraw
+END SUB
+
+SUB RTCH_register_menu (root AS INTEGER)
+    DIM c AS INTEGER, k AS INTEGER
+    c = MENUBAR_register_submenu_parent%("RETOUCH", root)
+    FOR k = 0 TO 7: MENUBAR_register_submenu_child RTCH_name$(k), "", root, RTCH_ACT_TOOL0 + k, c: NEXT k
+    MENUBAR_register_submenu_divider root, c
+    MENUBAR_register_submenu_child "HEAL THE SELECTION", "", root, RTCH_ACT_HEAL_SEL, c
+    MENUBAR_register_submenu_child "KEEP TO THE PALETTE", "", root, RTCH_ACT_PALETTE, c
+END SUB
+
+SUB RTCH_register_commands
+    DIM k AS INTEGER
+    FOR k = 0 TO 7: CMD_register "Retouch: " + RTCH_nice$(k), "", CMD_CAT_TOOL, RTCH_ACT_TOOL0 + k: NEXT k
+    CMD_register "Retouch: Keep to the palette on / off", "", CMD_CAT_TOOL, RTCH_ACT_PALETTE
+    CMD_register "Retouch: Keeps going / once a stroke", "", CMD_CAT_TOOL, RTCH_ACT_KEEP
+    CMD_register "Retouch: Preview in the brush on / off", "", CMD_CAT_TOOL, RTCH_ACT_PREVIEW
+    CMD_register "Retouch: Heal the selection", "", CMD_CAT_TOOL, RTCH_ACT_HEAL_SEL
+    CMD_register "Clone: Flip the source left - right (H)", "", CMD_CAT_TOOL, RTCH_ACT_SRC + 1
+    CMD_register "Clone: Flip the source top - bottom (V)", "", CMD_CAT_TOOL, RTCH_ACT_SRC + 2
+    CMD_register "Clone: Rotate the source 90 clockwise", "", CMD_CAT_TOOL, RTCH_ACT_SRC + 3
+    CMD_register "Clone: Rotate the source 90 counterclockwise", "", CMD_CAT_TOOL, RTCH_ACT_SRC + 4
+    CMD_register "Clone: Restore the source", "", CMD_CAT_TOOL, RTCH_ACT_SRC + 5
+    CMD_register "Clone: Make a brush from the source", "", CMD_CAT_TOOL, RTCH_ACT_SRC + 6
+END SUB
+
+' =============================================================================
+' DRAWING
+' =============================================================================
+
+''
+' What a dab here would do: RTCH.pimg, its corner at canvas RTCH.px, py. Made again when something moves.
+SUB RTCH_peek (t AS INTEGER)
+    DIM k AS STRING, l AS INTEGER, img AS LONG, a AS _MEM, m AS _MEM, o AS _MEM, mask AS LONG, mo AS _OFFSET, mw AS LONG, mh AS LONG
+    DIM w AS LONG, h AS LONG, e AS INTEGER, cx AS INTEGER, cy AS INTEGER, ax AS INTEGER, ay AS INTEGER, st AS DOUBLE
+    l = CURRENT_LAYER%: img = LAYERS(l).imgHandle&
+    RTCH_ready t
+    st = RTCH_str%(t) / 100#
+    IF t = RTCH_CLONE THEN
+        IF RTCH.src = 0 _ORELSE RTCH_picks% THEN RTCH.spots = 0: RTCH_PKEY = "": EXIT SUB
+        IF RTCH.tied _ANDALSO CFG.RETOUCH_ALIGNED% <> 0 THEN cx = RTCH.cx: cy = RTCH.cy: ax = RTCH.ax: ay = RTCH.ay ELSE ax = MOUSE.X%: ay = MOUSE.Y%: cx = RTCH.sx - ax: cy = RTCH.sy - ay
+        rtc_clone_at ax, ay
+    END IF
+    k = WRP_sig$ + MKI$(MOUSE.X%) + MKI$(MOUSE.Y%) + MKI$(t) + MKI$(cx) + MKI$(cy) + MKI$(ax) + MKI$(ay) + MKL$(RTCH.strokes) + MKI$(RTCH_str%(t)) + RTCH_TIPKEY + RTCH_opts$ + RTCH_FLATKEY
+    IF k = RTCH_PKEY _ANDALSO RTCH.pimg < -1 THEN EXIT SUB
+    RTCH_PKEY = k
+    IF t = RTCH_HEAL THEN e = 1 ' (the red has a px more all round)
+    w = rtc_tip_w& + 2 * e: h = rtc_tip_h& + 2 * e
+    IF w < 1 _ORELSE h < 1 THEN RTCH_PKEY = "": EXIT SUB
+    IF RTCH.pimg < -1 THEN IF _WIDTH(RTCH.pimg) <> w _ORELSE _HEIGHT(RTCH.pimg) <> h THEN _FREEIMAGE RTCH.pimg: RTCH.pimg = 0
+    IF RTCH.pimg >= -1 THEN RTCH.pimg = _NEWIMAGE(w, h, 32)
+    IF RTCH.pimg >= -1 THEN RTCH_PKEY = "": EXIT SUB
+    mask = RTCH_make_mask&
+    IF mask < -1 THEN m = _MEMIMAGE(mask): mo = m.OFFSET: mw = _WIDTH(mask): mh = _HEIGHT(mask)
+    a = _MEMIMAGE(img): o = _MEMIMAGE(RTCH.pimg)
+    IF t = RTCH_HEAL THEN
+        RTCH.spots = rtc_spot&(a.OFFSET, _WIDTH(img), _HEIGHT(img), LAYERS(l).apronW%, LAYERS(l).apronH%, mo, mw, mh, o.OFFSET, RTCH_RED_COLOR~&, MOUSE.X%, MOUSE.Y%)
+    ELSE
+        rtc_preview a.OFFSET, _WIDTH(img), _HEIGHT(img), LAYERS(l).apronW%, LAYERS(l).apronH%, mo, mw, mh, LAYERS(l).opacityLock% <> 0, o.OFFSET, t, MOUSE.X%, MOUSE.Y%, st, cx, cy
+    END IF
+    _MEMFREE a: _MEMFREE o
+    IF mask < -1 THEN _MEMFREE m: _FREEIMAGE mask
+    RTCH.px = MOUSE.X% - rtc_tip_x& - e: RTCH.py = MOUSE.Y% - rtc_tip_y& - e
+END SUB
+
+FUNCTION RTCH_opts$
+    RTCH_opts$ = MKI$(CFG.RETOUCH_KEEP%) + MKI$(CFG.RETOUCH_PALETTE%) + MKI$(CFG.RETOUCH_RANGE%) + MKI$(CFG.RETOUCH_BOX%) + MKI$(CFG.RETOUCH_BLUR%) + MKI$(CFG.RETOUCH_SHARPEN%) + MKI$(CFG.RETOUCH_SQUARES%) + MKI$(CFG.RETOUCH_REACH%) + MKI$(CFG.RETOUCH_FINDS%) + MKI$(CFG.RETOUCH_HEAL_ALL%) + RTCH_turned$ + MKI$(RTCH_scale%) + MKI$(CFG.RETOUCH_CLONE_SMOOTH%)
+END FUNCTION
+
+FUNCTION RTCH_turned$ ' (1,0,0,1 = as it is)
+    RTCH_turned$ = _TOSTR$(rtc_clone_m&(0)) + "," + _TOSTR$(rtc_clone_m&(1)) + "," + _TOSTR$(rtc_clone_m&(2)) + "," + _TOSTR$(rtc_clone_m&(3))
+END FUNCTION
+
+SUB RTCH_render (dx AS LONG, dy AS LONG)
+    DIM t AS INTEGER, l AS INTEGER
+    l = CURRENT_LAYER%
+    IF FAD_can%(l) = 0 THEN EXIT SUB
+    IF RTCH_outline% _ANDALSO RTCH.doing <> 1 THEN RTCH_loop_render dx, dy: EXIT SUB
+    IF REGION_hit_test%(MOUSE.RAW_X%, MOUSE.RAW_Y%) > REGION_CANVAS _ANDALSO RTCH.doing <> 1 THEN EXIT SUB
+    IF RTCH.doing = 1 THEN
+        t = RTCH.tool
+        IF RTCH.red < -1 THEN RTCH_put RTCH.red, 0, 0, dx, dy
+    ELSE
+        t = RTCH_now%
+        IF MOUSE.B1% = 0 _ANDALSO MOUSE.B2% = 0 _ANDALSO CFG.RETOUCH_PREVIEW% <> 0 _ANDALSO LAYERS(l).visible% THEN
+            RTCH_peek t
+            IF LEN(RTCH_PKEY) _ANDALSO RTCH.pimg < -1 THEN RTCH_put RTCH.pimg, RTCH.px, RTCH.py, dx, dy
+        ELSE
+            RTCH_ready t
+        END IF
+    END IF
+    RTCH_ring MOUSE.X%, MOUSE.Y%, dx, dy
+    IF t = RTCH_CLONE _ANDALSO RTCH.src _ANDALSO RTCH_picks% = 0 THEN RTCH_source dx, dy
+END SUB
+
+SUB RTCH_put (img AS LONG, x AS INTEGER, y AS INTEGER, dx AS LONG, dy AS LONG)
+    DIM z AS DOUBLE
+    z = SCRN.zoom!
+    _BLEND img: _BLEND SCRN.CANVAS&
+    _PUTIMAGE (dx + INT(x * z), dy + INT(y * z))-(dx + INT((x + _WIDTH(img)) * z) - 1, dy + INT((y + _HEIGHT(img)) * z) - 1), img, SCRN.CANVAS&
+END SUB
+
+''
+' The brush's edge round canvas px x, y: a ring for the round one, a box for the others.
+SUB RTCH_ring (x AS INTEGER, y AS INTEGER, dx AS LONG, dy AS LONG)
+    DIM z AS DOUBLE, r AS DOUBLE, x1 AS LONG, y1 AS LONG, x2 AS LONG, y2 AS LONG, c AS _UNSIGNED LONG
+    z = SCRN.zoom!: c = THEME.TRANSFORM_FRAME_COLOR~&
+    IF RTCH_shape% = 0 THEN
+        x1 = dx + INT((x + .5) * z): y1 = dy + INT((y + .5) * z): r = (CFG.RETOUCH_RADIUS% + .5) * z
+        CIRCLE (x1, y1), r + 1, _RGB32(30, 30, 30): CIRCLE (x1, y1), r, c
+    ELSE
+        x1 = dx + INT((x - rtc_tip_x&) * z) - 1: y1 = dy + INT((y - rtc_tip_y&) * z) - 1
+        x2 = x1 + INT(rtc_tip_w& * z) + 1: y2 = y1 + INT(rtc_tip_h& * z) + 1
+        LINE (x1 - 1, y1 - 1)-(x2 + 1, y2 + 1), _RGB32(30, 30, 30), B: LINE (x1, y1)-(x2, y2), c, B
+    END IF
+END SUB
+
+''
+' CLONE: a cross where the copy comes from right now.
+SUB RTCH_source (dx AS LONG, dy AS LONG)
+    DIM x AS LONG, y AS LONG, sx AS INTEGER, sy AS INTEGER, k AS INTEGER
+    IF RTCH.tied _ANDALSO (CFG.RETOUCH_ALIGNED% <> 0 _ORELSE RTCH.doing = 1) THEN
+        rtc_clone_at RTCH.ax, RTCH.ay
+        sx = rtc_clone_x&(MOUSE.X%, MOUSE.Y%, RTCH.cx): sy = rtc_clone_y&(MOUSE.X%, MOUSE.Y%, RTCH.cy)
+    ELSE
+        sx = RTCH.sx: sy = RTCH.sy
+    END IF
+    x = dx + INT((sx + .5) * SCRN.zoom!): y = dy + INT((sy + .5) * SCRN.zoom!)
+    FOR k = 1 TO 0 STEP -1
+        LINE (x - 5 - k, y - k)-(x + 5 + k, y + k), _IIF(k, _RGB32(30, 30, 30), THEME.TRANSFORM_FRAME_COLOR~&), BF
+        LINE (x - k, y - 5 - k)-(x + k, y + 5 + k), _IIF(k, _RGB32(30, 30, 30), THEME.TRANSFORM_FRAME_COLOR~&), BF
+    NEXT k
+END SUB
+
+' =============================================================================
+' THE TOOL OPTIONS BAR (GUI/SEL-BAR asks for every id from SBC_RT0 on)
+' =============================================================================
+
+''
+' The controls in order (0 = a group break); how many.
+FUNCTION RTCH_bar_list% (lst() AS INTEGER)
+    DIM s AS STRING, t AS INTEGER, i AS INTEGER, n AS INTEGER
+    t = RTCH_now%
+    IF FAD_can%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    s = "LS S0 S1 S2 " + _IIF(t = RTCH_HEAL, "S3 |", "|")
+    IF RTCH_outline% THEN
+        IF LEN(RTCH_LOOP) THEN s = s + " OK OX |"
+    ELSE
+        IF RTCH_shape% = 0 THEN s = s + " RA FE |"
+        IF RTCH_shape% = 1 THEN s = s + " BS |"
+    END IF
+    SELECT CASE t
+        CASE RTCH_CLONE: s = s + " LX XS X1 X2 X3 X4 XC" + _IIF(RTCH_scale% = 100, "", " XM") + " X5 X6 | LA A0 A1 A2 | LR R0 R1 |"
+        CASE RTCH_HEAL: s = s + _IIF(RTCH_outline%, "", " LT T0 T1 |" + _IIF(CFG.RETOUCH_HEAL_ALL%, "", " FI |")) + " LR R0 R1 |"
+        CASE RTCH_DODGE, RTCH_BURN: s = s + " LG G0 G1 G2 G3 |"
+        CASE RTCH_BLUR: s = s + " LK K0 K1 BL |"
+        CASE RTCH_SHARPEN: s = s + " AM |"
+        CASE RTCH_PIXELATE: s = s + " SQ |"
+        CASE RTCH_SCRAMBLE: s = s + " RE |"
+    END SELECT
+    IF t <> RTCH_HEAL THEN s = s + " ST |"
+    IF t > RTCH_HEAL THEN s = s + " LU U0 U1 |"
+    s = s + " LC C0 C1" + _IIF(RTCH_outline%, "", " | PV")
+    IF t = RTCH_HEAL _ANDALSO SELECTION_has_active% THEN s = s + " | HS"
+    FOR i = 1 TO LEN(s)
+        IF MID$(s, i, 1) = "|" THEN
+            n = n + 1: lst(n) = 0
+        ELSEIF MID$(s, i, 1) <> " " THEN
+            n = n + 1: lst(n) = SBC_RT0 + (INSTR(RTCH_BAR_KEYS, MID$(s, i, 2) + " ") - 1) \ 3: i = i + 1
+        END IF
+    NEXT i
+    RTCH_bar_list% = n
+END FUNCTION
+
+FUNCTION RTCH_bar_key$ (id AS INTEGER)
+    RTCH_bar_key$ = MID$(RTCH_BAR_KEYS, (id - SBC_RT0) * 3 + 1, 2)
+END FUNCTION
+
+FUNCTION RTCH_bar_kind% (id AS INTEGER) ' (as SELBAR_kind%: 1 a pick, 2 a switch, 3 a slider, 4 a button, 5 a label)
+    DIM k AS STRING
+    k = RTCH_bar_key$(id)
+    SELECT CASE k
+        CASE "RA", "FE", "BS", "FI", "BL", "AM", "SQ", "RE", "ST", "XC": RTCH_bar_kind% = 3
+        CASE "PV", "XS", "XM": RTCH_bar_kind% = 2
+        CASE "HS", "OK", "OX", "X1", "X2", "X3", "X4", "X5", "X6": RTCH_bar_kind% = 4
+        CASE ELSE: IF LEFT$(k, 1) = "L" THEN RTCH_bar_kind% = 5 ELSE RTCH_bar_kind% = 1
+    END SELECT
+END FUNCTION
+
+FUNCTION RTCH_bar_label$ (id AS INTEGER)
+    DIM t AS STRING
+    SELECT CASE RTCH_bar_key$(id)
+        CASE "LS": t = "MODE"
+        CASE "S0": t = "SOFT"
+        CASE "S1": t = "BRUSH"
+        CASE "S2": t = "CUSTOM"
+        CASE "S3": t = "OUTLINE"
+        CASE "OK": t = "FINISH"
+        CASE "OX": t = "CANCEL"
+        CASE "RA": t = "RADIUS"
+        CASE "FE": t = "FEATHER"
+        CASE "BS": t = "SIZE"
+        CASE "LA": t = "COPIES"
+        CASE "A0": t = "RELATIVE"
+        CASE "A1": t = "ABSOLUTE"
+        CASE "A2": t = "STAMP"
+        CASE "LX": t = "SOURCE"
+        CASE "XS": t = "SET"
+        CASE "X1": t = "FLIP H"
+        CASE "X2": t = "FLIP V"
+        CASE "X3": t = "90 CW"
+        CASE "X4": t = "90 CCW"
+        CASE "XC": t = "SCALE"
+        CASE "XM": t = "SMOOTH"
+        CASE "X5": t = "RESTORE"
+        CASE "X6": t = "MAKE BRUSH"
+        CASE "LR": t = "READS"
+        CASE "R0": t = "THIS LAYER"
+        CASE "R1": t = "ALL LAYERS"
+        CASE "LT": t = "TAKES OUT"
+        CASE "T0": t = "WHAT STANDS OUT"
+        CASE "T1": t = "ALL UNDER IT"
+        CASE "FI": t = "FINDS"
+        CASE "LG": t = "RANGE"
+        CASE "G0": t = "ALL"
+        CASE "G1": t = "SHADOWS"
+        CASE "G2": t = "MIDTONES"
+        CASE "G3": t = "HIGHLIGHTS"
+        CASE "LK": t = "KIND"
+        CASE "K0": t = "GAUSSIAN"
+        CASE "K1": t = "BOX"
+        CASE "BL": t = "SIZE"
+        CASE "AM": t = "AMOUNT"
+        CASE "SQ": t = "SQUARES"
+        CASE "RE": t = "REACH"
+        CASE "ST": t = "STRENGTH"
+        CASE "LU": t = "ADDS UP"
+        CASE "U0": t = "ONCE A STROKE"
+        CASE "U1": t = "KEEPS GOING"
+        CASE "LC": t = "COLORS"
+        CASE "C0": t = "ANY"
+        CASE "C1": t = "PALETTE ONLY"
+        CASE "PV": t = "PREVIEW"
+        CASE "HS": t = "HEAL THE SELECTION"
+    END SELECT
+    RTCH_bar_label$ = t
+END FUNCTION
+
+FUNCTION RTCH_bar_on% (id AS INTEGER)
+    DIM k AS STRING, n AS INTEGER, v AS INTEGER
+    k = RTCH_bar_key$(id): n = VAL(RIGHT$(k, 1))
+    SELECT CASE LEFT$(k, 1)
+        CASE "S": v = _IIF(RTCH_outline%, 3, RTCH_shape%)
+        CASE "A": v = _IIF(CFG.RETOUCH_ALIGNED%, 0, _IIF(CFG.RETOUCH_CLONE_STAMP%, 2, 1))
+        CASE "X": n = 0: v = _IIF(k = "XS", RTCH.pick = 0, _IIF(k = "XM", CFG.RETOUCH_CLONE_SMOOTH% = 0, 1))
+        CASE "R": v = _IIF(CFG.RETOUCH_ALL_LAYERS%, 1, 0)
+        CASE "T": v = _IIF(CFG.RETOUCH_HEAL_ALL%, 1, 0)
+        CASE "G": v = CFG.RETOUCH_RANGE%
+        CASE "K": v = _IIF(CFG.RETOUCH_BOX%, 1, 0)
+        CASE "U": v = _IIF(CFG.RETOUCH_KEEP%, 1, 0)
+        CASE "C": v = _IIF(CFG.RETOUCH_PALETTE%, 1, 0)
+        CASE "P": n = 0: v = _IIF(CFG.RETOUCH_PREVIEW%, 0, 1)
+        CASE ELSE: v = -1
+    END SELECT
+    RTCH_bar_on% = (v = n)
+END FUNCTION
+
+SUB RTCH_bar_click (id AS INTEGER)
+    DIM k AS STRING, n AS INTEGER, z AS INTEGER
+    k = RTCH_bar_key$(id): n = VAL(RIGHT$(k, 1))
+    SELECT CASE LEFT$(k, 1)
+        CASE "S"
+            IF n = 2 _ANDALSO RTCH_custom_img& >= -1 THEN STATUS_flash "NO CUSTOM BRUSH YET: SELECT SOMETHING, CTRL+B": EXIT SUB
+            RTCH_loop_drop
+            IF n = 3 THEN
+                CFG.RETOUCH_OUTLINE% = TRUE: STATUS_flash "HEAL: DRAW ROUND IT, OR CLICK ITS CORNERS"
+            ELSE
+                CFG.RETOUCH_SHAPE% = n
+                IF RTCH_now% = RTCH_HEAL THEN CFG.RETOUCH_OUTLINE% = FALSE ' (another tool's brush: HEAL's choice stays)
+            END IF
+        CASE "A": CFG.RETOUCH_ALIGNED% = (n = 0): CFG.RETOUCH_CLONE_STAMP% = (n = 2): RTCH.tied = 0
+        CASE "X"
+            IF n THEN CMD_execute_action RTCH_ACT_SRC + n: EXIT SUB
+            IF k = "XS" THEN
+                RTCH.pick = (RTCH.pick = 0): IF RTCH.pick THEN STATUS_flash "CLONE: CLICK WHERE TO COPY FROM"
+                RTCH_redraw: EXIT SUB
+            END IF
+            CFG.RETOUCH_CLONE_SMOOTH% = (CFG.RETOUCH_CLONE_SMOOTH% = 0)
+        CASE "R": CFG.RETOUCH_ALL_LAYERS% = (n = 1)
+        CASE "T": CFG.RETOUCH_HEAL_ALL% = (n = 1)
+        CASE "G": CFG.RETOUCH_RANGE% = n
+        CASE "K": CFG.RETOUCH_BOX% = (n = 1)
+        CASE "U": CFG.RETOUCH_KEEP% = (n = 1)
+        CASE "C": CFG.RETOUCH_PALETTE% = (n = 1)
+        CASE "P": CFG.RETOUCH_PREVIEW% = (CFG.RETOUCH_PREVIEW% = 0)
+        CASE "O": IF k = "OK" THEN z = RTCH_loop_close% ELSE RTCH_loop_drop
+            EXIT SUB
+        CASE "H": CMD_execute_action RTCH_ACT_HEAL_SEL: EXIT SUB
+    END SELECT
+    CONFIG_save: RTCH_redraw
+END SUB
+
+''
+' A slider: its value (what 0), its lowest (1), its highest (2), its factory value (3).
+FUNCTION RTCH_bar_num% (id AS INTEGER, what AS INTEGER)
+    DIM v AS INTEGER, lo AS INTEGER, hi AS INTEGER, d AS INTEGER
+    SELECT CASE RTCH_bar_key$(id)
+        CASE "RA": v = CFG.RETOUCH_RADIUS%: lo = 2: hi = 64: d = 12
+        CASE "FE": v = CFG.RETOUCH_FEATHER%: lo = 0: hi = 100: d = 50
+        CASE "BS": v = BRUSH_SIZE.CURRENT: lo = BRUSH_SIZE.MIN: hi = BRUSH_SIZE.MAX: d = CFG.DEFAULT_BRUSH_SIZE%
+        CASE "XC": v = RTCH_scale%: lo = 25: hi = 400: d = 100
+        CASE "FI": v = CFG.RETOUCH_FINDS%: lo = 10: hi = 95: d = 60
+        CASE "BL": v = CFG.RETOUCH_BLUR%: lo = 1: hi = 16: d = 4
+        CASE "AM": v = CFG.RETOUCH_SHARPEN%: lo = 10: hi = 400: d = 120
+        CASE "SQ": v = CFG.RETOUCH_SQUARES%: lo = 2: hi = 32: d = 8
+        CASE "RE": v = CFG.RETOUCH_REACH%: lo = 1: hi = 32: d = 8
+        CASE "ST": v = RTCH_str%(RTCH_now%): lo = 5: hi = 100: d = RTCH_str_def%(RTCH_now%)
+    END SELECT
+    SELECT CASE what
+        CASE 0: RTCH_bar_num% = v
+        CASE 1: RTCH_bar_num% = lo
+        CASE 2: RTCH_bar_num% = hi
+        CASE 3: RTCH_bar_num% = d
+    END SELECT
+END FUNCTION
+
+SUB RTCH_bar_set (id AS INTEGER, v AS INTEGER, save AS INTEGER)
+    SELECT CASE RTCH_bar_key$(id)
+        CASE "RA": CFG.RETOUCH_RADIUS% = v
+        CASE "FE": CFG.RETOUCH_FEATHER% = v
+        CASE "BS": BRUSH_SIZE_set v
+        CASE "XC": RTCH.scale = v: RTCH.tied = 0: RTCH_redraw: EXIT SUB
+        CASE "FI": CFG.RETOUCH_FINDS% = v
+        CASE "BL": CFG.RETOUCH_BLUR% = v
+        CASE "AM": CFG.RETOUCH_SHARPEN% = v
+        CASE "SQ": CFG.RETOUCH_SQUARES% = v
+        CASE "RE": CFG.RETOUCH_REACH% = v
+        CASE "ST": RTCH_str_put RTCH_now%, v
+    END SELECT
+    IF save THEN CONFIG_save
+    RTCH_redraw
+END SUB
+
+''
+' A tool's strength: CFG.RETOUCH_STRENGTHS is one number a tool, with commas.
+FUNCTION RTCH_str% (t AS INTEGER)
+    DIM v AS INTEGER
+    v = VAL(WS_list_item$(CFG.RETOUCH_STRENGTHS$, t + 1))
+    IF v < 5 _ORELSE v > 100 THEN v = RTCH_str_def%(t)
+    RTCH_str% = v
+END FUNCTION
+
+SUB RTCH_str_put (t AS INTEGER, v AS INTEGER)
+    DIM i AS INTEGER, s AS STRING
+    FOR i = 0 TO 7: s = s + _IIF(i, ",", "") + _TOSTR$(_IIF(i = t, v, RTCH_str%(i))): NEXT i
+    CFG.RETOUCH_STRENGTHS$ = s
+END SUB
+
+''
+' A tool's factory strength: the ones that change the look a lot start soft.
+FUNCTION RTCH_str_def% (t AS INTEGER)
+    IF t = RTCH_DODGE _ORELSE t = RTCH_BURN THEN RTCH_str_def% = 40 ELSE IF t = RTCH_SHARPEN _ORELSE t = RTCH_BLUR THEN RTCH_str_def% = 70 ELSE RTCH_str_def% = 100
+END FUNCTION
+
+SUB RTCH_bar_tip (id AS INTEGER, a AS STRING, b AS STRING)
+    SELECT CASE RTCH_bar_key$(id)
+        CASE "S3": a = "Outline": b = "Draw round the thing, or click its corners: all inside goes"
+        CASE "OK": a = "Finish": b = "Close the outline and heal it (Enter, a right-click, or a click on its first point)"
+        CASE "OX": a = "Cancel": b = "Drop the outline (Esc). Backspace takes its last piece back"
+        CASE "S0": a = "Soft round": b = "A round brush of its own: RADIUS and FEATHER"
+        CASE "S1": a = "Current brush": b = "The size, shape and softness you paint with"
+        CASE "S2": a = "Custom brush": b = "The picture you use as a brush: it works where that is not clear"
+        CASE "RA": a = "Radius": b = "From its middle to its edge, in pixels ([ and ], or Ctrl + wheel)"
+        CASE "FE": a = "Feather (%)": b = "How much of the brush fades out toward its edge, 0 = hard (Alt + wheel)"
+        CASE "BS": a = "Size": b = "The brush's size, the one you paint with ([ and ] too)"
+        CASE "A0": a = "Relative": b = "The source keeps its distance to the brush, stroke after stroke"
+        CASE "A1": a = "Absolute": b = "Every stroke starts from the source's point again"
+        CASE "A2": a = "Stamp": b = "One press, one whole copy of the source's point; hold to move it before you let go"
+        CASE "XS": a = "Set the source": b = "The next click says where to copy from (Alt + click does too)"
+        CASE "X1": a = "Flip left - right": b = "The copy is a mirror image: the brush shows it"
+        CASE "X2": a = "Flip top - bottom": b = "The copy is upside down: the brush shows it"
+        CASE "X3": a = "Rotate 90 clockwise": b = "A quarter turn; again for half a turn"
+        CASE "X4": a = "Rotate 90 counterclockwise": b = "A quarter turn the other way"
+        CASE "XC": a = "Scale (%)": b = "How big the copy is"
+        CASE "XM": a = "Smooth": b = "Mixes colors when it scales; off keeps the pixels as they are"
+        CASE "X5": a = "Restore": b = "No flip, no turn, 100%. The source's point stays"
+        CASE "X6": a = "Make a brush": b = "What a click would put down becomes your custom brush"
+        CASE "R0": a = "This layer": b = "It looks at the layer you are on, nothing else"
+        CASE "R1": a = "All layers": b = "It looks at the picture as you see it; it still paints on this layer"
+        CASE "T0": a = "What stands out": b = "Only what differs from the pixels round it goes: shown in red first"
+        CASE "T1": a = "All under it": b = "Everything under the brush goes"
+        CASE "FI": a = "Finds (%)": b = "More: it takes fainter spots for a spot, too"
+        CASE "G0": a = "Range: all": b = "Every pixel changes"
+        CASE "G1": a = "Range: shadows": b = "Mostly the dark ones"
+        CASE "G2": a = "Range: midtones": b = "Mostly the ones in between"
+        CASE "G3": a = "Range: highlights": b = "Mostly the light ones"
+        CASE "K0": a = "Gaussian": b = "A smooth blur"
+        CASE "K1": a = "Box": b = "The plain average of a square: a rougher blur"
+        CASE "BL": a = "Blur size": b = "How far it mixes, in pixels"
+        CASE "AM": a = "Amount (%)": b = "How much the edges are raised"
+        CASE "SQ": a = "Squares": b = "How big the squares are, in pixels"
+        CASE "RE": a = "Reach": b = "How far a pixel may jump"
+        CASE "ST": a = "Strength (%)": b = "How much of the effect one stroke brings. Every retouch tool has its own; a pen's pressure lowers it"
+        CASE "U0": a = "Once a stroke": b = "Rubbing over the same place changes it once: an even result"
+        CASE "U1": a = "Keeps going": b = "The longer you rub or hold, the stronger it gets"
+        CASE "C0": a = "Any color": b = "The result may have new colors"
+        CASE "C1": a = "Palette only": b = "Every result goes to the nearest color of the palette: for pixel art"
+        CASE "PV": a = "Preview": b = "Shows inside the brush what a click would do"
+        CASE "HS": a = "Heal the selection": b = "All that is selected goes, filled from what is round it"
+    END SELECT
+END SUB
+
+''
+' QA: RTCH <tool> <radius> <feather> <strength> <shape> <doing> <source set> <source x> <y> <offset x> <y>
+'   <spots here> <healed last> <strokes> <palette> <keeps going> <preview> <OUTLINE on> <its points> <source turned a,b,c,d> <scale> <0 relative 1 absolute 2 stamp> <SET waits>
+FUNCTION RTCH_dump$
+    IF CURRENT_TOOL% <> TOOL_RETOUCH THEN EXIT FUNCTION
+    RTCH_dump$ = "RTCH " + RTCH_name$(RTCH_now%) + DOCK_n$(CFG.RETOUCH_RADIUS%) + DOCK_n$(CFG.RETOUCH_FEATHER%) + DOCK_n$(RTCH_str%(RTCH_now%)) + DOCK_n$(RTCH_shape%) + DOCK_n$(RTCH.doing) + DOCK_n$(RTCH.src <> 0) + DOCK_n$(RTCH.sx) + DOCK_n$(RTCH.sy) + DOCK_n$(RTCH.cx) + DOCK_n$(RTCH.cy) + DOCK_n$(RTCH.spots) + DOCK_n$(RTCH.healed) + DOCK_n$(RTCH.strokes) + DOCK_n$(CFG.RETOUCH_PALETTE% <> 0) + DOCK_n$(CFG.RETOUCH_KEEP% <> 0) + DOCK_n$(CFG.RETOUCH_PREVIEW% <> 0) + DOCK_n$(RTCH_outline%) + DOCK_n$(rtc_loop_n&) + " " + RTCH_turned$ + DOCK_n$(RTCH_scale%) + DOCK_n$(_IIF(CFG.RETOUCH_ALIGNED%, 0, _IIF(CFG.RETOUCH_CLONE_STAMP%, 2, 1))) + DOCK_n$(RTCH.pick) + CHR$(10)
+END FUNCTION
+
+''
+' A toolbox button's tooltip.
+SUB RTCH_tooltip (t AS INTEGER, a AS STRING, b AS STRING)
+    a = RTCH_name$(t) + " - "
+    SELECT CASE t
+        CASE RTCH_CLONE: a = a + "PAINTS A COPY OF ANOTHER PLACE": b = "ALT + CLICK WHERE TO COPY FROM, THEN PAINT. [ ] SIZE"
+        CASE RTCH_HEAL: a = a + "TAKES A SPOT OUT AND FILLS THE PLACE": b = "WHAT IS RED GOES: CLICK, DRAG OVER SEVERAL, OR DRAW ROUND IT (MODE: OUTLINE)"
+        CASE RTCH_DODGE: a = a + "LIGHTER": b = "RIGHT BUTTON: DARKER. SHIFT + CLICK: A LINE. [ ] SIZE"
+        CASE RTCH_BURN: a = a + "DARKER": b = "RIGHT BUTTON: LIGHTER. SHIFT + CLICK: A LINE. [ ] SIZE"
+        CASE RTCH_SHARPEN: a = a + "RAISES THE EDGES": b = "RIGHT BUTTON: BLUR. SHIFT + CLICK: A LINE. [ ] SIZE"
+        CASE RTCH_BLUR: a = a + "SOFTENS": b = "RIGHT BUTTON: SHARPEN. SHIFT + CLICK: A LINE. [ ] SIZE"
+        CASE RTCH_PIXELATE: a = a + "TURNS IT INTO SQUARES": b = "SQUARES SETS HOW BIG. SHIFT + CLICK: A LINE. [ ] SIZE"
+        CASE RTCH_SCRAMBLE: a = a + "MIXES THE PIXELS UP": b = "REACH SETS HOW FAR. SHIFT + CLICK: A LINE. [ ] SIZE"
+    END SELECT
+END SUB

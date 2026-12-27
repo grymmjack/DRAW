@@ -39,7 +39,7 @@ SUB FXW_def (act AS INTEGER)
         CASE 2102: FXW_is 10, "threshold", "Threshold", FXW_K_ADJUST, ""
         CASE 2103: FXW_is 11, "colorize", "Colorize", FXW_K_ADJUST, ""
         CASE 2104: FXW_is 12, "glow", "Glow", FXW_K_ADJUST, ""
-        CASE 2105: FXW_is 13, "film-grain", "Film Grain", FXW_K_ADJUST, "whole"
+        CASE 2105: FXW_is 13, "film-grain", "Film Grain", FXW_K_SPATIAL, "whole"
         CASE 2106: FXW_is 14, "vignette", "Vignette", FXW_K_ADJUST, "whole"
         CASE 2107: FXW_is 15, "gamma", "Gamma", FXW_K_ADJUST, ""
         CASE 2110: FXW_is 16, "outline", "Outline", FXW_K_EDGE, ""
@@ -111,7 +111,7 @@ FUNCTION FXW_render& (src AS LONG)
         CASE 2102: FXW_render& = GJ_IMGADJ_Threshold(src, FXW_num%("CUTOFF"), _IIF(FXW_num%("INVMODE"), GJ_IMGADJ_THRESHOLD_INVERTED, GJ_IMGADJ_THRESHOLD_BINARY))
         CASE 2103: FXW_render& = GJ_IMGADJ_Colorize(src, FXW_num%("CZHUE"), FXW_num%("CZSAT") / 100.0)
         CASE 2104: FXW_render& = GJ_IMGADJ_Glow(src, FXW_num%("GLRADIUS"), FXW_num%("GLINTEN"))
-        CASE 2105: FXW_render& = GJ_IMGADJ_FilmGrain(src, FXW_num%("AMOUNT"))
+        CASE 2105: FXW_render& = FXW_film&(src)
         CASE 2106: FXW_render& = GJ_IMGADJ_Vignette(src, FXW_num%("STRENGTH") / 100.0, FXW_color~&("COLOR"))
         CASE 2107: FXW_render& = GJ_IMGADJ_Gamma(src, _IIF(FXW_num%("AMOUNT") < 0, "-", "+"), ABS(FXW_num%("AMOUNT")))
         CASE 2110: FXW_render& = IMAGE_ADJ_outline&(src, FXW_num%("THICK"), FXW_color~&("COLOR"), FXW_num%("INSIDEMODE"))
@@ -215,6 +215,40 @@ FUNCTION FXW_grad_at~& (s AS STRING, i AS INTEGER)
 END FUNCTION
 
 ''
+' FILM GRAIN: the live effect's shader on picture src. A document with frames: each frame by itself,
+' with the dust, the flicker and the movement of its own film frame (the lightbox: the selected ones).
+' Without a graphics card: the grain alone.
+FUNCTION FXW_film& (src AS LONG)
+    DIM res AS LONG, v AS STRING, i AS INTEGER, f AS INTEGER, n AS INTEGER, k AS INTEGER, ax AS LONG, ay AS LONG, ok AS INTEGER
+    DIM fr(1 TO _MAX(1, ANIM.count)) AS INTEGER, x(1 TO _MAX(1, ANIM.count)) AS LONG, y(1 TO _MAX(1, ANIM.count)) AS LONG, w(1 TO _MAX(1, ANIM.count)) AS LONG, h(1 TO _MAX(1, ANIM.count)) AS LONG
+    v = "RATE=1" + CHR$(10)
+    FOR i = 1 TO FXW.ownN: v = v + _IIF(FXW_NM(i) = "AMOUNT", "GRAIN", FXW_NM(i)) + "=" + FXW_V(i) + CHR$(10): NEXT i
+    IF ANIM_CV_fx_split%(src) THEN
+        FOR f = 1 TO ANIM.count
+            IF ANIM_SEL_is%(f) THEN IF ANIM_cell_rect%(f, x(n + 1), y(n + 1), w(n + 1), h(n + 1)) THEN n = n + 1: fr(n) = f
+        NEXT f
+        ax = ANIM_CV_FX_AW: ay = ANIM_CV_FX_AH
+    ELSEIF ANIM_has_frames% _ANDALSO ANIM_CV_rect%(x(1), y(1), w(1), h(1)) = 0 THEN
+        FOR f = 1 TO ANIM.count
+            IF ANIM_cell_rect%(f, x(n + 1), y(n + 1), w(n + 1), h(n + 1)) THEN n = n + 1: fr(n) = f
+        NEXT f
+        ax = FXW.ox: ay = FXW.oy
+    END IF
+    IF n = 0 THEN n = 1: x(1) = 0: y(1) = 0: w(1) = _WIDTH(src): h(1) = _HEIGHT(src): fr(1) = _IIF(ANIM_has_frames%, ANIM.current, 1): ax = 0: ay = 0
+    res = _COPYIMAGE(src, 32)
+    FOR k = 1 TO n
+        IF x(k) + ax < 0 _ORELSE y(k) + ay < 0 _ORELSE x(k) + ax + w(k) > _WIDTH(res) _ORELSE y(k) + ay + h(k) > _HEIGHT(res) THEN _CONTINUE
+        ok = SHD_on_picture%(res, "FILM", v, x(k) + ax, y(k) + ay, w(k), h(k), fr(k) - 1)
+        IF ok = 0 THEN EXIT FOR
+    NEXT k
+    IF ok = 0 THEN
+        _LOGINFO "FILM GRAIN without its shader: " + SHD_ERR
+        SAFE_FREEIMAGE res: res = GJ_IMGADJ_FilmGrain(src, FXW_num%("AMOUNT")): FXW_alpha_of src, res
+    END IF
+    FXW_film& = res
+END FUNCTION
+
+''
 ' The strip of gradient value i drawn, dark end first (SWAP THE ENDS: the light one).
 SUB FXW_strip (i AS INTEGER)
     DIM im AS LONG, d AS LONG, x AS INTEGER, k AS INTEGER
@@ -279,7 +313,7 @@ SUB FXW_add (nm AS STRING, lb AS STRING, ty AS INTEGER, lo AS LONG, hi AS LONG, 
     IF FXW.n >= FXW_P_MAX THEN _LOGWARN "EFFECT WINDOW: too many values: " + nm: EXIT SUB
     FXW.n = FXW.n + 1: i = FXW.n
     FXW_NM(i) = UCASE$(nm): FXW_LB(i) = lb: FXW_TY(i) = ty: FXW_LO(i) = lo: FXW_HI(i) = hi
-    FXW_DF(i) = df: FXW_V(i) = df: FXW_XT(i) = "": FXW_IF(i) = "": FXW_ST(i) = ""
+    FXW_DF(i) = df: FXW_V(i) = df: FXW_XT(i) = "": FXW_IF(i) = "": FXW_ST(i) = "": FXW_SP(i) = 1
 END SUB
 
 ''
@@ -314,6 +348,7 @@ FUNCTION FXW_parse% (act AS INTEGER)
             lb = _TRIM$(MID$(l, 8, a - 8)) ' the label before the input, else after it
             IF LEN(lb) = 0 THEN lb = _TRIM$(MID$(l, b + 1, INSTR(b, l, "</label>") - b - 1))
             FXW_add FXW_attr$(l, "name"), lb, ty, VAL(FXW_attr$(l, "min")), VAL(FXW_attr$(l, "max")), FXW_attr$(l, "value")
+            IF FXW_attr$(l, "step") = "0.1" THEN FXW_SP(FXW.n) = 10
             IF ty = FXW_T_RADIO _ORELSE ty = FXW_T_LIST THEN
                 FXW_XT(FXW.n) = FXW_options$(FXW_attr$(l, "options"))
                 FXW_HI(FXW.n) = FXW_LO(FXW.n) + FXW_count%(FXW_XT(FXW.n)) - 1
@@ -426,11 +461,20 @@ SUB FXW_take (s AS STRING)
         SELECT CASE FXW_TY(i)
             CASE FXW_T_RANGE, FXW_T_ANGLE, FXW_T_RADIO, FXW_T_LIST
                 IF FXW_TY(i) = FXW_T_RADIO THEN v = _TRIM$(STR$(ABS(VAL(v)))) ' (a switch in the window before: -1 = on)
-                v = _TRIM$(STR$(CLNG(_MAX(FXW_LO(i), _MIN(FXW_HI(i), VAL(v))))))
+                v = FXW_whole$(i, _MAX(FXW_LO(i), _MIN(FXW_HI(i), VAL(v))))
         END SELECT
         FXW_V(i) = v
     NEXT i
 END SUB
+
+''
+' Number x as value i keeps it: a whole number, or tenths ("0.5").
+FUNCTION FXW_whole$ (i AS INTEGER, x AS DOUBLE)
+    DIM n AS LONG
+    n = CLNG(x * FXW_SP(i))
+    IF n MOD FXW_SP(i) = 0 THEN FXW_whole$ = _TOSTR$(n \ FXW_SP(i)): EXIT FUNCTION
+    FXW_whole$ = _IIF(n < 0, "-", "") + _TOSTR$(ABS(n) \ FXW_SP(i)) + "." + _TOSTR$(ABS(n) MOD FXW_SP(i))
+END FUNCTION
 
 ''
 ' The BLEND value as a layer blend mode.
@@ -507,6 +551,11 @@ SUB FXW_pr_scan ()
         IF LCASE$(RIGHT$(f, 4)) = ".uxp" _ANDALSO LEN(f) > 4 THEN FXW.prN = FXW.prN + 1: FXW_PR(FXW.prN) = LEFT$(f, LEN(f) - 4)
         f = _FILES$
     LOOP
+    ' the ones that come with DRAW: their names start with *
+    IF _DIREXISTS("ASSETS/PRESETS/EFFECTS/" + FXW.id) THEN f = _FILES$("ASSETS/PRESETS/EFFECTS/" + FXW.id + "/*.uxp") ELSE f = ""
+    DO WHILE LEN(f) > 4 _ANDALSO FXW.prN < FXW_PR_MAX
+        FXW.prN = FXW.prN + 1: FXW_PR(FXW.prN) = "*" + LEFT$(f, LEN(f) - 4): f = _FILES$
+    LOOP
     FOR i = 2 TO FXW.prN
         t = FXW_PR(i): j = i - 1
         DO WHILE j >= 1
@@ -515,7 +564,7 @@ SUB FXW_pr_scan ()
         LOOP
         FXW_PR(j + 1) = t
     NEXT i
-    FOR i = 1 TO FXW.prN: FXW_PRV(i) = UX_preset_read$(d + FXW_PR(i) + ".uxp"): NEXT i
+    FOR i = 1 TO FXW.prN: FXW_PRV(i) = UX_preset_read$(_IIF(LEFT$(FXW_PR(i), 1) = "*", "ASSETS/PRESETS/EFFECTS/" + FXW.id + "/" + MID$(FXW_PR(i), 2), d + FXW_PR(i)) + ".uxp"): NEXT i
 END SUB
 
 ''
@@ -584,7 +633,7 @@ FUNCTION FXW_row$ (i AS INTEGER)
     h = "<div class='row' id='R_" + n + "'" + sh + st + ">"
     SELECT CASE FXW_TY(i)
         CASE FXW_T_RANGE, FXW_T_ANGLE
-            l = " name='" + n + "' min='" + _TRIM$(STR$(FXW_LO(i))) + "' max='" + _TRIM$(STR$(FXW_HI(i))) + "' step='1' value='" + FXW_V(i) + "'>"
+            l = " name='" + n + "' min='" + _TRIM$(STR$(FXW_LO(i))) + "' max='" + _TRIM$(STR$(FXW_HI(i))) + "' step='" + _IIF(FXW_SP(i) = 10, "0.1", "1") + "' value='" + FXW_V(i) + "'>"
             h = h + nameTag + "<input type='range' id='S_" + n + "'" + l + "<input type='number' id='N_" + n + "'" + l
             IF FXW_TY(i) = FXW_T_ANGLE THEN
                 h = h + "<canvas class='dial' name='D_" + n + "' width='20' height='20'></canvas>"
@@ -668,7 +717,7 @@ FUNCTION FXW_html$ ()
     h = h + "</div></div>"
     h = h + "<div class='pre'><span class='nm'>PRESET</span><select name='PRESET'><option value=''>(CHANGED)</option><option value='*DEFAULT'>DEFAULT</option>"
     IF LEN(FXW_last$) THEN h = h + "<option value='*LAST'>LAST USED</option>"
-    FOR i = 1 TO FXW.prN: h = h + "<option value=" + q + FXW_PR(i) + q + ">" + UCASE$(FXW_PR(i)) + "</option>": NEXT i
+    FOR i = 1 TO FXW.prN: h = h + "<option value=" + q + FXW_PR(i) + q + ">" + UCASE$(MID$(FXW_PR(i), 1 - (LEFT$(FXW_PR(i), 1) = "*"))) + "</option>": NEXT i
     h = h + "</select><button id='SAVE' status='SAVE THESE VALUES AS A PRESET'>SAVE</button><button id='DEL' enable-if=" + q + "PRESET <> '' AND LEFT$(PRESET, 1) <> '*'" + q + " status='DELETE THIS PRESET'>DEL</button></div>"
     h = h + "<div class='end'><button id='OK' status='APPLY THE EFFECT - ONE UNDO STEP (ENTER)'>OK</button><button id='RESET' status='EVERY VALUE BACK TO ITS DEFAULT'>RESET</button><button id='CANCEL' status='CLOSE, NOTHING CHANGED (ESC)'>CANCEL</button></div>"
     h = h + "<input type='hidden' name='UX_BEFORE' value='0'><input type='hidden' name='ZOOMTEXT' value=''></form>"
@@ -731,7 +780,7 @@ FUNCTION FXW_pull% ()
             v = LEFT$(UCASE$(v), 7)
             IF v = FXW_hex$(FXW_DF(i)) THEN v = FXW_DF(i) ' (the paint colour itself: it goes on following it)
         ELSEIF FXW_TY(i) <> FXW_T_BLEND _ANDALSO FXW_TY(i) < FXW_T_POINT THEN
-            v = _TRIM$(STR$(CLNG(VAL(v))))
+            v = FXW_whole$(i, VAL(v))
         END IF
         IF v <> FXW_V(i) THEN
             FXW_V(i) = v: ch = TRUE

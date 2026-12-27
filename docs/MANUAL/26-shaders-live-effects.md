@@ -9,6 +9,8 @@ Both need a graphics card driver with OpenGL 2.1, which nearly every computer ha
 
 - [Live effects](#live-effects)
 - [The effects that come with DRAW](#the-effects-that-come-with-draw)
+- [Film](#film)
+- [Effects that change over the frames](#effects-that-change-over-the-frames)
 - [Styles](#styles)
 - [Shader layers](#shader-layers)
 - [Writing a shader](#writing-a-shader)
@@ -51,13 +53,49 @@ Merging a layer applies its effects first.
 | | |
 |---|---|
 | **STYLE** | DROP SHADOW, INNER SHADOW, LONG SHADOW, OUTER GLOW, INNER GLOW, STROKE, BEVEL, COLOR OVERLAY, GRADIENT OVERLAY, GLASS, REFLECTION |
-| **FILTER** | BLUR, SHARPEN, PIXELATE, POSTERIZE, SNAP TO PALETTE, HUE SATURATION, GRADIENT MAP, INVERT, HALFTONE, EDGES, EMBOSS, GRAIN, VIGNETTE, WAVE, SWIRL, RIPPLE, KALEIDOSCOPE, MIRROR, DISPLACE, MASK, DISSOLVE, CHROMATIC, GLITCH, HOLOGRAM, CRT, OLD SCREEN |
+| **FILTER** | BLUR, SHARPEN, PIXELATE, POSTERIZE, SNAP TO PALETTE, HUE SATURATION, GRADIENT MAP, INVERT, HALFTONE, EDGES, EMBOSS, FILM, VIGNETTE, WAVE, SWIRL, RIPPLE, KALEIDOSCOPE, MIRROR, DISPLACE, MASK, DISSOLVE, CHROMATIC, GLITCH, HOLOGRAM, CRT, OLD SCREEN |
 
 **SNAP TO PALETTE** as the last effect keeps soft shadows and glows inside the document's colors.
 
+## Film
+
+**FILM** makes a layer look like a projected film print. Each part has its own slider, and 0 turns it off:
+
+| | |
+|---|---|
+| **GRAIN**, **GRAIN SIZE**, **COLOR GRAIN** | The grain: how much, how big, gray or colored |
+| **WASHOUT**, **TINT**, **TINT AMOUNT** | A faded print, and the color it has turned |
+| **FLICKER**, **JITTER**, **JUMPS** | The projector: its lamp, the frame that moves in the gate, the film that slips |
+| **WARP**, **COLOR OFFSET** | Film that is not flat, and red and blue beside each other |
+| **DUST**, **HAIRS**, **SCRATCHES** | Wear |
+| **FILM RATE**, **SEED** | Film frames a second, and other dust and other jumps |
+| **STAY IN PALETTE** | Every result is the nearest color of the palette, for pixel art |
+
+Six looks are ready under SAVED STYLES in the ADD list: FILM 35 MM, FILM SUPER 8, FILM HOME MOVIE 1970, FILM SILENT 1910, FILM DRIVE-IN and FILM ONLY GRAIN. In an animation every frame gets its own grain and dust. For a still picture, **Effects → STYLIZE → FILM GRAIN...** has the same looks as presets and changes the pixels themselves.
+
+## Effects that change over the frames
+
+In a document with frames ([chapter 11](11-animation.md)), an effect's settings can change from frame to frame: a glow that grows, a picture that dissolves.
+
+1. Go to the first frame and set the value.
+2. Click the **diamond** on its left in LAYER PROPERTIES. That is a **key**: this value on this frame.
+3. Go to another frame and move the slider. That makes a key there, and the frames between get the values between.
+
+| Diamond | |
+|---|---|
+| Dim | One value for every frame |
+| Outline | It changes over the frames, no key on this one |
+| Filled | A key on this frame. Click it to take the key away |
+
+**MIX**, numbers, checkboxes, lists and **TIME** can have keys. Colors can't. A code effect can have keys on its **MIX** only.
+
+On the **X-sheet** (`Num 8`) each of these settings is a row under its layer, like MIX (INVERT). Drag a key along the row to move it to another frame, or up and down to change its value. Double-click the row to add a key, right-click a key for its curve. **+ LANE** lists every effect on the layer with its settings.
+
+A saved style keeps its keys.
+
 ## Styles
 
-A **style** is a saved set of effects. DRAW has NEON SIGN, STICKER, GAME TITLE, OLD TELEVISION and PALETTE GLOW. Yours are in the ADD list under SAVED STYLES.
+A **style** is a saved set of effects. DRAW has NEON SIGN, STICKER, GAME TITLE, OLD TELEVISION, PALETTE GLOW and the six FILM looks. Yours are in the ADD list under SAVED STYLES.
 
 ## Shader layers
 
@@ -119,7 +157,7 @@ DRAW art.png --effect STROKE --effect-set COLOR=#FFFFFF --effect "DROP SHADOW" -
 DRAW --new vga --shader PLASMA --shader-set TIME=2.5 --export plasma.png
 ```
 
-`--effect` takes an effect, a style, a code effect or a `.frag` file, as often as you like. `--effect-set` changes the last one: `MIX=`, `BLEND=` or one of its settings.
+`--effect` takes an effect, a style, a code effect or a `.frag` file, as often as you like. `--effect-set` changes the last one: `MIX=`, `BLEND=` or one of its settings. In a document with frames, `MIX@1=0` and `MIX@12=100` are keys on frames 1 and 12; so with any other setting that can have keys.
 
 ## Good to know
 

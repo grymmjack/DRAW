@@ -2105,6 +2105,7 @@ END SUB
 ' @param zh LONG Zoomed canvas height
 '
 SUB RENDER_tool_previews (dx AS LONG, dy AS LONG, zw AS LONG, zh AS LONG)
+    ANTS_begin 1 ' (what is being selected goes with the scene: OUTPUT/ANTS)
     IF ANIM_LB_skip_overlay% THEN EXIT SUB ' the lightbox: drawn only through a pane's view (TOOLS/ANIM-LB)
     ' NOTE: Selection marching ants rendering moved AFTER scene cache save
     ' (SkipToPointer section) so animated ants don't force full scene re-render.
@@ -2567,6 +2568,7 @@ END SUB
 ' Drawn every active frame regardless of SCENE_DIRTY since ants animate.
 '
 SUB RENDER_selection_overlay ()
+    ANTS_begin 0
     ' Photoshop-style "Hide Selection" (Ctrl+H): selection still active and
     ' functional, but marching ants and handles are suppressed.
     IF NOT MARQUEE.SHOW_OVERLAY% THEN EXIT SUB
@@ -2973,6 +2975,7 @@ SUB SCREEN_upscale_rect (rx1 AS LONG, ry1 AS LONG, rx2 AS LONG, ry2 AS LONG)
         IF _MEMEXISTS(ms) _ANDALSO _MEMEXISTS(md) THEN gj_upscale_rect ms.OFFSET, SCRN.w&, md.OFFSET, _WIDTH(0), sc, ux1, uy1, ux2, uy2
         _MEMFREE ms: _MEMFREE md
         IF sc > 1 THEN SHZ_put ux1, uy1, ux2, uy2 ' (zoomed out: the picture at the window's own px, OUTPUT/SHARP)
+        IF sc > 1 THEN ANTS_put ux1, uy1, ux2, uy2 ' (the selection's outline: OUTPUT/ANTS)
     ELSE
         _PUTIMAGE (ux1 * sc, uy1 * sc)-((ux2 + 1) * sc - 1, (uy2 + 1) * sc - 1), SCRN.CANVAS&, 0, (ux1, uy1)-(ux2, uy2)
     END IF
@@ -3286,21 +3289,7 @@ SUB SCREEN_render ()
             _PUTIMAGE (so_px1%, so_py1%)-(so_px2%, so_py2%), SCENE_CACHE&, SCRN.CANVAS&, (so_px1%, so_py1%)-(so_px2%, so_py2%)
             _BLEND SCRN.CANVAS&
 
-            ' Selection overlay (marching ants animate every frame).
-            IF SELECTION_has_active% AND MARQUEE.SHOW_OVERLAY% THEN
-                IF MARQUEE.WAND_HAS_SELECTION AND MARQUEE.SELECTION_MASK < -1 THEN
-                    _DEST SCRN.CANVAS&
-                    MAGIC_WAND_draw_outline
-                ELSEIF MARQUEE.ACTIVE% AND MARQUEE.USER_CREATED THEN
-                    IF MARQUEE.DRAGGING% AND MARQUEE.SELECTION_MODE <> SEL_MODE_REPLACE THEN
-                        _DEST SCRN.CANVAS&
-                        MARQUEE_draw_existing_box TRUE
-                    ELSE
-                        _DEST SCRN.CANVAS&
-                        MARQUEE_draw TRUE
-                    END IF
-                END IF
-            END IF
+            RENDER_selection_overlay
 
             ' Draw pointer at new position.
             POINTER_update
@@ -3505,21 +3494,8 @@ SUB SCREEN_render ()
             _PUTIMAGE (dr_x1%, dr_y1%)-(dr_x2%, dr_y2%), SCENE_CACHE&, SCRN.CANVAS&, (dr_x1%, dr_y1%)-(dr_x2%, dr_y2%)
             _BLEND SCRN.CANVAS&
 
-            ' --- Redraw selection overlay (marching ants animate each frame) ---
-            IF has_sel% AND MARQUEE.SHOW_OVERLAY% THEN
-                IF MARQUEE.WAND_HAS_SELECTION AND MARQUEE.SELECTION_MASK < -1 THEN
-                    _DEST SCRN.CANVAS&
-                    MAGIC_WAND_draw_outline
-                ELSEIF MARQUEE.ACTIVE% AND MARQUEE.USER_CREATED THEN
-                    IF MARQUEE.DRAGGING% AND MARQUEE.SELECTION_MODE <> SEL_MODE_REPLACE THEN
-                        _DEST SCRN.CANVAS&
-                        MARQUEE_draw_existing_box TRUE
-                    ELSE
-                        _DEST SCRN.CANVAS&
-                        MARQUEE_draw TRUE
-                    END IF
-                END IF
-            END IF
+            ANTS_tick
+            RENDER_selection_overlay
 
             ' --- Draw pointer at new position ---
             POINTER_update
@@ -3889,6 +3865,7 @@ SUB SCREEN_render ()
     CODEV_TE(3) = 0
     IF CODEV.visible _ANDALSO CODEV.olRec > 0 THEN _DEST SCRN.CANVAS&: CODEV_outline_render dx&, dy& ' (a hovered row's step, GUI/CODE-VIEW)
     IF VECX_is%(CURRENT_LAYER%) THEN _DEST SCRN.CANVAS&: VECA_render dx&, dy& ' (a vector layer: the selected objects - TOOLS/VECTOR-ARROW)
+    IF RTCH_wants% THEN _DEST SCRN.CANVAS&: RTCH_render dx&, dy& ' (the retouch tools' ring and what is in it - TOOLS/RETOUCH)
     IF WRP_wants% THEN _DEST SCRN.CANVAS&: WRP_render dx&, dy& ' (the Warp tool's circle / mesh - TOOLS/WARP)
     IF CURRENT_TOOL% = TOOL_BEZIER _ANDALSO BEZIER.STATE <> BEZIER_STATE_IDLE THEN _DEST SCRN.CANVAS&: BEZIER_overlay dx&, dy& ' (its nodes and handles - TOOLS/BEZIER)
     IF GDL_N > 0 _ORELSE CFG.RULERS% THEN _DEST SCRN.CANVAS&: GDL_render dx&, dy& ' (guides, rulers - TOOLS/GUIDES)
@@ -3950,6 +3927,7 @@ SUB SCREEN_render ()
     IF ANIM_LB_showing% = 0 THEN SYSE_clash_draw ' (View > SYSTEM CLASHES: the cells that break the system's rules)
     ' ==== SELECTION OVERLAY (after scene cache, animates without full re-render) ====
     PERF_start PERF_SELECTION_OVERLAY
+    ANTS_tick
     lbOv = FALSE
     IF ANIM_LB_showing% THEN
         ' the lightbox: the selection through every pane (each clips to its own

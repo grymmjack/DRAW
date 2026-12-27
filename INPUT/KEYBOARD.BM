@@ -329,6 +329,8 @@ SUB KEYBOARD_tools (keypress AS STRING)
                 GUI_NEEDS_REDRAW% = TRUE ' (RIP Select: a drag taken back, nothing picked)
             ELSEIF VECB_escape% THEN
                 GUI_NEEDS_REDRAW% = TRUE ' (a stroke on a vector layer: taken back)
+            ELSEIF RTCH_escape% THEN
+                GUI_NEEDS_REDRAW% = TRUE ' (a retouch stroke taken back)
             ELSEIF WRP_escape% THEN
                 GUI_NEEDS_REDRAW% = TRUE ' (the Warp tool: a stroke taken back)
             ELSEIF GDL_escape% THEN
@@ -353,13 +355,17 @@ SUB KEYBOARD_tools (keypress AS STRING)
                 GUI_NEEDS_REDRAW% = TRUE
             END IF
         CASE CHR$(13)                      ' ENTER key - finish poly line (keeps tool active), apply move transform, or newline in text
-            IF MVB.active THEN
+            IF UXW_ENTER_T > 0 _ANDALSO CLAY_since#(UXW_ENTER_T) < 0.25 THEN
+                UXW_ENTER_T = 0 ' the second one of a double Enter in a value box: not for the canvas
+            ELSEIF MVB.active THEN
                 MVB_apply ' ANIM > Move Brush (TOOLS/ANIM-MVBRUSH)
             ELSEIF CURRENT_TOOL% = TOOL_TEXT AND TEXT.ACTIVE THEN
                 TEXT_newline
             ELSEIF FILL_ADJ_is_active% THEN
                 FILL_ADJ_commit
                 GUI_NEEDS_REDRAW% = TRUE
+            ELSEIF RTCH_loop_close% THEN
+                GUI_NEEDS_REDRAW% = TRUE ' (HEAL's outline: closed, all inside goes)
             ELSEIF VFL_end% THEN
                 GUI_NEEDS_REDRAW% = TRUE ' (the Fill tool: done with this object's paint)
             ELSEIF TRANSFORM.ACTIVE THEN
@@ -2225,9 +2231,9 @@ SUB KEYBOARD_handle_custom_brush ()
     
     ' / key for resetting brush scale
     STATIC slashPressed AS INTEGER
-    IF CUSTOM_BRUSH_is_active% AND INPUT_key%(47) _ANDALSO BINDINGS_key_taken%(47) = 0 THEN ' (not when a keymap gave / to something)
+    IF (CUSTOM_BRUSH_is_active% _ORELSE RTCH_cloning%) _ANDALSO INPUT_key%(47) _ANDALSO BINDINGS_key_taken%(47) = 0 THEN ' (not when a keymap gave / to something)
         IF NOT slashPressed% THEN
-            CUSTOM_BRUSH_scale_reset
+            IF RTCH_clone_key%(1109) = 0 THEN CUSTOM_BRUSH_scale_reset
             slashPressed% = TRUE
         END IF
     ELSE
@@ -2241,7 +2247,7 @@ SUB KEYBOARD_handle_custom_brush ()
             IF IMG_IMPORT.STATE = IMPORT_STATE_IDLE THEN
                 IF TRANSFORM.ACTIVE THEN
                     TRANSFORM_rotate_step 90.0!
-                ELSE
+                ELSEIF RTCH_clone_key%(319) = 0 THEN ' (CLONE in hand: its source)
                     CMD_execute_action 319
                 END IF
             END IF
@@ -2258,7 +2264,7 @@ SUB KEYBOARD_handle_custom_brush ()
             IF IMG_IMPORT.STATE = IMPORT_STATE_IDLE THEN
                 IF TRANSFORM.ACTIVE THEN
                     TRANSFORM_rotate_step -90.0!
-                ELSE
+                ELSEIF RTCH_clone_key%(320) = 0 THEN ' (CLONE in hand: its source)
                     CMD_execute_action 320
                 END IF
             END IF
@@ -3356,6 +3362,7 @@ SUB KEYBOARD_input_handler ()
     ' keys that were held or typed during the dialog (e.g. a filename with "L" in it
     ' can trigger Ctrl+L to hide the layer panel).  MOUSE_cleanup_after_dialog sets
     ' KEYBOARD_SUPPRESS_FRAMES% = 3; we skip all shortcut handlers until it drains.
+    IF UXW_ENTER_T < 0 THEN UXW_ENTER_T = TIMER(.001) ' (a value box closed, no window under it: the first frame of the canvas)
     IF KEYBOARD_SUPPRESS_FRAMES% > 0 THEN
         KEYBOARD_SUPPRESS_FRAMES% = KEYBOARD_SUPPRESS_FRAMES% - 1
         EXIT SUB

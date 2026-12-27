@@ -74,14 +74,15 @@ CONST CLAY_LN_MAX = 64 ' (a vector layer: six an object, TOOLS/VECTOR-ANIM)
 CONST CLAY_LK_NUM   = 0 ' a slider / number: between the keys by their ease
 CONST CLAY_LK_CHECK = 1 ' a checkbox (-1 / 0): held from key to key
 CONST CLAY_LK_CHOICE = 2 ' a dropdown / radio group: the choice's place (0..) in CLAY_LN_OPTS, held
-DIM SHARED CLAY_LN_N(1 TO CLAY_MAX) AS INTEGER
-DIM SHARED CLAY_LN_NAME(1 TO CLAY_MAX, 1 TO CLAY_LN_MAX) AS STRING
-DIM SHARED CLAY_LN_KEYS(1 TO CLAY_MAX, 1 TO CLAY_LN_MAX) AS STRING
-DIM SHARED CLAY_LN_STEP(1 TO CLAY_MAX, 1 TO CLAY_LN_MAX) AS SINGLE
-DIM SHARED CLAY_LN_KIND(1 TO CLAY_MAX, 1 TO CLAY_LN_MAX) AS INTEGER
-DIM SHARED CLAY_LN_LO(1 TO CLAY_MAX, 1 TO CLAY_LN_MAX) AS SINGLE ' its control's min / max (lo >= hi: none) - the X-sheet plots and clamps by them
-DIM SHARED CLAY_LN_HI(1 TO CLAY_MAX, 1 TO CLAY_LN_MAX) AS SINGLE
-DIM SHARED CLAY_LN_OPTS(1 TO CLAY_MAX, 1 TO CLAY_LN_MAX) AS STRING ' a choice lane's choices, one a line (UX_choices$)
+CONST CLAY_ROWS = CLAY_MAX + 240 ' the code layers' entries, then the live effects' (TOOLS/LAYER-FX: entry e is row CLAY_MAX + e)
+DIM SHARED CLAY_LN_N(1 TO CLAY_ROWS) AS INTEGER
+DIM SHARED CLAY_LN_NAME(1 TO CLAY_ROWS, 1 TO CLAY_LN_MAX) AS STRING
+DIM SHARED CLAY_LN_KEYS(1 TO CLAY_ROWS, 1 TO CLAY_LN_MAX) AS STRING
+DIM SHARED CLAY_LN_STEP(1 TO CLAY_ROWS, 1 TO CLAY_LN_MAX) AS SINGLE
+DIM SHARED CLAY_LN_KIND(1 TO CLAY_ROWS, 1 TO CLAY_LN_MAX) AS INTEGER
+DIM SHARED CLAY_LN_LO(1 TO CLAY_ROWS, 1 TO CLAY_LN_MAX) AS SINGLE ' its control's min / max (lo >= hi: none) - the X-sheet plots and clamps by them
+DIM SHARED CLAY_LN_HI(1 TO CLAY_ROWS, 1 TO CLAY_LN_MAX) AS SINGLE
+DIM SHARED CLAY_LN_OPTS(1 TO CLAY_ROWS, 1 TO CLAY_LN_MAX) AS STRING ' a choice lane's choices, one a line (UX_choices$)
 ' On the X-sheet (TOOLS/ANIM-XLANE) a code layer's lanes are ids CLAY_XL_BASE + (k - 1) *
 ' CLAY_LN_MAX + (i - 1): entry k's lane i - the id alone names it (CLIP_lane_name$ has no
 ' slot), and it is clear of the clip / layer lanes (1-18) and their sub-lanes (100+ / 200+).

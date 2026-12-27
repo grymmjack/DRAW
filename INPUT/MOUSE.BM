@@ -40,7 +40,7 @@ FUNCTION MOUSE_tool_allowed_in_apron% (toolID AS INTEGER)
              TOOL_ELLIPSE, TOOL_ELLIPSE_FILLED, TOOL_POLYGON, TOOL_POLYGON_FILLED, _
              TOOL_SPRAY, TOOL_BEZIER, TOOL_ERASER, TOOL_MARQUEE, _
              TOOL_SELECT_RECT, TOOL_SELECT_POLY, TOOL_SELECT_ELLIPSE, _
-             TOOL_SELECT_FREE, TOOL_SELECT_WAND, TOOL_MOVE, TOOL_DIRECT, TOOL_GRADIENT, TOOL_TRANSPARENCY, TOOL_SLICE, TOOL_WARP, TOOL_RIP_BUTTON, TOOL_RIP_REGION, TOOL_RIP_SELECT, TOOL_TTX_PENCIL, TOOL_TTX_CODE, TOOL_SMART_SHAPES, _
+             TOOL_SELECT_FREE, TOOL_SELECT_WAND, TOOL_MOVE, TOOL_DIRECT, TOOL_GRADIENT, TOOL_TRANSPARENCY, TOOL_SLICE, TOOL_WARP, TOOL_RETOUCH, TOOL_RIP_BUTTON, TOOL_RIP_REGION, TOOL_RIP_SELECT, TOOL_TTX_PENCIL, TOOL_TTX_CODE, TOOL_SMART_SHAPES, _
              TOOL_SS_POLYGON, TOOL_SS_PIE_DONUT, TOOL_SS_ROUNDED_RECT, _
              TOOL_SS_TAB, TOOL_SS_PILL, TOOL_SS_PACMAN, _
              TOOL_SS_BEVEL_RECT, TOOL_SS_ARROW
@@ -4736,13 +4736,23 @@ SUB WHEEL_dispatch_canvas (actionId AS INTEGER)
         CASE 407
             WHEEL_zoom_at_cursor 0  ' Zoom Out
         CASE 601
-            BRUSH_SIZE_decrease
+            IF WHEEL_sizes% THEN CMD_execute_action 601
         CASE 602
-            BRUSH_SIZE_increase
+            IF WHEEL_sizes% THEN CMD_execute_action 602
         CASE ELSE
             CMD_execute_action actionId%
     END SELECT
 END SUB
+
+''
+' Has the tool in hand a size for Ctrl+wheel: the brush's (it draws with it), or its own (MyPaint, Warp,
+' the retouch tools: 601 / 602 know)? With any other tool the brush stays as it is (Rick, 2026-12-27).
+FUNCTION WHEEL_sizes%
+    SELECT CASE CURRENT_TOOL%
+        CASE TOOL_BRUSH, TOOL_DOT, TOOL_ERASER, TOOL_SPRAY, TOOL_LINE, TOOL_POLYGON, TOOL_RECT, TOOL_ELLIPSE, TOOL_BEZIER, TOOL_SMART_SHAPES, TOOL_SS_POLYGON TO TOOL_SS_3D_TEXT: WHEEL_sizes% = -1
+        CASE TOOL_MYPAINT, TOOL_WARP, TOOL_RETOUCH: WHEEL_sizes% = -1
+    END SELECT
+END FUNCTION
 
 ''
 ' Mouse wheel handler (GUI scroll, brush size, zoom).
@@ -4851,6 +4861,9 @@ SUB MOUSE_handle_wheel (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS INTEGER
                 END IF
             END IF
             MOUSE.SW% = 0    ' Consume
+        ELSEIF MODIFIERS.alt% _ANDALSO MODIFIERS.ctrl% = 0 _ANDALSO MODIFIERS.shift% = 0 _ANDALSO RTCH_wants% _ANDALSO FPANEL_window_at%(rawX%, rawY%) = 0 THEN
+            RTCH_feather_step -SGN(MOUSE.SW%) ' (the retouch tools: FEATHER - TOOLS/RETOUCH)
+            MOUSE.SW% = 0
         ELSEIF VECS_wheel%(rawX%, rawY%, MOUSE.SW%) THEN ' (over a vector object's stroke: its width - TOOLS/VECTOR-STYLE)
             MOUSE.SW% = 0
         ' Check if CTRL+SHIFT is held for reference image / canvas border opacity adjustment
@@ -5396,7 +5409,7 @@ END SUB
 SUB MOUSE_handle_symmetry_ctrl_click ()
     DIM ctrlClicked AS INTEGER
     ctrlClicked% = FALSE
-    IF VECA_wants% _ORELSE VGR_wants% _ORELSE VFL_wants% _ORELSE SLC_wants% _ORELSE WRP_wants% THEN EXIT SUB ' (an arrow on a vector layer: Ctrl is the other arrow - TOOLS/VECTOR-DIRECT)
+    IF VECA_wants% _ORELSE VGR_wants% _ORELSE VFL_wants% _ORELSE SLC_wants% _ORELSE WRP_wants% _ORELSE RTCH_wants% THEN EXIT SUB ' (an arrow on a vector layer: Ctrl is the other arrow - TOOLS/VECTOR-DIRECT)
 
     ' Use ctrlOnly% (not ctrl%) so Ctrl+Shift passes through to tool handlers
     ' (Ctrl+Shift is used for angle snap with grid snap override)
@@ -5825,7 +5838,7 @@ FUNCTION MOUSE_should_skip_tool_actions% ()
     ' Block tools when button press started on the apron (outside canvas bounds).
     ' Same lifecycle as UI_CHROME_CLICKED: consume transitions, reset on release.
     IF MOUSE.STARTED_ON_APRON% THEN
-        IF CURRENT_TOOL% <> TOOL_MARQUEE AND NOT TRANSFORM.ACTIVE AND NOT VECA_wants% AND NOT VGR_wants% AND NOT VFL_wants% AND NOT SLC_wants% AND NOT WRP_wants% THEN ' (the black arrow: a selecting box may start off the canvas)
+        IF CURRENT_TOOL% <> TOOL_MARQUEE AND NOT TRANSFORM.ACTIVE AND NOT VECA_wants% AND NOT VGR_wants% AND NOT VFL_wants% AND NOT SLC_wants% AND NOT WRP_wants% AND NOT RTCH_wants% THEN ' (the black arrow: a selecting box may start off the canvas)
             ' If a gesture that began on the apron has now moved ONTO the canvas with
             ' the button still held, release the block and re-arm the press edge so the
             ' stroke begins right at the canvas edge (Rick: "begin drawing outside on
@@ -5953,6 +5966,9 @@ SUB MOUSE_handle_tool_phase (rawX AS INTEGER, rawY AS INTEGER)
 
     ' A vector layer: the Move tool is the black arrow (TOOLS/VECTOR-ARROW)
     IF NOT SCRN.panning% THEN
+        IF RTCH_wants% THEN RTCH_mouse: EXIT SUB ' (the retouch tools - TOOLS/RETOUCH)
+        IF LEN(RTCH_LOOP) THEN RTCH_loop_drop ' (HEAL's outline: another tool drops it)
+        IF RTCH.doing = 1 THEN RTCH_release ' (another tool in the middle of a stroke: the stroke ends here)
         IF WRP_wants% THEN WRP_mouse: EXIT SUB ' (the Warp tool, pixel and vector layers - TOOLS/WARP)
         IF SLC_wants% THEN SLC_mouse rawX%, rawY%: EXIT SUB ' (the Slice tool, on any layer - TOOLS/SLICE)
         IF VMC_mouse%(rawX%, rawY%) THEN EXIT SUB ' (a drag inside a selection cuts objects - TOOLS/VECTOR-CUT)
