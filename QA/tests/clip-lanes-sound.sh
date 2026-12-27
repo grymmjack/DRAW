@@ -50,7 +50,7 @@ cl_setup
 if (( CL_OK )); then
     cl_cmd "clip layer: sound on this cel"; wait_for 0.8 "the file dialog"
     type_text step.wav; wait_for 0.4 "typed"; key Return; wait_for 1.5 "picked (the mix)"
-    ln_read
+    ln_read; for i in $(seq 1 20); do [[ "$SV" == "0 0 "* || -z "$SV" ]] || break; wait_real 0.3 "the mix"; ln_read; done
     [[ "$SG" == 2 && "$SV" == "24 24 100 0 100 0" ]] && pass "cel 1's sound on frames 2 and 6: volume 100, pan 0, the mix at 24 %" || fail "start: $(ln_s)"
 
     ln_pick 10
