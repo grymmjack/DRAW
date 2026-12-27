@@ -1,5 +1,7 @@
 # Sharp zoom: the canvas at the window's own pixels
 
+**Built 2026-12-27** (`OUTPUT/SHARP`, `native/sharp_zoom.h`); open: what 100% means (Rick, below).
+
 Rick 2026-12-27: "is it possible to increase the quality of the canvas zooming? ... zooming is pixelated ...
 it's applying display scaling in addition to the zoom ... this is a 100% image and it's pixelated."
 

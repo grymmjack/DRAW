@@ -192,6 +192,7 @@ GJ_UI_UPPER = TRUE
 ' SCALE.BI before SCREEN.BI: SCREEN_init runs at include time and calls
 ' SCALE_resolve_all, so the SCALE singleton must already be declared.
 '$INCLUDE:'./OUTPUT/SCALE.BI'
+'$INCLUDE:'./OUTPUT/SHARP.BI'
 '$INCLUDE:'./OUTPUT/SCREEN.BI'
 '$INCLUDE:'./OUTPUT/FILE-EXPORT.BI'
 '$INCLUDE:'./INPUT/ANS-PARSE.BI'

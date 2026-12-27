@@ -6,6 +6,8 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 ## Unreleased
 
+- **Zoomed out, the picture is as sharp as your screen allows.** It used to be shrunk at the interface's resolution and enlarged again, so with DISPLAY SCALE 2x or 3x a big picture looked blocky. Zooms between the whole steps are sharp too.
+- **View > ACTUAL PIXELS** (`Ctrl+Alt+0`): one pixel of the picture is one pixel of the screen. The status bar says **1:1**, and the wheel stops there on its way.
 - **VIGNETTE has a COLOR** (black at first), and **MOSAIC / TESSELLATE has USE CUSTOM SIZE** with a WIDTH and a HEIGHT, for every shape.
 - **The menus show the pictures of the layer kinds**: LAYER > NEW LAYER OF KIND, and TURN IT INTO in a layer's right-click menu, have the same picture beside a row as the Layers panel has on that kind of layer.
 - **`Enter` in one of a window's text boxes never closes it any more.** It takes what you typed (a sum becomes its number: `40*2` is 80) and leaves the box; `Enter` again, with no box being typed in, is OK. The same in every window with more than one box: SAVE AS, effects, CONVERT TO. Where there is only one (a layer's name, one value), `Enter` is OK at once. `Ctrl+Enter` is OK right away. Holding `Enter` does one thing only.

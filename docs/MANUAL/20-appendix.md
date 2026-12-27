@@ -55,6 +55,7 @@ The complete, always-up-to-date list of keyboard **and mouse** shortcuts lives i
 | Zoom in / out | `Ctrl+=` / `Ctrl+-`, Mouse Wheel (Zoom tool: right-click zooms out) |
 | Brush size − / + | `[` / `]`, `Ctrl`+Wheel, wheel tilt left/right |
 | Reset zoom | `Ctrl+0` |
+| Actual pixels | `Ctrl+Alt+0` |
 | Reset pan + zoom | Double-middle-click |
 | Pan | Middle-drag, `Space`+drag (or bind the wheel/tilt to Pan in Customize Controls) |
 | Pattern tile | View menu / Advanced Bar |

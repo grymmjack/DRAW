@@ -1217,6 +1217,7 @@ SUB RENDER_layers (dx AS LONG, dy AS LONG, zw AS LONG, zh AS LONG)
             ELSE
                 _PUTIMAGE (dx&, dy&)-(dx& + zw& - 1, dy& + zh& - 1), stepImg&, SCRN.CANVAS&
             END IF
+            SHZ_picture stepImg&, dx&, dy&, zw&, zh&
             CANVAS_CONTENT_SRC& = stepImg&
             EXIT SUB
         END IF
@@ -1261,7 +1262,7 @@ SUB RENDER_layers (dx AS LONG, dy AS LONG, zw AS LONG, zh AS LONG)
             END IF
         END IF
 
-        IF smoothMin% THEN useComposite% = TRUE ' (one shrink of the whole composite)
+        IF smoothMin% _ORELSE SHZ_ON THEN useComposite% = TRUE ' (one shrink of the whole composite)
 
         ' Start index for layer loop (1 = full composite, >1 = partial cache hit)
         DIM compositeStartIdx AS INTEGER
@@ -1783,6 +1784,7 @@ SUB RENDER_layers (dx AS LONG, dy AS LONG, zw AS LONG, zh AS LONG)
                 _PUTIMAGE (dx&, dy&)-(dx& + zw& - 1, dy& + zh& - 1), shownImg&, SCRN.CANVAS&
             END IF
             ' compositeImg& is persistent (COMPOSITE_BUFFER&), do NOT free it
+            SHZ_picture shownImg&, dx&, dy&, zw&, zh&
             CANVAS_CONTENT_SRC& = shownImg& ' Where PREVIEW reads from
 
             ' Save completed composite for next frame's region-based path.
@@ -2970,6 +2972,7 @@ SUB SCREEN_upscale_rect (rx1 AS LONG, ry1 AS LONG, rx2 AS LONG, ry2 AS LONG)
         ms = _MEMIMAGE(SCRN.CANVAS&): md = _MEMIMAGE(0)
         IF _MEMEXISTS(ms) _ANDALSO _MEMEXISTS(md) THEN gj_upscale_rect ms.OFFSET, SCRN.w&, md.OFFSET, _WIDTH(0), sc, ux1, uy1, ux2, uy2
         _MEMFREE ms: _MEMFREE md
+        IF sc > 1 THEN SHZ_put ux1, uy1, ux2, uy2 ' (zoomed out: the picture at the window's own px, OUTPUT/SHARP)
     ELSE
         _PUTIMAGE (ux1 * sc, uy1 * sc)-((ux2 + 1) * sc - 1, (uy2 + 1) * sc - 1), SCRN.CANVAS&, 0, (ux1, uy1)-(ux2, uy2)
     END IF
@@ -3657,6 +3660,7 @@ SUB SCREEN_render ()
         ' ====== LIGHTBOX (TOOLS/ANIM-LB): strip, transport bar, panes ======
         ' Composite the sheet (forced on in RENDER_layers; the blit lands off
         ' screen), then cut every frame the lightbox shows from it.
+        SHZ_begin ' (drops the last one: the lightbox has its own panes)
         PERF_start PERF_FULL_LAYERS
         RENDER_layers -zw& - 16, -zh& - 16, zw&, zh&
         PERF_stop PERF_FULL_LAYERS
@@ -3693,6 +3697,7 @@ SUB SCREEN_render ()
         END IF
 
         PERF_start PERF_FULL_LAYERS
+        SHZ_begin
         FOR tRow% = -1 TO 1
             FOR tCol% = -1 TO 1
                 tdx& = dx& + tCol% * zw&
@@ -3700,6 +3705,7 @@ SUB SCREEN_render ()
                 RENDER_layers tdx&, tdy&, zw&, zh&
             NEXT tCol%
         NEXT tRow%
+        SHZ_end
         PERF_stop PERF_FULL_LAYERS
 
         ' Reference image — render on center tile only
@@ -3779,7 +3785,9 @@ SUB SCREEN_render ()
         END IF
 
         PERF_start PERF_FULL_LAYERS
+        SHZ_begin ' (OUTPUT/SHARP: the picture at the window's own px)
         RENDER_layers dx&, dy&, zw&, zh&
+        SHZ_end
         PERF_stop PERF_FULL_LAYERS
 
         ' ==== REFERENCE IMAGE (above layers, behind grid) ====

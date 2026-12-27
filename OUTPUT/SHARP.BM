@@ -1,0 +1,76 @@
+''
+' DRAW - OUTPUT/SHARP.BM
+' =============================================================================
+' The canvas at the window's own pixels (PLANS/SHARP-ZOOM.md; Rick 2026-12-27: "it's applying
+' display scaling in addition to the zoom"). SCREEN_render draws at window / display scale and
+' SCREEN_upscale_rect enlarges that; zoomed out, the picture is shrunk here once more straight to
+' screen px, and put over every enlarged px that still shows only the picture (native/sharp_zoom.h).
+' Not for: whole zooms from 100% up (nothing to win), the CRT effect, the grayscale view (both change
+' the px after the picture is drawn) and the lightbox (it cuts its own panes).
+'
+$INCLUDEONCE
+
+''
+' Can the picture at this zoom show more than the enlarged one?
+FUNCTION SHZ_wanted% ()
+    DIM z AS SINGLE
+    IF SCRN.displayScale% < 2 _ORELSE SCRN.CANVAS& >= -1 THEN EXIT FUNCTION
+    z = SCRN.zoom!
+    IF z >= 1 _ANDALSO ABS(z - INT(z + 0.5)) < 0.001 THEN EXIT FUNCTION
+    IF CFG.CRT_ENABLED% _ORELSE GRAYSCALE_PREVIEW_ACTIVE% _ORELSE ANIM_LB_showing% THEN EXIT FUNCTION
+    SHZ_wanted% = TRUE
+END FUNCTION
+
+''
+' Before the layers are drawn on SCRN.CANVAS&: what is under them. The library's one DECLARE.
+SUB SHZ_begin ()
+    DECLARE LIBRARY "../native/sharp_zoom"
+        SUB gj_sharp_drop ()
+        SUB gj_sharp_begin (BYVAL canvas AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG, BYVAL sc AS LONG)
+        SUB gj_sharp_layer (BYVAL src AS _OFFSET, BYVAL sw AS LONG, BYVAL sh AS LONG, BYVAL dx AS LONG, BYVAL dy AS LONG, BYVAL zw AS LONG, BYVAL zh AS LONG, BYVAL cpx AS DOUBLE, BYVAL aa AS LONG)
+        SUB gj_sharp_end (BYVAL canvas AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG)
+        SUB gj_sharp_put (BYVAL canvas AS _OFFSET, BYVAL panels AS _OFFSET, BYVAL dst AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG, BYVAL dw AS LONG, BYVAL sc AS LONG, BYVAL x1 AS LONG, BYVAL y1 AS LONG, BYVAL x2 AS LONG, BYVAL y2 AS LONG)
+    END DECLARE
+    DIM m AS _MEM
+    SHZ_ON = FALSE
+    IF SHZ_wanted% = 0 THEN gj_sharp_drop: EXIT SUB
+    m = _MEMIMAGE(SCRN.CANVAS&)
+    gj_sharp_begin m.OFFSET, _WIDTH(SCRN.CANVAS&), _HEIGHT(SCRN.CANVAS&), SCRN.displayScale%
+    _MEMFREE m
+    SHZ_ON = TRUE
+END SUB
+
+''
+' The picture src (canvas px), drawn at (dx, dy) as zw x zh (RENDER_layers).
+SUB SHZ_picture (src AS LONG, dx AS LONG, dy AS LONG, zw AS LONG, zh AS LONG)
+    DIM m AS _MEM
+    IF SHZ_ON = 0 _ORELSE src >= -1 THEN EXIT SUB
+    IF _PIXELSIZE(src) <> 4 THEN EXIT SUB
+    m = _MEMIMAGE(src)
+    gj_sharp_layer m.OFFSET, _WIDTH(src), _HEIGHT(src), dx, dy, zw, zh, 1# / (SCRN.zoom! * SCRN.displayScale%), CFG.ANTIALIAS%
+    _MEMFREE m
+END SUB
+
+''
+' After the layers: the px to look for when the window is painted.
+SUB SHZ_end ()
+    DIM m AS _MEM
+    IF SHZ_ON = 0 THEN EXIT SUB
+    SHZ_ON = FALSE
+    m = _MEMIMAGE(SCRN.CANVAS&)
+    gj_sharp_end m.OFFSET, _WIDTH(SCRN.CANVAS&), _HEIGHT(SCRN.CANVAS&)
+    _MEMFREE m
+    SCREEN_PRESENT_SEQ& = 0 ' (with a menu open only changed px are painted: a changed picture may average to the same ones)
+END SUB
+
+''
+' Viewport rect (x1, y1)-(x2, y2) was just enlarged onto screen 0 (SCREEN_upscale_rect, the
+' sizes checked there): the picture's own px over it.
+SUB SHZ_put (x1 AS LONG, y1 AS LONG, x2 AS LONG, y2 AS LONG)
+    DIM m AS _MEM, g AS _MEM, d AS _MEM
+    IF SCRN.GUI& >= -1 THEN EXIT SUB
+    IF _WIDTH(SCRN.GUI&) <> SCRN.w& _ORELSE _HEIGHT(SCRN.GUI&) <> SCRN.h& THEN EXIT SUB
+    m = _MEMIMAGE(SCRN.CANVAS&): g = _MEMIMAGE(SCRN.GUI&): d = _MEMIMAGE(0)
+    gj_sharp_put m.OFFSET, g.OFFSET, d.OFFSET, SCRN.w&, SCRN.h&, _WIDTH(0), SCRN.displayScale%, x1, y1, x2, y2
+    _MEMFREE m: _MEMFREE g: _MEMFREE d
+END SUB
