@@ -88,7 +88,7 @@ canvas_focus b; wait_for 0.3 "brush"
 park_mouse; key question; wait_for 1.0 "palette"; type_text "Browse TheDraw"; wait_for 0.6 "filtered"
 key Return; wait_for 2.5 "TDF browser"
 key Down; key Down; key Down; wait_for 0.3 "the fourth face"
-key Return; wait_for 1.0 "a TDF face picked"
+key Return Return; wait_for 1.0 "a TDF face picked"
 key t; wait_for 0.6 "text tool"; dk_park; dk_settle; tm_read
 tm_click 1; cv_click 4 8
 read -r _ TDF_FACE TDF_ROWS _ <<< "$(grep -m1 '^TMTDF ' "$DK_DUMP")"
@@ -117,7 +117,7 @@ tkey Escape
 # the dialog again opens on the face in use (Rick 2026-12-07: it went back to the top)
 park_mouse; key question; wait_for 1.0 "palette"; type_text "Browse TheDraw"; wait_for 0.6 "filtered"
 key Return; wait_for 2.5 "TDF browser again"
-key Return; wait_for 1.0 "picked as it opened"; dk_park; dk_settle
+key Return Return; wait_for 1.0 "picked as it opened"; dk_park; dk_settle
 read -r _ TDF_FACE2 _ <<< "$(grep -m1 '^TMTDF ' "$DK_DUMP")"
 [[ "$TDF_FACE2" == "$TDF_FACE" ]] && pass "the TheDraw Fonts dialog opens on the face in use ($TDF_FACE)" || fail "dialog reopened on face $TDF_FACE2, in use $TDF_FACE"
 assert_no_crash

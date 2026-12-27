@@ -35,7 +35,7 @@ By Rick Christy ([grymmjack](https://github.com/grymmjack)) · [github.com/grymm
 3. **[Ch. 03  🎨 Color & Palette Mastery](MANUAL/03-color-palette.md)**  
     FG/BG, color picker, mixer, 64 built-in palettes, the Swatches panel, palette ops, color cycling.
 4. **[Ch. 04  📚 Layer System Deep Dive](MANUAL/04-layers.md)**  
-    64 layers, opacity, 19 blend modes, groups, symbols.
+    256 layers, opacity, 19 blend modes, groups, symbols.
 5. **[Ch. 05  ✂️ Selection & Clipboard](MANUAL/05-selection-clipboard.md)**  
     Marquee, freehand, wand, copy/cut/paste, stroke selection.
 6. **[Ch. 06  🔄 Transforms & Image Adjustments](MANUAL/06-transforms-adjustments.md)**  
