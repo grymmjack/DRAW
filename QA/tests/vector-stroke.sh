@@ -19,7 +19,7 @@ S
 wid() { vx_obj $1 | awk '{print $NF}'; }
 stroke() { vx_obj $1 | awk '{print $(NF-1)}'; }
 vk() { grep -m1 '^VECK ' "$VX_DUMP" | cut -d' ' -f$1-; }   # cap join miter offset rx dashes
-ask() { vx_cmd "$1"; wait_real 0.8 "its box"; key ctrl+a; type_text "$2"; key Return; wait_for 0.6 "$1"; vx_settle; }
+ask() { vx_cmd "$1"; vx_ask_open; key ctrl+a; type_text "$2"; key Return; wait_for 0.6 "$1"; vx_settle; }
 draw_quit; draw_settle; rm -f "$VX_DUMP"
 DRAW_EXTRA_ARGS="--new vga --vector-svg $VX/a.svg"; draw_launch 15; DRAW_EXTRA_ARGS=""
 wait_for 1.5 "launched"; key ctrl+0; wait_for 0.6 "fit"; vx_settle

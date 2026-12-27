@@ -16,7 +16,7 @@ draw_quit; draw_settle; rm -f "$VX_DUMP"
 DRAW_EXTRA_ARGS="--new vga"; draw_launch 15; DRAW_EXTRA_ARGS=""
 wait_for 1.5 "launched"; key ctrl+0; wait_for 0.6 "fit"; vx_settle
 own() { org | cut -d' ' -f3; }
-near() { local x y a b; read -r _ _ _ x y _ <<< "$(org)"; a=$(awk -v p="$x" -v q="$1" 'BEGIN{d=p-q; print (d<0?-d:d)<=1.1}'); b=$(awk -v p="$y" -v q="$2" 'BEGIN{d=p-q; print (d<0?-d:d)<=1.1}')
+near() { local x y a b; read -r _ _ _ x y _ <<< "$(org)"; a=$(awk -v p="$x" -v q="$1" 'BEGIN{d=p-q; print ((d<0?-d:d)<=1.1)}'); b=$(awk -v p="$y" -v q="$2" 'BEGIN{d=p-q; print ((d<0?-d:d)<=1.1)}')
     [[ $a$b == 11 ]] && pass "$3: $x $y" || { fail "$3: $x $y, wanted $1 $2"; screenshot "transform-origin-fail"; }; }
 back() { park_mouse; key Escape; wait_for 0.5 "cancelled"; vx_settle; }
 k b; m 110 70 190 110; m 190 70 110 110; k v

@@ -62,6 +62,7 @@ cv_read
 in_section open_btn
 seg 3
 su_type CODE_VIEW_FONT_FILE "$FONT"
+for _ in $(seq 1 15); do [[ "$(su_v CODE_VIEW_FONT_FILE)" == "$FONT" ]] && break; wait_real 0.2 "the long path typed"; done
 [[ "$(su_v CODE_VIEW_FONT_FILE)" == "$FONT" ]] && pass "the font file typed in" || fail "FONT FILE: '$(su_v CODE_VIEW_FONT_FILE)'"
 su_type CODE_VIEW_FONT_SIZE 16
 if su_show CODE_VIEW_FONT_MONO; then
