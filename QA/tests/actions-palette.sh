@@ -220,7 +220,7 @@ pcmd "Remap to Palette..."; key Return; wait_for 1.0 "remapped"; dk_park; dk_set
 ap_btn 1
 (( $(steps_of "QA Post") == 3 )) && setf | grep -A1 '^STEP 2010 1 0 Pixelate...$' | grep -q '^PARAM PIXSIZE=[0-9]' \
     && pass "REC added Pixelate with its value (PIXSIZE)" || fail "after REC: $(steps_of "QA Post") steps; file: $(setf | grep -A8 '^ACTION 1 1 QA Post$' | tr '\n' '|')"
-setf | grep -A2 '^STEP 1516 1 0 Remap to Palette...$' | tr '\n' ' ' | grep -q 'PARAM DITHER=[-0-9]* PARAM STRENGTH=50' \
+setf | grep -A8 '^STEP 1516 1 0 Remap to Palette...$' | tr '\n' ' ' | grep -q 'PARAM DITHER=[-0-9]* PARAM STRENGTH=50' \
     && pass "REC added Remap to Palette with its values (DITHER / STRENGTH)" || fail "file: $(setf | grep -A8 '^ACTION 1 1 QA Post$' | tr '\n' '|')"
 ap_find "QA Post" 1; ap_click "$R_ROW" name
 ap_btn 3; ap_read

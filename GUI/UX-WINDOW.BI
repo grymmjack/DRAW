@@ -37,7 +37,7 @@ TYPE UXW_OBJ
 END TYPE
 DIM SHARED UXW AS UXW_OBJ
 DIM SHARED UXW_ENTER_DOWN AS INTEGER ' not 0: the Enter that did something is still held, its repeats do nothing (1 = let go in this frame)
-DIM SHARED UXW_ENTER_T AS DOUBLE ' TIMER when Enter closed a box: a second one right after it is not for the window under it
+DIM SHARED UXW_ENTER_T AS DOUBLE ' after a value box closed: -1, then TIMER at the first frame of the window under it (DIALOG_blit_over). Until 0.25 s later Enter is the tail of a double one, not OK there
 DIM SHARED UXW_MORE AS INTEGER ' TRUE round a UXW_enter% call: the window has a second form with fields
 
 ''

@@ -156,8 +156,8 @@ tc_click P:SAVEAS; wait_for 0.8 "the name box"; key ctrl+a; type_text "QA Test";
 [[ "$(tcp)" == "0 |QA Test" && -f "$PDIR/ANSI/QA Test.tcp" ]] && pass "SAVE AS...: QA Test.tcp" || fail "save as: TCP [$(tcp)] $(command ls "$PDIR/ANSI" | grep -c QA)"
 grep -q '^KIND=ANSI$' "$PDIR/ANSI/QA Test.tcp" && grep -q '^COLUMNS=80$' "$PDIR/ANSI/QA Test.tcp" && pass "...holding KIND=ANSI, COLUMNS=80" || fail "qa test file: $(head -3 "$PDIR/ANSI/QA Test.tcp")"
 read -r mx my <<< "$(tc_mid S:BRIGHTNESS)"; scroll_up "$mx" "$my"; wait_for 0.6 "changed"
-tc_click P:SAVEAS; wait_for 0.8 "the name box"; key ctrl+a; type_text "QA Test"; key Return Return; answer_yes
-grep -q '^BRIGHTNESS=0.01$' "$PDIR/ANSI/QA Test.tcp" && pass "SAVE AS... a name taken: asked, then overwritten" || fail "overwrite: $(grep BRIGHT "$PDIR/ANSI/QA Test.tcp")"
+tc_click P:SAVEAS; wait_for 0.8 "the name box"; key ctrl+a; type_text "QA Test"; key Return; wait_real 0.5 "a name taken: it waits"; key Return; wait_for 1.0 "replaced"
+grep -q '^BRIGHTNESS=0.01$' "$PDIR/ANSI/QA Test.tcp" && pass "SAVE AS... a name taken: Enter waits once, the next replaces it" || fail "overwrite: $(grep BRIGHT "$PDIR/ANSI/QA Test.tcp")"
 tc_click P:DELETE; answer_yes
 [[ "$(tcp)" == "0 |" && ! -f "$PDIR/ANSI/QA Test.tcp" ]] && pass "DELETE (yes): the file is gone, no preset shown" || fail "delete: TCP [$(tcp)] $(command ls "$PDIR/ANSI" | grep -c QA)"
 tc_rect P:DELETE; [[ "$(grep -m1 '^TCC P:DELETE ' "$TC_F" | awk '{print $7}')" == 1 ]] && pass "DELETE greyed with no preset" || fail "delete enabled: $(grep -m1 '^TCC P:DELETE ' "$TC_F")"
