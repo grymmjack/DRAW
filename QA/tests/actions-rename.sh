@@ -13,6 +13,7 @@
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE ACTIONS_PANEL=TRUE ANTIALIAS=FALSE ACTIONS_DIR=QA/.actions-qa-rename
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
+source "$DRAW_ROOT/QA/fx-window-lib.sh"
 
 ACTDIR="$DRAW_ROOT/QA/.actions-qa-rename"
 SETF="$ACTDIR/Default Actions.dact"
@@ -88,7 +89,8 @@ rm -rf "$ACTDIR"; ap_menu 9109 "Reload Action Sets"; ap_read
 # --- 1. values ---
 ap_find "Default Actions" 0; ap_click "$R_ROW" name
 ap_btn 5; ap_name "QA One"
-pcmd "Posterize..."; key Return; wait_for 1.0 "posterized"; dk_park
+pcmd "Posterize..."; fx_read; fx_reset; key Return; # (it opens with the values used last)
+wait_for 1.0 "posterized"; dk_park
 pcmd "Invert"; ap_btn 1; ap_read
 ap_find "Posterize..." 2; P_ROW=$R_ROW; P_NODE=$R_NODE
 V=$(grep -m1 "^ACTPV $(( P_ROW + 1 )) $P_NODE |" "$DK_DUMP" | cut -d'|' -f2)
