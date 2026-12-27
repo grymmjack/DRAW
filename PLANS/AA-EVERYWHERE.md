@@ -1,0 +1,73 @@
+# Anti-aliasing everywhere
+
+Rick, 2026-12-27: "when that AA button is on in toolbox, EVERYTHING, i mean EVERYTHING gets AA if
+it's off nope ... like mesh warp, resize, scale, all the effects, etc. etc."
+Task AAEV, branch `aa-everywhere`. Status: **plan, waiting for Rick's go; nothing built.**
+
+## Decided (Rick, 2026-12-27)
+
+| Question | Answer |
+|---|---|
+| Vector, text, Warp, CLONE, wand have switches of their own | AA rules them all: a press sets every one; each can still be changed after, until the next press |
+| Layers drawn again (vector, text, 3D, clips) | Each layer remembers, saved in the `.draw`. A press changes the current layer and new ones. Old pictures open as they looked |
+| In-between colors | PALETTE ONLY option: the nearest palette color |
+| Effects | An ANTI-ALIAS checkbox in the window that starts as the AA button |
+| Scaling to exactly 2x, 3x, 4x | Stays crisp with AA on; every other size is smoothed (a change: they are smoothed now) |
+| 1 px freehand strokes | Smooth strokes; a single click is one solid pixel |
+| Filling up to a soft edge | The color runs in under the edge |
+| Where PALETTE ONLY lives | Right-click the toolbox AA button; the same rows in the Edit menu; a mark on the button |
+
+## My picks (say no to any)
+
+- Pressing AA on a vector / text / 3D / clip layer is one undo step.
+- Pixel Perfect and AA stay either / or, as now.
+- 90 degree turns and flips stay exact: nothing to smooth.
+- PIXELATE, POSTERIZE, THRESHOLD, DITHER and color-only effects get no checkbox: they move no edges.
+- TEXTMODE, RIP, teletext and the machine formats never get AA: they have a fixed grid or palette.
+- While a handle is dragged the preview is smooth when the picture is small enough to keep up, else on release.
+- PALETTE ONLY works on the pixels a tool or effect just made, never on the rest of the layer.
+- AA off gives the same bytes as today everywhere (the rule the AA work has had from the start). Checked by tests.
+
+## What it looks like
+
+    right-click the toolbox AA button        an effect window (TWIRL)
+    +---------------------------+            ANGLE        [=====|-----]  90
+    | [x] ANTI-ALIASING         |            ANTI-ALIAS   [x]
+    | [ ] PALETTE ONLY          |            MIX          [=========|]  100
+    +---------------------------+
+    the button: lit = AA on; a small palette dot in its corner = PALETTE ONLY on too
+
+## Today (audit of the code)
+
+- Follows CFG.ANTIALIAS%: brush, eraser, spray, line, curve, polygon, ellipse, smart shapes, dice, 3D
+  text, ellipse / lasso / polygon selections, grow / shrink, IMG_scale_into users (scale, resize,
+  move handles), Transform after release, image import, custom brush scale.
+- Own switch: vector (`VECM_aa%`, one for the whole document, not per layer), text (`TEXT_BAR.aaActive%`,
+  per layer already), Warp (`WARP_HARD`), CLONE (`CLONE_SMOOTH`), wand (`WAND_ANTIALIAS`).
+- Ignores it: WAVE, TWIRL, PINCH, KALEIDOSCOPE, OUTLINE, GROW / SHRINK, STAINED GLASS, CRYSTALLIZE,
+  MOSAIC, EXTRUDE, 3D layers, code effects, Move Brush turns, clip turns / scales (`CLIP_draw_cel_xf`).
+
+## Steps, each with its tests, docs and a build to try
+
+1. **The switch.** One place that answers "is AA on here" and one that sets them all; right-click menu,
+   Edit menu rows, the button's mark, PALETTE ONLY (`AA_PALETTE`), applied where a stroke, shape or
+   transform is committed. Whole-number scaling stays crisp.
+2. **Layers remember.** Vector AA per layer, 3D and clips get the flag, `.draw` keeps it; a file without
+   it opens as today. Old documents are tested pixel for pixel.
+3. **Drawing.** 1 px freehand strokes, Fill under soft edges, Transform while dragging, Warp / CLONE /
+   wand on the switch, Move Brush turns.
+4. **Effects that bend**: WAVE, TWIRL, PINCH, KALEIDOSCOPE (sampling between pixels). Presets and
+   Actions made before keep AA off for that effect, so they give what they gave.
+5. **Effects that cut**: OUTLINE, GROW / SHRINK, STAINED GLASS, CRYSTALLIZE, MOSAIC, EXTRUDE, and a look
+   at POINTILLIZE, BEVEL, CHROME, LONG SHADOW, REMOVE BACKGROUND.
+6. **Code effects, 3D and clips**: `DRAW_ANTIALIAS` told to every code effect / layer, the shipped ones
+   that draw edges use it; 3D drawn at a higher size and brought down before bands and outline.
+7. **A sweep test**: every tool and effect once with AA on (in-between colors there), once off (none, and
+   the same picture as the build before), once with PALETTE ONLY (no color outside the palette).
+
+## Risks
+
+- 3D's pixel-art look (bands, dither, outline) and AA pull against each other: judged by eye with Rick.
+- PALETTE ONLY on a partly transparent edge: the color goes to the palette and the alpha stays soft, or
+  the pixel is all or nothing. A palette-only edge means **solid** pixels, so: over a solid pixel mix,
+  then nearest; over a transparent one half or more = solid, less = clear.
