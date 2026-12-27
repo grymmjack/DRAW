@@ -1,6 +1,6 @@
 #!/bin/bash
 # =============================================================================
-# toolbox-vector-tools.sh - QA test: the toolbox's eighth row (GUI/TOOLBAR)
+# toolbox-vector-tools.sh - QA test: the vector tools' and the retouch tools' rows (GUI/TOOLBAR)
 #   1. Direct Select, Slice, Transparency, Warp: a click takes the tool, its button is pushed
 #      while it is in hand, the row is full (4 columns: even)
 #   2. a workspace takes them by name, two columns stay even too
@@ -14,8 +14,8 @@ w() { [[ "$1" == "$2" ]] && pass "$3: ${1:-none}" || { fail "$3: '$1', wanted '$
 b() { read -r BX BY BW BH <<< "$(awk -v n="$1" '$1=="BTN" && $2=="toolbox" && $6==n {print $7, $8, $9, $10}' "$VX_DUMP" | head -1)"; }
 declare -A F
 vx_settle
-w "$(grep -c '^BTN toolbox' "$VX_DUMP")" "32" "32 buttons"
-w "$(awk '$1=="BTN" && $2=="toolbox" {n[$8]++} END{for (y in n) print n[y]}' "$VX_DUMP" | sort -u | tr '\n' ' ')" "4 " "every row has four"
+w "$(awk '$1=="BTN" && $2=="toolbox" && $9>0' "$VX_DUMP" | wc -l)" "40" "40 buttons"
+w "$(awk '$1=="BTN" && $2=="toolbox" && $9>0 {n[$8]++} END{for (y in n) print n[y]}' "$VX_DUMP" | sort -u | tr '\n' ' ')" "4 " "every row has four"
 for t in "direct-select DIRECT" "slice SLICE" "transparency TRANSPARENCY" "warp WARP"; do
     set -- $t; b $1; park_mouse; vx_settle
     snap_region $BX $BY $BW $BH "tb-$1-off"; F[$1-off]="$SNAP_RESULT"; click $(( BX + BW / 2 )) $(( BY + BH / 2 )); wait_for 0.6 "clicked"; park_mouse; vx_settle

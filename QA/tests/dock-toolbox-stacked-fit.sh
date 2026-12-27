@@ -15,7 +15,7 @@ key Escape
 dk_park
 dk_settle
 dk_scr
-COLS=$(awk '$1 == "BTN" && $2 == "toolbox" {print $7}' "$DK_DUMP" | sort -un | wc -l)
+COLS=$(awk '$1 == "BTN" && $2 == "toolbox" && $(NF-1) > 0 {print $7}' "$DK_DUMP" | sort -un | wc -l)
 if (( COLS >= 3 )); then pass "1 column asked, $COLS used: the organizer and drawer are counted"; else fail "only $COLS columns: the column overflows"; fi
 dk_p drawer
 if (( P_Y + P_H - 1 <= DOCK_BOT )); then pass "the drawer ends inside the window (y $(( P_Y + P_H - 1 )) <= $DOCK_BOT)"; else fail "the drawer runs past the window bottom"; fi

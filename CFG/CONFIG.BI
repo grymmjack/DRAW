@@ -740,6 +740,24 @@ TYPE DRAW_CONFIG
     WARP_STRENGTH                   AS INTEGER        ' ... 1-100
     WARP_HARD                       AS INTEGER        ' ... TRUE = nearest pixel, no new colours
     WARP_MESH                       AS INTEGER        ' ... the mesh's cells a side (1-8)
+    RETOUCH_TOOL                    AS INTEGER        ' the retouch tools (TOOLS/RETOUCH): 0 clone 1 heal 2 dodge 3 burn 4 sharpen 5 blur 6 pixelate 7 scramble
+    RETOUCH_SHAPE                   AS INTEGER        ' ... their brush: 0 soft round, 1 the current brush, 2 the custom brush
+    RETOUCH_RADIUS                  AS INTEGER        ' ... 2-64 px
+    RETOUCH_FEATHER                 AS INTEGER        ' ... 0-100 %
+    RETOUCH_STRENGTHS               AS STRING         ' ... one a tool, 5-100 %, with commas
+    RETOUCH_KEEP                    AS INTEGER        ' ... TRUE = rubbing adds up, FALSE = once a stroke
+    RETOUCH_PALETTE                 AS INTEGER        ' ... TRUE = only colors of the palette
+    RETOUCH_PREVIEW                 AS INTEGER        ' ... TRUE = the result shows in the brush before a click
+    RETOUCH_ALIGNED                 AS INTEGER        ' CLONE: TRUE = the source moves along, stroke after stroke
+    RETOUCH_ALL_LAYERS              AS INTEGER        ' CLONE, HEAL: TRUE = they look at all layers
+    RETOUCH_HEAL_ALL                AS INTEGER        ' HEAL: TRUE = all under the brush goes, FALSE = what stands out
+    RETOUCH_FINDS                   AS INTEGER        ' ... how faint a spot it finds, 10-95
+    RETOUCH_RANGE                   AS INTEGER        ' DODGE, BURN: 0 all, 1 shadows, 2 midtones, 3 highlights
+    RETOUCH_BOX                     AS INTEGER        ' BLUR: TRUE = box, FALSE = gaussian
+    RETOUCH_BLUR                    AS INTEGER        ' ... 1-16 px
+    RETOUCH_SHARPEN                 AS INTEGER        ' SHARPEN: 10-400 %
+    RETOUCH_SQUARES                 AS INTEGER        ' PIXELATE: 2-32 px
+    RETOUCH_REACH                   AS INTEGER        ' SCRAMBLE: 1-32 px
     RIP_FILL                        AS INTEGER        ' RIP layers: the fill pattern, 0 - 11 (1 = solid)
     RIP_LINE                        AS INTEGER        ' ... the line style, 0 - 3 (0 = solid)
     MODEM_BAUD                      AS LONG           ' the modem preview's speed (0 = all at once; TOOLS/MODEM)

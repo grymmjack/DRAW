@@ -526,6 +526,15 @@ The manual's [Ch. 25](docs/MANUAL/25-vector-layers.md) has the whole story. On a
 | `L-Drag` · with `Shift` | Warp · twirl the other way, pinch / bloat swapped, a mesh point along one axis |
 | `[` / `]` | Brush size |
 
+### Retouch tools (Clone, Heal, Dodge, Burn, Sharpen, Blur, Pixelate, Scramble)
+| Input | Action |
+|-------|--------|
+| `L-Drag` · `R-Drag` | The tool · its opposite (Dodge / Burn, Sharpen / Blur) |
+| `Alt+L-Click` | Clone: the place to copy from |
+| `Shift+L-Click` | A straight line from the last stroke's end |
+| `[` / `]` | Brush size |
+| `Esc` while dragging | Take the stroke back |
+
 ### Slice tool (`Alt+K`, any layer)
 | Input | Action |
 |-------|--------|

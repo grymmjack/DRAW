@@ -27,6 +27,7 @@
 | MyPaint | SIZE (DRAW's brush size, or the brush's own when **SIZE = BRUSH** is off), OPAQUE, PRESSURE (the mouse's), TWIST, and buttons for the BRUSHES palette and the full SETTINGS panel. |
 | Move | FLIP H / V, ROTATE CCW / CW, SCALE 50% / 2X — the selection, or the layer. While a **transform** is up (any tool): APPLY / CANCEL. |
 | Crop | W / H of the crop box, APPLY / CANCEL, TRIM (to the artwork), WHOLE IMAGE (box the whole canvas). |
+| Retouch tools | SHAPE, the brush, what each tool needs, STRENGTH, ADDS UP, COLORS, PREVIEW: see [Retouch Tools](#retouch-tools). |
 | Zoom, Pan | ZOOM − / +, 100%, FIT, CENTER. |
 | Marquee, Lasso, Polygon Lasso, Magic Wand | The selection options — see Ch. 05, *Tool Options (the Selection Bar)*. |
 | Text | The Text Bar — see Ch. 07. |
@@ -270,6 +271,44 @@ The eraser uses your current brush size, shape, and even custom-brush stamp. The
 **Any tool erases with a transparent color.** Click the status bar's **X** chip (left-click = FG, right-click = BG), and the brush, dot, spray, line, rectangle, ellipse, polygon, bezier, smart shapes, fill, text and custom brush all erase instead of painting, in gradient and pattern paint modes too. While you drag, the shape shows the transparency checkerboard where it will erase, and a custom brush's cursor shows its footprint as the checkerboard.
 
 > 💡 **Tip:** Combine the eraser with a layer's **Opacity Lock** (Chapter 4) to clean up overpaint while preserving the layer's silhouette.
+
+---
+
+## Retouch Tools
+
+> 🎯 **Goal:** Fix a photo or a painting by hand: copy over it, take spots out, lighten, darken, sharpen, blur.
+
+Eight brushes in the toolbox (also **Tools → RETOUCH** and the command palette). They work on picture layers.
+
+| Tool | Left button | Right button |
+|---|---|---|
+| ![clone](../../ASSETS/THEMES/DEFAULT/IMAGES/TOOLBOX/clone.png) **CLONE** | copies another place of the picture under the brush | the same |
+| ![heal](../../ASSETS/THEMES/DEFAULT/IMAGES/TOOLBOX/heal.png) **HEAL** | takes a spot out and fills it from what is round it | the same |
+| ![dodge](../../ASSETS/THEMES/DEFAULT/IMAGES/TOOLBOX/dodge.png) **DODGE** | lighter | darker |
+| ![burn](../../ASSETS/THEMES/DEFAULT/IMAGES/TOOLBOX/burn.png) **BURN** | darker | lighter |
+| ![sharpen](../../ASSETS/THEMES/DEFAULT/IMAGES/TOOLBOX/sharpen.png) **SHARPEN** | harder edges | softer |
+| ![blur](../../ASSETS/THEMES/DEFAULT/IMAGES/TOOLBOX/blur.png) **BLUR** | softer | harder edges |
+| ![pixelate](../../ASSETS/THEMES/DEFAULT/IMAGES/TOOLBOX/pixelate.png) **PIXELATE** | big squares | the same |
+| ![scramble](../../ASSETS/THEMES/DEFAULT/IMAGES/TOOLBOX/scramble.png) **SCRAMBLE** | mixes the pixels up, no new colors | the same |
+
+The brush **shows what a click would do** before you press (**PREVIEW** in Tool Options turns that off). A stroke is one undo step; `Esc` while you drag takes it back. `Shift` and a press draws a straight line from the end of the last stroke. `[` and `]` size the brush.
+
+**CLONE.** `Alt`-click the place to copy from, then paint. **MOVES ALONG** keeps the distance between source and brush from stroke to stroke; **SAME START** goes back to the same point each time.
+
+**HEAL.** Rest on a scratch or a speck: what it takes for the spot turns red. Click, and it is gone. **FINDS** sets how faint a spot may be. **ALL UNDER IT** takes everything under the brush. For a bigger thing, select it and press **HEAL THE SELECTION**.
+
+In Tool Options:
+
+- **SHAPE**: a **SOFT ROUND** brush with its own RADIUS and FEATHER, the **CURRENT BRUSH** you paint with, or the **CUSTOM BRUSH**.
+- **STRENGTH**: kept for each tool.
+- **ADDS UP**: **ONCE A STROKE** never goes further than the strength, however often you pass; **KEEPS GOING** gets stronger the longer you rub, or hold still.
+- **COLORS**: **PALETTE ONLY** gives only colors of your palette, for pixel art.
+- **RANGE** (DODGE, BURN): all, or mostly the SHADOWS, MIDTONES or HIGHLIGHTS.
+- **READS** (CLONE, HEAL): this layer, or the picture as you see it. Painting on an empty layer with **ALL LAYERS** leaves the original as it is.
+
+A selection and the layer's opacity lock hold the strokes in.
+
+A toolbox you arranged yourself does not get new buttons on its own: add them with **View → Customize Toolbars**.
 
 ---
 

@@ -47,14 +47,14 @@ CONST TB_BTN_H            = 11
 CONST TB_BTN_PADDING      = 1
 CONST TB_TOP              = 0
 CONST TB_COLS             = 4
-CONST TB_ROWS             = 8 ' (QA's geometry reads this line: qa-harness adapters/draw/manifest.sh)
-CONST TB_TOTAL            = 32 ' slots in the DEFAULT 4x8 grid
+CONST TB_ROWS             = 10 ' (QA's geometry reads this line: qa-harness adapters/draw/manifest.sh)
+CONST TB_TOTAL            = 41 ' slots in the DEFAULT grid: 4x8, a divider, 4x2
 CONST TB_MAX_SLOTS        = 96 ' slots a workspace [TOOLBOX] BUTTONS= list may use
 ' TB_RIGHT, TB_CENTER and TB_LEFT are now calculated dynamically in TOOLBAR_render()
 ' to align toolbar to the right edge of the screen
 
 ' Map toolbar button positions to actual button constants
-' 4 columns x 8 rows layout (left-to-right, top-to-bottom)
+' 4 columns x 10 rows layout (left-to-right, top-to-bottom)
 ' Row 0: MOVE          | PAN           | ZOOM          | CROP
 ' Row 1: MARQ RECT     | MARQ FREEHAND | MARQ POLY     | MARQ ELLIPSE
 ' Row 2: MARQ WAND     | PICKER        | TEXT          | ERASER
@@ -63,6 +63,9 @@ CONST TB_MAX_SLOTS        = 96 ' slots a workspace [TOOLBOX] BUTTONS= list may u
 ' Row 5: QB64/CODE     | RECT          | RECT FILLED   | EXPORT SEL
 ' Row 6: HELP          | ELLIPSE       | ELLIPSE FILL  | OPEN
 ' Row 7: DIRECT SELECT | SLICE         | TRANSPARENCY  | WARP
+' (a divider)
+' Row 8: CLONE         | HEAL          | DODGE         | BURN
+' Row 9: SHARPEN       | BLUR          | PIXELATE      | SCRAMBLE   (commands: TOOLS/RETOUCH)
 DIM SHARED TOOLBAR_BUTTON_ORDER(TB_MAX_SLOTS - 1) AS INTEGER ' slot -> TB_* button (-1 = empty cell)
 ' besides TB_* buttons and -1 (an empty cell), a slot can hold a divider (it
 ' ends the row) or a command placed by the toolbar editor (TB_CMD_BASE + id)
@@ -112,6 +115,9 @@ TOOLBAR_BUTTON_ORDER(28) = TB_DIRECT
 TOOLBAR_BUTTON_ORDER(29) = TB_SLICE
 TOOLBAR_BUTTON_ORDER(30) = TB_TRANSPARENCY
 TOOLBAR_BUTTON_ORDER(31) = TB_WARP
+' the retouch tools: one tool, a command a button (4020 = RTCH_ACT_TOOL0, TOOLS/RETOUCH.BI comes later)
+TOOLBAR_BUTTON_ORDER(32) = TB_DIV_CODE
+FOR TB_slotInit = 0 TO 7: TOOLBAR_BUTTON_ORDER(33 + TB_slotInit) = TB_CMD_BASE + 4020 + TB_slotInit: NEXT
 
 ' Map toolbar button positions to tool constants
 DIM SHARED TOOLBAR_BUTTON_TO_TOOL(TB_MAX_SLOTS - 1) AS INTEGER ' slot -> TOOL_* constant
