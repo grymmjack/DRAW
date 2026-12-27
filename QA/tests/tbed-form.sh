@@ -24,6 +24,14 @@ tb_click colsup; is "$(grep -c '^COLUMNS=2' "$(tb_ws_file)")" 1 "2 COLUMNS, save
 info "--- a button dropped on the list of the others comes back ---"
 T0=$(tb_list toolbox); tb_btn toolbox 3; x=$BCX; y=$BCY; tb_row av 3; dk_drag $x $y $CX $CY; wait_for 0.6 "dropped"; dk_settle; T1=$(tb_list toolbox); [[ "$T1" != "$T0" ]] && pass "dragged off" || fail "the toolbox did not change"; tb_state; is "$TB_TAB" toolbox "its tab is shown"
 tb_click undo; is "$(tb_list toolbox)" "$T0" "UNDO: it is back"
+info "--- a button's light goes when the pointer leaves the window from it ---"
+if tb_ctl reset; then
+    read -r _ _ WX WY WW WH _ <<< "$(grep -m1 '^WIN tbed ' "$DK_DUMP")"
+    BRX=$(( CX - 20 )); BRY=$(( CY - 6 )); RX=$CX; RY=$CY; OX=$(( WX > 40 ? WX - 12 : WX + WW + 12 )); OY=$RY
+    hover $OX $OY; dk_settle; snap_region $BRX $BRY 40 12 "reset-off"; OFF=$SNAP_RESULT
+    hover $RX $RY; dk_settle; snap_region $BRX $BRY 40 12 "reset-lit"; assert_regions_differ "$OFF" "$SNAP_RESULT" "RESET lights under the pointer"
+    hover $OX $OY; dk_settle; snap_region $BRX $BRY 40 12 "reset-left"; assert_regions_same "$OFF" "$SNAP_RESULT" "it is dark again"
+else fail "no RESET box"; fi
 info "--- Esc ---"
 tb_click search; key Escape; wait_for 0.3 "Esc"; dk_settle; tb_state; (( TB_AVN > 100 )) && pass "Esc empties FIND ($TB_AVN)" || fail "Esc: $TB_AVN"; key Escape; wait_for 0.3 "Esc"; key b; wait_for 0.3 "b"; dk_settle; tb_state; is "$TB_AVN" "$TB_AVN" "the keys are DRAW's again"
 tb_click done; tb_state; is "$TB_EDIT" 0 "DONE closes it"

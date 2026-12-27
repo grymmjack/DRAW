@@ -50,6 +50,9 @@ park_free() {
             if (( ok )); then hover "$x" "$y"; sleep 0.3; return 0; fi
         done
     done
+    # (no free spot: the title bar of a window, where nothing lights up - dk_park took
+    # CUSTOMIZE TOOLBARS' RESET button)
+    if read -r _ wn wx wy ww wh _ <<< "$(grep '^WIN tbed ' "$DK_DUMP")" && [[ -n "$wh" ]]; then hover $(( wx + ww / 3 )) $(( wy + 5 )); sleep 0.3; return 0; fi
     dk_park
 }
 

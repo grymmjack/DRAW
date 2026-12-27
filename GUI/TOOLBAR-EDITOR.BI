@@ -127,6 +127,7 @@ TYPE TBED_OBJ
     gen         AS LONG    ' the theme it was made with
     colsMax     AS INTEGER ' the COLUMNS buttons it has
     held        AS INTEGER ' a mouse button went down in it
+    over        AS INTEGER ' the pointer was over its form (TBED_left when it goes)
     wasIn       AS LONG    ' the form that was current before (TBED_in / TBED_out)
     canUndo     AS INTEGER ' the panels UNDO puts back (TBED_bit%), 0 = none
     undoWs      AS STRING  ' ... in this workspace
