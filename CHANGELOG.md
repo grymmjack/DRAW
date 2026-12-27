@@ -9,6 +9,8 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **Panels and bars have the same buttons, boxes and sliders as the new windows**: HISTORY, ACTIONS, INSPECTOR, CHARACTER MAP, SWATCHES, 3D COLOR SPACE, MYPAINT BRUSHES, BRUSH PALETTE, ANIMATION, DRAW STRING, LAYERS, WORKFLOW BUTTONS, Tool Options, the Text bar, the lightbox's transport bar, MODEM PREVIEW and full screen animation. Every button lights under the mouse, and a theme's colors reach all of them.
 - **The command palette**: the mouse moves the highlight, a bar at the right shows where you are in the list, and it says so when nothing is found.
 - Command names are shown in full in the command palette and CUSTOMIZE TOOLBARS; 99 of them were cut off.
+- **GRADIENT MAP can use the gradient picked in the drawer** (manual Ch. 6): tick USE THE DRAWER'S GRADIENT, and all its colors go over the picture from dark to light.
+- **Pictures to try colors on**, in `SAMPLES/COLOR-TEST`: 11 test charts with known values. `DEV/samples/fetch-photos.py` adds 34 free photographs and screenshots, with their authors and licenses.
 - Fixed: [Linux] pasting text copied in another program could now and then paste the text copied before it.
 - Fixed: in the Text bar's font lists some samples stayed empty and wide ones ran out of the list until the mouse moved, and some were cut off at the bottom.
 - Fixed: panning with Space dropped the nodes chosen with Direct Select and the Fill tool's handles, and a space typed in the command palette did the same: CORNER RADIUS... could then round every corner instead of the chosen one.

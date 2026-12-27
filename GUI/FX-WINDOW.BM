@@ -224,12 +224,68 @@ FUNCTION FXW_posterize& (src AS LONG)
 END FUNCTION
 
 FUNCTION FXW_gradmap& (src AS LONG)
-    IF FXW_num%("SWAPENDS") THEN
+    IF FXW_num%("USEGRAD") THEN
+        FXW_gradmap& = IMAGE_ADJ_gradientmap_all&(src, FXW_V(FXW_find%("STOPS")), FXW_num%("SWAPENDS"))
+    ELSEIF FXW_num%("SWAPENDS") THEN
         FXW_gradmap& = IMAGE_ADJ_gradientmap&(src, FXW_color~&("COLORHI"), FXW_color~&("COLORLO"))
     ELSE
         FXW_gradmap& = IMAGE_ADJ_gradientmap&(src, FXW_color~&("COLORLO"), FXW_color~&("COLORHI"))
     END IF
 END FUNCTION
+
+''
+' The gradient picked in the drawer as text: its 256 colors, dark end first, RRGGBB each, then -
+' only when it is see-through somewhere - their 256 alphas, AA each. So a preset, a recorded
+' step and Ctrl+F keep the gradient itself, whatever the bin holds later.
+FUNCTION FXW_grad_now$ ()
+    DIM slot AS INTEGER, i AS INTEGER, x AS INTEGER, y AS INTEGER, t AS SINGLE, c AS _UNSIGNED LONG, was AS LONG, pic AS INTEGER, faint AS INTEGER, s AS STRING, a AS STRING
+    slot = DRAWER.gradientSelected%
+    IF slot < 1 _ORELSE slot > DRAWER_SLOT_COUNT THEN slot = 1
+    pic = (GRAD_DEFS(slot).colorCount% < 1 _ANDALSO DRAWER_GRADIENT_SLOTS(slot) < -1) ' (a picture used as a gradient)
+    was = _SOURCE
+    IF pic THEN _SOURCE DRAWER_GRADIENT_SLOTS(slot)
+    FOR i = 0 TO 255
+        t = i / 255
+        IF pic THEN
+            GRAD_IMG_ramp_xy slot, t, x, y: c = POINT(x, y)
+        ELSE
+            c = GRAD_DEF_eval_color~&(slot, t)
+        END IF
+        c = GRAD_with_stop_alpha~&(c, GRAD_DEF_eval_opacity%(slot, t))
+        s = s + RIGHT$("00000" + HEX$(c AND &HFFFFFF), 6): a = a + RIGHT$("0" + HEX$(_ALPHA32(c)), 2)
+        IF _ALPHA32(c) < 255 THEN faint = TRUE
+    NEXT i
+    _SOURCE was
+    IF faint THEN s = s + a
+    FXW_grad_now$ = s
+END FUNCTION
+
+''
+' Color i (0..255) of gradient text s; one that cannot be read is clear.
+FUNCTION FXW_grad_at~& (s AS STRING, i AS INTEGER)
+    DIM a AS INTEGER
+    IF LEN(s) < 1536 THEN EXIT FUNCTION
+    a = 255: IF LEN(s) >= 2048 THEN a = VAL("&H" + MID$(s, 1537 + i * 2, 2))
+    FXW_grad_at~& = _RGBA32(VAL("&H" + MID$(s, i * 6 + 1, 2)), VAL("&H" + MID$(s, i * 6 + 3, 2)), VAL("&H" + MID$(s, i * 6 + 5, 2)), a)
+END FUNCTION
+
+''
+' The strip of gradient value i drawn, dark end first (SWAP THE ENDS: the light one).
+SUB FXW_strip (i AS INTEGER)
+    DIM im AS LONG, d AS LONG, x AS INTEGER, k AS INTEGER
+    im = _NEWIMAGE(FXW_STRIP_W, FXW_STRIP_H, 32): d = _DEST
+    _DEST im
+    FOR x = 0 TO FXW_STRIP_W - 1
+        FOR k = 0 TO 1 ' (a checkerboard under what is see-through)
+            LINE (x, k * FXW_STRIP_H \ 2)-(x, (k + 1) * FXW_STRIP_H \ 2), _IIF(((x \ 6 + k) AND 1) = 0, _RGB32(150), _RGB32(90))
+        NEXT k
+        k = x * 255& \ (FXW_STRIP_W - 1): IF FXW_num%("SWAPENDS") THEN k = 255 - k
+        LINE (x, 0)-(x, FXW_STRIP_H - 1), FXW_grad_at~&(FXW_V(i), k)
+    NEXT x
+    _DEST d
+    UX_canvas "G_" + FXW_NM(i), im
+    _FREEIMAGE im
+END SUB
 
 ''
 ' REMOVE BACKGROUND: THRESHOLD % of the longest distance between two colours (441).
@@ -307,6 +363,7 @@ FUNCTION FXW_parse% (act AS INTEGER)
                 CASE "point": ty = FXW_T_POINT
                 CASE "palette": ty = FXW_T_PALETTE
                 CASE "pairs": ty = FXW_T_PAIRS
+                CASE "gradient": ty = FXW_T_GRAD
                 CASE ELSE: ty = FXW_T_RANGE
             END SELECT
             lb = _TRIM$(MID$(l, 8, a - 8)) ' the label before the input, else after it
@@ -318,6 +375,7 @@ FUNCTION FXW_parse% (act AS INTEGER)
             ELSE
                 FXW_XT(FXW.n) = FXW_attr$(l, "unit")
             END IF
+            IF ty = FXW_T_GRAD THEN FXW_DF(FXW.n) = FXW_grad_now$: FXW_V(FXW.n) = FXW_DF(FXW.n)
             FXW_IF(FXW.n) = FXW_attr$(l, "show-if"): FXW_ST(FXW.n) = FXW_attr$(l, "status")
         END IF
     LOOP
@@ -463,7 +521,9 @@ END SUB
 SUB FXW_acts_put ()
     DIM i AS INTEGER
     FOR i = 1 TO FXW.n
-        IF FXW_TY(i) = FXW_T_COLOR _ORELSE FXW_TY(i) = FXW_T_BLEND _ORELSE FXW_TY(i) >= FXW_T_POINT THEN
+        IF FXW_TY(i) = FXW_T_GRAD THEN
+            IF FXW_num%("USEGRAD") THEN ACTS_prm_put_str FXW_NM(i), FXW_V(i) ' (the gradient itself: another one may be picked when it plays)
+        ELSEIF FXW_TY(i) = FXW_T_COLOR _ORELSE FXW_TY(i) = FXW_T_BLEND _ORELSE FXW_TY(i) >= FXW_T_POINT THEN
             IF FXW_V(i) <> FXW_DF(i) THEN ACTS_prm_put_str FXW_NM(i), FXW_V(i)
         ELSEIF FXW_NM(i) <> "MIX" _ORELSE FXW_V(i) <> FXW_DF(i) THEN
             ACTS_prm_put FXW_NM(i), VAL(FXW_V(i))
@@ -611,6 +671,8 @@ FUNCTION FXW_row$ (i AS INTEGER)
             h = h + "</select>"
         CASE FXW_T_PALETTE
             h = h + nameTag + "<select id='S_" + n + "' name='" + n + "'>" + RMP_to_options$(FXW_V(i)) + "</select>"
+        CASE FXW_T_GRAD
+            h = h + "<span class='nm'>" + FXW_LB(i) + "</span><input type='hidden' name='" + n + "' value='" + FXW_V(i) + "'><canvas id='S_" + n + "' name='G_" + n + "' width='" + _TOSTR$(FXW_STRIP_W) + "' height='" + _TOSTR$(FXW_STRIP_H) + "'></canvas>"
         CASE FXW_T_POINT
             h = h + nameTag + "<input type='hidden' name='" + n + "' value='" + FXW_V(i) + "'><span class='pt'>{IIF(" + n + " = '', 'CLICK THE PICTURE', " + n + ")}</span>" + _
                 "<button id='USE_" + n + "' enable-if=" + q + n + " <> ''" + q + " on-click=" + q + n + " = ''" + q + ">" + FXW_XT(i) + "</button>"
@@ -705,6 +767,7 @@ SUB FXW_push ()
         UX_set_default FXW_NM(i), d
         UX_set FXW_NM(i), v
         IF FXW_TY(i) = FXW_T_ANGLE THEN FXW_dial i
+        IF FXW_TY(i) = FXW_T_GRAD THEN FXW_strip i
     NEXT i
     IF FXW.kind = FXW_K_ALL THEN RMP_take
     FXW.prCur = FXW_pr_match$
@@ -731,6 +794,9 @@ FUNCTION FXW_pull% ()
         END IF
     NEXT i
     IF ch THEN
+        FOR i = 1 TO FXW.n
+            IF FXW_TY(i) = FXW_T_GRAD THEN FXW_strip i
+        NEXT i
         IF FXW.kind = FXW_K_ALL THEN RMP_take
         FXW.prCur = FXW_pr_match$
         UX_set "PRESET", FXW.prCur
