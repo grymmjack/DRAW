@@ -17,6 +17,7 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **The menus show the pictures of the layer kinds**: LAYER > NEW LAYER OF KIND, and TURN IT INTO in a layer's right-click menu, have the same picture beside a row as the Layers panel has on that kind of layer.
 - **`Enter` in one of a window's text boxes never closes it any more.** It takes what you typed (a sum becomes its number: `40*2` is 80) and leaves the box; `Enter` again, with no box being typed in, is OK. The same in every window with more than one box: SAVE AS, effects, CONVERT TO. Where there is only one (a layer's name, one value), `Enter` is OK at once. `Ctrl+Enter` is OK right away. Holding `Enter` does one thing only.
 - **TEXTMODE pages have real frames** (manual Ch. 7). Adding, copying, moving and deleting frames takes the characters along; typing in a frame stays in it; CANVAS and FONT set the size of every frame. Saving a text file asks whether it is this frame or all of them side by side.
+- Fixed: a double `Enter` in a value box could also finish what was going on under it, a Move Brush or a transform, on a slow computer.
 - Fixed: an `.ogg` on the X-sheet had no waveform, and was missing where several clips play together.
 - Fixed: drawing in frame 2 of a TEXTMODE page made a new layer and cut the canvas back to one page, so the frame went dark and EXPORT ANSIMATION said it was not on the sheet.
 - Fixed: CANVAS 80X25 on a page saved 81 columns wide left its frames at 81, or cleared the page.
