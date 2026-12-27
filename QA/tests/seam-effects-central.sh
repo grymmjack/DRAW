@@ -37,7 +37,7 @@ wait_for 0.2 "Radius up"
 fx_slide GLINTEN 92
 wait_for 0.2 "Intensity up"
 key Return
-wait_for 0.7 "Glow applied, dialog closed"
+wait_for 0.7 "Glow applied, dialog closed"; fx_closed
 assert_no_crash
 park_mouse
 snap_region $WORK_LEFT $WORK_TOP $WORK_W $WORK_H "fx-glow1"
