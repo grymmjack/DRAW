@@ -48,6 +48,7 @@ wait_for 1.5 "launched"; key ctrl+0; wait_for 0.6 "fit"; vx_settle
 k f; w "$(f)" "" "the Fill tool with a colour: as before"
 sty $(( Y0 + 1 )); w "$(f)" "1 0 0" "STYLE GRADIENT"; screenshot "vector-fill-paint-bar"
 bin 1; c 90 60; w "$(f)" "1 1 0" "a click on the object: its handles are up"
+raw_key down space; wait_real 0.4 "Space held"; raw_key up space; wait_real 0.3 "let go"; vx_settle; w "$(f)" "1 1 0" "Space held and let go (the hand): they are still up"
 A="$(hc 1) $(hc 2)"; G1=$(vg); [[ "$A" != " " && "$(vx_obj 1)" != *FF00FF00* ]] && pass "the bin's gradient fills it ($A, $G1)" || fail "no gradient: $A $(vx_obj 1)"
 screenshot "vector-fill-paint-gradient"
 read -r X Y <<< "$(hc 2 | tr ',' ' ')"; m $X $Y 120 80; wn "$(hc 2)" "120,80" "its end dragged"
