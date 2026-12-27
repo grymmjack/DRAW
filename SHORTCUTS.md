@@ -856,7 +856,7 @@ Not yet on: the text bar (its wheel steps its dropdowns), the Color Mixer and 3D
 ### MyPaint Brush Settings (View → Panels → MyPaint Brush Settings)
 A dock panel like Pen Control for the MyPaint brush in use: **SIZE** (the brush size; on top of the brush's own radius when Size From Brush Size is off), **OPAQUE**, **SHARP** (hardness), **GAIN** (pressure gain), **PIGMENT** (spectral paint mixing), **SMOOTH** (slow tracking), **PRESSURE** (what the mouse paints with; a pen uses its own) and **TWIST** (barrel rotation, for brushes that read it). OPAQUE…SMOOTH change the loaded brush until another is picked; **RESET** puts every setting back to the brush as made, **SAVE** writes the brush with them as a `.myb` in My Brushes. A sample stroke shows the brush as set. A yellow name = changed: `Dbl L-Click` it for the brush's own value. `Click` a number to type, `Enter` when done. **SHOW IT ALONG THE BOTTOM** / **IN A COLUMN** moves it.
 
-### Brush Palette (View → Panels → Brush Palette)
+### Brush Palette (View → Panels → Brush Palette, or right-click the toolbox's Brush)
 A dock panel of brush tips: the shape chips (**round**, **square**, **slant /**, **slant \\**), **SIZE** and **SOFT** sliders (SOFT 0 = hard edge, 100 = feathered from the centre), and a thumbnail per size — `L-Click` a thumbnail to use that size, `Wheel` over the grid scrolls it, `Wheel` over a chip cycles the shape. It fits any dock shape: one column (narrow float), two, a tall column or a wide bottom row. Slants paint a slanted stroke (a calligraphy nib) and the pointer shows their outline; `.draw` files keep the shape.
 
 ### Drawer panel
