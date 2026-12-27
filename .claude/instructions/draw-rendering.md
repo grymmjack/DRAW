@@ -25,7 +25,7 @@ Composited back-to-front onto `SCRN.CANVAS&`, then GPU-scaled to window via `_PU
 11. Scrollbars
 12. **Scene cache save** → `SCENE_CACHE&`
 13. `SkipToPointer:` — fast path target for cursor-only updates
-14. **Selection overlay** (marching ants) — AFTER cache, so animation doesn't invalidate it
+14. **Selection overlay** (marching ants) — AFTER cache, so animation doesn't invalidate it. `OUTPUT/ANTS` (`ANTS_box` / `ANTS_mask` / `ANTS_line`, `native/ants.h`): kept as bars in window px, painted onto screen 0 by `ANTS_put` in `SCREEN_upscale_rect`, a window px thick and outside the selected px; at display scale 1 and in the lightbox straight onto the canvas. List 1 (a drag's preview) goes with the scene, list 0 is new every frame. QA `marquee-thin-outline.sh`
 15. **Smart Guides** — alignment lines during move tool operations (when `SMART_GUIDES.ENABLED%` and `MOVE.TRANSFORMING`)
 16. Pointer cursor (`POINTER_update` + `POINTER_render`)
 17. **Preview window** (`PREVIEW_render`) — before the second GUI composite so menus and overlays stay above it

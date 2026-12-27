@@ -282,17 +282,7 @@ SUB MARQUEE_draw (showHUD AS INTEGER)
         IF tempBox.w < 1 THEN tempBox.w = 1
         IF tempBox.h < 1 THEN tempBox.h = 1
         
-        ' Transform to zoomed canvas coordinates
-        zoomedBox.x     = dx% + INT(tempBox.x * SCRN.zoom!)
-        zoomedBox.y     = dy% + INT(tempBox.y * SCRN.zoom!)
-        zoomedBox.w     = INT(tempBox.w * SCRN.zoom!)
-        zoomedBox.h     = INT(tempBox.h * SCRN.zoom!)
-        zoomedBox.state = tempBox.state
-        IF zoomedBox.w < 1 THEN zoomedBox.w = 1
-        IF zoomedBox.h < 1 THEN zoomedBox.h = 1
-        
-        ' Draw the drag preview with dotted lines (in zoomed coordinates)
-        MARQUEE_draw_dotted_box zoomedBox, FALSE
+        ANTS_box tempBox.x, tempBox.y, tempBox.w, tempBox.h
     ELSEIF MARQUEE.ACTIVE% THEN
         ' Transform to zoomed canvas coordinates
         zoomedBox.x     = dx% + INT(MARQUEE.BOX.x * SCRN.zoom!)
@@ -303,8 +293,7 @@ SUB MARQUEE_draw (showHUD AS INTEGER)
         IF zoomedBox.w < 1 THEN zoomedBox.w = 1
         IF zoomedBox.h < 1 THEN zoomedBox.h = 1
         
-        ' Draw the bounding box with dotted line effect (in zoomed coordinates)
-        MARQUEE_draw_dotted_box zoomedBox, showHUD%
+        ANTS_box MARQUEE.BOX.x, MARQUEE.BOX.y, MARQUEE.BOX.w, MARQUEE.BOX.h ' (the outline: OUTPUT/ANTS)
         
         ' Draw handles directly (in zoomed coordinates)
         IF showHUD% THEN
@@ -381,46 +370,7 @@ END SUB
 '
 SUB MARQUEE_draw_drag_preview ()
     IF NOT MARQUEE.DRAGGING% THEN EXIT SUB
-    
-    DIM tempBox   AS MARQUEE_BBOX
-    DIM zoomedBox AS MARQUEE_BBOX
-    
-    ' Calculate zoom transformation values (canvas dimensions, centered in viewport)
-    DIM zw AS LONG, zh AS LONG, dx AS INTEGER, dy AS INTEGER
-    zw& = SCRN.canvasW& * SCRN.zoom!
-    zh& = SCRN.canvasH& * SCRN.zoom!
-    dx% = (SCRN.w& - zw&) \ 2 + SCRN.offsetX% + SCRN.panelShiftX%
-    dy% = (SCRN.h& - zh&) \ 2 + SCRN.offsetY% + SCRN.panelShiftY%
-    
-    ' Calculate temp box from drag coordinates
-    IF MARQUEE.DRAG_START_X% < MARQUEE.DRAG_END_X% THEN
-        tempBox.x = MARQUEE.DRAG_START_X%
-    ELSE
-        tempBox.x = MARQUEE.DRAG_END_X%
-    END IF
-    IF MARQUEE.DRAG_START_Y% < MARQUEE.DRAG_END_Y% THEN
-        tempBox.y = MARQUEE.DRAG_START_Y%
-    ELSE
-        tempBox.y = MARQUEE.DRAG_END_Y%
-    END IF
-    tempBox.w = ABS(MARQUEE.DRAG_END_X% - MARQUEE.DRAG_START_X%) + 1
-    tempBox.h = ABS(MARQUEE.DRAG_END_Y% - MARQUEE.DRAG_START_Y%) + 1
-    
-    ' Ensure minimum size for visibility
-    IF tempBox.w < 1 THEN tempBox.w = 1
-    IF tempBox.h < 1 THEN tempBox.h = 1
-    
-    ' Transform to zoomed canvas coordinates
-    zoomedBox.x = dx% + INT(tempBox.x * SCRN.zoom!)
-    zoomedBox.y = dy% + INT(tempBox.y * SCRN.zoom!)
-    zoomedBox.w = INT(tempBox.w * SCRN.zoom!)
-    zoomedBox.h = INT(tempBox.h * SCRN.zoom!)
-    IF zoomedBox.w < 1 THEN zoomedBox.w = 1
-    IF zoomedBox.h < 1 THEN zoomedBox.h = 1
-    
-    ' Draw the preview box
-    _DEST SCRN.CANVAS&
-    MARQUEE_draw_dotted_box zoomedBox, FALSE
+    ANTS_box _MIN(MARQUEE.DRAG_START_X%, MARQUEE.DRAG_END_X%), _MIN(MARQUEE.DRAG_START_Y%, MARQUEE.DRAG_END_Y%), ABS(MARQUEE.DRAG_END_X% - MARQUEE.DRAG_START_X%) + 1, ABS(MARQUEE.DRAG_END_Y% - MARQUEE.DRAG_START_Y%) + 1
 END SUB
 
 
@@ -452,8 +402,7 @@ SUB MARQUEE_draw_existing_box (showHUD AS INTEGER)
     IF zoomedBox.w < 1 THEN zoomedBox.w = 1
     IF zoomedBox.h < 1 THEN zoomedBox.h = 1
     
-    ' Draw the bounding box with dotted line effect (in zoomed coordinates)
-    MARQUEE_draw_dotted_box zoomedBox, showHUD%
+    ANTS_box MARQUEE.BOX.x, MARQUEE.BOX.y, MARQUEE.BOX.w, MARQUEE.BOX.h
     
     ' Draw handles if showHUD requested
     IF showHUD% THEN
@@ -517,102 +466,6 @@ SUB MARQUEE_draw_existing_box (showHUD AS INTEGER)
         LINE (zoomedBox.x + zoomedBox.w - hh%, zoomedBox.y + zoomedBox.h - hh%)-(zoomedBox.x + zoomedBox.w + hh%, zoomedBox.y + zoomedBox.h + hh%), handleColor~&, BF
         LINE (zoomedBox.x + zoomedBox.w - hh%, zoomedBox.y + zoomedBox.h - hh%)-(zoomedBox.x + zoomedBox.w + hh%, zoomedBox.y + zoomedBox.h + hh%), _RGBA32(255, 255, 255, 85), B
     END IF
-END SUB
-
-
-''
-' Draw a dotted/dashed box outline
-' @param b MARQUEE_BBOX The bounding box to draw (already in canvas/screen coordinates)
-' @param showHUD INTEGER Whether to show the HUD
-'
-SUB MARQUEE_draw_dotted_box (b AS MARQUEE_BBOX, showHUD AS INTEGER)
-    showHUD% = showHUD% ' reserved for future HUD display logic
-    DIM i         AS INTEGER
-    DIM dotSize   AS INTEGER
-    DIM gapSize   AS INTEGER
-    DIM x         AS INTEGER, y AS INTEGER
-    DIM lineColor AS _UNSIGNED LONG
-    DIM prevBlend AS LONG
-    
-    ' Save and set blend mode
-    prevBlend& = _BLEND
-    _DONTBLEND
-    
-    ' Zoom-aware step: each canvas pixel = zoomI screen pixels
-    DIM zoomI AS INTEGER
-    zoomI% = INT(SCRN.zoom!)
-    IF zoomI% < 1 THEN zoomI% = 1
-
-    ' Dot/gap in canvas pixels (consistent with wand outline)
-    dotSize% = 2
-    gapSize% = 2
-    
-    ' Animate marching ants with time-based offset (in canvas-pixel units)
-    DIM antOffset AS INTEGER
-    antOffset% = INT(TIMER * 8) MOD (dotSize% + gapSize%)
-    
-    ' Use white and black for marching ants contrast
-    DIM whiteColor AS _UNSIGNED LONG
-    DIM blackColor AS _UNSIGNED LONG
-    whiteColor~& = _RGB32(255, 255, 255)
-    blackColor~& = _RGB32(0, 0, 0)
-    
-    ' Draw marching ants for top and bottom edges (step by zoom, fill zoomI blocks)
-    DIM canvasI AS INTEGER
-    DIM pattern AS INTEGER
-    DIM stepPx  AS INTEGER
-    stepPx% = zoomI%
-    IF stepPx% < 1 THEN stepPx% = 1
-
-    FOR i% = 0 TO b.w - 1 STEP stepPx%
-        x%       = b.x + i%
-        canvasI% = i% \ stepPx%
-        pattern% = (canvasI% + antOffset%) MOD (dotSize% + gapSize%)
-        
-        IF pattern% < dotSize% THEN
-            lineColor~& = whiteColor~&
-        ELSE
-            lineColor~& = blackColor~&
-        END IF
-        
-        ' Top edge
-        IF zoomI% > 1 THEN
-            LINE (x%, b.y)-(x% + zoomI% - 1, b.y + zoomI% - 1), lineColor~&, BF
-            ' Bottom edge
-            LINE (x%, b.y + b.h - zoomI%)-(x% + zoomI% - 1, b.y + b.h - 1), lineColor~&, BF
-        ELSE
-            PSET (x%, b.y), lineColor~&
-            PSET (x%, b.y + b.h - 1), lineColor~&
-        END IF
-    NEXT i%
-    
-    ' Draw marching ants for left and right edges (step by zoom, fill zoomI blocks)
-    ' Skip corners already drawn by horizontal pass
-    DIM patternV AS INTEGER
-    FOR i% = stepPx% TO b.h - 1 - stepPx% STEP stepPx%
-        y%        = b.y + i%
-        canvasI%  = i% \ stepPx%
-        patternV% = (canvasI% + antOffset%) MOD (dotSize% + gapSize%)
-        
-        IF patternV% < dotSize% THEN
-            lineColor~& = whiteColor~&
-        ELSE
-            lineColor~& = blackColor~&
-        END IF
-        
-        ' Left edge
-        IF zoomI% > 1 THEN
-            LINE (b.x, y%)-(b.x + zoomI% - 1, y% + zoomI% - 1), lineColor~&, BF
-            ' Right edge
-            LINE (b.x + b.w - zoomI%, y%)-(b.x + b.w - 1, y% + zoomI% - 1), lineColor~&, BF
-        ELSE
-            PSET (b.x, y%), lineColor~&
-            PSET (b.x + b.w - 1, y%), lineColor~&
-        END IF
-    NEXT i%
-    
-    ' Restore blend mode
-    IF prevBlend& THEN _BLEND
 END SUB
 
 
@@ -1071,10 +924,7 @@ SUB MAGIC_WAND_reset ()
     MARQUEE.WAND_MIN_Y         = 0
     MARQUEE.WAND_MAX_X         = 0
     MARQUEE.WAND_MAX_Y         = 0
-    MARQUEE.WAND_EDGE_COUNT    = 0
-    MARQUEE.WAND_EDGE_DIRTY    = FALSE
-    REDIM WAND_EDGE_X(0) AS INTEGER
-    REDIM WAND_EDGE_Y(0) AS INTEGER
+    MARQUEE.WAND_EDGE_DIRTY    = TRUE
     ' Reset Photoshop-style overlay-hidden flag so a fresh wand selection
     ' always shows the marching ants (Ctrl+H state does not survive a dismiss).
     MARQUEE.SHOW_OVERLAY% = TRUE
@@ -2239,218 +2089,13 @@ END SUB
 
 
 ''
-' Build a cached list of edge pixel coordinates from the wand selection mask.
-' Called once when the selection is created or modified — avoids scanning the
-' entire bounding box with POINT() every frame during draw_outline.
-'
-SUB MAGIC_WAND_build_edge_cache ()
-    IF NOT MARQUEE.WAND_HAS_SELECTION THEN EXIT SUB
-    IF MARQUEE.SELECTION_MASK >= -1 THEN EXIT SUB
-
-    DIM old_source AS LONG : old_source& = _SOURCE
-
-    DIM w        AS INTEGER : w% = _WIDTH(MARQUEE.SELECTION_MASK)
-    DIM h        AS INTEGER : h% = _HEIGHT(MARQUEE.SELECTION_MASK)
-    DIM mask_mem AS _MEM    : mask_mem = _MEMIMAGE(MARQUEE.SELECTION_MASK)
-    DIM stride   AS LONG    : stride& = w% * 4 ' 32-bit = 4 bytes per pixel
-
-    ' #300 GUARD: the wand bounds (WAND_MIN/MAX) can be dragged OFF-canvas by MOVE
-    ' (MOVE_apply_transform translates them by the drag delta, unclamped), so they
-    ' may be negative or >= the canvas-sized mask. The mask _MEM is only w*h*4
-    ' bytes, so scanning raw WAND_MIN/MAX made _MEMGET read outside the region →
-    ' "Memory region out of range" (the forum crash: wand selection dragged off
-    ' the edge). Clamp the scan to the mask's real extent — off-canvas edges are
-    ' not drawn anyway, and the true (unclamped) bounds are preserved for drag-back.
-    DIM cxMin AS INTEGER, cxMax AS INTEGER, cyMin AS INTEGER, cyMax AS INTEGER
-    cxMin% = MARQUEE.WAND_MIN_X : IF cxMin% < 0 THEN cxMin% = 0
-    cyMin% = MARQUEE.WAND_MIN_Y : IF cyMin% < 0 THEN cyMin% = 0
-    cxMax% = MARQUEE.WAND_MAX_X : IF cxMax% > w% - 1 THEN cxMax% = w% - 1
-    cyMax% = MARQUEE.WAND_MAX_Y : IF cyMax% > h% - 1 THEN cyMax% = h% - 1
-
-    ' First pass: count edge pixels
-    DIM edgeCount  AS LONG : edgeCount& = 0
-    DIM x          AS INTEGER, y AS INTEGER
-    DIM pix        AS _UNSIGNED LONG
-    DIM isSelected AS INTEGER, isEdge AS INTEGER
-
-    FOR y% = cyMin% TO cyMax%
-        FOR x% = cxMin% TO cxMax%
-            _MEMGET mask_mem, mask_mem.OFFSET + (y% * stride& + x% * 4), pix~&
-            isSelected% = (_ALPHA32(pix~&) >= 128) ' (a soft selection: outlined where it is half selected - SELECTION_is_point_inside%)
-            IF isSelected% THEN
-                isEdge% = FALSE
-                IF x% = 0 THEN
-                    isEdge% = TRUE
-                ELSE
-                    _MEMGET mask_mem, mask_mem.OFFSET + (y% * stride& + (x% - 1) * 4), pix~&
-                    IF _ALPHA32(pix~&) < 128 THEN isEdge% = TRUE
-                END IF
-                IF NOT isEdge% THEN
-                    IF x% = w% - 1 THEN
-                        isEdge% = TRUE
-                    ELSE
-                        _MEMGET mask_mem, mask_mem.OFFSET + (y% * stride& + (x% + 1) * 4), pix~&
-                        IF _ALPHA32(pix~&) < 128 THEN isEdge% = TRUE
-                    END IF
-                END IF
-                IF NOT isEdge% THEN
-                    IF y% = 0 THEN
-                        isEdge% = TRUE
-                    ELSE
-                        _MEMGET mask_mem, mask_mem.OFFSET + ((y% - 1) * stride& + x% * 4), pix~&
-                        IF _ALPHA32(pix~&) < 128 THEN isEdge% = TRUE
-                    END IF
-                END IF
-                IF NOT isEdge% THEN
-                    IF y% = h% - 1 THEN
-                        isEdge% = TRUE
-                    ELSE
-                        _MEMGET mask_mem, mask_mem.OFFSET + ((y% + 1) * stride& + x% * 4), pix~&
-                        IF _ALPHA32(pix~&) < 128 THEN isEdge% = TRUE
-                    END IF
-                END IF
-                IF isEdge% THEN edgeCount& = edgeCount& + 1
-            END IF
-        NEXT x%
-    NEXT y%
-
-    ' Allocate edge arrays
-    IF edgeCount& = 0 THEN
-        MARQUEE.WAND_EDGE_COUNT = 0
-        MARQUEE.WAND_EDGE_DIRTY = FALSE
-        _MEMFREE mask_mem
-        _SOURCE old_source&
-        EXIT SUB
-    END IF
-    REDIM WAND_EDGE_X(1 TO edgeCount&) AS INTEGER
-    REDIM WAND_EDGE_Y(1 TO edgeCount&) AS INTEGER
-
-    ' Second pass: populate edge arrays
-    DIM idx AS LONG : idx& = 0
-    FOR y% = cyMin% TO cyMax%
-        FOR x% = cxMin% TO cxMax%
-            _MEMGET mask_mem, mask_mem.OFFSET + (y% * stride& + x% * 4), pix~&
-            isSelected% = (_ALPHA32(pix~&) >= 128) ' (a soft selection: outlined where it is half selected - SELECTION_is_point_inside%)
-            IF isSelected% THEN
-                isEdge% = FALSE
-                IF x% = 0 THEN
-                    isEdge% = TRUE
-                ELSE
-                    _MEMGET mask_mem, mask_mem.OFFSET + (y% * stride& + (x% - 1) * 4), pix~&
-                    IF _ALPHA32(pix~&) < 128 THEN isEdge% = TRUE
-                END IF
-                IF NOT isEdge% THEN
-                    IF x% = w% - 1 THEN
-                        isEdge% = TRUE
-                    ELSE
-                        _MEMGET mask_mem, mask_mem.OFFSET + (y% * stride& + (x% + 1) * 4), pix~&
-                        IF _ALPHA32(pix~&) < 128 THEN isEdge% = TRUE
-                    END IF
-                END IF
-                IF NOT isEdge% THEN
-                    IF y% = 0 THEN
-                        isEdge% = TRUE
-                    ELSE
-                        _MEMGET mask_mem, mask_mem.OFFSET + ((y% - 1) * stride& + x% * 4), pix~&
-                        IF _ALPHA32(pix~&) < 128 THEN isEdge% = TRUE
-                    END IF
-                END IF
-                IF NOT isEdge% THEN
-                    IF y% = h% - 1 THEN
-                        isEdge% = TRUE
-                    ELSE
-                        _MEMGET mask_mem, mask_mem.OFFSET + ((y% + 1) * stride& + x% * 4), pix~&
-                        IF _ALPHA32(pix~&) < 128 THEN isEdge% = TRUE
-                    END IF
-                END IF
-                IF isEdge% THEN
-                    idx& = idx& + 1
-                    WAND_EDGE_X(idx&) = x%
-                    WAND_EDGE_Y(idx&) = y%
-                END IF
-            END IF
-        NEXT x%
-    NEXT y%
-
-    MARQUEE.WAND_EDGE_COUNT = idx&
-    MARQUEE.WAND_EDGE_DIRTY = FALSE
-    _MEMFREE mask_mem
-    _SOURCE old_source&
-END SUB
-
-
-''
-' Draw marching ants outline around selected pixels in magic wand mask.
-' Uses the pre-computed edge cache for O(edges) instead of O(bounding_box) per frame.
+' The marching ants round what the mask selects (OUTPUT/ANTS; its edges are read once a change).
 '
 SUB MAGIC_WAND_draw_outline ()
     IF NOT MARQUEE.WAND_HAS_SELECTION THEN EXIT SUB
     IF MARQUEE.SELECTION_MASK >= -1 THEN EXIT SUB
-
-    ' Rebuild edge cache if needed (first draw after selection creation/change)
-    IF MARQUEE.WAND_EDGE_DIRTY OR MARQUEE.WAND_EDGE_COUNT = 0 THEN
-        MAGIC_WAND_build_edge_cache
-    END IF
-    IF MARQUEE.WAND_EDGE_COUNT = 0 THEN EXIT SUB
-
-    DIM old_dest AS LONG : old_dest& = _DEST
-    _DEST SCRN.CANVAS&
-
-    ' Calculate zoom transformation values
-    DIM zw AS LONG, zh AS LONG, dx AS INTEGER, dy AS INTEGER
-    zw& = SCRN.canvasW& * SCRN.zoom!
-    zh& = SCRN.canvasH& * SCRN.zoom!
-    dx% = (SCRN.w& - zw&) \ 2 + SCRN.offsetX% + SCRN.panelShiftX%
-    dy% = (SCRN.h& - zh&) \ 2 + SCRN.offsetY% + SCRN.panelShiftY%
-
-    ' Viewport clip bounds
-    DIM vx1 AS INTEGER, vy1 AS INTEGER, vx2 AS INTEGER, vy2 AS INTEGER
-    vx1% = 0: vy1% = 0
-    vx2% = _WIDTH(SCRN.CANVAS&) - 1
-    vy2% = _HEIGHT(SCRN.CANVAS&) - 1
-
-    ' Animate the marching ants with time-based offset
-    DIM antOffset AS INTEGER
-    DIM dotSize   AS INTEGER, gapSize AS INTEGER
-    dotSize%   = 2: gapSize% = 2
-    antOffset% = INT(TIMER * 8) MOD (dotSize% + gapSize%)
-
-    DIM i       AS LONG
-    DIM sx      AS INTEGER, sy AS INTEGER
-    DIM zoomI   AS INTEGER : zoomI% = INT(SCRN.zoom!)
-    DIM pattern AS INTEGER
-
-    FOR i& = 1 TO MARQUEE.WAND_EDGE_COUNT
-        sx% = dx% + INT(WAND_EDGE_X(i&) * SCRN.zoom!)
-        sy% = dy% + INT(WAND_EDGE_Y(i&) * SCRN.zoom!)
-
-        ' Clip to viewport
-        IF SCRN.zoom! >= 1 THEN
-            IF sx% + zoomI% - 1 < vx1% OR sx% > vx2% THEN GOTO mw_next_edge
-            IF sy% + zoomI% - 1 < vy1% OR sy% > vy2% THEN GOTO mw_next_edge
-        ELSE
-            IF sx% < vx1% OR sx% > vx2% OR sy% < vy1% OR sy% > vy2% THEN GOTO mw_next_edge
-        END IF
-
-        pattern% = ((WAND_EDGE_X(i&) + WAND_EDGE_Y(i&) + antOffset%) MOD (dotSize% + gapSize%))
-        IF pattern% < dotSize% THEN
-            IF zoomI% > 1 THEN
-                LINE (sx%, sy%)-(sx% + zoomI% - 1, sy% + zoomI% - 1), _RGB32(255, 255, 255), BF
-            ELSE
-                PSET (sx%, sy%), _RGB32(255, 255, 255)
-            END IF
-        ELSE
-            IF zoomI% > 1 THEN
-                LINE (sx%, sy%)-(sx% + zoomI% - 1, sy% + zoomI% - 1), _RGB32(0, 0, 0), BF
-            ELSE
-                PSET (sx%, sy%), _RGB32(0, 0, 0)
-            END IF
-        END IF
-
-        mw_next_edge:
-    NEXT i&
-
-    _DEST old_dest&
+    ANTS_mask MARQUEE.SELECTION_MASK, MARQUEE.WAND_EDGE_DIRTY
+    MARQUEE.WAND_EDGE_DIRTY = FALSE
 END SUB
 
 
@@ -2572,8 +2217,8 @@ SUB SELECTION_get_screen_bbox (sx1 AS INTEGER, sy1 AS INTEGER, sx2 AS INTEGER, s
         ' Magic wand: use stored bounding box
         sx1% = dx% + INT(MARQUEE.WAND_MIN_X * SCRN.zoom!) - 1
         sy1% = dy% + INT(MARQUEE.WAND_MIN_Y * SCRN.zoom!) - 1
-        sx2% = dx% + INT((MARQUEE.WAND_MAX_X + 1) * SCRN.zoom!)
-        sy2% = dy% + INT((MARQUEE.WAND_MAX_Y + 1) * SCRN.zoom!)
+        sx2% = dx% + INT((MARQUEE.WAND_MAX_X + 1) * SCRN.zoom!) + 1
+        sy2% = dy% + INT((MARQUEE.WAND_MAX_Y + 1) * SCRN.zoom!) + 1
     ELSEIF MARQUEE.ACTIVE% AND MARQUEE.USER_CREATED THEN
         ' Marquee box: transform box coords + handle padding
         DIM hh AS INTEGER
@@ -3680,69 +3325,22 @@ END SUB
 
 
 ''
-' A lasso / polygon selection trace segment: col with a 1px black shadow under it, so it
-' shows on light art as well as dark (Rick 2026-11-18: the white trace vanished on white).
-' Ants-style dashes would restart on every short freehand segment, a shadow does not.
-SUB SEL_trace_line (x1 AS INTEGER, y1 AS INTEGER, x2 AS INTEGER, y2 AS INTEGER, col AS _UNSIGNED LONG)
-    LINE (x1 + 1, y1 + 1)-(x2 + 1, y2 + 1), _RGBA32(0, 0, 0, _ALPHA32(col))
-    LINE (x1, y1)-(x2, y2), col
-END SUB
-
-
-''
 ' Draw the freehand path preview while the user is drawing.
 ' Renders connected lines on SCRN.CANVAS& in zoomed screen coordinates.
 '
 SUB FREEHAND_SEL_draw_preview ()
+    DIM i AS INTEGER, n AS INTEGER
     IF NOT MARQUEE.FREE_DRAWING THEN EXIT SUB
-    IF MARQUEE.FREE_POINT_COUNT < 1 THEN EXIT SUB
-
-    DIM old_dest  AS LONG
-    DIM i         AS INTEGER
-    DIM sx1       AS INTEGER, sy1 AS INTEGER, sx2 AS INTEGER, sy2 AS INTEGER
-    DIM zw        AS LONG, zh AS LONG, dx AS INTEGER, dy AS INTEGER
-    DIM antOffset AS INTEGER
-    DIM dotSize   AS INTEGER, gapSize AS INTEGER
-
-    old_dest& = _DEST
-    _DEST SCRN.CANVAS&
-
-    ' Calculate zoom transformation
-    zw& = SCRN.canvasW& * SCRN.zoom!
-    zh& = SCRN.canvasH& * SCRN.zoom!
-    dx% = (SCRN.w& - zw&) \ 2 + SCRN.offsetX% + SCRN.panelShiftX%
-    dy% = (SCRN.h& - zh&) \ 2 + SCRN.offsetY% + SCRN.panelShiftY%
-
-    ' Animate marching ants
-    dotSize%   = 2: gapSize% = 2
-    antOffset% = INT(TIMER * 8) MOD (dotSize% + gapSize%)
-
-    ' Draw the path segments
-    FOR i% = 0 TO MARQUEE.FREE_POINT_COUNT - 2
-        sx1% = dx% + INT(SEL_POINTS_X(i%) * SCRN.zoom!)
-        sy1% = dy% + INT(SEL_POINTS_Y(i%) * SCRN.zoom!)
-        sx2% = dx% + INT(SEL_POINTS_X(i% + 1) * SCRN.zoom!)
-        sy2% = dy% + INT(SEL_POINTS_Y(i% + 1) * SCRN.zoom!)
-        SEL_trace_line sx1%, sy1%, sx2%, sy2%, _RGB32(255, 255, 255)
-    NEXT i%
-
-    ' Draw closing line from last point back to first (dashed)
-    IF MARQUEE.FREE_POINT_COUNT >= 2 THEN
-        sx1% = dx% + INT(SEL_POINTS_X(MARQUEE.FREE_POINT_COUNT - 1) * SCRN.zoom!)
-        sy1% = dy% + INT(SEL_POINTS_Y(MARQUEE.FREE_POINT_COUNT - 1) * SCRN.zoom!)
-        sx2% = dx% + INT(SEL_POINTS_X(0) * SCRN.zoom!)
-        sy2% = dy% + INT(SEL_POINTS_Y(0) * SCRN.zoom!)
-        SEL_trace_line sx1%, sy1%, sx2%, sy2%, _RGBA32(255, 255, 255, 128)
-    END IF
-
-    ' Draw line from last point to current mouse position
-    sx1% = dx% + INT(SEL_POINTS_X(MARQUEE.FREE_POINT_COUNT - 1) * SCRN.zoom!)
-    sy1% = dy% + INT(SEL_POINTS_Y(MARQUEE.FREE_POINT_COUNT - 1) * SCRN.zoom!)
-    sx2% = dx% + INT(MOUSE.UNSNAPPED_X% * SCRN.zoom!)
-    sy2% = dy% + INT(MOUSE.UNSNAPPED_Y% * SCRN.zoom!)
-    SEL_trace_line sx1%, sy1%, sx2%, sy2%, _RGBA32(255, 255, 0, 200)
-
-    _DEST old_dest&
+    n = MARQUEE.FREE_POINT_COUNT
+    IF n < 1 THEN EXIT SUB
+    ANTS_open
+    FOR i = 0 TO n - 2
+        ANTS_line SEL_POINTS_X(i), SEL_POINTS_Y(i), SEL_POINTS_X(i + 1), SEL_POINTS_Y(i + 1), _RGB32(255, 255, 255)
+    NEXT i
+    ' back to the first point, and to the pointer
+    IF n >= 2 THEN ANTS_line SEL_POINTS_X(n - 1), SEL_POINTS_Y(n - 1), SEL_POINTS_X(0), SEL_POINTS_Y(0), _RGBA32(255, 255, 255, 128)
+    ANTS_line SEL_POINTS_X(n - 1), SEL_POINTS_Y(n - 1), MOUSE.UNSNAPPED_X%, MOUSE.UNSNAPPED_Y%, _RGBA32(255, 255, 0, 200)
+    ANTS_close
 END SUB
 
 
@@ -3870,7 +3468,6 @@ SUB POLY_SEL_draw_preview ()
 
     DIM old_dest AS LONG
     DIM i        AS INTEGER
-    DIM sx1      AS INTEGER, sy1 AS INTEGER, sx2 AS INTEGER, sy2 AS INTEGER
     DIM zw       AS LONG, zh AS LONG, dx AS INTEGER, dy AS INTEGER
 
     old_dest& = _DEST
@@ -3897,39 +3494,22 @@ SUB POLY_SEL_draw_preview ()
         polyPrvY% = MOUSE.Y%
     END IF
 
-    ' Draw path segments between placed vertices (white solid)
+    ' the placed sides, the one to the pointer, and the one that would close it
+    ANTS_open
     FOR i% = 0 TO MARQUEE.POLY_POINT_COUNT - 2
-        sx1% = dx% + INT(SEL_POINTS_X(i%) * SCRN.zoom!)
-        sy1% = dy% + INT(SEL_POINTS_Y(i%) * SCRN.zoom!)
-        sx2% = dx% + INT(SEL_POINTS_X(i% + 1) * SCRN.zoom!)
-        sy2% = dy% + INT(SEL_POINTS_Y(i% + 1) * SCRN.zoom!)
-        SEL_trace_line sx1%, sy1%, sx2%, sy2%, _RGB32(255, 255, 255)
+        ANTS_line SEL_POINTS_X(i%), SEL_POINTS_Y(i%), SEL_POINTS_X(i% + 1), SEL_POINTS_Y(i% + 1), _RGB32(255, 255, 255)
     NEXT i%
-
-    ' Draw rubber band line from last vertex to mouse position (yellow)
-    sx1% = dx% + INT(SEL_POINTS_X(MARQUEE.POLY_POINT_COUNT - 1) * SCRN.zoom!)
-    sy1% = dy% + INT(SEL_POINTS_Y(MARQUEE.POLY_POINT_COUNT - 1) * SCRN.zoom!)
-    sx2% = dx% + INT(polyPrvX% * SCRN.zoom!)
-    sy2% = dy% + INT(polyPrvY% * SCRN.zoom!)
-    SEL_trace_line sx1%, sy1%, sx2%, sy2%, _RGBA32(255, 255, 0, 200)
-
-    ' Draw closing line from mouse to first vertex (dim white)
-    IF MARQUEE.POLY_POINT_COUNT >= 2 THEN
-        sx1% = dx% + INT(polyPrvX% * SCRN.zoom!)
-        sy1% = dy% + INT(polyPrvY% * SCRN.zoom!)
-        sx2% = dx% + INT(SEL_POINTS_X(0) * SCRN.zoom!)
-        sy2% = dy% + INT(SEL_POINTS_Y(0) * SCRN.zoom!)
-        SEL_trace_line sx1%, sy1%, sx2%, sy2%, _RGBA32(255, 255, 255, 80)
-    END IF
+    ANTS_line SEL_POINTS_X(MARQUEE.POLY_POINT_COUNT - 1), SEL_POINTS_Y(MARQUEE.POLY_POINT_COUNT - 1), polyPrvX%, polyPrvY%, _RGBA32(255, 255, 0, 200)
+    IF MARQUEE.POLY_POINT_COUNT >= 2 THEN ANTS_line polyPrvX%, polyPrvY%, SEL_POINTS_X(0), SEL_POINTS_Y(0), _RGBA32(255, 255, 255, 80)
+    ANTS_close
 
     ' Draw vertex dots
     DIM vx   AS INTEGER, vy AS INTEGER
     DIM dotR AS INTEGER
-    dotR% = INT(SCRN.zoom!)
-    IF dotR% < 1 THEN dotR% = 1
+    dotR% = 2 ' (px of the view, not of the picture: it hid what is under it)
     FOR i% = 0 TO MARQUEE.POLY_POINT_COUNT - 1
-        vx% = dx% + INT(SEL_POINTS_X(i%) * SCRN.zoom!)
-        vy% = dy% + INT(SEL_POINTS_Y(i%) * SCRN.zoom!)
+        vx% = dx% + INT((SEL_POINTS_X(i%) + 0.5) * SCRN.zoom!)
+        vy% = dy% + INT((SEL_POINTS_Y(i%) + 0.5) * SCRN.zoom!)
         LINE (vx% - dotR%, vy% - dotR%)-(vx% + dotR%, vy% + dotR%), _RGB32(255, 255, 255), BF
         LINE (vx% - dotR%, vy% - dotR%)-(vx% + dotR%, vy% + dotR%), _RGB32(0, 0, 0), B
     NEXT i%
@@ -3940,8 +3520,8 @@ SUB POLY_SEL_draw_preview ()
         closeDistX% = ABS(polyPrvX% - SEL_POINTS_X(0))
         closeDistY% = ABS(polyPrvY% - SEL_POINTS_Y(0))
         IF closeDistX% <= 3 AND closeDistY% <= 3 THEN
-            vx% = dx% + INT(SEL_POINTS_X(0) * SCRN.zoom!)
-            vy% = dy% + INT(SEL_POINTS_Y(0) * SCRN.zoom!)
+            vx% = dx% + INT((SEL_POINTS_X(0) + 0.5) * SCRN.zoom!)
+            vy% = dy% + INT((SEL_POINTS_Y(0) + 0.5) * SCRN.zoom!)
             DIM hlR AS INTEGER
             hlR% = dotR% + 1
             LINE (vx% - hlR%, vy% - hlR%)-(vx% + hlR%, vy% + hlR%), _RGB32(0, 255, 255), B
@@ -4153,85 +3733,11 @@ END SUB
 ' Renders an ellipse outline on SCRN.CANVAS& in zoomed screen coordinates.
 '
 SUB ELLIPSE_SEL_draw_preview ()
+    DIM bw AS INTEGER, bh AS INTEGER
     IF NOT MARQUEE.ELLIP_DRAGGING THEN EXIT SUB
-
-    DIM old_dest  AS LONG
-    DIM zw        AS LONG, zh AS LONG, dx AS INTEGER, dy AS INTEGER
-    DIM bx        AS INTEGER, by AS INTEGER, bw AS INTEGER, bh AS INTEGER
-    DIM cx        AS SINGLE, cy AS SINGLE, rx AS SINGLE, ry AS SINGLE
-    DIM angle     AS SINGLE
-    DIM prevX     AS INTEGER, prevY AS INTEGER, curX AS INTEGER, curY AS INTEGER
-    DIM antOffset AS INTEGER
-    DIM dotSize   AS INTEGER, gapSize AS INTEGER
-
-    old_dest& = _DEST
-    _DEST SCRN.CANVAS&
-
-    ' Calculate zoom transformation
-    zw& = SCRN.canvasW& * SCRN.zoom!
-    zh& = SCRN.canvasH& * SCRN.zoom!
-    dx% = (SCRN.w& - zw&) \ 2 + SCRN.offsetX% + SCRN.panelShiftX%
-    dy% = (SCRN.h& - zh&) \ 2 + SCRN.offsetY% + SCRN.panelShiftY%
-
-    ' Calculate bounding box from drag
-    IF MARQUEE.ELLIP_START_X < MARQUEE.ELLIP_END_X THEN
-        bx% = MARQUEE.ELLIP_START_X
-    ELSE
-        bx% = MARQUEE.ELLIP_END_X
-    END IF
-    IF MARQUEE.ELLIP_START_Y < MARQUEE.ELLIP_END_Y THEN
-        by% = MARQUEE.ELLIP_START_Y
-    ELSE
-        by% = MARQUEE.ELLIP_END_Y
-    END IF
-    bw% = ABS(MARQUEE.ELLIP_END_X - MARQUEE.ELLIP_START_X)
-    bh% = ABS(MARQUEE.ELLIP_END_Y - MARQUEE.ELLIP_START_Y)
-
-    IF bw% < 1 OR bh% < 1 THEN
-        _DEST old_dest&
-        EXIT SUB
-    END IF
-
-    ' Calculate ellipse center and radii in screen coordinates
-    cx! = dx% + (bx% + bw% / 2.0) * SCRN.zoom!
-    cy! = dy% + (by% + bh% / 2.0) * SCRN.zoom!
-    rx! = (bw% / 2.0) * SCRN.zoom!
-    ry! = (bh% / 2.0) * SCRN.zoom!
-
-    ' Animate marching ants
-    dotSize%   = 2: gapSize% = 2
-    antOffset% = INT(TIMER * 8) MOD (dotSize% + gapSize%)
-
-    ' Draw ellipse outline using parametric equation
-    DIM numSegments AS INTEGER
-    numSegments% = INT(2 * 3.14159 * ((rx! + ry!) / 2)) + 16
-    IF numSegments% < 32 THEN numSegments% = 32
-    IF numSegments% > 360 THEN numSegments% = 360
-
-    DIM step_angle AS SINGLE
-    step_angle! = 6.28318 / numSegments%
-
-    prevX% = INT(cx! + rx!)
-    prevY% = INT(cy!)
-
-    DIM segIdx AS INTEGER
-    FOR segIdx% = 1 TO numSegments%
-        angle! = segIdx% * step_angle!
-        curX%  = INT(cx! + rx! * COS(angle!))
-        curY%  = INT(cy! + ry! * SIN(angle!))
-
-        ' Alternate white/black for marching ants effect
-        DIM pattern2 AS INTEGER
-        pattern2% = ((segIdx% + antOffset%) MOD (dotSize% + gapSize%))
-        IF pattern2% < dotSize% THEN
-            LINE (prevX%, prevY%)-(curX%, curY%), _RGB32(255, 255, 255)
-        ELSE
-            LINE (prevX%, prevY%)-(curX%, curY%), _RGB32(0, 0, 0)
-        END IF
-
-        prevX% = curX%
-        prevY% = curY%
-    NEXT segIdx%
-
-    _DEST old_dest&
+    bw = ABS(MARQUEE.ELLIP_END_X - MARQUEE.ELLIP_START_X): bh = ABS(MARQUEE.ELLIP_END_Y - MARQUEE.ELLIP_START_Y)
+    IF bw < 1 _ORELSE bh < 1 THEN EXIT SUB
+    ANTS_open
+    ANTS_ellipse _MIN(MARQUEE.ELLIP_START_X, MARQUEE.ELLIP_END_X) + bw / 2, _MIN(MARQUEE.ELLIP_START_Y, MARQUEE.ELLIP_END_Y) + bh / 2, bw / 2, bh / 2
+    ANTS_close
 END SUB
