@@ -26,8 +26,8 @@ fw_gone() { local i; for i in $(seq 1 40); do fw_read; [[ "$FW_ON" == 0 ]] && re
 fw_unix() { if [[ "$1" == [A-Za-z]:[/\\]* ]] && command -v cygpath >/dev/null 2>&1; then cygpath -u "$1"; else printf '%s' "$1"; fi; }
 # a file the test wants hidden (a name with a dot is; [Windows] the attribute is what counts there)
 fw_hide() { if command -v cygpath >/dev/null 2>&1; then MSYS2_ARG_CONV_EXCL='*' attrib +h "$(cygpath -w "$1")"; fi; }
-# is NAME (deleted in a DRAW whose HOME / data folder are DIR/home, DIR/data) in the trash ([Windows]: the Recycle Bin, not looked into)
-fw_trashed() { [[ -f "$1/data/Trash/files/$2" || -f "$1/home/.Trash/$2" ]] || command -v cygpath >/dev/null 2>&1; }
+# is NAME (deleted in a DRAW whose HOME / data folder are DIR/home, DIR/data) in the trash ([Windows]: the Recycle Bin, [macOS]: the user's own Trash whatever HOME says - neither is looked into)
+fw_trashed() { [[ -f "$1/data/Trash/files/$2" || -f "$1/home/.Trash/$2" ]] || command -v cygpath >/dev/null 2>&1 || [[ "$(uname -s)" == Darwin ]]; }
 fw_v() { fw_read; sed -n "s/^$1 \{0,1\}//p" <<< "$FWT" | head -1; }
 fw_is() {
     local i v
