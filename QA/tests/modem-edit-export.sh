@@ -47,7 +47,7 @@ key Escape; md_settle; is "$(md_l MODEM)" "" "ESC closes it"; assert_no_crash; d
 
 info "--- ANSI: the cursor ---"
 go "$VX/a.ans"; opens 1 "ANSI"; key Home; for i in 1 2 3 4 5; do key Right; done; md_settle; md_press EDIT; dk_park; dk_settle
-is "$(md_l MODEM)" "" "it closes"; is "$(grep -m1 '^TMC ' "$DK_DUMP" | cut -d' ' -f3)" 2 "the text cursor is in the third row"; screenshot "modem-edit-ansi"
+is "$(md_l MODEM)" "" "it closes"; is "$(grep -m1 '^TMC ' "$DK_DUMP" | cut -d' ' -f3)" 5 "five rows are in: the text cursor is in the sixth"; screenshot "modem-edit-ansi"
 assert_no_crash; draw_quit; draw_settle
 
 info "--- frames and the modem ---"

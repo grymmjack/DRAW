@@ -68,6 +68,8 @@ DIM SHARED ANSM_REPORT AS STRING          ' overruns, one line each (CHR$(10))
 ' how DRAW and other players write it) or at every tick of a modem at a baud
 ' (a stream with no pauses: how it looked on the line). A run of the same
 ' screen is one frame held longer.
+DIM SHARED ANSM_GAP AS LONG ' cutting at pauses: cuts nearer than so many ticks are one (0 = all of them)
+REDIM SHARED ANSM_CKEEP(1 TO 1) AS INTEGER ' ... but the screen before a clear stays
 REDIM SHARED ANSM_CT(1 TO 1) AS LONG     ' cut k's time: ticks from the start
 REDIM SHARED ANSM_DS(1 TO 1) AS LONG     ' decoded frame i: its screen in ANS_SNAP
 REDIM SHARED ANSM_DH(1 TO 1) AS INTEGER  ' ... and its hold in ticks (<= ANSM_HOLD_MAX)

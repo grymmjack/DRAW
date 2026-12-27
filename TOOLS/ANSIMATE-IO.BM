@@ -267,6 +267,28 @@ SUB ANSMI_action
 END SUB
 
 ''
+' File > Open of an ansimation: -1 it came in as frames, 0 as one page please, 1 not at all.
+FUNCTION ANSMI_offer% (fn AS STRING)
+    DIM k AS INTEGER, w AS INTEGER
+    ANSMI_OPENED = FALSE
+    IF ANSMI_load%(fn) = FALSE THEN EXIT FUNCTION
+    w = 80: IF ANSMI.sCols > 0 THEN w = ANSMI.sCols
+    IF w > 80 _ORELSE ANS_is_utf8%(ANSMI.content) <> 0 THEN EXIT FUNCTION
+    IF apl_moves&(ANSMI.content, LEN(ANSMI.content), w) = 0 THEN EXIT FUNCTION
+    IF DRAW_mb_batch%("OPEN", "An ansimation: opened as one page.", 0) THEN EXIT FUNCTION
+    POINTER_hide_for_dialog
+    k = DRAW_message_box_ex%("THIS IS AN ANSIMATION", "It draws over its own screen. Open it as an animation, a frame for each step, or as one page, the screen it ends with?", MB_BTN_YES_NO_CANCEL, MB_ICON_QUESTION, "FRAMES|ONE PAGE|CANCEL")
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog TRUE
+    ANSMI_offer% = 1
+    IF k = MB_RESULT_2 THEN ANSMI_offer% = 0
+    IF k <> MB_RESULT_1 THEN EXIT FUNCTION
+    IF ANSID_dialog% = FALSE THEN EXIT FUNCTION
+    IF ANSMI_decode&(ANSID_PAUSE, ANSID_BAUD, ANSID_FPS) < 1 THEN ANSMI_offer% = 0: EXIT FUNCTION
+    IF ANSMI_build%(ANSID_FPS) THEN ANSMI_OPENED = TRUE: ANSMI_offer% = -1
+END FUNCTION
+
+''
 ' Read fn into ANSMI (the stream, its SAUCE: size, iCE, 8x8 font). FALSE =
 ' empty / unreadable.
 FUNCTION ANSMI_load% (fn AS STRING)
@@ -301,19 +323,35 @@ END FUNCTION
 ' a screen, else 80 columns x 25 rows - 50 when it draws below row 25), at most
 ' a sheet of frames. Sets ANSMI.fc / fr / n / cap / secs; returns the frames.
 FUNCTION ANSMI_decode& (byPause AS INTEGER, baud AS LONG, fps AS INTEGER)
+    DIM n AS LONG
+    ANSM_GAP = 0
+    n = ANSMI_decode_all&(byPause, baud, fps)
+    DO WHILE byPause <> 0 _ANDALSO ANSM_DCUT <> 0 _ANDALSO ANSM_GAP < 256 ' (more pauses than a sheet has frames: the shortest go)
+        ANSM_GAP = _MAX(2, ANSM_GAP + (ANSM_GAP + 1) \ 2)
+        n = ANSMI_decode_all&(byPause, baud, fps)
+    LOOP
+    ANSMI.joined = (ANSM_GAP > 0): ANSM_GAP = 0
+    ANSMI_decode& = n
+END FUNCTION
+
+FUNCTION ANSMI_decode_all& (byPause AS INTEGER, baud AS LONG, fps AS INTEGER)
     DIM n AS LONG, k AS LONG, ticks AS LONG
     ANSMI.fc = 80: IF ANSMI.sCols >= 1 _ANDALSO ANSMI.sCols <= 80 THEN ANSMI.fc = ANSMI.sCols
+    ANS_SNAP_SCROLL = FALSE
     ANSMI.fr = 25: IF ANSMI.sRows >= 1 _ANDALSO ANSMI.sRows <= 50 THEN ANSMI.fr = ANSMI.sRows
     ANSMI.cap = ANSMI_cap&(ANSMI.fc, ANSMI.fr)
     n = ANSM_decode&(ANSMI.content, byPause, baud, fps, ANSMI.cap, ANSMI.fc, 50, ANSMI.ice) ' (wraps at the frame's width: SAUCE's, as the ANSI importer)
-    IF n > 0 _ANDALSO (ANSMI.sRows < 1 _ORELSE ANSMI.sRows > 50) _ANDALSO ANS_SNAP_ROWS > 25 THEN
+    IF n > 0 _ANDALSO ANS_SNAP_LOW >= 50 THEN ' (taller than any screen: a terminal's 25 rows, going down with it)
+        ANSMI.fr = 25: ANSMI.cap = ANSMI_cap&(ANSMI.fc, 25): ANS_SNAP_SCROLL = TRUE
+        n = ANSM_decode&(ANSMI.content, byPause, baud, fps, ANSMI.cap, ANSMI.fc, 25, ANSMI.ice): ANS_SNAP_SCROLL = FALSE
+    ELSEIF n > 0 _ANDALSO (ANSMI.sRows < 1 _ORELSE ANSMI.sRows > 50) _ANDALSO ANS_SNAP_ROWS > 25 THEN
         ANSMI.fr = 50: ANSMI.cap = ANSMI_cap&(ANSMI.fc, ANSMI.fr)
         IF n > ANSMI.cap THEN n = ANSM_decode&(ANSMI.content, byPause, baud, fps, ANSMI.cap, ANSMI.fc, 50, ANSMI.ice)
     END IF
     FOR k = 1 TO n: ticks = ticks + ANSM_DH(k): NEXT k
     ANSMI.n = n
     ANSMI.secs = 0: IF fps > 0 THEN ANSMI.secs = ticks / fps
-    ANSMI_decode& = n
+    ANSMI_decode_all& = n
 END FUNCTION
 
 ''

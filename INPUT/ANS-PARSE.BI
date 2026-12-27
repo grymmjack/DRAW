@@ -9,6 +9,10 @@
 '
 $INCLUDEONCE
 
+DECLARE LIBRARY "../native/ansi_play"
+    FUNCTION apl_lines& (t AS STRING, BYVAL l AS LONG, BYVAL wrapAt AS LONG)
+END DECLARE
+
 CONST ANS_IMPORT_MAX_ROWS = 10000 ' runaway-cursor safety cap
 
 ' -----------------------------------------------------------------------------
@@ -33,9 +37,9 @@ REDIM SHARED ANS_CELLS(0, 0) AS ANS_CELL
 DIM SHARED ANS_GRID_COLS      AS INTEGER
 DIM SHARED ANS_GRID_ROWS      AS INTEGER
 DIM SHARED ANS_PARSE_ROW_CAP  AS INTEGER ' > 0: parsers stop after this many rows (the file dialog's text-art thumbnails: 100 - R4-45); 0 = the whole file
-' TRUE: ESC[2J clears the grid and homes the cursor, as a terminal does. Off for
-' importing art (an ansimation file then shows every frame drawn over the last,
-' as before); on to read a stream up to a point - the ansimation round trip.
+' TRUE: ESC[2J clears the grid and homes the cursor, as a terminal does. On for an
+' ansimation and for a file that is opened (ANS_parse_raw%: its last screen, not every
+' screen over the last - 2026-12-27), off when nothing would be left of it.
 DIM SHARED ANS_PARSE_CLEAR    AS INTEGER
 
 ' Snapshots (IMPORT ANSIMATION, TOOLS/ANSIMATE ANSM_decode%): with ANS_SNAP_N > 0
@@ -57,6 +61,9 @@ DIM SHARED ANS_SNAP_COUNT AS LONG ' screens kept
 DIM SHARED ANS_SNAP_ROWS AS INTEGER ' rows down to the lowest written cell in any kept screen
 DIM SHARED ANS_SNAP_LAST AS STRING  ' (the last snapshot taken: the next one = it + the rows written since)
 DIM SHARED ANS_SNAP_LO AS LONG, ANS_SNAP_HI AS LONG ' ... rows written since it (HI < LO: none)
+DIM SHARED ANS_SNAP_SCROLL AS INTEGER ' the screen goes down with the art, as a terminal's (a file taller than it)
+DIM SHARED ANS_SNAP_TOP AS LONG       ' ... the art's row at its top
+DIM SHARED ANS_SNAP_LOW AS LONG       ' the furthest row the file ever writes, before a clear too
 DIM SHARED ANS_SNAP_STOP AS INTEGER ' (ANS_SNAP_MAX screens kept and a new one: the rest of the stream cannot count)
 
 ANS_palette_init

@@ -2,12 +2,13 @@
 // steps (one RIPscrip command; codes and the characters after them; one teletext packet), how far the
 // picture is after each byte, the code of a step and what it says. Text art is shown by uncovering the
 // finished picture up to a cell; a RIPscrip picture is drawn by the interpreter (rip_script.h), which
-// is left as it was. Also the changed part of a frame with colours of its own, for an animated GIF.
+// is left as it was; an ANSI file as it was opened by ansi_play.h. Also the changed part of a frame with colours of its own, for an animated GIF.
 // DEV/vector/unit.cpp tests it.
 #ifndef DRAW_MODEM_H
 #define DRAW_MODEM_H
 #include "rip_words.h"
 #include "sixel.h"
+#include "ansi_play.h"
 
 namespace mdm {
 enum { ANSI = 1, UTF8 = 2, PETSCII = 3, TELETEXT = 4, RIP = 5, ASCII = 6, SIXEL = 7 };
@@ -70,12 +71,12 @@ inline void sgr(const std::string &p, int &fg, int &bg, bool &hi, bool &ice, std
 }
 
 inline void text(Show &s) {
-    Text x(s); const std::string &t = s.t; int32_t n = (int32_t)t.size(), p = 0; int fg = 7, bg = 0; bool hi = false, ice = false; s.cell.assign(1, 0);
+    Text x(s); const std::string &t = s.t; int32_t n = (int32_t)t.size(), p = 0; int fg = 7, bg = 0, saves = 0, sr = 0, sc = 0; bool hi = false, ice = false; s.cell.assign(1, 0);
     while (p < n) {
         int b = (unsigned char)t[p]; int32_t q = p + 1;
         if (s.kind != PETSCII && b == 26) { x.cut(p); x.code = "^Z"; x.ink = "THE END: WHAT FOLLOWS IS ABOUT THE FILE"; x.codes = true; p = n; x.row = s.rows; x.col = 0; x.put(n); break; }
         if (s.kind != PETSCII && b == 27 && q < n && t[q] == '[') {
-            x.is_code(p); q++; int32_t a = q; while (q < n && !(t[q] >= 64 && t[q] < 127)) q++;
+            if (!x.codes || x.chars || x.lines) saves = 0; x.is_code(p); q++; int32_t a = q; while (q < n && !(t[q] >= 64 && t[q] < 127)) q++;
             std::string v = t.substr(a, q - a); char c = q < n ? t[q] : 0; if (q < n) q++;
             x.code += "^[[" + v + (c ? std::string(1, c) : ""); int k = std::max(1, atoi(v.c_str()));
             if (c == 'm') sgr(v, fg, bg, hi, ice, x.ink);
@@ -83,7 +84,12 @@ inline void text(Show &s) {
             else if (c == 'B') { x.row += k; x.ink = count(k, "ROW") + " DOWN"; } else if (c == 'A') { x.row = std::max(0, x.row - k); x.ink = count(k, "ROW") + " UP"; }
             else if (c == 'D') { x.col = std::max(0, x.col - k); x.ink = count(k, "CELL") + " LEFT"; }
             else if (c == 'H' || c == 'f') { size_t m = v.find(';'); x.row = k - 1; x.col = m == std::string::npos ? 0 : std::max(1, atoi(v.c_str() + m + 1)) - 1; x.ink = "TO ROW " + std::to_string(x.row + 1) + ", COLUMN " + std::to_string(x.col + 1); }
-            else if (c == 'J') { x.row = x.col = 0; x.ink = "CLEAR THE SCREEN"; }
+            else if (c == 'G') { x.col = std::min(s.cols, k) - 1; x.ink = "TO COLUMN " + std::to_string(x.col + 1); } else if (c == 'd') { x.row = k - 1; x.ink = "TO ROW " + std::to_string(k); }
+            else if (c == 's') { sr = x.row; sc = x.col; saves++; x.ink = saves > 1 ? "PAUSE: CURSOR SAVED " + count(saves, "TIME") : "SAVE THE CURSOR'S PLACE"; }
+            else if (c == 'u') { x.row = sr; x.col = sc; x.ink = saves > 1 ? "PAUSE: CURSOR SAVED " + count(saves, "TIME") : "BACK TO THE SAVED PLACE"; }
+            else if (c == 'K') x.ink = v == "2" ? "CLEAR THE LINE" : v == "1" ? "CLEAR THE LINE UP TO HERE" : "CLEAR THE REST OF THE LINE";
+            else if (c == 't') x.ink = "A 24-BIT COLOR";
+            else if (c == 'J' && v == "2") { x.row = x.col = 0; x.ink = "CLEAR THE SCREEN"; }
         } else if (b == 13 || (b == 10 && s.kind != PETSCII)) {
             if (b == 13 && s.kind != PETSCII && q < n && t[q] == 10) q++;
             x.is_line(); x.code += s.kind == PETSCII ? "[RETURN]" : b == 13 ? "^M^J" : "^J";
@@ -174,7 +180,7 @@ inline int32_t mdm_load(const char *t, int32_t len, int32_t kind, int32_t cols, 
     if (kind == RIP) commands(s); else if (kind == TELETEXT) packets(s); else if (kind == SIXEL) sixels(s); else text(s);
     return (int32_t)s.step.size();
 }
-inline void mdm_free() { mdm::show() = mdm::Show(); mdm::part() = mdm::Part(); }
+inline void mdm_free() { apl_free(); mdm::show() = mdm::Show(); mdm::part() = mdm::Part(); }
 inline int32_t mdm_end(int32_t i) { const std::vector<mdm::Step> &v = mdm::show().step; return i < 1 || v.empty() ? 0 : v[std::min((size_t)i, v.size()) - 1].to; } // the bytes up to the end of step i (from 1)
 inline int32_t mdm_through(int32_t byte) { return mdm::through(byte); }
 inline int32_t mdm_cells(int32_t byte) { const std::vector<int32_t> &c = mdm::show().cell; return c.empty() ? 0 : c[std::max(0, std::min(byte, (int32_t)c.size() - 1))]; }

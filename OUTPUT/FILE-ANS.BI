@@ -94,6 +94,8 @@ DIM SHARED ANS_SRC_W          AS INTEGER             ' pixel dims of the last re
 DIM SHARED ANS_SRC_H          AS INTEGER
 
 ' Import metadata (set by the parsers, read by the import dialog)
+DIM SHARED ANS_IMPORT_BODY AS STRING ' an ANSI file's bytes, SAUCE off ("": another kind) ...
+DIM SHARED ANS_IMPORT_WRAP AS INTEGER, ANS_IMPORT_ICE AS INTEGER ' ... its width, blink = a bright background
 DIM SHARED ANS_IMPORT_FMT      AS STRING             ' detected format name ("ANSI"/"XBIN"/"BIN"/"TundraDraw")
 DIM SHARED ANS_IMPORT_GLYPHS   AS INTEGER            ' embedded-font glyph count (0 = none)
 DIM SHARED ANS_IMPORT_FONTH    AS INTEGER            ' embedded-font height in px (0 = none)

@@ -382,11 +382,15 @@ From the command line: `DRAW art.draw --export-ansim out.ans` (or `.cast` / `.ba
 
 **ANIM → IMPORT ANSIMATION...** goes the other way: it opens an animated `.ans` (one of DRAW's, or one from a BBS) as a new document of frames on one TEXTMODE layer, with the X-sheet holds from its timing.
 
+You do not have to know which files those are: when you open an `.ans` that draws over its own screen, DRAW says so and asks. **FRAMES** goes to the window below, **ONE PAGE** opens the screen it ends with as a normal TEXTMODE layer (`Num .` still plays the whole file).
+
+A file taller than 50 rows comes in as a 25-row screen that scrolls down with the art, as a terminal's did.
+
 The frames play at the left, with all of them in a strip under it: click one to look at it.
 
 - **CUT AT ITS PAUSES** makes a frame at each pause (`ESC[s` `ESC[u` padding, or a clear after something was drawn). That is how DRAW and other ansimation tools write them. It starts on this when the file has pauses.
 - **EVERY TICK** makes a frame each tick, as the file looked arriving over a modem at that **BAUD**. Use it for a file with no pauses.
-- **BAUD** and **FPS** turn bytes into time. A screen that stays the same for several ticks becomes one frame with a longer hold. The summary shows the frames and the play time before you import. A sheet holds only so many frames (50 at 80 × 25); for a long file, a lower FPS fits more of it.
+- **BAUD** and **FPS** turn bytes into time. A screen that stays the same for several ticks becomes one frame with a longer hold. The summary shows the frames and the play time before you import. A sheet holds only so many frames (50 at 80 × 25); for a long file cut every tick, a lower FPS fits more of it. Cut at its pauses, a file with more pauses than that has its shortest ones joined, so all of it comes in.
 
 **ANIM → TAKE (TEXTMODE) → RECORD TAKE** (or **REC TAKE** on the Text bar) records a TEXTMODE layer as you draw on it: every change, with its time - letters as you type them, a block, an erase, an undo. A **TAKE** badge on the status bar shows the count (a red dot while recording); click it to stop, and again to go on with the same take. The take is saved with the layer in a `.draw` file, so you can stop, save, come back another day and go on with it. **DELETE TAKE** throws the take away. A take holds up to 12 MB (hours of typing; `TAKE_MAX_KB` in DRAW.cfg sets less); when it is full, recording stops and the status line says so.
 

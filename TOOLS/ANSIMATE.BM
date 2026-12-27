@@ -587,6 +587,7 @@ FUNCTION ANSM_cuts& (body AS STRING, byPause AS INTEGER, bpt AS DOUBLE)
     nb = LEN(body)
     REDIM ANS_SNAP_AT(1 TO 64) AS LONG
     REDIM ANSM_CT(1 TO 64) AS LONG
+    REDIM ANSM_CKEEP(1 TO 64) AS INTEGER
     IF byPause = FALSE THEN
         IF bpt <= 0 THEN EXIT FUNCTION
         DO
@@ -619,7 +620,9 @@ FUNCTION ANSM_cuts& (body AS STRING, byPause AS INTEGER, bpt AS DOUBLE)
                         ANS_SNAP_AT(cnt) = j: ANSM_CT(cnt) = ANSM_tick&(j, bpt, cnt)
                     END IF
                 ELSEIF sq = "2J" _ANDALSO printed THEN
-                    ANSM_cut_add cnt, i - 1, ANSM_tick&(i - 1, bpt, cnt + 1): printed = FALSE
+                    ANSM_cut_add cnt, i - 1, ANSM_tick&(i - 1, bpt, cnt + 1): printed = FALSE: ANSM_CKEEP(cnt) = TRUE
+                ELSEIF sq = "2J" _ANDALSO cnt > 0 THEN
+                    ANSM_CKEEP(cnt) = TRUE
                 END IF
                 i = j + 1
             ELSE
@@ -631,6 +634,7 @@ FUNCTION ANSM_cuts& (body AS STRING, byPause AS INTEGER, bpt AS DOUBLE)
         END IF
     LOOP
     IF printed THEN ANSM_cut_add cnt, nb, ANSM_tick&(nb, bpt, cnt + 1)
+    IF ANSM_GAP > 0 _ANDALSO cnt > 1 THEN ANSM_cuts_join cnt
     ANSM_cuts& = cnt
 END FUNCTION
 
@@ -639,11 +643,26 @@ FUNCTION ANSM_tick& (b AS LONG, bpt AS DOUBLE, k AS LONG)
     IF bpt > 0 THEN ANSM_tick& = CLNG(b / bpt) ELSE ANSM_tick& = k
 END FUNCTION
 
+''
+' Cuts nearer than ANSM_GAP ticks to the one after them go: what they drew is in that one.
+SUB ANSM_cuts_join (cnt AS LONG)
+    DIM k AS LONG, n AS LONG, nxt AS LONG
+    nxt = ANSM_CT(cnt)
+    FOR k = cnt - 1 TO 1 STEP -1
+        IF ANSM_CKEEP(k) = 0 _ANDALSO nxt - ANSM_CT(k) < ANSM_GAP THEN ANSM_CT(k) = -1 ELSE nxt = ANSM_CT(k)
+    NEXT k
+    FOR k = 1 TO cnt
+        IF ANSM_CT(k) >= 0 THEN n = n + 1: ANSM_CT(n) = ANSM_CT(k): ANS_SNAP_AT(n) = ANS_SNAP_AT(k)
+    NEXT k
+    cnt = n
+END SUB
+
 SUB ANSM_cut_add (cnt AS LONG, at AS LONG, t AS LONG)
     cnt = cnt + 1
     IF cnt > UBOUND(ANS_SNAP_AT) THEN
         REDIM _PRESERVE ANS_SNAP_AT(1 TO cnt * 2) AS LONG
         REDIM _PRESERVE ANSM_CT(1 TO cnt * 2) AS LONG
+        REDIM _PRESERVE ANSM_CKEEP(1 TO cnt * 2) AS INTEGER
     END IF
     ANS_SNAP_AT(cnt) = at: ANSM_CT(cnt) = t
 END SUB
