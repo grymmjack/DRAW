@@ -531,6 +531,7 @@ The manual's [Ch. 25](docs/MANUAL/25-vector-layers.md) has the whole story. On a
 |-------|--------|
 | `L-Drag` · `R-Drag` | The tool · its opposite (Dodge / Burn, Sharpen / Blur) |
 | `Alt+L-Click` | Clone: the place to copy from |
+| Clone: `Home` / `End` · `>` / `<` · `PgUp` / `PgDn` · `/` | Its source: flip H / V · turn · scale by two · 100% |
 | `Shift+L-Click` | A straight line from the last stroke's end |
 | `[` / `]` · `Ctrl+Wheel` | Brush size |
 | `Alt+Wheel` | Feather |
@@ -767,7 +768,8 @@ L-Click spray FG · R-Click spray BG · `Shift` constrain axis · brush size set
 | `Ctrl+Home` / `Ctrl+End` | Scale 2× horizontal / vertical (per-axis pixel-double) |
 
 > When a **custom brush** is active, `Home`/`End`/`PgUp`/`PgDn`/`>`/`<`/`/` transform the
-> *brush* instead (see [Custom Brush](#brush--custom-brush--spray)).
+> *brush* instead (see [Custom Brush](#brush--custom-brush--spray)). With **CLONE** in hand they
+> transform its source.
 
 ### Move tool (`V`)
 `Arrows` move 1px · `Shift+Arrows` 10px · `Ctrl+Arrows` scale 1px · `Ctrl+Shift+Arrows` scale 10px · `Alt` (hold) clone mode · `Shift+Click` select topmost layer at cursor & begin move · `V` again (a float is up) flip it vertically · `Enter` apply · `Esc` cancel.

@@ -56,6 +56,16 @@ B0=$(size); [[ -n "$B0" ]] && pass "the paint brush: $B0" || fail "no KMAP line"
 vn_at 100 60; ctrl_scroll_up $AX $AY; wait_for 0.4 "wheel"; w "$(R 3) $(size)" "9 $B0" "Ctrl+wheel: RADIUS, the brush stays"
 ctrl_scroll_down $AX $AY; wait_for 0.4 "wheel"; w "$(R 3)" "8" "and back"
 with_mods alt scroll_up $AX $AY; wait_for 0.4 "wheel"; w "$(R 4) $(R 3)" "5 8" "Alt+wheel: FEATHER"
+# 5 the custom brush's keys (Rick 2026-12-27: "like it does for brush mode")
+ky() { key "$1"; wait_for 0.4 "$1"; vx_settle; w "$(R 21) $(R 22)" "$2 $3" "$4"; }
+snap k0; vx_cmd "Clone: Restore the source"; w "$(R 21) $(R 22)" "1,0,0,1 100" "the source as it is"
+ky Home "-1,0,0,1" 100 "Home: flipped left - right"; ky Home "1,0,0,1" 100 "... and back"
+ky End "1,0,0,-1" 100 "End: flipped top - bottom"; ky End "1,0,0,1" 100 "... and back"
+key greater; wait_for 0.4 ">"; vx_settle; T1="$(R 21)"; [[ "$T1" != "1,0,0,1" ]] && pass "> turns it: $T1" || fail "> did nothing"
+ky less "1,0,0,1" 100 "< turns it back"
+ky Prior "1,0,0,1" 200 "PgUp: twice the size"; ky Prior "1,0,0,1" 400 "... again"; ky Prior "1,0,0,1" 400 "... no more than 400"
+ky slash "1,0,0,1" 100 "/ : 100 %"; ky Next "1,0,0,1" 50 "PgDn: half"; ky slash "1,0,0,1" 100 "/ again"
+snap k1; w "$(magick compare -metric AE "$VX/k0.png" "$VX/k1.png" null: 2>&1 | cut -d' ' -f1)" "0" "the picture itself stayed as it was"
 k m; vn_at 100 60; ctrl_scroll_up $AX $AY; wait_for 0.4 "wheel"; w "$(size)" "$B0" "Marquee: the brush stays"
 k r; vn_at 100 60; ctrl_scroll_up $AX $AY; wait_for 0.4 "wheel"; [[ "$(size)" != "$B0" ]] && pass "Rectangle: the brush grows ($(size))" || fail "Rectangle: still $(size)"
 vx_done

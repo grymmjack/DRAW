@@ -12,3 +12,5 @@ Rick, 2026-12-27: HEAL MODE OUTLINE, CLONE flip / rotate / scale / restore / mak
 - A hover redraw must compare with where the ring was last DRAWN (`RTCH.hx`), not the last dab: else it is stale on that px and redraws all the time everywhere else.
 - Test: a source shape smaller than CLONE's cross is hidden by it in screenshots - not a bug.
 - Next big wish (NOT started, plan + questions first): the toolbox's AA button governs everything - mesh warp, resize, scale, all effects (AAEV in TASKS.md).
+
+2026-12-27: with CLONE in hand the custom brush's keys (Home End PgUp PgDn > < /) go to its source, `RTCH_clone_key%`: on the key paths only (INPUT dispatcher, KEYBOARD.BM), so Image > Flip in the menu still does the layer. MAKE BRUSH showed that a custom brush never looked at the selection: `CUSTOM_BRUSH_render_in`.

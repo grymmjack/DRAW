@@ -8,7 +8,9 @@
 
 > 🎯 **Goal:** Select regions for editing and manipulation.
 
-A selection in DRAW does two things at once: it defines a region for clipboard operations, and it **clips every drawing tool** so paint only lands inside the marching-ants outline.
+A selection in DRAW does two things at once: it defines a region for clipboard operations, and it **clips every drawing tool** so paint only lands inside the marching-ants outline. That goes for a custom brush too.
+
+Hard to see on your picture? **Settings → GRID & GUIDES → SELECTION OUTLINE** gives the marching ants your own two colors and a width of 1, 2 or 3 px. They always lie outside the selected pixels.
 
 ### Marquee variants
 

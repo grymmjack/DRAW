@@ -299,7 +299,7 @@ The brush **shows what a click would do** before you press (**PREVIEW** in Tool 
 - **ABSOLUTE**: every stroke starts from the source's point again.
 - **STAMP**: one press puts down one whole copy. Hold the button to move it before you let go.
 
-The **SOURCE** buttons change the copy, and the brush shows it: **FLIP H**, **FLIP V**, **90 CW**, **90 CCW** and **SCALE** (25 to 400%; **SMOOTH** mixes colors, off keeps the pixels). They add up until **RESTORE**. **MAKE BRUSH** turns what a click would put down into your custom brush and picks the Brush tool.
+The **SOURCE** buttons change the copy, and the brush shows it: **FLIP H**, **FLIP V**, **90 CW**, **90 CCW** and **SCALE** (25 to 400%; **SMOOTH** mixes colors, off keeps the pixels). They add up until **RESTORE**. The custom brush's keys do the same while CLONE is in hand: `Home` / `End` flip, `>` / `<` turn, `PgUp` / `PgDn` scale by two, `/` is 100%. **MAKE BRUSH** turns what a click would put down into your custom brush and picks the Brush tool.
 
 **HEAL.** Rest on a scratch or a speck: what it takes for the spot turns red. Click, and it is gone. **FINDS** sets how faint a spot may be. **ALL UNDER IT** takes everything under the brush. For a bigger thing, use OUTLINE.
 

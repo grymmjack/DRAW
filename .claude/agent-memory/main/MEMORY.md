@@ -189,3 +189,4 @@
 - [QA runs have their own data folder](qa-own-data-folder.md) — a copy per run, no last used effect values; serial runs need the binary in the checkout
 - [Live effect keys](live-effect-keys.md) — row CLAY_MAX + e, kept as the ~KEYS= line; how not to lose them
 - [HEAL outline, CLONE source, wheel sizes](retouch-heal-clone.md) — why HEAL copied objects in; WHEEL_sizes%; hover redraw; AA-everywhere wish
+- [ImageMagick AE gives fractions](imagemagick-ae-fraction.md) — [Linux] one px = 0.665: never cut at the dot; exact count = ae() in marquee-keeps-paint-in.sh

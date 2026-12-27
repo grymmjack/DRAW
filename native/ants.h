@@ -24,8 +24,11 @@ struct GjAntEdge { int32_t side, a, b, c, e1, e2; }; // side 0 top 1 bottom 2 le
 static std::vector<GjAnt> gj_ant_list[3];
 static std::vector<GjAntEdge> gj_ant_edges;
 
+static uint32_t gj_ant_c1 = 0xFFFFFFFFu, gj_ant_c2 = 0xFF000000u; // the dashes' two colors
+
 static inline int32_t gj_ant_r(double v) { return (int32_t)std::floor(v + 0.5); }
 
+extern "C" void gj_ants_look(uint32_t c1, uint32_t c2) { gj_ant_c1 = c1 | 0xFF000000u; gj_ant_c2 = c2 | 0xFF000000u; }
 extern "C" void gj_ants_clear(int32_t which) { if (which >= 0 && which < 3) gj_ant_list[which].clear(); }
 extern "C" int32_t gj_ants_count(int32_t which) { return which >= 0 && which < 3 ? (int32_t)gj_ant_list[which].size() : 0; }
 
@@ -116,9 +119,10 @@ extern "C" void gj_ants_put(int32_t which, intptr_t dst, int32_t dw, int32_t dh,
     if (cy1 < 0) cy1 = 0;
     if (cx2 > dw - 1) cx2 = dw - 1;
     if (cy2 > dh - 1) cy2 = dh - 1;
-    const int32_t dash = sc < 2 ? 3 : 2 * sc;
+    int32_t dash = sc < 2 ? 3 : 2 * sc;
+    if (dash < 2 * t) dash = 2 * t; // (a wide one: dashes, not dots)
     auto open = [&](int32_t x, int32_t y) { return !g || (g[(size_t)(y / sc) * gw + x / sc] >> 24) == 0; };
-    auto ant = [&](int64_t at) -> uint32_t { int64_t k = (at - phase) % (2 * dash); if (k < 0) k += 2 * dash; return k < dash ? 0xFFFFFFFFu : 0xFF000000u; };
+    auto ant = [&](int64_t at) -> uint32_t { int64_t k = (at - phase) % (2 * dash); if (k < 0) k += 2 * dash; return k < dash ? gj_ant_c1 : gj_ant_c2; };
     auto mix = [&](int32_t x, int32_t y, uint32_t c) {
         if (x < cx1 || y < cy1 || x > cx2 || y > cy2 || !open(x, y)) return;
         uint32_t &o = d[(size_t)y * dw + x];
@@ -127,7 +131,7 @@ extern "C" void gj_ants_put(int32_t which, intptr_t dst, int32_t dw, int32_t dh,
         for (int s = 0; s < 24; s += 8) r |= ((((c >> s) & 255) * a + ((o >> s) & 255) * (255 - a) + 127) / 255) << s;
         o = a == 255 ? c : r;
     };
-    // a colored line has black on both sides of it, so it shows on any color: the black of all of them first
+    // a colored line has color 2 (black) on both sides of it, so it shows on any color: that of all of them first
     for (int pass = 0; pass < 3; ++pass) for (const GjAnt &a : gj_ant_list[which]) {
         if (a.kind == 0) {
             if (pass < 2) continue;
@@ -140,7 +144,7 @@ extern "C" void gj_ants_put(int32_t which, intptr_t dst, int32_t dw, int32_t dh,
         const int32_t dx = a.w - a.x, dy = a.h - a.y, n = std::abs(dx) > std::abs(dy) ? std::abs(dx) : std::abs(dy);
         for (int32_t i = 0; i <= n; ++i) {
             const int32_t px = a.x + (n ? gj_ant_r((double)dx * i / n) : 0) + (pass == 0 ? t : 0), py = a.y + (n ? gj_ant_r((double)dy * i / n) : 0) + (pass == 1 ? t : 0);
-            const uint32_t c = !a.col ? ant((int64_t)(a.at + i)) : pass < 2 ? a.col & 0xFF000000u : a.col;
+            const uint32_t c = !a.col ? ant((int64_t)(a.at + i)) : pass < 2 ? (a.col & 0xFF000000u) | (gj_ant_c2 & 0xFFFFFFu) : a.col;
             for (int32_t v = 0; v < t; ++v) for (int32_t u = 0; u < t; ++u) mix(px + u, py + v, c);
         }
     }

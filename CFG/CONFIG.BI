@@ -873,6 +873,9 @@ TYPE DRAW_CONFIG
     ANTIALIAS                       AS INTEGER        ' TRUE = soft (AA) edges on supported tools
     ' Selection tools (the Selection Bar, GUI/SEL-BAR)
     SELECTION_BAR                   AS INTEGER        ' TRUE = the Selection Bar shows with a selection tool (View > Selection Bar)
+    ANTS_COLOR_1                    AS _UNSIGNED LONG ' a selection's outline: its two colors (OUTPUT/ANTS)
+    ANTS_COLOR_2                    AS _UNSIGNED LONG
+    ANTS_WIDTH                      AS INTEGER        ' ... and how wide, 1 - 3
     SELECTION_FEATHER               AS INTEGER        ' px each new selection is feathered by (0 = hard)
     SELECTION_MODE                  AS INTEGER        ' the mode with no modifier held: SEL_MODE_REPLACE / ADD / SUBTRACT / INTERSECT
     SELECTION_GROW                  AS INTEGER        ' px GROW / SHRINK move the selection's edge
