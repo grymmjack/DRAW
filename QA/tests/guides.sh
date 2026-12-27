@@ -27,7 +27,7 @@ near() { if awk -v a="$1" -v b="$2" 'BEGIN{d = substr(a, 2) - substr(b, 2); exit
 rul() { read -r _ RX RY _ <<< "$(grep -m1 '^RULER ' "$VX_DUMP")"; }
 from() { # left|top X Y: a guide from that ruler to the canvas place
     rul; vn_at $2 $3; if [[ $1 == left ]]; then drag $(( RX + 5 )) $(( RY + 60 )) $AX $AY; else drag $(( RX + 60 )) $(( RY + 5 )) $AX $AY; fi; wait_for 0.6 "dragged"; vx_settle; }
-ask() { vx_cmd "$1"; wait_real 0.8 "its box"; key ctrl+a; type_text "$2"; key Return; wait_for 0.6 "$1 $2"; vx_settle; }
+ask() { vx_cmd "$1"; vx_ask_open; key ctrl+a; type_text "$2"; key Return; wait_for 0.6 "$1 $2"; vx_settle; }
 do_() { vx_cmd "$1"; vx_settle; }
 printf '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect x="200" y="120" width="40" height="30" fill="#ff0000"/></svg>' > "$VX/a.svg"
 vx_run mk --new vga --vector-svg "$VX/a.svg" --export "$VX/a.draw"

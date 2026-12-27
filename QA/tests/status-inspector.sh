@@ -12,7 +12,7 @@ source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== the INSPECTOR's button in the status bar ==="
 si() { read -r _ X1 Y1 X2 Y2 TALL LIT _ <<< "$(grep -m1 '^SINS ' "$DK_DUMP")"; }
 go() { DRAW_EXTRA_ARGS="$*"; draw_launch 15; DRAW_EXTRA_ARGS=""; wait_for 1.5 "launched"; assert_no_crash; dk_begin; dk_park; dk_settle; si; }
-press() { click $(( (X1 + X2) / 2 )) $(( $1 )); wait_for 0.8 "the button"; dk_park; dk_settle; si; }
+press() { click $(( ${2:-(X1 + X2) / 2} )) $(( $1 )); wait_for 0.8 "the button"; dk_park; dk_settle; si; }
 shot() { snap_region "$X1" "$Y1" $(( X2 - X1 + 1 )) $(( Y2 - Y1 + 1 )) "$1"; }
 go
 fx="$TALL $LIT $(( X2 - X1 + 1 ))x$(( Y2 - Y1 + 1 ))"
@@ -32,5 +32,6 @@ go --option PALETTE_STRIP_EDGE=TOP
 read -r _ _ _ _ _ _ _ C1 C2 _ <<< "$(grep -m1 '^CREC ' "$DK_DUMP")"
 (( C2 < X1 )) && pass "REC ends left of it ($C2 < $X1)" || fail "REC $C1-$C2, button $X1"
 screenshot "status-inspector-thin"
-press "Y1 + 5"; [[ "$LIT" == 1 ]] && pass "the thin one works too" || fail "lit $LIT"
+# ([macOS] its right part is in the window's rounded corner, where the system takes a press as a resize)
+press "Y1 + 3" "X1 + 3"; [[ "$LIT" == 1 ]] && pass "the thin one works too" || fail "lit $LIT"
 assert_no_crash

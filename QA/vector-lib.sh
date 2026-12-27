@@ -51,6 +51,11 @@ vx_run() { local t=$1; shift; ( cd "$DRAW_ROOT"; mkdir -p "$VX/home/$t"; HOME="$
 vx_rc() { cat "$VX/$1.rc" 2>/dev/null; }
 vx_said() { grep -v '^$' "$VX/$1.out" | tail -1 | sed 's/\x1b\[[0-9;]*m//g'; }
 vx_settle() { { hover 300 250; wait_for 0.15 "render"; hover 305 252; wait_for 0.15 "render"; } >&2; }
+vx_ask_open() { # until a small box (GUI/BOX-WINDOW) is open, 6 s at most: a key sent before it
+    # goes to the picture - Ctrl+A chose every point there (vector-corners, 5 of 17 runs)
+    local i; for i in $(seq 1 60); do [[ "$(head -1 "$VX_DUMP.box" 2>/dev/null)" == "BOX 1 "* ]] && { wait_real 0.15 "its box"; return 0; }; sleep 0.1; done
+    info "no box opened"
+}
 vx_cmd() { # never type unless the palette is open: the query would go in as hotkeys
     local try ok=0
     for try in 1 2 3; do

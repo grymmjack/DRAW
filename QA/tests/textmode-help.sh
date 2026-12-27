@@ -39,6 +39,9 @@ read -r _ _ TX TY TW TH <<< "$(grep -m1 '^TMHT 4 ' "$DK_DUMP")"
 click "$(hx $(( TX + TW / 2 )))" "$(hy $(( TY + TH / 2 )))"; wait_for 0.5 "STAMPS"; tmh
 [[ "$H_TAB" == 4 ]] && pass "a click on STAMPS shows it" || fail "tab $H_TAB"; screenshot "textmode-help-stamps"
 (( H_CH > H_VH )) && { scroll_down "$(hx $(( H_X + H_W / 2 )))" "$(hy $(( H_Y + H_H - 20 )))"; wait_for 0.4 "wheel"; tmh; (( H_SC > 0 )) && pass "longer than the window: the wheel scrolls ($H_SC of $(( H_CH - H_VH )))" || fail "wheel: $H_SC"; } || fail "STAMPS fits: $H_CH in $H_VH"
+if [[ "${QA_DRAW_DS:-2}" == 1 ]]; then # (a Retina Mac run: DRAW is at 1x already, there is no smaller scale)
+    info "DISPLAY_SCALE 1: no smaller scale to look at"
+else
 # --- 4, before 3: at 1x there is room for all of it ---
 dk_grab_point textmodehelp || fail "it has no title to right-click"
 right_click "$GX" "$GY"; wait_for 0.6 "its menu"; menu_pick 21; tmh
@@ -51,6 +54,7 @@ size_to 330 300
 (( H_COLS >= 2 )) && pass "smaller: all of it still, in $H_COLS columns" || fail "smaller: $H_COLS columns in ${H_W}x$H_H (content $H_CH, view $H_VH)"; screenshot "textmode-help-columns-1x"
 size_to 230 170
 [[ "$H_COLS" == 0 ]] && pass "no room for all of it: tabs again" || fail "small at 1x: $H_COLS columns in ${H_W}x$H_H (content $H_CH, view $H_VH)"; screenshot "textmode-help-tabs-1x"
+fi
 txp_click HELP; tmh; [[ "$H_VIS" == 0 ]] && pass "HELP again closes it" || fail "still open"
 grep -q '^TEXTMODE_HELP=FALSE' "$QA_CFG" && pass "saved closed" || fail "saved: $(grep '^TEXTMODE_HELP=' "$QA_CFG")"
 assert_no_crash

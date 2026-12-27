@@ -44,9 +44,9 @@ k ctrl+a; w "$(n)" "1 2 2" "Ctrl+A"; k Delete; w "$(n)" "1 0 0" "Del"; w "$(vx_o
 undo; w "$(n | cut -d' ' -f2)" "2" "Ctrl+Z"; k ctrl+y; w "$(n | cut -d' ' -f2)" "0" "Ctrl+Y"; undo
 
 # 2
-k Escape; c 230 65; vx_cmd "Rename Slice"; wait_real 0.8 "its box"; key ctrl+a; type_text "blue"; key Return; wait_for 0.6 "renamed"; vx_settle
+k Escape; c 230 65; vx_cmd "Rename Slice"; vx_ask_open; key ctrl+a; type_text "blue"; key Return; wait_for 0.6 "renamed"; vx_settle
 w "$(s 2 | cut -d' ' -f6-)" "blue" "renamed"
-c 50 50; vx_cmd "Rename Slice"; wait_real 0.8 "its box"; key ctrl+a; type_text "BLUE"; key Return; wait_for 0.6 "renamed"; vx_settle
+c 50 50; vx_cmd "Rename Slice"; vx_ask_open; key ctrl+a; type_text "BLUE"; key Return; wait_for 0.6 "renamed"; vx_settle
 vn_at 230 65; right_click $AX $AY; wait_for 0.6 "menu"; vx_settle; screenshot "slice-menu"; w "$(n)" "1 2 1" "right-click picks it"
 key Escape; wait_for 0.4 "closed"
 menu_open() { local x; x=$(grep -m1 '^MROOT layer ' "$VX_DUMP" | cut -d' ' -f3); click $(( ${x:-0} + 14 )) 6; wait_for 0.5 "a menu"; vx_settle; }
@@ -76,7 +76,7 @@ vx_cmd "Slices from Grid"; vx_settle; w "$(n | cut -d' ' -f1)" "1" "from the gri
 undo; k m; m 40 40 80 70; vx_cmd "Slice from Selection"; vx_settle; w "$(n | cut -d' ' -f1,2)" "1 4" "from the selection"; ws "$(s 4)" "40 40 40 30 1" "its box"
 
 # 4
-vx_relaunch --new vga; vx_cmd "New Animation"; wait_real 0.8 "its box"; key ctrl+a; type_text "32x24 6"; key Return; wait_for 1.2 "animation"; vx_settle
+vx_relaunch --new vga; vx_cmd "New Animation"; vx_ask_open; key ctrl+a; type_text "32x24 6"; key Return; wait_for 1.2 "animation"; vx_settle
 vx_cmd "Slices from Frames"; vx_settle; w "$(n | cut -d' ' -f2)" "6" "a slice for each frame"; w "$(s 2)" "32 0 32 24 0 frame 2" "the second"
 assert_no_crash
 vx_done
