@@ -26,6 +26,9 @@ DECLARE LIBRARY "../native/textconv"
     SUB gj_tc_shrink (BYVAL src AS _OFFSET, BYVAL sw AS LONG, BYVAL sh AS LONG, BYVAL dst AS _OFFSET, BYVAL dw AS LONG, BYVAL dh AS LONG)
     SUB gj_tc_render (BYVAL cells AS _OFFSET, BYVAL cols AS LONG, BYVAL rows AS LONG, BYVAL glyphs AS _OFFSET, BYVAL gw AS LONG, BYVAL gh AS LONG, BYVAL pal AS _OFFSET, BYVAL palN AS LONG, BYVAL dst AS _OFFSET, BYVAL dw AS LONG, BYVAL dh AS LONG, BYVAL nine AS LONG)
 END DECLARE
+DECLARE LIBRARY "../native/soft_blur"
+    SUB gj_soft_blur (BYVAL img AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG, BYVAL radius AS SINGLE, BYVAL gauss AS LONG)
+END DECLARE
 DECLARE LIBRARY "../native/unicode_conv"
     FUNCTION uv_convert& (BYVAL src AS _OFFSET, BYVAL sw AS LONG, BYVAL sh AS LONG, BYVAL cols AS LONG, BYVAL rows AS LONG, BYVAL gw AS LONG, BYVAL gh AS LONG, BYVAL atlas AS _OFFSET, BYVAL way AS LONG, BYVAL colours AS LONG, BYVAL fix AS _OFFSET, BYVAL fixN AS LONG, BYVAL codes AS _OFFSET, BYVAL codeN AS LONG, BYVAL behind AS LONG, BYVAL useP AS _OFFSET, BYVAL cells AS _OFFSET, BYVAL pal AS _OFFSET)
     FUNCTION uv_code& (BYVAL way AS LONG, BYVAL bits AS LONG)
@@ -69,6 +72,8 @@ TYPE TC_OPTS
     aSat    AS SINGLE  ' saturation -1..3
     aVib    AS SINGLE  ' vibrance -1..3
     aShp    AS SINGLE  ' sharpen 0..4
+    aBlur   AS SINGLE  ' blur, first of all: its radius in pixels of the text art, 0..16
+    aBlurK  AS INTEGER ' 0 BOX, 1 GAUSSIAN
     dither  AS SINGLE  ' ANSI 0-1: cell error diffusion
     smooth  AS SINGLE  ' ANSI 0-3
     detail  AS SINGLE  ' ANSI 0-5

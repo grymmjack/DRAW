@@ -531,11 +531,21 @@ SUB SCREEN_set_display_scale (newScale AS INTEGER)
     ' scale is what lets the scale go UP from a low-scale / large-viewport state —
     ' the old code clamped the scale to the existing (large) viewport, so it never
     ' grew. If the resulting viewport is too small for the chrome, step back down.
+    ' The window keeps the size it has: a maximized one stayed as big as it was while the
+    ' picture was made for 90% of the desktop - black at the right and below it (Rick
+    ' 2026-12-27). Only where the chrome does not fit in it at that scale it is made
+    ' that big (90%), then the scale is stepped down.
+    DIM keepWin AS INTEGER: keepWin% = TRUE
     DO
-        ' ~10% margin so window (viewport*scale) + title bar + taskbar fit the
-        ' desktop and the window centers correctly (matches SCREEN_init).
-        newVpW& = ((SCREEN_desktop_w& * 9) \ 10) \ clampedScale%
-        newVpH& = ((SCREEN_desktop_h& * 9) \ 10) \ clampedScale%
+        IF keepWin% THEN
+            newVpW& = _WIDTH(0) \ clampedScale%
+            newVpH& = _HEIGHT(0) \ clampedScale%
+        ELSE
+            ' ~10% margin so window (viewport*scale) + title bar + taskbar fit the
+            ' desktop and the window centers correctly (matches SCREEN_init).
+            newVpW& = ((SCREEN_desktop_w& * 9) \ 10) \ clampedScale%
+            newVpH& = ((SCREEN_desktop_h& * 9) \ 10) \ clampedScale%
+        END IF
         newVpW& = (newVpW& \ 2) * 2
         newVpH& = (newVpH& \ 2) * 2
         estTB%  = SCREEN_effective_chrome_scale%(clampedScale%)
@@ -545,8 +555,13 @@ SUB SCREEN_set_display_scale (newScale AS INTEGER)
         minH& = SCREEN_fit_min_h&(estTB%, -1)
         IF CFG.WIN_MIN_WIDTH% > minW& THEN minW& = CFG.WIN_MIN_WIDTH%
         IF CFG.WIN_MIN_HEIGHT% > minH& THEN minH& = CFG.WIN_MIN_HEIGHT%
-        IF (newVpW& >= minW& AND newVpH& >= minH&) OR clampedScale% <= 1 THEN EXIT DO
-        clampedScale% = clampedScale% - 1
+        IF newVpW& >= minW& _ANDALSO newVpH& >= minH& THEN EXIT DO
+        IF keepWin% _ANDALSO (_WIDTH(0) < (SCREEN_desktop_w& * 9) \ 10 _ORELSE _HEIGHT(0) < (SCREEN_desktop_h& * 9) \ 10) THEN
+            keepWin% = FALSE ' (it can still grow)
+        ELSE
+            IF clampedScale% <= 1 THEN EXIT DO
+            clampedScale% = clampedScale% - 1: keepWin% = TRUE
+        END IF
     LOOP
 
     _LOGINFO "SCREEN_set_display_scale: requested=" + _TRIM$(STR$(newScale%)) + " -> scale=" + _TRIM$(STR$(clampedScale%)) + " viewport=" + _TRIM$(STR$(newVpW&)) + "x" + _TRIM$(STR$(newVpH&)) + " desktop=" + _TRIM$(STR$(SCREEN_desktop_w&)) + "x" + _TRIM$(STR$(SCREEN_desktop_h&))
@@ -582,7 +597,7 @@ SUB SCREEN_set_display_scale (newScale AS INTEGER)
     SCREEN _NEWIMAGE(winW&, winH&, 32)
     POINTER_invalidate_os_cursor ' new GLFW surface drops the HW cursor — force re-apply
     _DEST SCRN.CANVAS&
-    _SCREENMOVE _MIDDLE
+    IF keepWin% = 0 THEN _SCREENMOVE _MIDDLE
 
     ' displayScale changed → the pixel size limits (min/max viewport * scale) changed too;
     ' recompute and re-apply so the OS floor tracks the new scale.

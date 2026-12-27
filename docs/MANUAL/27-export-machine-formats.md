@@ -22,6 +22,7 @@ A picture you made from a SYSTEMS preset remembers its machine, so EXPORT opens 
 | **MATCH** | How the nearest color is found. OKLAB goes by what the eye sees. |
 | **DITHER**, **STRENGTH** | Mixes the machine's colors: ordered (BAYER) or spread (FLOYD-STEINBERG, ATKINSON). |
 | **SIZE** | ONE TO ONE takes the picture from its top left corner, FIT scales all of it into the machine's screen. |
+| **RESIZE TO FIT SYSTEM** | Lit from the start: a picture bigger than the machine's screen is made smaller until all of it fits, its shape kept. One that fits already stays pixel for pixel. The PC systems' BMP and GIF have it too. |
 | **PAD** | The color around a smaller picture and under see-through pixels. |
 | **CLASHES** | What to do where the picture breaks the machine's color rules. FIX uses the nearest legal colors. STOP writes nothing until you have fixed them. |
 | **NAME** | `{name}` the document, `{frame}`, `{layer}`, `{system}`. |

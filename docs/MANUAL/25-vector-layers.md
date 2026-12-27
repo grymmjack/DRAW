@@ -111,6 +111,7 @@ On one page, to print: [Stroke, fill and style](../stroke-fill-cheatsheet.pdf).
 
 - With objects selected, any colour you pick goes to them: FG to the strokes, BG to the fills.
 - **Fill** (`F`): a click fills an object with BG, a right-click with FG, `Shift`+click colours the stroke. It lays [gradients and patterns from the Drawer](#gradient-and-pattern-bins) too. **Picker** (`I`) takes both colours from an object.
+- **`Ctrl+Shift+Wheel` over a stroke** changes its width, a pixel a tick, with any tool. Down to 0 it is NONE; up again it comes back. Over the outline of an object without a stroke it starts one, in FG. Over one of several selected objects, all of them change. Everywhere else the keys do what they always did.
 - **VECT → FILL AND STROKE** opens the panel with everything: colours, gradient stops, width, ends, joins, dashes, corners, opacity. Only the value you change goes to the selected objects; the rest of their styles stay.
 - `Ctrl+Shift+C` / `Ctrl+Shift+V` **copy and paste a style**. It is CSS text, so it can also come from or go to a web page.
 - A closed shape's stroke lies **on the outline, outside or inside** it: ALIGN in the panel, or **VECT → STROKE**. An open line keeps the setting until you close it. With hard pixels every side is equally thick: WIDTH 1 OUTSIDE is the ring of pixels just around the shape, INSIDE the shape's own edge pixels.
@@ -138,7 +139,7 @@ The **Gradient tool** (`Alt+G`) lays a gradient over the selected objects, or on
 
 The **Fill tool** (`F`) lays the Drawer's bins on objects, just as it does on pixels. Pick a gradient (`F2`) or a pattern (`F3`), or use a custom brush, which is laid in tiles. STYLE in Tool Options switches between SOLID, GRADIENT and PATTERN.
 
-1. **Click** an object to fill it, or **drag** across it to place the gradient or move the pattern. The right button turns a gradient round or swaps a pattern's FG and BG. A click on the stroke colours the stroke, a click inside colours the fill. `Shift`+click does the stroke from anywhere.
+1. **Click** an object to fill it, or **drag** across it to place the gradient or move the pattern. The right button turns a gradient round or swaps a pattern's FG and BG. With **AUTO** lit in Tool Options (as it starts), a click on the stroke colours the stroke and a click inside colours the fill. `Shift`+click does the stroke from anywhere.
 2. The **handles stay up**. A gradient has the Gradient tool's. A pattern has a frame: its first corner moves it, the diamonds stretch it, the far corner sizes it (`Shift`: whole times), and the round one turns it (`Shift` or `Ctrl`: in steps).
 3. **Click another bin** to swap the paint and keep its place.
 4. `Enter`, `Esc` or a click on nothing ends it. Click the object with the Fill tool again to go on later.
@@ -349,7 +350,7 @@ The **Transparency tool** (`Alt+T`) fades objects, or a whole picture layer, fro
 
 **The fill and the stroke fade on their own.** Start the drag on the fill to fade the fill, on the stroke to fade the stroke. A mark beside the cursor shows which one it will be: a box for the fill, a slanted line for the stroke, both for the whole object. The Fill and Gradient tools show it too.
 
-**BOTH / FILL / STROKE** in Tool Options hold the Transparency and Fill tools to one, wherever you click. Press the lit one again to let go. BOTH fades the object as one piece; so does a group, always. An object faded as one stays that way until you remove its fade.
+**AUTO** in Tool Options takes the side under the pointer: the stroke on the stroke, the fill inside. The mark at the cursor's top right shows which. **BOTH / FILL / STROKE** hold the Transparency and Fill tools to one, wherever you click; AUTO lets go. BOTH fades the object as one piece; so does a group, always. An object faded as one stays that way until you remove its fade.
 
 **REMOVE** takes every fade of the selected objects, or only the held side's.
 

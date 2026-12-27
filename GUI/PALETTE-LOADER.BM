@@ -710,23 +710,13 @@ END FUNCTION
 
 
 ''
-' Create a palette from the current composite canvas image.
-' Extracts unique colors (up to maxColors), saves as GPL to ./USER/PALETTES/CREATED/,
-' and reloads the palette list so the new palette appears in the picker.
+' Save colors taken from the picture as a palette of the user's (<data>/PALETTES/CREATED/) and
+' use it.
 '
-' @param maxColors INTEGER - Maximum number of colors to extract (1-256)
+' @param colorMap() _UNSIGNED LONG the colors (0 to 255)
+' @param colorFound INTEGER how many
 '
-SUB PALETTE_LOADER_create_from_image (maxColors AS INTEGER)
-    DIM clampMax AS INTEGER
-    clampMax% = maxColors%
-    IF clampMax% < 1   THEN clampMax% = 1
-    IF clampMax% > 256 THEN clampMax% = 256
-
-    DIM colorMap(0 TO 255) AS _UNSIGNED LONG
-    DIM colorFound AS INTEGER, inAll AS LONG
-    colorFound% = PALETTE_LOADER_image_colors%(colorMap(), clampMax%, inAll&)
-    _LOGINFO "PALETTE_LOADER_create_from_image:" + STR$(inAll&) + " colors in the picture"
-
+SUB PALETTE_LOADER_create_from_image (colorMap() AS _UNSIGNED LONG, colorFound AS INTEGER)
     IF colorFound% = 0 THEN
         _LOGWARN "PALETTE_LOADER_create_from_image: no opaque pixels found"
         EXIT SUB
@@ -939,31 +929,19 @@ SUB PALETTE_LOADER_create_golden ()
 END SUB
 
 ''
-' The colors of all that is visible, from the top left on, see-through pixels left out.
-' @param c() _UNSIGNED LONG the first of them (0 to 255)
-' @param most INTEGER at most so many
-' @param inAll LONG gets how many different ones there are
-' @return INTEGER how many c() has
-'
-FUNCTION PALETTE_LOADER_image_colors% (c() AS _UNSIGNED LONG, most AS INTEGER, inAll AS LONG)
-    DIM img AS LONG, m AS _MEM, o AS _OFFSET, e AS _OFFSET, px AS _UNSIGNED LONG, last AS _UNSIGNED LONG, n AS INTEGER, k AS LONG, b AS _UNSIGNED _BYTE
-    inAll = 0
-    img = LAYERS_flatten&: IF img >= -1 THEN EXIT FUNCTION
-    DIM seen(0 TO 2097151) AS _UNSIGNED _BYTE ' a bit a color
-    m = _MEMIMAGE(img): o = m.OFFSET: e = o + m.SIZE
-    DO WHILE o < e
-        _MEMGET m, o, px: o = o + 4
-        IF px = last _ORELSE px < &H1000000 THEN _CONTINUE
-        last = px: k = px AND &HFFFFFF: b = _SHL(1, k AND 7)
-        IF seen(k \ 8) AND b THEN _CONTINUE
-        seen(k \ 8) = seen(k \ 8) OR b
-        inAll = inAll + 1
-        IF n < most THEN c(n) = px OR &HFF000000: n = n + 1
-    LOOP
-    _MEMFREE m
-    _FREEIMAGE img
-    PALETTE_LOADER_image_colors% = n
-END FUNCTION
+' What DOWNSAMPLE and SAMPLE RECT are for a picture nobody has set them for: off for one with few
+' colors (pixel art: its own colors), else the more the bigger it is.
+SUB PALETTE_LOADER_image_auto (img AS LONG, inAll AS LONG, down AS INTEGER, rect AS INTEGER)
+    DIM b AS LONG
+    down = 1: rect = 1: b = _MAX(_WIDTH(img), _HEIGHT(img))
+    IF inAll <= 256 THEN EXIT SUB
+    SELECT CASE b
+        CASE IS >= 2048: down = 8: rect = 16
+        CASE IS >= 1024: down = 4: rect = 16
+        CASE IS >= 512: down = 2: rect = 8
+        CASE IS >= 128: rect = 4
+    END SELECT
+END SUB
 
 ''
 ' The name a palette of n colors made from this document gets.
@@ -977,33 +955,44 @@ FUNCTION PALETTE_LOADER_created_name$ (n AS INTEGER)
 END FUNCTION
 
 ''
-' CREATE PALETTE FROM IMAGE: how many colors at most, and which ones that takes. A UX form
+' CREATE PALETTE FROM IMAGE (Rick 2026-12-27): the picture made smaller (DOWNSAMPLE IMAGE), cut into
+' squares (SAMPLE RECT), and of what is left the colors that stand for it best (native/pal_pick.h),
+' at most MAX COLORS. A UX form
 ' (GUI/UX-WINDOW); QA dump DOCK_DUMP + ".palimg".
 '
 SUB PALETTE_LOADER_create_from_image_dialog ()
     DIM ctx AS DIALOG_CTX, c(0 TO 255) AS _UNSIGNED LONG, h AS STRING, t AS STRING, q AS STRING, lim AS STRING, was AS STRING
-    DIM n AS INTEGER, inAll AS LONG, i AS INTEGER, img AS LONG, d AS LONG, cols AS INTEGER, sz AS INTEGER, most AS INTEGER, shown AS INTEGER, f AS INTEGER
+    DIM n AS INTEGER, inAll AS LONG, i AS INTEGER, img AS LONG, d AS LONG, cols AS INTEGER, sz AS INTEGER, most AS INTEGER, shown AS STRING, f AS INTEGER
+    DIM pic AS LONG, m AS _MEM, left AS LONG, down AS INTEGER, rect AS INTEGER, d0 AS INTEGER, r0 AS INTEGER, sampled AS INTEGER, k AS STRING
     CONST PFI_W = 288, PFI_H = 96 ' the chips' box
-    n = PALETTE_LOADER_image_colors%(c(), 256, inAll)
-    IF n = 0 THEN STATUS_flash "NO COLORS TO TAKE: EVERYTHING VISIBLE IS TRANSPARENT": EXIT SUB
+    pic = LAYERS_flatten&
+    IF pic < -1 THEN m = _MEMIMAGE(pic): inAll = gj_pp_sample&(m.OFFSET, _WIDTH(pic), _HEIGHT(pic), 1, 1)
+    IF inAll = 0 THEN
+        IF pic < -1 THEN _MEMFREE m: _FREEIMAGE pic
+        STATUS_flash "NO COLORS TO TAKE: EVERYTHING VISIBLE IS TRANSPARENT": EXIT SUB
+    END IF
+    PALETTE_LOADER_image_auto pic, inAll, d0, r0
     most = CFG.PALETTE_CREATE_MAX_COLORS: IF most < 1 _ORELSE most > 256 THEN most = 32
     q = CHR$(34): lim = " min='1' max='256' value='32'"
-    h = "<style>" + UXW_css$ + " .row > .lbl { flex: 0 0 76px; } .row > input[type=range] { flex: 1 1 0; min-width: 0; margin-right: 6px; } .row > .ux-number { flex: 0 0 60px; width: 60px; }" + _
+    h = "<style>" + UXW_css$ + " .row > .lbl { flex: 0 0 116px; } .row > input[type=range] { flex: 1 1 0; min-width: 0; margin-right: 6px; } .row > .ux-number { flex: 0 0 60px; width: 60px; } .row { margin-bottom: 4px; }" + _
         " .chips { width: " + _TOSTR$(PFI_W) + "px; height: " + _TOSTR$(PFI_H) + "px; border: 0; padding: 0; margin: 4px 0; } .say2 { color: var(--theme-dialog-toggle-fg); white-space: nowrap; overflow: hidden; }" + _
         " .foot button { padding: 2px 12px; }" + FXW_button_css$("OK", DLG_BTN_PRIMARY) + FXW_button_css$("RESET", DLG_BTN_WARN) + FXW_button_css$("CANCEL", DLG_BTN_CANCEL) + "</style>"
-    h = h + "<form id='PALETTE_FROM_IMAGE'><div class='row' id='ROW' status='AT MOST SO MANY: THE FIRST ONES FROM THE TOP LEFT'><span class='lbl'>MAX COLORS</span>" + _
+    h = h + "<form id='PALETTE_FROM_IMAGE'><div class='row' id='ROW' status='AT MOST SO MANY: THE ONES THAT STAND FOR THE PICTURE BEST'><span class='lbl'>MAX COLORS</span>" + _
         "<input type='range' id='S_MAX' name='MAXCOL'" + lim + "><input type='number' id='N_MAX' name='MAXCOL'" + lim + "></div>"
+    h = h + "<div class='row'><label class='lbl' status='MAKE THE PICTURE SMALLER FIRST: STRAY PIXELS AND NOISE GO'><input type='checkbox' id='DOWN' name='DOWN'> DOWNSAMPLE IMAGE</label>" + PFI_seg$("DOWNBY", "DOWN", "8|4|2", "AN EIGHTH OF ITS SIZE|A QUARTER OF ITS SIZE|HALF ITS SIZE") + "</div>"
+    h = h + "<div class='row'><label class='lbl' status='THEN CUT IT INTO SQUARES: EACH GIVES ONE COLOR, ITS AVERAGE'><input type='checkbox' id='RECT' name='RECT'> SAMPLE RECT</label>" + PFI_seg$("RECTBY", "RECT", "1|2|4|8|16", "SQUARES OF SO MANY PIXELS (1 = EVERY PIXEL)") + "</div>"
     h = h + "<canvas class='chips' name='PFICHIPS' width='" + _TOSTR$(PFI_W) + "' height='" + _TOSTR$(PFI_H) + "' status='THE PALETTE THIS MAKES'></canvas>"
     h = h + "<div class='say2'>{TAKEN}</div><div class='say2' style='margin-top: 3px'>{SAVEDAS}</div><div class='fill'></div>"
-    h = h + UXW_foot$("<button id='RESET' status='32 COLORS AT MOST'>RESET</button><button id='OK' status='SAVE IT AND USE IT (ENTER)'>CREATE</button><button id='CANCEL' status='CLOSE, NOTHING MADE (ESC)'>CANCEL</button>")
+    h = h + UXW_foot$("<button id='RESET' status='32 COLORS, AND THE SAMPLING THAT SUITS A PICTURE OF THIS SIZE'>RESET</button><button id='OK' status='SAVE IT AND USE IT (ENTER)'>CREATE</button><button id='CANCEL' status='CLOSE, NOTHING MADE (ESC)'>CANCEL</button>")
     h = h + "<input type='hidden' name='TAKEN' value=''><input type='hidden' name='SAVEDAS' value=''></form>"
-    UXW_open ctx, h, 306, 222, "CREATE PALETTE FROM IMAGE"
-    IF UXW.frm = 0 THEN EXIT SUB
+    UXW_open ctx, h, 306, 266, "CREATE PALETTE FROM IMAGE"
+    IF UXW.frm = 0 THEN _MEMFREE m: _FREEIMAGE pic: EXIT SUB
     UX_value_keys TRUE
     UX_set_default "MAXCOL", "32"
     UX_set "MAXCOL", _TOSTR$(most)
+    PFI_put d0, r0
     img = _NEWIMAGE(PFI_W, PFI_H, 32)
-    shown = -1
+    left = inAll: sampled = 101 ' (as it is: 1, 1)
     DO
         UXW_input ctx
         DO WHILE UX_poll%
@@ -1011,34 +1000,38 @@ SUB PALETTE_LOADER_create_from_image_dialog ()
                 SELECT CASE UCASE$(UX_EVENT.target)
                     CASE "OK": UXW.ok = TRUE
                     CASE "CANCEL": ctx.done = TRUE: ctx.result = FALSE
-                    CASE "RESET": UX_set "MAXCOL", "32"
+                    CASE "RESET": UX_set "MAXCOL", "32": PFI_put d0, r0
                 END SELECT
             END IF
         LOOP
         most = _MAX(1, _MIN(256, UX_num#("MAXCOL")))
         IF UXW.ok _ANDALSO ctx.done = 0 THEN ctx.done = TRUE: ctx.result = TRUE
-        i = _MIN(n, most)
-        IF i <> shown THEN
-            shown = i
+        down = _IIF(UX_num#("DOWN"), _MAX(1, UX_num#("DOWNBY")), 1): rect = _IIF(UX_num#("RECT"), _MAX(1, UX_num#("RECTBY")), 1)
+        k = _TOSTR$(most) + "," + _TOSTR$(down) + "," + _TOSTR$(rect)
+        IF k <> shown THEN
+            shown = k
+            IF down * 100 + rect <> sampled THEN sampled = down * 100 + rect: left = gj_pp_sample&(m.OFFSET, _WIDTH(pic), _HEIGHT(pic), down, rect)
+            n = gj_pp_pick&(most, _OFFSET(c(0)))
             sz = 24
-            DO WHILE (PFI_W \ sz) * (PFI_H \ sz) < shown: sz = sz - 1: LOOP
+            DO WHILE (PFI_W \ sz) * (PFI_H \ sz) < n: sz = sz - 1: LOOP
             cols = PFI_W \ sz
             d = _DEST: _DEST img: CLS , _RGBA32(0, 0, 0, 0)
-            FOR i = 0 TO shown - 1
+            FOR i = 0 TO n - 1
                 LINE ((i MOD cols) * sz, (i \ cols) * sz)-STEP(sz - 2, sz - 2), c(i), BF
             NEXT i
             _DEST d
             UX_canvas "PFICHIPS", img
-            t = _TOSTR$(inAll) + _IIF(inAll = 1, " COLOR", " COLORS") + " IN THE PICTURE: "
-            IF inAll <= shown THEN t = t + _IIF(inAll = 1, "IT IS TAKEN", "ALL ARE TAKEN") ELSE t = t + _IIF(shown = 1, "THE FIRST ONE IS TAKEN", "THE FIRST " + _TOSTR$(shown) + " ARE TAKEN")
+            t = _TOSTR$(inAll) + _IIF(inAll = 1, " COLOR", " COLORS") + " IN THE PICTURE"
+            IF down * rect > 1 THEN t = t + ", " + _TOSTR$(left) + " SAMPLED"
+            IF n = left THEN t = t + _IIF(n = 1, ": IT IS TAKEN", ": ALL ARE TAKEN") ELSE t = t + _IIF(n = 1, ": THE BEST ONE", ": THE BEST " + _TOSTR$(n))
             UX_set "TAKEN", t
-            UX_set "SAVEDAS", "SAVED AS: " + PALETTE_LOADER_created_name$(shown)
+            UX_set "SAVEDAS", "SAVED AS: " + PALETTE_LOADER_created_name$(n)
         END IF
         UXW_show ctx
         IF LEN(DOCK_DUMP_PATH) THEN
-            t = "PFI 1" + DOCK_n$(most) + DOCK_n$(shown) + DOCK_n$(inAll) + CHR$(10)
-            FOR i = 0 TO 4
-                h = VEC_word$("S_MAX N_MAX OK RESET CANCEL", i)
+            t = "PFI 1" + DOCK_n$(most) + DOCK_n$(n) + DOCK_n$(inAll) + DOCK_n$(down) + DOCK_n$(rect) + DOCK_n$(left) + CHR$(10)
+            FOR i = 0 TO 14
+                h = VEC_word$("S_MAX N_MAX OK RESET CANCEL DOWN RECT DOWNBY_8 DOWNBY_4 DOWNBY_2 RECTBY_1 RECTBY_2 RECTBY_4 RECTBY_8 RECTBY_16", i)
                 t = t + "PFIB " + h + UXW_qa_box$(ctx, h) + CHR$(10)
             NEXT i
             IF ctx.done THEN t = "PFI 0" + CHR$(10)
@@ -1052,11 +1045,24 @@ SUB PALETTE_LOADER_create_from_image_dialog ()
         _LIMIT CFG.FPS_DIALOG%
     LOOP UNTIL ctx.done
     SAFE_FREEIMAGE img
+    _MEMFREE m: _FREEIMAGE pic
     UXW_close ctx
     IF ctx.result THEN
         CFG.PALETTE_CREATE_MAX_COLORS% = most
-        PALETTE_LOADER_create_from_image most
+        PALETTE_LOADER_create_from_image c(), n
     END IF
+END SUB
+
+' Its rows of buttons, off while the tick before them is.
+FUNCTION PFI_seg$ (nm AS STRING, tick AS STRING, vals AS STRING, hints AS STRING)
+    DIM r AS STRING, q AS STRING
+    q = CHR$(34): r = ARTW_seg$(nm, vals, vals, hints, "")
+    PFI_seg$ = "<div enable-if=" + q + tick + q + ">" + r + "</div>"
+END FUNCTION
+
+SUB PFI_put (down AS INTEGER, rect AS INTEGER)
+    UX_set "DOWN", _IIF(down > 1, "-1", "0"): UX_set "DOWNBY", _TOSTR$(_IIF(down > 1, down, 4))
+    UX_set "RECT", _IIF(rect > 1, "-1", "0"): UX_set "RECTBY", _TOSTR$(_IIF(rect > 1, rect, 16))
 END SUB
 
 
@@ -1143,7 +1149,7 @@ END SUB
 ' REMAP_*: the palette in use, no pairs.
 SUB PALETTE_LOADER_remap_current ()
     DIM i AS INTEGER
-    REMAP_N = PAL_COLOR_COUNT%: REMAP_PAIRS = 0
+    REMAP_N = PAL_COLOR_COUNT%: REMAP_PAIRS = 0: REMAP_POST = 0
     FOR i = 0 TO REMAP_N - 1: REMAP_C(i) = PAL(i).value~&: REMAP_NAME(i) = PAL(i).label$: NEXT i
 END SUB
 
@@ -1281,6 +1287,10 @@ FUNCTION PALETTE_LOADER_remap_image% (img AS LONG, ditherMode AS INTEGER, dither
     DIM qC(0 TO 8191) AS LONG, qT(0 TO 8191) AS INTEGER ' (its pair, looked up before)
     FOR k = 0 TO 8191: kC(k) = -1: qC(k) = -1: NEXT k
 
+    DIM post AS LONG, mp AS _MEM, sp AS _UNSIGNED LONG
+    IF REMAP_POST > 0 THEN post = FXW_posterize_by&(img, REMAP_POST, REMAP_POST_DITHER, REMAP_POST_AMOUNT)
+    IF post < -1 THEN mp = _MEMIMAGE(post)
+
     m = _MEMIMAGE(img)
     FOR y = 0 TO h - 1
         r = y AND 3
@@ -1297,7 +1307,9 @@ FUNCTION PALETTE_LOADER_remap_image% (img AS LONG, ditherMode AS INTEGER, dither
                     _CONTINUE
                 END IF
             END IF
-            sr = _RED32(px): sg = _GREEN32(px): sb = _BLUE32(px)
+            sp = px
+            IF post < -1 THEN _MEMGET mp, mp.OFFSET + (y * w + x) * 4, sp: c = sp AND &HFFFFFF: k = (c XOR (c \ 1024)) AND 8191
+            sr = _RED32(sp): sg = _GREEN32(sp): sb = _BLUE32(sp)
             IF isED THEN
                 sr = sr + e(0, r, x + 3): sg = sg + e(1, r, x + 3): sb = sb + e(2, r, x + 3)
                 IF sr < 0 THEN sr = 0
@@ -1345,6 +1357,7 @@ FUNCTION PALETTE_LOADER_remap_image% (img AS LONG, ditherMode AS INTEGER, dither
         END IF
     NEXT y
     _MEMFREE m
+    IF post < -1 THEN _MEMFREE mp: _FREEIMAGE post
     PALETTE_LOADER_remap_image% = changed
 END FUNCTION
 

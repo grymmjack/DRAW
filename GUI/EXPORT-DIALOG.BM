@@ -119,6 +119,7 @@ SUB EXPD_formats ()
             EXPD_S_NAME(i) = UCASE$(NEWIMG_nip_text$(t, "NAME")): EXPD_S_NOTE(i) = UCASE$(NEWIMG_nip_text$(t, "NOTE"))
             EXPD_S_SHORT(i) = UCASE$(NEWIMG_nip_text$(t, "SHORT")): IF LEN(EXPD_S_SHORT(i)) = 0 THEN EXPD_S_SHORT(i) = EXPD_S_NAME(i)
             EXPD_S_ICON(i) = NEWIMG_nip_text$(t, "ICON")
+            EXPD_S_W(i) = VAL(NEWIMG_nip_text$(t, "WIDTH")): EXPD_S_H(i) = VAL(NEWIMG_nip_text$(t, "HEIGHT"))
         NEXT i
         EXPD_S_N = n
     NEXT k
@@ -195,7 +196,7 @@ END SUB
 FUNCTION EXPD_factory$ ()
     DIM n AS STRING
     n = CHR$(10)
-    EXPD_factory$ = "SYSTEM=" + n + "FORMAT=PNG" + n + "SOURCE=DOCUMENT" + n + "FRAMES=ALL" + n + "FRAME_A=1" + n + "FRAME_B=1" + n + "LAYERS_AS=FLAT" + n + "MATCH=OKLAB" + n + "DITHER=NONE" + n + "DITHER_STRENGTH=100" + n + "CLASH=FIX" + n + "SIZE=CROP" + n + "PAD_COLOR=#000000" + n + "NAME={name}" + n + "INTO=FILE" + n + "VERIFY=-1" + n + "VIEW=SPLIT" + n + "MARKS=-1" + n
+    EXPD_factory$ = "SYSTEM=" + n + "FORMAT=PNG" + n + "SOURCE=DOCUMENT" + n + "FRAMES=ALL" + n + "FRAME_A=1" + n + "FRAME_B=1" + n + "LAYERS_AS=FLAT" + n + "MATCH=OKLAB" + n + "DITHER=NONE" + n + "DITHER_STRENGTH=100" + n + "CLASH=FIX" + n + "SIZE=CROP" + n + "SHRINK=-1" + n + "PAD_COLOR=#000000" + n + "NAME={name}" + n + "INTO=FILE" + n + "VERIFY=-1" + n + "VIEW=SPLIT" + n + "MARKS=-1" + n
 END FUNCTION
 
 FUNCTION EXPD_pr_dir$ ()
@@ -304,7 +305,7 @@ FUNCTION EXPD_long_word% (s AS STRING)
 END FUNCTION
 
 FUNCTION EXPD_html$ ()
-    DIM h AS STRING, i AS INTEGER, k AS STRING, f AS INTEGER, pic AS INTEGER, t AS STRING, dsk AS STRING, fr AS INTEGER
+    DIM h AS STRING, i AS INTEGER, k AS STRING, f AS INTEGER, pic AS INTEGER, t AS STRING, dsk AS STRING, fr AS INTEGER, sw AS LONG, sh AS LONG
     f = EXPD.fmt: IF f THEN k = EXPD_F_KIND(f)
     pic = (k = "RFM" _ORELSE k = "IMG"): fr = ANIM_has_frames%
     h = "<style>body { margin: 0; height: 100%; } form { display: flex; flex-direction: column; width: 100%; height: 100%; padding: 6px; }" + _
@@ -377,10 +378,11 @@ FUNCTION EXPD_html$ ()
         h = h + "<p class='head'>CONVERSION</p>" + EXPD_row$("MATCH", "HOW THE NEAREST COLOR IS FOUND. OKLAB: AS THE EYE SEES IT", EXPD_select$("MATCH", "OKLAB,RGB"))
         h = h + EXPD_row$("DITHER", "MIX THE COLORS THE MACHINE HAS", EXPD_select$("DITHER", "NONE,BAYER2~BAYER 2 X 2,BAYER4~BAYER 4 X 4,BAYER8~BAYER 8 X 8,FS~FLOYD-STEINBERG,ATKINSON"))
         h = h + "<div class='row' show-if=" + CHR$(34) + "DITHER <> 'NONE'" + CHR$(34) + "><label class='lbl'>STRENGTH</label><input type='range' name='DITHER_STRENGTH' min='0' max='100' value='" + EXPD_v$("DITHER_STRENGTH") + "'></div>"
-        h = h + EXPD_row$("SIZE", "ONE TO ONE FROM THE TOP LEFT, OR ALL OF IT MADE TO FIT", EXPD_select$("SIZE", "CROP~ONE TO ONE,FIT"))
+        h = h + EXPD_row$("SIZE", "ONE TO ONE FROM THE TOP LEFT, OR ALL OF IT MADE TO FIT", EXPD_select$("SIZE", "CROP~ONE TO ONE,FIT")) + EXPD_shrink_row$
         h = h + EXPD_row$("PAD", "WHAT IS AROUND A SMALLER PICTURE, AND UNDER A SEE-THROUGH ONE", "<input type='color' name='PAD_COLOR' value='" + EXPD_v$("PAD_COLOR") + "'>")
         h = h + EXPD_row$("CLASHES", "PLACES THAT BREAK THE COLOR RULES: THE NEAREST LEGAL COLORS, OR NO FILE UNTIL YOU HAVE FIXED THEM", EXPD_select$("CLASH", "FIX,STOP"))
     END IF
+    IF k = "IMG" _ANDALSO EXPD_screen%(sw, sh) THEN h = h + "<p class='head'>CONVERSION</p>" + EXPD_shrink_row$
     IF f THEN
         t = EXPD_opts_html$(f)
         IF LEN(t) THEN h = h + "<p class='head'>FORMAT OPTIONS</p>" + t
@@ -401,6 +403,43 @@ FUNCTION EXPD_html$ ()
 END FUNCTION
 
 ' The form's values into the settings.
+FUNCTION EXPD_shrink_row$ ()
+    EXPD_shrink_row$ = EXPD_check$("SHRINK", "RESIZE TO FIT SYSTEM", "A PICTURE BIGGER THAN THE SCREEN IS MADE SMALLER UNTIL ALL OF IT FITS, ITS SHAPE KEPT. A SMALLER ONE STAYS AS IT IS")
+END FUNCTION
+
+' The screen of the machine the settings are for (its NEW IMAGE preset's size). FALSE = no machine.
+FUNCTION EXPD_screen% (w AS LONG, h AS LONG)
+    DIM i AS INTEGER, s AS STRING
+    s = EXPD_v$("SYSTEM"): w = 0: h = 0: IF LEN(s) = 0 THEN EXIT FUNCTION
+    FOR i = 1 TO EXPD_S_N
+        IF EXPD_S_NAME(i) = s THEN w = EXPD_S_W(i): h = EXPD_S_H(i): EXIT FOR
+    NEXT i
+    EXPD_screen% = (w > 0 _ANDALSO h > 0)
+END FUNCTION
+
+' TRUE: the machine format made the picture another size (its marks are not the canvas's places).
+FUNCTION EXPD_scaled% ()
+    DIM a AS INTEGER
+    IF EXPD.src >= -1 _ORELSE EXPD.res >= -1 _ORELSE LEFT$(EXPD_v$("FORMAT"), 6) = "C64-SP" THEN EXIT FUNCTION
+    IF EXPD_v$("SIZE") = "FIT" THEN a = (_WIDTH(EXPD.src) <> _WIDTH(EXPD.res) _ORELSE _HEIGHT(EXPD.src) <> _HEIGHT(EXPD.res))
+    IF VAL(EXPD_v$("SHRINK")) THEN IF _WIDTH(EXPD.src) > _WIDTH(EXPD.res) _ORELSE _HEIGHT(EXPD.src) > _HEIGHT(EXPD.res) THEN a = TRUE
+    EXPD_scaled% = a
+END FUNCTION
+
+' RESIZE TO FIT SYSTEM for a plain picture file (.bmp, .gif ... of a PC screen): img made smaller when it is
+' bigger than the screen. The machine formats do it themselves (native/retro_fmt.h).
+SUB EXPD_shrink (img AS LONG)
+    DIM w AS LONG, h AS LONG, k AS DOUBLE, small AS LONG
+    IF img >= -1 _ORELSE VAL(EXPD_v$("SHRINK")) = 0 THEN EXIT SUB
+    IF EXPD_screen%(w, h) = 0 THEN EXIT SUB
+    IF _WIDTH(img) <= w _ANDALSO _HEIGHT(img) <= h THEN EXIT SUB
+    k = _MIN(w / _WIDTH(img), h / _HEIGHT(img))
+    small = _NEWIMAGE(_MAX(1, CLNG(_WIDTH(img) * k)), _MAX(1, CLNG(_HEIGHT(img) * k)), 32)
+    IF small >= -1 THEN EXIT SUB
+    IMG_scale_smooth img, small
+    _FREEIMAGE img: img = small
+END SUB
+
 SUB EXPD_read ()
     DIM v AS STRING, p AS LONG, e AS LONG, ln AS STRING, k AS STRING, keep AS LONG
     IF EXPD.frm <= 0 THEN EXIT SUB
@@ -495,6 +534,7 @@ SUB EXPD_convert ()
         EXPD_marks 0: was = LAYERS_flatten&
     END IF
     EXPD_marks 1
+    IF k = "IMG" THEN EXPD_shrink was
     EXPD.src = was
     IF was >= -1 THEN EXPD.src = 0: EXPD.said = "THIS LAYER HAS NO PICTURE": EXPD_say: EXPD_show: EXIT SUB
     IF k = "RFM" THEN
@@ -504,7 +544,7 @@ SUB EXPD_convert ()
         IF EXPD.ok _ANDALSO EXPD.clash > 0 _ANDALSO EXPD_v$("CLASH") = "STOP" THEN EXPD.ok = 0: EXPD.said = _TOSTR$(EXPD.clash) + " PLACES BREAK ITS COLOR RULES: FIX THEM FIRST, OR CLASHES = FIX"
     ELSE
         EXPD.ok = TRUE
-        IF k = "IMG" THEN EXPD.said = _TOSTR$(_WIDTH(was)) + " X " + _TOSTR$(_HEIGHT(was)) + _IIF(EXPD_F_EXT(EXPD.fmt) = ".jpg", ". NO TRANSPARENCY, NOT EXACT", "")
+        IF k = "IMG" THEN EXPD.said = _TOSTR$(_WIDTH(EXPD.src)) + " X " + _TOSTR$(_HEIGHT(EXPD.src)) + _IIF(EXPD_F_EXT(EXPD.fmt) = ".jpg", ". NO TRANSPARENCY, NOT EXACT", "")
     END IF
     EXPD_say: EXPD_show
 END SUB
@@ -561,7 +601,7 @@ SUB EXPD_show ()
         PVG_ground EXPD.pv, 0, 0, _WIDTH(EXPD.pv) - 1, h - 1, 0, 0, 1, 8
         IF v <> "RESULT" _ANDALSO EXPD.src < -1 THEN ' (as the conversion placed it)
             sw = _WIDTH(EXPD.src): sh = _HEIGHT(EXPD.src)
-            IF EXPD.res >= -1 _ORELSE EXPD_v$("SIZE") <> "FIT" _ORELSE LEFT$(EXPD_v$("FORMAT"), 6) = "C64-SP" THEN
+            IF EXPD_scaled% = 0 THEN
                 _PUTIMAGE (0, 0), EXPD.src, , (0, 0)-(_MIN(w, sw) - 1, _MIN(h, sh) - 1)
             ELSE
                 k = _MIN(w / sw, h / sh)
@@ -586,7 +626,7 @@ END SUB
 SUB EXPD_mark_layer ()
     DIM L AS INTEGER, i AS LONG, oldD AS LONG, ox AS LONG, oy AS LONG
     IF EXPD.clash < 1 THEN EXIT SUB
-    IF EXPD_v$("SIZE") = "FIT" _ANDALSO (_WIDTH(EXPD.src) <> _WIDTH(EXPD.res) _ORELSE _HEIGHT(EXPD.src) <> _HEIGHT(EXPD.res)) THEN EXPD.said = "THE MARKS FIT THE CANVAS ONLY WITH SIZE = ONE TO ONE": EXPD_say: EXIT SUB
+    IF EXPD_scaled% THEN EXPD.said = "THE MARKS FIT THE CANVAS ONLY WHEN IT IS NOT RESIZED": EXPD_say: EXIT SUB
     FOR i = 1 TO MAX_LAYERS: IF LAYERS(i).imgHandle& < -1 _ANDALSO RTRIM$(LAYERS(i).label) = EXPD_CLASH_LAYER THEN L = i
     NEXT i
     IF L = 0 THEN L = LAYERS_new%: IF L THEN LAYERS(L).label = EXPD_CLASH_LAYER
@@ -712,6 +752,7 @@ FUNCTION EXPD_write_all$ (path0 AS STRING)
                     IF vw < -1 THEN _FREEIMAGE vw
                 END IF
             ELSE
+                EXPD_shrink img
                 IF _FILEEXISTS(path) THEN KILL path
                 _SAVEIMAGE path, img
                 IF _FILEEXISTS(path) = 0 THEN bad = "COULD NOT WRITE " + path
@@ -1006,7 +1047,7 @@ SUB EXPD_qa (ctx AS DIALOG_CTX, th AS INTEGER)
     IF EXPD.frm > 0 THEN
         UX_use EXPD.frm
         DO
-            i = i + 1: id = CODEL_tok$("TAB_COMMON TAB_SYSTEMS TAB_QB TAB_TEXT TAB_USER OK CANCEL SAVE DEL RESET CLASHES FMT PICK PRESET SOURCE FRAMES LAYERS_AS MATCH DITHER SIZE CLASH NAME INTO VERIFY VIEW MARKS PREVIEW BORDER BG SCREEN LOADER UX_GB UX_GW UX_GT", i)
+            i = i + 1: id = CODEL_tok$("TAB_COMMON TAB_SYSTEMS TAB_QB TAB_TEXT TAB_USER OK CANCEL SAVE DEL RESET CLASHES FMT PICK PRESET SOURCE FRAMES LAYERS_AS MATCH DITHER SIZE SHRINK CLASH NAME INTO VERIFY VIEW MARKS PREVIEW BORDER BG SCREEN LOADER UX_GB UX_GW UX_GT", i)
             IF LEN(id) = 0 THEN EXIT DO
             t = t + EXPD_swap$(CFX_qa_box$(ctx, id, 1, th), "CFXB", "EXPDB") + nl
         LOOP

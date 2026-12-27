@@ -111,6 +111,14 @@ else
 fi
 scroll_down $(( B_BX + B_BW / 2 )) "$(BY)"; settle "wheel on the dropdown"; bar
 [[ "$B_MODE" == 2 ]] && pass "wheel down on the dropdown: the next mode (2)" || fail "dropdown wheel: mode $B_MODE"
+# the ends are hard stops (Rick 2026-12-27), a middle click is NORMAL
+bw() { local i; for i in $(seq 1 "$2"); do "scroll_$1" $(( B_BX + B_BW / 2 )) "$(BY)"; wait_for 0.1 "wheel $1"; done; settle "the wheel $1 $2 times"; bar; }
+bw up 4; [[ "$B_MODE" == 0 ]] && pass "wheel up past the first: it stays on NORMAL" || fail "wheel up past NORMAL: mode $B_MODE"
+bw down 21; [[ "$B_MODE" == 18 ]] && pass "wheel down past the last: it stays on LUMINOSITY" || fail "wheel down past LUMINOSITY: mode $B_MODE"
+bw up 1; [[ "$B_MODE" == 17 ]] && pass "one up: COLOR" || fail "one up from the end: mode $B_MODE"
+middle_click $(( B_BX + B_BW / 2 )) "$(BY)"; settle "a middle click"; bar
+[[ "$B_MODE" == 0 ]] && pass "a middle click: NORMAL" || fail "a middle click: mode $B_MODE"
+bw down 2
 
 # --- eye: hide the visible ones, show them again ------------------------------
 L1=$(awk -v a="$L2" -v b="$L3" '$1=="LAYER" && $2!=a && $2!=b {print $2; exit}' "$DK_DUMP")

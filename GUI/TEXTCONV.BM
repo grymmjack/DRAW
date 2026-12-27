@@ -327,7 +327,7 @@ END FUNCTION
 ' The adjustments as they start: the picture as it is.
 SUB TC_adjust_reset
     TC.aBri = 0: TC.aCon = 0: TC.aGam = 1: TC.aSha = 0: TC.aHil = 0: TC.aPos = 0
-    TC.aInv = 0: TC.aHue = 0: TC.aSat = 0: TC.aVib = 0: TC.aShp = 0
+    TC.aInv = 0: TC.aHue = 0: TC.aSat = 0: TC.aVib = 0: TC.aShp = 0: TC.aBlur = 0: TC.aBlurK = 1
 END SUB
 
 ''
@@ -354,6 +354,7 @@ SUB TC_sl_setup
     TC_sl_add "HUE", "HUE", -1, 1, 0.01, 0, TC_F_NUM, TC_K_ALL, 2
     TC_sl_add "SATURATION", "SATURATION", -1, 3, 0.01, 0, TC_F_NUM, TC_K_ALL, 2
     TC_sl_add "VIBRANCE", "VIBRANCE", -1, 3, 0.01, 0, TC_F_NUM, TC_K_ALL, 2
+    TC_sl_add "BLUR", "BLUR", 0, 16, 0.25, 0, TC_F_NUM, TC_K_ALL, 2
     TC_sl_add "SHARPEN", "SHARPEN", 0, 4, 0.01, 0, TC_F_NUM, TC_K_ALL, 2
     TC_sl_add "INVERT", "INVERT", 0, 1, 0.01, 0, TC_F_NUM, TC_K_ALL, 2
     ' --- BLOCKS (column 2's other view, ANSI): how much each block is used (kaleidotron's F1-F8) ---
@@ -444,6 +445,8 @@ FUNCTION TC_get! (k AS STRING)
         CASE "SATURATION": r = TC.aSat
         CASE "VIBRANCE": r = TC.aVib
         CASE "SHARPEN": r = TC.aShp
+        CASE "BLUR": r = TC.aBlur
+        CASE "BLURKIND": r = TC.aBlurK
         CASE "INVERT": r = TC.aInv
         CASE "FONT8": r = TC.font8
         CASE "LOWER": r = TC.shifted
@@ -527,6 +530,8 @@ SUB TC_put (k AS STRING, v AS SINGLE)
         CASE "SATURATION": TC.aSat = v
         CASE "VIBRANCE": TC.aVib = v
         CASE "SHARPEN": TC.aShp = v
+        CASE "BLUR": TC.aBlur = v
+        CASE "BLURKIND": TC.aBlurK = _IIF(v = 0, 0, 1)
         CASE "INVERT": TC.aInv = v
         CASE "FONT8": TC.font8 = b
         CASE "LOWER": TC.shifted = b
@@ -701,8 +706,16 @@ END SUB
 FUNCTION TC_adj_sig$
     DIM r AS STRING
     r = STR$(TC.aBri) + STR$(TC.aCon) + STR$(TC.aGam) + STR$(TC.aSha) + STR$(TC.aHil) + STR$(TC.aPos) + STR$(TC.aInv) + STR$(TC.aHue) + STR$(TC.aSat) + STR$(TC.aVib) + STR$(TC.aShp)
-    IF TC.aBri = 0 _ANDALSO TC.aCon = 0 _ANDALSO ABS(TC.aGam - 1) < 0.0001 _ANDALSO TC.aSha = 0 _ANDALSO TC.aHil = 0 _ANDALSO TC.aPos < 2 _ANDALSO TC.aInv = 0 _ANDALSO TC.aHue = 0 _ANDALSO TC.aSat = 0 _ANDALSO TC.aVib = 0 _ANDALSO TC.aShp = 0 THEN r = ""
+    IF TC.aBlur > 0 THEN r = r + "B" + STR$(TC.aBlurK) + STR$(TC_blur_px!)
+    IF TC.aBri = 0 _ANDALSO TC.aCon = 0 _ANDALSO ABS(TC.aGam - 1) < 0.0001 _ANDALSO TC.aSha = 0 _ANDALSO TC.aHil = 0 _ANDALSO TC.aPos < 2 _ANDALSO TC.aInv = 0 _ANDALSO TC.aHue = 0 _ANDALSO TC.aSat = 0 _ANDALSO TC.aVib = 0 _ANDALSO TC.aShp = 0 _ANDALSO TC.aBlur <= 0 THEN r = ""
     TC_adj_sig$ = r
+END FUNCTION
+
+''
+' BLUR's radius in the source's pixels: the slider says it in pixels of the text art, so a preset
+' blurs a big picture as much as a small one.
+FUNCTION TC_blur_px!
+    TC_blur_px! = TC.aBlur * _MAX(_WIDTH(TC_SRC) / (TC_COLS * TC_cw%), _HEIGHT(TC_SRC) / (TC_ROWS * TC_GH))
 END FUNCTION
 
 ''
@@ -720,6 +733,7 @@ FUNCTION TC_adjusted&
     prm(0) = TC.aBri: prm(1) = TC.aCon: prm(2) = TC.aGam: prm(3) = TC.aSha: prm(4) = TC.aHil: prm(5) = TC.aPos
     prm(6) = TC.aInv: prm(7) = TC.aHue: prm(8) = TC.aSat: prm(9) = TC.aVib: prm(10) = TC.aShp
     m = _MEMIMAGE(TC_ADJ)
+    IF TC.aBlur > 0 THEN gj_soft_blur m.OFFSET, _WIDTH(TC_ADJ), _HEIGHT(TC_ADJ), TC_blur_px!, TC.aBlurK ' (first: POSTERIZE and SHARPEN work on the soft picture)
     gj_tc_adjust m.OFFSET, _WIDTH(TC_ADJ), _HEIGHT(TC_ADJ), _OFFSET(prm(0))
     _MEMFREE m
     TC_ADJ_KEY = k
@@ -1292,7 +1306,7 @@ FUNCTION TCP_keys$ (kind AS INTEGER)
             r = "COLUMNS ROWS FONT8 DITHER SMOOTH DETAIL GLYPHS LIGHT MEDIUM DARK HALVES ICE SWAP"
             r = r + " SQUARE HB_UP HB_DN HB_LT HB_RT USE_LIGHT USE_MEDIUM USE_DARK USE_SQUARE USE_UP USE_DN USE_LT USE_RT"
     END SELECT
-    TCP_keys$ = r + " ASPECT BRIGHTNESS CONTRAST GAMMA SHADOWS HIGHLIGHTS POSTERIZE HUE SATURATION VIBRANCE SHARPEN INVERT"
+    TCP_keys$ = r + " ASPECT BRIGHTNESS CONTRAST GAMMA SHADOWS HIGHLIGHTS POSTERIZE HUE SATURATION VIBRANCE BLUR BLURKIND SHARPEN INVERT"
 END FUNCTION
 
 ''
@@ -1628,6 +1642,7 @@ FUNCTION TC_html$ ()
     h = h + "<div show-if=" + q + "TAB = '0'" + q + ">"
     FOR i = 1 TO TC_SLN
         IF TC_SLCOL(i) = 2 THEN h = h + TC_row$(TC_SLK(i), "")
+        IF TC_SLK(i) = "BLUR" THEN h = h + "<div class='row' enable-if='BLUR > 0'><span class='nm'></span>" + TC_seg$("BLURKIND", "BM:", "0|1", "0|1", "BOX|GAUSSIAN", "") + "</div>"
     NEXT i
     h = h + "</div>"
     IF TC.kind = TC_ANSI THEN
@@ -1776,6 +1791,7 @@ SUB TC_push ()
     END IF
     TC_var "STAR", _IIF(TC_PRESET_MOD <> 0 _ANDALSO LEN(TC_PRESET) > 0, "1", "0")
     TC_var "NCOLUMNS", _IIF(TC.cols = 0, "1", "0"): TC_var "NROWS", _IIF(TC.rows = 0, "1", "0")
+    TC_var "BLURKIND", _TOSTR$(TC.aBlurK)
     TC_var "ADJN", _IIF(LEN(TC_adj_sig$) = 0, "1", "0"): TC_var "BLKN", _IIF(TC_blocks_neutral%, "1", "0")
     n = TC_locks_n%
     TC_pu_push ty
@@ -1936,6 +1952,7 @@ FUNCTION TC_pull% ()
         k = _IIF(TC.kind = TC_PETSCII, "LOWER", "FONT8"): v = UX_get$(k)
         IF VAL(v) <> ABS(TC_get!(k)) THEN TC_put k, VAL(v): r = TRUE: TC_mod
     END IF
+    v = UX_get$("BLURKIND"): IF VAL(v) <> TC.aBlurK THEN TC.aBlurK = VAL(v): r = TRUE: TC_mod
     IF TC.kind = TC_PETSCII THEN
         v = UX_get$("PALETTE")
         IF VAL(v) <> TC.c64pal THEN TC_put "PALETTE", VAL(v): r = TRUE: TC_mod
@@ -2557,6 +2574,7 @@ FUNCTION TC_hint$ (nm AS STRING)
             CASE "HUE": r = "TURN THE HUES (1 = HALF WAY ROUND)"
             CASE "SATURATION": r = "MORE / LESS COLOUR: MUTED PICTURES REACH THE 16 COLOURS (0 = AS IT IS, -1 = GREY)"
             CASE "VIBRANCE": r = "MORE COLOUR IN THE MUTED PARTS ONLY (0 = AS IT IS)"
+            CASE "BLUR": r = "SOFTER BEFORE MATCHING, IN PIXELS OF THE TEXT ART (0 = OFF): LESS NOISE, CALMER CHARACTERS"
             CASE "SHARPEN": r = "SHARPER EDGES BEFORE MATCHING (0 = OFF)"
             CASE "INVERT": r = "THE PICTURE INVERTED (1 = A NEGATIVE)"
         END SELECT
@@ -2584,6 +2602,8 @@ FUNCTION TC_hint$ (nm AS STRING)
         CASE "C:0": r = "ANY COLOR, THE BEST ONES IF THERE ARE TOO MANY (A LAYER HAS ROOM FOR 256)"
         CASE "C:1": r = "THE 256 COLORS OLDER TERMINALS HAVE"
         CASE "C:2": r = "ONLY THE COLORS OF THE PALETTE STRIP"
+        CASE "BM:0": r = "BOX: THE PLAIN MEAN OF THE PIXELS AROUND EACH ONE. FLAT AND BLOCKY"
+        CASE "BM:1": r = "GAUSSIAN: THE NEAR PIXELS COUNT MOST. SMOOTH"
         CASE "BH:0": r = "LETTERS ON BLACK: BRIGHT PLACES TAKE THE ONES WITH THE MOST INK"
         CASE "BH:1": r = "LETTERS ON THE COLOR OF THE CELL'S DARK PARTS: THE PICTURE SHOWS BETWEEN THEM"
         CASE "PGV:PREV", "PGV:NEXT": r = "THE PAGE THE GRID SHOWS. CLICK ONE CHARACTER ON A PAGE NOT IN USE: ONLY THAT ONE IS"
@@ -2905,9 +2925,9 @@ FUNCTION TC_qa_name$ (i AS LONG)
     DIM n AS STRING
     n = VEC_word$("K:ANSI K:ASCII K:PETSCII K:UNICODE P:LIST P:PREV P:NEXT P:SAVE P:SAVEAS P:DELETE FIT AUTOH G:40X25 G:50X15 G:60X20 G:80X25 G:80X50 G:132X50 G:160X80 F:16 F:8 F:UP F:LO PL:0 PL:1 PL:2 PL:3 ICE SWAP BGAUTO " + _
         "A:COLOUR A:INVERT A:UPPER A:BLOCKS A:BOX A:CONTROL ONLY ONLYX W:0 W:1 W:2 ARESET BRESET PK:GRID PK:ALL PK:NONE PK:INV BK:LIGHT BK:MEDIUM BK:DARK BK:SQUARE BK:HALVES BK:HB_UP BK:HB_DN BK:HB_LT BK:HB_RT " + _
-        "LK:0 LK:1 LK:2 LK:3 LK:4 LK:5 LK:6 LK:7 LK:8 LK:NONE VW:0 VW:1 VW:2 VW:3 Z:FIT Z:50 Z:100 Z:200 AA NINE RESET CONVERT CANCEL U:0 U:1 U:2 U:3 U:4 U:5 C:0 C:1 C:2 PG:START PG:1 PG:2 PG:13 PG:16 ASPECT BH:0 BH:1 PG:12 PGV:PREV PGV:NEXT PGS:1 PGS:13", i)
+        "LK:0 LK:1 LK:2 LK:3 LK:4 LK:5 LK:6 LK:7 LK:8 LK:NONE VW:0 VW:1 VW:2 VW:3 Z:FIT Z:50 Z:100 Z:200 AA NINE RESET CONVERT CANCEL U:0 U:1 U:2 U:3 U:4 U:5 C:0 C:1 C:2 PG:START PG:1 PG:2 PG:13 PG:16 ASPECT BH:0 BH:1 PG:12 PGV:PREV PGV:NEXT PGS:1 PGS:13 BM:0 BM:1", i)
     IF LEN(n) = 0 THEN
-        i = i - 101
+        i = i - 103
         IF i \ 3 + 1 > TC_SLN THEN
             i = i - TC_SLN * 3
             IF i \ 4 + 1 > LEN(TC_PU_LIST) \ 2 THEN EXIT FUNCTION
@@ -2916,7 +2936,7 @@ FUNCTION TC_qa_name$ (i AS LONG)
         ELSE
             n = MID$("L:S:V:", (i MOD 3) * 2 + 1, 2) + TC_SLK(i \ 3 + 1)
         END IF
-        i = i + 101
+        i = i + 103
     END IF
     TC_qa_name$ = n
 END FUNCTION

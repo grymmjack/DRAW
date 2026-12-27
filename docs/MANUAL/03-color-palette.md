@@ -150,7 +150,7 @@ Click the palette name above the strip to open the dropdown. The round mark show
 Palette workflows DRAW supports natively:
 
 - **Download from Lospec** — DRAW can fetch palettes from [Lospec's online database](https://lospec.com/palette-list) directly (**PALETTE → Load from Lospec...**). Type a name and press `Enter`. Click a palette to see its colors and who made it, or tick several. **DOWNLOAD** takes the ticked ones, or else the one you clicked. With **USE IT RIGHT AWAY** ticked it becomes the palette at once.
-- **Create palette from existing image** (PALETTE menu, *Create Palette from Image...* in the command palette) — the colors you see in the picture, as a new palette. Set **MAX COLORS** and the window shows the palette it will make. If the picture has more, the first ones from the top left are taken.
+- **Create palette from existing image** (PALETTE menu, *Create Palette from Image...* in the command palette) — the colors you see in the picture, as a new palette. The window shows the palette it will make. **MAX COLORS** is how many you get at most: the ones that stand for the whole picture best, so a small bright area gets its color too. **DOWNSAMPLE IMAGE** makes the picture 2, 4 or 8 times smaller first, and **SAMPLE RECT** then cuts it into squares of 1 to 16 pixels and takes one color, the average, from each: noise and stray pixels go. Both are set for you by the size of the picture, and stay off for pixel art with few colors, whose own colors are taken as they are.
 - **Import / Export `.gpl`** — interchange with GIMP, Aseprite, Krita.
 - **Remap existing artwork** (*Remap to Palette...*) — recolor a finished piece into another palette. It remaps every visible layer, and one undo takes it back.
 
@@ -161,6 +161,8 @@ Palette workflows DRAW supports natively:
 3. Drag a color from **PALETTE** onto a row, or click a row and then a color. Drag one row onto another to swap where they go. A row you set has a yellow dot; right-click it to go back to the nearest color.
 4. You can also click a color in the preview to find its row.
 5. **UNDO** (or `Ctrl+Z`) takes back the last match, **ALL TO NEAREST** all of them.
+
+**POSTERIZE FIRST** cuts the picture down to a few steps of red, green and blue before it goes to the palette. It has the controls of the *Posterize* effect: **LEVELS**, and a **LEVEL DITHER** with its **LEVEL STRENGTH**, which mixes the steps. Colors you matched by hand keep their match.
 
 With a **DITHER** (and its **STRENGTH**), the colors you matched stay solid and the others dither. A **PRESET** keeps your matches along with the palette, and `Ctrl+F` does the last remap again.
 

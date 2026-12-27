@@ -61,5 +61,17 @@ TYPE UXW_LIST_OBJ
     last AS LONG    ' the click before, for dbl
     t    AS DOUBLE
 END TYPE
+''
+' A window dragged bigger or smaller by its right / bottom edge or corner: UXW_sizing% each frame
+' after DIALOG_poll_mouse, UXW_grip after the form is drawn.
+TYPE UXW_SIZE_OBJ
+    minW AS INTEGER
+    minH AS INTEGER
+    drag AS INTEGER ' 1 the right edge, 2 the bottom, 3 the corner; 0 = not held
+    gx   AS INTEGER ' how far in from the edge it is held
+    gy   AS INTEGER
+    cur  AS STRING  ' the pointer's shape now
+END TYPE
+
 CONST UXW_LIST_ROW = 13
 CONST UXW_LIST_SB = 8 ' its bar

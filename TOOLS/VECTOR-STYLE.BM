@@ -107,6 +107,7 @@ END SUB
 ' recorded when it is up.
 SUB VECS_tick
     DIM f AS _UNSIGNED LONG, b AS _UNSIGNED LONG, op AS INTEGER
+    VECS_wheel_tick
     f = VECS_fg~&: b = VECS_bg~&: VECB_tick
     IF VFL_tick% THEN VECS.seen = -1: EXIT SUB ' (the Fill tool's handles are up: TOOLS/VECTOR-FILL)
     IF CURRENT_TOOL% = TOOL_GRADIENT THEN VECS.seen = -1: VGR_tick: EXIT SUB ' (a colour is its stops': TOOLS/VECTOR-GRAD)
@@ -129,6 +130,78 @@ SUB VECS_tick
     IF VECS.pend = 0 _ORELSE MOUSE.B1% <> 0 _ORELSE MOUSE.B2% <> 0 THEN EXIT SUB
     op = VECS.pend: VECS.pend = 0
     IF VECA_has% THEN VECS_do op, VECS_label$(op), -1 ELSE VECX_BEFORE = ""
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' Ctrl+Shift+wheel over a stroke (or the outline of an object that has none), any tool: its width, a
+' pixel a tick, from none up. Over one of several selected objects: all of them. The object stays the
+' one while the pointer does not leave it, also when its stroke got too thin to be under it. FALSE = no
+' stroke there.
+FUNCTION VECS_wheel% (rawX AS INTEGER, rawY AS INTEGER, delta AS INTEGER)
+    DIM i AS LONG, j AS LONG, what AS INTEGER, n AS INTEGER
+    IF MODIFIERS.ctrl% = 0 _ORELSE MODIFIERS.shift% = 0 _ORELSE MODIFIERS.alt% <> 0 _ORELSE delta = 0 THEN EXIT FUNCTION
+    IF MOUSE.B1% _ORELSE MOUSE.B2% _ORELSE TRANSFORM.ACTIVE _ORELSE ANIM_LB_showing% _ORELSE ANIM_PLAY.playing <> 0 THEN EXIT FUNCTION
+    IF VECA_open%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    IF REGION_hit_test%(rawX, rawY) > REGION_CANVAS THEN EXIT FUNCTION
+    IF VECS.wid <> 0 _ANDALSO VECS.wlay = LAYERS(CURRENT_LAYER%).historyId& THEN
+        IF ABS(rawX - VECS.wx) < 8 _ANDALSO ABS(rawY - VECS.wy) < 8 THEN i = VEC_idx&(VECS.wid)
+    END IF
+    IF i = 0 THEN
+        i = VEC_pick&(MOUSE.FX, MOUSE.FY, VECA_tol#, 1, what): IF i = 0 _ORELSE what <> 2 THEN EXIT FUNCTION
+        IF VECS.wid <> 0 _ANDALSO VECS.wid <> VEC_O(i).id THEN VECS_wheel_end: i = VEC_pick&(MOUSE.FX, MOUSE.FY, VECA_tol#, 1, what)
+        IF i = 0 THEN EXIT FUNCTION
+        IF VECS.wid = 0 THEN VECS.wk = VEC_P_NONE: VECS.wg = "": VECX_begin CURRENT_LAYER%
+        VECS.wx = rawX: VECS.wy = rawY
+    END IF
+    VECS.wid = VEC_O(i).id: VECS.wlay = LAYERS(CURRENT_LAYER%).historyId&: VECS.wt = TIMER(.001)
+    VECS_wheel% = -1
+    IF VEC_O(i).sk <> VEC_P_NONE THEN VECS.wk = VEC_O(i).sk: VECS.wg = VEC_O(i).sg
+    n = -delta ' (the wheel up: wider)
+    IF VEC_in_sel%(i) THEN
+        FOR j = 1 TO VEC_N
+            IF VEC_O(j).kind <> VEC_GROUP THEN IF VEC_in_sel%(j) THEN VECS_widen j, n
+        NEXT j
+    ELSE
+        VECS_widen i, n
+    END IF
+    STATUS_flash "STROKE: " + _IIF(VEC_O(i).sk = VEC_P_NONE, "NONE", VEC_f$(VEC_O(i).sw) + " PX")
+    VECA.slow = 0: VECA_live
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE: GUI_NEEDS_REDRAW% = TRUE
+END FUNCTION
+
+''
+' Object i's stroke n pixels wider (to whole pixels), at 0 none; from none: the paint it had, else FG.
+SUB VECS_widen (i AS LONG, n AS INTEGER)
+    DIM w AS DOUBLE
+    IF VEC_O(i).sk <> VEC_P_NONE THEN w = VEC_O(i).sw
+    IF n > 0 THEN w = INT(w + .001) + n ELSE w = -INT(-(w - .001)) + n
+    IF w <= 0 THEN VEC_O(i).sk = VEC_P_NONE: EXIT SUB
+    IF VEC_O(i).sk = VEC_P_NONE THEN
+        IF VEC_O(i).id = VECS.wid _ANDALSO VECS.wk <> VEC_P_NONE THEN
+            VEC_O(i).sk = VECS.wk: VEC_O(i).sg = VECS.wg
+        ELSE
+            VEC_O(i).sk = VEC_P_FLAT: VEC_O(i).sg = "": IF _ALPHA32(VECS_fg~&) THEN VEC_O(i).sc = VECS_fg~&
+        END IF
+        IF _ALPHA32(VEC_O(i).sc) = 0 THEN VEC_O(i).sc = _RGB32(0, 0, 0)
+    END IF
+    VEC_O(i).sw = w
+END SUB
+
+''
+' One undo step for the turns up to now, once the keys are up, the wheel rests or something else begins.
+SUB VECS_wheel_tick
+    IF VECS.wid = 0 THEN EXIT SUB
+    IF MODIFIERS.ctrl% <> 0 _ANDALSO MODIFIERS.shift% <> 0 _ANDALSO MOUSE.B1% = 0 _ANDALSO MOUSE.B2% = 0 _ANDALSO ABS(TIMER(.001) - VECS.wt) < VECS_WHEEL_S THEN EXIT SUB
+    VECS_wheel_end
+END SUB
+
+SUB VECS_wheel_end
+    DIM ok AS INTEGER
+    ok = (VECS.wlay = LAYERS(CURRENT_LAYER%).historyId&): VECS.wid = 0
+    IF ok THEN IF VECA_open%(CURRENT_LAYER%) = 0 THEN ok = 0
+    IF ok = 0 THEN VECX_BEFORE = "": EXIT SUB
+    VECX_commit CURRENT_LAYER%, "Stroke Width": HISTORY_saved_this_frame% = TRUE
     SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
 END SUB
 

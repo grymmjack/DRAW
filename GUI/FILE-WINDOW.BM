@@ -531,7 +531,44 @@ FUNCTION FLW_cols% () ' pictures in a row
 END FUNCTION
 
 FUNCTION FLW_cell_h% ()
-    FLW_cell_h% = _IIF(FD_CFG.viewMode = FD_VIEW_THUMBNAILS, FD_CFG.thumbSize * 3 \ 4 + 19, FLW_ROW)
+    FLW_cell_h% = _IIF(FD_CFG.viewMode = FD_VIEW_THUMBNAILS, FD_CFG.thumbSize * 3 \ 4 + 19, FLW_ROW - 12 + 12 * FLW_iz%(FD_CFG.viewMode))
+END FUNCTION
+
+''
+' How big the icons are, 1-FLW_IZ_MAX (Ctrl+wheel over them, kept in the config): of a view (FD_VIEW_*), -1 = the places.
+FUNCTION FLW_iz% (vw AS INTEGER)
+    DIM z AS INTEGER
+    SELECT CASE vw
+        CASE -1: z = CFG.FILE_ICONS_PLACES%
+        CASE FD_VIEW_DETAILS: z = CFG.FILE_ICONS_DETAILS%
+        CASE ELSE: z = CFG.FILE_ICONS_LIST%
+    END SELECT
+    FLW_iz% = _MAX(1, _MIN(FLW_IZ_MAX, z))
+END FUNCTION
+
+SUB FLW_iz_step (vw AS INTEGER, wheel AS INTEGER) ' the wheel up: bigger
+    DIM z AS INTEGER
+    z = _MAX(1, _MIN(FLW_IZ_MAX, FLW_iz%(vw) - SGN(wheel)))
+    IF z = FLW_iz%(vw) THEN EXIT SUB
+    SELECT CASE vw
+        CASE -1: CFG.FILE_ICONS_PLACES% = z
+        CASE FD_VIEW_DETAILS: CFG.FILE_ICONS_DETAILS% = z
+        CASE ELSE: CFG.FILE_ICONS_LIST% = z
+    END SELECT
+    CONFIG_save ' (now, not only when DRAW is quit)
+END SUB
+
+''
+' Place i's row: how high (a heading keeps its height), its y from the top of the list.
+FUNCTION FLW_pl_h% (i AS INTEGER)
+    FLW_pl_h% = FLW_ROW - 12 + 12 * _IIF(FLW_PL(i).head, 1, FLW_iz%(-1))
+END FUNCTION
+
+FUNCTION FLW_pl_y& (i AS INTEGER)
+    DIM k AS INTEGER, y AS LONG
+    y = 2
+    FOR k = 1 TO i - 1: y = y + FLW_pl_h%(k): NEXT k
+    FLW_pl_y& = y
 END FUNCTION
 
 ''
@@ -559,7 +596,7 @@ FUNCTION FLW_row_at& (x AS LONG, y AS LONG)
         IF x < 3 _ORELSE y + FD_STATE.scrollOffset < 3 _ORELSE (x - 3) \ w >= c THEN EXIT FUNCTION
         i = ((y + FD_STATE.scrollOffset - 3) \ FLW_cell_h%) * c + (x - 3) \ w
     ELSE
-        i = (y - FLW_hdr% + FD_STATE.scrollOffset) \ FLW_ROW
+        i = (y - FLW_hdr% + FD_STATE.scrollOffset) \ FLW_cell_h%
     END IF
     IF i < FD_STATE.visibleCount THEN FLW_row_at& = i
 END FUNCTION
@@ -569,11 +606,11 @@ SUB FLW_scroll_range
     IF FD_CFG.viewMode = FD_VIEW_THUMBNAILS THEN
         c = FLW_cols%: total = ((FD_STATE.visibleCount + c - 1) \ c) * FLW_cell_h% + 6
     ELSE
-        total = CLNG(FD_STATE.visibleCount) * FLW_ROW
+        total = CLNG(FD_STATE.visibleCount) * FLW_cell_h%
     END IF
     FD_STATE.maxScroll = _MAX(0, total - (FD_STATE.contentH - FLW_hdr%))
     FD_STATE.scrollOffset = _MAX(0, _MIN(FD_STATE.maxScroll, FD_STATE.scrollOffset))
-    FLW.plMax = _MAX(0, CLNG(FLW.plN) * FLW_ROW + 4 - FD_STATE.placesH)
+    FLW.plMax = _MAX(0, FLW_pl_y&(FLW.plN + 1) + 2 - FD_STATE.placesH)
     FLW.plTop = _MAX(0, _MIN(FLW.plMax, FLW.plTop))
 END SUB
 
@@ -673,23 +710,24 @@ FUNCTION FLW_sel_bg~&
 END FUNCTION
 
 SUB FLW_draw_places
-    DIM i AS INTEGER, y AS LONG, w AS LONG, c AS _UNSIGNED LONG
+    DIM i AS INTEGER, y AS LONG, w AS LONG, c AS _UNSIGNED LONG, h AS LONG, z AS INTEGER
+    z = FLW_iz%(-1)
     FLW_pane FLW.plImg, FD_STATE.placesW, FD_STATE.placesH, THEME.FILE_DIALOG_places_bg
     w = FD_STATE.placesW - _IIF(FLW.plMax > 0, FLW_SB, 0)
     FOR i = 1 TO FLW.plN
-        y = 2 + (i - 1) * FLW_ROW - FLW.plTop
-        IF y < -FLW_ROW _ORELSE y >= FD_STATE.placesH THEN _CONTINUE
+        y = FLW_pl_y&(i) - FLW.plTop: h = FLW_pl_h%(i)
+        IF y < -h _ORELSE y >= FD_STATE.placesH THEN _CONTINUE
         IF FLW_PL(i).head THEN
             FLW_text 5, y + 4, FLW_PL(i).label, w - 8, THEME.DIALOG_section_fg~&, 0
         ELSE
             c = THEME.FILE_DIALOG_fg
             IF FLW_PL(i).path = FLW.cur THEN
-                LINE (0, y)-(w - 1, y + FLW_ROW - 1), FLW_sel_bg~&, BF: c = _RGB32(255, 255, 255)
+                LINE (0, y)-(w - 1, y + h - 1), FLW_sel_bg~&, BF: c = _RGB32(255, 255, 255)
             ELSEIF i = FLW.plHover THEN
-                LINE (0, y)-(w - 1, y + FLW_ROW - 1), THEME.FILE_DIALOG_hover_bg, BF
+                LINE (0, y)-(w - 1, y + h - 1), THEME.FILE_DIALOG_hover_bg, BF
             END IF
-            FLW_icon FLW_PL(i).icon, 5, y + 1, 1
-            FLW_text 21, y + 3, _IIF(FLW_PL(i).own, FLW_PL(i).label, UCASE$(FLW_PL(i).label)), w - 23, c, 0
+            FLW_icon FLW_PL(i).icon, 5, y + 1, z
+            FLW_text 9 + 12 * z, y + (h - 9) \ 2, _IIF(FLW_PL(i).own, FLW_PL(i).label, UCASE$(FLW_PL(i).label)), w - 11 - 12 * z, c, 0
         END IF
     NEXT i
     FLW_bar FD_STATE.placesW, 0, FD_STATE.placesH, FLW.plTop, FLW.plMax, FLW.held = FLW_H_PLACES
@@ -698,26 +736,26 @@ END SUB
 ''
 ' DETAILS' columns: the x and the width of field k (FD_SORT_*).
 SUB FLW_column (k AS INTEGER, x AS LONG, w AS LONG)
-    DIM r AS LONG
-    r = FD_STATE.contentW - FLW_SB - 4
+    DIM r AS LONG, x0 AS LONG
+    r = FD_STATE.contentW - FLW_SB - 4: x0 = 8 + 12 * FLW_iz%(FD_VIEW_DETAILS)
     SELECT CASE k
         CASE FD_SORT_DATE: w = 70: x = r - 70
         CASE FD_SORT_SIZE: w = 42: x = r - 118
         CASE FD_SORT_TYPE: w = 46: x = r - 170
-        CASE ELSE: x = 20: w = r - 176 - 20
+        CASE ELSE: x = x0: w = r - 176 - x0
     END SELECT
     IF FD_STATE.contentW < 290 THEN ' (a narrow window: the name first, then the date)
         IF k = FD_SORT_TYPE THEN w = 0
-        IF k = FD_SORT_NAME THEN w = r - 124 - 20
+        IF k = FD_SORT_NAME THEN w = r - 124 - x0
     END IF
     IF FD_STATE.contentW < 220 THEN
         IF k = FD_SORT_SIZE THEN w = 0
-        IF k = FD_SORT_NAME THEN w = r - 76 - 20
+        IF k = FD_SORT_NAME THEN w = r - 76 - x0
     END IF
 END SUB
 
 SUB FLW_draw_list
-    DIM i AS LONG, e AS LONG, x AS LONG, y AS LONG, w AS LONG, h AS LONG, c AS _UNSIGNED LONG, c2 AS _UNSIGNED LONG, k AS INTEGER, cx AS LONG, cw AS LONG, t AS STRING, i0 AS LONG, i1 AS LONG, ph AS LONG, dimmed AS INTEGER
+    DIM i AS LONG, e AS LONG, x AS LONG, y AS LONG, w AS LONG, h AS LONG, c AS _UNSIGNED LONG, c2 AS _UNSIGNED LONG, k AS INTEGER, cx AS LONG, cw AS LONG, t AS STRING, i0 AS LONG, i1 AS LONG, ph AS LONG, dimmed AS INTEGER, ty AS LONG
     FLW_pane FLW.liImg, FD_STATE.contentW, FD_STATE.contentH, THEME.FILE_DIALOG_list_bg
     FLW_cell 0, x, y, w, h
     k = 1: IF FD_CFG.viewMode = FD_VIEW_THUMBNAILS THEN k = FLW_cols%
@@ -744,20 +782,20 @@ SUB FLW_draw_list
             END IF
             FLW_text x + 2, y + ph + 6, t, w - 4, c, 2
         ELSE
-            FLW_icon FLW_icon_of%(e), 4, y + 1, 1
+            k = FLW_iz%(FD_CFG.viewMode): FLW_icon FLW_icon_of%(e), 4, y + 1, k: ty = y + (h - 9) \ 2
             IF FD_CFG.viewMode = FD_VIEW_DETAILS THEN
-                FLW_column FD_SORT_NAME, cx, cw: FLW_text cx, y + 3, t, cw, c, 0
-                FLW_column FD_SORT_TYPE, cx, cw: FLW_text cx, y + 3, _IIF(FD_entries(e).isDirectory, "FOLDER", UCASE$(RTRIM$(FD_entries(e).extension))), cw, c2, 1
-                IF FD_entries(e).isDirectory = 0 THEN FLW_column FD_SORT_SIZE, cx, cw: FLW_text cx, y + 3, FD_FS_format_size$(FD_entries(e).fileSize), cw, c2, 1
-                FLW_column FD_SORT_DATE, cx, cw: FLW_text cx, y + 3, FLW_age$(FD_entries(e).modifiedTime), cw, c2, 1
+                FLW_column FD_SORT_NAME, cx, cw: FLW_text cx, ty, t, cw, c, 0
+                FLW_column FD_SORT_TYPE, cx, cw: FLW_text cx, ty, _IIF(FD_entries(e).isDirectory, "FOLDER", UCASE$(RTRIM$(FD_entries(e).extension))), cw, c2, 1
+                IF FD_entries(e).isDirectory = 0 THEN FLW_column FD_SORT_SIZE, cx, cw: FLW_text cx, ty, FD_FS_format_size$(FD_entries(e).fileSize), cw, c2, 1
+                FLW_column FD_SORT_DATE, cx, cw: FLW_text cx, ty, FLW_age$(FD_entries(e).modifiedTime), cw, c2, 1
             ELSE
-                FLW_text 20, y + 3, t, w - 24, c, 0
+                FLW_text 8 + 12 * k, ty, t, w - 12 - 12 * k, c, 0
             END IF
         END IF
     NEXT i
     IF FD_STATE.visibleCount = 0 THEN
         t = "NOTHING HERE"
-        IF FLW.mode = FLW_FOLDER THEN t = "NO FOLDERS IN HERE. NEW FOLDER MAKES ONE"
+        IF FLW.mode = FLW_FOLDER THEN t = "NO FOLDERS IN HERE. THE + MAKES ONE"
         IF LEN(FLW.find) THEN t = "NOTHING WITH " + CHR$(34) + FLW.find + CHR$(34) + " IN ITS NAME"
         FLW_text 8, FLW_hdr% + 12, t, FD_STATE.contentW - 16, THEME.FILE_DIALOG_fg, 0
     END IF
@@ -862,7 +900,7 @@ SUB FLW_draw_preview
         ELSEIF FD_PV_LATER THEN
             FLW_pv_line "JUST A MOMENT...", y, g
         ELSE
-            k = _MAX(1, _MIN(3, _MIN(w, h) \ 16))
+            k = _MAX(1, _MIN(8, _MIN(w, h) \ 18)) ' (as big as the pane lets it)
             FLW_icon FLW_icon_of%(e), 6 + (w - 12 * k) \ 2, y + 6, k: y = y + 12 * k + 16
         END IF
         IF ctl THEN FLW_player y: y = y + ctl + 2
@@ -967,12 +1005,40 @@ SUB FLW_panes (img AS LONG)
     _PUTIMAGE (FD_STATE.placesX, FD_STATE.contentY), FLW.plImg, img
     _PUTIMAGE (FD_STATE.contentX, FD_STATE.contentY), FLW.liImg, img
     IF FD_STATE.previewW >= 8 THEN _PUTIMAGE (FD_STATE.previewX, FD_STATE.previewY), FLW.pvImg, img
-    _DEST img ' (the line that a press would take)
-    SELECT CASE FLW.lineAt
-        CASE FLW_H_LEFT: LINE (FD_STATE.contentX - 3, FD_STATE.contentY)-STEP(1, FD_STATE.contentH - 1), THEME.FILE_DIALOG_value_fg, BF
-        CASE FLW_H_RIGHT: LINE (FD_STATE.previewX - 3, FD_STATE.contentY)-STEP(1, FD_STATE.contentH - 1), THEME.FILE_DIALOG_value_fg, BF
-        CASE FLW_H_STACK: LINE (FD_STATE.previewX, FD_STATE.previewY - 3)-STEP(FD_STATE.previewW - 1, 1), THEME.FILE_DIALOG_value_fg, BF
-    END SELECT
+    _DEST img ' (the lines between the panes; the one a press would take is lit)
+    FLW_divider FD_STATE.contentX - 3, FD_STATE.contentY, FD_STATE.contentH, FALSE, (FLW.lineAt = FLW_H_LEFT)
+    IF FD_STATE.previewW < 8 THEN EXIT SUB
+    IF FLW.mode = FLW_PANEL _ANDALSO FD_STATE.pvStack <> 0 THEN
+        FLW_divider FD_STATE.previewX, FD_STATE.previewY - 3, FD_STATE.previewW, TRUE, (FLW.lineAt = FLW_H_STACK)
+    ELSE
+        FLW_divider FD_STATE.previewX - 3, FD_STATE.contentY, FD_STATE.contentH, FALSE, (FLW.lineAt = FLW_H_RIGHT)
+    END IF
+END SUB
+
+''
+' A line that can be dragged: faint, with three dots in its middle (flat = across); lit under the
+' mouse. n = how long it is.
+SUB FLW_divider (x AS LONG, y AS LONG, n AS LONG, flat AS INTEGER, lit AS INTEGER)
+    DIM c AS _UNSIGNED LONG, faint AS _UNSIGNED LONG, m AS LONG, i AS INTEGER
+    IF n < 1 THEN EXIT SUB
+    c = THEME.FILE_DIALOG_value_fg
+    IF lit THEN
+        IF flat THEN LINE (x, y)-STEP(n - 1, 1), c, BF ELSE LINE (x, y)-STEP(1, n - 1), c, BF
+        EXIT SUB
+    END IF
+    faint = _RGBA32(_RED32(c), _GREEN32(c), _BLUE32(c), 44): c = _RGBA32(_RED32(c), _GREEN32(c), _BLUE32(c), 176)
+    m = n \ 2 - 5 ' (three dots of 2 x 2, 2 apart: 10 long)
+    IF m < 6 THEN
+        IF flat THEN LINE (x, y)-STEP(n - 1, 0), faint ELSE LINE (x, y)-STEP(0, n - 1), faint
+        EXIT SUB
+    END IF
+    IF flat THEN
+        LINE (x, y)-STEP(m - 4, 0), faint: LINE (x + m + 13, y)-(x + n - 1, y), faint
+        FOR i = 0 TO 2: LINE (x + m + i * 4, y - 1)-STEP(1, 1), c, BF: NEXT i
+    ELSE
+        LINE (x, y)-STEP(0, m - 4), faint: LINE (x, y + m + 13)-(x, y + n - 1), faint
+        FOR i = 0 TO 2: LINE (x, y + m + i * 4)-STEP(1, 1), c, BF: NEXT i
+    END IF
 END SUB
 
 ' =============================================================================
@@ -980,14 +1046,20 @@ END SUB
 ' =============================================================================
 
 ''
+' The arrow of UP, drawn as the < and > of its neighbours: three rows of a pixel or two.
+FUNCTION FLW_up$
+    FLW_up$ = "<span class='upa'><span style='width: 0px; border-right-width: 0px;'></span><span style='width: 1px;'></span><span style='width: 3px;'></span></span>"
+END FUNCTION
+
+''
 ' What the window's form and the panel's share.
 FUNCTION FLW_css$
-    FLW_css$ = ARTW_css$ + " form { padding: 6px; } button { white-space: nowrap; } .bar { display: flex; flex-direction: row; align-items: center; flex: 0 0 auto; margin-bottom: 5px; } .bar button { padding: 2px 6px; } .bar .g { margin-right: 8px; display: flex; flex-direction: row; }" + _
-        " .bar .ck { margin: 0 0 0 10px; white-space: nowrap; } .bar #UP { padding: 1px 4px; margin-right: 5px; height: 18px; } #UP img { width: 12px; height: 12px; } .ux-segmented button.ux-pressed { background-color: #46648c; color: #ffffff; }" + _
+    FLW_css$ = ARTW_css$ + " form { padding: 6px; } button { white-space: nowrap; } .bar { display: flex; flex-direction: row; align-items: center; flex: 0 0 auto; margin-bottom: 5px; } .bar button { padding: 0 6px; } .bar button, .bar #CR, .bar #PATH, .bar #FIND { box-sizing: border-box; height: 18px; min-height: 18px; max-height: 18px; } .bar button { line-height: 16px; } .bar .g { margin-right: 8px; display: flex; flex-direction: row; }" + _
+        " .bar .ck { margin: 0 0 0 10px; white-space: nowrap; } .upa { display: inline-block; width: 5px; margin: 0 0 1px 0; } .upa span { display: block; height: 1px; margin: 0 auto; border: 0px var(--ux-fg); border-left-width: 1px; border-right-width: 1px; } #UP[disabled] .upa span { border-color: var(--ux-dim); } .ux-segmented button.ux-pressed { background-color: #46648c; color: #ffffff; }" + _
         " #CR { flex: 1 1 0; min-width: 0; height: 18px; display: flex; flex-direction: row; align-items: center; background-color: var(--ux-field); border: 1px solid var(--ux-border); overflow: hidden; } #CR a { flex: 0 0 auto; height: 16px; line-height: 16px; padding: 0 4px; color: var(--theme-dialog-label-fg); text-decoration: none; cursor: pointer; white-space: nowrap; } #CR a:hover { background-color: #ffffff20; color: #ffffff; } #CR a.rest { flex: 1 1 0; min-width: 0; padding: 0; } #CR a.rest:hover { background-color: transparent; } #CR i { flex: 0 0 auto; line-height: 16px; color: var(--theme-dialog-toggle-fg); }" + _
-        " #PATH { flex: 1 1 0; min-width: 0; height: 18px; } #MK { margin: 0 5px; } #FIND { flex: 0 0 92px; width: 92px; height: 18px; }" + _
+        " #PATH { flex: 1 1 0; min-width: 0; height: 18px; line-height: 14px; } #MK { margin: 0 5px; } #MK img { vertical-align: middle; } #FIND { flex: 0 0 92px; width: 92px; height: 18px; line-height: 14px; }" + _
         " .tb { margin: 0 -1px 0 0; } .tb.on { background-color: #46648c; color: #ffffff; } .pane { display: flex; flex-direction: row; flex: 1 1 0; min-height: 40px; } #LI { flex: 1 1 0; min-width: 40px; } .gap { flex: 0 0 4px; width: 4px; }" + _
-        " .bot { flex: 0 0 auto; margin-top: 5px; } .bot .row { min-height: 18px; margin: 2px 0; align-items: flex-start; } .bot .row > .nm { flex: 0 0 48px; margin-top: 4px; } .bot .row > input { height: 18px; } #TY { flex: 1 1 0; min-width: 0; display: flex; flex-direction: row; flex-wrap: wrap; } #TY button { padding: 2px 6px; margin: 0 -1px -1px 0; } .bot .to { flex: 1 1 0; min-width: 0; height: 14px; line-height: 14px; margin-top: 4px; white-space: nowrap; overflow: hidden; color: var(--theme-dialog-label-fg); }" + _
+        " .bot { flex: 0 0 auto; margin-top: 5px; } .bot .row { min-height: 18px; margin: 2px 0; align-items: flex-start; } .bot .row > .nm { flex: 0 0 48px; margin-top: 4px; } .bot .row > input { height: 18px; line-height: 14px; } #TY { flex: 1 1 0; min-width: 0; display: flex; flex-direction: row; flex-wrap: wrap; } #TY button { padding: 2px 6px; margin: 0 -1px -1px 0; } .bot .to { flex: 1 1 0; min-width: 0; height: 14px; line-height: 14px; margin-top: 4px; white-space: nowrap; overflow: hidden; color: var(--theme-dialog-label-fg); }" + _
         " .say.good { color: #8be28b; }" + FXW_button_css$("REPLACE", DLG_BTN_DANGER) + FXW_button_css$("KEEP", DLG_BTN_PLAIN)
 END FUNCTION
 
@@ -995,10 +1067,10 @@ FUNCTION FLW_html$
     DIM h AS STRING, q AS STRING, i AS INTEGER
     q = CHR$(34)
     h = "<style>" + FLW_css$ + "</style>"
-    h = h + "<form id='FILE_WINDOW'><div class='bar'><div class='g'><button id='BACK' class='tb' enable-if=" + q + "HASB = '1'" + q + " status='THE FOLDER BEFORE THIS ONE (ALT+LEFT)'>&lt; BACK</button><button id='FWD' enable-if=" + q + "HASF = '1'" + q + " status='FORWARD AGAIN (ALT+RIGHT)'>FORWARD &gt;</button></div>" + _
-        "<button id='UP' enable-if=" + q + "HASU = '1'" + q + " status='UP ONE FOLDER (BACKSPACE)'><img src='theme:FILEDIALOG/button-up-directory.png'></button>" + _
+    h = h + "<form id='FILE_WINDOW'><div class='bar'><div class='g'><button id='BACK' class='tb' enable-if=" + q + "HASB = '1'" + q + " status='THE FOLDER BEFORE THIS ONE (ALT+LEFT)'>&lt; BACK</button><button id='FWD' enable-if=" + q + "HASF = '1'" + q + " status='FORWARD AGAIN (ALT+RIGHT)'>FORWARD &gt;</button>" + _
+        "<button id='UP' class='tb' enable-if=" + q + "HASU = '1'" + q + " status='UP ONE FOLDER (BACKSPACE)'>" + FLW_up$ + " UP</button></div>" + _
         "<div id='CR' show-if=" + q + "PTYPE = '0'" + q + "></div><input type='text' id='PATH' name='PATH' maxlength='250' show-if=" + q + "PTYPE = '1'" + q + " status='ENTER GOES THERE, ESC LEAVES IT'>" + _
-        "<button id='MK' status='A NEW FOLDER IN THIS ONE'>NEW FOLDER</button><input type='text' id='FIND' name='FIND' maxlength='60' placeholder='FIND' status='ONLY WHAT HAS THIS IN ITS NAME. JUST TYPE TO USE IT'></div>"
+        "<button id='MK' status='NEW FOLDER: MAKES ONE IN THIS FOLDER'>+ <img src='theme:FILEDIALOG/filetype-folder.png'></button><input type='text' id='FIND' name='FIND' maxlength='60' placeholder='FIND' status='ONLY WHAT HAS THIS IN ITS NAME. JUST TYPE TO USE IT'></div>"
     h = h + "<div class='bar'><div class='g'>" + ARTW_seg$("VIEW", "0|1|2", "LIST|DETAILS|PICTURES", "THE NAMES|THE NAMES, TYPES, SIZES AND DATES|WHAT IS IN THEM", "") + "</div><div class='g' id='SO'></div>" + _
         ARTW_check$("HID", "HIDDEN FILES", "FILES AND FOLDERS THE SYSTEM HIDES (CTRL+H)", "") + ARTW_check$("PVB", "PREVIEW", "THE CHOSEN FILE AT THE RIGHT", "") + "</div>"
     h = h + "<div class='pane'><div id='PL' style='flex: 0 0 {PLW}px; width: {PLW}px;'></div><div class='gap'></div><div id='LI'></div><div class='gap' show-if=" + q + "PVB" + q + "></div><div id='PV' show-if=" + q + "PVB" + q + " style='flex: 0 0 {PVW}px; width: {PVW}px;'></div></div>"
@@ -1362,7 +1434,7 @@ END FUNCTION
 ' The panes, their scrollbars, the lines between them, the window's edges. TRUE = the form does
 ' not see this frame's buttons and wheel.
 FUNCTION FLW_mouse% (ctx AS DIALOG_CTX)
-    DIM jc AS INTEGER, r2 AS INTEGER, c AS STRING, t0 AS LONG, tl AS LONG, hov AS LONG, w AS LONG, h AS LONG, y AS LONG, how AS INTEGER, x AS LONG, cw AS LONG, k AS INTEGER, inPl AS INTEGER, inLi AS INTEGER, b4 AS INTEGER, b5 AS INTEGER, pan AS INTEGER, ln AS INTEGER
+    DIM jc AS INTEGER, r2 AS INTEGER, c AS STRING, t0 AS LONG, tl AS LONG, hov AS LONG, w AS LONG, h AS LONG, y AS LONG, how AS INTEGER, x AS LONG, cw AS LONG, k AS INTEGER, inPl AS INTEGER, inLi AS INTEGER, b4 AS INTEGER, b5 AS INTEGER, pan AS INTEGER, ln AS INTEGER, i AS INTEGER
     pan = (FLW.mode = FLW_PANEL): FLW.hitRow = -1
     jc = (ctx.justClicked <> 0 _ANDALSO ctx.moveDrag = 0): r2 = (ctx.mb2raw <> 0 _ANDALSO FLW.old2 = 0 _ANDALSO ctx.inputArmed <> 0): FLW.old2 = ctx.mb2raw
     b4 = _MOUSEBUTTON(4): b5 = _MOUSEBUTTON(5): IF pan THEN b4 = FD_STATE.mouseB4: b5 = FD_STATE.mouseB5 ' (only over the panel)
@@ -1377,6 +1449,7 @@ FUNCTION FLW_mouse% (ctx AS DIALOG_CTX)
         FLW_mouse% = TRUE
         IF ctx.mb1raw = 0 THEN
             IF FLW.held = FLW_H_SEEK THEN FD_STATE.mouseB1 = FALSE: k = FD_PV_mouse%(ctx.mx, ctx.my, FALSE)
+            IF pan <> 0 _ANDALSO CFG.BROWSER_AUTOSAVE_GEOMETRY% <> 0 _ANDALSO (FLW.held = FLW_H_LEFT _ORELSE FLW.held = FLW_H_RIGHT _ORELSE FLW.held = FLW_H_STACK) THEN CONFIG_save ' (a pane's width: now, not only at the end)
             FLW.held = 0: FLW.dirty = TRUE: EXIT FUNCTION
         END IF
         SELECT CASE FLW.held
@@ -1388,7 +1461,7 @@ FUNCTION FLW_mouse% (ctx AS DIALOG_CTX)
                 FLW.plTop = FLW.g0 + (ctx.my - FLW.gy) * FLW.plMax \ _MAX(1, FD_STATE.placesH - tl)
             CASE FLW_H_LEFT: FLW_split_set FLW.g0 + ctx.mx - FLW.gx, FALSE: c = "HORIZONTAL"
             CASE FLW_H_RIGHT: FLW_split_set FLW.g0 - ctx.mx + FLW.gx, TRUE: c = "HORIZONTAL"
-            CASE FLW_H_STACK: BRF.wantPvH = _MAX(40, FLW.g0 - ctx.my + FLW.gy): BRF.lay = TRUE: c = "VERTICAL"
+            CASE FLW_H_STACK: BRF.wantPvH = _MAX(40, FLW.g0 - ctx.my + FLW.gy): BROWSER_panes_keep: BRF.lay = TRUE: c = "VERTICAL"
             CASE FLW_H_SEEK: FD_STATE.mouseB1 = TRUE: k = FD_PV_mouse%(ctx.mx, ctx.my, FALSE)
             CASE FLW_H_SIZE
                 w = ctx.w: h = ctx.h
@@ -1429,7 +1502,10 @@ FUNCTION FLW_mouse% (ctx AS DIALOG_CTX)
     inPl = FLW_in%(ctx, FD_STATE.placesX, FD_STATE.contentY, FD_STATE.placesW, FD_STATE.placesH)
     IF inPl THEN
         FLW_mouse% = TRUE: y = ctx.my - FD_STATE.contentY
-        IF ctx.mwheel THEN FLW.plTop = FLW.plTop + ctx.mwheel * FLW_ROW * 3: FLW_scroll_range: FLW.dirty = TRUE
+        IF ctx.mwheel THEN
+            IF UX_mods% AND 1 THEN FLW_iz_step -1, ctx.mwheel ELSE FLW.plTop = FLW.plTop + ctx.mwheel * FLW_ROW * 3
+            FLW_scroll_range: FLW.dirty = TRUE
+        END IF
         IF FLW.plMax > 0 _ANDALSO ctx.mx >= FD_STATE.placesX + FD_STATE.placesW - FLW_SB THEN
             IF jc THEN
                 FLW_thumb FD_STATE.placesH, FLW.plMax, FLW.plTop, t0, tl
@@ -1437,7 +1513,9 @@ FUNCTION FLW_mouse% (ctx AS DIALOG_CTX)
                 FLW.held = FLW_H_PLACES: FLW.gy = ctx.my: FLW.g0 = FLW.plTop: FLW.dirty = TRUE
             END IF
         ELSE
-            hov = (y - 2 + FLW.plTop) \ FLW_ROW + 1: IF hov < 1 _ORELSE hov > FLW.plN THEN hov = 0
+            FOR i = 1 TO FLW.plN
+                IF y + FLW.plTop >= FLW_pl_y&(i) _ANDALSO y + FLW.plTop < FLW_pl_y&(i) + FLW_pl_h%(i) THEN hov = i: EXIT FOR
+            NEXT i
             IF hov THEN IF FLW_PL(hov).head THEN hov = 0
             IF jc THEN IF UX_typing% THEN UX_blur
             IF jc _ANDALSO hov > 0 THEN FLW_go FLW_PL(hov).path, 0
@@ -1456,8 +1534,10 @@ FUNCTION FLW_mouse% (ctx AS DIALOG_CTX)
             IF (UX_mods% AND 1) <> 0 _ANDALSO FD_CFG.viewMode = FD_VIEW_THUMBNAILS THEN ' (bigger, smaller)
                 k = _MAX(32, _MIN(_IIF(pan, 256, 160), FD_CFG.thumbSize - ctx.mwheel * 16))
                 IF k <> FD_CFG.thumbSize THEN FD_CFG.thumbSize = k: FLW_thumbs_again: FLW_reveal
+            ELSEIF UX_mods% AND 1 THEN ' (the icons)
+                FLW_iz_step FD_CFG.viewMode, ctx.mwheel: FLW_reveal
             ELSE
-                FD_STATE.scrollOffset = FD_STATE.scrollOffset + ctx.mwheel * _IIF(FD_CFG.viewMode = FD_VIEW_THUMBNAILS, FLW_cell_h%, FLW_ROW * 3)
+                FD_STATE.scrollOffset = FD_STATE.scrollOffset + ctx.mwheel * _IIF(FD_CFG.viewMode = FD_VIEW_THUMBNAILS, FLW_cell_h%, _MAX(FLW_cell_h%, FLW_ROW * 3))
             END IF
             FLW_scroll_range: FLW.dirty = TRUE
         END IF
@@ -1537,7 +1617,7 @@ SUB FLW_split_set (w AS LONG, pv AS INTEGER)
     DIM most AS LONG, v AS LONG
     IF FLW.mode = FLW_PANEL THEN ' (BRF_layout fits it in)
         IF pv THEN BRF.wantPv = _MAX(FD_STATE.previewMinW, w) ELSE BRF.wantPl = _MAX(FD_places_tiny_w%, w): FD_CFG.placesWidth = BRF.wantPl
-        BRF.lay = TRUE: EXIT SUB
+        BROWSER_panes_keep: BRF.lay = TRUE: EXIT SUB
     END IF
     most = UXW.fw - 12 - 8 - 150 - _IIF(pv, VAL(UX_get$("PLW")), _IIF(FD_CFG.showPreview, VAL(UX_get$("PVW")), 0))
     v = _MAX(60, _MIN(most, w))
@@ -1862,13 +1942,13 @@ SUB FLW_dump (ctx AS DIALOG_CTX, isOpen AS INTEGER)
             r = r + "FLWI" + DOCK_n$(-(FD_entries(e).selected <> 0)) + FLW_qa_box$(ctx, FD_STATE.contentX + x, FD_STATE.contentY + y, w, h) + " " + RTRIM$(FD_entries(e).fileName) + lf
         NEXT i
         FOR i = 1 TO FLW.plN
-            r = r + "FLWL" + FLW_qa_box$(ctx, FD_STATE.placesX, FD_STATE.contentY + 2 + (i - 1) * FLW_ROW - FLW.plTop, FD_STATE.placesW - FLW_SB, FLW_ROW) + " " + FLW_PL(i).label + "|" + FLW_PL(i).path + lf
+            r = r + "FLWL" + FLW_qa_box$(ctx, FD_STATE.placesX, FD_STATE.contentY + FLW_pl_y&(i) - FLW.plTop, FD_STATE.placesW - FLW_SB, FLW_pl_h%(i)) + " " + FLW_PL(i).label + "|" + FLW_PL(i).path + lf
         NEXT i
         IF pan = 0 THEN
             FOR i = 1 TO FLW.tyN: r = r + "FLWY" + DOCK_n$(-(i = FLW.ty)) + UXW_qa_box$(ctx, "T_" + _TOSTR$(i)) + " " + FLW_TY_LB(i) + lf: NEXT i
         END IF
-        FOR i = 1 TO 24
-            k = EXPL_item$("BACK|FWD|UP|CTYPE|PATH|MK|FIND|VIEW_0|VIEW_1|VIEW_2|S_0|S_1|S_2|S_3|HID|PVB|PL|LI|PV|NAME|OK|CANCEL|REPLACE|KEEP", CINT(i))
+        FOR i = 1 TO 25
+            k = EXPL_item$("BACK|FWD|UP|CTYPE|PATH|CR|MK|FIND|VIEW_0|VIEW_1|VIEW_2|S_0|S_1|S_2|S_3|HID|PVB|PL|LI|PV|NAME|OK|CANCEL|REPLACE|KEEP", CINT(i))
             r = r + "FLWC " + k + FLW_id_box$(ctx, k) + lf
         NEXT i
         FOR i = 0 TO 99

@@ -66,7 +66,7 @@ A click on a layer that is not selected changes only that one.
 
 A bar under the panel's title holds the controls for the **current layer**, and two for **all layers**:
 
-- **Blend mode** (the dropdown) — click for the list of blend modes, or use the mouse wheel on it to step through them.
+- **Blend mode** (the dropdown) — click it for the list, or use the mouse wheel on it: one mode a notch, stopping at NORMAL and at LUMINOSITY. A middle click is NORMAL again. (Settings → GENERAL → THE WHEEL GOES ROUND AT THE ENDS if you would rather have it go on at the other end. Both work the same on every blend mode list.)
 - **Eye** — hide every visible layer. Click it again to show those same layers again; a layer you had hidden before stays hidden.
 - **Lock** — Opacity Lock on every layer but the current one, so nothing else can be painted by accident. Click it again to unlock all layers.
 - **Opacity** (the slider) — click or drag along it, use the mouse wheel on it, or point at it and press `1` … `9`, `0` for 10 % … 100 % (anywhere else those keys set the paint opacity).

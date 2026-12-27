@@ -6,7 +6,29 @@ picture: until it exists DRAW shows a word, a name or what it shows today.
 
 | Group | How many | Size |
 |---|---|---|
+| Retouch tools (toolbox) | 8 | 11 x 11 |
 | Reselect (optional) | 1 | 16 x 16 |
+
+## Retouch tools (2026-12-27)
+
+Toolbox buttons, 11 x 11, each one twice: `ASSETS/THEMES/DEFAULT/IMAGES/TOOLBOX/` and
+`ASSETS/THEMES/DARK/IMAGES/TOOLBOX/`. The tools are not built yet; the names are fixed, so the
+pictures can come first.
+
+| File | Tool | Idea |
+|---|---|---|
+| `clone.png` | CLONE: paints a copy of another place | a rubber stamp |
+| `heal.png` | HEAL: takes a spot out, fills it from what is round it | a sticking plaster |
+| `dodge.png` | DODGE: lighter | a paddle (disc on a stick), or a sun |
+| `burn.png` | BURN: darker | a hand making a ring, or a flame |
+| `sharpen.png` | SHARPEN | a cone / triangle with a hard edge |
+| `blur.png` | BLUR | a water drop |
+| `pixelate.png` | PIXELATE | a few big squares |
+| `scramble.png` | SCRAMBLE: mixes the pixels under the brush | dice, or loose pixels / crossed arrows |
+
+The effects BLUR, SHARPEN and PIXELATE already have buttons of yours in `COMMANDS/TOOLBOX/`
+(`blur.png`, `sharpen.png`, `pixelate.png`): a tool and an effect can stand in one toolbox, so the
+tool's picture should look different, for example with a brush tip in it.
 
 ## Reselect (2026-12-24, optional)
 

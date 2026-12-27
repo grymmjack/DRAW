@@ -9,13 +9,31 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **`Enter` in a text box never closes a window any more.** It takes what you typed (a sum becomes its number: `40*2` is 80) and leaves the box; `Enter` again, with no box being typed in, is OK. The same in every window: values, names, SAVE AS, effects, CONVERT TO. `Ctrl+Enter` is OK right away. Holding `Enter` does one thing only.
 - **CONVERT TO PETSCII: a slider for each character you picked** (manual Ch. 7). Pick a few under CHARACTERS, and BLOCKS shows each with how much of the picture it gets: 0% none, 100% everywhere. On / off, lock and RESET as for ANSI; presets keep it.
 - **CONVERT TO UNICODE has the same sliders**, for LETTERS and for the blocks and dots, and a grid to pick single characters: a page at a time for LETTERS.
+- **CREATE PALETTE FROM IMAGE takes the colors that stand for the whole picture**, not the first ones from the top left. DOWNSAMPLE IMAGE (2, 4, 8) and SAMPLE RECT (1 to 16) smooth the picture before the colors are chosen; both are set by its size, and off for pixel art (manual Ch. 3).
+- **REMAP TO PALETTE has POSTERIZE FIRST**: LEVELS, with a dither of its own, before the remap and its dither. Colors matched by hand keep their match.
+- Fixed: POSTERIZE did nothing more past 16 LEVELS, though its slider goes to 64.
+- Fixed: the line in TRACE BITMAP broke into dots at some zooms.
+- **The Fill and Transparency tools on a vector layer show AUTO** in Tool Options: the stroke when the pointer is on it, else the fill. It was so before when neither BOTH, FILL nor STROKE was lit, but nothing said it. The mark for it is at the cursor's top right now, clear of the crosshair's x, y.
+- **`Ctrl+Shift+Wheel` over a vector object's stroke changes its width**, from NONE up, with any tool: no need for the FILL AND STROKE panel. On an outline without a stroke it starts one in FG. A run of the wheel is one undo step.
+- **EXPORT has RESIZE TO FIT SYSTEM** (manual Ch. 27): a picture bigger than the machine's screen is made smaller until all of it fits, its shape kept, instead of only its top left corner going out. On from the start; a picture that fits is not touched. On the command line: `--export-set SHRINK=1`.
+- **CONVERT TO has a BLUR**, BOX or GAUSSIAN, for all four kinds (manual Ch. 7): noise and fine texture go before the characters are matched. Presets keep it.
+- **The wheel over a blend mode stops at NORMAL and at LUMINOSITY** instead of starting again at the other end; a middle click is NORMAL. Settings > GENERAL has a switch for those who want it to go round.
+- LIVE EFFECTS: an effect that shows has an eye in its box, as a layer has; the box of one that is off is empty.
+- Fixed: black bars at the right and bottom after a display scale change in a maximized window. The picture always fills the window it is in now, and the window keeps its size.
 - CONVERT TO shows how big the text is in pixels, width x height and the area, for every kind.
+- **The CODE EFFECT window can be made bigger**: drag its right or bottom edge, or the corner. It opens at that size again. What is under the mouse is explained on a line of its own, no longer cut off.
+- **The BROWSER panel stays below the bars at the top**, also when its scale or a bar changes, and opens in the middle the first time. Changing its scale leaves its corner where it was. Fixed: it forgot the place and size a workspace had saved for it until it had been opened once.
+- **The BROWSER panel keeps the widths of its panes**, also in a workspace. The lines between the panes show three dots where they can be dragged, in OPEN and SAVE too.
+- Fixed: with the wheel, one tick in went to 100% from any zoom between 25% and 100%, however many ticks you had gone out. In and out take the same steps now: 25, 50, 75, 100, 200%...
+- Fixed: the text in FIND, the path and other tall text boxes sat too high; it is in the middle now.
+- Fixed: ADD NOISE with MONOCHROME showed bands and a repeating pattern. The same fault put a grid of bricks into CLOUDS, WOOD, MARBLE, film grain and every other texture; they are random now, so a texture looks different from before with the same SEED.
 - **Panels and bars have the same buttons, boxes and sliders as the new windows**: HISTORY, ACTIONS, INSPECTOR, CHARACTER MAP, SWATCHES, 3D COLOR SPACE, MYPAINT BRUSHES, BRUSH PALETTE, ANIMATION, DRAW STRING, LAYERS, WORKFLOW BUTTONS, Tool Options, the Text bar, the lightbox's transport bar, MODEM PREVIEW and full screen animation. Every button lights under the mouse, and a theme's colors reach all of them.
 - **The command palette**: the mouse moves the highlight, a bar at the right shows where you are in the list, and it says so when nothing is found.
 - Command names are shown in full in the command palette and CUSTOMIZE TOOLBARS; 99 of them were cut off.
 - **GRADIENT MAP can use the gradient picked in the drawer** (manual Ch. 6): tick USE THE DRAWER'S GRADIENT, and all its colors go over the picture from dark to light.
 - **Pictures to try colors on**, in `SAMPLES/COLOR-TEST`: 11 test charts with known values and 10 free photographs and screenshots, one of each type, with their authors and licenses. `DEV/samples/fetch-photos.py` gets 24 more.
 - Fixed: in a maximized BROWSER panel with all files in sight, the line beside the preview was hard to find. The whole empty strip there can be dragged now, and the line lights up under the pointer, in OPEN and SAVE too.
+- **BROWSER, OPEN and SAVE: `Ctrl+Wheel` makes the icons bigger or smaller** in LIST, DETAILS and the places at the left, each on its own; the sizes are kept. UP is a plain arrow beside back and forward, NEW FOLDER is `+` and a folder, the buttons are all one height, and FIND is always at the top right.
 - Fixed: the BROWSER panel showed DRAW's folder twice in its path.
 - [macOS] The end of the status bar (REC, the INSPECTOR button) keeps clear of the window's round corner, where a click resized the window.
 - Fixed: [Linux] pasting text copied in another program could now and then paste the text copied before it.

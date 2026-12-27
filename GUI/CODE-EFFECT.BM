@@ -308,7 +308,7 @@ FUNCTION CFX_frame_html$ ()
         " .bar { display: flex; flex-direction: row; align-items: center; margin-top: 6px; flex: 0 0 auto; }" + _
         " .bar label { width: auto; margin-right: 4px; } .bar select { width: 120px; }" + _
         " .bar button { margin-left: 3px; padding: 1px 6px; }" + _
-        " .msg { flex: 1 1 0; min-width: 0; margin: 0 6px; white-space: nowrap; overflow: hidden; }</style>"
+        " .gap { flex: 1 1 0; } .msg { height: 12px; line-height: 12px; margin: 5px 14px 0 0; flex: 0 0 auto; white-space: nowrap; overflow: hidden; }</style>"
     h = h + "<form id='CFXDLG'><div class='main'>"
     IF CFX.alone = 0 THEN
         h = h + "<div class='side'><select name='EFFECT' size='12' status='THE EFFECTS: ASSETS/EFFECTS AND YOUR OWN (DATA FOLDER/EFFECTS), A HEADER PER FOLDER'>"
@@ -338,10 +338,11 @@ FUNCTION CFX_frame_html$ ()
     h = h + "<button id='DEL' enable-if=" + q + "PRESET <> ''" + q + " status='DELETE THIS PRESET'>DEL</button>"
     h = h + "<label status='SHOW THE PICTURE WITHOUT THE EFFECT'><input type='checkbox' name='BEFORE'> BEFORE</label>" + PVG_buttons$
     IF CFX.alone THEN h = h + CFX_edit_log_html$ ' (no list: EDIT and LOG in the bar)
-    h = h + "<span class='msg'>{STATUS}</span>"
+    h = h + "<span class='gap'></span>"
     h = h + "<button id='CANCEL' status='CLOSE, THE LAYER AS IT WAS (ESC)'>CANCEL</button>"
     h = h + "<button id='OK' status='APPLY THE EFFECT TO THE LAYER - ONE UNDO STEP (ENTER)'>OK</button></div>"
-    h = h + "<input type='hidden' name='STATUS' value=''></form>"
+    ' (a line of its own: the hint of what is under the mouse, else the run's)
+    h = h + "<div class='msg'>{IIF(HINT <> '', HINT, STATUS)}</div><input type='hidden' name='STATUS' value=''><input type='hidden' name='HINT' value=''></form>"
     CFX_frame_html$ = h
 END FUNCTION
 
@@ -656,7 +657,8 @@ END SUB
 SUB CFX_open_path (only AS STRING)
     DIM ctx AS DIALOG_CTX, k AS LONG, i AS INTEGER, th AS INTEGER, fw AS INTEGER, fh AS INTEGER
     DIM mx AS INTEGER, my AS INTEGER, b AS INTEGER, pressed AS INTEGER, overFx AS INTEGER, over AS INTEGER
-    DIM keep AS LONG, typing AS INTEGER, ate AS INTEGER, title AS STRING, want AS STRING
+    DIM keep AS LONG, typing AS INTEGER, ate AS INTEGER, title AS STRING, want AS STRING, hint AS STRING
+    DIM z AS UXW_SIZE_OBJ, sideW AS INTEGER, sizing AS INTEGER, w0 AS INTEGER, h0 AS INTEGER
     want = only ' (a copy: the menu's path array is shared)
     IF CLAY_JOB.kind = CLAY_JK_EFFECT _ANDALSO CLAY_JOB.state <> CLAY_JS_IDLE THEN CLAY_fx_cancel ' (a Ctrl+F still running)
     CFX.inImg = 0: CFX.pvIn = 0: CFX.pvOut = 0: CFX.frm = 0: CFX.fx = 0: CFX.cur = 0: CFX.alone = 0
@@ -685,11 +687,21 @@ SUB CFX_open_path (only AS STRING)
     CFX_pick i
 
     POINTER_hide_for_dialog
-    DIALOG_init ctx, CFX_W - _IIF(CFX.alone, CFX_SIDE_W, 0), CFX_H
+    sideW = _IIF(CFX.alone, CFX_SIDE_W, 0)
+    DIALOG_init ctx, CFX_W - sideW, CFX_H
+    ' the size it was dragged to (window px, as with the list), in the middle again
+    z.minW = CFX_W - sideW: z.minH = CFX_MIN_H
+    IF CFG.CODE_EFFECT_W% > 0 _ANDALSO CFG.CODE_EFFECT_H% > 0 THEN
+        ctx.x = 0: ctx.y = 0
+        UXW_resize z, ctx, CLNG(CFG.CODE_EFFECT_W% / ctx.fs) - sideW, CLNG(CFG.CODE_EFFECT_H% / ctx.fs)
+        ctx.x = _MAX(0, INT((_WIDTH(0) / ctx.fs - ctx.w) / 2)): ctx.y = _MAX(0, INT((_HEIGHT(0) / ctx.fs - ctx.h) / 2))
+    END IF
+    w0 = ctx.w: h0 = ctx.h
     th = THEME.DIALOG_title_height%
-    fw = ctx.w - 2: fh = ctx.h - th - 1
     DO
         DIALOG_poll_mouse ctx
+        sizing = 0: IF CFX.held = 0 THEN sizing = UXW_sizing%(z, ctx)
+        fw = ctx.w - 2: fh = ctx.h - th - 1
 
         ' ===== the frame's #FXBOX: where the effect's form goes =====
         IF CFX.frm > 0 THEN
@@ -702,7 +714,7 @@ SUB CFX_open_path (only AS STRING)
 
         ' ===== the mouse: to the form under it (a press keeps it until let go) =====
         b = 0
-        IF ctx.inputArmed _ANDALSO ctx.moveDrag = 0 THEN
+        IF ctx.inputArmed _ANDALSO ctx.moveDrag = 0 _ANDALSO sizing = 0 THEN
             IF ctx.mb1raw THEN b = b OR 1
             IF ctx.mb2raw THEN b = b OR 2
             IF ctx.mb3raw THEN b = b OR 4
@@ -794,6 +806,12 @@ SUB CFX_open_path (only AS STRING)
             IF CFX.alone _ANDALSO LEN(CFX_GROUP(CFX.cur)) THEN title = CFX_GROUP(CFX.cur) + ": " + CFX_NAME(CFX.cur) ELSE title = title + ": " + CFX_NAME(CFX.cur)
         END IF
         DIALOG_draw_frame ctx, title
+        IF CFX.frm > 0 THEN
+            keep = UX_CUR: UX_use CFX.frm
+            hint = "": IF over THEN hint = UX_STATUS
+            IF UX_get$("HINT") <> hint THEN UX_set "HINT", hint
+            IF keep > 0 THEN UX_use keep
+        END IF
         IF UXD_update%(CFX.frm, fw, fh) THEN _LOGTRACE "CODE EFFECT: frame redrawn"
         UXD_put CFX.frm, 1, th
         IF CFX.fx > 0 _ANDALSO CFX.bw > 0 _ANDALSO CFX.bh > 0 THEN
@@ -804,12 +822,18 @@ SUB CFX_open_path (only AS STRING)
             COLOR THEME.DIALOG_label_fg~&
             _UPRINTSTRING (1 + CFX.bx + 4, th + CFX.by + 4), UCASE$(LEFT$(CFX.msg, 34))
         END IF
+        UXW_grip ctx
         IF LEN(DOCK_DUMP_PATH) THEN CFX_qa ctx, th
         DIALOG_blit_over ctx, 0, 0, 0
     LOOP UNTIL ctx.done
 
     ' ===== close =====
     IF CFX.applied = 0 THEN CLAY_fx_cancel
+    IF ctx.w <> w0 _ORELSE ctx.h <> h0 THEN
+        CFG.CODE_EFFECT_W% = CLNG((ctx.w + sideW) * ctx.fs): CFG.CODE_EFFECT_H% = CLNG(ctx.h * ctx.fs)
+        CONFIG_save
+    END IF
+    IF LEN(z.cur) _ANDALSO z.cur <> "DEFAULT" THEN _MOUSESHOW "DEFAULT"
     CFX_keep_last
     IF CFX.fx > 0 THEN UX_use CFX.fx: UX_free
     IF CFX.frm > 0 THEN UX_use CFX.frm: UX_free
@@ -1039,7 +1063,7 @@ END SUB
 ' =============================================================================
 
 ''
-' CFX 1 cur name / CFXJ job okWait / CFXS status / CFXV NAME=value (the effect's
+' CFX 1 cur name / CFXJ job okWait / CFXS status / CFXW w h (dialog px) x y w h (viewport) / CFXH hint / CFXV NAME=value (the effect's
 ' values) / CFXB ID x y w h (the frame's buttons + the list + the effect's controls,
 ' viewport px).
 SUB CFX_qa (ctx AS DIALOG_CTX, th AS INTEGER)
@@ -1049,6 +1073,10 @@ SUB CFX_qa (ctx AS DIALOG_CTX, th AS INTEGER)
     t = t + "CFXG" + DOCK_n$(CFX.alone) + " " + _IIF(CFX.cur > 0, CFX_GROUP(_MAX(1, CFX.cur)), "") + nl
     t = t + "CFXJ" + DOCK_n$(CFX.job) + DOCK_n$(CFX.okWait) + DOCK_n$(CFX.pvOut < -1) + DOCK_n$(CFX.pvFull) + nl
     t = t + "CFXS " + CFX.status + nl
+    t = t + "CFXW" + DOCK_n$(ctx.w) + DOCK_n$(ctx.h) + DOCK_n$(CLNG(ctx.x * ctx.fs / _MAX(1, SCRN.displayScale%))) + DOCK_n$(CLNG(ctx.y * ctx.fs / _MAX(1, SCRN.displayScale%))) + _
+            DOCK_n$(CLNG(ctx.w * ctx.fs / _MAX(1, SCRN.displayScale%))) + DOCK_n$(CLNG(ctx.h * ctx.fs / _MAX(1, SCRN.displayScale%))) + nl
+    keep = UX_CUR: IF CFX.frm > 0 THEN UX_use CFX.frm: t = t + "CFXH " + UX_get$("HINT") + nl
+    IF keep > 0 THEN UX_use keep
     t = t + "CFXP " + CFX.prCur + DOCK_n$(CFX_PR_N) + nl
     v = CFX_vals$
     p = 1

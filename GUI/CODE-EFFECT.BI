@@ -26,8 +26,9 @@ CONST CFX_MAX = 160         ' effects listed
 CONST CFX_PR_MAX = 40       ' presets listed
 CONST CFX_PR_EXT = ".uxp"
 CONST CFX_FACTORY_DIR = "ASSETS/PRESETS/EFFECTS/" ' + <effect id>/*.uxp: shipped presets, copied in once per name (CFX_pr_seed)
-CONST CFX_W = 680           ' the dialog (dialog px)
-CONST CFX_H = 400
+CONST CFX_W = 680           ' the dialog's first size (dialog px); dragged bigger or smaller: CODE_EFFECT_W / _H
+CONST CFX_H = 412
+CONST CFX_MIN_H = 260
 CONST CFX_SIDE_W = 138      ' the effects list's column (132 + its margin): a one-effect dialog is this much narrower
 CONST CFX_PV_MAX = 307200   ' a picture up to this many pixels (640 x 480) previews whole; a bigger one a crop:
 CONST CFX_PV_W = 480        ' ... this big, from its middle (PREVIEW = 1)

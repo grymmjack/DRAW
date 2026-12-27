@@ -79,7 +79,7 @@ wait_for 1.5 "the picture"; assert_no_crash
 info "--- TOOLS, STYLES, PROMPTS ---"
 ao "ai tools"; is "$A_PG $(al)" "1 1" "TOOLS, one"; screenshot "ai-tools"; WAS="$A_ARG"
 ac ADD; is "$A_SEL $(al)" "2 2" "ADD: a second"; at TNAME ""; [[ "$A_ERR" == *NAME* ]] && pass "it needs a name: $A_ERR" || fail "a nameless tool: [$A_ERR]"
-key Return; wait_for 0.3 "Enter"; aw; is "$A_ON" 1 "OK waits"; type_text "Other"; wait_for 0.3 "named"; aw; is "$A_ERR" "" "named"
+key Return Return; wait_for 0.3 "Enter"; aw; is "$A_ON" 1 "OK waits"; at TNAME "Other"; aw; is "$A_ERR" "" "named"
 at TARGS "--w "; ac W5; is "$A_ARG" "--w {iw}" "a word goes where one was typing"
 ac MORE; screenshot "ai-words"; ab W20 && pass "MORE: the other words" || fail "MORE shows nothing"
 apick "Stand in"; is "$A_ARG" "$WAS" "the first one kept its own"

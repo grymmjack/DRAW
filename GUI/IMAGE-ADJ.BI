@@ -94,3 +94,10 @@ DIM SHARED LAST_FX_LAYER      AS INTEGER
 ' TRUE while IMAGE_ADJ_blend_last is recompositing, so the apply hook doesn't treat
 ' the blend itself as a new "last effect".
 DIM SHARED FX_IN_BLEND        AS INTEGER
+
+' Noise for the effects (native/noise_hash.h): 0..1 / 0..1023 at a place, smooth between places
+DECLARE LIBRARY "../native/noise_hash"
+    FUNCTION gj_noise! (BYVAL x AS LONG, BYVAL y AS LONG, BYVAL seed AS LONG)
+    FUNCTION gj_noise_bits& (BYVAL x AS LONG, BYVAL y AS LONG, BYVAL seed AS LONG)
+    FUNCTION gj_noise_value! (BYVAL fx AS SINGLE, BYVAL fy AS SINGLE, BYVAL seed AS LONG)
+END DECLARE

@@ -124,12 +124,13 @@ template <class P, class M> static std::vector<uint8_t> rfm_map(const std::vecto
 }
 
 // ---- the picture at the machine's size ----
-// SIZE: CROP = pixel for pixel from the top left (a smaller one is padded), FIT = all of it, scaled
+// SIZE: CROP = pixel for pixel from the top left (a smaller one is padded), FIT = all of it, scaled;
+// SHRINK=1 = FIT for a picture bigger than the screen, one to one for any other
 static std::vector<rfm_c3> rfm_source(const uint32_t *px, int w, int h, const rfm_fmt &f, const rfm_s &o, bool avg) {
     std::vector<rfm_c3> out((size_t)f.w * f.h); rfm_s pad = rfm_opt(o, "PAD_COLOR", f.id[0] == 'M' ? "FFFFFF" : "000000"); rfm_c3 bg = rfm_rgb((uint32_t)strtoul(pad.c_str() + (pad[0] == '#'), 0, 16));
     double sx = (double)f.dw / f.w, sy = (double)f.dh / f.h, ox = 0, oy = 0; // a machine pixel in the picture's
     if (w == f.w && h == f.h) sx = sy = 1;
-    else if (rfm_opt(o, "SIZE", "CROP") == "FIT" && (w != f.dw || h != f.dh)) { double k = std::max((double)w / f.dw, (double)h / f.dh); sx *= k; sy *= k; ox = (w - f.w * sx) / 2; oy = (h - f.h * sy) / 2; avg = true; }
+    else if ((rfm_opt(o, "SIZE", "CROP") == "FIT" && (w != f.dw || h != f.dh)) || (rfm_opt(o, "SHRINK", "0") == "1" && (w > f.dw || h > f.dh))) { double k = std::max((double)w / f.dw, (double)h / f.dh); sx *= k; sy *= k; ox = (w - f.w * sx) / 2; oy = (h - f.h * sy) / 2; avg = true; }
     auto at = [&](int x, int y) -> rfm_c3 { if (x < 0 || y < 0 || x >= w || y >= h) return bg; uint32_t c = px[(size_t)y * w + x]; float a = (c >> 24) / 255.f; rfm_c3 q = rfm_rgb(c); return {q.a * a + bg.a * (1 - a), q.b * a + bg.b * (1 - a), q.c * a + bg.c * (1 - a)}; };
     for (int y = 0; y < f.h; y++) for (int x = 0; x < f.w; x++) {
         double x0 = ox + x * sx, y0 = oy + y * sy; int ax = (int)floor(x0 + 1e-6), ay = (int)floor(y0 + 1e-6), bx = (int)ceil(x0 + sx - 1e-6), by = (int)ceil(y0 + sy - 1e-6);

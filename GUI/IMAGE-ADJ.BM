@@ -944,21 +944,7 @@ END FUNCTION
 ' 0..1 for lattice coords (fx, fy) with the given integer seed.
 '
 FUNCTION IMGADJ_valnoise! (fx AS SINGLE, fy AS SINGLE, seed AS INTEGER)
-    DIM ix  AS LONG, iy AS LONG
-    DIM tx  AS SINGLE, ty AS SINGLE
-    ix& = INT(fx!)  : iy& = INT(fy!)
-    tx! = fx! - ix& : ty! = fy! - iy&
-    tx! = tx! * tx! * (3.0 - 2.0 * tx!) ' smoothstep
-    ty! = ty! * ty! * (3.0 - 2.0 * ty!)
-    DIM h00 AS LONG, h10 AS LONG, h01 AS LONG, h11 AS LONG
-    h00& = ((ix& * 73856093) XOR (iy& * 19349663) XOR (seed% * 83492791)) AND 65535
-    h10& = (((ix& + 1) * 73856093) XOR (iy& * 19349663) XOR (seed% * 83492791)) AND 65535
-    h01& = ((ix& * 73856093) XOR ((iy& + 1) * 19349663) XOR (seed% * 83492791)) AND 65535
-    h11& = (((ix& + 1) * 73856093) XOR ((iy& + 1) * 19349663) XOR (seed% * 83492791)) AND 65535
-    DIM v0  AS SINGLE, v1 AS SINGLE
-    v0!              = (h00& / 65535.0) * (1.0 - tx!) + (h10& / 65535.0) * tx!
-    v1!              = (h01& / 65535.0) * (1.0 - tx!) + (h11& / 65535.0) * tx!
-    IMGADJ_valnoise! = v0! * (1.0 - ty!) + v1! * ty!
+    IMGADJ_valnoise! = gj_noise_value!(fx!, fy!, seed%)
 END FUNCTION
 
 
@@ -1561,7 +1547,7 @@ END SUB
 
 ''
 ' Add Noise - add per-pixel random noise (deterministic hash, ~gaussian by
-' averaging two hashes). MONO adds the same delta to R/G/B; colour adds an
+' averaging two of them, native/noise_hash.h). MONO adds the same delta to R/G/B; colour adds an
 ' independent delta per channel. Same size; alpha preserved (apply_to_layer).
 '
 ' @param sourceImg LONG    Source image (32-bit)
@@ -1587,12 +1573,12 @@ FUNCTION IMAGE_ADJ_addnoise& (sourceImg AS LONG, amount AS INTEGER, mono AS INTE
     DIM anPix  AS INTEGER : anPix% = pixSize% : IF anPix% < 1 THEN anPix% = 1
     DIM anMix  AS SINGLE  : anMix! = mixP% / 100.0
     IF anMix! < 0.0 THEN anMix! = 0.0 ELSE IF anMix! > 1.0 THEN anMix! = 1.0
-    DIM anSeed AS LONG   : anSeed& = (seed% * 40507) AND 65535
+    DIM anSeed AS LONG   : anSeed& = seed% * 8
     DIM anRa   AS SINGLE : anRa! = angle% * 3.14159265 / 180.0
     DIM anCa   AS SINGLE : anCa! = COS(anRa!)  : DIM anSa AS SINGLE  : anSa! = SIN(anRa!)
     DIM anCxc  AS SINGLE : anCxc! = anW& / 2.0 : DIM anCyc AS SINGLE : anCyc! = anH& / 2.0
 
-    DIM nx    AS LONG, ny AS LONG, bx AS LONG, by AS LONG, h1 AS LONG, h2 AS LONG
+    DIM nx    AS LONG, ny AS LONG, bx AS LONG, by AS LONG
     DIM dR    AS INTEGER, dG AS INTEGER, dB AS INTEGER, sc AS SINGLE
     DIM px    AS _UNSIGNED LONG, nr AS INTEGER, ng AS INTEGER, nb AS INTEGER
     DIM orR   AS INTEGER, orG AS INTEGER, orB AS INTEGER
@@ -1604,19 +1590,13 @@ FUNCTION IMAGE_ADJ_addnoise& (sourceImg AS LONG, amount AS INTEGER, mono AS INTE
             anRdx! = nx& - anCxc! : anRdy! = ny& - anCyc!
             anRfx! = anCxc! + anRdx! * anCa! - anRdy! * anSa!
             anRfy! = anCyc! + anRdx! * anSa! + anRdy! * anCa!
-            bx&    = INT(anRfx!) \ anPix% : by& = INT(anRfy!) \ anPix%
-            h1&    = ((bx& * 374761393) XOR (by& * 668265263) XOR anSeed&) AND 65535
-            h2&    = (((bx& + 137) * 374761393) XOR ((by& + 71) * 668265263) XOR anSeed&) AND 65535
-            dR%    = INT(((h1& / 65535.0) + (h2& / 65535.0) - 1.0) * sc!)
+            bx&    = INT(anRfx! / anPix%) : by& = INT(anRfy! / anPix%)
+            dR%    = INT((gj_noise!(bx&, by&, anSeed&) + gj_noise!(bx&, by&, anSeed& + 1) - 1.0) * sc!)
             IF mono% THEN
                 dG% = dR% : dB% = dR%
             ELSE
-                h1& = ((bx& * 40503) XOR (by& * 12289) XOR 777 XOR anSeed&) AND 65535
-                h2& = ((bx& * 24593) XOR (by& * 20347) XOR 555 XOR anSeed&) AND 65535
-                dG% = INT(((h1& / 65535.0) + (h2& / 65535.0) - 1.0) * sc!)
-                h1& = ((bx& * 15413) XOR (by& * 32603) XOR 999 XOR anSeed&) AND 65535
-                h2& = ((bx& * 49157) XOR (by& * 6151) XOR 333 XOR anSeed&) AND 65535
-                dB% = INT(((h1& / 65535.0) + (h2& / 65535.0) - 1.0) * sc!)
+                dG% = INT((gj_noise!(bx&, by&, anSeed& + 2) + gj_noise!(bx&, by&, anSeed& + 3) - 1.0) * sc!)
+                dB% = INT((gj_noise!(bx&, by&, anSeed& + 4) + gj_noise!(bx&, by&, anSeed& + 5) - 1.0) * sc!)
             END IF
             _MEMGET srcM, srcM.OFFSET + (ny& * anW& + nx&) * 4, px~&
             orR% = _RED32(px~&)            : orG% = _GREEN32(px~&) : orB% = _BLUE32(px~&)
@@ -2086,7 +2066,7 @@ FUNCTION IMAGE_ADJ_pointillize& (sourceImg AS LONG, dotSize AS INTEGER, bgColor 
     FOR gy& = 0 TO poH& - 1 STEP dotSize%
     IF (gy& AND 15) = 0 THEN IMGADJ_progress_tick "Pointillize", gy& / poH&
         FOR gx& = 0 TO poW& - 1 STEP dotSize%
-            hsh& = ((gx& * 73856093) XOR (gy& * 19349663)) AND 1023
+            hsh& = gj_noise_bits&(gx&, gy&, 0)
             jx&  = gx& + (hsh& AND 31) * dotSize% \ 32
             jy&  = gy& + ((hsh& \ 32) AND 31) * dotSize% \ 32
             IF jx& >= poW& THEN jx& = poW& - 1
@@ -2341,9 +2321,7 @@ END FUNCTION
 ' the X and Y jitters so they don't correlate.
 '
 FUNCTION IMGADJ_cell_jitter! (cx AS LONG, cy AS LONG, sd AS INTEGER, salt AS INTEGER)
-    DIM h AS LONG
-    h&                  = ((cx& * 73856093) XOR (cy& * 19349663) XOR (sd% * 83492791) XOR (salt% * 40503)) AND 65535
-    IMGADJ_cell_jitter! = h& / 65535.0
+    IMGADJ_cell_jitter! = gj_noise!(cx&, cy&, sd% * 16 + salt%)
 END FUNCTION
 
 
@@ -2383,7 +2361,7 @@ FUNCTION IMAGE_ADJ_stainedglass& (sourceImg AS LONG, cellSize AS INTEGER, border
             bestX& = cxp&       : bestY& = cyp&
             FOR ngy& = gy& - 1 TO gy& + 1
                 FOR ngx& = gx& - 1 TO gx& + 1
-                    hsh&   = ((ngx& * 73856093) XOR (ngy& * 19349663)) AND 1023
+                    hsh&   = gj_noise_bits&(ngx&, ngy&, 0)
                     seedX& = ngx& * cellSize% + (hsh& AND 31) * cellSize% \ 32
                     seedY& = ngy& * cellSize% + ((hsh& \ 32) AND 31) * cellSize% \ 32
                     dd&    = (cxp& - seedX&) * (cxp& - seedX&) + (cyp& - seedY&) * (cyp& - seedY&)
@@ -2450,7 +2428,7 @@ FUNCTION IMAGE_ADJ_crystallize& (sourceImg AS LONG, cellSize AS INTEGER)
             bestX& = cxp& : bestY& = cyp&
             FOR ngy& = gy& - 1 TO gy& + 1
                 FOR ngx& = gx& - 1 TO gx& + 1
-                    hsh&   = ((ngx& * 73856093) XOR (ngy& * 19349663)) AND 1023
+                    hsh&   = gj_noise_bits&(ngx&, ngy&, 0)
                     seedX& = ngx& * cellSize% + (hsh& AND 31) * cellSize% \ 32
                     seedY& = ngy& * cellSize% + ((hsh& \ 32) AND 31) * cellSize% \ 32
                     dd&    = (cxp& - seedX&) * (cxp& - seedX&) + (cyp& - seedY&) * (cyp& - seedY&)
