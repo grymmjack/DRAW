@@ -414,7 +414,8 @@ SUB ADVCP_mouse_input ()
 
     ' Context menu open: it captures all input until dismissed.
     IF ADVCP.cmOpen% THEN
-        ADVCP.cmHover% = ADVCP_cm_row%(MOUSE.RAW_X%, MOUSE.RAW_Y%)
+        IF justPressed% _ORELSE justPressedB2% THEN MENU_KB = FALSE
+        IF MENU_kb_has% = 0 THEN ADVCP.cmHover% = ADVCP_cm_row%(MOUSE.RAW_X%, MOUSE.RAW_Y%)
         IF justPressed% OR justPressedB2% THEN
             MOUSE.UI_CHROME_CLICKED% = TRUE
             IF ADVCP.cmHover% >= 0 THEN ADVCP_context_menu_act ADVCP.cmHover%
@@ -766,7 +767,7 @@ SUB ADVCP_open_context_menu ()
     IF ADVCP.cmY% < 0 THEN ADVCP.cmY% = 0
     IF ADVCP.cmImg& < -1 THEN _FREEIMAGE ADVCP.cmImg&
     ADVCP.cmImg&   = _NEWIMAGE(ADVCP.cmW%, ADVCP_CM_ITEMS * ADVCP_CM_ROW_H, 32)
-    ADVCP.cmOpen%  = TRUE
+    ADVCP.cmOpen%  = TRUE: MENU_KB = FALSE
     ADVCP.cmHover% = -1
     SCENE_DIRTY%   = TRUE : FRAME_IDLE% = FALSE
 END SUB
@@ -802,6 +803,40 @@ END SUB
 ' ADVCP_render_context_menu — Draw the menu into a native buffer, upscale to
 ' screen 0 (same model as the panel).
 ' ---------------------------------------------------------------------------
+FUNCTION ADVCP_cm_label$ (row AS INTEGER)
+    IF row = 0 THEN ADVCP_cm_label$ = "CREATE PALETTE" ELSE ADVCP_cm_label$ = "CLEAR HISTORY"
+END FUNCTION
+
+' The open menu's keys (KEYBOARD_input_handler): arrows, Enter, Esc, a row's first letter. TRUE = taken.
+FUNCTION ADVCP_cm_keys% ()
+    DIM c AS STRING, k AS STRING, r AS INTEGER, i AS INTEGER, done AS INTEGER
+    IF ADVCP.cmOpen% = 0 _ORELSE ADVCP.visible% = 0 THEN EXIT FUNCTION
+    ADVCP_cm_keys% = TRUE
+    DO
+        k = INKEY$
+        IF LEN(k) = 0 THEN EXIT DO
+        c = MENU_key_is$(k): r = ADVCP.cmHover%
+        SELECT CASE LEFT$(c, 1)
+            CASE "X": done = TRUE
+            CASE "E": IF r >= 0 THEN ADVCP_context_menu_act r: done = TRUE
+            CASE "U": r = _IIF(r < 1, ADVCP_CM_ITEMS - 1, r - 1)
+            CASE "D": r = (r + 1) MOD ADVCP_CM_ITEMS
+            CASE "="
+                FOR i = 0 TO ADVCP_CM_ITEMS - 1
+                    r = (r + 1) MOD ADVCP_CM_ITEMS
+                    IF LEFT$(ADVCP_cm_label$(r), 1) = MID$(c, 2) THEN EXIT FOR
+                NEXT i
+                IF LEFT$(ADVCP_cm_label$(r), 1) <> MID$(c, 2) THEN r = ADVCP.cmHover%
+        END SELECT
+        IF done THEN EXIT DO
+        IF r <> ADVCP.cmHover% THEN ADVCP.cmHover% = r: MENU_kb_take
+    LOOP
+    IF done _ORELSE _KEYDOWN(27) THEN
+        ADVCP.cmOpen% = FALSE: ADVCP.cmHover% = -1
+        SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+    END IF
+END FUNCTION
+
 SUB ADVCP_render_context_menu ()
     IF NOT ADVCP.cmOpen% THEN EXIT SUB
     IF ADVCP.cmImg& >= -1 THEN EXIT SUB
@@ -811,13 +846,10 @@ SUB ADVCP_render_context_menu ()
     CLS , THEME.MENU_SUB_bg~&
     DIM oldF    AS LONG : oldF& = _FONT
     IF ADVCP.titleFont& > 0 THEN _FONT ADVCP.titleFont& ELSE _FONT 8
-    DIM i       AS INTEGER, ry AS INTEGER, lbl AS STRING
+    DIM i       AS INTEGER, ry AS INTEGER
     FOR i% = 0 TO ADVCP_CM_ITEMS - 1
         ry% = i% * ADVCP_CM_ROW_H
-        IF i% = ADVCP.cmHover% THEN LINE (0, ry%)-(ADVCP.cmW% - 1, ry% + ADVCP_CM_ROW_H - 1), THEME.MENU_SUB_sel_bg~&, BF
-        IF i% = 0 THEN lbl$ = "CREATE PALETTE" ELSE lbl$ = "CLEAR HISTORY"
-        COLOR _IIF(i% = ADVCP.cmHover%, THEME.MENU_SUB_sel_fg~&, THEME.MENU_SUB_fg~&), _RGBA32(0, 0, 0, 0)
-        _UPRINTSTRING (4, ry% + (ADVCP_CM_ROW_H - _UFONTHEIGHT) \ 2), lbl$
+        MENU_row_draw 0, ry%, ADVCP.cmW%, ADVCP_CM_ROW_H, ADVCP_cm_label$(i%), "", TRUE, (i% = ADVCP.cmHover%), 0, 0, FALSE, (i% = 1)
     NEXT i%
     _FONT oldF&
     LINE (0, 0)-(ADVCP.cmW% - 1, ADVCP_CM_ITEMS * ADVCP_CM_ROW_H - 1), THEME.MENU_SUB_border~&, B

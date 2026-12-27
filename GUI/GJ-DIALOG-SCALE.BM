@@ -39,9 +39,9 @@ SUB DRAW_pick_scale_menu (mx AS INTEGER, my AS INTEGER, scaleSet AS SINGLE, fitM
     POPUP_MENU_clear_items
     POPUP_MENU_set_item n, "Color Picker + Color Mixer", "", -1, POPUP_MENU_FLAG_DISABLED: n = n + 1
     POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
-    POPUP_MENU_set_item n, "Scale: Auto (" + _TRIM$(STR$(autoS)) + "x" + SCALE_auto_why$(autoS) + ")", "", 100, _IIF(cur = 0, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
+    POPUP_MENU_set_item n, "Scale: Auto (" + _TRIM$(STR$(autoS)) + "x" + SCALE_auto_why$(autoS) + ")", "", 100, POPUP_round%(cur = 0): n = n + 1
     FOR k = 1 TO topS
-        POPUP_MENU_set_item n, "Scale: " + _TRIM$(STR$(k)) + "x" + _IIF(k > fitMax, " (too big for the window)", ""), "", 100 + k, _IIF(cur = k, POPUP_MENU_FLAG_CHECKED, 0) OR _IIF(k > fitMax, POPUP_MENU_FLAG_DISABLED, 0): n = n + 1
+        POPUP_MENU_set_item n, "Scale: " + _TRIM$(STR$(k)) + "x" + _IIF(k > fitMax, " (too big for the window)", ""), "", 100 + k, POPUP_round%(cur = k) OR _IIF(k > fitMax, POPUP_MENU_FLAG_DISABLED, 0): n = n + 1
     NEXT k
     v = DRAW_modal_menu%(n, mx, my, "pickmenu")
     IF v >= 100 THEN scaleSet = v - 100
@@ -52,7 +52,8 @@ END SUB
 ' DRAW_modal_menu% — Run the popup menu in POPUP_MENU_* (n items) as a modal of
 ' its own, over what screen 0 shows now (another modal's last frame), its top
 ' left at window px (mx, my), drawn at the display scale like every popup.
-' Left-click an item = its value; Esc, a click outside or a right-click = -1
+' Left-click an item (or Enter on the lit one) = its value; Esc, a click outside or a
+' right-click = -1; the arrows and first letters move the lit row as in every menu
 ' (DRAW_MODAL_RPICK set: a right-click on an item picks it, DRAW_MODAL_RIGHT TRUE).
 ' QA: DOCK_dump_modal "MODAL <kind> x y w h" + a "ROW value x y w h" line per item
 ' (viewport px: window px / the display scale, as the QA harness counts them).
@@ -61,7 +62,7 @@ FUNCTION DRAW_modal_menu% (n AS INTEGER, mx AS INTEGER, my AS INTEGER, kind AS S
     DIM font AS LONG, w AS INTEGER, h AS INTEGER, ds AS INTEGER, px AS INTEGER, py AS INTEGER
     DIM img AS LONG, back AS LONG, oldDest AS LONG, lx AS INTEGER, ly AS INTEGER, hv AS INTEGER, hvWas AS INTEGER
     DIM b1 AS INTEGER, b1Was AS INTEGER, b2 AS INTEGER, b2Was AS INTEGER, k AS LONG, r AS INTEGER, done AS INTEGER
-    DIM i AS INTEGER, ry AS INTEGER, rh AS INTEGER, qa AS STRING
+    DIM i AS INTEGER, ry AS INTEGER, rh AS INTEGER, qa AS STRING, t AS STRING
     IF MENU_BAR.fontHandle& > 0 THEN font = MENU_BAR.fontHandle&
     w = POPUP_MENU_measure_width%(n, font)
     h = POPUP_MENU_total_height%(n, DOCK_MENU_ITEM_H)
@@ -87,6 +88,7 @@ FUNCTION DRAW_modal_menu% (n AS INTEGER, mx AS INTEGER, my AS INTEGER, kind AS S
     END IF
     DO WHILE _MOUSEINPUT: LOOP
     DRAW_MODAL_RIGHT = FALSE
+    POPUP_begin
     b1Was = -1: b2Was = -1 ' (buttons already down - the right-click that opened it - are not clicks)
     hvWas = -2: r = -1
     DO
@@ -122,12 +124,20 @@ FUNCTION DRAW_modal_menu% (n AS INTEGER, mx AS INTEGER, my AS INTEGER, kind AS S
             END IF
         END IF
         b1Was = b1: b2Was = b2
+        DO ' (each key sits in two queues)
+            t = INKEY$
+            IF LEN(t) = 0 THEN EXIT DO
+            i = POPUP_key%(t)
+            IF i = 2 THEN done = TRUE
+            IF i = 3 THEN r = POPUP_MENU_VALUES(POPUP_ROW): done = TRUE
+        LOOP UNTIL done
         DO
             k = _KEYHIT
             IF k = 27 THEN done = TRUE
         LOOP WHILE k
         _LIMIT 30
     LOOP UNTIL done
+    IF i = 3 THEN CMD_drop_enter
     DO WHILE _MOUSEBUTTON(1) _ORELSE _MOUSEBUTTON(2) ' (the release is not the next modal's click)
         DO WHILE _MOUSEINPUT: LOOP
         _LIMIT 60

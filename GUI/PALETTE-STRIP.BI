@@ -99,17 +99,11 @@ TYPE PSM_OBJ
     rx      AS INTEGER ' the root box (viewport px)
     ry      AS INTEGER
     rw      AS INTEGER
-    rHover  AS INTEGER ' root row under the pointer (-1)
-    subRow  AS INTEGER ' the root row whose submenu shows (-1)
-    sbX     AS INTEGER ' the submenu's box
-    sbY     AS INTEGER
-    sbW     AS INTEGER
-    sbN     AS INTEGER
-    sbHover AS INTEGER
+    rHover  AS INTEGER ' the row under the pointer (-1)
+    n       AS INTEGER ' its rows, the second menus' included
 END TYPE
 DIM SHARED PSM AS PSM_OBJ
 CONST PSM_ITEM_H = 12
-CONST PSM_ROOT_N = 17 ' 4 size rows + EDGE (flyouts) + divider, "COLOR CYCLING:", divider + 9 cycling actions
-CONST PSM_SIZE_ROWS = 5 ' rows 0..4 open a value flyout; the rest run an action
-CONST PSM_ACT_BASE = 10000 ' root value of a cycling row = PSM_ACT_BASE + action id
-PSM.subRow = -1: PSM.rHover = -1: PSM.sbHover = -1
+CONST PSM_ACT_BASE = 10000 ' the value of a cycling row = PSM_ACT_BASE + action id
+DIM SHARED PSM_ROW_OF(0 TO 4) AS INTEGER ' the rows of MAX ROWS, MAX COLUMNS, CHIP HEIGHT, CHIP WIDTH, EDGE
+PSM.rHover = -1

@@ -87,13 +87,14 @@ info "frame 1: $N1 px of the stroke color (the tree's own trunk shares it)"
 # -- 3. playing with cycling: frame 2 comes round with the drawing --
 key KP_Enter; sleep 0.3
 SEEN2=0; SEEN1=0
-for i in 1 2 3 4 5 6 7 8 9 10; do
+for i in $(seq 1 40); do   # (until both were seen: a steady pace can meet the same frame every time)
+    (( SEEN1 && SEEN2 )) && break
     pane; snap_pane "play-$i"; n=$(count_rgb "$SNAP_RESULT" "$BROWN")
     if (( n >= N2 - 20 )); then SEEN2=$(( SEEN2 + 1 )); else SEEN1=$(( SEEN1 + 1 )); fi
-    sleep 0.15
+    sleep 0.$(( i % 5 + 1 ))3
 done
 key KP_Enter; wait_for 0.4 "stop"
-info "playing: frame 2 with its drawing in $SEEN2 of 10 samples, without in $SEEN1"
+info "playing: frame 2 with its drawing in $SEEN2 samples, without in $SEEN1"
 (( SEEN2 > 0 )) && pass "frame 2's drawing shows while playing with cycling" || fail "frame 2's drawing never showed while playing"
 (( SEEN1 > 0 )) && pass "frame 1 (without it) came round too" || info "every sample caught frame 2"
 screenshot "anim-cyc-played"
@@ -102,7 +103,9 @@ screenshot "anim-cyc-played"
 key KP_6; wait_for 0.5 "frame 2"; dk_settle; pane
 (( $(cur) == 2 )) || key KP_5
 dk_settle; pane
-snap_pane "cyc-a"; CA="$SNAP_RESULT"; sleep 0.6; snap_pane "cyc-b"; CB="$SNAP_RESULT"
+snap_pane "cyc-a"; CA="$SNAP_RESULT"
+# (the colors come round again: a second look can meet the same ones)
+for i in 1 2 3 4 5 6 7 8; do sleep 0.$(( i % 4 + 2 ))3; snap_pane "cyc-b"; CB="$SNAP_RESULT"; [[ "$(magick compare -metric AE "$CA" "$CB" null: 2>&1)" != 0* ]] && break; done
 assert_regions_differ "$CA" "$CB" "frame 2 cycles (the pane changes while it stands still)"
 assert_no_crash
 rm -rf "$AC_DIR"

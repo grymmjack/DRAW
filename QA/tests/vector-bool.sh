@@ -33,7 +33,7 @@ k v; c 45 40; bo "Union"; said "SELECT TWO OR MORE"; w "$(vx_objs)" 5 "one objec
 sc 100 30
 bo "Union"; said "UNION: 2 OBJECTS, NOW 1"; w "$(vx_objs)" 4 "UNION: one less"; w "$(box 1)" "30 20 120 90" "its box"; px 100 30 FF0000; undo
 w "$(vx_objs)" 5 "undone"; two; bo "Subtract"; w "$(vx_objs)" 4 "SUBTRACT"; w "$(box 1)" "30 30 90 90" "its box"; px 45 45 FF0000; px 70 85 FF0000; undo
-two; bo "Intersect"; w "$(box 1)" "60 30 90 60" "INTERSECT: a quarter"; px 70 45 FF0000; undo
+two; bo "Intersect"; w "$(box 1)" "60 30 90 60" "INTERSECT: a quarter"; px 68 37 FF0000; undo
 two; bo "Exclude"; w "$(box 1)" "30 20 120 90" "EXCLUDE"; px 100 30 FF0000; px 45 45 FF0000; undo
 two; bo "Divide"; said "DIVIDE: 2 PIECES"; w "$(vx_objs)" 5 "DIVIDE: two pieces for two"; w "$(box 1) | $(box 2)" "30 30 90 90 | 60 30 90 60" "their boxes"; screenshot "vector-divide"; undo
 k ctrl+y; w "$(box 2)" "60 30 90 60" "redo"; undo

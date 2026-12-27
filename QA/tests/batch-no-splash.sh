@@ -20,6 +20,7 @@ run export 90 "$TC/a.png" --export "$TC/o.gif" &
 run qb64 90 "$TC/a.png" --export-qb64 "$TC/o.bas" &
 run lbm 90 "$TC/a.png" --export "$TC/o.lbm" &
 wait
+for n in 30 80; do grep -q "Splash: shown" "$TC/plain.log" || run plain $n "$TC/a.png"; done   # (a slow, busy machine: alone, with more time)
 grep -q "Splash: shown" "$TC/plain.log" && pass "control: a plain launch shows the splash" || fail "control: no 'Splash: shown' in a plain launch's log ($(wc -l < "$TC/plain.log") lines)"
 for t in "export:o.gif" "qb64:o.bas" "lbm:o.lbm"; do
     n=${t%%:*}; f=${t#*:}

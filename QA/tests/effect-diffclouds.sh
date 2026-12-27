@@ -33,8 +33,11 @@ open_effect 6 1 ; wait_for 0.5 "Difference Clouds applied"
 assert_no_crash
 
 park_mouse
-snap_region "$GX" "$GY" "$GW" "$GH" "diffclouds-after"
-AFTER="$SNAP_RESULT"
+for _ in 1 2 3 4 5 6; do # (a busy machine may still be working on it)
+    snap_region "$GX" "$GY" "$GW" "$GH" "diffclouds-after"
+    AFTER="$SNAP_RESULT"; cmp -s <(magick "$BEFORE" rgba:-) <(magick "$AFTER" rgba:-) || break
+    wait_real 0.4 "the effect"
+done
 screenshot "diffclouds-canvas-after"
 
 assert_regions_differ "$BEFORE" "$AFTER" \

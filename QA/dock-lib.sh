@@ -197,13 +197,36 @@ dk_rmenu() {
     read -r _ M_OPEN M_PANEL _ M_X M_Y M_W M_N <<< "$(grep -m1 '^DMENU ' "$DK_DUMP")"
 }
 dk_menu_has() { awk -v v="$1" '$1=="DMENUR" && $3==v {f=1} END {exit !f}' "$DK_DUMP"; }
+# dk_mb_close [DUMP] - close the menu bar's menu if one is open (a row that is on or off leaves it open)
+dk_mb_close() {
+    local i; dk_settle
+    for i in 1 2 3; do grep -q '^MROW ' "${1:-$DK_DUMP}" || return 0; key Escape; wait_for 0.3 "the menu closes"; dk_settle; done
+}
+# dk_menu_shut - Esc until no layer / dock menu shows (an on / off row leaves its menu open)
+dk_menu_shut() {
+    local i; dk_settle
+    for i in 1 2 3; do grep -q '^LPMENU -1 \|^DMENUR ' "$DK_DUMP" || return 0; key Escape; wait_for 0.3 "the menu closes"; dk_settle; done
+}
+# dk_menu_row TAG VALUE - DK_MR_X (its center) DK_MR_Y DK_MR_H DK_MR_LEV of an open menu's row
+# (TAG: DMENUR a dock / panel menu, LPMENUR the layer menu; level 0 its own row, 1 in the
+# second menu that shows, 2 in one that does not)
+dk_menu_row() {
+    read -r DK_MR_X DK_MR_Y DK_MR_H DK_MR_LEV <<< "$(awk -v t="$1" -v v="$2" '$1==t && $3==v {print $7 + int($8 / 2), $4, $5, $10; exit}' "$DK_DUMP")"
+    [[ -n "$DK_MR_Y" ]]
+}
+# dk_menu_sub TAG VALUE - open the second menu row VALUE is in, if it is in one
+dk_menu_sub() {
+    local px py
+    dk_menu_row "$1" "$2" || return 1
+    [[ "$DK_MR_LEV" == 2 ]] || return 0
+    read -r px py <<< "$(awk -v t="$1" -v v="$2" '$1==t { if ($3==v) {print x, y; exit}; if ($10==0) {x = $7 + int($8 / 2); y = $4 + int($5 / 2)} }' "$DK_DUMP")"
+    hover "$px" "$py"; wait_for 0.5 "its second menu"; dk_settle
+    dk_menu_row "$1" "$2"
+}
 # dk_pick VALUE LABEL - click the open dock menu's row with VALUE (DOCK_ACT_*)
 dk_pick() {
-    local row ry rh
-    row=$(awk -v v="$1" '$1=="DMENUR" && $3==v {print $4, $5; exit}' "$DK_DUMP")
-    if [[ -z "$row" ]]; then fail "$2: no dock menu row $1"; key Escape; return 1; fi
-    read -r ry rh <<< "$row"
-    click $(( M_X + 20 )) $(( ry + rh / 2 )); wait_for 0.9 "$2"; dk_park; dk_settle
+    if ! dk_menu_sub DMENUR "$1"; then fail "$2: no dock menu row $1"; key Escape; return 1; fi
+    click "$DK_MR_X" $(( DK_MR_Y + DK_MR_H / 2 )); wait_for 0.9 "$2"; dk_park; dk_settle
 }
 
 # park the pointer on the bare canvas: the canvas center, 20px above the work
@@ -417,19 +440,22 @@ dk_clip_put() { # TEXT
     if [[ -e /dev/clipboard ]]; then printf '%s' "$1" > /dev/clipboard
     elif command -v pbcopy >/dev/null 2>&1; then printf '%s' "$1" | pbcopy
     else printf '%s' "$1" | xclip -selection clipboard -i >/dev/null 2>&1; fi
-    sleep 0.2
+    # (xclip takes the clipboard over in the background: until it is there, a paste reads the old text)
+    local i want; want="$(printf '%s' "$1" | tr -d '\r')"
+    for i in $(seq 1 20); do sleep 0.2; [[ "$(dk_clip_get | tr -d '\r')" == "$want" ]] && break; done
 }
 # a path as DRAW gets it: [Windows] C:/... for Git Bash's /c/...
 dk_native() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
 
-# dk_lpmenu_show VALUE - the open layer menu's row VALUE brought clear of the arrow strips
-# (a menu taller than the viewport slides: the wheel, 36 px a notch). Leaves its y and
-# height in DK_MR_Y / DK_MR_H; fails when there is no such row.
+# dk_lpmenu_show VALUE - the open layer menu's row VALUE: its second menu opened when it is
+# in one, brought clear of the arrow strips (a menu taller than the viewport slides: the
+# wheel, 36 px a notch). Leaves its center x, y and height in DK_MR_X / DK_MR_Y / DK_MR_H;
+# fails when there is no such row.
 dk_lpmenu_show() {
     local i x w
+    dk_menu_sub LPMENUR "$1" || return 1
     for (( i = 0; i < 12; i++ )); do
-        read -r DK_MR_Y DK_MR_H <<< "$(awk -v v="$1" '$1=="LPMENUR" && $3==v {print $4" "$5; exit}' "$DK_DUMP")"
-        [[ -n "$DK_MR_Y" ]] || return 1
+        dk_menu_row LPMENUR "$1" || return 1
         read -r _ _ _ x _ w _ <<< "$(grep -m1 '^LPMENU ' "$DK_DUMP")"
         if   (( DK_MR_Y + DK_MR_H > VIEWPORT_H - 12 )); then scroll_down $(( x + w / 2 )) $(( VIEWPORT_H / 2 ))
         elif (( DK_MR_Y < 1 )); then scroll_up $(( x + w / 2 )) $(( VIEWPORT_H / 2 ))

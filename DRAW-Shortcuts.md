@@ -133,7 +133,7 @@ Press a letter to select a tool. `Shift+letter` picks the filled/variant form.
 | `Q` | Bezier | Cubic curves (drop anchors, drag handles) |
 | `F` | Fill | Flood fill (`Shift` samples merged canvas) |
 | `K` | Spray | Spray paint |
-| `E` / `Hold E` | Eraser / temp Eraser | Tap = permanent; hold = while held |
+| `E` / `Hold E` | Eraser / temp Eraser | Tap = permanent; hold + click = while held; hold, no click = permanent |
 | `I` | Picker | Eyedropper with loupe |
 | `M` | Marquee | Rectangular selection |
 | `W` | Magic Wand | Contiguous same-color select |

@@ -13,7 +13,7 @@ source "$DRAW_ROOT/QA/dock-lib.sh"
 source "$DRAW_ROOT/QA/vector-lib.sh"
 info "=== the pointer on half a pixel ==="
 RAW=$(cd "$DRAW_ROOT" && grep -nE '_MOUSE[XY]\b' CFG/*.BM CORE/*.BM GUI/*.BM INPUT/*.BM OUTPUT/*.BM TOOLS/*.BM AI/*.BM _COMMON.BM DRAW.BAS 2>/dev/null \
-    | grep -vE ":[0-9]+: *'" | sed "s/ '[^\"]*\$//" | grep -E '_MOUSE[XY]\b' | sed -E 's/MOUSE_px%\(_MOUSE[XY]\)//g; s/INT\(_MOUSE[XY]//g' | grep -E '_MOUSE[XY]\b' | grep -vE '_LOGINFO|ptsPerImg#')
+    | grep -vE ":[0-9]+: *'" | sed "s/ '[^\"]*\$//" | grep -E '_MOUSE[XY]\b' | sed -E 's/MOUSE_px%\(_MOUSE[XY]\)//g; s/INT\(_MOUSE[XY]//g' | grep -E '_MOUSE[XY]\b' | grep -vE '_LOGINFO|ptsPerImg#|DLGM_[XR]') # (DLGM_X / RX: DOUBLEs)
 [[ -z "$RAW" ]] && pass "every _MOUSEX / _MOUSEY goes through MOUSE_px%" || fail "raw: $(head -3 <<< "$RAW" | tr '\n' ' ')"
 
 magick -size 40x24 'xc:#404040' "PNG32:$VX/w.png"

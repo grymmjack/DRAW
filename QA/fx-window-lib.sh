@@ -29,25 +29,30 @@ fx_read() {
 fx_v() { sed -n "s/^FXWV $1=//p" <<< "$FX"; }
 fx_f() { awk -v l="$1" -v n="$2" '$1 == l { print $(n + 1); exit }' <<< "$FX"; }
 fx_box() { BX=""; read -r _ _ BX BY BW BH <<< "$(grep -m1 "^FXWB $1 " <<< "$FX")"; [[ -n "$BX" ]]; }
+# the control must be there: a slow machine has the window up before its list is written
+fx_need() { local i; for i in $(seq 1 40); do fx_box "$1" && return 0; sleep 0.1; fx_read; done; return 1; }
 fx_idle() { local i; for i in $(seq 1 30); do fx_read; [[ "$FX_ON" == 0 || "$(fx_f FXWR 2)" == 0 ]] && return 0; sleep 0.1; done; return 1; }
+# After OK: the window is gone and the canvas drawn again (a slow machine is still at it when
+# the clock says so: effect-colorize on the Mac compared the picture from before)
+fx_closed() { local i; for i in $(seq 1 80); do fx_read; [[ "$FX_ON" == 0 ]] && { qa_frames 2 0.2; return 0; }; sleep 0.1; done; fail "the effect window is still open"; return 1; }
 fx_open() {
     local i
     rm -f "$FX_DUMPF"
     park_mouse; key question; wait_for 0.6 "Command palette"
     type_text "$1"; wait_for 0.4 "Filtered"; key Return; wait_for 0.8 "$1"
-    for i in $(seq 1 20); do fx_read; [[ "$FX_ON" == 1 ]] && break; sleep 0.15; done
+    for i in $(seq 1 80); do fx_read; [[ "$FX_ON" == 1 ]] && break; sleep 0.15; done # (a heavy preview on a slow machine: over 3 s)
     [[ "$FX_ON" == 1 && ( -z "${2:-}" || "$FX" == "FXW 1 $2"* ) ]] || { fail "$1: the window did not open"; return 1; }
     fx_idle
 }
-fx_click() { fx_box "$1" || { fail "no $1 in the window"; return 1; }; click $(( BX + BW / 2 )) $(( BY + BH / 2 )); wait_for 0.3 "$1"; fx_idle; }
-fx_dbl() { fx_box "$1" || { fail "no $1 in the window"; return 1; }; double_click $(( BX + ${2:-8} )) $(( BY + BH / 2 )); wait_for 0.3 "$1 twice"; fx_idle; }
-fx_slide() { fx_box "$1" || { fail "no $1 in the window"; return 1; }; click $(( BX + BW * $2 / 100 )) $(( BY + BH / 2 )); wait_for 0.3 "$1"; fx_idle; }
+fx_click() { fx_need "$1" || { fail "no $1 in the window"; return 1; }; click $(( BX + BW / 2 )) $(( BY + BH / 2 )); wait_for 0.3 "$1"; fx_idle; [[ "$1" == OK ]] && { local i; for i in $(seq 1 80); do [[ "$FX_ON" == 0 ]] && break; sleep 0.1; fx_read; done; }; return 0; } # (OK: until it is applied)
+fx_dbl() { fx_need "$1" || { fail "no $1 in the window"; return 1; }; double_click $(( BX + ${2:-8} )) $(( BY + BH / 2 )); wait_for 0.3 "$1 twice"; fx_idle; }
+fx_slide() { fx_need "$1" || { fail "no $1 in the window"; return 1; }; click $(( BX + BW * $2 / 100 )) $(( BY + BH / 2 )); wait_for 0.3 "$1"; fx_idle; }
 fx_type() {
-    fx_box "N_$1" || { fail "no number box for $1"; return 1; }
+    fx_need "N_$1" || { fail "no number box for $1"; return 1; }
     click $(( BX + 8 )) $(( BY + BH / 2 )); wait_for 0.2 "in the box"
     key ctrl+a; type_text "$2"; key Tab; wait_for 0.3 "$1 = $2"; fx_idle
 }
-fx_shot() { fx_box "$1" || { fail "no $1 in the window"; return 1; }; snap_region "$BX" "$BY" "$BW" "$BH" "$2"; }
+fx_shot() { fx_need "$1" || { fail "no $1 in the window"; return 1; }; snap_region "$BX" "$BY" "$BW" "$BH" "$2"; }
 fx_reset() { fx_click RESET; }
 fx_again() { draw_quit; draw_settle; rm -f "$FX_DUMPF"; draw_launch 15; wait_for 1.0 "DRAW up"; assert_no_crash; }
 fx_own_data() {
@@ -83,7 +88,7 @@ fx_sweep_start() {
 fx_sweep_end() { fx_own_data_end; DRAW_EXTRA_ARGS=""; rm -f "$FX_PIC"; rmdir "$(dirname "$FX_PIC")"; }
 fx_after() { fx_box PREVIEW; snap_region $(( BX + BW / 2 + 8 )) $(( BY + 18 )) $(( BW / 2 - 12 )) $(( BH - 24 )) "$1"; }
 fx_sweep() {
-    local e w f same l n v sh bad
+    local e w f same l n v sh bad plain
     for e in "$@"; do
         IFS='|' read -r w f same <<< "$e"
         fx_open "$w" "$(tr a-z A-Z <<< "$f")" || continue
@@ -95,8 +100,12 @@ fx_sweep() {
         done < <(grep '<label>' "$DRAW_ROOT/ASSETS/UI/effects/$f.html")
         [[ -z "$bad" ]] && pass "$f: every control, at its default" || fail "$f:$bad"
         fx_after "fxs-$f"; v="$SNAP_RESULT"
+        plain="$FX_PLAIN"
+        if [[ "$(magick identify -format '%wx%h' "$plain")" != "$(magick identify -format '%wx%h' "$v")" ]]; then # (a window with a preview of another size: its own picture without the effect)
+            fx_box BEFORE; mouse_down $(( BX + BW / 2 )) $(( BY + BH / 2 )); wait_for 0.4 "BEFORE held"; fx_idle; fx_after "fxs-before-$f"; plain="$SNAP_RESULT"; mouse_up; wait_for 0.3 "let go"; fx_idle
+        fi
         screenshot "fxs-win-$f"
-        if [[ -n "$same" ]]; then assert_regions_same "$FX_PLAIN" "$v" "$f: its defaults change nothing"; else assert_regions_differ "$FX_PLAIN" "$v" "$f: the preview shows it"; fi
+        if [[ -n "$same" ]]; then assert_regions_same "$plain" "$v" "$f: its defaults change nothing"; else assert_regions_differ "$plain" "$v" "$f: the preview shows it"; fi
         key Escape; wait_for 0.3 "closed"; fx_read; fx_is "$FX_ON" 0 "$f: Esc closes it"
     done
 }

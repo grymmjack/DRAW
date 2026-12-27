@@ -16,6 +16,7 @@ OPTION _EXPLICITARRAY
 ' (TEXT_BAR_HEIGHT CONST removed — use TEXT_BAR.barH% instead)
 
 ' Preset font sizes for the size dropdown
+CONST FONT_TEST_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789" ' (TEXT_BAR_font_missing%)
 CONST TEXT_BAR_SIZE_COUNT = 25
 
 ' Longest font display name shown in the font dropdown / search list before it

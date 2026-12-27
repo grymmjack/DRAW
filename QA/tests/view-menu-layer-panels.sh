@@ -16,7 +16,7 @@ source "$DRAW_ROOT/QA/vector-lib.sh"
 info "=== VIEW > PANELS: the layer kinds' panels ==="
 is() { [[ "$1" == $2 ]] && pass "$3: ${1:-none}" || { fail "$3: '$1', wanted '$2'"; screenshot "vmlp-fail"; }; }
 panels_open() {
-    dk_park; dk_settle; local _ x w my id y py
+    dk_mb_close; dk_park; dk_settle; local _ x w my id y py
     read -r _ _ x w <<< "$(grep -m1 '^MROOT view ' "$DK_DUMP")"; click $(( x + w / 2 )) 6; wait_for 0.6 "VIEW"; dk_settle
     read -r _ MX MY _ <<< "$(grep -m1 '^MENU ' "$DK_DUMP")"; y=$(( MY + 3 ))
     for id in $(grep -m1 '^MENUI' "$DK_DUMP" | cut -d' ' -f2-); do [[ $id == -1 ]] && break; [[ $id == 0 ]] && y=$(( y + 5 )) || y=$(( y + 12 )); done

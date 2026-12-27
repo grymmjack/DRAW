@@ -33,6 +33,7 @@ magick -size 640x400 xc:none -fill black -draw 'polygon 40,200 600,20 600,380' "
 printf '%s\n' KIND=ASCII COLUMNS=80 ROWS=50 FONT8=0 DITHER=0 DETAIL=1 COLOUR=0 INVERTCH=0 UPPER=-1 BLOCKS=0 BOX=0 CONTROL=0 \
     BRIGHTNESS=0.17 CONTRAST=0.73 GAMMA=1.7 SHADOWS=-0.65 HIGHLIGHTS=-0.65 POSTERIZE=0 HUE=0 SATURATION=0 VIBRANCE=0 SHARPEN=0.95 INVERT=1 > "$PDIR/ASCII Newschool.tcp"
 sed 's/^COLUMNS=.*/COLUMNS=160/; s/^ROWS=.*/ROWS=80/; s/^INVERT=0/INVERT=1/; s/^DETAIL=0/DETAIL=1/' "$SHIP/ASCII Huge.tcp" > "$PDIR/ASCII Huge.tcp"
+awk '{sub(/\r$/, ""); printf "%s\r\n", $0}' "$PDIR/ASCII Newschool.tcp" > "$TC_DIR/crlf"; mv "$TC_DIR/crlf" "$PDIR/ASCII Newschool.tcp" # (a copy with CR LF ends, as on Windows: still untouched)
 cp "$PDIR/ASCII Huge.tcp" "$TC_DIR/huge"
 command ls "$SHIP" | sed -n 's/\.tcp$//p' > "$PDIR/.examples-copied"
 
@@ -81,8 +82,8 @@ tc_show PK:NONE; grid 171
 [[ "$(tcm | cut -d' ' -f2)|$(grep -m1 '^TCO ' "$TC_F")" == "4|TCO |" && " $(tcu) " == *" 171 "* && -z "$(tcu | tr ' ' '\n' | grep -vxE '32|35|46|171')" ]] && pass "a click adds to them, USE ONLY is empty" || fail "only + grid: TCM [$(tcm)] used [$(tcu)] $(grep -m1 '^TCO ' "$TC_F")"
 
 # --- 4. the presets ---
-[[ "$(grep -c '^INVERT=0$\|^DETAIL=0$' "$PDIR/ASCII Newschool.tcp")" == 2 ]] && pass "an untouched kaleidotron preset is replaced by the right one" || fail "Newschool: $(grep 'INVERT=\|DETAIL' "$PDIR/ASCII Newschool.tcp" | tr '\n' ' ')"
-cmp -s "$TC_DIR/huge" "$PDIR/ASCII Huge.tcp" && cmp -s "$SHIP/ASCII Huge.tcp" "$PDIR/ASCII Huge KALEIDOTRON.tcp" && pass "one saved over stays, the right one is beside it" || fail "Huge: $(command ls "$PDIR" | tr '\n' '|')"
+[[ "$(tr -d '\r' < "$PDIR/ASCII Newschool.tcp" | grep -c '^INVERT=0$\|^DETAIL=0$')" == 2 ]] && pass "an untouched kaleidotron preset is replaced by the right one" || fail "Newschool: $(grep 'INVERT=\|DETAIL' "$PDIR/ASCII Newschool.tcp" | tr '\n' ' ')"
+cmp -s "$TC_DIR/huge" "$PDIR/ASCII Huge.tcp" && cmp -s <(tr -d '\r' < "$SHIP/ASCII Huge.tcp") <(tr -d '\r' < "$PDIR/ASCII Huge KALEIDOTRON.tcp") && pass "one saved over stays, the right one is beside it" || fail "Huge: $(command ls "$PDIR" | tr '\n' '|')"
 grep -q '^MAP=' "$SHIP/ASCII Dots.tcp" && pass "ASCII Dots has its hand-picked characters" || fail "ASCII Dots has no MAP"
 key Escape; wait_for 0.6 "closed"
 draw_quit; draw_settle; launch "$TC_DIR/shape.png"

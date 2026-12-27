@@ -762,7 +762,7 @@ END FUNCTION
 ' Show palette selection menu
 '
 SUB PALETTE_MENU_show ()
-    PALETTE_MENU_VISIBLE% = -1
+    PALETTE_MENU_VISIBLE% = -1: MENU_KB = FALSE
     ' Close any open menubar dropdown to avoid overlap conflicts
     IF MENUBAR_is_open% THEN MENUBAR_close_all
     ' Only set hover to current index if using a real GPL palette (not embedded)
@@ -823,8 +823,8 @@ SUB PALETTE_MENU_show ()
         
         ' Clamp scroll to valid range
         IF PALETTE_MENU_SCROLL% < 0 THEN PALETTE_MENU_SCROLL% = 0
-        IF PALETTE_MENU_SCROLL% > PALETTE_LOADER_COUNT% - max_visible% THEN
-            PALETTE_MENU_SCROLL% = PALETTE_LOADER_COUNT% - max_visible%
+        IF PALETTE_MENU_SCROLL% > PALETTE_LOADER_COUNT% - PALETTE_MENU_fit% THEN
+            PALETTE_MENU_SCROLL% = PALETTE_LOADER_COUNT% - PALETTE_MENU_fit%
         END IF
         IF PALETTE_MENU_SCROLL% < 0 THEN PALETTE_MENU_SCROLL% = 0
     ELSE
@@ -955,15 +955,15 @@ END SUB
 SUB PALETTE_MENU_render ()
     IF NOT PALETTE_MENU_VISIBLE% THEN EXIT SUB
     
-    DIM AS INTEGER i, y, menu_item_h, max_visible, visible_count, start_idx
+    DIM AS INTEGER i, y, menu_item_h, visible_count, start_idx, kbHas, tx
     DIM AS _UNSIGNED LONG bg_color, fg_color, hover_bg, sel_bg
     DIM old_font AS LONG
     DIM pal_name AS STRING
     
     menu_item_h% = THEME.PALETTE_MENU_item_height%
     IF menu_item_h% < 1 THEN menu_item_h% = 12
-    ' Calculate max visible from current menu height
-    max_visible% = (PALETTE_MENU_H% - 4) \ menu_item_h%
+    kbHas = MENU_kb_has%
+    tx = PALETTE_MENU_X% + MENU_SUB_PAD_LEFT ' (the names, clear of the round marks)
     
     bg_color~& = THEME.PALETTE_MENU_bg~&
     fg_color~& = THEME.PALETTE_MENU_fg~&
@@ -978,12 +978,7 @@ SUB PALETTE_MENU_render ()
     PALETTE_PREVIEW_BUDGET%  = 8
     PALETTE_PREVIEW_PENDING% = FALSE
 
-    visible_count% = PALETTE_LOADER_COUNT%
-    ' Reserve 1 row for [DOCUMENT] entry + separator when it exists
-    DIM doc_rows_reserved AS INTEGER
-    doc_rows_reserved% = 0
-    IF PALETTE_DOC_EXISTS% THEN doc_rows_reserved% = 1
-    IF visible_count% > max_visible% - doc_rows_reserved% THEN visible_count% = max_visible% - doc_rows_reserved%
+    visible_count% = _MIN(PALETTE_LOADER_COUNT%, PALETTE_MENU_fit%)
     start_idx% = PALETTE_MENU_SCROLL%
     
     _DEST SCRN.GUI&
@@ -993,7 +988,7 @@ SUB PALETTE_MENU_render ()
     ' Draw menu background with border
     LINE (PALETTE_MENU_X% - 1, PALETTE_MENU_Y% - 1)-(PALETTE_MENU_X% + PALETTE_MENU_W%, PALETTE_MENU_Y% + PALETTE_MENU_H%), THEME.PALETTE_MENU_border~&, BF
     LINE (PALETTE_MENU_X%, PALETTE_MENU_Y%)-(PALETTE_MENU_X% + PALETTE_MENU_W% - 1, PALETTE_MENU_Y% + PALETTE_MENU_H% - 1), bg_color~&, BF
-    IF THEMEED.started THEN THEMEED_seen SCRN.GUI&, "OVER", "PALMENU", "PALETTE MENU", PALETTE_MENU_X% - 1, PALETTE_MENU_Y% - 1, PALETTE_MENU_W% + 2, PALETTE_MENU_H% + 2, "@PALETTE_MENU_render" ' Theme Edit (CFG/THEME-EDIT)
+    IF THEMEED.started THEN THEMEED_seen SCRN.GUI&, "OVER", "PALMENU", "PALETTE MENU", PALETTE_MENU_X% - 1, PALETTE_MENU_Y% - 1, PALETTE_MENU_W% + 2, PALETTE_MENU_H% + 2, "@PALETTE_MENU_render|@MENU_row_mark" ' Theme Edit (CFG/THEME-EDIT)
     
     ' --- [DOCUMENT] palette entry at top of menu ---
     DIM doc_offset AS INTEGER
@@ -1001,24 +996,25 @@ SUB PALETTE_MENU_render ()
     IF PALETTE_DOC_EXISTS% THEN
         DIM doc_y          AS INTEGER
         doc_y% = PALETTE_MENU_Y% + 2
-        IF THEMEED.started THEN THEMEED_seen SCRN.GUI&, "PALMENU", "PALMENU:DOC", "ITEM [DOCUMENT]", PALETTE_MENU_X% + 1, doc_y%, PALETTE_MENU_W% - 2, menu_item_h%, "@PALETTE_MENU_render"
+        IF THEMEED.started THEN THEMEED_seen SCRN.GUI&, "PALMENU", "PALMENU:DOC", "ITEM [DOCUMENT]", PALETTE_MENU_X% + 1, doc_y%, PALETTE_MENU_W% - 2, menu_item_h%, "@PALETTE_MENU_render|@MENU_row_mark"
         DIM doc_is_current AS INTEGER
         doc_is_current% = (PALETTE_EMBEDDED_ACTIVE% AND PALETTE_EMBEDDED_NAME$ = "[DOCUMENT]")
         DIM doc_hover      AS INTEGER
-        doc_hover% = (MOUSE.RAW_X% >= PALETTE_MENU_X% AND MOUSE.RAW_X% < PALETTE_MENU_X% + PALETTE_MENU_W% AND _
+        doc_hover% = (kbHas = 0 _ANDALSO MOUSE.RAW_X% >= PALETTE_MENU_X% AND MOUSE.RAW_X% < PALETTE_MENU_X% + PALETTE_MENU_W% AND _
                       MOUSE.RAW_Y% >= doc_y% AND MOUSE.RAW_Y% < doc_y% + menu_item_h%)
-        IF doc_hover% THEN
-            PALETTE_MENU_HOVER% = -2 ' Special sentinel for [DOCUMENT]
+        IF doc_hover% THEN PALETTE_MENU_HOVER% = -2 ' Special sentinel for [DOCUMENT]
+        IF PALETTE_MENU_HOVER% = -2 THEN
             LINE (PALETTE_MENU_X% + 1, doc_y%)-(PALETTE_MENU_X% + PALETTE_MENU_W% - 2, doc_y% + menu_item_h% - 1), hover_bg~&, BF
         ELSEIF doc_is_current% THEN
             LINE (PALETTE_MENU_X% + 1, doc_y%)-(PALETTE_MENU_X% + PALETTE_MENU_W% - 2, doc_y% + menu_item_h% - 1), sel_bg~&, BF
         END IF
         IF doc_is_current% THEN
-            COLOR _RGB32(255, 255, 255), _RGBA32(0, 0, 0, 0)
+            COLOR THEME.PALETTE_MENU_current_fg~&, _RGBA32(0, 0, 0, 0)
         ELSE
             COLOR fg_color~&, _RGBA32(0, 0, 0, 0)
         END IF
-        _UPRINTSTRING (PALETTE_MENU_X% + 4, doc_y% + 2), "[DOCUMENT]"
+        MENU_row_mark PALETTE_MENU_X% + 4, doc_y% + (menu_item_h% - 7) \ 2, MENU_MARK_ROUND, doc_is_current%, _DEFAULTCOLOR, TRUE
+        _UPRINTSTRING (tx, doc_y% + 2), "[DOCUMENT]"
         IF chip_w% > 0 THEN PALETTE_MENU_draw_chips -2, chip_x%, doc_y%, menu_item_h%, chip_w%, fg_color~&
         ' Separator line below [DOCUMENT]
         DIM doc_sep_y      AS INTEGER
@@ -1037,7 +1033,7 @@ SUB PALETTE_MENU_render ()
         
         ' Get palette name from list
         pal_name$ = PALETTE_LIST(item_idx%).pname
-        IF THEMEED.started THEN THEMEED_seen SCRN.GUI&, "PALMENU", "PALMENU:" + _TRIM$(STR$(i%)), _IIF(PALETTE_LIST_SOURCE(item_idx%) = -1, "HEADER ", "ITEM ") + RTRIM$(pal_name$), PALETTE_MENU_X% + 1, y%, PALETTE_MENU_W% - 2, menu_item_h%, "@PALETTE_MENU_render"
+        IF THEMEED.started THEN THEMEED_seen SCRN.GUI&, "PALMENU", "PALMENU:" + _TRIM$(STR$(i%)), _IIF(PALETTE_LIST_SOURCE(item_idx%) = -1, "HEADER ", "ITEM ") + RTRIM$(pal_name$), PALETTE_MENU_X% + 1, y%, PALETTE_MENU_W% - 2, menu_item_h%, "@PALETTE_MENU_render|@MENU_row_mark"
         
         ' Separator header row (source -1): draw dim label, not selectable
         DIM is_sep AS INTEGER
@@ -1045,31 +1041,20 @@ SUB PALETTE_MENU_render ()
         IF is_sep% THEN
             DIM sep_lbl    AS STRING
             sep_lbl$ = UCASE$(RTRIM$(pal_name$)) ' (a UI group header, not a palette name)
-            DIM sep_tw     AS INTEGER
-            sep_tw% = _PRINTWIDTH(sep_lbl$)
-            DIM sep_pad    AS INTEGER : sep_pad% = 4
-            DIM sep_lx     AS INTEGER
-            sep_lx% = PALETTE_MENU_X% + (PALETTE_MENU_W% \ 2) - (sep_tw% \ 2)
-            DIM sep_bx1    AS INTEGER, sep_bx2 AS INTEGER
-            sep_bx1% = sep_lx% - sep_pad%
-            sep_bx2% = sep_lx% + sep_tw% + sep_pad% - 1
             DIM sep_line_y AS INTEGER
             sep_line_y% = y% + (menu_item_h% \ 2)
-            ' Background color box around label text
-            LINE (sep_bx1%, y% + 1)-(sep_bx2%, y% + menu_item_h% - 2), THEME.PALETTE_MENU_SEP_bg~&, BF
-            ' Horizontal rules flanking the box on both sides
-            LINE (PALETTE_MENU_X% + 3, sep_line_y%)-(sep_bx1% - 2, sep_line_y%), THEME.PALETTE_MENU_SEP_fg~&
-            LINE (sep_bx2% + 2, sep_line_y%)-(PALETTE_MENU_X% + PALETTE_MENU_W% - 4, sep_line_y%), THEME.PALETTE_MENU_SEP_fg~&
+            LINE (PALETTE_MENU_X% + 1, y%)-(PALETTE_MENU_X% + PALETTE_MENU_W% - 2, y% + menu_item_h% - 1), THEME.PALETTE_MENU_SEP_bg~&, BF
             COLOR THEME.PALETTE_MENU_SEP_fg~&, _RGBA32(0, 0, 0, 0)
-            _UPRINTSTRING (sep_lx%, y% + 2), sep_lbl$
+            _UPRINTSTRING (tx, y% + 2), sep_lbl$
+            LINE (tx + _UPRINTWIDTH(sep_lbl$) + 6, sep_line_y%)-(PALETTE_MENU_X% + PALETTE_MENU_W% - 16, sep_line_y%), THEME.MENU_SUB_divider~&
         ELSE
             ' Check if this is current palette
             DIM is_current AS INTEGER
-            is_current% = (item_idx% = PALETTE_LOADER_CURRENT_IDX%)
+            is_current% = (item_idx% = PALETTE_LOADER_CURRENT_IDX% _ANDALSO PALETTE_EMBEDDED_ACTIVE% = 0)
             
             ' Check hover (from mouse or keyboard) - use RAW coords since menu is in screen space
             DIM item_hover AS INTEGER
-            item_hover% = (MOUSE.RAW_X% >= PALETTE_MENU_X% AND MOUSE.RAW_X% < PALETTE_MENU_X% + PALETTE_MENU_W% AND _
+            item_hover% = (kbHas = 0 _ANDALSO MOUSE.RAW_X% >= PALETTE_MENU_X% AND MOUSE.RAW_X% < PALETTE_MENU_X% + PALETTE_MENU_W% AND _
                            MOUSE.RAW_Y% >= y% AND MOUSE.RAW_Y% < y% + menu_item_h%)
             
             ' Also check if this item is the keyboard-selected hover
@@ -1087,25 +1072,26 @@ SUB PALETTE_MENU_render ()
             
             ' Draw palette name - truncate if too long
             IF is_current% THEN
-                COLOR _RGB32(255, 255, 255), _RGBA32(0, 0, 0, 0)
+                COLOR THEME.PALETTE_MENU_current_fg~&, _RGBA32(0, 0, 0, 0)
             ELSE
                 COLOR fg_color~&, _RGBA32(0, 0, 0, 0)
             END IF
             
-            ' Truncate name if needed to fit menu width (allow ~34 chars for 180px width)
+            ' Truncate name if needed to fit menu width (allow ~32 chars for 180px width)
             DIM display_name AS STRING
             display_name$ = RTRIM$(pal_name$)
-            IF LEN(display_name$) > 34 THEN
-                display_name$ = LEFT$(display_name$, 31) + "..."
+            IF LEN(display_name$) > 32 THEN
+                display_name$ = LEFT$(display_name$, 29) + "..."
             END IF
-            _UPRINTSTRING (PALETTE_MENU_X% + 4, y% + 2), display_name$
+            MENU_row_mark PALETTE_MENU_X% + 4, y% + (menu_item_h% - 7) \ 2, MENU_MARK_ROUND, is_current%, _DEFAULTCOLOR, TRUE
+            _UPRINTSTRING (tx, y% + 2), display_name$
 
             IF chip_w% > 0 THEN PALETTE_MENU_draw_chips item_idx%, chip_x%, y%, menu_item_h%, chip_w%, fg_color~&
         END IF
     NEXT i%
     
     ' Draw scroll indicators if needed
-    IF PALETTE_LOADER_COUNT% > max_visible% THEN
+    IF PALETTE_LOADER_COUNT% > visible_count% THEN
         COLOR THEME.PALETTE_MENU_scroll_fg~&, _RGBA32(0, 0, 0, 0)
         IF start_idx% > 0 THEN
             _UPRINTSTRING (PALETTE_MENU_X% + PALETTE_MENU_W% - 12, PALETTE_MENU_Y% + 2), CHR$(30)                    ' Up arrow
@@ -1143,13 +1129,10 @@ SUB PALETTE_MENU_handle_click (x AS INTEGER, y AS INTEGER)
     IF NOT PALETTE_MENU_VISIBLE% THEN EXIT SUB
     
     DIM menu_item_h AS INTEGER
-    DIM max_visible AS INTEGER
     DIM clicked_idx AS INTEGER
-    DIM dummy       AS INTEGER
     
     menu_item_h% = THEME.PALETTE_MENU_item_height%
     IF menu_item_h% < 1 THEN menu_item_h% = 12
-    max_visible% = (PALETTE_MENU_H% - 4) \ menu_item_h%
     
     ' Calculate which item was clicked
     DIM rel_y AS INTEGER
@@ -1159,24 +1142,7 @@ SUB PALETTE_MENU_handle_click (x AS INTEGER, y AS INTEGER)
     ' --- Check if [DOCUMENT] row was clicked ---
     IF PALETTE_DOC_EXISTS% THEN
         IF rel_y% < menu_item_h% THEN
-            ' Clicked on [DOCUMENT] entry — restore document palette
-            PAL_COLOR_COUNT% = PALETTE_DOC_COUNT%
-            DIM dri AS INTEGER
-            FOR dri% = 0 TO PALETTE_DOC_COUNT% - 1
-                PAL(dri%).value~& = PALETTE_DOC_COLORS(dri%)
-            NEXT dri%
-            PALETTE_EMBEDDED_ACTIVE% = TRUE
-            PALETTE_EMBEDDED_NAME$   = "[DOCUMENT]"
-            PAL_set_defaults_by_size
-            SOUND_play SND_TOOL_SELECT
-            IF PALETTE_OPS.ACTIVE% THEN PALETTE_OPS_deactivate
-            PALETTE_STRIP_SCROLL_OFFSET% = 0
-            PALETTE_MENU_hide
-            GUI_NEEDS_REDRAW% = TRUE
-            SCENE_DIRTY%      = TRUE
-            FRAME_IDLE%       = FALSE
-            BLEND_invalidate_cache
-            _LOGINFO "PALETTE_MENU: Restored [DOCUMENT] palette (" + _TRIM$(STR$(PALETTE_DOC_COUNT%)) + " colors)"
+            PALETTE_MENU_pick -2
             EXIT SUB
         END IF
         ' Adjust rel_y past the [DOCUMENT] row + separator
@@ -1186,10 +1152,39 @@ SUB PALETTE_MENU_handle_click (x AS INTEGER, y AS INTEGER)
 
     clicked_idx% = PALETTE_MENU_SCROLL% + (rel_y% \ menu_item_h%)
     
-    IF clicked_idx% >= 0 AND clicked_idx% < PALETTE_LOADER_COUNT% THEN
-        IF PALETTE_LIST_SOURCE(clicked_idx%) = -1 THEN EXIT SUB  ' separator row - not selectable
+    IF clicked_idx% < PALETTE_MENU_SCROLL% + PALETTE_MENU_fit% THEN PALETTE_MENU_pick clicked_idx%
+END SUB
+
+
+''
+' Take row idx of the list (-2 = [DOCUMENT]): a click or Enter. A heading does nothing.
+SUB PALETTE_MENU_pick (idx AS INTEGER)
+    DIM dummy AS INTEGER
+    IF idx = -2 THEN
+        ' Clicked on [DOCUMENT] entry — restore document palette
+        PAL_COLOR_COUNT% = PALETTE_DOC_COUNT%
+        DIM dri AS INTEGER
+        FOR dri% = 0 TO PALETTE_DOC_COUNT% - 1
+            PAL(dri%).value~& = PALETTE_DOC_COLORS(dri%)
+        NEXT dri%
+        PALETTE_EMBEDDED_ACTIVE% = TRUE
+        PALETTE_EMBEDDED_NAME$   = "[DOCUMENT]"
+        PAL_set_defaults_by_size
+        SOUND_play SND_TOOL_SELECT
+        IF PALETTE_OPS.ACTIVE% THEN PALETTE_OPS_deactivate
+        PALETTE_STRIP_SCROLL_OFFSET% = 0
+        PALETTE_MENU_hide
+        GUI_NEEDS_REDRAW% = TRUE
+        SCENE_DIRTY%      = TRUE
+        FRAME_IDLE%       = FALSE
+        BLEND_invalidate_cache
+        _LOGINFO "PALETTE_MENU: Restored [DOCUMENT] palette (" + _TRIM$(STR$(PALETTE_DOC_COUNT%)) + " colors)"
+        EXIT SUB
+    END IF
+    IF idx >= 0 AND idx < PALETTE_LOADER_COUNT% THEN
+        IF PALETTE_LIST_SOURCE(idx) = -1 THEN EXIT SUB  ' separator row - not selectable
         ' Load selected palette
-        dummy% = PALETTE_LOADER_load_by_index%(clicked_idx%)
+        dummy% = PALETTE_LOADER_load_by_index%(idx)
         SOUND_play SND_TOOL_SELECT
         
         ' Deactivate palette ops when switching palettes
@@ -1215,14 +1210,8 @@ END SUB
 SUB PALETTE_MENU_handle_wheel (direction AS INTEGER)
     IF NOT PALETTE_MENU_VISIBLE% THEN EXIT SUB
     
-    DIM max_visible AS INTEGER
-    DIM menu_item_h AS INTEGER
-    DIM max_scroll  AS INTEGER
-    
-    menu_item_h% = THEME.PALETTE_MENU_item_height%
-    IF menu_item_h% < 1 THEN menu_item_h% = 12
-    max_visible% = (PALETTE_MENU_H% - 4) \ menu_item_h%
-    max_scroll%  = PALETTE_LOADER_COUNT% - max_visible%
+    DIM max_scroll AS INTEGER
+    max_scroll% = PALETTE_LOADER_COUNT% - PALETTE_MENU_fit%
     IF max_scroll% < 0 THEN max_scroll% = 0
     
     IF direction% < 0 THEN
@@ -1239,111 +1228,63 @@ END SUB
 
 
 ''
-' Navigate up in palette menu (arrow key up)
-'
-SUB PALETTE_MENU_navigate_up ()
-    IF NOT PALETTE_MENU_VISIBLE% THEN EXIT SUB
-    
-    DIM max_visible AS INTEGER
-    DIM menu_item_h AS INTEGER
-    
-    menu_item_h% = THEME.PALETTE_MENU_item_height%
-    IF menu_item_h% < 1 THEN menu_item_h% = 12
-    max_visible% = (PALETTE_MENU_H% - 4) \ menu_item_h%
-    
-    ' Move hover up
-    IF PALETTE_MENU_HOVER% < 0 THEN
-        PALETTE_MENU_HOVER% = PALETTE_MENU_SCROLL% ' Start at top of visible area
-    ELSE
-        PALETTE_MENU_HOVER% = PALETTE_MENU_HOVER% - 1
-        IF PALETTE_MENU_HOVER% < 0 THEN PALETTE_MENU_HOVER% = 0
-    END IF
-    
-    ' Scroll if needed to keep hover visible
-    IF PALETTE_MENU_HOVER% < PALETTE_MENU_SCROLL% THEN
-        PALETTE_MENU_SCROLL% = PALETTE_MENU_HOVER%
-    END IF
-    
-    GUI_NEEDS_REDRAW% = TRUE
-END SUB
+' The rows of palettes the list shows at once ([DOCUMENT] and its line take their own room).
+FUNCTION PALETTE_MENU_fit% ()
+    DIM h AS INTEGER
+    h = THEME.PALETTE_MENU_item_height%: IF h < 1 THEN h = 12
+    PALETTE_MENU_fit% = _MAX(1, (PALETTE_MENU_H% - 4 - _IIF(PALETTE_DOC_EXISTS%, h + 1, 0)) \ h)
+END FUNCTION
 
 
 ''
-' Navigate down in palette menu (arrow key down)
-'
-SUB PALETTE_MENU_navigate_down ()
-    IF NOT PALETTE_MENU_VISIBLE% THEN EXIT SUB
-    
-    DIM max_visible AS INTEGER
-    DIM menu_item_h AS INTEGER
-    DIM max_scroll  AS INTEGER
-    
-    menu_item_h% = THEME.PALETTE_MENU_item_height%
-    IF menu_item_h% < 1 THEN menu_item_h% = 12
-    max_visible% = (PALETTE_MENU_H% - 4) \ menu_item_h%
-    max_scroll%  = PALETTE_LOADER_COUNT% - max_visible%
-    IF max_scroll% < 0 THEN max_scroll% = 0
-    
-    ' Move hover down
-    IF PALETTE_MENU_HOVER% < 0 THEN
-        PALETTE_MENU_HOVER% = PALETTE_MENU_SCROLL% ' Start at top of visible area
-    ELSE
-        PALETTE_MENU_HOVER% = PALETTE_MENU_HOVER% + 1
-        IF PALETTE_MENU_HOVER% >= PALETTE_LOADER_COUNT% THEN 
-            PALETTE_MENU_HOVER% = PALETTE_LOADER_COUNT% - 1
+' The next row up (-1) or down (1) from r, round the end; t = only rows that start with it.
+' -2 = [DOCUMENT], the first row when there is one; headings are passed over. -1 = none.
+FUNCTION PALETTE_MENU_next% (r AS INTEGER, way AS INTEGER, t AS STRING)
+    DIM first AS INTEGER, n AS INTEGER, at AS INTEGER, i AS INTEGER, q AS INTEGER, nm AS STRING
+    PALETTE_MENU_next% = -1
+    first = _IIF(PALETTE_DOC_EXISTS%, 1, 0)
+    n = PALETTE_LOADER_COUNT% + first
+    IF n < 1 THEN EXIT FUNCTION
+    at = _IIF(r = -2, 0, r + first)
+    IF r = -1 THEN at = _IIF(way > 0, -1, n)
+    FOR i = 1 TO n
+        at = (at + way + n) MOD n
+        IF at < first THEN
+            q = -2: nm = "DOCUMENT"
+        ELSE
+            q = at - first: nm = UCASE$(PALETTE_LIST(q).pname)
+            IF PALETTE_LIST_SOURCE(q) = -1 THEN _CONTINUE
         END IF
-    END IF
-    
-    ' Scroll if needed to keep hover visible
-    IF PALETTE_MENU_HOVER% >= PALETTE_MENU_SCROLL% + max_visible% THEN
-        PALETTE_MENU_SCROLL% = PALETTE_MENU_HOVER% - max_visible% + 1
-        IF PALETTE_MENU_SCROLL% > max_scroll% THEN PALETTE_MENU_SCROLL% = max_scroll%
-    END IF
-    
-    GUI_NEEDS_REDRAW% = TRUE
-END SUB
+        IF LEFT$(nm, 1) = "$" _ANDALSO t <> "$" THEN nm = MID$(nm, 2) ' ($COLOR:32: $ and C)
+        IF LEN(t) = 0 _ORELSE LEFT$(nm, 1) = t THEN PALETTE_MENU_next% = q: EXIT FUNCTION
+    NEXT i
+END FUNCTION
 
 
 ''
-' Jump to first palette entry starting with given character
-' @param char STRING - Character to search for (a-z, A-Z)
-'
-SUB PALETTE_MENU_jump_to_char (char AS STRING)
-    IF NOT PALETTE_MENU_VISIBLE% THEN EXIT SUB
-    IF LEN(char$) <> 1 THEN EXIT SUB
-    
-    DIM search_char AS STRING
-    DIM i           AS INTEGER
-    DIM first_char  AS STRING
-    DIM menu_item_h AS INTEGER
-    DIM max_visible AS INTEGER
-    DIM max_scroll  AS INTEGER
-    
-    ' Convert to uppercase for comparison
-    search_char$ = UCASE$(char$)
-    
-    ' Search palette list for first entry starting with this character
-    FOR i% = 0 TO PALETTE_LOADER_COUNT% - 1
-        first_char$ = UCASE$(LEFT$(PALETTE_LIST(i%).pname, 1))
-        IF first_char$ = search_char$ THEN
-            ' Found a match - scroll to make it visible and set hover
-            menu_item_h% = THEME.PALETTE_MENU_item_height%
-            IF menu_item_h% < 1 THEN menu_item_h% = 12
-            max_visible% = (PALETTE_MENU_H% - 4) \ menu_item_h%
-            max_scroll%  = PALETTE_LOADER_COUNT% - max_visible%
-            IF max_scroll% < 0 THEN max_scroll% = 0
-            
-            ' Scroll to show this item (put it at top of visible area)
-            PALETTE_MENU_SCROLL% = i%
-            IF PALETTE_MENU_SCROLL% > max_scroll% THEN PALETTE_MENU_SCROLL% = max_scroll%
-            
-            ' Set hover to this item
-            PALETTE_MENU_HOVER% = i%
-            
-            GUI_NEEDS_REDRAW% = TRUE
+' A key for the open list: arrows, Enter, Esc, the first letter of a name.
+SUB PALETTE_MENU_key (k AS STRING)
+    DIM r AS INTEGER, c AS STRING, fit AS INTEGER
+    c = MENU_key_is$(k): r = PALETTE_MENU_HOVER%
+    SELECT CASE LEFT$(c, 1)
+        CASE "X": PALETTE_MENU_hide: EXIT SUB
+        CASE "E": IF r <> -1 THEN PALETTE_MENU_pick r
             EXIT SUB
-        END IF
-    NEXT i%
+        CASE "U": r = PALETTE_MENU_next%(r, -1, "")
+        CASE "D": r = PALETTE_MENU_next%(r, 1, "")
+        CASE "=": r = PALETTE_MENU_next%(r, 1, MID$(c, 2))
+        CASE ELSE: EXIT SUB
+    END SELECT
+    IF r = -1 THEN EXIT SUB
+    PALETTE_MENU_HOVER% = r
+    fit = PALETTE_MENU_fit%
+    IF r >= 0 THEN
+        IF r < PALETTE_MENU_SCROLL% THEN PALETTE_MENU_SCROLL% = r
+        IF r >= PALETTE_MENU_SCROLL% + fit THEN PALETTE_MENU_SCROLL% = r - fit + 1
+        ' the heading over a first row shows with it
+        IF PALETTE_MENU_SCROLL% = r _ANDALSO r > 0 THEN IF PALETTE_LIST_SOURCE(r - 1) = -1 THEN PALETTE_MENU_SCROLL% = r - 1
+    END IF
+    MENU_kb_take
 END SUB
 
 
@@ -1365,14 +1306,8 @@ END FUNCTION
 
 ' =============================================================================
 ' The strip's size menu (PSM): right-click a blank part of the strip.
-'   Max Rows = 4        >   1 .. 8
-'   Max Columns = 128   >   16, 32, 48, 64, 128, 256
-'   Chip Height = 6     >   4 .. 32
-'   Chip Width = 6      >   4 .. 32
-'   ---
-'   COLOR CYCLING:          (a dimmed heading)
-'   ---
-'   the Palette > Color Cycling flyout, flattened (actions 2061..2069)
+'   MAX ROWS / MAX COLUMNS / CHIP HEIGHT / CHIP WIDTH / EDGE: a second menu each, the
+'   value in use beside the name; then the color cycling rows (actions 2061..2069)
 ' Hovering a size row opens its submenu; a pick applies at once (and is saved: in
 ' a workspace, into it - GUI/WORKSPACE-APPLY). A cycling row runs its action.
 ' =============================================================================
@@ -1383,20 +1318,22 @@ END FUNCTION
 
 
 SUB PSM_build_root ()
-    DIM i AS INTEGER
+    DIM i AS INTEGER, n AS INTEGER
     POPUP_MENU_clear_items
-    POPUP_MENU_set_item 0, "MAX ROWS = " + PSM_n$(CFG.PALETTE_MAX_ROWS%), ">", 1, 0
-    POPUP_MENU_set_item 1, "MAX COLUMNS = " + PSM_n$(CFG.PALETTE_MAX_CHIPS_PER_ROW%), ">", 2, 0
-    POPUP_MENU_set_item 2, "CHIP HEIGHT = " + PSM_n$(CFG.PALETTE_CHIP_HEIGHT%), ">", 3, 0
-    POPUP_MENU_set_item 3, "CHIP WIDTH = " + PSM_n$(CFG.PALETTE_CHIP_WIDTH%), ">", 4, 0
-    POPUP_MENU_set_item 4, "EDGE = " + PSM_edge_name$(PALETTE_STRIP_edge%), ">", 5, 0
-    POPUP_MENU_set_item 5, "", "", 0, POPUP_MENU_FLAG_DIVIDER
-    POPUP_MENU_set_item 6, "COLOR CYCLING:", "", 0, POPUP_MENU_FLAG_DISABLED
-    POPUP_MENU_set_item 7, "", "", 0, POPUP_MENU_FLAG_DIVIDER
+    PSM_ROW_OF(0) = n: POPUP_MENU_sub_begin n, "MAX ROWS", PSM_n$(CFG.PALETTE_MAX_ROWS%): PSM_build_sub 0, n
+    PSM_ROW_OF(1) = n: POPUP_MENU_sub_begin n, "MAX COLUMNS", PSM_n$(CFG.PALETTE_MAX_CHIPS_PER_ROW%): PSM_build_sub 1, n
+    PSM_ROW_OF(2) = n: POPUP_MENU_sub_begin n, "CHIP HEIGHT", PSM_n$(CFG.PALETTE_CHIP_HEIGHT%): PSM_build_sub 2, n
+    PSM_ROW_OF(3) = n: POPUP_MENU_sub_begin n, "CHIP WIDTH", PSM_n$(CFG.PALETTE_CHIP_WIDTH%): PSM_build_sub 3, n
+    PSM_ROW_OF(4) = n: POPUP_MENU_sub_begin n, "EDGE", PSM_edge_name$(PALETTE_STRIP_edge%): PSM_build_sub 4, n
+    POPUP_MENU_rule n
+    POPUP_MENU_add n, "COLOR CYCLING", "", 0, POPUP_MENU_FLAG_CAPTION
     ' the same rows as Palette > Color Cycling (GUI/MENUBAR.BM), same order
     FOR i = 0 TO 8
-        POPUP_MENU_set_item 8 + i, PSM_cycle_label$(i), "", PSM_ACT_BASE + 2061 + i, 0
+        IF i <> 1 _ANDALSO i <> 2 THEN POPUP_MENU_add n, PSM_cycle_label$(i), "", PSM_ACT_BASE + 2061 + i, 0
     NEXT i
+    POPUP_MENU_rule n
+    FOR i = 1 TO 2: POPUP_MENU_add n, PSM_cycle_label$(i), "", PSM_ACT_BASE + 2061 + i, 0: NEXT i ' (what deletes: last)
+    PSM.n = n
 END SUB
 
 
@@ -1420,34 +1357,26 @@ FUNCTION PSM_cycle_label$ (i AS INTEGER)
 END FUNCTION
 
 
-' Fill the popup list with root row r's values; returns how many.
-' Values: 1000 + rows, 2000 + columns, 3000 + chip height, 4000 + chip width,
-' 5000 + edge (PSTRIP_*).
-FUNCTION PSM_build_sub% (r AS INTEGER)
-    DIM k AS INTEGER, n AS INTEGER, v AS INTEGER, cur AS INTEGER, vBase AS INTEGER
-    POPUP_MENU_clear_items
+' Root row r's second menu. Values: 1000 + rows, 2000 + columns, 3000 + chip height,
+' 4000 + chip width, 5000 + edge (PSTRIP_*).
+SUB PSM_build_sub (r AS INTEGER, n AS INTEGER)
+    DIM k AS INTEGER, v AS INTEGER, cur AS INTEGER, vBase AS INTEGER
     SELECT CASE r
         CASE 0
-            FOR k = 1 TO 8
-                POPUP_MENU_set_item n, PSM_n$(k), "", 1000 + k, _IIF(CFG.PALETTE_MAX_ROWS% = k, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
-            NEXT k
+            FOR k = 1 TO 8: POPUP_MENU_add n, PSM_n$(k), "", 1000 + k, POPUP_round%(CFG.PALETTE_MAX_ROWS% = k): NEXT k
         CASE 1
             FOR k = 1 TO 6
                 v = VAL(MID$("016032048064128256", k * 3 - 2, 3))
-                POPUP_MENU_set_item n, PSM_n$(v), "", 2000 + v, _IIF(CFG.PALETTE_MAX_CHIPS_PER_ROW% = v, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
+                POPUP_MENU_add n, PSM_n$(v), "", 2000 + v, POPUP_round%(CFG.PALETTE_MAX_CHIPS_PER_ROW% = v)
             NEXT k
         CASE 2, 3
             IF r = 2 THEN cur = CFG.PALETTE_CHIP_HEIGHT%: vBase = 3000 ELSE cur = CFG.PALETTE_CHIP_WIDTH%: vBase = 4000
-            FOR k = 4 TO 32
-                POPUP_MENU_set_item n, PSM_n$(k), "", vBase + k, _IIF(cur = k, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
-            NEXT k
+            FOR k = 4 TO 32: POPUP_MENU_add n, PSM_n$(k), "", vBase + k, POPUP_round%(cur = k): NEXT k
         CASE 4 ' where the strip docks
-            FOR k = PSTRIP_BOTTOM TO PSTRIP_RIGHT
-                POPUP_MENU_set_item n, PSM_edge_name$(k), "", 5000 + k, _IIF(PALETTE_STRIP_edge% = k, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
-            NEXT k
+            FOR k = PSTRIP_BOTTOM TO PSTRIP_RIGHT: POPUP_MENU_add n, PSM_edge_name$(k), "", 5000 + k, POPUP_round%(PALETTE_STRIP_edge% = k): NEXT k
     END SELECT
-    PSM_build_sub% = n
-END FUNCTION
+    POPUP_MENU_sub_end
+END SUB
 
 
 FUNCTION PSM_font& ()
@@ -1459,10 +1388,10 @@ SUB PSM_open (x AS INTEGER, y AS INTEGER)
     DIM px AS INTEGER, py AS INTEGER, ph AS INTEGER
     IF PALETTE_MENU_VISIBLE% THEN PALETTE_MENU_hide
     PSM_build_root
-    PSM.rw = POPUP_MENU_measure_width%(PSM_ROOT_N, PSM_font&)
-    POPUP_MENU_place x, y, PSM.rw, PSM_ROOT_N, PSM_ITEM_H, px, py, ph
+    PSM.rw = POPUP_MENU_measure_width%(PSM.n, PSM_font&)
+    POPUP_MENU_place x, y, PSM.rw, PSM.n, PSM_ITEM_H, px, py, ph
     PSM.rx = px: PSM.ry = py
-    PSM.rHover = -1: PSM.subRow = -1: PSM.sbHover = -1: PSM.sbN = 0
+    PSM.rHover = -1
     PSM.isOpen = TRUE
     MOUSE.UI_CHROME_CLICKED% = TRUE
     GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
@@ -1471,81 +1400,34 @@ END SUB
 
 SUB PSM_close ()
     PSM.isOpen = FALSE
-    PSM.subRow = -1: PSM.rHover = -1: PSM.sbHover = -1
+    PSM.rHover = -1
     GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
     INVALIDATE_scene
 END SUB
 
 
-' Open root row r's submenu beside it (right of the root, or left when there
-' is no room), its top level with the row, pulled up to stay on screen.
-SUB PSM_open_sub (r AS INTEGER)
-    DIM h AS INTEGER
-    PSM.subRow = r
-    PSM.sbN = PSM_build_sub%(r)
-    PSM.sbW = POPUP_MENU_measure_width%(PSM.sbN, PSM_font&)
-    h = POPUP_MENU_total_height%(PSM.sbN, PSM_ITEM_H)
-    PSM.sbX = PSM.rx + PSM.rw - 1
-    IF PSM.sbX + PSM.sbW + 1 > SCRN.w& THEN PSM.sbX = PSM.rx - PSM.sbW + 1
-    IF PSM.sbX < 1 THEN PSM.sbX = 1
-    PSM.sbY = PSM.ry + r * PSM_ITEM_H
-    IF PSM.sbY + h + 1 > SCRN.h& THEN PSM.sbY = SCRN.h& - h - 1
-    IF PSM.sbY < 1 THEN PSM.sbY = 1
-    PSM.sbHover = -1
-    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
-END SUB
-
-
-FUNCTION PSM_in_box% (bx AS INTEGER, by AS INTEGER, bw AS INTEGER, n AS INTEGER, mx AS INTEGER, my AS INTEGER)
-    PSM_in_box% = (mx >= bx _ANDALSO mx < bx + bw _ANDALSO my >= by _ANDALSO my < by + POPUP_MENU_total_height%(n, PSM_ITEM_H))
-END FUNCTION
-
-
 ''
-' MOUSE_process_frame, first: while the menu is open it has the pointer.
-' Hover a root row = its submenu; a press in the submenu picks; a press on
-' the root keeps it open; a press anywhere else (or Esc) closes it.
+' MOUSE_process_frame, first: while the menu is open it has the pointer. A press on a value
+' or an action picks; one beside the menu closes it (Esc: POPUP_keys%).
 ' Returns TRUE (the frame is the menu's).
 FUNCTION PSM_mouse% ()
-    DIM mx AS INTEGER, my AS INTEGER, hv AS INTEGER, v AS INTEGER, pressed AS INTEGER
+    DIM hv AS INTEGER, v AS INTEGER
     IF PSM.isOpen = 0 THEN EXIT FUNCTION
     PSM_mouse% = TRUE
     MOUSE.UI_CHROME_CLICKED% = TRUE
-    IF _KEYDOWN(27) THEN PSM_close: EXIT FUNCTION
-    mx = MOUSE.RAW_X%: my = MOUSE.RAW_Y%
-    pressed = (MOUSE.B1% <> 0 _ANDALSO MOUSE.OLD_B1% = 0) _ORELSE (MOUSE.B2% <> 0 _ANDALSO MOUSE.OLD_B2% = 0)
-
-    ' the submenu first (it may overlap the root)
-    IF PSM.subRow >= 0 THEN
-        v = PSM_build_sub%(PSM.subRow)
-        IF PSM_in_box%(PSM.sbX, PSM.sbY, PSM.sbW, PSM.sbN, mx, my) THEN
-            hv = POPUP_MENU_hover_row%(PSM.sbX, PSM.sbY, PSM.sbW, PSM.sbN, PSM_ITEM_H, mx, my)
-            IF hv <> PSM.sbHover THEN PSM.sbHover = hv: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
-            IF pressed THEN
-                v = POPUP_MENU_hit_value%(PSM.sbX, PSM.sbY, PSM.sbW, PSM.sbN, PSM_ITEM_H, mx, my)
-                IF v >= 1000 THEN PSM_close: PSM_pick v
-            END IF
-            EXIT FUNCTION
-        END IF
-        IF PSM.sbHover <> -1 THEN PSM.sbHover = -1: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
-        ' half a row just above / below it: still its (nothing hovered, a click does nothing)
-        IF MENU_phantom%(mx, my, PSM.sbX, PSM.sbY, PSM.sbW, POPUP_MENU_total_height%(PSM.sbN, PSM_ITEM_H)) THEN EXIT FUNCTION
-    END IF
-
     PSM_build_root
-    IF PSM_in_box%(PSM.rx, PSM.ry, PSM.rw, PSM_ROOT_N, mx, my) THEN
-        hv = POPUP_MENU_hover_row%(PSM.rx, PSM.ry, PSM.rw, PSM_ROOT_N, PSM_ITEM_H, mx, my)
-        IF hv <> PSM.rHover THEN PSM.rHover = hv: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
-        IF hv >= 0 _ANDALSO hv < PSM_SIZE_ROWS _ANDALSO hv <> PSM.subRow THEN PSM_open_sub hv
-        IF hv >= PSM_SIZE_ROWS _ANDALSO PSM.subRow >= 0 THEN PSM.subRow = -1: PSM.sbHover = -1: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE: INVALIDATE_scene
-        IF pressed _ANDALSO hv >= PSM_SIZE_ROWS THEN
-            v = POPUP_MENU_hit_value%(PSM.rx, PSM.ry, PSM.rw, PSM_ROOT_N, PSM_ITEM_H, mx, my)
-            IF v > PSM_ACT_BASE THEN PSM_close: CMD_execute_action v - PSM_ACT_BASE
+    hv = POPUP_MENU_hover_row%(PSM.rx, PSM.ry, PSM.rw, PSM.n, PSM_ITEM_H, MOUSE.RAW_X%, MOUSE.RAW_Y%)
+    IF hv <> PSM.rHover THEN PSM.rHover = hv: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+    IF (MOUSE.B1% <> 0 _ANDALSO MOUSE.OLD_B1% = 0) _ORELSE (MOUSE.B2% <> 0 _ANDALSO MOUSE.OLD_B2% = 0) THEN
+        v = POPUP_MENU_hit_value%(PSM.rx, PSM.ry, PSM.rw, PSM.n, PSM_ITEM_H, MOUSE.RAW_X%, MOUSE.RAW_Y%)
+        IF v = -2 THEN
+            PSM_close
+        ELSEIF v > PSM_ACT_BASE THEN
+            PSM_close: CMD_execute_action v - PSM_ACT_BASE
+        ELSEIF v >= 1000 THEN
+            PSM_close: PSM_pick v
         END IF
-        EXIT FUNCTION
     END IF
-    IF PSM.rHover <> -1 THEN PSM.rHover = -1: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
-    IF pressed THEN PSM_close
 END FUNCTION
 
 
@@ -1581,14 +1463,19 @@ END SUB
 ''
 ' SCREEN_render, after SkipToPointer: the root and its submenu over everything.
 SUB PSM_render ()
-    DIM oldDest AS LONG, n AS INTEGER
+    DIM oldDest AS LONG
     IF PSM.isOpen = 0 THEN EXIT SUB
     oldDest = _DEST
     PSM_build_root
-    POPUP_MENU_render SCRN.CANVAS&, PSM.rx, PSM.ry, PSM.rw, PSM_ROOT_N, PSM_ITEM_H, _IIF(PSM.rHover >= 0, PSM.rHover, PSM.subRow), PSM_font&
-    IF PSM.subRow >= 0 THEN
-        n = PSM_build_sub%(PSM.subRow)
-        POPUP_MENU_render SCRN.CANVAS&, PSM.sbX, PSM.sbY, PSM.sbW, n, PSM_ITEM_H, PSM.sbHover, PSM_font&
-    END IF
+    POPUP_MENU_render SCRN.CANVAS&, PSM.rx, PSM.ry, PSM.rw, PSM.n, PSM_ITEM_H, PSM.rHover, PSM_font&
     _DEST oldDest
 END SUB
+
+' QA: the root row (0 .. 4) whose second menu is open, -1 = none.
+FUNCTION PSM_sub_row% ()
+    DIM i AS INTEGER
+    PSM_sub_row% = -1
+    IF POPUP_SUB_OPEN < 0 THEN EXIT FUNCTION
+    FOR i = 0 TO 4: IF PSM_ROW_OF(i) = POPUP_SUB_OPEN THEN PSM_sub_row% = i
+    NEXT i
+END FUNCTION

@@ -39,7 +39,7 @@ BEFORE="$SNAP_RESULT"
 open_effect 1 5 ; wait_for 0.5 "Grow/Shrink dialog open"
 screenshot "growshrink-dialog"
 fx_idle; fx_slide AMOUNT 76 ; wait_for 0.2 "Amount up"
-key Return ; wait_for 0.7 "Applied (OK), dialog closed"
+key Return ; wait_for 0.7 "Applied (OK), dialog closed"; fx_closed
 assert_no_crash
 
 park_mouse

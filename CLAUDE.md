@@ -279,7 +279,7 @@ machine. Same convention is documented in the `grymmjack/qb64pe-mcp-server-bash`
 | `.claude/instructions/draw-rendering.md` | Render pipeline, scene cache, blend compositing |
 | `.claude/instructions/draw-mouse.md` | MOUSE dispatch pipeline, UI_CHROME_CLICKED lifecycle, floating-window precedence |
 | `.claude/instructions/draw-zorder.md` | The one z-stack for render AND input: cursor overlay, `ZORDER_FLOATING`, `BROWSER_owns_mouse%`, `REGION_CANVAS` floor |
-| `.claude/instructions/draw-ui.md` | Panel docking, auto-hide, tooltips, edit/advanced bars |
+| `.claude/instructions/draw-ui.md` | Panel docking, auto-hide, tooltips, edit/advanced bars; MENUS (one painter `MENU_row_*`, one key reader `MENU_key_is$` / `MENU_has_keys%`, second menus, on / off rows that leave the menu open; QA `QA/menu-lib.sh`, `menu-bar-keys.sh`, `menu-popup-keys.sh`; in an old test press Esc after such a row: `dk_menu_shut`) |
 | `.claude/instructions/draw-fileformat.md` | `.draw` PNG+drAw-chunk binary format versions |
 | `.claude/instructions/draw-chrome-geometry.md` | Toolbar/panel layout math |
 | `.claude/instructions/draw-sound.md` | Sound slots, music, SF2 MIDI |

@@ -12,7 +12,7 @@
 #  - Esc / a click elsewhere closes it
 #
 # Dump: PSTRIP y h allFit maxRows maxPerRow chipH chipW | PSM rx ry rw subRow sbX sbY
-# sbW sbN. Rows are 12 px from the box top + 2 (GUI/POPUP-MENU).
+# sbW | PSMR row value y h checked x w lit level (1: in the second menu). Rows are 12 px from the box top + 2 (GUI/POPUP-MENU).
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
 # (the strip's keys are NOT --option pins: those are never saved, and this checks the save)
 # =============================================================================
@@ -21,7 +21,7 @@ info "=== Color strip: the size menu ==="
 dk_begin
 
 strip() { read -r _ ST_Y ST_H ST_FIT <<< "$(grep -m1 '^PSTRIP ' "$DK_DUMP")"; }
-psm() { PM_RX=""; read -r _ PM_RX PM_RY PM_RW PM_SUB PM_SX PM_SY PM_SW PM_SN <<< "$(grep -m1 '^PSM ' "$DK_DUMP")"; }
+psm() { PM_RX=""; read -r _ PM_RX PM_RY PM_RW PM_SUB PM_SX PM_SY PM_SW <<< "$(grep -m1 '^PSM ' "$DK_DUMP")"; PM_SN=$(awk '$1=="PSMR" && $10==1' "$DK_DUMP" | wc -l); }
 wspn() { read -r _ _ _ _ W_ROWS W_PER W_CH W_CW _ <<< "$(grep -m1 '^PSTRIP ' "$DK_DUMP")"; }
 open_menu() { strip; right_click 1 $(( ST_Y + 2 )); wait_for 0.6 "the size menu"; dk_settle; psm; }
 row_y() { echo $(( $1 + 2 + $2 * 12 + 6 )); } # BOX_Y ROW
@@ -44,7 +44,7 @@ for spec in "0 8 max rows" "1 6 max columns" "2 29 chip height" "3 29 chip width
     (( PM_SUB == R && PM_SN == N )) && pass "$NM: its submenu, $N values" || fail "$NM: submenu row '$PM_SUB' with '$PM_SN' values (want $R / $N)"
 done
 screenshot "palette-strip-size-submenu"
-key Escape; wait_for 0.5 "esc"; dk_settle; psm
+key Escape; dk_settle; key Escape; wait_for 0.5 "esc"; dk_settle; psm
 [[ -z "$PM_RX" ]] && pass "Esc closes it" || fail "the menu stayed after Esc"
 
 # Max Columns = 16 (row 0): more rows for a palette of more than 16 colors

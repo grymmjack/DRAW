@@ -64,6 +64,7 @@ mk_row_snap() { # LABEL - the X lane row across all 10 frames
 }
 mk_lane_y() { grep -m1 "^ANIMXSLN 1 ${1:-1} " "$MK_DUMPF" 2>/dev/null | cut -d' ' -f4; }
 mk_menu() { # F VALUE - right-click the X row on frame F, pick VALUE
+    [[ "${#XM[@]}" -gt 0 ]] && { key Escape; wait_for 0.3 "the menu closes"; } # (an on / off row left it open)
     right_click "$(mk_fmid "$1")" "$YM"; wait_for 0.6 "lane menu"; mk_read
     mk_pick "$2"
 }

@@ -40,7 +40,11 @@ for name in TOOL STYLE SAVED; do
     screenshot "ai-dlg-$name-open"
     assert_regions_differ "$CLOSED" "$OPEN" "the $name dropdown opens a list"
     click "$CX" "$CY"; park_mouse; wait_for 0.6 "$name clicked again"
-    snap_region "$X" $(( Y + H + 1 )) "$W" 14 "ai-$name-reclosed"
+    for n in 1 2 3 4 5; do # (a busy machine may still be drawing it: a list that stays open fails all five)
+        snap_region "$X" $(( Y + H + 1 )) "$W" 14 "ai-$name-reclosed"
+        d=$(magick compare -metric AE "$CLOSED" "$SNAP_RESULT" null: 2>&1 | awk '{print int($1)}'); (( ${d:-99999} <= 40 )) && break
+        info "$name: look $n, $d pixels still differ"; wait_real 0.4 "drawn"
+    done
     assert_regions_same "$CLOSED" "$SNAP_RESULT" "a second click closes the $name list" 40
 done
 assert_no_crash

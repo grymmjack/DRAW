@@ -577,6 +577,7 @@ END SUB
 ' Forces all mouse buttons to UP state (used after dialogs to prevent phantom clicks)
 '
 SUB MOUSE_force_buttons_up ()
+    MOUSE_DIALOG_N = (MOUSE_DIALOG_N + 1) AND 32767
     ' Clear any pending mouse input first
     DO WHILE _MOUSEINPUT : LOOP
     MOUSE_AGAIN = 0
@@ -618,6 +619,7 @@ END SUB
 ' @param centerMouse INTEGER TRUE to center mouse at (_WIDTH\2, _HEIGHT\2), FALSE to leave position alone
 '
 SUB MOUSE_cleanup_after_dialog (centerMouse AS INTEGER)
+    MOUSE_DIALOG_N = (MOUSE_DIALOG_N + 1) AND 32767 ' (a menu row can tell that it opened a window)
     ' Drain mouse input buffer
     DO WHILE _MOUSEINPUT: LOOP
     MOUSE_late_clear: MOUSE_AGAIN = 0
@@ -956,7 +958,7 @@ END FUNCTION
 ' TRUE over the menu bar, its open menu or one of its flyouts.
 '
 FUNCTION MOUSE_over_menus% (rawX AS INTEGER, rawY AS INTEGER)
-    MOUSE_over_menus% = MENUBAR_in_bounds%(rawX%, rawY%) OR MENUBAR_submenu_in_bounds%(rawX%, rawY%) OR MENUBAR_recent_in_bounds%(rawX%, rawY%) OR MENUBAR_random_in_bounds%(rawX%, rawY%) OR MENUBAR_transform_in_bounds%(rawX%, rawY%) OR MENUBAR_overflow_in_bounds%(rawX%, rawY%) OR MENUBAR_pvw_in_bounds%(rawX%, rawY%) OR MENUBAR_pvw_recent_in_bounds%(rawX%, rawY%) OR MENUBAR_export_in_bounds%(rawX%, rawY%) OR MENUBAR_generic_in_bounds%(rawX%, rawY%)
+    MOUSE_over_menus% = MENUBAR_in_bounds%(rawX%, rawY%) OR MENUBAR_submenu_in_bounds%(rawX%, rawY%) OR MENUBAR_fly_in%(0, rawX%, rawY%) OR MENUBAR_overflow_in_bounds%(rawX%, rawY%)
 END FUNCTION
 
 
@@ -1143,8 +1145,8 @@ SUB MOUSE_handle_layer_panel (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS I
             ELSEIF ctxHit% >= 700 THEN
                 ' Command action — dispatch
                 LAYER_PANEL_ctx_menu_activate ctxHit%
-            ELSE
-                ' Divider or disabled — close
+            ELSEIF POPUP_STAY = 0 THEN
+                ' Divider or disabled — close (a row with a second menu opened it: stays)
                 LAYER_PANEL_ctx_menu_close
             END IF
             MOUSE.UI_CHROME_CLICKED% = TRUE
@@ -1262,7 +1264,7 @@ SUB MOUSE_handle_toolbar_status_palette (rawX AS INTEGER, rawY AS INTEGER)
             IF drawerMenuHit% >= 0 THEN
                 DRAWER_context_menu_activate drawerMenuHit%
             END IF
-            IF DRAWER_MENU_STAY THEN DRAWER_MENU_STAY = FALSE ELSE DRAWER_context_menu_close ' (a filter kind / a set keeps it open)
+            IF DRAWER_MENU_STAY _ORELSE POPUP_STAY THEN DRAWER_MENU_STAY = FALSE ELSE DRAWER_context_menu_close ' (a filter kind / a set keeps it open)
             MOUSE.UI_CHROME_CLICKED% = TRUE
             EXIT SUB
         END IF
@@ -1754,7 +1756,7 @@ END SUB
 SUB MOUSE_handle_panning (rawX AS INTEGER, rawY AS INTEGER)
     ' Block spacebar pan when text tool is active (SPACE needed for typing)
     DIM allowSpacePan AS INTEGER
-    allowSpacePan% = NOT (CURRENT_TOOL% = TOOL_TEXT AND TEXT.ACTIVE) _ANDALSO TBED_typing% = 0 ' (not a space typed into a search field)
+    allowSpacePan% = NOT (CURRENT_TOOL% = TOOL_TEXT AND TEXT.ACTIVE) _ANDALSO TBED_typing% = 0 _ANDALSO CMD_PALETTE.visible = 0 ' (not a space typed into a search field)
 
     DIM panToolActive AS INTEGER
     panToolActive% = (CURRENT_TOOL% = TOOL_PAN AND MOUSE.B1% AND NOT TRANSFORM.ACTIVE)
@@ -5724,7 +5726,7 @@ SUB MOUSE_handle_space_pan ()
 
     ' Don't activate if text tool is active (space needed for typing)
     DIM allowSpacePan AS INTEGER
-    allowSpacePan% = NOT (CURRENT_TOOL% = TOOL_TEXT AND TEXT.ACTIVE) _ANDALSO TBED_typing% = 0 ' (not a space typed into a search field)
+    allowSpacePan% = NOT (CURRENT_TOOL% = TOOL_TEXT AND TEXT.ACTIVE) _ANDALSO TBED_typing% = 0 _ANDALSO CMD_PALETTE.visible = 0 ' (not a space typed into a search field)
 
     DIM spaceJustPressed AS INTEGER
     spaceJustPressed% = (spaceHeld% AND NOT spaceWasHeld%)
@@ -6479,6 +6481,8 @@ FUNCTION MOUSE_process_frame% (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS 
         MOUSE_process_frame% = FALSE
         EXIT FUNCTION
     END IF
+
+    POPUP_press_frame ' Enter in an open popup menu: a click on its lit row (GUI/POPUP-MENU)
 
     ' Theme Edit mode: the inspector panel, and inspect-mode picking, take the
     ' pointer before any panel (CFG/THEME-EDIT)

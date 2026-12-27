@@ -3765,25 +3765,23 @@ END SUB
 
 
 ''
-' Check if a font has limited glyph coverage and warn the user.
-' Uses _UPRINTSTRING to render test characters, then pixel-scans for ink.
-' If most lowercase a-z or digits 0-9 produce blank output, shows a warning.
+' How many of a-z and 0-9 a font does not have (of FONT_TEST_CHARS), -1 = it cannot be
+' loaded. Built-in and bitmap fonts: 0, they are not looked at.
+' Prints each one and compares it with the font's "no such character" box.
 '
 ' @param fontIdx% Index into FONT_LIST()
 '
-SUB TEXT_BAR_warn_limited_font (fontIdx%)
-    IF fontIdx% < 0 OR fontIdx% >= FONT_LIST_COUNT% THEN EXIT SUB
-    IF FONT_LIST(fontIdx%).isBuiltIn THEN EXIT SUB
-    IF FONT_LIST(fontIdx%).isBitmapFont THEN EXIT SUB
-
-    STATIC lastWarnedIdx AS INTEGER
-    IF fontIdx% = lastWarnedIdx% THEN EXIT SUB
+FUNCTION TEXT_BAR_font_missing% (fontIdx%)
+    IF fontIdx% < 0 OR fontIdx% >= FONT_LIST_COUNT% THEN EXIT FUNCTION
+    IF FONT_LIST(fontIdx%).isBuiltIn THEN EXIT FUNCTION
+    IF FONT_LIST(fontIdx%).isBitmapFont THEN EXIT FUNCTION
+    TEXT_BAR_font_missing% = -1
 
     DIM testSize AS INTEGER
     testSize% = 16
     DIM fHandle  AS LONG
     fHandle& = FONT_LIST_get_handle&(fontIdx%, testSize%, "", FALSE, FALSE)
-    IF fHandle& <= 0 THEN EXIT SUB
+    IF fHandle& <= 0 THEN EXIT FUNCTION
 
     ' Create a small render buffer
     DIM wlOldFont AS LONG
@@ -3807,7 +3805,7 @@ SUB TEXT_BAR_warn_limited_font (fontIdx%)
 
     DIM scanImg AS LONG
     scanImg& = _NEWIMAGE(scanW%, scanH%, 32)
-    IF scanImg& >= -1 THEN EXIT SUB
+    IF scanImg& >= -1 THEN EXIT FUNCTION
 
     wlOldDest& = _DEST: _DEST scanImg&: _FONT fHandle&: _DEST wlOldDest&
 
@@ -3835,18 +3833,16 @@ SUB TEXT_BAR_warn_limited_font (fontIdx%)
     _MEMFREE wlMem
 
     ' Test lowercase a-z and digits 0-9
-    DIM testChars    AS STRING
-    testChars$ = "abcdefghijklmnopqrstuvwxyz0123456789"
     DIM missingCount AS INTEGER
     DIM totalTest    AS INTEGER
     DIM wlI          AS INTEGER
     DIM wlCP         AS LONG
     DIM glyphHash    AS LONG
     missingCount% = 0
-    totalTest%    = LEN(testChars$)
+    totalTest%    = LEN(FONT_TEST_CHARS)
 
     FOR wlI% = 1 TO totalTest%
-        wlCP& = ASC(MID$(testChars$, wlI%, 1))
+        wlCP& = ASC(FONT_TEST_CHARS, wlI%)
         _MAPUNICODE wlCP& TO 1
         wlOldDest& = _DEST: _DEST scanImg&
         CLS , _RGBA32(0, 0, 0, 0)
@@ -3869,6 +3865,24 @@ SUB TEXT_BAR_warn_limited_font (fontIdx%)
     ' Restore _MAPUNICODE and clean up
     _MAPUNICODE 1 TO 1
     IF scanImg& < -1 THEN SAFE_FREEIMAGE scanImg&
+
+    TEXT_BAR_font_missing% = missingCount%
+END FUNCTION
+
+''
+' Tell when a picked font lacks more than half of a-z and 0-9 (TEXT_BAR_font_missing%).
+'
+' @param fontIdx% Index into FONT_LIST()
+'
+SUB TEXT_BAR_warn_limited_font (fontIdx%)
+    STATIC lastWarnedIdx AS INTEGER
+    DIM missingCount AS INTEGER, totalTest AS INTEGER
+    IF fontIdx% < 0 OR fontIdx% >= FONT_LIST_COUNT% THEN EXIT SUB
+    IF FONT_LIST(fontIdx%).isBuiltIn _ORELSE FONT_LIST(fontIdx%).isBitmapFont THEN EXIT SUB
+    IF fontIdx% = lastWarnedIdx% THEN EXIT SUB
+    missingCount% = TEXT_BAR_font_missing%(fontIdx%)
+    IF missingCount% < 0 THEN EXIT SUB
+    totalTest% = LEN(FONT_TEST_CHARS)
 
     ' Warn if >50% of test chars are missing
     IF missingCount% > totalTest% \ 2 THEN

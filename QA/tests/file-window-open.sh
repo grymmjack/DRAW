@@ -17,10 +17,10 @@ mkdir -p "$FW_DIR/home" "$FW_DIR/data" "$A/sub one" "$A/zoo" "$A/sub one/deep"
 magick -size 48x32 gradient:red-blue "PNG32:$A/big.png"
 magick -size 16x16 xc:lime "PNG32:$A/apple.png"
 magick -size 20x10 xc:red "PNG32:$A/Banana.png"
-echo hello > "$A/notes.txt"; echo x > "$A/.secret.png"
+echo hello > "$A/notes.txt"; echo x > "$A/.secret.png"; fw_hide "$A/.secret.png"
 touch -d '3 days ago' "$A/apple.png"; touch -d '40 days ago' "$A/Banana.png"
-OLD_HOME="$HOME"; OLD_XDG="${XDG_DATA_HOME-__unset__}"
-export HOME="$FW_DIR/home" XDG_DATA_HOME="$FW_DIR/data" DRAW_DATA_DIR="$FW_DIR/data/DRAW"
+OLD_XDG="${XDG_DATA_HOME-__unset__}"
+fw_home "$FW_DIR/home"; export XDG_DATA_HOME="$FW_DIR/data" DRAW_DATA_DIR="$FW_DIR/data/DRAW"
 draw_quit; draw_settle; draw_launch 15
 wait_for 1.0 "DRAW up"
 rm -f "$FW_DUMPF"
@@ -93,7 +93,7 @@ fw_file "large 2.png"; key Delete; bx_wait "DELETE"; screenshot "delete"
 key Escape; bx_gone; [[ -f "$A/zoo/large 2.png" ]] && pass "KEEP IT keeps it" || fail "Esc deleted it"
 wait_for 0.2 "back"; key Delete; bx_wait "DELETE"; bx_click B0; bx_gone; wait_for 0.5 "deleted"
 [[ ! -e "$A/zoo/large 2.png" ]] && pass "DELETE takes it away" || fail "still there"
-[[ -f "$FW_DIR/data/Trash/files/large 2.png" ]] && pass "it is in the trash" || fail "not in the trash: $(find "$FW_DIR/data" -name '*.png' | head)"
+fw_trashed "$FW_DIR" "large 2.png" && pass "it is in the trash" || fail "not in the trash: $(find "$FW_DIR/data" -name '*.png' | head)"
 
 # ----- the menu, then open one -----
 fw_file large.png right_click; screenshot "menu"; key Escape; wait_for 0.3 "menu closed"
@@ -104,10 +104,10 @@ key ctrl+o; fw_open "again"; fw_go "$A"; fw_file large.png double_click; fw_gone
 wait_for 1.0 "loaded"; snap_region $(( CANVAS_CX - 60 )) $(( CANVAS_CY - 60 )) 120 120 after
 assert_regions_differ "$SN_A" "$SNAP_RESULT" "the picture is on the canvas"
 key ctrl+o; fw_open "a third time"
-grep -q "^FLWL .*|$A\$" <<< "$FWT" && pass "the folder is under RECENT FOLDERS" || fail "no recent folder"
+fw_has_place "$A" && pass "the folder is under RECENT FOLDERS" || fail "no recent folder"
 key Escape; fw_gone && pass "Esc closes it"
 
 draw_quit; draw_settle
-export HOME="$OLD_HOME"; [[ "$OLD_XDG" == __unset__ ]] && unset XDG_DATA_HOME || export XDG_DATA_HOME="$OLD_XDG"
+fw_home_end; [[ "$OLD_XDG" == __unset__ ]] && unset XDG_DATA_HOME || export XDG_DATA_HOME="$OLD_XDG"
 unset DRAW_DATA_DIR
 [[ "$FW_DIR" == /tmp/draw-qa-fw-* ]] && rm -r "$FW_DIR"

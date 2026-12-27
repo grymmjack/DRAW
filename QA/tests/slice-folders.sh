@@ -21,7 +21,7 @@ PY
 s() { grep "^SLICEB $1 " "$VX_DUMP" | cut -d' ' -f3-; }        # x y w h sel name
 g() { grep "^SLICEF $1 " "$VX_DUMP" | cut -d' ' -f5- | tr '\\' '/'; }        # its file
 n() { grep -m1 '^SLICE ' "$VX_DUMP" | cut -d' ' -f3-; }         # count picked
-ask() { vx_cmd "$1"; wait_real 0.8 "its box"; key ctrl+a; type_text "$2"; key Return; wait_for 0.6 "$1 $2"; vx_settle; }
+ask() { vx_cmd "$1"; vx_ask_open; key ctrl+a; type_text "$2"; key Return; wait_for 0.6 "$1 $2"; vx_settle; }
 printf '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#ff0000"/></svg>' > "$VX/a.svg"
 vx_run mk --new vga --vector-svg "$VX/a.svg" --export "$VX/a.draw"
 python3 "$VX/mk.py" "$VX/a.draw" "$VX/b.draw" 'SL0110 20 100 50 bar\n200 20 40 40 box\n'

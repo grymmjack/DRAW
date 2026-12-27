@@ -35,7 +35,7 @@ assert_absent "WIRE" "INPUT/MOUSE.BM" 'IF MOUSE.B2% OR MOUSE.OLD_B2% THEN'     "
 assert_grep "SURFACE" "GUI/CONTROLS.BM" 'eventType = EVT_MOUSE_DOWN'           "visibility gates on button-DOWN (shows behaviors)"
 # SET... is enabled + clickable for non-dispatched mouse behaviors (else fake rows).
 assert_grep "SURFACE" "GUI/CONTROLS.BM" 'FUNCTION CTRL_bind_rebindable%'       "rebindable helper (mouse behaviors count)"
-assert_grep "SURFACE" "GUI/CONTROLS.BM" '"SET...", CTRL_bind_rebindable%'      "SET button enabled via rebindable helper"
+assert_grep "SURFACE" "GUI/CONTROLS.BM" 'free = CTRL_bind_rebindable%\(i\)'  "the row takes a key only when the helper says so"
 # Persistence applies to non-dispatched behavior binds too.
 assert_absent "PERSIST" "CFG/BINDINGS.BM" 'device = DEVICE_MOUSE _\n.*AND INPUT_BINDS(i%).dispatched' "mouse override apply not gated on dispatched"
 

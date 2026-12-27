@@ -16,8 +16,8 @@ FW_DIR="/tmp/draw-qa-fws-$$"; A="$FW_DIR/art"
 mkdir -p "$FW_DIR/home" "$FW_DIR/data" "$A/inside"
 magick -size 16x16 xc:lime "PNG32:$A/there.png"; cp "$A/there.png" "$FW_DIR/keep.png"
 magick -size 16x16 xc:red "GIF:$A/old.gif"
-OLD_HOME="$HOME"; OLD_XDG="${XDG_DATA_HOME-__unset__}"
-export HOME="$FW_DIR/home" XDG_DATA_HOME="$FW_DIR/data" DRAW_DATA_DIR="$FW_DIR/data/DRAW"
+OLD_XDG="${XDG_DATA_HOME-__unset__}"
+fw_home "$FW_DIR/home"; export XDG_DATA_HOME="$FW_DIR/data" DRAW_DATA_DIR="$FW_DIR/data/DRAW"
 draw_quit; draw_settle; draw_launch 15
 wait_for 1.0 "DRAW up"
 rm -f "$FW_DUMPF"
@@ -76,10 +76,10 @@ fw_has there.png && fail "a file is in the list" || pass "files are not"
 fw_file inside; fw_is FLWH "$A/inside" "the chosen folder is what is used"
 fw_click OK; fw_gone
 wait_for 0.5 "back"; screenshot "folder-taken"
-grep -q "$A/inside" "$EL_F" && pass "EXPORT LAYERS has the folder" || fail "not in the window: $(grep -m1 DEST "$EL_F")"
+D="$(tr -d '\r' < "$EL_F" | grep -o '|DEST=[^|]*' | head -1)"; [[ "$(fw_unix "${D#|DEST=}")" == "$A/inside" ]] && pass "EXPORT LAYERS has the folder" || fail "not in the window: $(grep -m1 DEST "$EL_F")"
 key Escape; wait_for 0.3 "closed"
 
 draw_quit; draw_settle
-export HOME="$OLD_HOME"; [[ "$OLD_XDG" == __unset__ ]] && unset XDG_DATA_HOME || export XDG_DATA_HOME="$OLD_XDG"
+fw_home_end; [[ "$OLD_XDG" == __unset__ ]] && unset XDG_DATA_HOME || export XDG_DATA_HOME="$OLD_XDG"
 unset DRAW_DATA_DIR
 [[ "$FW_DIR" == /tmp/draw-qa-fws-* ]] && rm -r "$FW_DIR"

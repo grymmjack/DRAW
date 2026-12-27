@@ -6,6 +6,13 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 ## Unreleased
 
+- New palette **$COLOR:32**: 256 of QB64-PE's named colors, each with its name as `$COLOR:32` defines it, sorted by family and lightness.
+- Fixed: panning with Space dropped the nodes chosen with Direct Select and the Fill tool's handles, and a space typed in the command palette did the same: CORNER RADIUS... could then round every corner instead of the chosen one.
+- **All menus are new** (manual Ch. 1, *Menus*): dark like the windows, with fewer rows at once. The rest is in second menus: a layer's BLEND MODE, TURN IT INTO, GROUP; EDIT > SNAPPING and CANVAS RECORDING. A row that is on or off has a box, and clicking it leaves the menu open. DELETE is at the bottom, in red.
+- **Keys in every menu**: arrows, `Enter`, `Esc`, and a letter goes to the next row that starts with it. Also in the palette list, where the arrows used to stop working while the pointer was on it.
+- Fixed: grey rows in second menus looked normal and could be clicked.
+- Fixed: in a window, a click followed by a quick move could be missed when DRAW was busy.
+- Fixed: NEW IMAGE's FONT: RANDOM could take a font without A to Z, and its LIMITED FONT message came up over the new picture. It takes only fonts you can type with now.
 - **OPEN, SAVE and CHOOSE A FOLDER are a new window** (manual Ch. 10, *The file window*): one click picks, a double-click opens. Click any part of the path to go there, type to find a file, and see more of it in the preview. Your places, the usual folders and the last four you used are at the left. Saving has a button for each type and says what that type keeps.
 - **Saving over a file asks in the window itself**: the button turns into REPLACE IT and a line says why. It used to write over the file without a word when the ending was added for you.
 - **DELETE in the file window asks, and the file goes to the trash.** It used to be gone at once.
@@ -29,6 +36,7 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **REMAP TO PALETTE twice in a row** (from the menu, `Ctrl+F` or an action) is safe. The second one freed a picture DRAW no longer owned.
 - **EDIT never touches DRAW's own effects** (CODE EFFECT and the INSPECTOR): an effect that came with DRAW is copied to your effects or shaders folder first, and the copy is what you edit. In the INSPECTOR the layer uses your copy from then on. A program effect runs again when you save it, as a shader does.
 - **A quick tap of an arrow key always nudges**, also when the computer is busy: with the Move tool, on a selection and in IMPORT IMAGE.
+- **A quick tap of `>` or `<` always rotates**, also when the computer is busy. The same for `` ` ``, `/` and `F9` with a brush, and the flip, scale and rotate keys of IMPORT IMAGE.
 - **A NEW IMAGE setup with CHARACTERS on** no longer leaves the Character Map open on the next picture.
 - **A double-click counts on a busy computer.** When DRAW was slow for a moment, the second click could get lost, and nothing opened.
 - **BLUR and PIXELATE keys on the X-sheet take a typed value again.** The value box only let 0 through.
@@ -210,6 +218,9 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - Fixed: command-line exports faded the splash screen in and out; they skip it now, as meant.
 - Fixed: `--export` of a file DRAW cannot read never finished - it waited on a Load Error dialog nobody could see. It stops at once now, saying why, exit code 1.
 - **Paint out / paint in with AI** (AI menu, and SELECT; AI features on): select a leftover and AI > PAINT OUT SELECTION takes it away and paints what was behind it. PAINT IN SELECTION... asks what you want there instead ("a small pine tree"). The new pixels come in on their own layer above, so nothing you drew changes. Works with [pixelmon](https://github.com/grymmjack/pixelmon)'s FLUX.2 klein engine; another tool can do it with `PAINT_OUT=` / `PAINT_IN=` lines in `DRAW.ai.cfg` and the new `{mask}` macro.
+- **HOLD `E` with no click leaves you on the Eraser** (manual Ch. 2). Held and clicked, it is the Eraser only for that long, as before.
+- **SAVE PROJECT AS opens in the folder you last saved to**, the same as SAVE AS for a picture. It used to open beside the .draw.
+- **macOS**: DRAW compiles again (a name in RIP SELECT was also Apple's).
 
 ## 3.0.0
 

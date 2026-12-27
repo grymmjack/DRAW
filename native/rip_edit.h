@@ -44,6 +44,7 @@ inline bool draws(const Cmd &c) { return c.lv == '1' ? strchr("MUP", c.c) != NUL
 inline int state(const Cmd &c) { if (c.lv == '1') return c.c == 'B' ? B : -1; if (c.lv) return -1; switch (c.c) { case 'c': return C; case 'W': return W; case 'S': case 's': return S; case '=': return L; case 'Y': return Y; case 'v': return V; } return -1; }
 
 // A button's style: its flags and bevel, and how far its look goes outside its box.
+// (outside this namespace write ripe::Style: [macOS] MacTypes.h has a global Style too)
 struct Style { int flags, bevel, w, h, out; };
 inline Style style(const Doc &d, const Cmd &c) {
     Style s = {0, 0, 0, 0, 0}; int i = c.state[B]; if (i < 0) return s; const Cmd &b = d.cmd[i];
@@ -256,7 +257,7 @@ inline int32_t rip_ed_box(int32_t i, int32_t x0, int32_t y0, int32_t x1, int32_t
     const Thing t = d.thing[i]; Cmd &c = d.cmd[t.cmd[0]]; std::vector<size_t> was = floods(d); placed(d); if (x0 > x1) std::swap(x0, x1); if (y0 > y1) std::swap(y0, y1);
     x0 = std::max(x0, c.vx); y0 = std::max(y0, c.vy); x1 = std::min(d.w - 1, std::max(x1, x0 + 3)); y1 = std::min(d.h - 1, std::max(y1, y0 + 3));
     if (t.kind == REGION) { set(c, 2, 2, x0 - c.vx); set(c, 4, 2, y0 - c.vy); set(c, 6, 2, x1 - c.vx); set(c, 8, 2, y1 - c.vy); }
-    else if (t.kind == BUTTON) { Style s = style(d, c); rebutton(d, t.cmd[0], s.flags, s.bevel, x0, y0, x1, y1); }
+    else if (t.kind == BUTTON) { ripe::Style s = style(d, c); rebutton(d, t.cmd[0], s.flags, s.bevel, x0, y0, x1, y1); }
     return finish(d, was);
 }
 // One value of thing i: 0 sends, 1 label, 3 look, 4 flash, 5 clear screen, 6 text, 8 key. The recording's length (rip_ed_out).
@@ -268,7 +269,7 @@ inline int32_t rip_ed_set(int32_t i, int32_t what, const char *p, int32_t len) {
         while (c.raw.size() < c.at + 17) c.raw += '0';
         if (what == 0) c.raw = c.raw.substr(0, c.at + 17) + esc(v); else if (what == 4 || what == 5) c.raw[c.at + (what == 4 ? 10 : 11)] = v == "1" ? '1' : '0';
     } else if (t.kind == BUTTON) {
-        std::string q[3]; parts(c, q); Style s = style(d, c); int f = s.flags, e = s.bevel;
+        std::string q[3]; parts(c, q); ripe::Style s = style(d, c); int f = s.flags, e = s.bevel;
         if (what < 2) { for (size_t k; (k = v.find("<>")) != std::string::npos;) v.erase(k, 2); q[what ? 1 : 2] = v; while (c.raw.size() < c.at + 12) c.raw += '0'; c.raw = c.raw.substr(0, c.at + 12) + esc(q[0]) + "<>" + esc(q[1]) + "<>" + esc(q[2]); }
         else {
             if (what == 3) { static const int on_[5] = {512, 528, 8, 32768, 0}; int n = std::max(0, std::min(4, atoi(v.c_str()))); f = (f & ~(512 | 16 | 8 | 32768)) | on_[n]; if (n < 2 && !e) e = 2; }

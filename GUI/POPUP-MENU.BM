@@ -15,8 +15,149 @@ SUB POPUP_MENU_clear_items ()
         POPUP_MENU_HOTKEYS(itemIdx%) = ""
         POPUP_MENU_VALUES(itemIdx%)  = -1
         POPUP_MENU_FLAGS(itemIdx%)   = 0
+        POPUP_MENU_PARENT(itemIdx%)  = -1
     NEXT itemIdx%
+    POPUP_BUILD_PARENT = -1
+    POPUP_COL = 0
 END SUB
+
+''
+' A row that opens a second menu: the rows added until POPUP_MENU_sub_end are that menu's.
+' @param n INTEGER (in / out) The number of rows so far
+' @param itemHotkey STRING What shows at its right before the arrow (the value it holds now), "" = nothing
+'
+SUB POPUP_MENU_sub_begin (n AS INTEGER, itemLabel AS STRING, itemHotkey AS STRING)
+    POPUP_BUILD_PARENT = -1
+    IF n < 0 _ORELSE n >= POPUP_MENU_MAX_ITEMS THEN EXIT SUB
+    POPUP_MENU_set_item n, itemLabel, itemHotkey, -1, POPUP_MENU_FLAG_SUB
+    POPUP_BUILD_PARENT = n
+    n = n + 1
+END SUB
+
+SUB POPUP_MENU_sub_end ()
+    POPUP_BUILD_PARENT = -1
+END SUB
+
+''
+' Add a row at the end / a rule (never two together, never as a list's first).
+SUB POPUP_MENU_add (n AS INTEGER, itemLabel AS STRING, itemHotkey AS STRING, itemValue AS INTEGER, itemFlags AS INTEGER)
+    POPUP_MENU_set_item n, itemLabel, itemHotkey, itemValue, itemFlags
+    IF n < POPUP_MENU_MAX_ITEMS THEN n = n + 1
+END SUB
+
+SUB POPUP_MENU_rule (n AS INTEGER)
+    IF n < 1 _ORELSE n >= POPUP_MENU_MAX_ITEMS THEN EXIT SUB
+    IF POPUP_MENU_FLAGS(n - 1) AND POPUP_MENU_FLAG_DIVIDER THEN EXIT SUB
+    IF POPUP_BUILD_PARENT = n - 1 THEN EXIT SUB ' (a second menu's first row)
+    POPUP_MENU_add n, "", "", -1, POPUP_MENU_FLAG_DIVIDER
+END SUB
+
+''
+' The flags of an on / off row, and of one of several.
+FUNCTION POPUP_box% (isOn AS INTEGER)
+    POPUP_box% = POPUP_MENU_FLAG_TOGGLE OR _IIF(isOn, POPUP_MENU_FLAG_CHECKED, 0)
+END FUNCTION
+
+FUNCTION POPUP_round% (isOn AS INTEGER)
+    POPUP_round% = POPUP_MENU_FLAG_RADIO OR _IIF(isOn, POPUP_MENU_FLAG_CHECKED, 0)
+END FUNCTION
+
+''
+' Row r's height; and is it one the pointer and the keys can take?
+FUNCTION POPUP_row_h% (r AS INTEGER, itemHeight AS INTEGER)
+    IF POPUP_MENU_FLAGS(r) AND POPUP_MENU_FLAG_DIVIDER THEN POPUP_row_h% = MENU_DIVIDER_HEIGHT ELSE POPUP_row_h% = itemHeight
+END FUNCTION
+
+FUNCTION POPUP_row_ok% (r AS INTEGER)
+    IF r < 0 _ORELSE r >= POPUP_MENU_MAX_ITEMS THEN EXIT FUNCTION
+    POPUP_row_ok% = ((POPUP_MENU_FLAGS(r) AND (POPUP_MENU_FLAG_DIVIDER OR POPUP_MENU_FLAG_DISABLED OR POPUP_MENU_FLAG_CAPTION)) = 0)
+END FUNCTION
+
+''
+' The top of row r of the menu (or the second menu) whose first row is at topY.
+FUNCTION POPUP_row_y% (r AS INTEGER, topY AS INTEGER, itemHeight AS INTEGER)
+    DIM i AS INTEGER, y AS INTEGER
+    y = topY
+    FOR i = 0 TO r - 1
+        IF POPUP_MENU_PARENT(i) = POPUP_MENU_PARENT(r) THEN y = y + POPUP_row_h%(i, itemHeight)
+    NEXT i
+    POPUP_row_y% = y
+END FUNCTION
+
+''
+' The row of the menu (par -1) or of SUB row par's second menu at y, -1 = none.
+FUNCTION POPUP_row_at% (par AS INTEGER, topY AS INTEGER, itemCount AS INTEGER, itemHeight AS INTEGER, y AS INTEGER)
+    DIM i AS INTEGER, ry AS INTEGER, h AS INTEGER
+    POPUP_row_at% = -1
+    ry = topY
+    FOR i = 0 TO itemCount - 1
+        IF POPUP_MENU_PARENT(i) = par THEN
+            h = POPUP_row_h%(i, itemHeight)
+            IF y >= ry _ANDALSO y < ry + h THEN POPUP_row_at% = i: EXIT FUNCTION
+            ry = ry + h
+        END IF
+    NEXT i
+END FUNCTION
+
+FUNCTION POPUP_sub_high% (itemCount AS INTEGER, itemHeight AS INTEGER)
+    DIM i AS INTEGER, h AS INTEGER
+    h = 4
+    FOR i = 0 TO itemCount - 1
+        IF POPUP_MENU_PARENT(i) = POPUP_SUB_OPEN THEN h = h + POPUP_row_h%(i, itemHeight)
+    NEXT i
+    POPUP_sub_high% = h
+END FUNCTION
+
+''
+' Where the open second menu goes: beside its row, on the other side when there is no
+' room, pulled up to stay on the screen. FALSE when none is open.
+FUNCTION POPUP_sub_place% (popupX AS INTEGER, popupY AS INTEGER, popupW AS INTEGER, itemCount AS INTEGER, itemHeight AS INTEGER)
+    IF POPUP_SUB_OPEN < 0 _ORELSE POPUP_COL <> 0 THEN EXIT FUNCTION
+    IF POPUP_SUB_OPEN >= itemCount THEN POPUP_SUB_OPEN = -1: EXIT FUNCTION
+    IF (POPUP_MENU_FLAGS(POPUP_SUB_OPEN) AND POPUP_MENU_FLAG_SUB) = 0 THEN POPUP_SUB_OPEN = -1: EXIT FUNCTION ' (the rows changed)
+    POPUP_SUB_W = POPUP_level_width%(POPUP_SUB_OPEN, itemCount, POPUP_FONT)
+    POPUP_SUB_H = POPUP_sub_high%(itemCount, itemHeight)
+    POPUP_SUB_X = popupX + popupW - 1
+    IF POPUP_SUB_X + POPUP_SUB_W + 1 > SCRN.w& THEN POPUP_SUB_X = popupX - POPUP_SUB_W + 1
+    IF POPUP_SUB_X < 1 THEN POPUP_SUB_X = _MAX(1, SCRN.w& - POPUP_SUB_W - 1)
+    POPUP_SUB_Y = POPUP_row_y%(POPUP_SUB_OPEN, popupY + 2, itemHeight) - 2
+    IF POPUP_SUB_Y + POPUP_SUB_H + 1 > SCRN.h& THEN POPUP_SUB_Y = SCRN.h& - POPUP_SUB_H - 1
+    IF POPUP_SUB_Y < 1 THEN POPUP_SUB_Y = 1
+    POPUP_sub_place% = TRUE
+END FUNCTION
+
+SUB POPUP_sub_show (r AS INTEGER)
+    IF r = POPUP_SUB_OPEN THEN EXIT SUB
+    POPUP_SUB_OPEN = r: POPUP_SUB_HOVER = -1
+    IF r >= 0 THEN SOUND_play SND_MENU_OPEN
+    POPUP_changed
+END SUB
+
+SUB POPUP_changed ()
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE: STATUS_NEEDS_REDRAW% = TRUE
+    INVALIDATE_scene ' (what a second menu covered comes back)
+END SUB
+
+''
+' Is the pointer on its way to the open second menu? It moved towards it, inside the wedge
+' from where it was to the menu's near corners - so a slanted path over the rows between
+' does not close it. Once it rests on a row for a moment that row has it.
+FUNCTION POPUP_heading% (popupX AS INTEGER, x AS INTEGER, y AS INTEGER)
+    IF POPUP_SUB_OPEN < 0 THEN EXIT FUNCTION
+    POPUP_heading% = MENU_heads_to%(POPUP_PTR_X, POPUP_PTR_Y, x, y, POPUP_PTR_REST, popupX, POPUP_SUB_X, POPUP_SUB_Y, POPUP_SUB_W, POPUP_SUB_H)
+END FUNCTION
+
+''
+' ... from (px, py) to (x, y), having rested for rest frames, in a menu at menuX, to the
+' second menu (sx, sy, sw, sh). The menu bar's menus ask it too.
+FUNCTION MENU_heads_to% (px AS INTEGER, py AS INTEGER, x AS INTEGER, y AS INTEGER, rest AS INTEGER, menuX AS INTEGER, sx AS INTEGER, sy AS INTEGER, sw AS INTEGER, sh AS INTEGER)
+    DIM dx AS INTEGER, dist AS INTEGER, dy AS SINGLE
+    IF x = px _ANDALSO y = py THEN MENU_heads_to% = (rest < POPUP_REST_FRAMES): EXIT FUNCTION
+    IF sx > menuX THEN dx = x - px: dist = sx - px ELSE dx = px - x: dist = px - (sx + sw)
+    IF dx <= 0 _ORELSE dist <= 0 THEN EXIT FUNCTION
+    dy = py + (y - py) * (dist / dx) ' where this path meets the second menu's edge
+    MENU_heads_to% = (dy >= sy - MENU_ITEM_HEIGHT _ANDALSO dy <= sy + sh + MENU_ITEM_HEIGHT)
+END FUNCTION
 
 ''
 ' Populates a single popup menu slot with label text, hotkey hint, action value, and flags.
@@ -33,6 +174,7 @@ SUB POPUP_MENU_set_item (itemIndex AS INTEGER, itemLabel AS STRING, itemHotkey A
     POPUP_MENU_HOTKEYS(itemIndex%) = itemHotkey$
     POPUP_MENU_VALUES(itemIndex%)  = itemValue%
     POPUP_MENU_FLAGS(itemIndex%)   = itemFlags%
+    POPUP_MENU_PARENT(itemIndex%)  = POPUP_BUILD_PARENT
 END SUB
 
 ''
@@ -44,6 +186,12 @@ END SUB
 ' @return INTEGER - Required popup width in pixels (minimum 90)
 '
 FUNCTION POPUP_MENU_measure_width% (itemCount AS INTEGER, fontHandle AS LONG)
+    POPUP_FONT = fontHandle&
+    POPUP_MENU_measure_width% = POPUP_level_width%(-1, itemCount%, fontHandle&)
+END FUNCTION
+
+' ... of the menu's own rows (par -1) or of SUB row par's.
+FUNCTION POPUP_level_width% (par AS INTEGER, itemCount AS INTEGER, fontHandle AS LONG)
     DIM oldFont    AS LONG
     DIM maxLabelW  AS INTEGER
     DIM maxHotkeyW AS INTEGER
@@ -55,7 +203,7 @@ FUNCTION POPUP_MENU_measure_width% (itemCount AS INTEGER, fontHandle AS LONG)
     IF fontHandle& > 0 THEN _FONT fontHandle&
 
     FOR itemIdx% = 0 TO itemCount% - 1
-        IF (POPUP_MENU_FLAGS(itemIdx%) AND POPUP_MENU_FLAG_DIVIDER) = 0 THEN
+        IF (POPUP_MENU_FLAGS(itemIdx%) AND POPUP_MENU_FLAG_DIVIDER) = 0 _ANDALSO POPUP_MENU_PARENT(itemIdx%) = par THEN
             IF POPUP_MENU_FLAGS(itemIdx%) AND POPUP_MENU_FLAG_RAW THEN
                 rowW% = _PRINTWIDTH(_TRIM$(POPUP_MENU_LABELS(itemIdx%)))
             ELSE
@@ -63,6 +211,7 @@ FUNCTION POPUP_MENU_measure_width% (itemCount AS INTEGER, fontHandle AS LONG)
             END IF
             IF rowW% > maxLabelW% THEN maxLabelW% = rowW%
             rowW% = _PRINTWIDTH(UCASE$(_TRIM$(POPUP_MENU_HOTKEYS(itemIdx%))))
+            IF POPUP_MENU_FLAGS(itemIdx%) AND POPUP_MENU_FLAG_SUB THEN rowW% = rowW% + MENU_ARROW_W
             IF rowW% > maxHotkeyW% THEN maxHotkeyW% = rowW%
         END IF
     NEXT itemIdx%
@@ -74,7 +223,7 @@ FUNCTION POPUP_MENU_measure_width% (itemCount AS INTEGER, fontHandle AS LONG)
     popupW% = popupW% + MENU_SUB_PAD_RIGHT
     IF popupW% < 90 THEN popupW% = 90
 
-    POPUP_MENU_measure_width% = popupW%
+    POPUP_level_width% = popupW%
 
     _FONT oldFont&
 END FUNCTION
@@ -92,11 +241,7 @@ FUNCTION POPUP_MENU_total_height% (itemCount AS INTEGER, itemHeight AS INTEGER)
 
     totalH% = 4
     FOR itemIdx% = 0 TO itemCount% - 1
-        IF (POPUP_MENU_FLAGS(itemIdx%) AND POPUP_MENU_FLAG_DIVIDER) <> 0 THEN
-            totalH% = totalH% + MENU_DIVIDER_HEIGHT
-        ELSE
-            totalH% = totalH% + itemHeight%
-        END IF
+        IF POPUP_MENU_PARENT(itemIdx%) < 0 THEN totalH% = totalH% + POPUP_row_h%(itemIdx%, itemHeight%)
     NEXT itemIdx%
 
     POPUP_MENU_total_height% = totalH%
@@ -119,12 +264,21 @@ SUB POPUP_MENU_place (anchorX AS INTEGER, anchorY AS INTEGER, popupW AS INTEGER,
     popupH% = POPUP_MENU_total_height%(itemCount%, itemHeight%)
     popupX% = anchorX%
     popupY% = anchorY%
+    POPUP_begin
 
     ' (the 1px frame is drawn outside the box: keep it on screen too)
     IF popupX% + popupW% + 1 > SCRN.w& THEN popupX% = SCRN.w& - popupW% - 1
     IF popupX% < 1 THEN popupX% = 1
     IF popupY% + popupH% + 1 > SCRN.h& THEN popupY% = anchorY% - popupH% - 1
     IF popupY% < 1 THEN popupY% = 1
+END SUB
+
+''
+' A menu opens: nothing lit, no second menu, the mouse's.
+SUB POPUP_begin ()
+    POPUP_ROW = -1: POPUP_SUB_OPEN = -1: POPUP_SUB_HOVER = -1: POPUP_OVER = -1
+    POPUP_KB = FALSE: POPUP_KEY_COL = 0: POPUP_PRESS = 0: POPUP_STAY = FALSE
+    POPUP_PTR_X = -1: POPUP_PTR_Y = -1: POPUP_PTR_REST = 0
 END SUB
 
 ''
@@ -180,40 +334,40 @@ END FUNCTION
 ' @return INTEGER - Item value, -1 (non-clickable), or -2 (outside popup)
 '
 FUNCTION POPUP_MENU_hit_value% (popupX AS INTEGER, popupY AS INTEGER, popupW AS INTEGER, itemCount AS INTEGER, itemHeight AS INTEGER, rawX AS INTEGER, rawY AS INTEGER)
-    DIM itemY   AS INTEGER
-    DIM rowH    AS INTEGER
-    DIM itemRow AS INTEGER
+    DIM r AS INTEGER, inSub AS INTEGER
 
-    IF rawX% < popupX% OR rawX% >= popupX% + popupW% OR rawY% < popupY% OR rawY% >= popupY% + POPUP_MENU_total_height%(itemCount%, itemHeight%) THEN
+    POPUP_STAY = FALSE
+    IF POPUP_PRESS = 2 THEN ' Enter: a click on the lit row, wherever the pointer is
         POPUP_MENU_hit_value% = -2
-        EXIT FUNCTION
-    END IF
-    IF POPUP_MENU_strip%(popupY%, POPUP_MENU_total_height%(itemCount%, itemHeight%), rawY%) <> 0 THEN
-        POPUP_MENU_hit_value% = -1
-        EXIT FUNCTION
-    END IF
-
-    itemY% = popupY% + 2
-    FOR itemRow% = 0 TO itemCount% - 1
-        IF (POPUP_MENU_FLAGS(itemRow%) AND POPUP_MENU_FLAG_DIVIDER) <> 0 THEN
-            rowH% = MENU_DIVIDER_HEIGHT
+        IF POPUP_COL <> POPUP_KEY_COL THEN EXIT FUNCTION ' (the row is in the other column)
+        r = _IIF(POPUP_SUB_OPEN >= 0 _ANDALSO POPUP_COL = 0, POPUP_SUB_HOVER, POPUP_ROW)
+    ELSE
+        inSub = POPUP_sub_place%(popupX%, popupY%, popupW%, itemCount%, itemHeight%)
+        IF inSub THEN inSub = (rawX% >= POPUP_SUB_X _ANDALSO rawX% < POPUP_SUB_X + POPUP_SUB_W _ANDALSO rawY% >= POPUP_SUB_Y _ANDALSO rawY% < POPUP_SUB_Y + POPUP_SUB_H)
+        IF inSub THEN
+            r = POPUP_row_at%(POPUP_SUB_OPEN, POPUP_SUB_Y + 2, itemCount%, itemHeight%, rawY%)
         ELSE
-            rowH% = itemHeight%
-        END IF
-
-        IF rawY% >= itemY% AND rawY% < itemY% + rowH% THEN
-            IF (POPUP_MENU_FLAGS(itemRow%) AND POPUP_MENU_FLAG_DIVIDER) <> 0 OR (POPUP_MENU_FLAGS(itemRow%) AND POPUP_MENU_FLAG_DISABLED) <> 0 THEN
-                POPUP_MENU_hit_value% = -1
-            ELSE
-                POPUP_MENU_hit_value% = POPUP_MENU_VALUES(itemRow%)
+            IF rawX% < popupX% OR rawX% >= popupX% + popupW% OR rawY% < popupY% OR rawY% >= popupY% + POPUP_MENU_total_height%(itemCount%, itemHeight%) THEN
+                POPUP_MENU_hit_value% = -2
+                EXIT FUNCTION
             END IF
-            EXIT FUNCTION
+            IF POPUP_MENU_strip%(popupY%, POPUP_MENU_total_height%(itemCount%, itemHeight%), rawY%) <> 0 THEN
+                POPUP_MENU_hit_value% = -1
+                EXIT FUNCTION
+            END IF
+            r = POPUP_row_at%(-1, popupY% + 2, itemCount%, itemHeight%, rawY%)
         END IF
-
-        itemY% = itemY% + rowH%
-    NEXT itemRow%
+    END IF
 
     POPUP_MENU_hit_value% = -1
+    IF POPUP_row_ok%(r) = 0 THEN EXIT FUNCTION
+    IF POPUP_MENU_FLAGS(r) AND POPUP_MENU_FLAG_SUB THEN ' (its second menu, not a pick)
+        POPUP_sub_show r
+        POPUP_STAY = TRUE
+        EXIT FUNCTION
+    END IF
+    POPUP_STAY = ((POPUP_MENU_FLAGS(r) AND POPUP_MENU_FLAG_TOGGLE) <> 0)
+    POPUP_MENU_hit_value% = POPUP_MENU_VALUES(r)
 END FUNCTION
 
 ''
@@ -230,31 +384,61 @@ END FUNCTION
 ' @return INTEGER - Row index (0-based), or -1 if no valid hover target
 '
 FUNCTION POPUP_MENU_hover_row% (popupX AS INTEGER, popupY AS INTEGER, popupW AS INTEGER, itemCount AS INTEGER, itemHeight AS INTEGER, rawX AS INTEGER, rawY AS INTEGER)
-    DIM itemY   AS INTEGER
-    DIM rowH    AS INTEGER
-    DIM itemRow AS INTEGER
+    DIM r AS INTEGER, inSub AS INTEGER, over AS INTEGER, headed AS INTEGER
 
-    POPUP_MENU_hover_row% = -1
-    IF rawX% < popupX% OR rawX% >= popupX% + popupW% OR rawY% < popupY% OR rawY% >= popupY% + POPUP_MENU_total_height%(itemCount%, itemHeight%) THEN EXIT FUNCTION
-    IF POPUP_MENU_strip%(popupY%, POPUP_MENU_total_height%(itemCount%, itemHeight%), rawY%) <> 0 THEN EXIT FUNCTION
-
-    itemY% = popupY% + 2
-    FOR itemRow% = 0 TO itemCount% - 1
-        IF (POPUP_MENU_FLAGS(itemRow%) AND POPUP_MENU_FLAG_DIVIDER) <> 0 THEN
-            rowH% = MENU_DIVIDER_HEIGHT
-        ELSE
-            rowH% = itemHeight%
-        END IF
-
-        IF rawY% >= itemY% AND rawY% < itemY% + rowH% THEN
-            IF (POPUP_MENU_FLAGS(itemRow%) AND POPUP_MENU_FLAG_DIVIDER) = 0 AND (POPUP_MENU_FLAGS(itemRow%) AND POPUP_MENU_FLAG_DISABLED) = 0 THEN
-                POPUP_MENU_hover_row% = itemRow%
-            END IF
+    IF POPUP_COL = 0 THEN POPUP_N = itemCount%
+    IF POPUP_KB THEN ' the keys' row, until the mouse moves
+        IF rawX% = POPUP_KB_X _ANDALSO rawY% = POPUP_KB_Y THEN
+            IF POPUP_COL = POPUP_KEY_COL THEN POPUP_MENU_hover_row% = POPUP_ROW ELSE POPUP_MENU_hover_row% = -1
             EXIT FUNCTION
         END IF
+        IF POPUP_COL = 0 THEN POPUP_KB = FALSE: POPUP_KEY_COL = 0
+    END IF
 
-        itemY% = itemY% + rowH%
-    NEXT itemRow%
+    POPUP_MENU_hover_row% = -1
+    over = -1: r = -1
+    IF POPUP_sub_place%(popupX%, popupY%, popupW%, itemCount%, itemHeight%) THEN
+        inSub = (rawX% >= POPUP_SUB_X _ANDALSO rawX% < POPUP_SUB_X + POPUP_SUB_W _ANDALSO rawY% >= POPUP_SUB_Y _ANDALSO rawY% < POPUP_SUB_Y + POPUP_SUB_H)
+        headed = POPUP_heading%(popupX%, rawX%, rawY%)
+        ' (half a row above or below it is still its: nothing lit)
+        IF inSub = 0 _ANDALSO MENU_phantom%(rawX%, rawY%, POPUP_SUB_X, POPUP_SUB_Y, POPUP_SUB_W, POPUP_SUB_H) THEN headed = TRUE
+    END IF
+    IF inSub THEN
+        over = POPUP_row_at%(POPUP_SUB_OPEN, POPUP_SUB_Y + 2, itemCount%, itemHeight%, rawY%)
+        r = _IIF(POPUP_row_ok%(over), over, -1)
+        IF r <> POPUP_SUB_HOVER THEN
+            POPUP_SUB_HOVER = r
+            IF r >= 0 THEN SOUND_play SND_MENU_HOVER
+            POPUP_changed
+        END IF
+        r = POPUP_SUB_OPEN
+    ELSE
+        IF POPUP_COL = 0 _ANDALSO POPUP_SUB_HOVER >= 0 THEN POPUP_SUB_HOVER = -1: POPUP_changed
+        IF headed THEN
+            r = POPUP_SUB_OPEN
+        ELSEIF rawX% >= popupX% AND rawX% < popupX% + popupW% AND rawY% >= popupY% AND rawY% < popupY% + POPUP_MENU_total_height%(itemCount%, itemHeight%) THEN
+            IF POPUP_MENU_strip%(popupY%, POPUP_MENU_total_height%(itemCount%, itemHeight%), rawY%) = 0 THEN
+                over = POPUP_row_at%(-1, popupY% + 2, itemCount%, itemHeight%, rawY%)
+                r = _IIF(POPUP_row_ok%(over), over, -1)
+                IF POPUP_COL = 0 THEN
+                    IF r >= 0 _ANDALSO (POPUP_MENU_FLAGS(r) AND POPUP_MENU_FLAG_SUB) <> 0 THEN
+                        POPUP_sub_show r
+                    ELSEIF over >= 0 THEN
+                        POPUP_sub_show -1
+                    END IF
+                END IF
+            END IF
+        ELSEIF POPUP_SUB_OPEN >= 0 _ANDALSO POPUP_COL = 0 THEN
+            r = POPUP_SUB_OPEN ' (beside both: the second menu stays)
+        END IF
+    END IF
+    IF POPUP_COL = 0 THEN
+        IF rawX% = POPUP_PTR_X _ANDALSO rawY% = POPUP_PTR_Y THEN POPUP_PTR_REST = _MIN(POPUP_PTR_REST + 1, 1000) ELSE POPUP_PTR_REST = 0
+        POPUP_PTR_X = rawX%: POPUP_PTR_Y = rawY%
+        POPUP_ROW = r
+        IF over <> POPUP_OVER THEN POPUP_OVER = over: POPUP_changed
+    END IF
+    POPUP_MENU_hover_row% = r
 END FUNCTION
 
 ''
@@ -272,17 +456,7 @@ END FUNCTION
 ' @param fontHandle LONG Font handle to use for text rendering (0 for current font)
 '
 SUB POPUP_MENU_render (dest AS LONG, popupX AS INTEGER, popupY AS INTEGER, popupW AS INTEGER, itemCount AS INTEGER, itemHeight AS INTEGER, hoverRow AS INTEGER, fontHandle AS LONG)
-    DIM oldDest    AS LONG
-    DIM oldFont    AS LONG
-    DIM itemRow    AS INTEGER
-    DIM itemY      AS INTEGER
-    DIM labelText  AS STRING
-    DIM hotkeyText AS STRING
-    DIM popupH     AS INTEGER
-    DIM hotkeyX    AS INTEGER
-    DIM rowH       AS INTEGER
-    DIM divY       AS INTEGER
-    DIM cut        AS INTEGER
+    DIM oldDest AS LONG, oldFont AS LONG, popupH AS INTEGER, cut AS INTEGER, lit AS INTEGER
 
     oldDest& = _DEST
     oldFont& = _FONT
@@ -290,60 +464,116 @@ SUB POPUP_MENU_render (dest AS LONG, popupX AS INTEGER, popupY AS INTEGER, popup
     IF fontHandle& > 0 THEN _FONT fontHandle&
 
     popupH% = POPUP_MENU_total_height%(itemCount%, itemHeight%)
-    IF dest& = SCRN.CANVAS& THEN POPUP_note_rect popupX% - 1, popupY% - 1, popupW% + 2, popupH% + 2
-
-    LINE (popupX% - 1, popupY% - 1)-(popupX% + popupW%, popupY% + popupH%), THEME.MENU_SUB_border~&, BF
-    LINE (popupX%, popupY%)-(popupX% + popupW% - 1, popupY% + popupH% - 1), THEME.MENU_SUB_bg~&, BF
-
-    DIM popKey AS STRING ' Theme Edit: the menu and its items (CFG/THEME-EDIT)
-    IF THEMEED.started THEN
-        popKey = "POP:" + _TRIM$(STR$(popupX%)) + ":" + _TRIM$(STR$(popupY%))
-        THEMEED_seen dest&, _IIF(dest& = SCRN.CANVAS&, "OVER", ""), popKey, "MENU", popupX% - 1, popupY% - 1, popupW% + 2, popupH% + 2, "@POPUP_MENU_render"
-    END IF
-    itemY% = popupY% + 2
-    FOR itemRow% = 0 TO itemCount% - 1
-        IF (POPUP_MENU_FLAGS(itemRow%) AND POPUP_MENU_FLAG_DIVIDER) <> 0 THEN
-            divY% = itemY% + MENU_DIVIDER_HEIGHT \ 2
-            LINE (popupX% + 4, divY%)-(popupX% + popupW% - 5, divY%), THEME.MENU_SUB_divider~&
-            rowH% = MENU_DIVIDER_HEIGHT
-        ELSE
-            rowH% = itemHeight%
-            IF THEMEED.started THEN THEMEED_seen dest&, popKey, popKey + ":" + _TRIM$(STR$(itemRow%)), "ITEM " + UCASE$(_TRIM$(POPUP_MENU_LABELS(itemRow%))), popupX% + 1, itemY%, popupW% - 2, rowH%, "@POPUP_MENU_render"
-            IF hoverRow% = itemRow% THEN
-                LINE (popupX% + 1, itemY%)-(popupX% + popupW% - 2, itemY% + rowH% - 1), THEME.MENU_SUB_sel_bg~&, BF
-                COLOR THEME.MENU_SUB_sel_fg~&, _RGBA32(0, 0, 0, 0)
-            ELSEIF (POPUP_MENU_FLAGS(itemRow%) AND POPUP_MENU_FLAG_DISABLED) <> 0 THEN
-                COLOR THEME.MENU_SUB_disabled_fg~&, _RGBA32(0, 0, 0, 0)
-            ELSE
-                COLOR THEME.MENU_SUB_fg~&, _RGBA32(0, 0, 0, 0)
-            END IF
-
-            IF (POPUP_MENU_FLAGS(itemRow%) AND POPUP_MENU_FLAG_CHECKED) <> 0 THEN
-                _UPRINTSTRING (popupX% + 3, itemY% + 2), CHR$(251)
-            END IF
-
-            ' (shown UPPERCASE like the menu bar's menus - Rick 2026-11-17; the
-            ' stored label keeps its case for the QA dumps)
-            labelText$ = UCASE$(_TRIM$(POPUP_MENU_LABELS(itemRow%)))
-            IF POPUP_MENU_FLAGS(itemRow%) AND POPUP_MENU_FLAG_RAW THEN labelText$ = _TRIM$(POPUP_MENU_LABELS(itemRow%)) ' (user data: a set's file name)
-            _UPRINTSTRING (popupX% + MENU_SUB_PAD_LEFT, itemY% + 2), labelText$
-
-            hotkeyText$ = UCASE$(_TRIM$(POPUP_MENU_HOTKEYS(itemRow%)))
-            IF LEN(hotkeyText$) > 0 THEN
-                hotkeyX% = popupX% + popupW% - _PRINTWIDTH(hotkeyText$) - MENU_SUB_PAD_RIGHT
-                _UPRINTSTRING (hotkeyX%, itemY% + 2), hotkeyText$
-            END IF
-        END IF
-        itemY% = itemY% + rowH%
-    NEXT itemRow%
+    lit = hoverRow%
+    IF POPUP_COL = 0 _ANDALSO POPUP_SUB_OPEN >= 0 THEN lit = POPUP_SUB_OPEN ' (the row its second menu hangs off)
+    POPUP_level_render dest&, -1, popupX%, popupY%, popupW%, popupH%, itemCount%, itemHeight%, lit
     IF dest& = SCRN.CANVAS& THEN ' a cut edge: a strip with an arrow (POPUP_MENU_slide)
         cut% = POPUP_MENU_cut%(popupY%, popupH%)
         IF cut% AND 1 THEN POPUP_MENU_strip_draw popupX%, popupW%, 0, -1
         IF cut% AND 2 THEN POPUP_MENU_strip_draw popupX%, popupW%, SCRN.h& - POPUP_MENU_STRIP_H, 1
+        IF POPUP_sub_place%(popupX%, popupY%, popupW%, itemCount%, itemHeight%) THEN POPUP_level_render dest&, POPUP_SUB_OPEN, POPUP_SUB_X, POPUP_SUB_Y, POPUP_SUB_W, POPUP_SUB_H, itemCount%, itemHeight%, POPUP_SUB_HOVER
     END IF
 
     _FONT oldFont&
     _DEST oldDest&
+END SUB
+
+''
+' The menu's own rows (par -1) or SUB row par's second menu, in its box, on _DEST.
+SUB POPUP_level_render (dest AS LONG, par AS INTEGER, popupX AS INTEGER, popupY AS INTEGER, popupW AS INTEGER, popupH AS INTEGER, itemCount AS INTEGER, itemHeight AS INTEGER, lit AS INTEGER)
+    DIM r AS INTEGER, y AS INTEGER, f AS INTEGER, t AS STRING, hk AS STRING, popKey AS STRING, mark AS INTEGER
+
+    IF dest = SCRN.CANVAS& THEN POPUP_note_rect popupX - 1, popupY - 1, popupW + 2, popupH + 2
+    LINE (popupX - 1, popupY - 1)-(popupX + popupW, popupY + popupH), THEME.MENU_SUB_border~&, BF
+    LINE (popupX, popupY)-(popupX + popupW - 1, popupY + popupH - 1), THEME.MENU_SUB_bg~&, BF
+    IF THEMEED.started THEN ' Theme Edit: the menu and its items (CFG/THEME-EDIT)
+        popKey = "POP:" + _TRIM$(STR$(popupX)) + ":" + _TRIM$(STR$(popupY))
+        THEMEED_seen dest, _IIF(dest = SCRN.CANVAS&, "OVER", ""), popKey, "MENU", popupX - 1, popupY - 1, popupW + 2, popupH + 2, "@POPUP_level_render"
+    END IF
+    y = popupY + 2
+    FOR r = 0 TO itemCount - 1
+        IF POPUP_MENU_PARENT(r) = par THEN
+            f = POPUP_MENU_FLAGS(r)
+            IF f AND POPUP_MENU_FLAG_DIVIDER THEN
+                MENU_row_rule popupX, y, popupW
+            ELSE
+                ' (shown UPPERCASE like the menu bar's menus - Rick 2026-11-17; the
+                ' stored label keeps its case for the QA dumps)
+                t = _TRIM$(POPUP_MENU_LABELS(r))
+                IF (f AND POPUP_MENU_FLAG_RAW) = 0 THEN t = UCASE$(t) ' (user data: a set's file name)
+                hk = UCASE$(_TRIM$(POPUP_MENU_HOTKEYS(r)))
+                IF THEMEED.started THEN THEMEED_seen dest, popKey, popKey + ":" + _TRIM$(STR$(r)), "ITEM " + UCASE$(t), popupX + 1, y, popupW - 2, itemHeight, "@MENU_row_draw"
+                mark = 0
+                IF f AND POPUP_MENU_FLAG_RADIO THEN
+                    mark = MENU_MARK_ROUND
+                ELSEIF f AND (POPUP_MENU_FLAG_TOGGLE OR POPUP_MENU_FLAG_CHECKED) THEN
+                    mark = MENU_MARK_BOX
+                END IF
+                MENU_row_draw popupX, y, popupW, itemHeight, t, hk, (f AND (POPUP_MENU_FLAG_DISABLED OR POPUP_MENU_FLAG_CAPTION)) = 0, r = lit, mark, (f AND POPUP_MENU_FLAG_CHECKED) <> 0, (f AND POPUP_MENU_FLAG_SUB) <> 0, (f AND POPUP_MENU_FLAG_RAW) = 0 _ANDALSO MENU_row_deletes%(t)
+            END IF
+            y = y + POPUP_row_h%(r, itemHeight)
+        END IF
+    NEXT r
+END SUB
+
+
+' =============================================================================
+' One menu row, the same in every menu: the popups above, the menu bar's menus
+' (GUI/MENUBAR), the palette list, the Swatches and Color Picker menus.
+' =============================================================================
+
+''
+' A row that deletes something shows red.
+FUNCTION MENU_row_deletes% (label AS STRING)
+    MENU_row_deletes% = (LEFT$(label, 6) = "DELETE" _ORELSE LEFT$(label, 13) = "CLEAR HISTORY")
+END FUNCTION
+
+SUB MENU_row_rule (x AS INTEGER, y AS INTEGER, w AS INTEGER)
+    LINE (x + 4, y + MENU_DIVIDER_HEIGHT \ 2)-(x + w - 5, y + MENU_DIVIDER_HEIGHT \ 2), THEME.MENU_SUB_divider~&
+END SUB
+
+''
+' A row's box and texts on _DEST in the current font. mark: 0 none, MENU_MARK_BOX (on or
+' off), MENU_MARK_ROUND (one of several); isOn fills it. isSub: an arrow at the right end,
+' after the hotkey column's text (the value it holds now).
+SUB MENU_row_draw (x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, label AS STRING, hotkey AS STRING, usable AS INTEGER, lit AS INTEGER, mark AS INTEGER, isOn AS INTEGER, isSub AS INTEGER, deletes AS INTEGER)
+    DIM fg AS _UNSIGNED LONG, rx AS INTEGER, i AS INTEGER, ay AS INTEGER
+    IF lit _ANDALSO usable THEN
+        LINE (x + 1, y)-(x + w - 2, y + h - 1), THEME.MENU_SUB_sel_bg~&, BF
+        fg = THEME.MENU_SUB_sel_fg~&
+    ELSEIF usable = 0 THEN
+        fg = THEME.MENU_SUB_disabled_fg~&
+    ELSEIF deletes THEN
+        fg = THEME.MENU_SUB_delete_fg~&
+    ELSE
+        fg = THEME.MENU_SUB_fg~&
+    END IF
+    IF mark THEN MENU_row_mark x + 4, y + (h - 7) \ 2, mark, isOn, fg, usable
+    COLOR fg, _RGBA32(0, 0, 0, 0)
+    _UPRINTSTRING (x + MENU_SUB_PAD_LEFT, y + (h - 8) \ 2), label
+    rx = x + w - MENU_SUB_PAD_RIGHT
+    IF isSub THEN
+        ay = y + h \ 2 - 1
+        FOR i = 0 TO 2: LINE (rx - 3 + i, ay - 2 + i)-(rx - 3 + i, ay + 2 - i), fg: NEXT i
+        rx = rx - MENU_ARROW_W
+    END IF
+    IF LEN(hotkey) THEN _UPRINTSTRING (rx - _PRINTWIDTH(hotkey), y + (h - 8) \ 2), hotkey
+END SUB
+
+''
+' The 7 x 7 mark at the left of a row that can be on.
+SUB MENU_row_mark (x AS INTEGER, y AS INTEGER, kind AS INTEGER, isOn AS INTEGER, fg AS _UNSIGNED LONG, usable AS INTEGER)
+    DIM c AS _UNSIGNED LONG
+    c = _IIF(usable, THEME.MENU_SUB_mark~&, fg)
+    IF kind = MENU_MARK_ROUND THEN
+        LINE (x + 2, y)-(x + 4, y), fg: LINE (x + 2, y + 6)-(x + 4, y + 6), fg
+        LINE (x, y + 2)-(x, y + 4), fg: LINE (x + 6, y + 2)-(x + 6, y + 4), fg
+        PSET (x + 1, y + 1), fg: PSET (x + 5, y + 1), fg: PSET (x + 1, y + 5), fg: PSET (x + 5, y + 5), fg
+        IF isOn THEN LINE (x + 2, y + 2)-(x + 4, y + 4), c, BF
+    ELSE
+        LINE (x, y)-(x + 6, y + 6), fg, B
+        IF isOn THEN LINE (x + 2, y + 2)-(x + 4, y + 4), c, BF
+    END IF
 END SUB
 
 
@@ -360,6 +590,247 @@ SUB POPUP_MENU_strip_draw (popupX AS INTEGER, popupW AS INTEGER, stripY AS INTEG
         LINE (midX - i, tipY - i * dirY%)-(midX + i, tipY - i * dirY%), THEME.MENU_SUB_fg~&
     NEXT i
 END SUB
+
+
+' =============================================================================
+' Keys: the same in every popup menu. Up / Down walk the rows (round the end), Right or
+' Enter opens a second menu, Left or Esc closes it, Enter picks, Esc closes the menu, a
+' letter or digit jumps to the next row that starts with it.
+' =============================================================================
+
+''
+' The next row the keys can take after r (dirY 1 / -1) in the list r is in - par -1 the
+' menu's own, else SUB row par's; begins: only one whose label starts with it. -1 = none.
+FUNCTION POPUP_next_row% (r AS INTEGER, par AS INTEGER, dirY AS INTEGER, begins AS STRING)
+    DIM i AS INTEGER, k AS INTEGER
+    POPUP_next_row% = -1
+    IF POPUP_N < 1 THEN EXIT FUNCTION
+    i = r: IF i < 0 THEN i = _IIF(dirY > 0, -1, POPUP_N)
+    FOR k = 1 TO POPUP_N
+        i = i + dirY
+        IF i < 0 THEN i = POPUP_N - 1
+        IF i >= POPUP_N THEN i = 0
+        IF POPUP_MENU_PARENT(i) = par _ANDALSO POPUP_row_ok%(i) THEN
+            IF LEN(begins) = 0 _ORELSE UCASE$(LEFT$(POPUP_MENU_LABELS(i), 1)) = begins THEN POPUP_next_row% = i: EXIT FUNCTION
+        END IF
+    NEXT k
+END FUNCTION
+
+''
+' One key (an INKEY$ string) for the menu in the item table. Returns 0 = nothing,
+' 1 = taken, 2 = close the menu (Esc), 3 = pick the lit row.
+FUNCTION POPUP_key% (k AS STRING)
+    DIM r AS INTEGER, inSub AS INTEGER, par AS INTEGER, was AS INTEGER, t AS STRING, c AS INTEGER
+    IF LEN(k) = 0 THEN EXIT FUNCTION
+    POPUP_key% = 1
+    IF POPUP_KB = 0 THEN POPUP_KB_X = POPUP_PTR_X: POPUP_KB_Y = POPUP_PTR_Y
+    inSub = (POPUP_SUB_OPEN >= 0 _ANDALSO POPUP_KEY_COL = 0)
+    par = _IIF(inSub, POPUP_SUB_OPEN, -1)
+    r = _IIF(inSub, POPUP_SUB_HOVER, POPUP_ROW)
+    was = r
+    IF LEN(k) = 2 THEN
+        SELECT CASE ASC(k, 2)
+            CASE 72: r = POPUP_next_row%(r, par, -1, "")
+            CASE 80: r = POPUP_next_row%(r, par, 1, "")
+            CASE 77 ' right: into the second menu
+                IF inSub THEN
+                    IF r < 0 THEN r = POPUP_next_row%(r, par, 1, "")
+                ELSEIF r >= 0 THEN
+                    IF POPUP_MENU_FLAGS(r) AND POPUP_MENU_FLAG_SUB THEN POPUP_key_open r: EXIT FUNCTION
+                END IF
+            CASE 75 ' left: back
+                IF inSub THEN POPUP_key_back: EXIT FUNCTION
+        END SELECT
+    ELSE
+        c = ASC(k)
+        SELECT CASE c
+            CASE 27
+                IF inSub THEN POPUP_key_back: POPUP_ESC_HELD = TRUE: EXIT FUNCTION
+                POPUP_key% = 2: EXIT FUNCTION
+            CASE 13
+                IF r < 0 THEN EXIT FUNCTION
+                IF inSub = 0 THEN IF POPUP_MENU_FLAGS(r) AND POPUP_MENU_FLAG_SUB THEN POPUP_key_open r: EXIT FUNCTION
+                POPUP_KB = TRUE
+                POPUP_key% = 3: EXIT FUNCTION
+            CASE 33 TO 126
+                t = UCASE$(k)
+                IF (t >= "A" _ANDALSO t <= "Z") _ORELSE (t >= "0" _ANDALSO t <= "9") THEN
+                    r = POPUP_next_row%(r, par, 1, t)
+                    IF r < 0 THEN r = was
+                END IF
+        END SELECT
+    END IF
+    IF r = was THEN EXIT FUNCTION
+    POPUP_KB = TRUE
+    POPUP_OVER = r
+    IF inSub THEN POPUP_SUB_HOVER = r ELSE POPUP_ROW = r
+    SOUND_play SND_MENU_HOVER
+    POPUP_changed
+END FUNCTION
+
+SUB POPUP_key_open (r AS INTEGER)
+    POPUP_KB = TRUE
+    POPUP_ROW = r
+    POPUP_sub_show r
+    POPUP_SUB_HOVER = POPUP_next_row%(-1, r, 1, "")
+    POPUP_OVER = POPUP_SUB_HOVER
+END SUB
+
+SUB POPUP_key_back ()
+    POPUP_KB = TRUE
+    POPUP_ROW = POPUP_SUB_OPEN: POPUP_OVER = POPUP_ROW
+    POPUP_sub_show -1
+END SUB
+
+''
+' Is one of the menus of the shared item table open?
+FUNCTION POPUP_menu_open% ()
+    POPUP_menu_open% = (POPUP_k_open%(POPUP_K_LB_MENU) _ORELSE POPUP_k_open%(POPUP_K_LAYER_BLEND) _ORELSE POPUP_k_open%(POPUP_K_LAYER_CTX) _ORELSE POPUP_k_open%(POPUP_K_DRAWER_CTX) _ORELSE POPUP_k_open%(POPUP_K_STRIP_SIZE) _ORELSE POPUP_k_open%(POPUP_K_DOCK_MENU))
+END FUNCTION
+
+''
+' Any menu whose rows letters jump in: no key is a shortcut meanwhile (INPUT/INPUT).
+FUNCTION MENU_has_keys% ()
+    MENU_has_keys% = (MENUBAR_is_open% _ORELSE PALETTE_MENU_VISIBLE% _ORELSE POPUP_menu_open% _ORELSE SWP_menu_shows% _ORELSE ADVCP.cmOpen%)
+END FUNCTION
+
+''
+' A menu that keeps its own rows (the palette list, Swatches, the Color Picker's): a key
+' moved the lit row, which holds until the mouse moves.
+SUB MENU_kb_take ()
+    MENU_KB = TRUE: MENU_KB_X = MOUSE.RAW_X%: MENU_KB_Y = MOUSE.RAW_Y%
+    SOUND_play SND_MENU_HOVER
+    SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+FUNCTION MENU_kb_has% ()
+    IF MENU_KB THEN
+        IF MOUSE.RAW_X% <> MENU_KB_X _ORELSE MOUSE.RAW_Y% <> MENU_KB_Y THEN MENU_KB = FALSE
+    END IF
+    MENU_kb_has% = MENU_KB
+END FUNCTION
+
+''
+' A key as a menu reads it: "U" "D" "L" "R" the arrows, "E" Enter, "X" Esc, "=" + the
+' letter or digit a row starts with, "" anything else.
+FUNCTION MENU_key_is$ (k AS STRING)
+    DIM t AS STRING
+    IF LEN(k) = 2 THEN
+        SELECT CASE ASC(k, 2)
+            CASE 72: MENU_key_is$ = "U"
+            CASE 80: MENU_key_is$ = "D"
+            CASE 75: MENU_key_is$ = "L"
+            CASE 77: MENU_key_is$ = "R"
+        END SELECT
+    ELSEIF LEN(k) = 1 THEN
+        t = UCASE$(k)
+        SELECT CASE ASC(t)
+            CASE 13: MENU_key_is$ = "E"
+            CASE 27: MENU_key_is$ = "X"
+            CASE 36, 48 TO 57, 65 TO 90: MENU_key_is$ = "=" + t
+        END SELECT
+    END IF
+END FUNCTION
+
+''
+' KEYBOARD_input_handler: the open popup menu takes the keys. TRUE = the frame's keys are its.
+' Enter becomes a click on the lit row in the next mouse frame (POPUP_press_frame), so a
+' menu's owner has one way to pick.
+FUNCTION POPUP_keys% ()
+    DIM k AS STRING, did AS INTEGER
+    IF POPUP_ESC_HELD THEN
+        IF _KEYDOWN(27) = 0 THEN POPUP_ESC_HELD = FALSE
+    END IF
+    IF POPUP_menu_open% = 0 THEN EXIT FUNCTION
+    IF POPUP_PRESS THEN POPUP_keys% = TRUE: EXIT FUNCTION
+    POPUP_keys% = TRUE
+    DO
+        k = INKEY$
+        IF LEN(k) = 0 THEN EXIT DO
+        IF k = CHR$(27) _ANDALSO POPUP_ESC_HELD THEN _CONTINUE
+        DRAWER_menu_key_side k ' (the Drawer's SETS column beside its menu)
+        did = POPUP_key%(k)
+        IF POPUP_KEY_COL THEN DRAWER_menu_key_done
+        IF did = 3 THEN
+            CMD_drop_enter ' (a dialog the row opens must not read this Enter too)
+            POPUP_PRESS = 1: FRAME_IDLE% = FALSE
+            EXIT FUNCTION
+        END IF
+        IF did = 2 THEN POPUP_close_menu: EXIT FUNCTION
+    LOOP
+    IF _KEYDOWN(27) _ANDALSO POPUP_ESC_HELD = 0 THEN ' (an Esc INKEY$ did not bring)
+        IF POPUP_SUB_OPEN >= 0 THEN POPUP_key_back: POPUP_ESC_HELD = TRUE ELSE POPUP_close_menu
+    END IF
+END FUNCTION
+
+''
+' Close whichever popup menu is open.
+SUB POPUP_close_menu ()
+    IF DRAWER.contextMenuOpen% THEN DRAWER_context_menu_close
+    IF LAYER_PANEL.blendPopupOpen% THEN LAYER_PANEL_blend_popup_close
+    IF LAYER_PANEL.ctxMenuOpen% THEN LAYER_PANEL_ctx_menu_close
+    IF DOCK_UI.menuOpen THEN DOCK_UI.menuOpen = FALSE: DOCK_redraw
+    IF ANIM_LB.menuOpen THEN ANIM_LB.menuOpen = FALSE: ANIM_LB_changed
+    IF PSM.isOpen THEN PSM_close
+END SUB
+
+''
+' MOUSE_process_frame, first: Enter in a menu is one frame with the left button down (the
+' menu's owner then asks POPUP_MENU_hit_value%, which answers with the lit row).
+SUB POPUP_press_frame ()
+    IF POPUP_PRESS = 0 THEN EXIT SUB
+    IF POPUP_PRESS = 2 _ORELSE POPUP_menu_open% = 0 THEN POPUP_PRESS = 0: EXIT SUB
+    IF MOUSE.B1% _ORELSE MOUSE.OLD_B1% THEN EXIT SUB ' (a real press first)
+    MOUSE.B1% = TRUE
+    POPUP_PRESS = 2
+END SUB
+
+''
+' QA: "<tag> <row> <value> <y> <h> <checked> <x> <w> <lit> <level>" a row of the menu in the
+' item table, level 1 = in the open second menu; a row of a second menu that is not open
+' has the y of the row that opens it and level 2.
+FUNCTION POPUP_dump$ (tag AS STRING, popupX AS INTEGER, popupY AS INTEGER, popupW AS INTEGER, itemCount AS INTEGER, itemHeight AS INTEGER)
+    DIM r AS INTEGER, p AS INTEGER, lev AS INTEGER, y AS INTEGER, x AS INTEGER, w AS INTEGER, d AS STRING
+    p = POPUP_sub_place%(popupX, popupY, popupW, itemCount, itemHeight)
+    FOR r = 0 TO itemCount - 1
+        p = POPUP_MENU_PARENT(r): lev = 0: x = popupX: w = popupW
+        IF p < 0 THEN
+            y = POPUP_row_y%(r, popupY + 2, itemHeight)
+        ELSEIF p = POPUP_SUB_OPEN THEN
+            lev = 1: x = POPUP_SUB_X: w = POPUP_SUB_W
+            y = POPUP_row_y%(r, POPUP_SUB_Y + 2, itemHeight)
+        ELSE
+            lev = 2: y = POPUP_row_y%(p, popupY + 2, itemHeight)
+        END IF
+        d = d + tag + DOCK_n$(r) + DOCK_n$(POPUP_MENU_VALUES(r)) + DOCK_n$(y) + DOCK_n$(POPUP_row_h%(r, itemHeight)) + DOCK_n$((POPUP_MENU_FLAGS(r) AND POPUP_MENU_FLAG_CHECKED) <> 0) + DOCK_n$(x) + DOCK_n$(w) + DOCK_n$(r = POPUP_ROW _ORELSE r = POPUP_SUB_HOVER) + DOCK_n$(lev) + CHR$(10)
+    NEXT r
+    POPUP_dump$ = d
+END FUNCTION
+
+''
+' What the lit row of the open menu says in the status bar, "" = no menu.
+FUNCTION MENU_status$ ()
+    DIM r AS INTEGER, f AS INTEGER
+    IF MENUBAR_is_open% THEN MENU_status$ = MENUBAR_status$: EXIT FUNCTION
+    IF POPUP_menu_open% = 0 _ORELSE POPUP_COL <> 0 THEN EXIT FUNCTION
+    r = POPUP_OVER
+    IF r < 0 _ORELSE r >= POPUP_N THEN EXIT FUNCTION
+    f = POPUP_MENU_FLAGS(r)
+    IF f AND (POPUP_MENU_FLAG_DIVIDER OR POPUP_MENU_FLAG_CAPTION) THEN EXIT FUNCTION
+    MENU_status$ = MENU_row_says$(UCASE$(_TRIM$(POPUP_MENU_LABELS(r))), UCASE$(_TRIM$(POPUP_MENU_HOTKEYS(r))), (f AND POPUP_MENU_FLAG_DISABLED) = 0, (f AND POPUP_MENU_FLAG_SUB) <> 0, (f AND POPUP_MENU_FLAG_TOGGLE) <> 0, (f AND POPUP_MENU_FLAG_CHECKED) <> 0)
+END FUNCTION
+
+FUNCTION MENU_row_says$ (label AS STRING, hotkey AS STRING, usable AS INTEGER, isSub AS INTEGER, isBox AS INTEGER, isOn AS INTEGER)
+    IF usable = 0 THEN
+        MENU_row_says$ = label + ": NOT HERE RIGHT NOW"
+    ELSEIF isSub THEN
+        MENU_row_says$ = label + ": MORE ROWS BESIDE IT"
+    ELSEIF isBox THEN
+        MENU_row_says$ = label + _IIF(isOn, " IS ON", " IS OFF") + _IIF(LEN(hotkey), "  (" + hotkey + ")", "") + ". THE MENU STAYS OPEN"
+    ELSE
+        MENU_row_says$ = label + _IIF(LEN(hotkey), "  (" + hotkey + ")", "")
+    END IF
+END FUNCTION
 
 
 ' =============================================================================
@@ -398,13 +869,9 @@ SUB POPUP_reblit_to_screen0 ()
     NEXT i
     IF MENU_BAR.openMenu% >= 0 THEN
         POPUP_put "dropdown", MENU_BAR.subX% - 1, MENU_BAR.subY% - 1, MENU_BAR.subW% + 2, MENU_BAR.subH% + 2, ds
-        IF MENU_BAR.recentOpen% THEN POPUP_put "flyout-recent", MENU_BAR.recentX% - 1, MENU_BAR.recentY% - 1, MENU_BAR.recentW% + 2, MENU_BAR.recentH% + 2, ds
-        IF MENU_BAR.randomOpen% THEN POPUP_put "flyout-random", MENU_BAR.randomX% - 1, MENU_BAR.randomY% - 1, MENU_BAR.randomW% + 2, MENU_BAR.randomH% + 2, ds
-        IF MENU_BAR.transformOpen% THEN POPUP_put "flyout-transform", MENU_BAR.transformX% - 1, MENU_BAR.transformY% - 1, MENU_BAR.transformW% + 2, MENU_BAR.transformH% + 2, ds
-        IF MENU_BAR.pvwOpen% THEN POPUP_put "flyout-pvw", MENU_BAR.pvwX% - 1, MENU_BAR.pvwY% - 1, MENU_BAR.pvwW% + 2, MENU_BAR.pvwH% + 2, ds
-        IF MENU_BAR.pvwRecentOpen% THEN POPUP_put "flyout-pvwRecent", MENU_BAR.pvwRecentX% - 1, MENU_BAR.pvwRecentY% - 1, MENU_BAR.pvwRecentW% + 2, MENU_BAR.pvwRecentH% + 2, ds
-        IF MENU_BAR.exportOpen% THEN POPUP_put "flyout-export", MENU_BAR.exportX% - 1, MENU_BAR.exportY% - 1, MENU_BAR.exportW% + 2, MENU_BAR.exportH% + 2, ds
-        IF MENU_BAR.genOpen% THEN POPUP_put "flyout-gen", MENU_BAR.genX% - 1, MENU_BAR.genY% - 1, MENU_BAR.genW% + 2, MENU_BAR.genH% + 2, ds
+        FOR i = 1 TO 2
+            IF MENU_FLY(i).kind THEN POPUP_put MENUBAR_fly_name$(MENU_FLY(i).kind), MENU_FLY(i).x - 1, MENU_FLY(i).y - 1, MENU_FLY(i).w + 2, MENU_FLY(i).h + 2, ds
+        NEXT i
     END IF
     IF MENU_OVERFLOW_OPEN% THEN POPUP_put "overflow", MENU_OVERFLOW_X% - 1, MENU_OVERFLOW_Y% - 1, MENU_OVERFLOW_W% + 2, MENU_OVERFLOW_H% + 2, ds
     IF CMD_PALETTE.visible THEN POPUP_put "cmdpalette", CMD_PALETTE_X - 2, CMD_PALETTE_Y - 2, CMD_PALETTE_W + 5, CMD_PALETTE_H + 5, ds ' its frame is 2px outside (CMD_render)

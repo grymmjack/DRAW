@@ -108,3 +108,17 @@ The single most important keystroke to remember on day one is `?` — that opens
 </div>
 
 ➡️ Next: [Chapter 2 — Core Drawing Fundamentals](02-drawing-fundamentals.md)
+
+## Menus
+
+The menu bar's menus and every right-click menu look and work the same way.
+
+- **An arrow at the right** (`▶`) means more rows beside it. Point at the row and they open; you can move to them straight across.
+- **A box** is something that is on or off. Clicking it changes it and **the menu stays open**, so you can set several at once.
+- **A round mark** shows which one of a group is in use, such as the blend mode of a layer.
+- **Grey rows** are not available right now. **Red rows** delete something, and sit at the bottom.
+- The status bar says what the row under the pointer does.
+
+**With the keyboard:** `Alt` opens the menu bar. `↑` `↓` move, `→` goes into a second menu and `←` comes back, `Enter` picks, `Esc` closes one step. **A letter** goes to the next row that starts with it. The keys work in right-click menus and in the palette list too.
+
+![EDIT > SNAPPING open](images/ch01-menus.png)

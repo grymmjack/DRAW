@@ -1,6 +1,6 @@
 # Ch. 03  🎨 Color & Palette Mastery
 
-> **What you'll learn:** How DRAW thinks about color, the FG/BG/swap dance, the Color Picker and live Color Mixer, the 64 bundled palettes, and the palette-ops mode that lets you remap entire compositions in seconds.
+> **What you'll learn:** How DRAW thinks about color, the FG/BG/swap dance, the Color Picker and live Color Mixer, the 67 bundled palettes, and the palette-ops mode that lets you remap entire compositions in seconds.
 
 ---
 
@@ -137,13 +137,15 @@ Light mixes additively, so on a screen blue + yellow makes gray. Paint mixes *su
 
 <div class="page-break"></div>
 
-## Palette Management — 56 Built-in Palettes
+## Palette Management — 67 Built-in Palettes
 
 > 🎯 **Goal:** Switch, browse, and manage palettes.
 
-DRAW ships with **64 palettes** in [GIMP's `.gpl` format](https://docs.gimp.org/en/gimp-concepts-palettes.html). They live under `ASSETS/PALETTES/` and include classics — **NES**, **PICO-8**, **Commodore 64**, **Game Boy**, **Endesga 32/64**, **DawnBringer 16/32**, **AAP-64**, **Sweetie 16**, **Resurrect 64**, **CGA**, **EGA**, **VGA**, **Amiga**, **MSX** — plus many more.
+DRAW ships with **67 palettes** in [GIMP's `.gpl` format](https://docs.gimp.org/en/gimp-concepts-palettes.html). They live under `ASSETS/PALETTES/` and include classics — **NES**, **PICO-8**, **Commodore 64**, **Game Boy**, **Endesga 32/64**, **DawnBringer 16/32**, **AAP-64**, **Sweetie 16**, **Resurrect 64**, **CGA**, **EGA**, **VGA**, **Amiga**, **MSX** — plus many more.
 
-Click the palette name above the strip to open the dropdown. **Pressing a letter** while the dropdown is open jumps to the next palette starting with that letter — handy when you know the name but not the position.
+**$COLOR:32** is for QB64-PE programmers: 256 of the color names QB64-PE knows, sorted by family (grays, browns, reds, oranges and yellows, greens, blues, purples) and dark to light in each. Every color in the file carries its name exactly as QB64-PE spells it, so with `$COLOR:32` at the top of your program you can write `LINE (0, 0)-(99, 99), CornflowerBlue, BF`. QB64-PE has 14 more names than a palette has places. They are nearly the same as a color that is there, and are listed with their values at the top of `ASSETS/PALETTES/$COLOR-32 (256).GPL`.
+
+Click the palette name above the strip to open the dropdown. The round mark shows the palette in use. `↑` `↓` move through the list, **a letter** goes to the next palette that starts with it, `Enter` loads the lit one and `Esc` closes the list.
 
 Palette workflows DRAW supports natively:
 
@@ -184,7 +186,7 @@ With a **DITHER** (and its **STRENGTH**), the colors you matched stay solid and 
 - **Document Palette** — the palette the strip shows, 16 to a row.
 - **My Swatches** — sets you loaded (see below).
 - **Swatches** — the sets that ship with DRAW.
-- **Palettes** — the 64 built-in palettes, and your own saved ones under **My Palettes**.
+- **Palettes** — the 67 built-in palettes, and your own saved ones under **My Palettes**.
 
 **Loading your own swatches.** Gear → **Load Swatches…** (or ☰ → **Load…**) opens Photoshop **`.aco`** swatch files, Adobe **`.ase`** swatch exchange files (Illustrator, InDesign, Photoshop), GIMP / Aseprite / Inkscape / Krita **`.gpl`** palettes, Photoshop **`.act`** color tables, JASC / RIFF **`.pal`**, Lospec **`.hex`**, Paint.NET **`.txt`** and **`.png`** images. DRAW never changes your original: it saves a `.gpl` copy in **My Swatches** (Gear → **Open My Swatches Folder** shows where) and uses that.
 

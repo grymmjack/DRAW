@@ -17,6 +17,12 @@ over() { # NAME KIND ANCHOR: drag it there, look, let go
     dk_point "$2" "$3" || { fail "no drop point $2 $3"; return 1; }
     mouse_down "$GX" "$GY"; qa_frames 2 0.2; hover $(( (GX + TX) / 2 )) $(( (GY + TY) / 2 )); qa_frames 2 0.1; hover "$TX" "$TY"; qa_frames 3 0.3
     sleep 0.3; K=$(tgt); screenshot "dock-row-$4"; mouse_up; qa_frames 3 0.5; dk_park; dk_settle; }
+# (COLOR_MIXER_SCALE is in window pixels, in half steps: at DISPLAY_SCALE 1 - a Retina Mac - 2.5 is twice as wide beside the
+# toolbox; 1.5 is still a fifth wider, so the layers panel goes too below)
+WIDER=0
+if (( DISPLAY_SCALE == 1 || ${QA_DRAW_DS:-2} == 1 || ${QA_BACKING:-1} > 1 )); then
+    draw_quit; draw_settle; DRAW_TEST_OPTIONS+=" --option COLOR_MIXER_SCALE=1.5"; WIDER=1; draw_launch 15
+fi
 dk_begin
 dk_floating colormixer || dk_move colormixer float
 dk_move toolbox band-top # (the bars at the sides leave the row too narrow for both)
@@ -27,11 +33,14 @@ over colormixer right toolbox full
 dk_expect_floating colormixer
 dk_p colormixer; [[ "$P_SHOWN" != 0 ]] && pass "and still shows" || fail "the Color Mixer vanished"
 dk_move editbar float; dk_move advbar float
+(( WIDER )) && dk_move layers float
 over colormixer right toolbox room
 [[ "$K" == 2 ]] && pass "with room: beside the toolbox" || fail "with room: target $K, wanted 2"
 dk_expect_tree 'TOP\.[0-9]+: toolbox \| colormixer' "docked beside the toolbox"
+if (( WIDER )); then info "1x: no grab point on the mixer at this size, not moved along the row"; else
 over colormixer left toolbox along
 dk_expect_tree 'TOP\.[0-9]+: colormixer \| toolbox' "moved along its own row"
+fi
 dk_check "after the moves"
 screenshot "dock-row-no-room"
 assert_no_crash

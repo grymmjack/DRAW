@@ -169,11 +169,13 @@ pv() { read -r _ PV_N PV_K PV_PLAY PV_SEEK PV_BX PV_BY PV_BS PV_TX PV_TW PV_PW P
 vx() { echo $(( WX + $1 * WW / DW )); }
 vy() { echo $(( WY + $1 * WW / DW )); }
 pick() {
-    local i fy
+    local i fy k was
     dk_settle; bs; bwin
     for (( i = 0; i < BS_N; i++ )); do
         fy=$(( BS_TOP + i * BS_ROWH - BS_SCROLL + BS_ROWH / 2 ))
+        pv; was=$PV_NAME
         click "$(vx $(( LX + 30 )))" "$(vy "$fy")"; wait_for 0.6 "row $i"; dk_settle; pv
+        for k in {1..8}; do [[ "$PV_NAME" != "$was" ]] && break; sleep 0.25; pv; done # (its preview may take longer)
         [[ "$PV_NAME" == "$1" ]] && return 0
     done
     fail "no entry $1 in the list ($BS_N entries)"; return 1

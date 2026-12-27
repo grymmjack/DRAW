@@ -25,9 +25,9 @@ Non-rectangular shapes are preserved via the alpha channel.
 
 Everything for frames lives in the **ANIM** menu. The things you use all the time
 are on top - the Animation panel, First / Previous / Next / Last Frame, Play and
-Full-Screen Preview - and the rest is grouped in flyouts:
+Full-Screen Preview - and the rest is in second menus:
 
-| Flyout | What's in it |
+| Menu | What's in it |
 | --- | --- |
 | **Frames** | Add, insert, duplicate, delete, move, reverse, copy / cut / paste frames |
 | **Set Up** | Frame Grid, Detect Frames, Import PNG Sequence; reference / same-on-every-frame / linked layers; tags and frame notes |

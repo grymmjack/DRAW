@@ -77,7 +77,7 @@ geo
 right_click $(( P_X + P_W / 2 )) $(( P_Y + G_TOP + G_ROW / 2 )); wait_for 0.6 "the layer menu"; dk_park; dk_settle; menu
 if [[ -n "$(mrow 2830)" && -n "$(mrow 2831)" && -n "$(mrow 2832)" ]]; then
     pass "the layer menu: CONVERT TO ANSI... / ASCII... / PETSCII..."
-    read -r ry rh <<< "$(mrow 2830)"; click $(( M_X + M_W / 2 )) $(( ry + rh / 2 )); wait_for 1.5 "CONVERT TO ANSI"
+    dk_lpmenu_show 2830; click $DK_MR_X $(( DK_MR_Y + DK_MR_H / 2 )); wait_for 1.5 "CONVERT TO ANSI"
 else
     fail "the layer menu has no CONVERT TO rows ($(grep -c '^LPMENUR' "$DK_DUMP") rows)"; key Escape; wait_for 0.4 "menu closed"
     cmd "Convert to ANSI"

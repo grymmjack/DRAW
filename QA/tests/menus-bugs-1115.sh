@@ -8,10 +8,10 @@
 #  - no menu ends on a divider
 #  - Tools has no Code... (1704); View has no Layout (442)
 #  - the color strip's size menu carries the color cycling actions, flattened:
-#    16 root rows; hovering a cycling row opens no submenu; clicking one runs it
+#    17 root rows; hovering a cycling row opens no submenu; clicking one runs it
 #    (the menu closes)
 #
-# Dump: MROOT <label> <x> <w> | MENUI <action ids, 0 = divider> | PSM ... | PSMN <rows> <hover>
+# Dump: MROOT <label> <x> <w> | MENUI <action ids, 0 = divider> | PSM ... | PSMR row value y h checked x w lit level
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
@@ -47,21 +47,22 @@ for root in file edit view select tools brush layer palette image effects anim h
 done
 
 # -- the color strip's size menu: + the color cycling actions --
-psm() { PM_RX=""; read -r _ PM_RX PM_RY PM_RW PM_SUB PM_SX PM_SY PM_SW PM_SN <<< "$(grep -m1 '^PSM ' "$DK_DUMP")"; }
-psmn() { read -r _ PN_N PN_HV <<< "$(grep -m1 '^PSMN ' "$DK_DUMP")"; }
+psm() { PM_RX=""; read -r _ PM_RX PM_RY PM_RW PM_SUB _ <<< "$(grep -m1 '^PSM ' "$DK_DUMP")"; }
+pact() { awk -v v="$1" '$1=="PSMR" && $3==10000 + v {print $4 + int($5 / 2)}' "$DK_DUMP"; }         # the row of action v: its middle
+plit() { awk '$1=="PSMR" && $9==-1 && $10==0 {print $3 - 10000}' "$DK_DUMP"; }                         # the lit row's action
 read -r _ ST_Y _ <<< "$(grep -m1 '^PSTRIP ' "$DK_DUMP")"
-right_click 1 $(( ST_Y + 2 )); wait_for 0.6 "the size menu"; dk_settle; psm; psmn
+right_click 1 $(( ST_Y + 2 )); wait_for 0.6 "the size menu"; dk_settle; psm
 [[ -n "$PM_RX" ]] || fail "no size menu after a right-click left of the chips"
-(( PN_N == 17 )) && pass "size menu: 17 rows (4 sizes + EDGE, divider, COLOR CYCLING:, divider, 9 actions)" || fail "size menu rows: '$PN_N'"
+N=0; for a in 2061 2062 2063 2064 2065 2066 2067 2068 2069; do [[ -n "$(pact $a)" ]] && N=$(( N + 1 )); done
+(( N == 9 )) && pass "size menu: the nine color cycling actions are rows of it" || fail "size menu: $N of the 9 cycling actions"
+[[ "$(awk '$1=="PSMR" && $10==0' "$DK_DUMP" | wc -l)" == 17 ]] && pass "... 17 rows in all (4 sizes + EDGE, a line, COLOR CYCLING, 7 actions, a line, 2 that delete)" || fail "size menu rows: $(awk '$1=="PSMR" && $10==0' "$DK_DUMP" | wc -l)"
 screenshot "palette-strip-menu-cycling"
-# row 8 (RANGE FROM MARKED CHIPS): 5 rows of 12 (4 sizes + EDGE) + divider 5 + heading 12 + divider 5
-CY=$(( PM_RY + 2 + 5 * 12 + 5 + 12 + 5 + 6 ))
 hover $(( PM_RX + PM_RW / 2 )) $(( PM_RY + 2 + 6 )); wait_for 0.4 "row 0"; dk_settle; psm
 (( PM_SUB == 0 )) && pass "hovering MAX ROWS opens its submenu" || fail "row 0 submenu '$PM_SUB'"
-hover $(( PM_RX + PM_RW / 2 )) $(( CY + 3 * 12 )); wait_for 0.4 "a cycling row"; dk_settle; psm; psmn
-(( PM_SUB == -1 && PN_HV == 11 )) && pass "hovering CHANGE DIRECTION: highlighted, no submenu" || fail "cycling row: sub '$PM_SUB' hover '$PN_HV'"
-hover $(( PM_RX + PM_RW / 2 )) $(( PM_RY + 2 + 5 * 12 + 5 + 6 )); wait_for 0.3 "the heading"; dk_settle; psmn
-(( PN_HV == -1 )) && pass "the COLOR CYCLING: heading is not a hover row" || fail "heading hover '$PN_HV'"
-click $(( PM_RX + PM_RW / 2 )) $(( CY + 8 * 12 )); wait_for 0.6 "CHECK DUPLICATE COLORS"; dk_settle; psm
+hover $(( PM_RX + 20 )) "$(pact 2064)"; wait_for 0.6 "a cycling row"; dk_settle; psm
+[[ "$PM_SUB" == -1 && "$(plit)" == 2064 ]] && pass "hovering CHANGE DIRECTION: highlighted, no submenu" || fail "cycling row: sub '$PM_SUB' lit '$(plit)'"
+hover $(( PM_RX + 20 )) $(( $(pact 2061) - 12 )); wait_for 0.3 "the heading"; dk_settle
+[[ -z "$(plit)" ]] && pass "the COLOR CYCLING heading is not a hover row" || fail "heading lit '$(plit)'"
+click $(( PM_RX + 20 )) "$(pact 2069)"; wait_for 0.6 "CHECK DUPLICATE COLORS"; dk_settle; psm
 [[ -z "$PM_RX" ]] && pass "clicking a cycling row runs it and closes the menu" || fail "the menu stayed open"
 assert_no_crash

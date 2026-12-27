@@ -49,7 +49,7 @@ BEFORE="$SNAP_RESULT"
 open_effect 3 2 ; wait_for 0.5 "Pinch dialog open again"
 fx_idle; fx_box PREVIEW; click $(( BX + BW * 3 / 10 )) $(( BY + BH * 4 / 10 )) ; wait_for 0.4 "the same point"
 fx_idle; fx_is "$(fx_v CENTER)" "$C" "the same point"
-key Return ; wait_for 0.7 "Applied (OK), dialog closed"
+key Return ; wait_for 0.7 "Applied (OK), dialog closed"; fx_closed
 assert_no_crash
 
 park_mouse

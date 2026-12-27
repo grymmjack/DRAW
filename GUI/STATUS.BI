@@ -33,6 +33,7 @@ DIM SHARED STATUS_BG_SWATCH_Y    AS INTEGER
 
 ' Transient status message (STATUS_flash): shown after the tool name until
 ' STATUS_FLASH_UNTIL (TIMER seconds); DRAW.BAS clears it and repaints on expiry.
+DIM SHARED STATUS_MENU_SAYS   AS STRING ' the open menu's lit row, as the bar shows it (MENU_status$)
 DIM SHARED STATUS_FLASH_MSG   AS STRING
 DIM SHARED STATUS_FLASH_UNTIL AS DOUBLE
 

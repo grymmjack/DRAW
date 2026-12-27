@@ -29,7 +29,9 @@ pv_menu() { # VALUE: right-click the Preview's content, pick that row
     rm -f "$DK_DUMP.modal"
     right_click $(( PV_X + PV_W / 2 )) $(( PV_Y + PV_H * 2 / 3 )); wait_for 0.8 "the Preview menu"
     modal_row "$1" || { fail "no row $1 in the Preview menu: $(head -3 "$DK_DUMP.modal" 2>/dev/null | tr '\n' ' ')"; key Escape; return 1; }
-    click "$RX" "$RY"; wait_for 0.8 "picked $1"; dk_park; dk_settle; pv_read
+    click "$RX" "$RY"; wait_for 0.8 "picked $1"
+    case "$1" in 2|3|4) key Escape; wait_for 0.3 "the menu closes" ;; esac # (an on / off row leaves it open)
+    dk_park; dk_settle; pv_read
 }
 pv_px() { # X Y -> the pixel's RRGGBB
     snap_region "$1" "$2" 1 1 "pv$1_$2"

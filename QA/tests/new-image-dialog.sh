@@ -312,7 +312,7 @@ I=$(nt_idx "C=64 MULTICOLOR"); ni_click "LT${I:-0}"; nx_read; nt_read
 I=$(nt_idx "ZX SPECTRUM"); nt_show "${I:-0}"; ni_click "LT${I:-0}"; nx_read
 [[ "$NI_W $NI_H $NX_PX $NX_SHOW $NI_GW $NI_GH" == "256 192 1 1 8 8" && "$NX_PAL" == "ZXSPECTRUM (16)" ]] \
     && pass "ZX SPECTRUM: 256 x 192, 1X1, an 8 x 8 grid shown" || fail "zx: px $NX_PX show $NX_SHOW pal [$NX_PAL] $(ni_s)"
-I=$(nt_idx "COMMANDER X16"); nt_show "${I:-0}"; nt_read; [[ "$NT_SCROLL" == "$NT_MAX" ]] && pass "the wheel scrolls to the last row ($NT_SCROLL)" || fail "scroll $NT_SCROLL / $NT_MAX"
+I=$(nt_idx "COMMANDER X16"); nt_show "${I:-0}"; nt_read; nt_whole "${I:-0}" && (( NT_SCROLL > 0 )) && pass "the wheel scrolls to its row ($NT_SCROLL of $NT_MAX)" || fail "scroll $NT_SCROLL / $NT_MAX"
 screenshot "new-image-systems-end"
 ni_xy "LT${I:-0}"; ni_dbl "$NX" "$NY" "COMMANDER X16"
 for t in 1 2 3 4 5 6; do [[ "$NI_OPEN" == 0 ]] && break; wait_for 0.5 "dialog closing"; ni_read; done

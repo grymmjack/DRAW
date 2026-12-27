@@ -138,7 +138,10 @@ S1=$(aw_s 1); S2=$(aw_s 2)
 [[ "$S2" == *" BYTES; PLAYS "*" S AT 14400 BAUD" ]] && pass "summary: $S2" || fail "summary 2: [$S2]"
 AX_FPS=$(sed -n 's/.* AT \([0-9]*\) FPS.*/\1/p' <<< "$S1")
 screenshot "anim-ansimation-dialog"
-aw_shot "playing"; P1=$SNAP_RESULT; wait_real 0.9 "it plays"; aw_shot "later"; assert_regions_differ "$P1" "$SNAP_RESULT" "the preview plays"
+aw_shot "playing"; P1=$SNAP_RESULT
+# (it loops every 0.53 s: a second look can meet the same frame, so look at different places in the loop)
+for i in 1 2 3 4 5 6 7 8; do wait_real 0.$(( i % 4 + 2 ))3 "it plays"; aw_shot "later"; [[ "$(magick compare -metric AE "$P1" "$SNAP_RESULT" null: 2>&1)" != 0* ]] && break; done
+assert_regions_differ "$P1" "$SNAP_RESULT" "the preview plays"
 aw_click PLAY; aw_shot "paused"; P1=$SNAP_RESULT; wait_real 0.9 "it waits"; aw_shot "still"; assert_regions_same "$P1" "$SNAP_RESULT" "PAUSE: it waits"
 aw_click FMT_CAST
 [[ "$(aw_v FMT)" == CAST && "$(aw_s 2)" == *"EXACT TIMES"* ]] && pass ".CAST: picked, the summary says exact times" || fail ".CAST: [$(vals)] [$(aw_s 2)]"

@@ -62,7 +62,7 @@ W="$(mktemp -d /tmp/draw-qa-fxk-XXXXXX)"; mkdir "$W/acts" "$W/home"; : > "$W/act
 one() { printf 'SET 1 1 T\nACTION 1 1 A\nSTEP %s 1 0 x\n' "$2"; shift 2; printf 'PARAM %s\n' "$@"; }
 play() { # NAME ID PARAMS...
     one "$@" > "$W/acts/T.dact"
-    ( cd "$DRAW_ROOT" && HOME="$W/home" XDG_CONFIG_HOME="$W/home/c" XDG_DATA_HOME="$W/home/d" DRAW_DATA_DIR="$W/home/d/DRAW" XDG_CACHE_HOME="$W/home/k" timeout --foreground -k 5 60 "$DRAW_BIN" "$FX_PIC" --option "ACTIONS_DIR=$W/acts" --action T/A --export "$W/$1.png" </dev/null >"$W/$1.txt" 2>&1 )
+    ( cd "$DRAW_ROOT" && HOME="$W/home" XDG_CONFIG_HOME="$W/home/c" APPDATA="$W/home/c" XDG_DATA_HOME="$W/home/d" DRAW_DATA_DIR="$W/home/d/DRAW" XDG_CACHE_HOME="$W/home/k" LOCALAPPDATA="$W/home/k" timeout --foreground -k 5 60 "$DRAW_BIN" "$FX_PIC" --option "ACTIONS_DIR=$W/acts" --action T/A --export "$W/$1.png" </dev/null >"$W/$1.txt" 2>&1 )
     [[ -f "$W/$1.png" ]] || fail "$1: $(tail -1 "$W/$1.txt")"
 }
 ae() { magick compare -metric AE "$W/$1.png" "$W/$2.png" null: 2>&1 | awk '{print $1}'; }

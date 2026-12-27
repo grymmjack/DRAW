@@ -42,7 +42,7 @@ BEFORE="$SNAP_RESULT"
 open_effect 1 3 ; wait_for 0.5 "Outline dialog open"
 screenshot "outline-dialog"
 fx_idle; fx_slide THICK 76 ; wait_for 0.2 "Thickness up"
-key Return ; wait_for 0.7 "Applied (OK), dialog closed"
+key Return ; wait_for 0.7 "Applied (OK), dialog closed"; fx_closed
 assert_no_crash
 
 park_mouse

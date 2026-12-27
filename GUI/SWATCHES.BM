@@ -211,6 +211,12 @@ FUNCTION SWP_menu_busy% ()
 END FUNCTION
 
 ''
+' One of the panel's menus shows (its rows take the keys: MENU_has_keys%).
+FUNCTION SWP_menu_shows% ()
+    SWP_menu_shows% = (SWP.visible <> 0 _ANDALSO SWP.autoHidden = 0 _ANDALSO SWP.menu <> SWP_MENU_NONE)
+END FUNCTION
+
+''
 ' Is one of the panel's menus (set list, edit, gear) open, and drawn over
 ' screen point (rawX, rawY)? Panels under it must not take hover there.
 FUNCTION SWP_menu_covers% (rawX AS INTEGER, rawY AS INTEGER)
@@ -1127,7 +1133,7 @@ SUB SWP_menu_open (kind AS INTEGER, ax AS INTEGER)
     END IF
     IF SWP.menuImg < -1 THEN _FREEIMAGE SWP.menuImg
     SWP.menuImg = _NEWIMAGE(SWP.menuW, vis * SWP.menuRowH, 32)
-    SWP.menuHover = 0: SWP.menuChip = 0
+    SWP.menuHover = 0: SWP.menuChip = 0: MENU_KB = FALSE
     SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
 END SUB
 
@@ -1222,10 +1228,10 @@ SUB SWP_render_menu ()
                 IF r = SWP.menuHover THEN LINE (1, y)-(SWP.menuW - 2, y + rh - 1), THEME.MENU_SUB_sel_bg~&, BF
                 IF r = SWP.menuHover THEN fg = THEME.MENU_SUB_sel_fg~& ELSE fg = THEME.MENU_SUB_fg~&
                 IF SWP_MI(r).kind = SWP_MI_CHECK THEN
-                    ' the box in the gutter, so its label starts on the items' text edge
-                    FPANEL_checkbox _MAX(1, SWP_MI_TEXT_X - _MAX(7, FPANEL.fontH% - 1) - 4), y + 2, SWP_MI(r).chk, SWP_MI(r).label, TRUE, (r = SWP.menuHover)
+                    MENU_row_mark 4, y + (rh - 7) \ 2, MENU_MARK_BOX, SWP_MI(r).chk, fg, TRUE
+                    FPANEL_text SWP_MI_TEXT_X, y + 2, UCASE$(SWP_MI(r).label), fg
                 ELSE
-                    IF SWP_MI(r).chk THEN FPANEL_text 4, y + 2, ">", fg
+                    IF SWP.menu = SWP_MENU_SETS _ORELSE SWP_MI(r).chk <> 0 THEN MENU_row_mark 4, y + (rh - 7) \ 2, MENU_MARK_ROUND, SWP_MI(r).chk, fg, TRUE
                     FPANEL_text SWP_MI_TEXT_X, y + 2, SWP_MI(r).label, fg
                     IF LEN(SWP_MI(r).hotkey) THEN FPANEL_text SWP.menuW - SWP_MI_PAD_R - FPANEL_text_w%(SWP_MI(r).hotkey), y + 2, SWP_MI(r).hotkey, fg
                 END IF
@@ -1245,6 +1251,62 @@ SUB SWP_draw_arrow_up (x AS INTEGER, y AS INTEGER, c AS _UNSIGNED LONG)
     PSET (x + 2, y), c
     LINE (x + 1, y + 1)-(x + 3, y + 1), c
     LINE (x, y + 2)-(x + 4, y + 2), c
+END SUB
+
+
+''
+' The next row the keys stop at, up (-1) or down (1) from r, round the end; t = only rows
+' that start with it. 0 = none.
+FUNCTION SWP_menu_next% (r AS INTEGER, way AS INTEGER, t AS STRING)
+    DIM i AS INTEGER, q AS INTEGER
+    IF SWP.menuRows < 1 THEN EXIT FUNCTION
+    q = r: IF q < 1 THEN q = _IIF(way > 0, 0, SWP.menuRows + 1)
+    FOR i = 1 TO SWP.menuRows
+        q = q + way
+        IF q > SWP.menuRows THEN q = 1
+        IF q < 1 THEN q = SWP.menuRows
+        IF SWP_MI(q).kind = SWP_MI_HEAD _ORELSE SWP_MI(q).kind = SWP_MI_SEP THEN _CONTINUE
+        IF LEN(t) = 0 _ORELSE UCASE$(LEFT$(SWP_MI(q).label, 1)) = t THEN SWP_menu_next% = q: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+
+''
+' The open menu's keys: arrows (left / right: the buttons of a row that has them), Enter,
+' a row's first letter. Esc is SWP_key_input%'s.
+SUB SWP_menu_keys ()
+    DIM k AS STRING, c AS STRING, r AS INTEGER, vis AS INTEGER, dummy AS INTEGER
+    DO
+        k = INKEY$
+        IF LEN(k) = 0 THEN EXIT SUB
+        c = MENU_key_is$(k): r = SWP.menuHover
+        SELECT CASE LEFT$(c, 1)
+            CASE "U": r = SWP_menu_next%(r, -1, "")
+            CASE "D": r = SWP_menu_next%(r, 1, "")
+            CASE "=": r = SWP_menu_next%(r, 1, MID$(c, 2))
+            CASE "L", "R"
+                IF r < 1 THEN _CONTINUE
+                IF SWP_MI(r).kind <> SWP_MI_CHIPS THEN _CONTINUE
+                SWP.menuChip = _CLAMP(SWP.menuChip + _IIF(c = "R", 1, -1), 1, SWP_field_count%(SWP_MI(r).chips))
+                MENU_kb_take: _CONTINUE
+            CASE "E"
+                IF r < 1 THEN _CONTINUE
+                CMD_drop_enter ' (a box the row opens must not read this Enter too)
+                dummy = SWP_menu_act%(r, SWP.menuChip)
+                SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+                IF SWP.menu = SWP_MENU_NONE THEN EXIT SUB
+                _CONTINUE
+            CASE ELSE: _CONTINUE
+        END SELECT
+        IF r < 1 THEN _CONTINUE
+        SWP.menuHover = r
+        SWP.menuChip = 0
+        IF SWP_MI(r).kind = SWP_MI_CHIPS THEN SWP.menuChip = _MAX(1, SWP_MI(r).chk)
+        vis = SWP_menu_rows_shown%
+        IF r < SWP.menuTop THEN SWP.menuTop = r
+        IF r >= SWP.menuTop + vis THEN SWP.menuTop = r - vis + 1
+        MENU_kb_take
+    LOOP
 END SUB
 
 
@@ -1369,7 +1431,8 @@ SUB SWP_mouse_input ()
     IF SWP.menu <> SWP_MENU_NONE THEN
         DIM oh AS INTEGER, oc AS INTEGER
         oh = SWP.menuHover: oc = SWP.menuChip
-        SWP.menuHover = SWP_menu_row_at%(MOUSE.RAW_X%, MOUSE.RAW_Y%, SWP.menuChip)
+        IF press1 _ORELSE press2 THEN MENU_KB = FALSE
+        IF MENU_kb_has% = 0 THEN SWP.menuHover = SWP_menu_row_at%(MOUSE.RAW_X%, MOUSE.RAW_Y%, SWP.menuChip)
         IF SWP.menuHover <> oh _ORELSE SWP.menuChip <> oc THEN SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
         IF press1 _ORELSE press2 THEN
             MOUSE.UI_CHROME_CLICKED% = TRUE
@@ -2639,7 +2702,12 @@ FUNCTION SWP_key_input% ()
     IF SWP.menu <> SWP_MENU_NONE THEN
         ' an open menu takes Esc (wherever the pointer is): one press closes
         ' it and does not also clear the selection a frame later
-        IF esc THEN SWP_menu_close: SWP_key_input% = TRUE
+        IF esc THEN
+            SWP_menu_close: SWP_key_input% = TRUE
+        ELSEIF SWP_menu_shows% THEN
+            SWP_key_input% = TRUE
+            SWP_menu_keys
+        END IF
     ELSEIF SWP_has_keys% THEN
         IF esc _ANDALSO escWas = 0 _ANDALSO SWS_sel_count& > 0 THEN
             CALL SWS_select_none: SWP.anchor = 0
