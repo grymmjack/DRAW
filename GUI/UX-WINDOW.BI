@@ -9,8 +9,8 @@ $INCLUDEONCE
 '       UXW_show ctx                     ' drawn
 '   LOOP UNTIL ctx.done
 '   ... UX_get$ ...: UXW_close ctx
-' Keys: Enter in a text field takes what is typed and the caret goes (UXW_enter%), Enter with no
-' caret anywhere = a click on #OK; in a <textarea> Enter is a new line. Ctrl+Enter is always OK; Esc closes an open list, else is CANCEL; Tab selects the next field's text.
+' Keys: Enter in a text field takes what is typed and the caret goes (UXW_enter%); Enter with no
+' caret anywhere, or in the window's ONLY field (UX_fields& = 1, not a search box: FIND, Q) = a click on #OK; in a <textarea> Enter is a new line. Ctrl+Enter is always OK; Esc closes an open list, else is CANCEL; Tab selects the next field's text.
 ' status= hints show in the element that shows {HINT} (UXW_foot$).
 ' No POINTER_hide_for_dialog before it: DIALOG_init hides the pointer itself, and that one waits 150 ms (for OS dialogs).
 ' =============================================================================
@@ -37,6 +37,8 @@ TYPE UXW_OBJ
 END TYPE
 DIM SHARED UXW AS UXW_OBJ
 DIM SHARED UXW_ENTER_DOWN AS INTEGER ' not 0: the Enter that did something is still held, its repeats do nothing (1 = let go in this frame)
+DIM SHARED UXW_ENTER_T AS DOUBLE ' TIMER when Enter closed a box: a second one right after it is not for the window under it
+DIM SHARED UXW_MORE AS INTEGER ' TRUE round a UXW_enter% call: the window has a second form with fields
 
 ''
 ' A list of rows an owner draws itself, in the element #el of its form: which one is picked, the

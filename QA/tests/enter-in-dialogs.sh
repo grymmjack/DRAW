@@ -3,6 +3,8 @@
 # enter-in-dialogs.sh - QA test: Enter in a text box of a window takes what is typed (a sum becomes
 #   its number) and the caret goes: it is never OK. The next Enter, with no caret anywhere, is OK.
 #   (Rick 2026-12-27: TURN INTO > PETSCII, WIDTH 40, *2, Enter made the layer.)
+#   A box with ONE field (a name, a value) is the exception: Enter in it is OK, a wrong value waits,
+#   and a second Enter right behind it does not press the OK of the window under it.
 #   One window of each kind: CONVERT TO, an effect, a name, a value, RESIZE IMAGE WITH CONTENT,
 #   CHOOSE A COLOR, Save As, Open, NEW IMAGE, EXPORT. (Settings: settings-markup-polish.sh)
 # QA-LAUNCH: self
@@ -33,9 +35,8 @@ fx_open "blur..." BLUR && {
     N="$(sed -n 's/^FXWB N_\([A-Z]*\) .*/\1/p' <<< "$FX" | head -1)"
     fx_need "N_$N"; click $(( BX + 8 )) $(( BY + BH / 2 )); wait_for 0.2 "in the box"; key ctrl+a; type_text "2*3"; enter; fx_read
     is "$FX_ON $(fx_v "$N")" "1 6" "Enter: open, 2*3 is 6"
-    fx_click SAVE; bx_wait "SAVE PRESET"; key ctrl+a; type_text "One"; wait_for 0.3 "a name"; is "$(bx_v BOXH)" "ENTER TWICE: OK*" "the hint"
-    enter; bx_read; is "$BX_ON $(bx_v BOXH)" "1 ENTER: OK*" "a name, Enter: the box stays"
-    enter; bx_gone; wait_real 0.4 "saved"; fx_read; is "$FX_ON" 1 "Enter again saves it, the window under it stays"
+    fx_click SAVE; bx_wait "SAVE PRESET"; key ctrl+a; type_text "One"; wait_for 0.3 "a name"; is "$(bx_v BOXH)" "ENTER: OK*" "the hint"
+    key Return Return; bx_gone; wait_real 0.6 "saved"; fx_read; is "$FX_ON" 1 "one field: Enter saves it, a double one leaves the window under it"
     [[ -n "$(find "$FX_DATA" -name One.uxp)" ]] && pass "the preset is there" || fail "no One.uxp"
     enter; fx_closed; fx_read; is "$FX_ON" 0 "then Enter is OK"
 }
@@ -43,13 +44,12 @@ info "--- a held Enter ---"
 vx_cmd "Resize Canvas"; bx_wait "RESIZE CANVAS"; S0="$(bx_v BOXV)"
 if [[ "$(uname -s)" == Linux ]]; then
     key ctrl+a; type_text "160x2*60"; xdotool keydown Return; wait_real 1.2 "held"; xdotool keyup Return; wait_real 0.3 "let go"
-    bx_read; is "$BX_ON $(bx_v BOXV)" "1 160x120" "held for a second: it does one thing, the sum is worked out"
 else
-    key ctrl+a; type_text "160x2*60"; enter; bx_read; is "$BX_ON $(bx_v BOXV)" "1 160x120" "the sum is worked out"
+    key ctrl+a; type_text "160x2*60"; enter
 fi
-enter; bx_gone; is "$(size)" "160 120" "Enter: the size (it was $S0)"
+bx_gone; is "$(size)" "160 120" "one field, Enter (held a second): the sum is worked out and taken (it was $S0)"
 key ctrl+z; wait_for 0.6 "undo"
-vx_cmd "Resize Canvas"; bx_wait "RESIZE CANVAS"; key ctrl+a; type_text "0x0"; enter; enter; bx_read; is "$BX_ON" 1 "a wrong value: both wait"
+vx_cmd "Resize Canvas"; bx_wait "RESIZE CANVAS"; key ctrl+a; type_text "0x0"; enter; enter; bx_read; is "$BX_ON" 1 "a wrong value waits"
 type_text "x"; wait_for 0.3 "typed"; is "$(bx_v BOXV)" "0x0x" "and the caret stayed"; key Escape; bx_gone
 
 info "--- RESIZE IMAGE WITH CONTENT ---"
