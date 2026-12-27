@@ -68,12 +68,16 @@ Task AAEV, branch `aa-everywhere`. Rick 2026-12-27: "go with your picks, start o
    a preset or Action without it stays so). 3D: the scene's `aa=1`, drawn 3x as big (2x when huge) and
    averaged after bands, dither and outline, whose line and pattern stay one real pixel; a big one
    is hard while dragged. Clips and keyframe lanes: a flag each, last in their saved lanes.
-7. **A sweep test**: every tool and effect once with AA on (in-between colors there), once off (none, and
-   the same picture as the build before), once with PALETTE ONLY (no color outside the palette).
+7. **A sweep test.** (Done 2026-12-27: `aa-sweep.sh`, `aa-effects*.sh`, `aa-own-layers.sh`.) Every tool and
+   effect once with AA on (in-between colors there), once off (none, and the same picture as the build
+   before), once with PALETTE ONLY (no color outside the palette).
 
 ## Found on the way
 
 - The Line tool's plain 1 px line skipped AA unless a selection or a paint mode was active: fixed in step 1.
+- The SQUARE brush's slanted strokes, lines and outlines stayed hard with AA on (the sweep test): the square
+  is now swept along the stroke with soft edges (`PAINT_aa_box`). One dab and level / upright strokes stay hard.
+- PALETTE ONLY did not count for a 3D layer made on the command line (drawn before the first frame): fixed.
 - New text layers ignored the AA setting (always hard): fixed in step 2 (`AA_TEXT_NEW`).
 - The Line tool's end caps painted outside the selection and through the opacity lock: fixed in step 3.
 - FILL EVERY LAYER (`FILL_flood_global`) replaces a color everywhere, on each layer: it keeps its hard

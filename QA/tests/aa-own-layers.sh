@@ -61,12 +61,16 @@ vx_run e2 "$VX/l.draw" --export "$VX/e2.png"; w "$(magick compare -metric AE "$V
 
 info "--- 3. clips ---"
 draw_quit; draw_settle
-CL_EXTRA="--option ANTIALIAS=TRUE"; source "$DRAW_ROOT/QA/clip-lib.sh"
+source "$DRAW_ROOT/QA/clip-lib.sh"
 cl_setup
+clips() { aal2 | tr ' ' '\n' | grep C | sort | tr '\n' ' '; }
+aal2() { vx_settle; grep -m1 '^AAL' "$DK_DUMP" | cut -d' ' -f2- | sed 's/[0-9]*://g'; }
 if (( CL_OK )); then
-    w "$(aal | tr ' ' '\n' | grep C)" "C1" "a new clip with the button on"
-    vx_cmd "toggle anti-aliasing"; w "$(aal | tr ' ' '\n' | grep C)" "C0" "the button on it"
-    undo; w "$(aal | tr ' ' '\n' | grep C)" "C1" "one Ctrl+Z"
+    w "$(clips)" "C0 " "a clip made with the button off"
+    vx_cmd "toggle anti-aliasing"; w "$(clips)" "C1 " "the button on it"
+    undo; w "$(clips)" "C0 " "one Ctrl+Z"
+    cl_strip 2; cl_read; cl_cmd "clip layer: place"; cl_read; click "$(cl_px 3)" "$(cl_py 3)"; wait_for 0.8 "placed"
+    w "$(clips)" "C0 C1 " "the next one, with the button on"
 fi
 rm -rf "$CL_DIR"
 assert_no_crash

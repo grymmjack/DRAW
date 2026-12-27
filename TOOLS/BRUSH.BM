@@ -837,6 +837,9 @@ SUB PAINT_on ()
                 ELSE
                     PAINT_draw_filled_circle cx%, cy%, radius%, DRAW_COLOR~&
                 END IF
+            ELSEIF CFG.ANTIALIAS% THEN ' the square swept from the last step to this one: soft slanted edges
+                DIM sq0 AS SINGLE: sq0! = _MAX(0, i% - 1) / steps%
+                PAINT_aa_box start_x% + dx% * sq0!, start_y% + dy% * sq0!, start_x% + dx% * t!, start_y% + dy% * t!, PAINT_aa_box_half!(pixel_size%, pixel_size%), DRAW_COLOR~&
             ELSE
                 PAINT_draw_filled_square cx%, cy%, pixel_size%, DRAW_COLOR~&
             END IF
@@ -906,6 +909,8 @@ SUB PAINT_aa_segment (sx AS INTEGER, sy AS INTEGER, ex AS INTEGER, ey AS INTEGER
         qx! = ex%: qy! = ey%
     END IF
     TABLET.aaT = FALSE
+    ' a square brush moves by whole pixels, so a dab and a straight stroke keep their crisp edges
+    IF BRUSH_SIZE.SHAPE = BRUSH_SHAPE_SQUARE _ANDALSO full% > 1 THEN qx! = ex%: qy! = ey%
     ' a 1 px brush: a click is one solid pixel, wherever in it the pointer is (Rick 2026-12-27);
     ' the soft line starts when the pointer leaves that pixel
     IF full% <= 1 _ANDALSO sizeOn% = 0 THEN
@@ -947,6 +952,10 @@ SUB PAINT_aa_capsule (x0 AS SINGLE, y0 AS SINGLE, x1 AS SINGLE, y1 AS SINGLE, r 
     DIM xa AS INTEGER, xb AS INTEGER, ya AS INTEGER, yb AS INTEGER, x AS INTEGER, y AS INTEGER
     DIM vx AS SINGLE, vy AS SINGLE, l2 AS SINGLE, ro AS SINGLE, ro2 AS SINGLE
     DIM wx AS SINGLE, wy AS SINGLE, t AS SINGLE, ddx AS SINGLE, ddy AS SINGLE, d2 AS SINGLE, cov AS SINGLE
+    IF r! > 0.5 _ANDALSO BRUSH_SIZE.SHAPE = BRUSH_SHAPE_SQUARE THEN
+        PAINT_aa_box x0!, y0!, x1!, y1!, PAINT_aa_box_half!(INT(r! * 2 + 0.5), r! * 2), col~&
+        EXIT SUB
+    END IF
     ro! = r! + 0.5: ro2! = ro! * ro!
     xa% = INT(_MIN(x0!, x1!) - ro!): xb% = -INT(-(_MAX(x0!, x1!) + ro!))
     ya% = INT(_MIN(y0!, y1!) - ro!): yb% = -INT(-(_MAX(y0!, y1!) + ro!))
@@ -974,22 +983,80 @@ SUB PAINT_aa_capsule (x0 AS SINGLE, y0 AS SINGLE, x1 AS SINGLE, y1 AS SINGLE, r 
 END SUB
 
 ''
+' Half the side of the square brush's dab: full = the brush size, sz = the dab's
+' (pressure, tapers). A size-4 square covers 5 px, as PAINT_draw_filled_square does.
+'
+FUNCTION PAINT_aa_box_half! (full AS INTEGER, sz AS SINGLE)
+    IF full% < 1 THEN PAINT_aa_box_half! = 0.5: EXIT FUNCTION
+    PAINT_aa_box_half! = (full% \ 2 + 0.5) * sz! / full%
+END FUNCTION
+
+''
+' The square brush swept along (x0, y0)-(x1, y1), antialiased (h = half its side;
+' a pixel's centre is its whole coordinate): the box round both ends cut by the two
+' slanted lines through the squares' corners, each pixel at the share the shape
+' covers. Between whole pixels a dab, a level and an upright stroke stay hard.
+' Pieces join by the strongest coverage (PAINT_AAM_USE, or the stroke's mask).
+' A transparent color erases that share.
+'
+SUB PAINT_aa_box (x0 AS SINGLE, y0 AS SINGLE, x1 AS SINGLE, y1 AS SINGLE, h AS SINGLE, col AS _UNSIGNED LONG)
+    DIM ax AS SINGLE, ay AS SINGLE, bx AS SINGLE, by AS SINGLE, vx AS SINGLE, vy AS SINGLE, l AS SINGLE
+    DIM x AS INTEGER, y AS INTEGER, cx AS SINGLE, cy AS SINGLE, c AS SINGLE, er AS INTEGER, was AS INTEGER
+    ax! = _MIN(x0!, x1!) - h!: bx! = _MAX(x0!, x1!) + h!
+    ay! = _MIN(y0!, y1!) - h!: by! = _MAX(y0!, y1!) + h!
+    vx! = x1! - x0!: vy! = y1! - y0!: l! = ABS(vx!) + ABS(vy!)
+    er% = (_ALPHA32(col~&) = 0 _ANDALSO TABLET.opStroke = 0) ' (a masked stroke erases by its mask)
+    was% = PAINT_AAM_USE: PAINT_AAM_USE = TRUE
+    FOR y% = INT(ay! + 0.5) TO INT(by! + 0.5)
+        cy! = _MIN(by!, y% + 0.5) - _MAX(ay!, y% - 0.5)
+        IF cy! <= 0 THEN _CONTINUE
+        FOR x% = INT(ax! + 0.5) TO INT(bx! + 0.5)
+            cx! = _MIN(bx!, x% + 0.5) - _MAX(ax!, x% - 0.5)
+            IF cx! <= 0 THEN _CONTINUE
+            c! = cx! * cy!
+            IF l! > 0.0001 THEN c! = _MIN(c!, h! + 0.5 - ABS((x% - x0!) * vy! - (y% - y0!) * vx!) / l!)
+            IF c! <= 0.004 THEN _CONTINUE
+            IF c! > 0.996 THEN c! = 1
+            IF er% THEN
+                PAINT_erase_pixel_sym x%, y%, c!
+            ELSEIF PAINT_op_has%(x%, y%, c!) = 0 THEN
+                PAINT_blend_pixel_sym x%, y%, col~&, c!
+            END IF
+        NEXT x%
+    NEXT y%
+    PAINT_AAM_USE = was%
+END SUB
+
+''
+' TRUE when the masked stroke is already at least this strong at canvas (x, y)
+' (most of every dab). Not with symmetry: its mirrored pixels differ.
+'
+FUNCTION PAINT_op_has% (x AS INTEGER, y AS INTEGER, coverage AS SINGLE)
+    DIM bx AS LONG, by AS LONG
+    IF TABLET.opStroke = 0 _ORELSE SYMMETRY.MODE <> 0 _ORELSE CURRENT_LAYER% < 1 _ORELSE CURRENT_LAYER% > MAX_LAYERS THEN EXIT FUNCTION
+    bx& = x% + LAYERS(CURRENT_LAYER%).apronW%: by& = y% + LAYERS(CURRENT_LAYER%).apronH%
+    IF bx& < 0 _ORELSE by& < 0 _ORELSE bx& >= TABLET.opW _ORELSE by& >= TABLET.opH THEN EXIT FUNCTION
+    PAINT_op_has% = (_MIN(255, INT(TABLET.dabOp * coverage! * 255 + 0.5)) <= _MEMGET(TABLET_MASK_MEM, TABLET_MASK_MEM.OFFSET + by& * TABLET.opW + bx&, _UNSIGNED _BYTE))
+END FUNCTION
+
+''
 ' TRUE when a thick line in col should be drawn as an antialiased capsule
-' (PAINT_aa_capsule): Antialias on, a round brush over 1px, a visible color.
+' (PAINT_aa_capsule): Antialias on, a round brush over 1px in a visible color, or a
+' square one in any (transparent erases).
 '
 FUNCTION PAINT_aa_thick_line% (col AS _UNSIGNED LONG)
-    PAINT_aa_thick_line% = (CFG.ANTIALIAS% <> 0 _ANDALSO BRUSH_SIZE.SHAPE = 0 _ANDALSO BRUSH_SIZE_pixels% > 1 _ANDALSO _ALPHA32(col~&) > 0 _ANDALSO CUSTOM_BRUSH_is_active% = 0)
+    PAINT_aa_thick_line% = (CFG.ANTIALIAS% <> 0 _ANDALSO BRUSH_SIZE_pixels% > 1 _ANDALSO (BRUSH_SIZE.SHAPE = BRUSH_SHAPE_SQUARE _ORELSE (BRUSH_SIZE.SHAPE = BRUSH_SHAPE_ROUND _ANDALSO _ALPHA32(col~&) > 0)) _ANDALSO CUSTOM_BRUSH_is_active% = 0)
 END FUNCTION
 
 ''
 ' TRUE when a curve (ellipse outline, Bezier, smart-shape arc) in col should be
 ' drawn as antialiased capsules between its exact, fractional points: Antialias
-' on, a round brush (any size - 1px makes a soft 1px line), a visible color, no
+' on, a round or square brush (any size - 1px makes a soft 1px line), a visible color, no
 ' custom brush. Rounding a curve's points to whole pixels first and joining
 ' those is what put steps into its edges.
 '
 FUNCTION PAINT_aa_curve_ok% (col AS _UNSIGNED LONG)
-    PAINT_aa_curve_ok% = (CFG.ANTIALIAS% <> 0 _ANDALSO (BRUSH_SIZE.SHAPE = 0 _ORELSE BRUSH_SIZE_pixels% <= 1) _ANDALSO _ALPHA32(col~&) > 0 _ANDALSO CUSTOM_BRUSH_is_active% = 0)
+    PAINT_aa_curve_ok% = (CFG.ANTIALIAS% <> 0 _ANDALSO (BRUSH_SIZE.SHAPE = BRUSH_SHAPE_ROUND _ORELSE BRUSH_SIZE.SHAPE = BRUSH_SHAPE_SQUARE _ORELSE BRUSH_SIZE_pixels% <= 1) _ANDALSO _ALPHA32(col~&) > 0 _ANDALSO CUSTOM_BRUSH_is_active% = 0)
 END FUNCTION
 
 ''
@@ -1045,6 +1112,8 @@ END SUB
 SUB PAINT_aa_curve (x0 AS SINGLE, y0 AS SINGLE, cx AS SINGLE, cy AS SINGLE, x1 AS SINGLE, y1 AS SINGLE, full AS INTEGER, sizeOn AS INTEGER)
     DIM ax AS SINGLE, ay AS SINGLE, bx AS SINGLE, vmax AS SINGLE
     DIM t AS SINGLE, u AS SINGLE, p AS SINGLE, dabF AS SINGLE, dr AS SINGLE
+    DIM sq AS INTEGER, lx AS SINGLE, ly AS SINGLE ' a square brush: swept from the last point to this one
+    sq% = (BRUSH_SIZE.SHAPE = BRUSH_SHAPE_SQUARE _ANDALSO full% > 1): lx! = x0!: ly! = y0!
     ' the curve's speed is between 2|C - P0| and 2|P1 - C|: step by the larger
     ax! = SQR((cx! - x0!) * (cx! - x0!) + (cy! - y0!) * (cy! - y0!))
     bx! = SQR((x1! - cx!) * (x1! - cx!) + (y1! - cy!) * (y1! - cy!))
@@ -1064,7 +1133,12 @@ SUB PAINT_aa_curve (x0 AS SINGLE, y0 AS SINGLE, cx AS SINGLE, cy AS SINGLE, x1 A
             IF TABLET.mxTaper THEN dabF! = PEN_mx_dab!(ax!, ay!, p!, dabF!, full%, PEN_MXK_AA OR _IIF(sizeOn%, PEN_MXK_SIZE, 0))
             ' Variable-width strokes can't be replayed as fixed-size brush calls: export as pixels.
             IF dabF! <> full% THEN BRUSH_HISTORY_FLAGS& = BRUSH_HISTORY_FLAGS& OR HISTORY_FLAG_PAINT_MODE
-            PAINT_draw_disc_aa ax!, ay!, dabF! / 2, DRAW_COLOR~&
+            IF sq% THEN
+                PAINT_aa_box lx!, ly!, ax!, ay!, PAINT_aa_box_half!(full%, dabF!), DRAW_COLOR~&
+                lx! = ax!: ly! = ay!
+            ELSE
+                PAINT_draw_disc_aa ax!, ay!, dabF! / 2, DRAW_COLOR~&
+            END IF
         ELSE
             p! = PEN_dab_pressure!(0)
             dabF! = full%

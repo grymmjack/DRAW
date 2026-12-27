@@ -83,7 +83,8 @@ primitive: `PAINT_erase_pixel(x,y,coverage)` = coverage-SUBTRACT (`dstAlpha − 
 POINT on the current layer, selection-gated, opacity-lock does NOT gate erasing) + `_sym` +
 `PAINT_erase_circle_aa` (solid core + feather). `ERASER_draw_at` uses it for round brushes >1px when
 AA on; 1px/square/AA-off keep the verbatim hard `PAINT_stamp_brush` erase. **Intentional AA no-ops:**
-RECT + square brush/eraser (axis-aligned), 1px brush, **spray** (stochastic 1px stipple — nothing to
+RECT + one square dab / its level and upright strokes (slanted ones are soft since 2026-12-27: `PAINT_aa_box`,
+the square swept between whole points), 1px brush, **spray** (stochastic 1px stipple — nothing to
 feather). Remaining AA work is Phases 3-6 (fill/wand tolerance, feathered selection, bilinear
 transform/crop resample, text `aaActive%` wiring) — NOT the raster drawing tools, which are done.
 
