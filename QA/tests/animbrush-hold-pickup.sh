@@ -156,7 +156,7 @@ else
     # -- frames 2-3 tagged walk: just those, named walk --
     click "$(hp_sx 2)" "$(hp_sy)"; wait_for 0.4 "strip 2"
     hp_read; with_mods shift click "$(hp_sx 3)" "$(hp_sy)"; wait_for 0.4 "strip shift 3"
-    hp_cmd "tag frames"; type_text walk; wait_for 0.3 "typed"; key Return; wait_for 0.8 "Tag Frames box"
+    hp_cmd "tag frames"; type_text walk; wait_for 0.3 "typed"; key Return Return; wait_for 0.8 "Tag Frames box"
     grep -q "^ANIMTG 1 1 walk 2 3" "$DK_DUMP" && pass "frames 2-3 tagged walk (selected)" || fail "tag: $(hp_line ANIMTG)"
     hp_key m; hp_read
     hp_hold_box "$(hp_px 5)" "$(hp_py 5)" "$(hp_px 7)" "$(hp_py 9)"; hp_read
@@ -169,7 +169,7 @@ else
     [[ "$BNAMES" == "3:walk" ]] && pass "Shift+click stores it in bin 3, named walk" || fail "bin names: [$BNAMES]"
     hp_cmd "save drawer set"; wait_for 1.0 "the save dialog"
     for (( i = 0; i < 30; i++ )); do key BackSpace; done
-    type_text "$HP_DIR/out.dset"; wait_for 0.3 "typed"; key Return; wait_for 1.5 "saved"
+    type_text "$HP_DIR/out.dset"; wait_for 0.3 "typed"; key Return Return; wait_for 1.5 "saved"
     GOT=$(hp_fx names "$HP_DIR/out.dset" 2>/dev/null)
     [[ "$GOT" == "3:walk" ]] && pass "Save Drawer Set writes the name after the AnimBrush records (ABN1 3:walk)" || fail "saved names: [${GOT:-no file}]"
 fi

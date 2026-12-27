@@ -41,7 +41,7 @@ pal_at() { local -a p; read -r -a p <<< "$(grep -m1 '^TMPAL ' "$DK_DUMP")"; echo
 tm_import() { # FILE: [IMPORT], type the name, Return; then the dump
     key Escape; wait_for 0.4 "nothing being edited"; dk_park; dk_settle
     tm_click 5 || return 1; wait_for 1.0 "the IMPORT dialog"
-    type_text "$1"; wait_for 0.4 "typed"; key Return; wait_for 1.5 "imported $1"; dk_park; dk_settle; tm_read
+    type_text "$1"; wait_for 0.4 "typed"; key Return Return; wait_for 1.5 "imported $1"; dk_park; dk_settle; tm_read
     # (a file with its own font: the font list is read again, over 1.5 s on titan)
     local i; for (( i = 0; i < 20 && ${TM_SLOT:-0} <= 0; i++ )); do wait_real 0.4 "the font list"; dk_settle; tm_read; done
     (( TM_SLOT > 0 )) || { fail "$1: no TEXTMODE layer being edited after the import"; screenshot "textmode-import-${1%.*}"; return 1; }

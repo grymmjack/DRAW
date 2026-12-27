@@ -81,7 +81,7 @@ key Return
 wait_for 1.2 "Export dialog open"
 type_text "$QF_NAME.bmp"
 wait_for 0.3 "Name typed"
-key Return
+key Return Return
 wait_for 1.5 "BMP written"
 assert_no_crash
 
@@ -92,7 +92,7 @@ wait_for 1.2 "Export dialog open"
 key ctrl+a
 type_text "$QF_NAME.bas"
 wait_for 0.3 "Name typed"
-key Return
+key Return Return
 wait_for 1.5 "QB64 project written"
 key Return
 wait_for 0.5 "Export alert dismissed"

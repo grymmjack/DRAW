@@ -47,7 +47,7 @@ F5=$(sb_feather)
 (( F5 == 0 )) && pass "a double-click on the track resets it" || fail "double-click on the track: $F5 (want 0)"
 
 double_click "$VX" "$TY"; wait_for 1.0 "the number box"
-key ctrl+a; type_text "7"; key Return; wait_for 0.8 "typed"
+key ctrl+a; type_text "7"; key Return Return; wait_for 0.8 "typed"
 dk_park
 F6=$(sb_feather)
 (( F6 == 7 )) && pass "a double-click on the value typed 7" || fail "after typing: '$F6' (want 7)"

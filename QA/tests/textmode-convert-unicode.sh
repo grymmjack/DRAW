@@ -69,7 +69,7 @@ screenshot "uconv-pages"
 tc_click C:2; screenshot "uconv-palette"; is "$(tcy 2)" 2 "COLORS: PALETTE"; (( $(tcy 3) < 60 )) && pass "the strip's colours only: $(tcy 3)" || fail "PALETTE: $(tcy 3) colours"
 
 # --- 3. a preset ---
-tc_click ASPECT; tc_click P:SAVEAS; wait_for 0.5 "its name"; key ctrl+a; type_text "mine"; key Return; wait_for 0.8 "saved"
+tc_click ASPECT; tc_click P:SAVEAS; wait_for 0.5 "its name"; key ctrl+a; type_text "mine"; key Return Return; wait_for 0.8 "saved"
 F="$FX_DATA/DRAW/CONVERT-PRESETS/UNICODE/mine.tcp"
 grep -q '^WAY=5' "$F" && grep -q '^COLORS=2' "$F" && grep -q '^ASPECT=0' "$F" && grep -q '^BEHIND=0' "$F" && grep -q '^PAGES=1 13 16' "$F" && pass "the preset file" || fail "the preset: $(cat "$F" 2>&1)"
 tc_click RESET; is "$(tcy 1) $(tcy 2) $(grep -m1 '^TCY ' "$TC_F" | cut -d' ' -f6-)" "3 0 1 13" "RESET"
@@ -92,7 +92,7 @@ screenshot "uconv-layer"
 # --- 4. a picture stamped onto it ---
 key ctrl+z; wait_for 0.8 "undo"; dk_park; dk_settle; is "$(nlayers)" "$N0" "one undo"
 key ctrl+y; wait_for 0.8 "redo"; dk_park; dk_settle; is "$(nlayers)" $(( N0 + 1 )) "redo"
-rm -f "$TC_F"; cmd "Import Image"; type_text "stamp.png"; wait_for 0.4 "typed"; key Return; wait_for 1.5 "import"
+rm -f "$TC_F"; cmd "Import Image"; type_text "stamp.png"; wait_for 0.4 "typed"; key Return Return; wait_for 1.5 "import"
 is "$(tcd | cut -d' ' -f1,3-5)" "1 3 8 2" "IMPORT IMAGE onto it: UNICODE, 8 x 2 cells"
 for k in Return space Escape Escape; do key $k; wait_for 0.6 "$k"; dk_park; dk_settle; done
 at "uconv-stamped"; C="$(magick "$CANV" -format '%[hex:u.p{60,2}]' info: | cut -c1-6)"

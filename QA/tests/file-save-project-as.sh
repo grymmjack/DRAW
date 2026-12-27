@@ -83,7 +83,7 @@ screenshot "saveproj-dialog"
 # ---------------------------------------------------------------------------
 type_text "$SP_TYPED"
 wait_for 0.3 "Filename typed"
-key Return
+key Return Return
 wait_for 1.5 "Save attempted"
 assert_no_crash
 # DRW_save_dialog shows a "Save Complete" alert on success — dismiss it.

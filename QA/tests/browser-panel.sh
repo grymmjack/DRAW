@@ -74,10 +74,10 @@ dk_park; key m; wait_for 0.3 "m"; dk_settle
 [[ "$(tool)" != "$T0" ]] && pass "with no box active, keys are DRAW's again" || fail "m picked no tool ($(tool))"
 
 # ----- new folder, rename, delete -----
-fw_click MK; bx_wait "NEW FOLDER"; key ctrl+a; type_text "made here"; key Return; bx_gone; wait_for 0.4 "made"
+fw_click MK; bx_wait "NEW FOLDER"; key ctrl+a; type_text "made here"; key Return Return; bx_gone; wait_for 0.4 "made"
 [[ -d "$A/made here" ]] && pass "NEW FOLDER makes it" || fail "no folder"
 fw_file big.png right_click; screenshot "panel-menu"; menu_row 2 "RENAME"; bx_wait "RENAME"
-key ctrl+a; type_text "large.png"; key Return; bx_gone; wait_for 0.4 "renamed"
+key ctrl+a; type_text "large.png"; key Return Return; bx_gone; wait_for 0.4 "renamed"
 [[ -f "$A/large.png" && ! -f "$A/big.png" ]] && pass "RENAME renames" || fail "not renamed"
 fw_file large.png right_click; menu_row 7 "DELETE"; bx_wait "DELETE"; key Escape; bx_gone
 [[ -f "$A/large.png" ]] && pass "DELETE asks, and Esc keeps it" || fail "Esc deleted it"

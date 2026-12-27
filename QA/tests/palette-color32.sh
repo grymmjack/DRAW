@@ -31,7 +31,7 @@ key dollar; dk_settle; pm; C3_L=$PL_LIT; screenshot "palette-color32-list"
 key Return; wait_for 0.6 "taken"; dk_settle; screenshot "palette-color32"
 
 # --- DRAW has its colors and names: written out again they are the file's ---
-mn_open palette; mn_click 0 1511; wait_for 1.0 "the save window"; key ctrl+a; type_text "$C3_D/out.gpl"; key Return; wait_for 1.0 "written"
+mn_open palette; mn_click 0 1511; wait_for 1.0 "the save window"; key ctrl+a; type_text "$C3_D/out.gpl"; key Return Return; wait_for 1.0 "written"
 R=$(python3 - "$C3_F" "$C3_D/out.gpl" <<'PY'
 import re, sys
 def rows(p): return [tuple(l.split()) for l in open(p) if re.match(r"\s*\d", l)]
@@ -49,7 +49,7 @@ sw_name 1; sw_expect "entry 1 is called" "$C3_N" "1 Black"
 sw_name 8; C3_8=$(sed -n '/^ *[0-9]/p' "$C3_F" | sed -n 8p | cut -f2); sw_expect "entry 8 is called" "$C3_N" "8 $C3_8"
 screenshot "palette-color32-names"
 # a .draw keeps the colors: opened again they have their names
-key ctrl+shift+s; wait_for 1.2 "Save As"; key ctrl+a; type_text "$C3_D/names.draw"; wait_for 0.3 "typed"; key Return; wait_for 1.2 "saved"; [[ -s "$C3_D/names.draw" ]] || fail "no names.draw"
+key ctrl+shift+s; wait_for 1.2 "Save As"; key ctrl+a; type_text "$C3_D/names.draw"; wait_for 0.3 "typed"; key Return Return; wait_for 1.2 "saved"; [[ -s "$C3_D/names.draw" ]] || fail "no names.draw"
 DRAW_EXTRA_ARGS="$C3_D/names.draw"; sw_quit_wait; draw_launch 15; DRAW_EXTRA_ARGS=""; wait_for 1.0 "opened again"
 sw_name 8; sw_expect "opened again, entry 8 is called" "$C3_N" "8 $C3_8"
 assert_no_crash

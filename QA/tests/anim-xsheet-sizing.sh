@@ -74,7 +74,7 @@ else
 
     # -- a long name, the column dragged narrow: cut, with a tooltip --
     xz_palette "rename layer"
-    key ctrl+a; type_text "Walk cycle background ink"; wait_for 0.3 "typed"; key Return; wait_for 0.8 "renamed"
+    key ctrl+a; type_text "Walk cycle background ink"; wait_for 0.3 "typed"; key Return Return; wait_for 0.8 "renamed"
     xz_read; NW0=$XNW
     drag $(( XGX - 1 )) $(( ROW1_Y + XRH / 2 )) $(( XX1 + 4 )) $(( ROW1_Y + XRH / 2 )); wait_for 0.6 "drag the column edge left"
     xz_read; NW1=$XNW

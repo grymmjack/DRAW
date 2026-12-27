@@ -62,7 +62,7 @@ na_anim
 [[ "$A_ON" == 0 ]] || info "(started with frames: $(na_s))"
 na_palette "new animation"
 type_text "16x16 6 @12"; wait_for 0.3 "typed"
-key Return; wait_for 1.2 "New Animation"
+key Return Return; wait_for 1.2 "New Animation"
 na_anim
 if [[ "$A_ON" == -1 && "$A_COUNT" == 6 && "$A_CUR" == 1 && "$A_FW" == 16 && "$A_FH" == 16 && "$A_COLS" == 3 && "$A_ROWS" == 2 && "$A_FPS" == 12 && "$A_CW" == 48 && "$A_CH" == 32 ]]; then
     pass "New Animation '16x16 6 @12': 6 frames of 16x16 on a 48x32 sheet (3 x 2), 12 FPS, frame 1 current"
@@ -80,7 +80,7 @@ na_settle
 # -- the default is remembered; no frame count = 1 frame --
 na_palette "new animation"
 type_text "24x20"; wait_for 0.3 "typed"
-key Return; wait_for 1.2 "New Animation"
+key Return Return; wait_for 1.2 "New Animation"
 na_anim
 [[ "$A_ON" == -1 && "$A_COUNT" == 1 && "$A_FW" == 24 && "$A_FH" == 20 && "$A_CW" == 24 && "$A_CH" == 20 ]] \
     && pass "New Animation '24x20': one frame of 24x20" || fail "New Animation '24x20': $(na_s)"

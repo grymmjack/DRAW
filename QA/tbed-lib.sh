@@ -88,7 +88,7 @@ tb_open() {
 }
 
 # answer the "name for a new workspace" prompt (Default's first change)
-tb_name_prompt() { sleep 0.6; type_text "$1"; key Return; sleep 1.2; dk_settle; }
+tb_name_prompt() { sleep 0.6; type_text "$1"; key Return Return; sleep 1.2; dk_settle; }
 
 tb_expect_list() { # PANEL REGEX LABEL
     local l; l=$(tb_list "$1")

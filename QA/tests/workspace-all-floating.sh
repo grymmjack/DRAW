@@ -80,7 +80,7 @@ T=$(tree_nt)
 [[ -z "${T// /}" ]] && pass "every panel floats (no column)" || fail "still docked: [$T]"
 [[ "$(wsa)" == current ]] && pass "stock Default: the change went into CURRENT" || fail "active workspace '$(wsa)' after the floats"
 
-pal "save current layout"; type_text "panel floats"; wait_for 0.5 "typed"; key Return; wait_for 2.0 "saved"
+pal "save current layout"; type_text "panel floats"; wait_for 0.5 "typed"; key Return Return; wait_for 2.0 "saved"
 snap saved
 [[ "$(wsa)" == panel-floats ]] && pass "saved and active: panel-floats" || fail "active '$(wsa)' after Save As"
 same floated saved "Save As leaves the screen as it was"

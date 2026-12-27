@@ -34,7 +34,7 @@ dbl_entry 1
 read -r _ _ BX BY BW BH <<< "$(grep -m1 '^CLWB HEX ' "$DK_DUMP.clw")"
 click $(( BX + BW / 2 )) $(( BY + BH / 2 )); wait_for 0.2 "hex field"
 key ctrl+a; type_text "12AB34"; wait_for 0.3 "typed"
-key Return; wait_for 0.6 "USE IT"
+key Return Return; wait_for 0.6 "USE IT"
 dk_settle; sw_read; sw_edit_state; sw_name
 sw_cell 1; sw_expect "double-click + OK: swatch 1" "$C_HEX" "12AB34"
 sw_expect "... one undo step" "$SE_UNDO" 1
@@ -50,7 +50,7 @@ sw_expect "... no undo step" "$SE_UNDO" 1
 
 # C. rename Red 3
 sw_click 3; sw_menu_edit; sw_menu_click 213; wait_for 0.8 "the rename box"
-type_text "Crimson"; wait_for 0.2 "typed"; key Return; wait_for 0.6 "renamed"
+type_text "Crimson"; wait_for 0.2 "typed"; key Return Return; wait_for 0.6 "renamed"
 dk_settle; sw_name; sw_edit_state
 sw_expect "RENAME: the name" "$SN_NAME" "Crimson"
 sw_expect "... one more undo step" "$SE_UNDO" 2

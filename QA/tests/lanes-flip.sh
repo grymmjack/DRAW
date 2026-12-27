@@ -54,7 +54,7 @@ lf_add() { # LANE VALUE - + LANE > LANE, then frame 1's key typed VALUE
     lf_pick $(( 31100 + $1 )) || return 1
     y=$(lf_lane_y "$1"); [[ -z "$y" ]] && return 1
     double_click "$(lf_fmid 1)" $(( y + XLH / 2 )); wait_for 0.9 "input box"
-    type_text "$2"; wait_for 0.3 "typed"; key Return; wait_for 0.8 "typed $2"; lf_read
+    type_text "$2"; wait_for 0.3 "typed"; key Return Return; wait_for 0.8 "typed $2"; lf_read
 }
 
 draw_quit

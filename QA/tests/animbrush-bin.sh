@@ -217,7 +217,7 @@ else
     # -- Save Drawer Set: the DSA1 block --
     bn_cmd "save drawer set"; wait_for 1.0 "the save dialog"
     for (( i = 0; i < 30; i++ )); do key BackSpace; done
-    type_text "$BN_DIR/out.dset"; wait_for 0.3 "typed"; key Return; wait_for 1.5 "saved"
+    type_text "$BN_DIR/out.dset"; wait_for 0.3 "typed"; key Return Return; wait_for 1.5 "saved"
     GOT=$(bn_fx dsa "$BN_DIR/out.dset" 2>/dev/null)
     [[ "$GOT" == "5:4:3:5:$SHEET_STRIP" ]] && pass "Save Drawer Set writes bin 5's cels (DSA1)" || fail "saved .dset DSA1 block: [${GOT:-no file}]"
 fi

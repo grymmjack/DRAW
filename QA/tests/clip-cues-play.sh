@@ -33,7 +33,7 @@ cp_gen() { cl_line ANIMSCG | cut -d' ' -f2-; }          # n slot ms file ...
 cp_times() { local a; read -r -a a <<< "$(cp_gen)"; local i o=""; for (( i = 1; i + 2 < ${#a[@]} + 1; i += 3 )); do o+="${a[$((i + 1))]}:${a[$((i + 2))]} "; done; echo "${o% }"; }
 cp_add() { # COMMAND FILE
     cl_cmd "$1"; wait_for 0.8 "the file dialog"
-    type_text "$2"; wait_for 0.4 "typed"; key Return; wait_for 1.0 "picked"
+    type_text "$2"; wait_for 0.4 "typed"; key Return Return; wait_for 1.0 "picked"
     cl_read
 }
 

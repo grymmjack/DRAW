@@ -37,7 +37,7 @@ pmenu() { # open the presets menu: M_* + the DMENUR rows
 rowv() { awk -v t="$1" '$1=="DMENUR" && $3==t {print $6; exit}' "$DK_DUMP"; } # checked flag of the row with value t
 # a preset's menu value: 100 + its place in the list (A-Z, case-blind, as PENPR_scan sorts)
 pidx() { local i; i=$(command ls "$PDIR" 2>/dev/null | grep -i '\.pen$' | sed 's/\.[pP][eE][nN]$//' | awk '{print tolower($0) "\t" $0}' | LC_ALL=C sort | cut -f2 | grep -nxF "$1" | cut -d: -f1); [[ -n "$i" ]] && echo $(( 100 + i )); }
-answer() { wait_for 1.0 "dialog"; [[ -n "$1" ]] && { type_text "$1"; wait_for 0.4 "typed"; }; key Return; wait_for 1.0 "answered"; dk_park; dk_settle; }
+answer() { wait_for 1.0 "dialog"; if [[ -n "$1" ]]; then type_text "$1"; wait_for 0.4 "typed"; key Return Return; else key Return; fi; wait_for 1.0 "answered"; dk_park; dk_settle; }
 
 # --- the menu --------------------------------------------------------------------
 pmenu

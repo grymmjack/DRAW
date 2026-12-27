@@ -56,7 +56,7 @@ ef_add() { # LANE - + LANE > LANE
     ef_hclick "$(ef_fmid 1)" $(( XA_Y + XLH / 2 )); ef_read
     ef_pick $(( 31100 + $1 ))
 }
-ef_type() { wait_for 0.9 "input box"; type_text "$1"; wait_for 0.3 "typed"; key Return; wait_for 0.8 "typed $1"; ef_read; }
+ef_type() { wait_for 0.9 "input box"; type_text "$1"; wait_for 0.3 "typed"; key Return Return; wait_for 0.8 "typed $1"; ef_read; }
 ef_keyval() { # LANE FRAME VALUE - a key there, then its value typed
     local y; y=$(( $(ef_lane_y "$1") + XLH / 2 ))
     double_click "$(ef_fmid "$2")" "$y"; wait_for 0.6 "add key"; ef_read

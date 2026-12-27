@@ -96,7 +96,7 @@ else
 fi
 screenshot "workspace-panel-state"
 
-pal "save current layout"; type_text "panel b"; wait_for 0.5 "typed"; key Return; wait_for 2.0 "saved"; dk_settle
+pal "save current layout"; type_text "panel b"; wait_for 0.5 "typed"; key Return Return; wait_for 2.0 "saved"; dk_settle
 FB="$WSD/panel-b.workspace"
 N=$(awk '/^\[PANELS\]/{p=1;next} /^\[/{p=0} p&&/=/' "$FB" 2>/dev/null | wc -l)
 (( N >= 70 )) && pass "Save Current Layout As: [PANELS] holds every panel key ($N)" || fail "panel-b.workspace [PANELS]: $N keys"

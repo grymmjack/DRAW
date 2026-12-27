@@ -152,11 +152,11 @@ read -r mx my <<< "$(tc_mid S:SMOOTH)"; scroll_up "$mx" "$my"; wait_for 0.6 "cha
 [[ "$(tcp)" == "1 |80 Columns" ]] && pass "a change marks the preset (*)" || fail "mod: TCP [$(tcp)]"
 tc_click P:SAVE; answer_yes
 [[ "$(tcp)" == "0 |80 Columns" ]] && grep -q '^SMOOTH=0.55$' "$PDIR/ANSI/80 Columns.tcp" && pass "SAVE (yes to overwrite): SMOOTH=0.55 in the file" || fail "save: TCP [$(tcp)] $(grep SMOOTH "$PDIR/ANSI/80 Columns.tcp")"
-tc_click P:SAVEAS; wait_for 0.8 "the name box"; key ctrl+a; type_text "QA Test"; key Return; wait_for 1.0 "saved as"
+tc_click P:SAVEAS; wait_for 0.8 "the name box"; key ctrl+a; type_text "QA Test"; key Return Return; wait_for 1.0 "saved as"
 [[ "$(tcp)" == "0 |QA Test" && -f "$PDIR/ANSI/QA Test.tcp" ]] && pass "SAVE AS...: QA Test.tcp" || fail "save as: TCP [$(tcp)] $(command ls "$PDIR/ANSI" | grep -c QA)"
 grep -q '^KIND=ANSI$' "$PDIR/ANSI/QA Test.tcp" && grep -q '^COLUMNS=80$' "$PDIR/ANSI/QA Test.tcp" && pass "...holding KIND=ANSI, COLUMNS=80" || fail "qa test file: $(head -3 "$PDIR/ANSI/QA Test.tcp")"
 read -r mx my <<< "$(tc_mid S:BRIGHTNESS)"; scroll_up "$mx" "$my"; wait_for 0.6 "changed"
-tc_click P:SAVEAS; wait_for 0.8 "the name box"; key ctrl+a; type_text "QA Test"; key Return; answer_yes
+tc_click P:SAVEAS; wait_for 0.8 "the name box"; key ctrl+a; type_text "QA Test"; key Return Return; answer_yes
 grep -q '^BRIGHTNESS=0.01$' "$PDIR/ANSI/QA Test.tcp" && pass "SAVE AS... a name taken: asked, then overwritten" || fail "overwrite: $(grep BRIGHT "$PDIR/ANSI/QA Test.tcp")"
 tc_click P:DELETE; answer_yes
 [[ "$(tcp)" == "0 |" && ! -f "$PDIR/ANSI/QA Test.tcp" ]] && pass "DELETE (yes): the file is gone, no preset shown" || fail "delete: TCP [$(tcp)] $(command ls "$PDIR/ANSI" | grep -c QA)"

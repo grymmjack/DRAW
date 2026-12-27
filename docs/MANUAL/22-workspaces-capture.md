@@ -319,7 +319,7 @@ buttons and menus exist, the keys, and the starting options.
   | **OPTIONS** | Name, description, hotkey, the tool / color / zoom it starts with, and `DRAW.cfg` values that count only here |
   | **DOCK** | Where the panels are: DEFAULT, or **AS ON SCREEN NOW**, which lists the columns and floating panels so you can edit them |
 
-- **SAVE** writes the file (`Enter` too). **SWITCH TO IT** saves and changes DRAW
+- **SAVE** writes the file (`Enter` too, when no box is being typed in). **SWITCH TO IT** saves and changes DRAW
   to it. **CLOSE** (or `Esc`), and picking another workspace, ask first when there
   are changes: SAVE, DON'T SAVE or STAY HERE.
 

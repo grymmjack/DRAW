@@ -93,19 +93,44 @@ SUB UXW_feed (ctx AS DIALOG_CTX)
     LOOP
 END SUB
 
+''
+' Enter in the current form, asked before it is taken for OK. TRUE = it was for a text field: what
+' is typed counts (a sum becomes its number) and the caret goes, in a <textarea> a new line.
+' FALSE = no text caret anywhere, or Ctrl+Enter: it is OK. A held key does one thing only.
+FUNCTION UXW_enter% ()
+    DIM nm AS STRING, v AS DOUBLE, isSum AS INTEGER
+    IF UXW_ENTER_DOWN THEN UXW_enter% = TRUE: EXIT FUNCTION
+    IF UX_box&("textarea:focus", 0) >= 0 THEN
+        IF (UX_mods% AND 1) = 0 THEN
+            UXW_enter% = TRUE
+            IF UX_key%(13) = 0 THEN _LOGTRACE "ENTER: the text box had no use for it"
+            EXIT FUNCTION
+        END IF
+    ELSEIF UX_typing% = 0 _ORELSE UX_box&("input:focus", 0) < 0 _ORELSE (UX_mods% AND 1) <> 0 THEN
+        UXW_ENTER_DOWN = TRUE: EXIT FUNCTION ' (a list with the keyboard has no caret)
+    ELSE
+        UXW_enter% = TRUE
+        nm = UX_focused$: isSum = (UX_box&("input.num:focus", 0) >= 0)
+        IF UX_key%(13) = 0 THEN _LOGTRACE "ENTER: " + nm + " had no use for it" ' (a number box works it out)
+        UX_blur
+        IF isSum THEN IF GJ_sum%(_TRIM$(UX_get$(nm)), v) = 1 THEN UX_set nm, ARTW_num$(v)
+    END IF
+    UXW_ENTER_DOWN = TRUE
+END FUNCTION
+
 SUB UXW_key (ctx AS DIALOG_CTX, k AS LONG)
-    DIM area AS INTEGER, c AS INTEGER
+    DIM nm AS STRING
     IF k = 34304 THEN UXIN_open UXW.frm, UXW.title: EXIT SUB ' (F12)
-    c = (UX_mods% AND 1)
+    IF k = -13 THEN UXW_ENTER_DOWN = 0
     IF UX_drop_box&(2) > 0 THEN ' (an open list has the keys)
         IF UXD_key%(UXW.frm, k) = 0 _ANDALSO k = 27 THEN UX_drop_close
     ELSEIF k = 13 THEN
-        area = UX_box&("textarea:focus", 0) >= 0
-        IF area <> 0 _ANDALSO c = 0 THEN
-            IF UXD_key%(UXW.frm, k) = 0 THEN EXIT SUB
-        ELSE
-            UXW.from = UX_focused$
-            IF UX_typing% THEN UX_blur ' (what is typed counts)
+        nm = UX_focused$
+        IF UXW_enter% THEN
+            IF UX_typing% = 0 THEN UXW.from = nm
+        ELSE ' (no caret, or Ctrl+Enter: what is typed counts there too)
+            UXW.from = nm
+            IF UX_typing% THEN UX_blur
             UXW.ok = TRUE
         END IF
     ELSEIF UXW.listq <> 0 _ANDALSO (k = 18432 _ORELSE k = 20480 _ORELSE k = 18688 _ORELSE k = 20736) _ANDALSO UX_box&("input[type=number]:focus", 0) < 0 THEN
@@ -152,7 +177,7 @@ END SUB
 ' ... only into ctx's image: an owner that draws over the form blits it itself.
 SUB UXW_draw (ctx AS DIALOG_CTX)
     UX_use UXW.frm
-    ' (Enter meant OK and the owner said no: back to the field it was pressed in)
+    ' (Ctrl+Enter meant OK and the owner said no: back to the field it was pressed in)
     IF UXW.ok <> 0 _ANDALSO ctx.done = 0 _ANDALSO LEN(UXW.from) > 0 _ANDALSO LEN(UX_focused$) = 0 THEN
         IF UX_focus%("[name=" + UXW.from + "]") = 0 THEN _LOGTRACE UXW.title + ": " + UXW.from + " did not take the keyboard back"
     END IF

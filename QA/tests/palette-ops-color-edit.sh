@@ -86,7 +86,7 @@ wait_for 0.15 "Hex field focused"
 key BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace
 type_text "AB12CD"
 wait_for 0.15 "Hex typed"
-key Return
+key Return Return
 wait_for 0.15 "Hex committed"
 key Return
 wait_for 0.6 "Picker confirmed, edit applied"

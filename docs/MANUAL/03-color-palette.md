@@ -70,7 +70,7 @@ Wherever DRAW asks for one color (the FG and BG swatches, a palette color, the g
 
 Right-click the window for its **Scale** (Auto or 1× to 8×, shared with the Color Mixer).
 
-A double-click on any of the small colors takes it and closes the window. `Enter` is USE IT, `Esc` leaves the color as it was.
+A double-click on any of the small colors takes it and closes the window. `Enter` is USE IT (in a box it first takes what you typed), `Esc` leaves the color as it was.
 
 ### 3D Color Space — OKLab, CIELAB, XYZ & RGB
 

@@ -110,7 +110,7 @@ ld_cmd() {
 }
 ld_load() { # FILE (a name in LD_DIR, the dialog's folder)
     ld_cmd "animbrush: load"; wait_for 1.0 "the Load dialog"
-    type_text "$1"; wait_for 0.4 "typed"; key Return; wait_for 1.5 "loaded"
+    type_text "$1"; wait_for 0.4 "typed"; key Return Return; wait_for 1.5 "loaded"
     ld_read
 }
 bin_xy() {

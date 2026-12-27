@@ -35,7 +35,7 @@ art = b[:len(b) - 128 - (1 if r else 0)] if r else b
 sys.exit(0 if ($1) else 1)" "$2" 2>/dev/null
 }
 export_as() { # NAME: the Export Selection dialog is up - type the path, Return, then the alert's OK
-    type_text "$XS_DIR/$1"; sleep 0.3; key Return; wait_for 1.5 "export $1"
+    type_text "$XS_DIR/$1"; sleep 0.3; key Return Return; wait_for 1.5 "export $1"
     screenshot "tm-exsel-done-${1%%.*}"
     key Return; wait_for 0.5 "alert ok"
 }

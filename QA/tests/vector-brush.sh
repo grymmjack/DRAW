@@ -39,7 +39,7 @@ screenshot "vector-brush-all"
 undo; undo; w "$(nn)" 4 "two undos"; k ctrl+y; w "$(nn)" 5 "redo"
 N1=$(count 2 60 120 | tail -1); w "$N1" 2 "the straight one has two nodes"
 N1=$(count 1 21 84 | tail -1); (( N1 >= 4 && N1 <= 14 )) && pass "the wave has $N1 nodes" || fail "the wave: $N1 nodes"
-k b; vx_cmd "Brush Smoothing"; vx_ask_open; key ctrl+a; type_text 100; key Return; wait_for 0.6 "smooth"; vx_settle
+k b; vx_cmd "Brush Smoothing"; vx_ask_open; key ctrl+a; type_text 100; key Return Return; wait_for 0.6 "smooth"; vx_settle
 stroke 1 $(wave 70); w "$(nn)" 6 "a second wave"; N2=$(count 6 20 94 | tail -1); (( N2 >= 2 && N2 < N1 )) && pass "with smoothing 100: $N2 nodes" || fail "smoothing 100: $N2 nodes (25: $N1)"
 assert_no_crash
 vx_done

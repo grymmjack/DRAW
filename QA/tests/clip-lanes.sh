@@ -39,7 +39,7 @@ ln_tap() { # Y X W - a chip of the lane rows (native) -> a click
 ln_box() { # Y SLOT TEXT - type into a number box of the lane rows
     local x=$(( P_X + (${!2} + PM_VW / 2) * P_SC / 100 )) y=$(( P_Y + ($1 + L_RH / 2) * P_SC / 100 ))
     cl_hclick "$x" "$y"; wait_for 0.8 "input box"
-    type_text "$3"; wait_for 0.3 "typed"; key Return; wait_for 0.8 "typed $3"; ln_read
+    type_text "$3"; wait_for 0.3 "typed"; key Return Return; wait_for 0.8 "typed $3"; ln_read
 }
 ln_s() { echo "X [$(ln_keys 1)] vals [$(ln_vals 1)] Y [$(ln_keys 2)] mod [$(ln_mod 2)] pick ${LN_PICK:-?} xs [$(ln_xs)]; $(cl_s)"; }
 

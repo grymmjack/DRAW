@@ -44,4 +44,4 @@ aw_cmd() { park_mouse; key question; wait_for 0.8 "palette"; type_text "$1"; wai
 # aw_open_file DIR: in an open dialog, the one file of DIR
 aw_open_file() { key ctrl+l; wait_for 0.4 "the path field"; type_text "$1"; key Return; wait_for 0.8 "in $1"; key Home; wait_for 0.3 "the file"; key Return; wait_for 0.8 "opened"; }
 # aw_save_as PATH: in a save dialog
-aw_save_as() { local i; for (( i = 0; i < 40; i++ )); do key BackSpace; done; type_text "$1"; wait_for 0.3 "typed"; key Return; wait_for 1.2 "$1"; }
+aw_save_as() { local i; for (( i = 0; i < 40; i++ )); do key BackSpace; done; type_text "$1"; wait_for 0.3 "typed"; key Return Return; wait_for 1.2 "$1"; }

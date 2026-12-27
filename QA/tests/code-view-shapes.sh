@@ -49,7 +49,7 @@ TC="$(mktemp -d /tmp/draw-qa-cvrt-XXXXXX)"
 save_path() { # type path $1 into the save dialog that is open
     wait_real 1.5 "the save dialog"
     for (( i = 0; i < 70; i++ )); do key BackSpace; done
-    type_text "$1"; wait_real 0.3 "typed"; key Return; wait_real 1.5 "saved"; dk_park; dk_settle
+    type_text "$1"; wait_real 0.3 "typed"; key Return Return; wait_real 1.5 "saved"; dk_park; dk_settle
 }
 # a saved program made headless: its screen an image it saves as $2 - compiled, run
 run_bas() {

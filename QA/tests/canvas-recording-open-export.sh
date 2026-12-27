@@ -32,7 +32,7 @@ oe_box() { click $(( V_X + V_CBX + 6 )) $(( V_Y + V_TOP + V_PH + 1 + 11 )); wait
 oe_export() { local i
     click $(( V_X + 8 + (V_B2W + 4) * $1 + V_B2W / 2 )) $(( V_Y + V_B2Y + 10 )); wait_for 1.0 "viewer button $1"
     for i in $(seq 1 48); do key BackSpace; done; wait_for 0.3 "cleared"
-    type_text "$2"; wait_for 0.3 "typed"; key Return; wait_for 2.0 "exported"; }
+    type_text "$2"; wait_for 0.3 "typed"; key Return Return; wait_for 2.0 "exported"; }
 opened() { # the file DRAW opened, as a POSIX path ([Windows] it names C:\Users\... - $HOME is /c/Users/...)
     local o; o=$(tr -d '\r' < "$DK_DUMP.crecopen" 2>/dev/null)
     if [[ -n "$o" ]] && command -v cygpath >/dev/null 2>&1; then cygpath -u "$o"; else printf '%s' "$o"; fi; }

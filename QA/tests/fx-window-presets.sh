@@ -24,7 +24,7 @@ fx_open "blur..." BLUR; fx_type RADIUS 20; fx_click CANCEL; wait_for 0.4 "cancel
 # --- presets ---
 fx_open "drop shadow" DROP-SHADOW
 fx_type DISTANCE 33
-fx_click SAVE; key ctrl+a; type_text "QAFAR"; key Return; wait_for 0.8 "saved"; fx_idle
+fx_click SAVE; key ctrl+a; type_text "QAFAR"; key Return Return; wait_for 0.8 "saved"; fx_idle
 fx_is "$(sed -n 's/^FXWP //p' <<< "$FX")" QAFAR "SAVE: the PRESET is named"
 [[ -f "$FX_DATA/DRAW/EFFECTS/WINDOWS/DROP-SHADOW/QAFAR.uxp" ]] && pass "its file is there" || fail "no QAFAR.uxp: $(command ls -R "$FX_DATA/DRAW/EFFECTS" | tr '\n' ' ')"
 fx_click RESET; fx_is "$(fx_v DISTANCE)" 6 "RESET"

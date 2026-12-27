@@ -9,8 +9,8 @@ $INCLUDEONCE
 '       UXW_show ctx                     ' drawn
 '   LOOP UNTIL ctx.done
 '   ... UX_get$ ...: UXW_close ctx
-' Keys: Enter = a click on #OK (when it is not disabled), in a <textarea> a new line there and
-' Ctrl+Enter is OK; Esc closes an open list, else is CANCEL; Tab selects the next field's text.
+' Keys: Enter in a text field takes what is typed and the caret goes (UXW_enter%), Enter with no
+' caret anywhere = a click on #OK; in a <textarea> Enter is a new line. Ctrl+Enter is always OK; Esc closes an open list, else is CANCEL; Tab selects the next field's text.
 ' status= hints show in the element that shows {HINT} (UXW_foot$).
 ' No POINTER_hide_for_dialog before it: DIALOG_init hides the pointer itself, and that one waits 150 ms (for OS dialogs).
 ' =============================================================================
@@ -29,13 +29,14 @@ TYPE UXW_OBJ
     tabq   AS INTEGER ' TRUE: Tab with no field being typed in sets tab for that frame, the owner's
     tab    AS INTEGER
     key    AS LONG    ' a key the form had no use for, in the frame it came (0 = none)
-    from   AS STRING  ' the field Enter was pressed in, "" = none
+    from   AS STRING  ' the field Enter was pressed in, "" = none (ok is not set with it, but for Ctrl+Enter)
     keysq  AS INTEGER ' TRUE: every key that types something is the owner's while no field has the keyboard
     listq  AS INTEGER ' TRUE: Up / Down / PgUp / PgDn are the owner's (a list), also while a text field has the keyboard
     scale  AS INTEGER ' set before UXW_open: the window's own scale (0 = the dialogs')
     ok     AS INTEGER ' TRUE in the frame Enter / #OK said OK (the owner checks, then closes)
 END TYPE
 DIM SHARED UXW AS UXW_OBJ
+DIM SHARED UXW_ENTER_DOWN AS INTEGER ' not 0: the Enter that did something is still held, its repeats do nothing (1 = let go in this frame)
 
 ''
 ' A list of rows an owner draws itself, in the element #el of its form: which one is picked, the

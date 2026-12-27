@@ -52,7 +52,7 @@ wait_for 1.2 "Export dialog open"
 screenshot "export-again-dialog"
 type_text "$EA_BASENAME"
 wait_for 0.3 "Name typed"
-key Return
+key Return Return
 wait_for 1.5 "Export written"
 assert_no_crash
 

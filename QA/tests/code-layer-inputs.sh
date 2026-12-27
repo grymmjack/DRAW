@@ -165,7 +165,7 @@ else
 
     # -- presets: save, reset, load (an undo step) --
     if ci_menu 2; then # SAVE PRESET...
-        type_text "BRIGHT"; wait_for 0.4 "name"; key Return; wait_for 1.0 "saved"
+        type_text "BRIGHT"; wait_for 0.4 "name"; key Return Return; wait_for 1.0 "saved"
     fi
     grep -qx 'LEVEL=255' "$PRESETS/BRIGHT.uxp" 2>/dev/null && pass "SAVE PRESET...: PRESETS/TINT/BRIGHT.uxp has LEVEL=255" \
         || fail "no preset: $(ls -R "$CI_DIR/data/DRAW/CODE-LAYERS" 2>&1 | tr '\n' ' ')"
@@ -197,7 +197,7 @@ else
         fail "no LPPO LEVEL line: the value beside the slider is unknown"
     else
         double_click $(( OX + OW / 2 )) $(( OY + OH / 2 )); wait_for 1.0 "Enter Value box"
-        type_text "123"; wait_for 0.3 "typed"; key Return; wait_for 0.8 "entered"
+        type_text "123"; wait_for 0.3 "typed"; key Return Return; wait_for 0.8 "entered"
         ci_seen 123 && [[ "$LEVEL" == 123 ]] && pass "double-click the value, type 123: LEVEL=123, rendered" || fail "after typing a value: $(ci_s)"
         screenshot "code-layer-inputs-typed"
     fi

@@ -79,7 +79,7 @@ sw_custom() { # ID VALUE: open the gear, click the row's "..." chip, type VALUE,
     sw_chip "$1" "..."
     if [[ -z "$K_X" ]]; then fail "no '...' chip in row $1"; return 1; fi
     click $(( K_X + K_W / 2 )) $(( K_Y + K_H / 2 )); wait_for 0.8 "the input box"
-    key ctrl+a; type_text "$2"; key Return; wait_for 0.8 "typed $2"; dk_park; dk_settle; sw_read
+    key ctrl+a; type_text "$2"; key Return Return; wait_for 0.8 "typed $2"; dk_park; dk_settle; sw_read
 }
 if sw_custom 11 15; then
     sw_expect "CELL '...' 15: the menu closed for the box" "$SW_MENU" 0

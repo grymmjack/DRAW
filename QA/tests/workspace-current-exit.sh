@@ -45,7 +45,7 @@ if kill -0 "$DRAW_PID" 2>/dev/null && [[ "$AW_ON" == 0 ]]; then pass "BACK TO DR
 dk_park; dk_settle; key alt+x; aw_wait SAVE_YOUR_WORKSPACE
 type_text "My Panels"
 sleep 0.3
-key Return
+key Return Return
 for _w in $(seq 1 50); do kill -0 "$DRAW_PID" 2>/dev/null || break; sleep 0.2; done
 if kill -0 "$DRAW_PID" 2>/dev/null; then fail "DRAW is still running after OK"; draw_quit; else pass "OK exits DRAW"; fi
 

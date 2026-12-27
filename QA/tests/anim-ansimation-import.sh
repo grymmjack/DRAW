@@ -134,7 +134,7 @@ python3 "$AI_DIR/ai.py" narrow "$AI_DIR/n/narrow.ans"
 AI_M="$DK_DUMP.ansimi"; AI_X="$DK_DUMP.ansimx"
 settle() { wait_for 0.5 "$1"; dk_park; dk_settle; }
 pal_cmd() { park_mouse; key question; wait_for 1.0 "palette"; type_text "$1"; wait_for 0.6 "filtered"; key Return; wait_for 1.2 "$1"; }
-type_path() { for (( i = 0; i < 40; i++ )); do key BackSpace; done; type_text "$1"; wait_for 0.3 "typed"; key Return; wait_for 1.5 "$1"; }
+type_path() { for (( i = 0; i < 40; i++ )); do key BackSpace; done; type_text "$1"; wait_for 0.3 "typed"; key Return Return; wait_for 1.5 "$1"; }
 open_ansim() { # DIR (holding the one file)
     pal_cmd "import ansimation"; wait_for 1.0 "the open dialog"
     key ctrl+l; wait_for 0.4 "the path field"; type_text "$1"; key Return; wait_for 0.8 "in $1"

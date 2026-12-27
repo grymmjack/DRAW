@@ -33,7 +33,7 @@ is "$(grep '^RIPEB ' "$DK_DUMP" | awk '$8 == 1' | cut -d' ' -f2)" 0 "the bar, dr
 
 info "--- export ---"
 opens 5 "open again"
-exp() { md_press EXPORT; screenshot "modem-export-list"; md_press "LIST$1"; wait_for 1.0 "the save window"; type_text "$2"; wait_for 0.4 "typed"; key Return; for _ in $(seq 1 60); do [[ "$(md_l MODEMS)" == *WROTE\ $(basename "$2")* ]] && break; sleep 0.2; done; }
+exp() { md_press EXPORT; screenshot "modem-export-list"; md_press "LIST$1"; wait_for 1.0 "the save window"; type_text "$2"; wait_for 0.4 "typed"; key Return Return; for _ in $(seq 1 60); do [[ "$(md_l MODEMS)" == *WROTE\ $(basename "$2")* ]] && break; sleep 0.2; done; }
 exp 1 "$VX/out.gif"; screenshot "modem-exported"; S="$(md_l MODEMS)"; is "$S" "*WROTE out.gif*" "says so"
 B=$(md_n 3); if [[ -s "$VX/out.gif" ]]; then
     is "$(magick identify -format '%w %h %[fx:t]\n' "$VX/out.gif" | head -1)" "640 350 0" "a 640 x 350 GIF"

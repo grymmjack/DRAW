@@ -6,6 +6,7 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 ## Unreleased
 
+- **`Enter` in a text box never closes a window any more.** It takes what you typed (a sum becomes its number: `40*2` is 80) and leaves the box; `Enter` again, with no box being typed in, is OK. The same in every window: values, names, SAVE AS, effects, CONVERT TO. `Ctrl+Enter` is OK right away. Holding `Enter` does one thing only.
 - **Panels and bars have the same buttons, boxes and sliders as the new windows**: HISTORY, ACTIONS, INSPECTOR, CHARACTER MAP, SWATCHES, 3D COLOR SPACE, MYPAINT BRUSHES, BRUSH PALETTE, ANIMATION, DRAW STRING, LAYERS, WORKFLOW BUTTONS, Tool Options, the Text bar, the lightbox's transport bar, MODEM PREVIEW and full screen animation. Every button lights under the mouse, and a theme's colors reach all of them.
 - **The command palette**: the mouse moves the highlight, a bar at the right shows where you are in the list, and it says so when nothing is found.
 - Command names are shown in full in the command palette and CUSTOMIZE TOOLBARS; 99 of them were cut off.

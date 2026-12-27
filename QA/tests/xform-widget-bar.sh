@@ -82,7 +82,7 @@ else
     # -- the value, typed --
     read -r VX VY <<< "$(xb_mid 2)"
     xb_hclick "$VX" "$VY"; wait_for 0.6 "the input box"
-    type_text "25"; wait_for 0.3 "typed"; key Return; wait_for 0.8 "typed 25"
+    type_text "25"; wait_for 0.3 "typed"; key Return Return; wait_for 0.8 "typed 25"
     xb_read
     [[ "$(xb_lane 6)" == 0:25:* ]] && pass "the OPACITY value clicked and 25 typed: OPACITY 25" || fail "typed opacity: '$(xb_lane 6)' - $(xb_s)"
 

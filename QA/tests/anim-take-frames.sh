@@ -36,7 +36,7 @@ PY
 TK_T="$DK_DUMP.take"; TF_B="$DK_DUMP.takefb"; TF_X="$DK_DUMP.ansimx"
 settle() { wait_for 0.5 "$1"; dk_park; dk_settle; }
 pal_cmd() { park_mouse; key question; wait_for 1.0 "palette"; type_text "$1"; wait_for 0.6 "filtered"; key Return; wait_for 1.2 "$1"; }
-type_path() { local i; for (( i = 0; i < 40; i++ )); do key BackSpace; done; type_text "$1"; wait_for 0.3 "typed"; key Return; wait_for 1.5 "$1"; }
+type_path() { local i; for (( i = 0; i < 40; i++ )); do key BackSpace; done; type_text "$1"; wait_for 0.3 "typed"; key Return Return; wait_for 1.5 "$1"; }
 tfd() { aw_read; F_CUT=$(aw_v CUT); F_N=$(aw_s 1 | sed -n 's/^\([0-9]*\) FRAME.*/\1/p'); }
 tfd_s() { echo "$F_CUT $F_N over $(aw_v OVER) every $(aw_v EVERY) fps $(aw_v FPS) [$(aw_s 1)] $(aw_err)"; }
 tg_read() { read -r _ G_SLOT G_COLS G_ROWS G_CW G_CH _ <<< "$(grep -m1 '^TMG ' "$DK_DUMP")"; }

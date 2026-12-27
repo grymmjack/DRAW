@@ -132,7 +132,7 @@ Palette-Ops mode, over a specific panel). Context is noted in the row or section
 | `▼` (end of the name field) · SAVE · DELETE (PRESET row) | Pick a preset · save the settings under the typed name · delete that preset (asks) |
 | EXPORT… · IMPORT… (PRESET row) | Write a `.nip` to share (plus copies of the files it uses) · add a shared `.nip` to your presets (asks before replacing one) |
 | RESET (a section's header) · RESET ALL · double-click / `R-Click` a row's name | That section · everything · that row back to DRAW's factory defaults (OK applies them); with `Shift`: left as DRAW has it. A mark beside a row = OK changes it |
-| `Enter` | OK — make the image (zoomed to fit) |
+| `Enter` | In a text box: take the value, leave the box. Else OK — make the image (zoomed to fit). The same in every window; `Ctrl+Enter` = OK at once |
 | `Esc` / the title bar's close cross | Cancel |
 
 ### EXPORT LAYERS window (File → EXPORT PART → Export Layers…)

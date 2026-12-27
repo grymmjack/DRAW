@@ -38,7 +38,7 @@ bk() { dk_settle; read -r _ BK_KIND BK_N _ _ BK_SET <<< "$(grep -m1 '^TMBK ' "$D
 import_file() { # NAME (in the share folder)
     txp_click BSETIMP || return 1
     wait_for 1.2 "the IMPORT SET dialog"
-    type_text "$1"; wait_for 0.4 "typed"; key Return; wait_for 1.5 "imported $1"
+    type_text "$1"; wait_for 0.4 "typed"; key Return Return; wait_for 1.5 "imported $1"
     dk_park; bk
 }
 
@@ -58,7 +58,7 @@ txc BSETIMP && txc BSETEXP && pass "IMPORT SET... and EXPORT SET... are in the B
 # --- 1. EXPORT SET... -----------------------------------------------------------------------
 txp_click BSETEXP
 wait_for 1.2 "the EXPORT SET dialog (named after the set)"
-key Return; wait_for 1.5 "exported"; dk_park
+key Return Return; wait_for 1.5 "exported"; dk_park
 if [[ -f "$SH/STARTER.tmbk" ]]; then
     cmp -s "$SH/STARTER.tmbk" "$DD/ANSI/STARTER.tmbk" && pass "EXPORT SET... wrote STARTER.tmbk, the set's own bytes" || fail "STARTER.tmbk differs from the set's file"
 else

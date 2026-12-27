@@ -14,12 +14,12 @@ colors_only() { tr ' ' '\n' | grep -v '^[-|]$' | tr '\n' ' ' | sed 's/ $//'; }
 save_as() { # NAME
     sw_menu_edit; sw_menu_click 215; wait_for 1.2 "the Save As dialog"
     local i; for (( i = 0; i < 24; i++ )); do key BackSpace; done   # the set's name is pre-filled
-    type_text "$1"; wait_for 0.3 "typed"; key Return; wait_for 1.5 "saved"
+    type_text "$1"; wait_for 0.3 "typed"; key Return Return; wait_for 1.5 "saved"
     dk_settle
 }
 load_file() { # NAME
     sw_menu_edit; sw_menu_click 214; wait_for 1.2 "the Load dialog"
-    type_text "$1"; wait_for 0.3 "typed"; key Return; wait_for 1.5 "loaded"
+    type_text "$1"; wait_for 0.3 "typed"; key Return Return; wait_for 1.5 "loaded"
     dk_settle; sw_read
 }
 magic() { head -c "$2" "$1" 2>/dev/null; }

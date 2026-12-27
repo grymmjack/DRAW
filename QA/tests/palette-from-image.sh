@@ -36,7 +36,7 @@ screenshot "palette-from-image-all"
 pclick RESET; fx_is "$(pfi)" "1 32 32 41" "RESET: 32"
 
 info "--- 2. created ---"
-pbox N_MAX; click $(( BX + 8 )) $(( BY + BH / 2 )); key ctrl+a; type_text 12; key Return; wait_for 1.0 "created"
+pbox N_MAX; click $(( BX + 8 )) $(( BY + BH / 2 )); key ctrl+a; type_text 12; key Return Return; wait_for 1.0 "created"
 fx_is "$(pfi)" 0 "Enter in the box: closed"
 F="$GD/strip 12.gpl"; [[ -f "$F" ]] && pass "strip 12.gpl" || fail "no strip 12.gpl: $(command ls "$GD" 2>&1 | head -3)"
 fx_is "$(grep -c ' Color ' "$F" 2>/dev/null)" 12 "twelve colors in it"

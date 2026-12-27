@@ -28,7 +28,7 @@ DRAW_EXTRA_ARGS="--option LAST_DIR_IMPORT=$TM_IMP"; draw_launch 15; wait_for 1.5
 dk_begin
 key t; wait_for 0.6 "text tool"; dk_park; dk_settle; tm_read
 tm_click 1; tm_click 5; wait_for 1.0 "the IMPORT dialog"
-type_text "qa.ans"; wait_for 0.4 "typed"; key Return; wait_for 1.5 "imported"; dk_park; dk_settle; tm_read
+type_text "qa.ans"; wait_for 0.4 "typed"; key Return Return; wait_for 1.5 "imported"; dk_park; dk_settle; tm_read
 (( TM_SLOT > 0 )) && [[ "$G_COLS $G_ICE $G_NINE $G_CW $G_CH" == "80 -1 -1 9 16" ]] && pass "IMPORT: a TEXTMODE layer, 80 columns, iCE + 9 px from SAUCE" || fail "import: slot $TM_SLOT grid $G_COLS x $G_ROWS ice $G_ICE nine $G_NINE cell $G_CW x $G_CH"
 [[ "$(tr_row 0 | cut -c1-6) $(tr_row 1 | cut -c1-2)" == "HI  X. Z." ]] && pass "its cells: HI, two blue spaces, X / Z" || fail "rows: [$(tr_row 0 | cut -c1-8)] [$(tr_row 1 | cut -c1-4)]"
 cell_click 1 0; C_H=$(grep -m1 '^TMC ' "$DK_DUMP" | cut -d' ' -f4-6)
@@ -46,7 +46,7 @@ screenshot "textmode-import"
 tm_export() { # NAME: [EXPORT], the save dialog takes $TM_IMP/NAME
     local i; tm_click 6; wait_for 1.0 "the EXPORT dialog"
     for (( i = 0; i < 40; i++ )); do key BackSpace; done
-    type_text "$TM_IMP/$1"; wait_for 0.3 "typed"; key Return; wait_for 1.5 "exported"; dk_park; dk_settle; tm_read
+    type_text "$TM_IMP/$1"; wait_for 0.3 "typed"; key Return Return; wait_for 1.5 "exported"; dk_park; dk_settle; tm_read
 }
 tm_export out.ans; tm_export out.bin; tm_export out.asc
 TMX=$(python3 - "$TM_IMP" <<'PY'
@@ -77,7 +77,7 @@ info "exported: $TMX"
 [[ "$TMX" == *"asc:HI  X"* && "$TMX" == *"out.asc|QA TEST|1|0|"* ]] && pass "EXPORT .asc: plain text rows, ASCII SAUCE" || fail "out.asc: $TMX"
 tkey Escape
 tm_click 5; wait_for 1.0 "the IMPORT dialog"
-type_text "out.ans"; wait_for 0.4 "typed"; key Return; wait_for 1.5 "re-imported"; dk_park; dk_settle; tm_read
+type_text "out.ans"; wait_for 0.4 "typed"; key Return Return; wait_for 1.5 "re-imported"; dk_park; dk_settle; tm_read
 cell_click 1 0; C_H2=$(grep -m1 '^TMC ' "$DK_DUMP" | cut -d' ' -f4-6)
 cell_click 3 0; C_SP2=$(grep -m1 '^TMC ' "$DK_DUMP" | cut -d' ' -f4-6)
 cell_click 1 1; C_Z2=$(grep -m1 '^TMC ' "$DK_DUMP" | cut -d' ' -f4-6)
@@ -168,7 +168,7 @@ info "PETSCII out: $TMS"
 [[ "$TMS" == *"bas:32:000000,FFFFFF,81:CONST COLS = 40, ROWS = 25, CW = 8, CH = 8, NPAL = 16, NGLYPH = 6, ND = 2"* ]] && pass "EXPORT .bas: the palette, 6 glyphs + 25 rows as DATA" || fail ".bas: $TMS"
 tkey Escape
 tm_click 5; wait_for 1.0 "the IMPORT dialog"
-type_text "c64.seq"; wait_for 0.4 "typed"; key Return; wait_for 1.5 "imported"; dk_park; dk_settle; tm_read
+type_text "c64.seq"; wait_for 0.4 "typed"; key Return Return; wait_for 1.5 "imported"; dk_park; dk_settle; tm_read
 cell_click 1 0; C_S1=$(grep -m1 '^TMC ' "$DK_DUMP" | cut -d' ' -f4-6)
 cell_click 2 0; C_S2=$(grep -m1 '^TMC ' "$DK_DUMP" | cut -d' ' -f4-5)
 cell_click 3 0; C_S3=$(grep -m1 '^TMC ' "$DK_DUMP" | cut -d' ' -f4-5)

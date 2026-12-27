@@ -36,7 +36,7 @@ w "$(cr 2 | awk '{print $1, $3}')" "0:0 0:0" "the others stay sharp"; screenshot
 pull 2 2 0 -40; w "$(cr 2)" "0:0 0:0 0:0" "dragged back: sharp"; undo; undo; w "$(cr 2)" "0:0 0:0 0:0" "undone"
 c 150 40; k shift+k; w "$(cr 2 | awk '{print $2}' | cut -d: -f1)" 1 "Shift+K: round"; k shift+k; w "$(cr 2 | awk '{print $2}' | cut -d: -f1)" 2 "Shift+K: chamfer"
 k shift+k; w "$(cr 2 | awk '{print $2}' | cut -d: -f1)" 3 "Shift+K: inverted"; F="$(grep -m1 '^FLASH ' "$VX_DUMP")"; w "$F" "FLASH CORNERS: INVERTED" "the status names it"; screenshot "vector-corner-inverted"; k shift+k; w "$(cr 2)" "0:0 0:0 0:0" "Shift+K: sharp"
-vx_cmd "Corner Radius..."; vx_ask_open; key ctrl+a; type_text "12"; key Return; wait_for 0.6 "radius"; vx_settle; w "$(cr 2)" "0:0 1:12 0:0" "CORNER RADIUS... 12"
+vx_cmd "Corner Radius..."; vx_ask_open; key ctrl+a; type_text "12"; key Return Return; wait_for 0.6 "radius"; vx_settle; w "$(cr 2)" "0:0 1:12 0:0" "CORNER RADIUS... 12"
 c 220 45; k shift+k; w "$(kind 3)" path "a curve's ends are no corners"
 
 k v; c 50 70; w "$(kind 1)" rect "a rect"; vx_cmd "Corners Round"; [[ "$(kind 1)" == rect && "$(rx)" == 12 ]] && pass "round, with the last radius, and still a rect" || fail "round: $(kind 1) $(rx)"

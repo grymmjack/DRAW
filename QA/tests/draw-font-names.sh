@@ -55,7 +55,7 @@ txtfont
 if [[ "$FN_FONT" == "zz remap 8x16|zz remap 8x16" ]]; then pass "a text layer in zz remap 8x16"; else fail "made the layer in [$FN_FONT] (the DEFAULT preset's FONT did not take?)"; fi
 wake_draw
 key ctrl+s; wait_for 1.2 "Save dialog (no file yet)"
-type_text "$(basename "$FN_FILE")"; wait_for 0.3 "name typed"; key Return; wait_for 1.8 "saved"
+type_text "$(basename "$FN_FILE")"; wait_for 0.3 "name typed"; key Return Return; wait_for 1.8 "saved"
 assert_no_crash
 [[ -s "$FN_FILE" ]] && pass "saved $FN_FILE" || fail "no $FN_FILE"
 
@@ -108,7 +108,7 @@ if [[ -z "$l" ]]; then fail "no [TEXTMODE] control in the dump"; else
     read -r _ _ x y w _ <<< "$l"; click $(( x + w / 2 )) $(( y + 6 )); wait_for 0.6 "TEXTMODE on"; dk_park; dk_settle
     l=$(grep -m1 '^TMBC 5 ' "$DK_DUMP"); read -r _ _ x y w _ <<< "$l"
     click $(( x + w / 2 )) $(( y + 6 )); wait_for 1.0 "the IMPORT dialog"
-    type_text "qa.xb"; wait_for 0.4 "typed"; key Return; wait_for 1.5 "imported (a font rescan)"; dk_park; dk_settle
+    type_text "qa.xb"; wait_for 0.4 "typed"; key Return Return; wait_for 1.5 "imported (a font rescan)"; dk_park; dk_settle
     command ls "$FN_DIR/data/DRAW/FONTS/ANSI Imports/" >/dev/null 2>&1 && pass "XBIN imported, its font in the list" || fail "XBIN import: no ANSI Imports font"
     key Escape; wait_for 0.4 "not editing"; dk_park; dk_settle
     FN_FONT=""

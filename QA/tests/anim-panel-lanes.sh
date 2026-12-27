@@ -100,7 +100,7 @@ else
     # -- Y: typed --
     read -r X Y <<< "$(pl_valxy 2)"
     pl_hclick "$X" "$Y"; wait_for 0.6 "the input box"
-    type_text "5"; wait_for 0.3 "typed"; key Return; wait_for 0.8 "typed 5"; pl_read
+    type_text "5"; wait_for 0.3 "typed"; key Return Return; wait_for 0.8 "typed 5"; pl_read
     [[ "$(pl_val 2)" == 5 && "$(pl_ease 2)" == 0 ]] && pass "Y's value clicked, 5 typed: a Y key of 5" || fail "typed Y: $(pl_s)"
 
     # -- ROTATE: dragged up, then undone --

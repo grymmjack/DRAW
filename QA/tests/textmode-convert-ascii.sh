@@ -70,7 +70,7 @@ tc_click PK:NONE; grid 171; grid 241; grid 250
 [[ "$(tcm | cut -d' ' -f2)" == 3 ]] && pass "NONE, then three picked" || fail "three: TCM [$(tcm)]"
 [[ "$(tcu)" == "32 171 241 250" ]] && pass "the result has all three, black is blank, nothing else ($(tcu))" || fail "used: [$(tcu)] (want 32 171 241 250)"
 screenshot "convert-ascii-picked"
-tc_click P:SAVEAS; wait_for 0.8 "the name box"; key ctrl+a; type_text "QA Three"; key Return; wait_for 1.0 "saved as"
+tc_click P:SAVEAS; wait_for 0.8 "the name box"; key ctrl+a; type_text "QA Three"; key Return Return; wait_for 1.0 "saved as"
 M=$(tcm | cut -d' ' -f3)
 grep -q "^MAP=$M\$" "$PDIR/QA Three.tcp" && pass "a preset keeps the grid" || fail "preset: $(grep MAP "$PDIR/QA Three.tcp") (want $M)"
 tc_click RESET; [[ "$(tcm | cut -d' ' -f2)" == 95 ]] && pass "RESET: the printable ones" || fail "reset: TCM [$(tcm)]"

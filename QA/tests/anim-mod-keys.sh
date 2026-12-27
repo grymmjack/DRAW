@@ -69,7 +69,7 @@ mk_menu() { # F VALUE - right-click the X row on frame F, pick VALUE
     mk_pick "$2"
 }
 mk_type() { # TEXT into the input box that just opened
-    wait_for 0.9 "input box"; type_text "$1"; wait_for 0.3 "typed"; key Return; wait_for 0.8 "typed $1"; mk_read
+    wait_for 0.9 "input box"; type_text "$1"; wait_for 0.3 "typed"; key Return Return; wait_for 0.8 "typed $1"; mk_read
 }
 
 info "Launching DRAW with a 160x16 sheet of 16x16 frames (10, one layer)"

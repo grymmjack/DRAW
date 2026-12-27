@@ -118,18 +118,18 @@ cb_read
 
 # -- SAVE, REN, the dropdown, DEL --
 cb_ctl SAVE && click $CX $CY; wait_for 1.0 "name box"
-type_text "ONE"; wait_for 0.3 "typed"; key Return; wait_for 1.0 "saved"
+type_text "ONE"; wait_for 0.3 "typed"; key Return Return; wait_for 1.0 "saved"
 cb_read
 [[ -f "$PRESETS/ONE.uxp" && "$CUR" == ONE && "$DROP" == ONE ]] && pass "SAVE: ONE.uxp, the dropdown names it" || fail "after SAVE: $(cb_s) | $(ls "$PRESETS" 2>&1 | tr '\n' ' ')"
 cb_ctl REN && click $CX $CY; wait_for 1.0 "rename box"
-type_text "TWO"; wait_for 0.3 "typed"; key Return; wait_for 1.0 "renamed"
+type_text "TWO"; wait_for 0.3 "typed"; key Return Return; wait_for 1.0 "renamed"
 cb_read
 [[ -f "$PRESETS/TWO.uxp" && ! -f "$PRESETS/ONE.uxp" && "$CUR" == TWO && "$DROP" == TWO ]] && pass "REN: TWO.uxp (ONE gone), the dropdown names it" || fail "after REN: $(cb_s) | $(ls "$PRESETS" 2>&1 | tr '\n' ' ')"
 # -- the dropdown's list opens over the controls below (Rick 2026-12-17: "rigidly stuck
 #    inside it's little area" - it was cut to the bar's own two rows) --
 for n in A B C D E F; do cp "$PRESETS/TWO.uxp" "$PRESETS/Z$n.uxp"; done
 cb_ctl SAVE && click $CX $CY; wait_for 1.0 "name box"   # (a save lists the folder again)
-type_text "ZG"; wait_for 0.3 "typed"; key Return; wait_for 1.0 "saved"
+type_text "ZG"; wait_for 0.3 "typed"; key Return Return; wait_for 1.0 "saved"
 sed -i.bak 's/^LEVEL=.*/LEVEL=99/' "$PRESETS/ZG.uxp"; rm -f "$PRESETS/ZG.uxp.bak"   # (its own value: the bar names the preset the values are)
 cb_read
 read -r _ _ _ PY _ PH <<< "$(cb_line 'LPPX PRESET')"; read -r _ _ _ GY _ GH <<< "$(cb_line 'LPPX GO')"
@@ -151,7 +151,7 @@ if [[ -n "${LH:-}" ]]; then
     [[ -n "$O" && -z "$(cb_line 'LPPX LIST')" && "$DROP" == ZG ]] && pass "a press on the canvas closes it" || fail "canvas press: before '$O' after '$(cb_line 'LPPX LIST')' $(cb_s)"
 fi
 rm -f "$PRESETS"/Z?.uxp
-cb_ctl SAVE && click $CX $CY; wait_for 1.0 "name box"; type_text "TWO"; wait_for 0.3 "typed"; key Return; wait_for 1.0 "replace?"; key Return; wait_for 1.0 "saved"
+cb_ctl SAVE && click $CX $CY; wait_for 1.0 "name box"; type_text "TWO"; wait_for 0.3 "typed"; key Return Return; wait_for 1.0 "replace?"; key Return; wait_for 1.0 "saved"
 cb_read; L0=$LEVEL
 [[ "$NP" == 1 && "$CUR" == TWO ]] || fail "back to TWO alone: $(cb_s)"
 # change LEVEL (the wheel on the form): no preset any more; the dropdown's wheel applies TWO again

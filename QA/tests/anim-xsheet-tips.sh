@@ -34,7 +34,7 @@ xt_palette() {
     park_mouse; key question; wait_for 1.0 "Command palette"
     type_text "$1"; wait_for 0.4 "Filtered"; key Return; wait_for 1.0 "$1"
 }
-xt_box() { type_text "$1"; wait_for 0.3 "typed"; key Return; wait_for 0.8 "box"; }
+xt_box() { type_text "$1"; wait_for 0.3 "typed"; key Return Return; wait_for 0.8 "box"; }
 xt_fx() { echo $(( ${XF[$(( 3 * $1 - 1 ))]:-0} + ${XTW:-0} / 2 )); }
 xt_head() { click "$(xt_fx "$1")" $(( ${XY1:-0} + 1 + ${XRH:-0} / 2 )); wait_for 0.4 "header $1"; }
 xt_tip() { # X Y -> TIP_ACT TIP_SRC TIP_IDX after resting there

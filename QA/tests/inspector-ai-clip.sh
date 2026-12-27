@@ -40,7 +40,7 @@ insp_tab COMMAND; C="$(insp_rows | tr -d '\n')"; is "$C" "*fake-tool*" "the comm
 screenshot "inspector-ai-command"
 info "--- in the .draw ---"
 type_path() { local i; for (( i = 0; i < 40; i++ )); do key BackSpace; done; type_text "$1"; wait_for 0.3 "typed"; }
-park_mouse; key ctrl+shift+s; wait_for 1.2 "Save As"; type_path "$VX/ai.draw"; screenshot "inspector-ai-save"; key Return; wait_real 1.5 "saved"; key Return; wait_for 0.3 "any dialog"; screenshot "inspector-ai-saved"; key Escape; wait_for 0.3 "escape"
+park_mouse; key ctrl+shift+s; wait_for 1.2 "Save As"; type_path "$VX/ai.draw"; screenshot "inspector-ai-save"; key Return Return; wait_real 1.5 "saved"; key Return; wait_for 0.3 "any dialog"; screenshot "inspector-ai-saved"; key Escape; wait_for 0.3 "escape"
 grep -qa drAI "$VX/ai.draw" && pass "the .draw has it" || fail "no drAI chunk in the .draw"
 draw_quit; draw_settle; rm -f "$VX_DUMP"; DRAW_EXTRA_ARGS="$VX/ai.draw"; draw_launch 15; DRAW_EXTRA_ARGS=""; wait_for 1.5 "opened"; dk_begin; dk_park; dk_settle
 is "$(insp_fact MADE)" "$D" "opened again: the same date"; insp_tab COMMAND; is "$(insp_rows | tr -d '\n')" "$(sed 's/[][*\\]/\\&/g' <<< "$C")" "and the command"

@@ -74,7 +74,7 @@ k a; m 15 15 105 105; b="$(sm 1)"; k Right; a="$(sm 1)"; [[ "$a" != "$b" && "$a"
 k Right; [[ "$(sm 1)" != "$a" ]] && pass "and again: $(sm 1)" || fail "the second Right: $(sm 1)"; screenshot "vector-smart-turned"
 undo; is "$(sm 1)" "$a" "Ctrl+Z"
 park_mouse; key s; wait_for 0.4 "smart shapes"; vx_settle; bar 75
-vn_at 100 150; click $AX $AY; wait_real 1.0 "its box"; type_text "DRAW"; wait_for 0.6 "typed"; key Return; wait_for 1.0 "mesh"; vx_settle
+vn_at 100 150; click $AX $AY; wait_real 1.0 "its box"; type_text "DRAW"; wait_for 0.6 "typed"; key Return Return; wait_for 1.0 "mesh"; vx_settle
 m 40 110 280 190; is "$(sm)" "text3d *" "3D text"; screenshot "vector-smart-text"
 k a; m 30 105 290 198; b="$(sm)"; k Right; [[ "$(sm)" != "$b" ]] && pass "Right turns the text: $(sm)" || fail "text: '$b'"; screenshot "vector-smart-text-turned"
 

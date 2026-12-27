@@ -155,7 +155,7 @@ Every adjustment with values, and every effect of the EFFECTS menu, opens in the
 - **MIX AND BLEND** (click to open): **MIX** is how much of the effect you get, 0 = none. **BLEND** is how it goes over the picture.
 - **PRESET:** **SAVE** keeps the values under a name, **DEL** deletes a saved one. **DEFAULT** and **LAST USED** are always in the list (LAST USED after the first OK).
 - The window opens with the values you **used last**, also after DRAW was closed. **CANCEL** and `Esc` do not change them. `Ctrl+F` applies the last effect again with these values, without a window.
-- `Enter` is **OK**. With several layers selected, all of them get the effect in one undo step.
+- `Enter` is **OK**. In a number box it takes the number first, and the next `Enter` is OK. With several layers selected, all of them get the effect in one undo step.
 
 ### Blend Last Effect
 
