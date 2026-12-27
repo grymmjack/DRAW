@@ -21,8 +21,8 @@ magick -size 16x16 xc:lime "PNG32:$A/apple.png"
 magick -size 20x10 xc:red "PNG32:$A/Banana.png"
 echo x > "$A/.secret.png"; fw_hide "$A/.secret.png"
 touch -d '3 days ago' "$A/apple.png"; touch -d '40 days ago' "$A/Banana.png"
-OLD_HOME="$HOME"; OLD_XDG="${XDG_DATA_HOME-__unset__}"
-export HOME="$FW_DIR/home" XDG_DATA_HOME="$FW_DIR/data" DRAW_DATA_DIR="$FW_DIR/data/DRAW"
+OLD_XDG="${XDG_DATA_HOME-__unset__}"
+fw_home "$FW_DIR/home"; export XDG_DATA_HOME="$FW_DIR/data" DRAW_DATA_DIR="$FW_DIR/data/DRAW"
 draw_quit; draw_settle
 DRAW_TEST_OPTIONS+=" --option BROWSER_DEFAULT_FOLDER=$A"
 draw_launch 15
@@ -93,7 +93,7 @@ screenshot "panel-opened"
 assert_no_crash
 
 draw_quit; draw_settle
-export HOME="$OLD_HOME"; [[ "$OLD_XDG" == __unset__ ]] && unset XDG_DATA_HOME || export XDG_DATA_HOME="$OLD_XDG"
+fw_home_end; [[ "$OLD_XDG" == __unset__ ]] && unset XDG_DATA_HOME || export XDG_DATA_HOME="$OLD_XDG"
 unset DRAW_DATA_DIR
 [[ "$FW_DIR" == /tmp/draw-qa-bp-* ]] && rm -r "$FW_DIR"
 info "=== BROWSER panel: done ==="

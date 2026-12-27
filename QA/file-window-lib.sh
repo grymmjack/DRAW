@@ -24,6 +24,12 @@ fw_open() { local i; for i in $(seq 1 40); do fw_read; [[ "$FW_ON" == 1 ]] && { 
 fw_gone() { local i; for i in $(seq 1 40); do fw_read; [[ "$FW_ON" == 0 ]] && return 0; sleep 0.1; done; fail "the file window is still open"; screenshot "fw-still"; return 1; }
 # a path DRAW said, as the test knows it: [Windows] C:\Users\... -> /tmp/...
 fw_unix() { if [[ "$1" == [A-Za-z]:[/\\]* ]] && command -v cygpath >/dev/null 2>&1; then cygpath -u "$1"; else printf '%s' "$1"; fi; }
+# fw_home DIR: DRAW started from here on has DIR as its home folder ([Windows]: USERPROFILE - with HOME
+# alone the tests read and wrote the user's own .file-dialog.cfg, 2026-12-26); fw_home_end: as it was
+fw_home() { FW_OLD_HOME="$HOME"; FW_OLD_UP="${USERPROFILE-__unset__}"; export HOME="$1"; if command -v cygpath >/dev/null 2>&1; then export USERPROFILE="$(cygpath -w "$1")"; fi; }
+fw_home_end() { export HOME="$FW_OLD_HOME"; [[ "$FW_OLD_UP" == __unset__ ]] || export USERPROFILE="$FW_OLD_UP"; }
+# is folder PATH one of the places at the left
+fw_has_place() { local l; while IFS= read -r l; do [[ "$(fw_unix "${l##*|}")" == "$1" ]] && return 0; done < <(grep '^FLWL ' <<< "$FWT"); return 1; }
 # a file the test wants hidden (a name with a dot is; [Windows] the attribute is what counts there)
 fw_hide() { if command -v cygpath >/dev/null 2>&1; then MSYS2_ARG_CONV_EXCL='*' attrib +h "$(cygpath -w "$1")"; fi; }
 # is NAME (deleted in a DRAW whose HOME / data folder are DIR/home, DIR/data) in the trash ([Windows]: the Recycle Bin, [macOS]: the user's own Trash whatever HOME says - neither is looked into)
@@ -31,7 +37,7 @@ fw_trashed() { [[ -f "$1/data/Trash/files/$2" || -f "$1/home/.Trash/$2" ]] || co
 fw_v() { fw_read; sed -n "s/^$1 \{0,1\}//p" <<< "$FWT" | head -1; }
 fw_is() {
     local i v
-    for i in $(seq 1 14); do v="$(fw_v "$1")"; [[ "$1" == FLWP || "$1" == FLWG ]] && v="$(fw_unix "$v")"; [[ "$v" == $2 ]] && { pass "$3"; return 0; }; sleep 0.1; done
+    for i in $(seq 1 14); do v="$(fw_unix "$(fw_v "$1")")"; [[ "$v" == $2 ]] && { pass "$3"; return 0; }; sleep 0.1; done
     fail "$3 ($1 is '$v', not '$2')"; screenshot "fw-$1"; return 1
 }
 fw_at() { FX=$(( $1 + $3 / 2 )); FY=$(( $2 + $4 / 2 )); } # x y w h -> its middle
