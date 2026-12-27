@@ -66,6 +66,9 @@ What it sends:
 
 - **Text art**: ANSI, ASCII, PETSCII and UNICODE layers, and teletext pages. Art taller than 25 rows
   scrolls as it did on a terminal; **WHOLE** shows all of it.
+- **An ANSI file you opened** plays as it is, byte by byte, as long as you have not changed the page:
+  cursor moves, saved cursors, erased lines, cleared screens, 256 and 24-bit colors. That is how to watch
+  an ansimation somebody else made. After an edit, what plays is your page as DRAW exports it.
 - **RIP layers**: every RIPscrip command as it is drawn. An opened `.rip` is a RIP layer.
 - **Sixel pictures**: a `.six` / `.sixel` file you opened, one color of a six-row band after another.
 

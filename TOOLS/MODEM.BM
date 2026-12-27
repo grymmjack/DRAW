@@ -16,7 +16,7 @@ $INCLUDEONCE
 FUNCTION MODEM_load%
     DIM s AS INTEGER, li AS INTEGER, t AS STRING, f AS STRING, n AS INTEGER, sl(1 TO 256) AS INTEGER, k AS LONG
     MODEM_free
-    MODEM_ERR = "": MODEM.kind = 0: MODEM.slot = 0: MODEM.first = 0: MODEM.at = 0: MODEM.whole = 0
+    MODEM_ERR = "": MODEM.kind = 0: MODEM.slot = 0: MODEM.first = 0: MODEM.at = 0: MODEM.whole = 0: MODEM.asFile = 0
     MODEM.cols = 1: MODEM.rows = 1: MODEM.bg = _RGB32(0, 0, 0)
     s = TM_io_slot%
     IF TTXL_is%(CURRENT_LAYER%) THEN
@@ -121,7 +121,10 @@ SUB MODEM_textmode (s AS INTEGER, t AS STRING)
         CASE TM_KIND_PETSCII
             MODEM.kind = MODEM_K_PETSCII: t = TM_seq_stream$(s): MODEM.bg = TM_PAL(s, TM_main_bg%(s, _IIF(TM(s).palN > 2, 6, 0)))
         CASE TM_KIND_UNICODE: MODEM.kind = MODEM_K_UTF8: t = TMU_stream$(s, TRUE): MODEM.bg = _RGB32(0, 0, 0)
-        CASE TM_KIND_ANSI: MODEM.kind = MODEM_K_ANSI: t = TM_ans_stream$(s)
+        CASE TM_KIND_ANSI
+            MODEM.kind = MODEM_K_ANSI
+            IF LEN(order) = 0 _ANDALSO LEN(MODEM_FILE) > 0 _ANDALSO TM_CELLS(s) = MODEM_FILE_CELLS THEN MODEM_file_play s, t: EXIT SUB
+            t = TM_ans_stream$(s)
         CASE ELSE: MODEM.kind = MODEM_K_ASCII: t = TM_asc_stream$(s)
     END SELECT
     MODEM.src = _NEWIMAGE(MODEM.cols * CLNG(MODEM.cw), MODEM.rows * CLNG(MODEM.ch), 32)
@@ -133,6 +136,18 @@ SUB MODEM_textmode (s AS INTEGER, t AS STRING)
     END IF
     TM_CELLS(s) = keep
     MODEM.slot = TM_slot_layer%(s)
+END SUB
+
+''
+' The file the page of slot s came from, with the layer's font and colours.
+SUB MODEM_file_play (s AS INTEGER, t AS STRING)
+    DIM a AS INTEGER, i AS INTEGER, pal AS STRING
+    a = TM_atlas%(TM_font_idx%(s)): IF a = 0 THEN t = "": EXIT SUB
+    FOR i = 0 TO 15: pal = pal + _MK$(_UNSIGNED LONG, TM_PAL(s, (i AND 10) OR (i AND 1) * 4 OR (i AND 4) \ 4)): NEXT i ' (red and blue change places)
+    t = MODEM_FILE: MODEM.asFile = -1: MODEM.slot = TM_slot_layer%(s)
+    MODEM.cols = MODEM_FILE_WRAP
+    MODEM.rows = _MIN(_MAX(MODEM_ROWS, apl_load&(t, LEN(t), MODEM.cols, MODEM_FILE_ICE, pal)), TM_CANVAS_MAX_PX \ MODEM.ch)
+    apl_font TM_ATLAS_BITS(a), TM_ATLAS_W(a), TM_ATLAS_H(a), MODEM.cw
 END SUB
 
 SUB MODEM_teletext (li AS INTEGER, t AS STRING)
@@ -169,6 +184,12 @@ SUB MODEM_paint (byte AS LONG)
     END IF
     IF MODEM.kind = MODEM_K_SIXEL THEN
         m = _MEMIMAGE(MODEM.pic): mdm_sixel byte, m.OFFSET, MODEM.cw, MODEM.ch: _MEMFREE m
+        EXIT SUB
+    END IF
+    IF MODEM.asFile THEN
+        r = _IIF(MODEM_tall% <> 0 _ANDALSO MODEM.whole = 0, MODEM_ROWS, MODEM.rows)
+        top = _MAX(0, _MIN(apl_n&(byte, 2), MODEM.rows - 1) - r + 1)
+        m = _MEMIMAGE(MODEM.pic): apl_draw byte, m.OFFSET, MODEM.cols * CLNG(MODEM.cw), top, r: _MEMFREE m
         EXIT SUB
     END IF
     od = _DEST: _DEST MODEM.pic
@@ -650,6 +671,7 @@ SUB MODEM_edit_here
         EXIT SUB
     END IF
     k = _MAX(0, mdm_cells&(INT(MODEM.at)) - 1): c = k MOD MODEM.cols: r = _MIN(MODEM.rows - 1, k \ MODEM.cols)
+    IF MODEM.asFile THEN i = TM(LAYERS(MODEM.slot).textDataIdx%).rows: c = apl_n&(INT(MODEM.at), 0): r = _MIN(i - 1, apl_n&(INT(MODEM.at), 1))
     IF MODEM.kind = MODEM_K_TELETEXT THEN
         IF CURRENT_TOOL% <> TOOL_TEXT THEN CURRENT_TOOL% = TOOL_TEXT: TOOLS_reset_all FALSE
         TTXL_type_at c, r

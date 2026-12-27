@@ -58,6 +58,12 @@ FUNCTION TM_open_document% (fn AS STRING)
     DIM raw AS STRING, w AS LONG, h AS LONG, cellH AS INTEGER
     DIM grid AS STRING, body AS STRING, cols AS INTEGER, rows AS INTEGER, bg AS INTEGER, oneBg AS INTEGER, shifted AS INTEGER, cutRows AS INTEGER
     raw = ANS_read_file$(fn)
+    IF LEN(raw) > 0 _ANDALSO INSTR(raw, CHR$(27) + "[") > 0 THEN
+        SELECT CASE ANSMI_offer%(fn)
+            CASE -1: TM_open_document% = TRUE: WS_DOC_OPENED = TRUE: EXIT FUNCTION
+            CASE 1: EXIT FUNCTION
+        END SELECT
+    END IF
     IF LEN(raw) _ANDALSO (LCASE$(RIGHT$(fn, 4)) = ".seq" _ORELSE LCASE$(RIGHT$(fn, 8)) = ".petmate") THEN
         ' PETSCII (R4-62): 8 x 8 cells, the size its screens print
         IF LCASE$(RIGHT$(fn, 4)) = ".seq" THEN
@@ -160,6 +166,10 @@ FUNCTION TM_import_file% (fn AS STRING)
     TM_changed s, 0, 0, 0, 0, TRUE
     TM_img_ensure s ' (the cell size: 9 px wide when nineCol)
     TM_fit_canvas s
+    MODEM_FILE = "": MODEM_FILE_CELLS = ""
+    IF LEN(ANS_IMPORT_BODY) > 0 _ANDALSO kind = TM_KIND_ANSI THEN ' (the modem preview plays the file itself while the page is as it came)
+        IF ANS_is_utf8%(ANS_IMPORT_BODY) = 0 THEN MODEM_FILE = ANS_IMPORT_BODY: MODEM_FILE_CELLS = TM_CELLS(s): MODEM_FILE_WRAP = ANS_IMPORT_WRAP: MODEM_FILE_ICE = ANS_IMPORT_ICE
+    END IF
     TM_begin_edit li
     TM_import_file% = li
     _LOGINFO "TM_import_file: " + ANS_IMPORT_FMT + " " + fn + " ->" + STR$(cols) + " x" + STR$(rows) + " cells, layer" + STR$(li)
@@ -605,7 +615,11 @@ FUNCTION TM_ans_stream$ (s AS INTEGER)
             END SELECT
             o = o + CHR$(ch)
         NEXT c
-        IF curFg <> -1 _ANDALSO (curFg <> 7 _ORELSE curBg <> 0) THEN o = o + CHR$(27) + "[0m"
+        IF curFg <> -1 _ANDALSO (curFg <> 7 _ORELSE curBg <> 0) THEN
+            o = o + CHR$(27) + "[0m"
+        ELSEIF last = TM(s).cols - 1 _ANDALSO r < TM(s).rows - 1 THEN ' (a blank row after a full one: a line end alone would only finish the full one)
+            IF TM_io_row_end%(s, r + 1) < 0 THEN o = o + CHR$(27) + "[0m"
+        END IF
         IF last < TM(s).cols - 1 THEN o = o + CHR$(13) + CHR$(10)
     NEXT r
     TM_ans_stream$ = o

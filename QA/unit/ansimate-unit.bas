@@ -331,6 +331,39 @@ UERRS = 0: UERR_AT = "": lpn = ANS_parse_stream%(STRING$(4200, 9) + "X", 80, FAL
 check "parse: 4200 tabs, then a glyph (x overflowed)", STR$(UERRS) + UERR_AT, STR$(0)
 ON ERROR GOTO 0
 
+' --- cursor codes in a file that is opened (2026-12-27: save / restore were skipped, the lines broke) ---
+lpn = ANS_parse_stream%("AB" + e + "s" + CHR$(13) + CHR$(10) + e + "uCD" + e + "s" + CHR$(13) + CHR$(10) + e + "uE" + CHR$(27) + "7" + CHR$(10) + CHR$(27) + "8F", 4, TRUE)
+check "parse: save / restore over a line end", row4$(0) + "/" + row4$(1), "ABCD/EF.."
+lpn = ANS_parse_stream%("ABCD" + e + "0m" + CHR$(13) + CHR$(10) + "E", 4, TRUE)
+check "parse: a full row, a colour, a line end: a blank row (46 files of 960 say so in their SAUCE)", row4$(0) + "/" + row4$(1) + "/" + row4$(2), "ABCD/..../E..."
+lpn = ANS_parse_stream%("ABCD" + CHR$(13) + CHR$(10) + "E", 4, TRUE)
+check "parse: a full row and its line end", row4$(0) + "/" + row4$(1), "ABCD/E..."
+lpn = ANS_parse_stream%("ABCD" + e + "0m" + CHR$(13) + CHR$(10) + "EFGH" + e + "0m" + CHR$(13) + CHR$(10) + "IJ", 4, TRUE)
+check "parse: every full row ends so: no blank rows", row4$(0) + "/" + row4$(1) + "/" + row4$(2), "ABCD/EFGH/IJ.."
+lpn = ANS_parse_stream%(CHR$(226) + CHR$(150) + CHR$(136) + "BCD" + e + "0m" + CHR$(10) + "E", 4, TRUE)
+check "parse: UTF-8: a line end is the row's own", row4$(1), "E..."
+lpn = ANS_parse_stream%("ABCD" + CHR$(13) + CHR$(10) + "E", 4, TRUE)
+check "parse: a full row and its line end (2)", row4$(0) + "/" + row4$(1), "ABCD/E..."
+lpn = ANS_parse_stream%("ABCD" + e + "A" + e + "2C" + e + "K" + CHR$(13) + CHR$(10) + "EFGH" + e + "A" + e + "2C" + e + "1K", 4, TRUE)
+check "parse: erase line", row4$(0) + "/" + row4$(1), "AB../...H"
+ANS_PARSE_CLEAR = TRUE
+lpn = ANS_parse_stream%("AAAA" + STRING$(9, 10) + "B" + e + "2JCD", 4, TRUE)
+check "parse: after a clear the page is as tall as what follows", row4$(0) + STR$(ANS_GRID_ROWS), "CD.. 1"
+ANS_PARSE_CLEAR = FALSE
+lpn = ANS_parse_stream%(e + "1;1;2;3t" + e + "0;4;5;6tA", 4, TRUE)
+check "parse: PabloDraw's 24-bit colours", HEX$(ANS_CELLS(0, 0).fg) + HEX$(ANS_CELLS(0, 0).bg), "FF010203FF040506"
+
+ANS_SNAP_SCROLL = TRUE
+lpn = ANSM_decode&("AA" + CHR$(10) + "BB" + CHR$(10) + "CC" + e + "s" + e + "u" + CHR$(10) + "DD" + e + "s" + e + "u" + e + "2JE", TRUE, 0, 0, 0, 80, 3, TRUE)
+ANS_SNAP_SCROLL = FALSE
+check "decode: a screen that goes down with the art, up again at a clear", STR$(lpn) + LEFT$(ANS_SNAP(1), 1) + LEFT$(ANS_SNAP(2), 1) + MID$(ANS_SNAP(2), 80 * 9 * 2 + 1, 1) + LEFT$(ANS_SNAP(3), 1) + STR$(ANS_SNAP_LOW), " 3ABDE 3"
+
+part = "": FOR i = 1 TO 6: part = part + CHR$(64 + i) + e + "s" + e + "u": NEXT i
+ANSM_GAP = 3
+lpn = ANSM_decode&(part + e + "2Jx" + STRING$(40, 0) + e + "s", TRUE, 70, 1, 0, 80, 25, TRUE)
+ANSM_GAP = 0
+check "decode: short pauses joined, the screen before a clear stays", STR$(lpn) + MID$(ANS_SNAP(lpn - 1), 5 * 9 + 1, 1) + LEFT$(ANS_SNAP(lpn), 1), " 3Fx"
+
 PRINT "ansimate-unit:"; PASSES; "passed,"; FAILS; "failed"
 IF FAILS THEN SYSTEM 1
 SYSTEM 0
@@ -397,6 +430,12 @@ SUB random_frames (k AS INTEGER)
         ANSM_HOLD(f) = 1 + INT(RND * 3)
     NEXT f
 END SUB
+
+FUNCTION row4$ (r AS INTEGER) ' four cells of row r, nothing = .
+    DIM c AS INTEGER, o AS STRING
+    FOR c = 0 TO 3: o = o + _IIF(ANS_CELLS(c, r).ch = 0, ".", CHR$(ANS_CELLS(c, r).ch)): NEXT c
+    row4$ = o
+END FUNCTION
 
 ''
 ' Every frame's stream prefix (up to its padded end, and up to its changes)

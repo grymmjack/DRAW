@@ -8,7 +8,7 @@
 ' What is sent is what EXPORT writes (MODEM_load%): a teletext layer's packets
 ' (.t42), the visible TEXTMODE layers stacked (.ans / .seq / UTF-8 / .asc), a
 ' RIP layer's recording, a picture opened from a .six file as EXPORT SIXEL makes
-' it. Any other document has none (MODEM_can%: the menu row is grey). native/modem.h cuts the bytes into
+' it. An ANSI file that was opened and not edited is sent as it is (MODEM_FILE). Any other document has none (MODEM_can%: the menu row is grey). native/modem.h cuts the bytes into
 ' steps and says how far the picture is; MODEM_paint makes the picture of it.
 ' Text art with more than 25 rows scrolls as a terminal does; WHOLE shows it all.
 '
@@ -28,6 +28,11 @@
 $INCLUDEONCE
 
 DECLARE LIBRARY "../native/modem"
+    FUNCTION apl_load& (t AS STRING, BYVAL l AS LONG, BYVAL wrapAt AS LONG, BYVAL ice AS LONG, pal AS STRING)
+    FUNCTION apl_moves& (t AS STRING, BYVAL l AS LONG, BYVAL wrapAt AS LONG)
+    SUB apl_font (bits AS STRING, BYVAL gw AS LONG, BYVAL gh AS LONG, BYVAL cw AS LONG)
+    FUNCTION apl_n& (BYVAL byte AS LONG, BYVAL what AS LONG)
+    SUB apl_draw (BYVAL byte AS LONG, BYVAL dst AS _OFFSET, BYVAL w AS LONG, BYVAL top AS LONG, BYVAL rows AS LONG)
     FUNCTION mdm_load& (t AS STRING, BYVAL l AS LONG, BYVAL kind AS LONG, BYVAL cols AS LONG, BYVAL rows AS LONG)
     SUB mdm_free ()
     FUNCTION mdm_end& (BYVAL i AS LONG)
@@ -55,6 +60,7 @@ CONST MODEM_STRIP_H = 46 ' the code strip, logical px
 
 TYPE MODEM_OBJ
     isOpen  AS INTEGER
+    asFile  AS INTEGER ' an ANSI file as it was opened: its own bytes play (native/ansi_play.h)
     other   AS INTEGER ' M: the other preview is next
     kind    AS INTEGER
     src     AS LONG    ' text art: the finished picture
@@ -75,6 +81,10 @@ TYPE MODEM_OBJ
     pop     AS INTEGER ' the open list: MODEM_B_* (0 = none)
 END TYPE
 DIM SHARED MODEM AS MODEM_OBJ
+' The ANSI file opened last (SAUCE off), and the page it made: while a layer still is that page,
+' what plays is the file - an ansimation's cursor codes and clears are not in the page.
+DIM SHARED MODEM_FILE AS STRING, MODEM_FILE_CELLS AS STRING
+DIM SHARED MODEM_FILE_WRAP AS INTEGER, MODEM_FILE_ICE AS INTEGER
 DIM SHARED MODEM_NOTE AS STRING ' the status line says this for a while (an export)
 DIM SHARED MODEM_ERR AS STRING, MODEM_DUMP_LAST AS STRING
 

@@ -123,7 +123,7 @@ key ctrl+o; wait_for 1.5 "the Open dialog"
 key ctrl+l; wait_for 0.4 "the path field"; type_text "$TO_DIR"; key Return; wait_for 0.8 "in $TO_DIR"
 # (typing finds: the first file that has it is selected)
 type_text "d-art"; wait_for 0.6 "FIND: d-art.xb selected"
-screenshot "textmode-open-dialog"; key Return; wait_for 1.5 "opened from the dialog"
+screenshot "textmode-open-dialog"; key Return Return; wait_for 1.5 "opened from the dialog"
 dk_park; dk_settle; tmg
 (( TG_C == 40 && TG_R == 12 )) && pass "File > Open d-art.xb: a TEXTMODE layer, 40 x 12" || fail "File > Open: $(grep -m1 '^TMG ' "$DK_DUMP" || echo 'no TMG')"
 assert_no_crash
@@ -135,7 +135,7 @@ dk_begin
 key alt+o; wait_for 1.5 "the OPEN DRAW PROJECT dialog"
 key ctrl+l; wait_for 0.4 "the path field"; type_text "$TO_DIR"; key Return; wait_for 0.8 "in $TO_DIR"
 type_text "d-art"; wait_for 0.6 "FIND: d-art.xb selected"
-screenshot "textmode-open-menu-dialog"; key Return; wait_for 1.5 "opened from the menu's dialog"
+screenshot "textmode-open-menu-dialog"; key Return Return; wait_for 1.5 "opened from the menu's dialog"
 dk_park; dk_settle; tmg
 (( TG_C == 40 && TG_R == 12 )) && pass "File > OPEN... (Alt+O) d-art.xb: a TEXTMODE layer, 40 x 12" || fail "Alt+O: $(grep -m1 '^TMG ' "$DK_DUMP" || echo 'no TMG')"
 assert_no_crash

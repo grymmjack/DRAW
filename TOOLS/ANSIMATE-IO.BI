@@ -33,6 +33,7 @@ TYPE ANSMI_OBJ
     n       AS LONG    ' frames
     cap     AS LONG    ' frames a sheet holds
     secs    AS DOUBLE  ' play time
+    joined  AS INTEGER ' more pauses than frames fit: the shortest were joined
 END TYPE
 DIM SHARED ANSMI AS ANSMI_OBJ
 DIM SHARED ANSMI_COLORS AS STRING ' the next sheet of ready cells: its colours (ANSMI_colors_of)
@@ -50,3 +51,4 @@ DIM SHARED TRFX_WAY AS STRING   ' OPEN / CLOSE / BOTH (open, hold, close)
 DIM SHARED TRFX_FPS AS INTEGER
 DIM SHARED TRFX_HOLD AS INTEGER ' ticks the screen alone and the open window hold
 DIM SHARED TRFX_NOTE AS STRING  ' what the frames are made of (the dialog's summary)
+DIM SHARED ANSMI_OPENED AS INTEGER ' the document is an ansimation's frames (ANSMI_offer%)
