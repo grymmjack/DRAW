@@ -38,6 +38,8 @@ CONST XL_V_CODE = 31300  ' + LANE on a code layer: + j, LAYER PROPERTIES' keyabl
 CONST XL_V_BTYPE = 31240 ' the BLUR TYPE lane's menu: + a CLIP_BLUR_*, keyed on that frame
 CONST XL_V_CHOICE = 31400 ' a code layer's choice lane (a dropdown / radio group): + its choice (up to XL_CHOICES)
 CONST XL_CHOICES = 100
+CONST XL_V_FX = 31500 ' + LANE menu: + a live effect's setting (LFX_MENU_E / _NM, TOOLS/LAYER-FX), up to 250
+CONST XL_FX_MARK = "~FX~" ' ANIM_XL_state$ of a layer with live effects: this, the lanes' own state, the effects'
 
 TYPE ANIM_XL_OBJ
     ' a key drag (XS_DRAG_LANEKEY)
