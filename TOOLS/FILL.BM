@@ -232,6 +232,74 @@ END SUB
 
 
 ''
+' Anti-aliasing on: a fill just made on layer li goes in under the soft edges it stopped at, so no
+' rim of the old color stays (native/fill_soft.h). before: the layer as it was; seen: what the
+' canvas showed then (a merged fill), 0 = the layer itself; (x, y): where it was clicked, canvas px.
+' useNear: the fill's own color beside each edge pixel (a pattern, a gradient), else FILL.CLR through
+' the Drawer's paint. PALETTE ONLY: in the palette's colors. FALSE = nothing changed.
+FUNCTION FILL_soft_edges% (li AS INTEGER, before AS LONG, seen AS LONG, x AS INTEGER, y AS INTEGER, useNear AS INTEGER)
+    DIM img AS LONG, w AS LONG, h AS LONG, aw AS LONG, ah AS LONG, n AS LONG, i AS LONG, px AS INTEGER, py AS INTEGER, k AS LONG, j AS INTEGER, up AS INTEGER, cov AS INTEGER
+    DIM b AS _MEM, a AS _MEM, s AS _MEM, was AS _UNSIGNED LONG, f AS _UNSIGNED LONG, p AS _UNSIGNED LONG, c AS SINGLE, o AS _OFFSET, q AS _UNSIGNED LONG
+    DIM bL AS INTEGER, bT AS INTEGER, bR AS INTEGER, bB AS INTEGER, nUp AS INTEGER, oldD AS LONG, pad AS LONG
+    IF li < 1 _ORELSE li > MAX_LAYERS _ORELSE before >= -1 THEN EXIT FUNCTION
+    img = LAYERS(li).imgHandle&: IF img >= -1 THEN EXIT FUNCTION
+    w = _WIDTH(img): h = _HEIGHT(img): aw = LAYERS(li).apronW%: ah = LAYERS(li).apronH%
+    IF _WIDTH(before) <> w _ORELSE _HEIGHT(before) <> h THEN EXIT FUNCTION
+    pad = seen
+    IF seen < -1 THEN
+        IF _WIDTH(seen) <> w _ORELSE _HEIGHT(seen) <> h THEN ' (a layer wider than the canvas)
+            pad = _NEWIMAGE(w, h, 32)
+            _DONTBLEND pad: _PUTIMAGE (aw, ah), seen, pad: _BLEND pad
+        END IF
+    END IF
+    bL = 0: bT = 0: bR = SCRN.canvasW& - 1: bB = SCRN.canvasH& - 1
+    b = _MEMIMAGE(before): a = _MEMIMAGE(img): IF seen < -1 THEN s = _MEMIMAGE(pad) ELSE s = _MEMIMAGE(before)
+    k = (y + ah) * w + x + aw
+    IF useNear THEN k = fls_first&(b.OFFSET, a.OFFSET, w * h)
+    IF k >= 0 _ANDALSO k < w * h THEN
+        IF useNear THEN px = k MOD w - aw: py = k \ w - ah ELSE px = x: py = y
+        ANIM_CV_fill_box px, py, bL, bT, bR, bB
+        was = _MEMGET(s, s.OFFSET + k * 4, _UNSIGNED LONG)
+        n = fls_find&(s.OFFSET, b.OFFSET, a.OFFSET, w, h, was, bL + aw, bT + ah, bR + aw, bB + ah)
+    END IF
+    IF n > 0 THEN
+        DIM above(1 TO MAX_LAYERS) AS INTEGER
+        IF seen < -1 THEN ' a merged fill: an edge on a layer over this one covers it, so there the fill is whole
+            FOR j = 1 TO MAX_LAYERS
+                IF LAYERS(j).imgHandle& < -1 _ANDALSO LAYERS(j).visible% _ANDALSO LAYERS(j).layerType% <> LAYER_TYPE_GROUP _ANDALSO LAYERS(j).zIndex% > LAYERS(li).zIndex% THEN nUp = nUp + 1: above(nUp) = j
+            NEXT j
+        END IF
+        FOR i = 0 TO n - 1
+            px = fls_x&(i) - aw: py = fls_y&(i) - ah
+            cov = SELECTION_cover%(px, py)
+            IF cov > 0 _ANDALSO OPACITY_LOCK_allows_draw%(px, py) THEN
+                o = a.OFFSET + (fls_y&(i) * w + fls_x&(i)) * 4
+                p = _MEMGET(a, o, _UNSIGNED LONG): c = fls_c!(i)
+                IF useNear THEN f = fls_near~&(b.OFFSET, a.OFFSET, w, h, fls_x&(i), fls_y&(i)) ELSE f = DRAWER_resolve_paint_color~&(px, py, FILL.CLR~&)
+                up = 0
+                FOR j = 1 TO nUp
+                    oldD = _SOURCE: _SOURCE LAYERS(above(j)).imgHandle&
+                    q = POINT(px + LAYERS(above(j)).apronW%, py + LAYERS(above(j)).apronH%): _SOURCE oldD
+                    IF _ALPHA32(q) THEN up = TRUE: EXIT FOR
+                NEXT j
+                IF up THEN
+                    q = f
+                ELSEIF seen < -1 _ANDALSO _ALPHA32(p) = 0 THEN
+                    q = _RGBA32(_RED32(f), _GREEN32(f), _BLUE32(f), CINT(_ALPHA32(f) * (1 - c))) ' (the edge is on a layer below: only as much as it leaves free)
+                ELSE
+                    q = fls_mix~&(c, fls_e~&(i), f)
+                END IF
+                IF AA_PAL THEN IF q <> f _ANDALSO _ALPHA32(f) > 0 THEN q = aap_fit~&(q, 0)
+                IF cov < 255 THEN q = fls_mix~&(1 - cov / 255, p, q)
+                IF q <> p THEN _MEMPUT a, o, q: FILL_soft_edges% = TRUE
+            END IF
+        NEXT i
+    END IF
+    _MEMFREE a: _MEMFREE b: _MEMFREE s
+    IF pad <> seen THEN SAFE_FREEIMAGE pad
+END FUNCTION
+
+''
 ' Flood fill at given coordinates - scanline algorithm for scalability
 '
 ' @param x INTEGER - X coordinate to start fill

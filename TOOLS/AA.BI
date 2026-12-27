@@ -20,8 +20,12 @@ $INCLUDEONCE
 CONST AA_ACT_PALETTE = 2146 ' PALETTE ONLY
 
 DIM SHARED AA_PAL AS INTEGER       ' TRUE: anti-aliasing is on and keeps to the palette
+DIM SHARED AA_PALQ AS INTEGER      ' TRUE: PALETTE ONLY is on, the AA button or not: what has an ANTI-ALIAS of its own asks this one
 DIM SHARED AA_MENU_NEXT AS INTEGER ' set before DOCK_menu_open: the AA button's menu
 DIM SHARED AA_MENU_ON AS INTEGER   ' ... that menu is the open one
+
+DIM SHARED AA_TEXT_NEW AS INTEGER  ' new text layers get soft edges (the button, the Text bar's AA, a text style); 2 = not set yet: as the button
+AA_TEXT_NEW = 2
 
 DECLARE LIBRARY "../native/aa_palette"
     SUB aap_set (BYVAL p AS _OFFSET, BYVAL n AS LONG)

@@ -107,6 +107,7 @@ FUNCTION CLIP_inst_new% (id AS LONG)
     CLIP_INST(i).src = 0: CLIP_INST(i).inF = 1: CLIP_INST(i).outF = 0: CLIP_INST(i).startCel = 1
     CLIP_INST(i).every = 1: CLIP_INST(i).mode = CLIP_MODE_LOOP: CLIP_INST(i).flipX = 0: CLIP_INST(i).flipY = 0
     CLIP_INST(i).px = 0: CLIP_INST(i).py = 0: CLIP_INST(i).dirty = TRUE
+    CLIP_INST(i).aa = 0
     CLIP_lanes_clear i
     IF i > CLIP_INST_N THEN CLIP_INST_N = i
     CLIP_inst_new% = i
@@ -198,7 +199,7 @@ SUB CLIP_draw_cel_xf (k AS INTEGER, f AS INTEGER, s AS INTEGER, c AS INTEGER, tm
     scx = CLIP_lane_value!(k, CLIP_LANE_SX, f) / 100: scy = CLIP_lane_value!(k, CLIP_LANE_SY, f) / 100
     az = CLIP_lane_value!(k, CLIP_LANE_ROT, f) * _PI / 180
     op = CLIP_lane_value!(k, CLIP_LANE_OP, f) / 100: tn = CLIP_lane_value!(k, CLIP_LANE_TINT, f) / 100
-    XF_draw cel, tmp, ccx, ccy, pvx, pvy, scx, scy, az, z0, z0, z0, op, tn, CLIP_INST(k).tint, FALSE
+    XF_draw cel, tmp, ccx, ccy, pvx, pvy, scx, scy, az, z0, z0, z0, op, tn, CLIP_INST(k).tint, FALSE, CLIP_INST(k).aa
     _FREEIMAGE cel
 END SUB
 
@@ -312,6 +313,7 @@ FUNCTION CLIP_place_core% (f AS INTEGER, x AS LONG, y AS LONG, outF AS INTEGER, 
     LAYERS(slot).label = nm + " (clip)"
     CLIP_INST(k).src = s: CLIP_INST(k).inF = f: CLIP_INST(k).outF = outF: CLIP_INST(k).startCel = 1
     CLIP_INST(k).px = x - fx: CLIP_INST(k).py = y - fy
+    CLIP_INST(k).aa = (CFG.ANTIALIAS% <> 0)
     SELECT CASE AB_ORDER
         CASE AB_ORD_REV: CLIP_INST(k).mode = CLIP_MODE_REV
         CASE AB_ORD_PING: CLIP_INST(k).mode = CLIP_MODE_PING
@@ -572,13 +574,13 @@ FUNCTION CLIP_lanes_blob$ (k AS INTEGER)
             s = s + MKI$(L) + MKI$(LEN(CLIP_LN_KEYS(k, L))) + CLIP_LN_KEYS(k, L) + MKI$(LEN(CLIP_LN_MOD(k, L))) + CLIP_LN_MOD(k, L)
         END IF
     NEXT L
-    CLIP_lanes_blob$ = MKL$(CLIP_INST(k).tint) + MKI$(n) + s
+    CLIP_lanes_blob$ = MKL$(CLIP_INST(k).tint) + MKI$(n) + s + _IIF(CLIP_INST(k).aa, MKI$(1), "") ' (soft edges last: an older DRAW reads up to the lanes)
 END FUNCTION
 
 SUB CLIP_lanes_from_blob (k AS INTEGER, b AS STRING)
     DIM n AS INTEGER, j AS INTEGER, p AS LONG, L AS INTEGER, kl AS INTEGER, ml AS INTEGER
     IF k < 1 _ORELSE k > CLIP_INST_MAX THEN EXIT SUB
-    CLIP_lanes_clear k
+    CLIP_lanes_clear k: CLIP_INST(k).aa = 0
     IF LEN(b) < 6 THEN EXIT SUB
     CLIP_INST(k).tint = CVL(LEFT$(b, 4))
     n = CVI(MID$(b, 5, 2)): p = 7
@@ -594,6 +596,7 @@ SUB CLIP_lanes_from_blob (k AS INTEGER, b AS STRING)
         END IF
         p = p + 6 + kl + ml
     NEXT j
+    IF p + 1 <= LEN(b) THEN CLIP_INST(k).aa = (CVI(MID$(b, p, 2)) <> 0)
     CLIP_INST(k).dirty = TRUE
 END SUB
 
@@ -727,6 +730,21 @@ SUB CLIP_set (which AS INTEGER, v AS LONG)
     GUI_NEEDS_REDRAW% = TRUE
 END SUB
 
+''
+' The AA button on a clip layer: its cels turn and scale with soft edges or not. One undo step.
+SUB CLIP_aa_put (v AS INTEGER)
+    DIM k AS INTEGER, before AS STRING
+    k = CLIP_current%
+    IF k = 0 THEN EXIT SUB
+    IF (CLIP_INST(k).aa <> 0) = (v <> 0) THEN EXIT SUB
+    before = CLIP_state$(CURRENT_LAYER%)
+    CLIP_INST(k).aa = (v <> 0)
+    CLIP_rebuild CURRENT_LAYER%
+    CLIP_record before, "Anti-Aliasing"
+    BLEND_invalidate_cache
+    INVALIDATE_canvas
+END SUB
+
 FUNCTION CLIP_get& (which AS INTEGER)
     DIM k AS INTEGER
     k = CLIP_current%
@@ -841,10 +859,11 @@ FUNCTION CLIP_lane_set$ (k AS INTEGER, which AS INTEGER, v AS LONG)
         CASE 27: CLIP_LN_KEYS(k, L) = CLIP_lks_del$(ks, rel): CLIP_lane_set$ = "Clip Delete Key"
         CASE 28: CLIP_LN_KEYS(k, L) = "": CLIP_LN_MOD(k, L) = "": CLIP_lane_set$ = "Clip Clear Lane"
         CASE 29
-            DIM keepTint AS _UNSIGNED LONG
+            DIM keepTint AS _UNSIGNED LONG, keepAA AS INTEGER
             keepTint = CLIP_INST(k).tint: CLIP_lanes_clear k: CLIP_INST(k).tint = keepTint
             CLIP_lane_set$ = "Clip Clear Lanes"
-        CASE 30: IF LEN(CLIP_LANES_CLIPBOARD) THEN CLIP_lanes_from_blob k, CLIP_LANES_CLIPBOARD
+        CASE 30
+            IF LEN(CLIP_LANES_CLIPBOARD) THEN keepAA = CLIP_INST(k).aa: CLIP_lanes_from_blob k, CLIP_LANES_CLIPBOARD: CLIP_INST(k).aa = keepAA
             CLIP_lane_set$ = "Clip Paste Lanes"
         CASE 31: CLIP_INST(k).tint = v: CLIP_lane_set$ = "Clip Tint Colour"
     END SELECT

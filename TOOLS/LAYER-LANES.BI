@@ -21,6 +21,7 @@ DIM SHARED LL_ID(1 TO LL_MAX) AS LONG
 DIM SHARED LL_KEYS(1 TO LL_MAX, 1 TO LL_LANES) AS STRING ' 8-byte keys (CLIP-MATH): frame - 1 (2), value SINGLE (4), ease (2)
 DIM SHARED LL_MOD(1 TO LL_MAX, 1 TO LL_LANES) AS STRING  ' CLIP_mod_pack$ (20 bytes) or ""
 DIM SHARED LL_TINT(1 TO LL_MAX) AS _UNSIGNED LONG        ' the TINT lane's colour
+DIM SHARED LL_AA(1 TO LL_MAX) AS INTEGER                 ' turned and scaled with soft edges (new lanes: as the AA button)
 DIM SHARED LL_GEN AS LONG                                ' bumped on every lane change (display signatures)
 
 ' the display copy per layer slot (0 = none built)

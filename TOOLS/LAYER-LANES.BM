@@ -18,7 +18,7 @@ $INCLUDEONCE
 SUB LL_new_document ()
     DIM i AS INTEGER, L AS INTEGER
     FOR i = 1 TO LL_N
-        LL_ID(i) = 0: LL_TINT(i) = &HFFFFFFFF~&
+        LL_ID(i) = 0: LL_TINT(i) = &HFFFFFFFF~&: LL_AA(i) = 0
         FOR L = 1 TO LL_LANES: LL_KEYS(i, L) = "": LL_MOD(i, L) = "": NEXT L
     NEXT i
     LL_N = 0
@@ -54,7 +54,7 @@ FUNCTION LL_find% (id AS LONG, make AS INTEGER)
         IF LL_N >= LL_MAX THEN EXIT FUNCTION
         LL_N = LL_N + 1: i = LL_N
     END IF
-    LL_ID(i) = id: LL_TINT(i) = &HFFFFFFFF~&
+    LL_ID(i) = id: LL_TINT(i) = &HFFFFFFFF~&: LL_AA(i) = (CFG.ANTIALIAS% <> 0)
     FOR L = 1 TO LL_LANES: LL_KEYS(i, L) = "": LL_MOD(i, L) = "": NEXT L
     LL_find% = i
 END FUNCTION
@@ -130,14 +130,14 @@ FUNCTION LL_blob$ (e AS INTEGER)
             s = s + MKI$(L) + MKI$(LEN(LL_KEYS(e, L))) + LL_KEYS(e, L) + MKI$(LEN(LL_MOD(e, L))) + LL_MOD(e, L)
         END IF
     NEXT L
-    LL_blob$ = MKL$(LL_TINT(e)) + MKI$(n) + s
+    LL_blob$ = MKL$(LL_TINT(e)) + MKI$(n) + s + _IIF(LL_AA(e), MKI$(1), "") ' (soft edges last: an older DRAW reads up to the lanes)
 END FUNCTION
 
 SUB LL_from_blob (e AS INTEGER, b AS STRING)
     DIM n AS INTEGER, j AS INTEGER, p AS LONG, L AS INTEGER, kl AS INTEGER, ml AS INTEGER
     IF e < 1 _ORELSE e > LL_N THEN EXIT SUB
     FOR L = 1 TO LL_LANES: LL_KEYS(e, L) = "": LL_MOD(e, L) = "": NEXT L
-    LL_TINT(e) = &HFFFFFFFF~&
+    LL_TINT(e) = &HFFFFFFFF~&: LL_AA(e) = 0
     IF LEN(b) < 6 THEN EXIT SUB
     LL_TINT(e) = CVL(LEFT$(b, 4))
     n = CVI(MID$(b, 5, 2)): p = 7
@@ -153,6 +153,7 @@ SUB LL_from_blob (e AS INTEGER, b AS STRING)
         END IF
         p = p + 6 + kl + ml
     NEXT j
+    IF p + 1 <= LEN(b) THEN LL_AA(e) = (CVI(MID$(b, p, 2)) <> 0)
 END SUB
 
 ''
@@ -211,6 +212,19 @@ SUB LL_prune ()
         IF LL_ID(LL_N) <> 0 THEN EXIT DO
         LL_N = LL_N - 1
     LOOP
+END SUB
+
+''
+' The AA button on a layer with lanes: they turn and scale it with soft edges or not.
+SUB LL_aa_put (slot AS INTEGER, v AS INTEGER)
+    DIM e AS INTEGER, before AS STRING
+    e = LL_of%(slot)
+    IF LL_has%(e) = 0 THEN EXIT SUB
+    IF (LL_AA(e) <> 0) = (v <> 0) THEN EXIT SUB
+    before = LL_state$(slot)
+    LL_AA(e) = (v <> 0)
+    LL_changed
+    LL_record slot, before, "Anti-Aliasing"
 END SUB
 
 ''
@@ -423,7 +437,7 @@ SUB LL_xf (e AS INTEGER, f AS INTEGER, src AS LONG, dest AS LONG)
         EXIT SUB
     END IF
     pvx = LL_value!(e, CLIP_LANE_PVX, f): pvy = LL_value!(e, CLIP_LANE_PVY, f)
-    XF_draw src, dest, ox + pvx, oy + pvy, pvx, pvy, LL_value!(e, CLIP_LANE_SX, f) / 100, LL_value!(e, CLIP_LANE_SY, f) / 100, LL_value!(e, CLIP_LANE_ROT, f) * _PI / 180, z0, z0, z0, LL_value!(e, CLIP_LANE_OP, f) / 100, LL_value!(e, CLIP_LANE_TINT, f) / 100, LL_TINT(e), FALSE
+    XF_draw src, dest, ox + pvx, oy + pvy, pvx, pvy, LL_value!(e, CLIP_LANE_SX, f) / 100, LL_value!(e, CLIP_LANE_SY, f) / 100, LL_value!(e, CLIP_LANE_ROT, f) * _PI / 180, z0, z0, z0, LL_value!(e, CLIP_LANE_OP, f) / 100, LL_value!(e, CLIP_LANE_TINT, f) / 100, LL_TINT(e), FALSE, LL_AA(e)
 END SUB
 
 ''

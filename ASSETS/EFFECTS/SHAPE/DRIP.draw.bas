@@ -15,6 +15,7 @@
 '$UX:INPUT COLORS SELECT SHAPE|FG|COLOUR|BLOOD|SLIME|CHOCOLATE|HONEY SHAPE "COLOURS"
 '$UX:INPUT C1 COLOR #D02020 "COLOUR"
 '$UX:INPUT SEED RANGE 1 999 1 1 "SEED"
+'$UX:INPUT ANTIALIAS CHECK TRUE "ANTI-ALIAS"
 '$INCLUDE:'../FX-KIT.BI'
 
 DIM lenP!, thick!, amt!, variety!, bulb!, sag!, gloss!, cols$, dripC~&
@@ -97,7 +98,7 @@ FOR y& = 1 TO H& - 2
         i& = y& * W& + x&
         f! = F(i&)
         IF ins(i&) = 0 _ANDALSO f! < 0.5 _ANDALSO DC(i&) <> 0 THEN
-            cov! = FX_Clamp!(0.5 - f!, 0, 1)
+            cov! = FX_Cov!(0.5 - f!)
             ' the surface: flat at the middle of the run, turning down toward its edge
             q! = FX_Clamp!(-f! / _MAX(RL(i&), 1), 0, 1)
             gx! = (F(i& + 1) - F(i& - 1)) * 0.5: gy! = (F(i& + W&) - F(i& - W&)) * 0.5

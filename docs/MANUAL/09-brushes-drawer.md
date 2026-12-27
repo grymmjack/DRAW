@@ -160,7 +160,8 @@ starts, how fast it plays or where it sits at any time.
    flip the clip too.
 
 **Moving it:** the Move tool (`V`) drags the clip in a lightbox pane and every frame follows; the
-arrow keys nudge it 1 px. **Frames:** adding, inserting, deleting or reordering frames leaves the
+arrow keys nudge it 1 px. **Soft edges:** the toolbox's AA button on a clip layer says whether its
+cels turn and scale with soft edges; a new clip starts as the button is. **Frames:** adding, inserting, deleting or reordering frames leaves the
 clip layer alone and moves its IN / OUT with the frames around it.
 
 **What you can't do to it:** a clip layer's pixels are rebuilt from the clip, so painting on it,

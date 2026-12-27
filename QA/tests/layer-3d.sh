@@ -39,10 +39,10 @@ A="$(nums 1)"; drag $(vx_xy $((CX - 12)) $((CY + 6))) $(vx_xy $((CX - 42)) $((CY
 B="$(nums 1)"; [[ "$A" != "$B" && "$(num 1 2)" == 0 ]] && pass "a drag moves it over the ground: $B" || fail "drag: '$A' -> '$B'"
 screenshot "3d-moved"; k ctrl+z; is "$(nums 1)" "$A" "one step"; k ctrl+y; is "$(nums 1)" "$B" "Ctrl+Y"; k ctrl+z
 info "--- keys ---"
-hover $(vx_xy 80 60); T0="$(grep -m1 '^TOOL' "$VX_DUMP")"
+hover $(vx_xy 80 60); T0="$(grep -m1 '^PAINT ' "$VX_DUMP")"
 key r; wait_for 0.4 "R"; key y; wait_for 0.3 "Y"; type_text "45"; wait_for 0.3 "45"; hover $(vx_xy 81 60); wait_for 0.3 "render"; screenshot "3d-turning"; is "$(st 6)" 2 "R: turning"
 key Return; wait_for 0.6 "Enter"; vx_settle; is "$(num 1 5)" 45 "R Y 45 Enter"; is "$(st 6)" 0 "done"
-is "$(grep -m1 '^TOOL' "$VX_DUMP")" "$T0" "R did not pick the Rect tool"
+is "$(grep -m1 '^PAINT ' "$VX_DUMP")" "$T0" "R did not pick the Rect tool"
 key g; wait_for 0.4 "G"; key z; wait_for 0.3 "Z"; type_text "-1.5"; key Return; wait_for 0.6 "Enter"; vx_settle; is "$(num 1 3)" -1.5 "G Z -1.5"
 key s; wait_for 0.4 "S"; type_text "2"; wait_for 0.3 "2"; key Escape; wait_for 0.6 "Esc"; vx_settle; is "$(num 1 7)" 1 "S 2 Esc: as it was"
 k ctrl+z; is "$(num 1 3) $(num 1 5)" "0 45" "Ctrl+Z: the move only"; k ctrl+z; is "$(num 1 5)" 0 "and the turn"

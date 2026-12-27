@@ -337,6 +337,7 @@ Settings > CODE > **VARS** shows the same list inside DRAW. The prefixes:
 | `DO_C_APR` | Apron / border colour | RGBA `~&` |
 | `DO_FG` | The foreground (paint) colour | RGBA `~&` |
 | `DO_BG` | The background colour | RGBA `~&` |
+| `DO_AA` | The AA button is on: draw with soft edges | `-1` / `0` |
 | `DO_HAS_TM` | The document has a TEXTMODE layer | 0 / 1 |
 | `DO_HAS_RI` | A reference image is showing | 0 / 1 |
 | `DO_ZOOM` | Canvas zoom | SINGLE |

@@ -95,6 +95,7 @@ END FUNCTION
 ' MIX, the selection and the layer's transparency.
 FUNCTION FXW_render& (src AS LONG)
     DIM x0 AS LONG, y0 AS LONG, x1 AS LONG, y1 AS LONG
+    IMGADJ_SOFT = FXW_num%("ANTIALIAS") ' (0 for an effect without the box)
     SELECT CASE FXW.act
         CASE 2001: FXW_render& = IMAGE_ADJ_bright_contrast&(src, FXW_num%("BRIGHTNESS"), FXW_num%("CONTRAST"), FXW_num%("PRESERVEBLACKS"))
         CASE 2005: IF FXW_num%("BLURTYPE") >= 3 _ANDALSO ANIM_CV_rect%(x0, y0, x1, y1) = 0 THEN FXW_render& = FXW_blur_round&(src): EXIT FUNCTION ' (the lightbox: each frame round its own middle, below)
@@ -269,13 +270,23 @@ END SUB
 ''
 ' REMOVE BACKGROUND: THRESHOLD % of the longest distance between two colours (441).
 FUNCTION FXW_remove_bg& (src AS LONG)
-    DIM d AS INTEGER
+    DIM d AS INTEGER, r AS LONG, i AS LONG, n AS LONG, s AS _MEM, m AS _MEM, p AS _UNSIGNED LONG, o AS _OFFSET
     d = _MIN(441, INT(FXW_num%("THRESHOLD") * 4.41 + 0.5))
     IF FXW_num%("CONTIGUOUS") THEN
-        FXW_remove_bg& = GJ_IMGADJ_RemoveBackgroundContiguous(src, FXW_color~&("COLOR"), d)
+        r = GJ_IMGADJ_RemoveBackgroundContiguous(src, FXW_color~&("COLOR"), d)
     ELSE
-        FXW_remove_bg& = GJ_IMGADJ_RemoveBackground(src, FXW_color~&("COLOR"), d)
+        r = GJ_IMGADJ_RemoveBackground(src, FXW_color~&("COLOR"), d)
     END IF
+    IF IMGADJ_SOFT _ANDALSO r < -1 THEN ' the soft edges beside it: what they had of the color goes too (native/fill_soft.h)
+        s = _MEMIMAGE(src): m = _MEMIMAGE(r)
+        n = fls_find&(s.OFFSET, s.OFFSET, m.OFFSET, _WIDTH(r), _HEIGHT(r), FXW_color~&("COLOR"), 0, 0, _WIDTH(r) - 1, _HEIGHT(r) - 1)
+        FOR i = 0 TO n - 1
+            p = fls_mix~&(fls_c!(i), fls_e~&(i), 0): IF AA_PALQ THEN p = aap_fit~&(p, 0)
+            o = m.OFFSET + (fls_y&(i) * _WIDTH(r) + fls_x&(i)) * 4: _MEMPUT m, o, p
+        NEXT i
+        _MEMFREE s: _MEMFREE m
+    END IF
+    FXW_remove_bg& = r
 END FUNCTION
 
 ''
@@ -439,10 +450,15 @@ FUNCTION FXW_vals$ ()
     FXW_vals$ = s
 END FUNCTION
 
+' (ANTI-ALIAS: as the AA button is. A preset or a recorded step without it: off, as it was made.)
 FUNCTION FXW_defaults$ ()
     DIM i AS INTEGER, s AS STRING
-    FOR i = 1 TO FXW.n: s = s + FXW_NM(i) + "=" + FXW_DF(i) + CHR$(10): NEXT i
+    FOR i = 1 TO FXW.n: s = s + FXW_NM(i) + "=" + _IIF(FXW_NM(i) = "ANTIALIAS", FXW_aa$, FXW_DF(i)) + CHR$(10): NEXT i
     FXW_defaults$ = s
+END FUNCTION
+
+FUNCTION FXW_aa$ ()
+    FXW_aa$ = _IIF(CFG.ANTIALIAS%, "-1", "0")
 END FUNCTION
 
 ''
@@ -1104,6 +1120,7 @@ SUB FXW_open (act AS INTEGER)
     IF FXW_parse%(act) = 0 THEN STATUS_flash "THIS EFFECT'S WINDOW COULD NOT BE READ (ASSETS/UI/EFFECTS)": EXIT SUB
     FXW_take FXW_last$
     FOR i = 1 TO FXW.n
+        IF FXW_NM(i) = "ANTIALIAS" THEN FXW_V(i) = FXW_aa$
         IF FXW_TY(i) >= FXW_T_POINT THEN FXW_V(i) = FXW_DF(i) ' (a place, a palette, pairs: of the picture it was used on)
     NEXT i
     FXW_acts_take

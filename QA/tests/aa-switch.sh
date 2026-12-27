@@ -7,7 +7,7 @@
 #   2. right-click on it: ANTI-ALIASING and PALETTE ONLY, on / off rows, the menu stays open; the
 #      button shows a mark while PALETTE ONLY is on; the Edit menu has the row too
 #   3. a vector layer keeps its own; the other way round too
-#   (What it draws: aa-palette-only.sh.)
+#   (What it draws: aa-palette-only.sh. Layers that keep their own: aa-layers.sh.)
 # Dump: AASW shown tools palette counts warp-hard clone-smooth wand vector text pixel-perfect
 # QA-OPTIONS: WORKSPACE=default-2 TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE GRID_SNAP=FALSE DOCK_DUMP=QA/.dock-dump.txt ANTIALIAS=FALSE AA_PALETTE_ONLY=FALSE WARP_HARD_PIXELS=TRUE CLONE_SMOOTH=FALSE WAND_ANTIALIAS=FALSE VECTOR_ANTIALIAS=FALSE SNAP_ALL=FALSE DEFAULT_BRUSH_SIZE=4 DEFAULT_BRUSH_SHAPE=0
 # =============================================================================
@@ -54,6 +54,6 @@ vx_cmd "toggle anti-aliasing"; B="$(sw | cut -d' ' -f1)"
 [[ "$A" != "$B" ]] && pass "on the vector layer the button is that layer's ($A -> $B)" || fail "shown $A, then $B"
 w "$(sw | cut -d' ' -f2)" "$B" "... and the tools follow"
 key ctrl+shift+n; wait_for 0.8 "a pixel layer"; vx_settle
-V0="$(grep -m1 '^VECM' "$DK_DUMP" | cut -d' ' -f2)"; vx_cmd "toggle anti-aliasing"; vx_settle
-w "$(grep -m1 '^VECM' "$DK_DUMP" | cut -d' ' -f2)" "$V0" "pressed on a pixel layer: the vector layer keeps its look"
+V0="$(grep -m1 '^AAL' "$DK_DUMP")"; vx_cmd "toggle anti-aliasing"; vx_settle
+w "$(grep -m1 '^AAL' "$DK_DUMP")" "$V0" "pressed on a pixel layer: the vector layer keeps its look"
 vx_done

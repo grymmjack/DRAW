@@ -52,25 +52,32 @@ Task AAEV, branch `aa-everywhere`. Rick 2026-12-27: "go with your picks, start o
 1. **The switch.** (Done 2026-12-27.) One place that answers "is AA on here" and one that sets them all; right-click menu,
    Edit menu rows, the button's mark, PALETTE ONLY (`AA_PALETTE`), applied where a stroke, shape or
    transform is committed. Whole-number scaling stays crisp.
-2. **Layers remember.** Vector AA per layer, 3D and clips get the flag, `.draw` keeps it; a file without
-   it opens as today. Old documents are tested pixel for pixel.
-3. **Drawing.** 1 px freehand strokes, Fill under soft edges, Transform while dragging, Warp / CLONE /
-   wand on the switch, Move Brush turns.
-4. **Effects that bend**: WAVE, TWIRL, PINCH, KALEIDOSCOPE (sampling between pixels). Presets and
+2. **Layers remember.** (Done 2026-12-27.) Vector AA per layer (`draw:aa` on its `<svg>`), text as before,
+   `.draw` keeps it; a file without it opens as today. 3D and clips get their flag in step 6, with
+   their drawing.
+3. **Drawing.** (Done 2026-12-27.) 1 px freehand strokes (a click = one solid pixel), Fill under soft
+   edges (`native/fill_soft.h`), Transform while dragging (up to 40,000 px), Move Brush turns
+   (`native/xf_soft.h`), line end caps, a transparent 1 px line. Warp / CLONE / wand: step 1.
+4. **Effects that bend.** (Done 2026-12-27.) WAVE, TWIRL, PINCH, KALEIDOSCOPE (sampling between pixels). Presets and
    Actions made before keep AA off for that effect, so they give what they gave.
-5. **Effects that cut**: OUTLINE, GROW / SHRINK, STAINED GLASS, CRYSTALLIZE, MOSAIC, EXTRUDE, and a look
+5. **Effects that cut.** (Done 2026-12-27, `native/fx_soft.h`; BEVEL and CHROME move no edges: no box.) OUTLINE, GROW / SHRINK, STAINED GLASS, CRYSTALLIZE, MOSAIC, EXTRUDE, and a look
    at POINTILLIZE, BEVEL, CHROME, LONG SHADOW, REMOVE BACKGROUND.
-6. **Code effects, 3D and clips**: `DRAW_ANTIALIAS` told to every code effect / layer, the shipped ones
-   that draw edges use it; 3D drawn at a higher size and brought down before bands and outline.
+6. **Code effects, 3D and clips.** (Done 2026-12-27.) Every code layer / effect is told the button as
+   `DRAW_DO_AA`; the shipped ones that draw edges (GRID, HALFTONE, ICICLES, DRIP, WATER DROPS, SNOW,
+   LIGHTNING) have an ANTI-ALIAS box = `DRAW_ANTIALIAS`, starting as the button (they were always soft:
+   a preset or Action without it stays so). 3D: the scene's `aa=1`, drawn 3x as big (2x when huge) and
+   averaged after bands, dither and outline, whose line and pattern stay one real pixel; a big one
+   is hard while dragged. Clips and keyframe lanes: a flag each, last in their saved lanes.
 7. **A sweep test**: every tool and effect once with AA on (in-between colors there), once off (none, and
    the same picture as the build before), once with PALETTE ONLY (no color outside the palette).
 
 ## Found on the way
 
 - The Line tool's plain 1 px line skipped AA unless a selection or a paint mode was active: fixed in step 1.
-- Step 1 keeps vector AA per document: pressed on a pixel layer, a document with vector layers keeps
-  their look, and new vector layers in it get that too. Step 2 makes it per layer.
-- The Line tool's spokes and end caps, and a transparent 1 px line: look at them in step 3.
+- New text layers ignored the AA setting (always hard): fixed in step 2 (`AA_TEXT_NEW`).
+- The Line tool's end caps painted outside the selection and through the opacity lock: fixed in step 3.
+- FILL EVERY LAYER (`FILL_flood_global`) replaces a color everywhere, on each layer: it keeps its hard
+  way, there is no one edge to go under.
 
 ## Risks
 

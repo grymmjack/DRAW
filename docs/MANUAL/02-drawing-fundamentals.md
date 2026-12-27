@@ -85,7 +85,7 @@ Every slider has a number beside it: click it, type and press `Enter` (sums like
 
 Opacity by pressure shows live as you draw. Going over the same spot again never builds the paint up past the strongest pressure you used there.
 
-**The anti-aliasing button.** The AA button in the toolbox (also **Edit → ANTI-ALIASING**) turns soft edges on or off everywhere at once: the drawing tools, new vector objects and new text, the Warp tool, a scaled CLONE copy, and the Magic Wand's edge. Each of those keeps its own setting, so you can still change one by itself afterwards; the next press of the button sets them all again. When the current layer is a vector or text layer, the button also shows and changes that layer. Your other layers keep the look they have. Turning PIXEL PERFECT on turns anti-aliasing off, and the other way round.
+**The anti-aliasing button.** The AA button in the toolbox (also **Edit → ANTI-ALIASING**) turns soft edges on or off everywhere at once: the drawing tools, new vector objects and new text, the Warp tool, a scaled CLONE copy, and the Magic Wand's edge. Each of those keeps its own setting, so you can still change one by itself afterwards; the next press of the button sets them all again. When the current layer is a vector, text, 3D or clip layer, the button also shows and changes that layer, and one undo takes that back. Your other layers keep the look they have, and so does a picture you made before: each of those layers remembers its own setting in the .draw file. A layer with keyframe lanes remembers one for how its lanes turn and scale it; the button on that layer sets it as well. Turning PIXEL PERFECT on turns anti-aliasing off, and the other way round.
 
 Right-click the button for its menu:
 
@@ -93,6 +93,10 @@ Right-click the button for its menu:
 - **PALETTE ONLY**: soft edges use only the colors in your palette. Where paint meets paint, the in-between pixel takes the palette color closest to the mix. Where paint meets nothing, there is no in-between: a pixel that is at least half covered is solid, the rest stay clear. The Spray tool sprays plain dots instead of its soft airbrush. The button shows three small color chips while this is on. It's also at **Edit → ANTI-ALIASING: PALETTE ONLY**.
 
 With anti-aliasing on, making something exactly 2, 3, 4 or more times as big keeps its pixels crisp. Every other size is smoothed.
+
+The **Fill** tool runs in under soft edges when anti-aliasing is on, so no pale rim is left between a smooth shape and the new color. TOLERANCE works as before.
+
+With a 1 px brush, a stroke is smooth and a single click is one solid pixel.
 
 With **Antialias** on and a round brush, a pen stroke sizes smoothly through every width - 1, 2, 3, 4 px and the fractions between - instead of jumping between odd sizes, and thin parts of the stroke (down to 1px) stay soft-edged. Overlapping parts of one stroke never darken each other. With Antialias off, pen strokes stay crisp whole-pixel circles.
 

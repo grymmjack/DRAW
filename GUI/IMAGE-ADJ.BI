@@ -95,6 +95,21 @@ DIM SHARED LAST_FX_LAYER      AS INTEGER
 ' the blend itself as a new "last effect".
 DIM SHARED FX_IN_BLEND        AS INTEGER
 
+' The effect being worked out draws soft edges (its ANTI-ALIAS box; FXW_render& sets it): the ones
+' that bend or cut then go through native/fx_soft.h
+DIM SHARED IMGADJ_SOFT AS INTEGER
+DECLARE LIBRARY "../native/fx_soft"
+    SUB fxs_bend (BYVAL src AS _OFFSET, BYVAL dst AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG, BYVAL kind AS LONG, BYVAL p1 AS LONG, BYVAL p2 AS LONG, BYVAL mx AS LONG, BYVAL my AS LONG, BYVAL pal AS LONG)
+    SUB fxs_edge (BYVAL src AS _OFFSET, BYVAL dst AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG, BYVAL mode AS LONG, BYVAL t AS LONG, BYVAL col AS _UNSIGNED LONG, BYVAL pal AS LONG)
+    SUB fxs_cells (BYVAL src AS _OFFSET, BYVAL dst AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG, BYVAL cs AS LONG, BYVAL lead AS LONG, BYVAL pal AS LONG)
+    SUB fxs_mosaic (BYVAL dst AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG, BYVAL id AS _OFFSET, BYVAL col AS _OFFSET, BYVAL cn AS _OFFSET, BYVAL sx AS _OFFSET, BYVAL sy AS _OFFSET, BYVAL shape AS LONG, BYVAL tw AS LONG, BYVAL th AS LONG, BYVAL cols AS LONG, BYVAL rows AS LONG, BYVAL lw AS LONG, BYVAL lineCol AS _UNSIGNED LONG, BYVAL pal AS LONG)
+    SUB fxs_dots (BYVAL src AS _OFFSET, BYVAL dst AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG, BYVAL ds AS LONG, BYVAL pal AS LONG)
+    SUB fxs_cast (BYVAL src AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG, BYVAL length AS LONG, BYVAL vx AS DOUBLE, BYVAL vy AS DOUBLE, BYVAL cov AS _OFFSET, BYVAL dist AS _OFFSET)
+    SUB fxs_ex_begin (BYVAL ground AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG)
+    SUB fxs_ex_block (BYVAL x1 AS LONG, BYVAL y1 AS LONG, BYVAL x2 AS LONG, BYVAL y2 AS LONG, BYVAL hgt AS LONG, BYVAL ox AS LONG, BYVAL oy AS LONG, BYVAL c AS _UNSIGNED LONG)
+    SUB fxs_ex_end (BYVAL dst AS _OFFSET, BYVAL pal AS LONG)
+END DECLARE
+
 ' Noise for the effects (native/noise_hash.h): 0..1 / 0..1023 at a place, smooth between places
 DECLARE LIBRARY "../native/noise_hash"
     FUNCTION gj_noise! (BYVAL x AS LONG, BYVAL y AS LONG, BYVAL seed AS LONG)

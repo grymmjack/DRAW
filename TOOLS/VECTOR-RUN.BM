@@ -81,6 +81,29 @@ SUB VECX_store (slot AS INTEGER)
 END SUB
 
 ''
+' TRUE when vector layer slot has soft edges (no vector layer: what a new one gets).
+FUNCTION VECX_aa% (slot AS INTEGER)
+    DIM k AS INTEGER, a AS INTEGER
+    a = -1: k = CLAY_of%(slot)
+    IF k THEN IF CLAY(k).kind = CLAY_KIND_VECTOR THEN a = VEC_aa_of%(CLAY_VALS(k))
+    IF a < 0 THEN VECX_aa% = (CFG.VECTOR_ANTIALIAS% <> 0) ELSE VECX_aa% = (a <> 0)
+END FUNCTION
+
+''
+' Vector layer slot with soft edges or without, one undo step. FALSE = it was so already.
+FUNCTION VECX_aa_put% (slot AS INTEGER, v AS INTEGER)
+    DIM k AS INTEGER, before AS STRING
+    IF VECX_is%(slot) = 0 THEN EXIT FUNCTION
+    k = CLAY_of%(slot): IF VEC_aa_of%(CLAY_VALS(k)) = ABS(v <> 0) THEN EXIT FUNCTION
+    before = CLAY_state$(slot)
+    CLAY_VALS(k) = VEC_aa_in$(CLAY_VALS(k), ABS(v <> 0))
+    VECX_render slot
+    CLAY_record slot, before, "Anti-Aliasing"
+    CANVAS_DIRTY% = TRUE: SCENE_DIRTY% = TRUE
+    VECX_aa_put% = -1
+END FUNCTION
+
+''
 ' A change to the model starts (once per change: a drag calls it on its first move).
 SUB VECX_begin (slot AS INTEGER)
     IF LEN(VECX_BEFORE) = 0 THEN VECX_BEFORE = CLAY_state$(slot)
@@ -164,6 +187,7 @@ FUNCTION VECX_add_layer% (svg AS STRING, nm AS STRING)
     END IF
     CLAY(k).kind = CLAY_KIND_VECTOR
     CLAY_VALS(k) = _IIF(LEN(svg), "SVG=" + svg, VECX_blank$)
+    IF VEC_aa_of%(CLAY_VALS(k)) < 0 THEN CLAY_VALS(k) = VEC_aa_in$(CLAY_VALS(k), ABS(CFG.VECTOR_ANTIALIAS% <> 0)) ' (a new one: as the AA button)
     CLAY_record li, before, "Vector Layer"
     HISTORY_end_group
     VECX_render li

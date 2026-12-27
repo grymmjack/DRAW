@@ -153,6 +153,12 @@ i = 2: check "class + id + place", VEC_f$(VEC_O(i).p1) + " " + VEC_f$(VEC_O(i).p
 check "inherited fill", HEX$(VEC_O(3).fc), "FFFFFF00"
 VEC_grad_get VEC_O(5).fg: check "gradient by href on the box", VEC_f$(VEC_G.x1) + " " + VEC_f$(VEC_G.y1) + " " + VEC_f$(VEC_G.y2) + STR$(VEC_G.n) + " " + HEX$(VEC_GS(1).col), "2 4 12 2 800000FF"
 check "use", VEC_f$(VEC_O(7).p1) + " " + VEC_f$(VEC_O(7).p3) + " " + HEX$(VEC_O(7).fc), "10 2 FFFF0000"
+' each layer's own soft / hard edges: draw:aa on its <svg>
+VEC_clear 20, 20: check "edges: not said", STR$(VEC_AA) + STR$(INSTR(VEC_svg$(VEC_SVG_DRAW), "draw:aa")), "-1 0"
+VEC_AA = 0: s = VEC_svg$(VEC_SVG_DRAW): VEC_AA = 1: w = VEC_read%(s, 0, 0): check "edges: hard, written and read", STR$(VEC_aa_of%(s)) + STR$(VEC_AA) + STR$(INSTR(VEC_svg$(0), "draw:aa")), " 0 0 0"
+t = VEC_aa_in$(s, 1): w = VEC_read%(t, 0, 0): check "edges: soft put in", STR$(VEC_aa_of%(t)) + STR$(VEC_AA) + STR$(LEN(t) - LEN(s)), " 1 1 0"
+t = VEC_aa_in$("<?xml version='1.0'?><svg width='9' height='9'><g/></svg>", 0): check "edges: into a foreign file, once", STR$(VEC_aa_of%(t)) + STR$(VEC_aa_in$(t, 0) = t), " 0-1"
+check "edges: only the <svg> tag counts", STR$(VEC_aa_of%("<svg width='1'><g draw:aa='1'/></svg>")), "-1"
 w = VEC_read%("<html>", 0, 0): check "nothing to read", STR$(w) + VEC_ERR, " 0no <svg> in it"
 VEC_clear 20, 20: w = VEC_read_piece%("<path d='M0 0L5 5'/><rect width='2' height='2'/>"): check "a piece", STR$(w) + STR$(VEC_O(2).sel), " 2-1"
 

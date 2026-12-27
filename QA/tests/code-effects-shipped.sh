@@ -80,6 +80,16 @@ for f in "${FS_LIST[@]}"; do
         pass "$f: runs (${secs:0:4} s, $diffpx pixels changed)"
     else fail "$f: size [$sz] changed [$diffpx] time ${secs:0:4} s"; fi
 done
+# ANTI-ALIAS off (DRAW_ANTIALIAS=0): fewer colors than with it; not said = as with it on
+for n in GRID HALFTONE; do
+    [[ -x "$FS_DIR/bin/$n" ]] || continue
+    for a in on:1 off:0; do
+        env -u DISPLAY DRAW_INPUT="$FS_IN" DRAW_DO_FG=4294967295 DRAW_DO_BG=4278190080 DRAW_KIND=HEX DRAW_ANGLE=20 DRAW_ANTIALIAS="${a#*:}" timeout -k 5 30 "$FS_DIR/bin/$n" "$FS_DIR/aa-${a%:*}.png" </dev/null >/dev/null 2>&1
+    done
+    env -u DISPLAY DRAW_INPUT="$FS_IN" DRAW_DO_FG=4294967295 DRAW_DO_BG=4278190080 DRAW_KIND=HEX DRAW_ANGLE=20 timeout -k 5 30 "$FS_DIR/bin/$n" "$FS_DIR/aa-none.png" </dev/null >/dev/null 2>&1
+    on=$("$MAGICK" identify -format '%k' "$FS_DIR/aa-on.png"); off=$("$MAGICK" identify -format '%k' "$FS_DIR/aa-off.png"); same=$("$MAGICK" compare -metric AE "$FS_DIR/aa-on.png" "$FS_DIR/aa-none.png" null: 2>&1 | cut -d' ' -f1)
+    (( on > off )) && [[ "$same" == 0 ]] && pass "$n: ANTI-ALIAS on $on colors, off $off; not said = on" || fail "$n: ANTI-ALIAS on $on colors, off $off, not said differs in $same"
+done
 FS_SHEET="$FS_DIR/sheet.png"
 ( cd "$FS_DIR/out" && ls *.png >/dev/null 2>&1 && "$MAGICK" montage -background '#404040' -label '%t' *.png -geometry +2+2 -tile 6x "$FS_SHEET" 2>/dev/null ) || true; [[ -n "${FS_SHEET_COPY:-}" && -f "$FS_SHEET" ]] && cp "$FS_SHEET" "$FS_SHEET_COPY"
 
