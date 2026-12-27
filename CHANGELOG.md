@@ -10,6 +10,7 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **TEXTMODE pages have real frames** (manual Ch. 7). Adding, copying, moving and deleting frames takes the characters along; typing in a frame stays in it; CANVAS and FONT set the size of every frame. Saving a text file asks whether it is this frame or all of them side by side.
 - Fixed: drawing in frame 2 of a TEXTMODE page made a new layer and cut the canvas back to one page, so the frame went dark and EXPORT ANSIMATION said it was not on the sheet.
 - Fixed: CANVAS 80X25 on a page saved 81 columns wide left its frames at 81, or cleared the page.
+- VIEW > PANELS dims the panels whose kind of layer is not in the document (3D, FILL AND STROKE, RIP, TELETEXT, SHADER, CODE). Resting on one says why and how to get such a layer; MODEM PREVIEW does the same.
 - **Scrollbars are brighter** in both themes, so they stand out on gray panes, and light up under the mouse. A theme's `PANEL_SCROLLBAR_THUMB` colors them in every window.
 - Fixed: EXPORT forgot which system was picked when a setting changed: a `.bmp` or `.gif` for a PC screen was not resized, and `{system}` in a file name came out as 0.
 - **CONVERT TO PETSCII: a slider for each character you picked** (manual Ch. 7). Pick a few under CHARACTERS, and BLOCKS shows each with how much of the picture it gets: 0% none, 100% everywhere. On / off, lock and RESET as for ANSI; presets keep it.
@@ -31,7 +32,8 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **The BROWSER panel keeps the widths of its panes**, also in a workspace. The lines between the panes show three dots where they can be dragged, in OPEN and SAVE too.
 - Fixed: with the wheel, one tick in went to 100% from any zoom between 25% and 100%, however many ticks you had gone out. In and out take the same steps now: 25, 50, 75, 100, 200%...
 - Fixed: the text in FIND, the path and other tall text boxes sat too high; it is in the middle now.
-- Fixed: ADD NOISE with MONOCHROME showed bands and a repeating pattern. The same fault put a grid of bricks into CLOUDS, WOOD, MARBLE, film grain and every other texture; they are random now, so a texture looks different from before with the same SEED.
+- Fixed: ADD NOISE with MONOCHROME showed bands and a repeating pattern, and so did film grain; the noise is random now.
+- **The RENDER, SHAPE and TEXTURE effects marked (WIP) are gone from the EFFECTS menu.** Their code effect versions do more and have presets: the RENDER, SHAPE and TEXTURE lists under them in the same menu (manual Ch. 23, needs QB64-PE). BEVEL, CHROME, the glows and the shadows are under LAYER FX, TWIRL under DISTORT. A recorded action skips a step with one of the old ones.
 - **Panels and bars have the same buttons, boxes and sliders as the new windows**: HISTORY, ACTIONS, INSPECTOR, CHARACTER MAP, SWATCHES, 3D COLOR SPACE, MYPAINT BRUSHES, BRUSH PALETTE, ANIMATION, DRAW STRING, LAYERS, WORKFLOW BUTTONS, Tool Options, the Text bar, the lightbox's transport bar, MODEM PREVIEW and full screen animation. Every button lights under the mouse, and a theme's colors reach all of them.
 - **The command palette**: the mouse moves the highlight, a bar at the right shows where you are in the list, and it says so when nothing is found.
 - Command names are shown in full in the command palette and CUSTOMIZE TOOLBARS; 99 of them were cut off.

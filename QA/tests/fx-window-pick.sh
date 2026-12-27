@@ -6,7 +6,7 @@
 #      does not; MIDDLE takes it back; the window opens without a point, Ctrl+F keeps it
 #   2. REMOVE BACKGROUND: a click takes that color of the picture; OK removes it, one undo step
 #   3. MOSAIC: SHAPE is a list, SEED shows for VORONOI and RANDOM only, GROUT's rows with GROUT
-#   4. steps recorded before the window: TEXMIX is MIX, a switch at -1 is the second choice
+#   4. steps recorded before the window: a switch at -1 is the second choice
 #
 # QA-OPTIONS: DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
 # QA-LAUNCH: self   (a data folder and a picture of its own)
@@ -66,9 +66,6 @@ play() { # NAME ID PARAMS...
     [[ -f "$W/$1.png" ]] || fail "$1: $(tail -1 "$W/$1.txt")"
 }
 ae() { magick compare -metric AE "$W/$1.png" "$W/$2.png" null: 2>&1 | awk '{print $1}'; }
-play full 2272 P1=8; play old 2272 P1=8 TEXMIX=40; play new 2272 P1=8 MIX=40
-fx_is "$(ae old new)" 0 "BRICK WALL: TEXMIX=40 is MIX 40"
-[[ "$(ae old full)" != 0 ]] && pass "... not the whole effect" || fail "TEXMIX=40 did nothing"
 play down 2126 HEIGHT=6 DIRECTION=-1; play down1 2126 HEIGHT=6 DIRECTION=1; play up 2126 HEIGHT=6 DIRECTION=0
 fx_is "$(ae down down1)" 0 "BEVEL: DIRECTION=-1 is DOWN"
 [[ "$(ae down up)" != 0 ]] && pass "... not UP" || fail "DIRECTION did nothing"

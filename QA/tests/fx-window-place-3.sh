@@ -12,16 +12,9 @@ info "=== Effect windows: the preview is the result, part 3 ==="
 fx_place_start
 fx_place \
     "emboss...|EMBOSS" \
-    "motion trail...|MOTION-TRAIL" \
-    "brick wall...|BRICK-WALL" \
-    "stone wall...|STONE-WALL" \
-    "rust...|RUST" \
     "glow...|GLOW" \
     "pinch / bulge...|PINCH" \
-    "lens flare...|LENS-FLARE" \
-    "render grid...|RENDER-GRID" \
     "extrude...|EXTRUDE" \
-    "snow...|SNOW" \
     "pixelate...|PIXELATE"
 assert_no_crash
 fx_sweep_end

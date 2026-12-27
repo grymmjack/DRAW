@@ -13,15 +13,9 @@ fx_place_start
 fx_place \
     "grow / shrink...|GROW-SHRINK" \
     "long shadow...|PERSPECTIVE-SHADOW" \
-    "marble...|MARBLE" \
-    "weave...|WEAVE" \
-    "diamond plate...|DIAMOND-PLATE" \
-    "terrain...|TERRAIN" \
     "twirl...|TWIRL" \
     "mosaic / tessellate...|MOSAIC" \
-    "render sky...|RENDER-SKY" \
     "wave / ripple...|WAVE" \
-    "fire...|FIRE" \
     "vignette...|VIGNETTE" \
     "outer glow...|OUTER-GLOW"
 assert_no_crash
