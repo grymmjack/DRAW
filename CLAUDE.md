@@ -244,6 +244,8 @@ These reflect real bugs that have shipped. Read `.claude/instructions/draw-proje
 
 29. **Never use `_MOUSEX` / `_MOUSEY` raw: `MOUSE_px%(_MOUSEX)`.** They are DOUBLE with a fraction ([macOS] half pixels on a Retina screen), and `\` rounds its operands (`511.5 \ 1` = 512), as does storing one in an INTEGER: every other column drew one pixel to the right. Test `mouse-half-pixel.sh` (2026-12-24).
 
+30. **Paste through `UX_clip_text$`, never `_CLIPBOARD$`** [Linux]: QB64-PE's clipboard code can miss the other program's answer, wait 1.0 s and return the text it had before (`clipboard-stale` in `DEV/UPSTREAM.md`). Test `paste-new-text.sh` forces it (2026-12-27).
+
 ## Adding a new tool
 
 1. `TOOLS/MYTOOL.BI` — `TYPE`, `DIM SHARED`, init call
