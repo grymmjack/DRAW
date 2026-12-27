@@ -186,3 +186,4 @@
 - [Never search the whole disk](never-search-whole-disk.md) — no `find /`: repo first, then one named folder, then ask Rick (10 TB USB drive)
 - [QA: grey snapshot compare](qa-grey-snapshot-compare.md) — magick compares in grey when the first PNG is grey only; false results on Mac runs before 2026-12-26
 - [QA: flaky is often real](qa-flaky-is-often-real.md) — repeat + log who writes the state before blaming timing
+- [QA runs have their own data folder](qa-own-data-folder.md) — a copy per run, no last used effect values; serial runs need the binary in the checkout
