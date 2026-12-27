@@ -440,7 +440,9 @@ dk_clip_put() { # TEXT
     if [[ -e /dev/clipboard ]]; then printf '%s' "$1" > /dev/clipboard
     elif command -v pbcopy >/dev/null 2>&1; then printf '%s' "$1" | pbcopy
     else printf '%s' "$1" | xclip -selection clipboard -i >/dev/null 2>&1; fi
-    sleep 0.2
+    # (xclip takes the clipboard over in the background: until it is there, a paste reads the old text)
+    local i want; want="$(printf '%s' "$1" | tr -d '\r')"
+    for i in $(seq 1 20); do sleep 0.2; [[ "$(dk_clip_get | tr -d '\r')" == "$want" ]] && break; done
 }
 # a path as DRAW gets it: [Windows] C:/... for Git Bash's /c/...
 dk_native() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
