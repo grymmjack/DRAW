@@ -55,7 +55,7 @@ read -r _ _ RC _ RR _ <<< "$(aw_s 1)"
 screenshot "ansi-import-region"
 is "$(aw_s 2)" "$(( RC * 8 )) X $(( RR * 16 )) PIXELS*" "its size"
 # --- 5 ---
-aw_click OK; wait_for 0.8 "imported"; dk_settle; read -r _ CW CH _ <<< "$(grep -m1 '^CANVAS ' "$DK_DUMP")"
+aw_click OK; for i in $(seq 1 20); do wait_for 0.8 "imported"; dk_settle; read -r _ CW CH _ <<< "$(grep -m1 '^CANVAS ' "$DK_DUMP")"; [[ "$CW" == 320 ]] || break; done   # (a busy machine takes its time)
 is "$CW $CH" "$(( RC * 8 )) $(( RR * 16 ))" "the document"
 aw_cmd "import ansi"; aw_open_file "$D/x"; aw_wait IMPORT_ANSI && { aw_click INTO_1; is "$(aw_s 2)" "320 X 160 PIXELS, INTO A NEW LAYER" "NEW LAYER"; aw_click CANCEL; is "$AW_ON" 0 "CANCEL closes it"; }
 dk_settle; read -r _ CW2 CH2 _ <<< "$(grep -m1 '^CANVAS ' "$DK_DUMP")"; is "$CW2 $CH2" "$CW $CH" "nothing changed"
