@@ -95,6 +95,7 @@ fx_sweep() {
         bad=""
         while IFS= read -r l; do
             n="$(sed -n 's/.* name="\([^"]*\)".*/\1/p' <<< "$l")"; v="$(sed -n 's/.* value="\([^"]*\)".*/\1/p' <<< "$l")"
+            [[ "$l" == *'type="gradient"'* ]] && continue # (its default is the drawer's gradient)
             [[ "$(fx_v "$n")" == "$v" ]] || bad="$bad $n=$(fx_v "$n") (not $v)"
             [[ "$l" == *show-if* ]] || fx_box "$n" || fx_box "${n}0" || fx_box "USE_$n" || bad="$bad $n (no control)"
         done < <(grep '<label>' "$DRAW_ROOT/ASSETS/UI/effects/$f.html")

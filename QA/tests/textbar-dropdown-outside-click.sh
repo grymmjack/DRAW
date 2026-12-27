@@ -49,6 +49,13 @@ else
         if (( ${#PL[@]} >= 2 )); then
             read -r _ _ FX FY FW FH <<< "${PL[1]}"
             info "folder flyout at $FX,$FY ${FW}x$FH"
+            # the samples fill in over a few frames: at rest the list is as wide as when the mouse moves on
+            wait_for 1.0 "samples"; dk_settle; read -r _ _ FX FY FW FH <<< "$(grep '^POPUP textbar' "$DK_DUMP" | sed -n 2p)"
+            snap_region $(( FX )) $(( FY + 1 )) $(( FW + 60 )) $(( FH - 2 )) "samples-rest"; A="$SNAP_RESULT"
+            hover $(( LX + LW / 2 + 3 )) $(( LY + 8 )); wait_for 0.5 "a nudge"; dk_settle; W2=$(grep '^POPUP textbar' "$DK_DUMP" | sed -n 2p | cut -d' ' -f5)
+            snap_region $(( FX )) $(( FY + 1 )) $(( FW + 60 )) $(( FH - 2 )) "samples-nudge"
+            [[ "$W2" == "$FW" ]] && pass "the font samples' list has its width at rest ($FW)" || fail "at rest $FW wide, $W2 after the mouse moved"
+            assert_regions_same "$A" "$SNAP_RESULT" "and all its samples"
             hover $(( FX + FW / 2 )) $(( FY - 3 )); wait_for 0.4 "phantom row"
             closed_after_canvas_click "folder-phantom" "$CX" "$CY"
         else

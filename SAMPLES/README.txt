@@ -17,6 +17,9 @@ SYSTEMS/PETSCII/          WORMY-CHRISTMAS as a .DRAW, a C64 .seq and a .petmate 
 3D/HOUSE.obj, 3D/SHIP.obj Models for a 3D layer. Open one: a picture of it you can turn, light and
                           outline (LAYER PROPERTIES).
 
+COLOR-TEST/CHARTS/        Test charts with known colors: grays, hues, bars, skins, fine detail.
+COLOR-TEST/PHOTOS/        Free photos and screenshots, one of each type (CREDITS.md: authors, licenses).
+
 SHADERS/CHECKERS.frag     A first shader to change: open it, drag its center, press EDIT SOURCE.
 
 Where to find more (other people's art: see each place for its terms, none is

@@ -74,7 +74,8 @@ END SUB
 SUB CS3D_layout ()
     DIM cw AS INTEGER, rest AS INTEGER, w AS INTEGER, vh AS INTEGER
     cw% = CS3D_view_nat_h%
-    rest% = C3D_STATE.h - C3D_STATE.vh ' the rows + readouts under the view
+    CS3D_form 0
+    rest% = PUX_fit_h%(DP_CS3D, FPANEL_fit_size%(cw% + FPANEL.pad% * 2, CS3D.fitW%)) ' the controls + readouts under the view
     CS3D.bodyX% = FPANEL.pad%
     CS3D.bodyY% = FPANEL.titleH% + FPANEL.pad%
     CS3D.natW%  = cw% + FPANEL.pad% * 2
@@ -84,7 +85,7 @@ SUB CS3D_layout ()
     IF vh% > w% * 3 \ 2 THEN vh% = _MAX(cw%, w% * 3 \ 2)
     C3D_resize w%, vh%
     CS3D.panelW% = C3D_STATE.w + FPANEL.pad% * 2
-    CS3D.panelH% = CS3D.bodyY% + C3D_STATE.h + FPANEL.pad% \ 2
+    CS3D.panelH% = CS3D.bodyY% + C3D_STATE.vh + rest% + FPANEL.pad% \ 2
 END SUB
 
 ' The natural (square) 3D view: the shared panel width inside the padding
@@ -298,7 +299,9 @@ SUB CS3D_render ()
     DIM oldFont AS LONG : oldFont& = FPANEL_begin&
     CLS , THEME.PANEL_bg~&
     FPANEL_title_bar CS3D.panelW%, "3D COLOR SPACE", closeHover%
-    _PUTIMAGE (CS3D.bodyX%, CS3D.bodyY%), C3D_STATE.imgHandle
+    _PUTIMAGE (CS3D.bodyX%, CS3D.bodyY%), C3D_STATE.imgHandle, , (0, 0)-(C3D_STATE.w - 1, C3D_STATE.vh - 1) ' (the solid; the widget's own rows under it are the form's here)
+    CS3D_form _IIF(C3D_STATE.hoverOn, C3D_STATE.hover, C3D_STATE.cur)
+    PUX_draw DP_CS3D, 0, CS3D.bodyY% + C3D_STATE.vh, CS3D.panelW%, CS3D.panelH% - CS3D.bodyY% - C3D_STATE.vh
     FPANEL_frame CS3D.panelW%, CS3D.panelH%
     _FONT oldFont&
     _DEST oldDest&
@@ -396,7 +399,13 @@ SUB CS3D_mouse_input (wheelDelta AS INTEGER)
 
     DIM wasDirty AS INTEGER, hoverWas AS _UNSIGNED LONG, hoverOnWas AS INTEGER, hoverBtnWas AS INTEGER
     hoverWas~& = C3D_STATE.hover : hoverOnWas% = C3D_STATE.hoverOn : hoverBtnWas% = C3D_STATE.hoverBtn
-    C3D_input_mouse nativeX% - CS3D.bodyX%, nativeY% - CS3D.bodyY%, wb1%, wb2%, wheel%
+    IF C3D_STATE.dragging = C3D_DRAG_NONE _ANDALSO nativeY% >= CS3D.bodyY% + C3D_STATE.vh THEN ' (under the view: the form's)
+        IF justPressed% AND overPanel% THEN PUX_press DP_CS3D
+        IF wheel% THEN PUX_wheel DP_CS3D, wheel%
+        C3D_input_mouse -1, -1, 0, 0, 0
+    ELSE
+        C3D_input_mouse nativeX% - CS3D.bodyX%, nativeY% - CS3D.bodyY%, wb1%, wb2%, wheel%
+    END IF
     wasDirty% = C3D_STATE.dirty
 
     IF C3D_STATE.changed THEN
@@ -409,17 +418,89 @@ SUB CS3D_mouse_input (wheelDelta AS INTEGER)
     END IF
 
     ' Persist view changes (space/view/slice/rotation/zoom) into CFG.
-    IF wasDirty% THEN
-        CFG.COLOR_SPACE_3D_SPACE%    = C3D_STATE.spaceId
-        CFG.COLOR_SPACE_3D_VIEW%     = C3D_STATE.viewMode
-        CFG.COLOR_SPACE_3D_SLICE_ON% = C3D_STATE.sliceOn
-        CFG.COLOR_SPACE_3D_SLICE%    = INT(C3D_STATE.slice * 100 + 0.5)
-        CFG.COLOR_SPACE_3D_YAW%      = INT(C3D_STATE.yaw) MOD 360
-        CFG.COLOR_SPACE_3D_PITCH%    = INT(C3D_STATE.pitch)
-        CFG.COLOR_SPACE_3D_ZOOM%     = INT(C3D_STATE.zoom * 100 + 0.5)
-    END IF
+    IF wasDirty% THEN CS3D_keep_view
 
     IF wasDirty% OR C3D_STATE.changed OR hoverWas~& <> C3D_STATE.hover OR hoverOnWas% <> C3D_STATE.hoverOn OR hoverBtnWas% <> C3D_STATE.hoverBtn THEN
         SCENE_DIRTY% = TRUE : FRAME_IDLE% = FALSE
     END IF
 END SUB
+
+' The view as it is now into CFG.
+SUB CS3D_keep_view ()
+    CFG.COLOR_SPACE_3D_SPACE%    = C3D_STATE.spaceId
+    CFG.COLOR_SPACE_3D_VIEW%     = C3D_STATE.viewMode
+    CFG.COLOR_SPACE_3D_SLICE_ON% = C3D_STATE.sliceOn
+    CFG.COLOR_SPACE_3D_SLICE%    = INT(C3D_STATE.slice * 100 + 0.5)
+    CFG.COLOR_SPACE_3D_YAW%      = INT(C3D_STATE.yaw) MOD 360
+    CFG.COLOR_SPACE_3D_PITCH%    = INT(C3D_STATE.pitch)
+    CFG.COLOR_SPACE_3D_ZOOM%     = INT(C3D_STATE.zoom * 100 + 0.5)
+END SUB
+
+' ---------------------------------------------------------------------------
+' The controls and the readouts under the view (GUI/PANEL-UX): SPACE, VIEW, the
+' SLICE with its slider, then color col in every space.
+' ---------------------------------------------------------------------------
+SUB CS3D_form (col AS _UNSIGNED LONG)
+    DIM i AS INTEGER, h AS STRING
+    h = "<style>#F { padding: 0 4px 2px 4px; } .r > .l { width: 32px; } .r > .v { flex-wrap: nowrap; } .p button { flex: 1 1 0; text-align: center; margin-right: 1px; } #CUT { flex: 1 1 0; min-width: 0; } .n { flex: 0 0 22px; text-align: right; } .rd { display: flex; flex-direction: row; margin-top: 1px; white-space: nowrap; } .rd > .l { width: 32px; margin: 0; color: var(--ux-dim); } #SW { flex: 0 0 16px; height: 9px; border: 1px solid var(--ux-border); margin-right: 4px; } .top { margin-top: 4px; }</style>"
+    h = h + "<div class='r'><div class='l'>SPACE</div><div class='v p'>"
+    FOR i = 0 TO C3D_SPACE_COUNT - 1
+        h = h + "<button id='SP" + _TOSTR$(i) + "'" + _IIF(i = C3D_STATE.spaceId, " class='on'", "") + ">" + C3D_space_name$(i) + "</button>"
+    NEXT i
+    h = h + "</div></div><div class='r'><div class='l'>VIEW</div><div class='v p'><button id='SOLID'" + _IIF(C3D_STATE.viewMode = C3D_VIEW_SOLID, " class='on'", "") + ">SOLID</button><button id='CLOUD'" + _IIF(C3D_STATE.viewMode = C3D_VIEW_CLOUD, " class='on'", "") + ">CLOUD</button></div></div>"
+    h = h + "<div class='r'><div class='l'>SLICE</div><div class='v'><input type='checkbox' id='SLICE' name='SLICE'><input type='range' id='CUT' name='CUT' min='0' max='100' value='50'><div class='n'>{CUT}%</div></div></div>"
+    h = h + "<div class='rd top'><div class='l'>HEX</div><div id='SW' style='background-color: {HX};'></div><div>{HX}  {R0}</div></div>"
+    FOR i = 1 TO 4
+        h = h + "<div class='rd'><div class='l'>" + VEC_word$("OKLAB OKLCH LAB XYZ", i - 1) + "</div><div>{R" + _TOSTR$(i) + "}</div></div>"
+    NEXT i
+    PUX_form DP_CS3D, h + TDFB_hidden$("HX|R0|R1|R2|R3|R4")
+    PUX_put DP_CS3D, "SLICE", _IIF(C3D_STATE.sliceOn, "-1", "0")
+    PUX_put DP_CS3D, "CUT", _TOSTR$(INT(C3D_STATE.slice * 100 + 0.5))
+    PUX_put DP_CS3D, "HX", "#" + RIGHT$("000000" + HEX$(col AND &HFFFFFF~&), 6)
+    PUX_put DP_CS3D, "R0", _TOSTR$(_RED32(col)) + "," + _TOSTR$(_GREEN32(col)) + "," + _TOSTR$(_BLUE32(col))
+    FOR i = 1 TO 4: PUX_put DP_CS3D, "R" + _TOSTR$(i), CS3D_in_space$(col, i): NEXT i
+END SUB
+
+' Color col's three values in OKLAB 1, OKLCH 2, LAB 3, XYZ 4.
+FUNCTION CS3D_in_space$ (col AS _UNSIGNED LONG, k AS INTEGER)
+    DIM AS SINGLE l, a, b, c, h
+    SELECT CASE k
+        CASE 1: CLR_rgb32_to_oklab col, l, a, b
+            CS3D_in_space$ = C3D_fmt$(l, 3, 0) + " " + C3D_fmt$(a, 3, -1) + " " + C3D_fmt$(b, 3, -1)
+        CASE 2: CLR_rgb32_to_oklab col, l, a, b: CLR_lab_to_lch l, a, b, l, c, h
+            CS3D_in_space$ = C3D_fmt$(l, 3, 0) + " " + C3D_fmt$(c, 3, 0) + " " + _IIF(c < 0.0005, "-", C3D_fmt$(h, 0, 0)) ' (a gray has no hue)
+        CASE 3: CLR_rgb32_to_lab col, l, a, b
+            CS3D_in_space$ = C3D_fmt$(l, 1, 0) + " " + C3D_fmt$(a, 1, -1) + " " + C3D_fmt$(b, 1, -1)
+        CASE 4: CLR_rgb32_to_xyz col, l, a, b
+            CS3D_in_space$ = C3D_fmt$(l, 3, 0) + " " + C3D_fmt$(a, 3, 0) + " " + C3D_fmt$(b, 3, 0)
+    END SELECT
+END FUNCTION
+
+SUB CS3D_event (n AS STRING)
+    SELECT CASE n
+        CASE "SP0", "SP1", "SP2", "SP3": C3D_set_space VAL(MID$(n, 3))
+        CASE "SOLID": C3D_set_view C3D_VIEW_SOLID
+        CASE "CLOUD": C3D_set_view C3D_VIEW_CLOUD
+        CASE "SLICE": C3D_set_slice PUX_get$(DP_CS3D, "SLICE") = "-1", C3D_STATE.slice
+        CASE "CUT"
+            IF VAL(PUX_get$(DP_CS3D, "CUT")) = INT(C3D_STATE.slice * 100 + 0.5) THEN EXIT SUB
+            C3D_set_slice TRUE, VAL(PUX_get$(DP_CS3D, "CUT")) / 100 ' (moving it turns the slice on)
+        CASE ELSE: EXIT SUB
+    END SELECT
+    CS3D_keep_view
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' QA: C3DU space view sliceOn cut% color yaw; then where each control is (viewport px).
+FUNCTION CS3D_dump$ ()
+    DIM d AS STRING, i AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, rs AS SINGLE
+    IF CS3D.initialized% = 0 _ORELSE CS3D.visible% = 0 _ORELSE DOCK_native_off%(DP_CS3D) THEN EXIT FUNCTION
+    rs = CS3D.renderScale!: IF rs <= 0 THEN rs = 1
+    d = "C3DU" + DOCK_n$(C3D_STATE.spaceId) + DOCK_n$(C3D_STATE.viewMode) + DOCK_n$(C3D_STATE.sliceOn <> 0) + DOCK_n$(INT(C3D_STATE.slice * 100 + 0.5)) + " " + PUX_get$(DP_CS3D, "HX") + DOCK_n$(CS3D.dispX%) + DOCK_n$(CS3D.dispY%) + DOCK_n$(CS3D.dispW%) + DOCK_n$(CS3D.dispH%) + CHR$(10)
+    FOR i = 0 TO 7
+        PUX_box DP_CS3D, VEC_word$("SP0 SP1 SP2 SP3 SOLID CLOUD SLICE CUT", i), x, y, w, h
+        d = d + "C3DUB " + VEC_word$("SP0 SP1 SP2 SP3 SOLID CLOUD SLICE CUT", i) + DOCK_n$(CS3D.dispX% + INT(x * rs)) + DOCK_n$(CS3D.dispY% + INT(y * rs)) + DOCK_n$(INT(w * rs)) + DOCK_n$(INT(h * rs)) + CHR$(10)
+    NEXT i
+    CS3D_dump$ = d
+END FUNCTION

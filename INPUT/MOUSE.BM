@@ -936,6 +936,7 @@ FUNCTION MOUSE_handle_command_palette_click% (rawX AS INTEGER, rawY AS INTEGER)
         END IF
     END IF
 
+    CMD_hover rawX%, rawY%
     IF NOT (MOUSE.B1% AND NOT MOUSE.OLD_B1%) THEN EXIT FUNCTION
 
     CMD_handle_click rawX%, rawY%
@@ -1475,7 +1476,7 @@ SUB MOUSE_handle_toolbar_status_palette (rawX AS INTEGER, rawY AS INTEGER)
             PALETTE_OPS_handle_strip_click rawX%, rawY%
             MOUSE.UI_CHROME_CLICKED% = TRUE
         END IF
-        ' Middle-click on status bar swatches (OS native color chooser)
+        ' Middle-click on the status bar's colors (the color window, as a right-click)
         IF SCRN.showStatus% AND rawY% >= (SCRN.h& - THEME.STATUS_height%) THEN
             STATUS_handle_click rawX%, rawY%
             MOUSE.UI_CHROME_CLICKED% = TRUE
@@ -4777,7 +4778,9 @@ SUB MOUSE_handle_wheel (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS INTEGER
             MOUSE.SW% = 0    ' Consume
         ' Check if menubar submenu is open — scroll it with the wheel
         ELSEIF MENUBAR_is_open% THEN
-            IF MENU_BAR.openMenu% >= 0 THEN
+            IF MENUBAR_fly_wheel%(rawX%, rawY%, MOUSE.SW%) THEN
+                ' (over a second menu: that one)
+            ELSEIF MENU_BAR.openMenu% >= 0 THEN
                 DIM menuWheelStep AS INTEGER
                 menuWheelStep% = MENU_ITEM_HEIGHT
                 IF MOUSE.SW% > 0 THEN
@@ -6328,8 +6331,9 @@ SUB MOUSE_handle_gui_panels (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS IN
     END IF
 
     ' Customize Toolbars window (floats above the docked panels)
+    IF TBED.over _ANDALSO TBED.held = 0 THEN IF TBED_hit_window%(rawX%, rawY%) = 0 _ORELSE BROWSER_owns_mouse%(rawX%, rawY%) _ORELSE WZ_blocked%(WZ_TBED, rawX%, rawY%) THEN TBED_left
     IF TBED.visible _ANDALSO TBED.autoHidden = 0 _ANDALSO BROWSER_owns_mouse%(rawX%, rawY%) = 0 _ANDALSO WZ_blocked%(WZ_TBED, rawX%, rawY%) = 0 THEN
-        IF TBED.dragging _ORELSE TBED.itemDrag _ORELSE TBED_hit_window%(rawX%, rawY%) THEN
+        IF TBED.dragging _ORELSE TBED.itemDrag _ORELSE TBED.held <> 0 _ORELSE TBED_hit_window%(rawX%, rawY%) THEN
             IF TBED_hit_window%(rawX%, rawY%) THEN TBED_mouse_input wheel_delta% ELSE TBED_mouse_input 0
         ELSEIF (MOUSE.B1% AND NOT MOUSE.OLD_B1%) OR (MOUSE.B2% AND NOT MOUSE.OLD_B2%) THEN
             IF TBED_panel_at%(rawX%, rawY%) = 0 THEN TBED_blur ' (a press on a panel selects there)
@@ -6483,6 +6487,13 @@ FUNCTION MOUSE_process_frame% (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS 
     END IF
 
     POPUP_press_frame ' Enter in an open popup menu: a click on its lit row (GUI/POPUP-MENU)
+
+    ' A notice at the top (CORE/CRASH) is over everything
+    IF CRASH_notice_mouse%(rawX%, rawY%) THEN
+        MOUSE.UI_CHROME_CLICKED% = TRUE
+        MOUSE_process_frame%     = FALSE
+        EXIT FUNCTION
+    END IF
 
     ' Theme Edit mode: the inspector panel, and inspect-mode picking, take the
     ' pointer before any panel (CFG/THEME-EDIT)

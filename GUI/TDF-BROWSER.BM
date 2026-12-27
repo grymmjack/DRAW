@@ -1,727 +1,312 @@
 ''
 ' DRAW - GUI/TDF-BROWSER.BM
 ' =============================================================================
-' TheDraw font browser implementation. See GUI/TDF-BROWSER.BI.
+' THEDRAW FONTS. See GUI/TDF-BROWSER.BI.
 '
 ' @author Rick Christy <grymmjack@gmail.com>
 '
 $INCLUDEONCE
 
-''
-' Rebuild TDFB_MATCH() from the search text and type filter.
-' Matching is a case-insensitive substring on the face name — with 3757 faces a
-' plain scan is still only a few hundred microseconds, so there is no index.
-'
-SUB TDFB_rebuild_matches ()
-    DIM needle AS STRING
-    needle$ = UCASE$(LEFT$(TDFB.searchTxt, TDFB.searchLen))
-
-    DIM i AS INTEGER, n AS INTEGER
-    n% = 0
-    FOR i% = 0 TO TDF_FACE_COUNT% - 1
-        IF TDFB.typeFilter = TDFB_FILTER_FAV THEN
-            IF NOT TDF_FACE(i%).isFavorite THEN _CONTINUE
-        ELSEIF TDFB.typeFilter <> TDFB_FILTER_ALL THEN
-            IF TDF_FACE(i%).faceType <> TDFB.typeFilter THEN _CONTINUE
-        END IF
-        IF LEN(needle$) > 0 THEN
-            IF INSTR(UCASE$(RTRIM$(TDF_FACE(i%).faceName)), needle$) = 0 THEN _CONTINUE
-        END IF
-        TDFB_MATCH(n%) = i%
-        n% = n% + 1
-    NEXT i%
-
-    TDFB.matchCount = n%
-    IF TDFB.selRow >= n% THEN TDFB.selRow = n% - 1
-    IF TDFB.selRow < 0 THEN TDFB.selRow = 0
-    TDFB_clamp_scroll
-    TDFB.listDirty    = FALSE
-    TDFB.previewDirty = TRUE
-END SUB
-
-
-''
-' Keep the selected row inside the visible window.
-'
-SUB TDFB_clamp_scroll ()
-    IF TDFB.selRow < TDFB.scrollTop THEN TDFB.scrollTop = TDFB.selRow
-    IF TDFB.selRow > TDFB.scrollTop + TDFB_ROWS - 1 THEN TDFB.scrollTop = TDFB.selRow - TDFB_ROWS + 1
-    TDFB_clamp_view
-END SUB
-
-
-''
-' Clamp the scroll window alone, without dragging the selection to it — used by
-' the wheel, which scrolls the view independently of the highlighted row.
-'
-SUB TDFB_clamp_view ()
-    IF TDFB.scrollTop > TDFB.matchCount - TDFB_ROWS THEN TDFB.scrollTop = TDFB.matchCount - TDFB_ROWS
-    IF TDFB.scrollTop < 0 THEN TDFB.scrollTop = 0
-END SUB
-
-
-''
-' Move the highlighted row by delta, clamped, and refresh the preview.
-'
-SUB TDFB_move_selection (delta%)
-    IF TDFB.matchCount < 1 THEN EXIT SUB
-    TDFB.selRow = TDFB.selRow + delta%
-    IF TDFB.selRow < 0 THEN TDFB.selRow = 0
-    IF TDFB.selRow > TDFB.matchCount - 1 THEN TDFB.selRow = TDFB.matchCount - 1
-    TDFB_clamp_scroll
-    TDFB.previewDirty = TRUE
-END SUB
-
-
-''
-' Jump the selection to a random face among the CURRENT matches, so RANDOM
-' respects whatever filter/search is active rather than ignoring it.
-'
-SUB TDFB_pick_random ()
-    IF TDFB.matchCount < 1 THEN EXIT SUB
-    STATIC seeded AS INTEGER
-    IF NOT seeded% THEN
-        RANDOMIZE TIMER
-        seeded% = TRUE
-    END IF
-    DIM r         AS INTEGER
-    r% = INT(RND * TDFB.matchCount)
-    IF r% < 0 THEN r% = 0
-    IF r% > TDFB.matchCount - 1 THEN r% = TDFB.matchCount - 1
-    TDFB.selRow = r%
-    ' Centre the pick in the visible window
-    TDFB.scrollTop = TDFB.selRow - TDFB_ROWS \ 2
-    TDFB_clamp_scroll
-    TDFB.previewDirty = TRUE
-END SUB
-
-
-''
-' Recall preset `pi` — apply its parameters and move the selection to its face.
-'
-SUB TDFB_apply_preset (pi%)
-    IF pi% < 0 THEN EXIT SUB
-    IF pi% >= TDF_PRESET_COUNT% THEN EXIT SUB
-
-    DIM faceIdx AS INTEGER
-    faceIdx%       = TDF_preset_apply%(pi%)
-    TDFB.presetSel = pi%
-    TDFB.presetTxt = RTRIM$(TDF_PRESET(pi%).nameTxt)
-    TDFB.presetLen = LEN(RTRIM$(TDF_PRESET(pi%).nameTxt))
-
-    IF faceIdx% >= 0 THEN
-        ' The preset's face may be filtered out of the current view — drop back
-        ' to ALL so the recall always lands on something visible.
-        DIM r AS INTEGER, found AS INTEGER
-        found% = FALSE
-        FOR r% = 0 TO TDFB.matchCount - 1
-            IF TDFB_MATCH(r%) = faceIdx% THEN
-                TDFB.selRow = r%
-                found%      = TRUE
-                EXIT FOR
-            END IF
-        NEXT r%
-        IF NOT found% THEN
-            TDFB.typeFilter = TDFB_FILTER_ALL
-            TDFB.searchLen  = 0
-            TDFB_rebuild_matches
-            FOR r% = 0 TO TDFB.matchCount - 1
-                IF TDFB_MATCH(r%) = faceIdx% THEN
-                    TDFB.selRow = r%
-                    EXIT FOR
-                END IF
-            NEXT r%
-        END IF
-        TDFB_clamp_scroll
-    END IF
-    TDFB.previewDirty = TRUE
-END SUB
-
-
-''
-' The face index currently highlighted, or -1 when the list is empty.
-'
-FUNCTION TDFB_current_face% ()
-    TDFB_current_face% = -1
-    IF TDFB.matchCount < 1 THEN EXIT FUNCTION
-    IF TDFB.selRow < 0 THEN EXIT FUNCTION
-    IF TDFB.selRow >= TDFB.matchCount THEN EXIT FUNCTION
-    TDFB_current_face% = TDFB_MATCH(TDFB.selRow)
+FUNCTION TDFB_html$ ()
+    DIM r AS STRING
+    r = "<style>" + ARTW_css$ + " .find { flex: 0 0 auto; margin-bottom: 7px; } .find > input[type=text] { flex: 0 0 150px; margin-right: 14px; } .find .n { flex: 0 0 auto; margin-left: 12px; width: auto; }" + _
+        " .lp { display: flex; flex-direction: column; flex: 0 0 216px; width: 216px; margin-right: 10px; } .lp .row > button { flex: 0 0 auto; } #FACES { flex: 1 1 0; min-height: 60px; } #PRESETS { flex: 0 0 82px; height: 82px; }" + _
+        " .rp { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; } #VIEW { flex: 1 1 0; min-height: 60px; } .cap { flex: 0 0 auto; display: flex; flex-direction: row; margin: 4px 0; white-space: nowrap; overflow: hidden; color: var(--theme-dialog-toggle-fg); } .cap .a { flex: 1 1 0; overflow: hidden; }</style>"
+    r = r + "<form id='THEDRAW_FONTS'><div class='row find'><span class='nm'>FIND</span><input type='text' id='FIND' name='FIND' maxlength='32' status='PART OF A NAME. UP / DOWN GO THROUGH THE LIST, ENTER USES THE FONT'>" + _
+        ARTW_seg$("SHOW", "A|F|C|B|O", "ALL|FAVORITES|COLOR|BLOCK|OUTLINE", "EVERY FONT|THE ONES YOU MARKED (F2)|FONTS WITH COLORS OF THEIR OWN|ONE COLOR: THE ONE YOU PAINT WITH|DRAWN WITH LINES, IN ONE OF 19 STYLES", "") + "<span class='n'>{COUNT}</span></div>"
+    r = r + "<div class='main'><div class='lp'><div id='FACES'></div><div class='sec'>PRESETS</div><div id='PRESETS'></div><div class='row' style='margin-bottom: 0;'><input type='text' id='PNAME' name='PNAME' maxlength='24' status='A NAME, THEN SAVE: THIS FONT WITH THESE SETTINGS'>" + _
+        "<button id='PSAVE' enable-if='CANSAVE = 1' status='KEEPS THIS FONT WITH THESE SETTINGS UNDER THAT NAME'>{IIF(HAVE = 1, 'REPLACE', 'SAVE')}</button><button id='PDEL' enable-if='PSEL >= 0' status='DELETES THE PICKED PRESET (IT ASKS)'>DELETE</button></div></div>"
+    r = r + "<div class='rp'><div id='VIEW'></div><div class='cap'><span class='a'>{ABOUT}</span><span>{SHOWN}</span></div>"
+    r = r + ARTW_row$("WORDS", "<input type='text' id='SAMPLE' name='SAMPLE' maxlength='32' status='WHAT THE PICTURE SAYS. EMPTY: THE NAME OF THE FONT'>", "", "")
+    r = r + ARTW_row$("SPACING", TDFB_slider$("SPACING", -8, 16, 1, "PX", "BETWEEN THE LETTERS"), "", "")
+    r = r + ARTW_row$("OUTLINE", TDFB_slider$("STYLE", 1, TDF_OUTLINE_STYLES, 1, "", "THE LINES AN OUTLINE FONT IS DRAWN WITH"), "KIND = 'O'", "")
+    r = r + ARTW_row$("SCALE", TDFB_slider$("SCALE", TDF_SCALE_MIN, TDF_SCALE_FULL, 5, "%", "SMALLER THAN IT IS"), "", "")
+    r = r + ARTW_row$("", ARTW_check$("SMOOTH", "SMOOTH", "SOFT EDGES WHEN IT IS MADE SMALLER", "SCALE < 100"), "", "")
+    r = r + "<div class='row' style='margin-bottom: 0;'><span class='nm'>THIS ONE</span><button id='FAV' class='first' style='width: 128px;' status='F2'>{IIF(ISFAV = 1, 'NO FAVORITE ANY MORE', 'MAKE IT A FAVORITE')}</button><button id='ANYONE' status='ANY ONE OF THE FONTS IN THE LIST'>RANDOM</button></div></div></div>"
+    r = r + ARTW_foot$("USE THIS FONT", "TYPE WITH IT", "SPACING, OUTLINE, SCALE AND WORDS AS THEY WERE WHEN DRAW WAS NEW", "")
+    TDFB_html$ = r + TDFB_hidden$("COUNT|HAVE|CANSAVE|PSEL|ABOUT|SHOWN|KIND|ISFAV") + "</form>"
 END FUNCTION
 
+''
+' Hidden values a form shows or asks ("A|B").
+FUNCTION TDFB_hidden$ (names AS STRING)
+    DIM r AS STRING, i AS INTEGER
+    i = 1
+    DO WHILE LEN(EXPL_item$(names, i)): r = r + "<input type='hidden' name='" + EXPL_item$(names, i) + "' value=''>": i = i + 1: LOOP
+    TDFB_hidden$ = r
+END FUNCTION
+
+FUNCTION TDFB_slider$ (n AS STRING, lo AS INTEGER, hi AS INTEGER, st AS INTEGER, unit AS STRING, hint AS STRING)
+    DIM a AS STRING
+    a = " name='" + n + "' min='" + _TOSTR$(lo) + "' max='" + _TOSTR$(hi) + "' step='" + _TOSTR$(st) + "' value='" + _TOSTR$(lo) + "' status='" + hint + "'>"
+    TDFB_slider$ = "<input type='range' id='S_" + n + "'" + a + "<input type='number' id='N_" + n + "'" + a + "<span style='flex: 0 0 14px;'>" + unit + "</span>"
+END FUNCTION
+
+' =============================================================================
+' The list
+' =============================================================================
 
 ''
-' Re-render the live sample for the highlighted face.
-'
-SUB TDFB_refresh_preview ()
-    IF TDFB.previewImg < -1 THEN SAFE_FREEIMAGE TDFB.previewImg
-    TDFB.previewImg   = 0
-    TDFB.previewDiv   = 1
-    TDFB.previewDirty = FALSE
+' The faces FIND and SHOW leave, in TDFB_MATCH; the one picked stays picked if it is among them.
+SUB TDFB_filter (what AS STRING, show AS STRING)
+    DIM i AS INTEGER, n AS INTEGER, u AS STRING, was AS INTEGER, at AS LONG, k AS INTEGER
+    was = TDFB_face%: at = -1: u = UCASE$(what)
+    k = -1
+    IF show = "C" THEN k = TDF_TYPE_COLOR
+    IF show = "B" THEN k = TDF_TYPE_BLOCK
+    IF show = "O" THEN k = TDF_TYPE_OUTLINE
+    FOR i = 0 TO TDF_FACE_COUNT% - 1
+        IF show = "F" _ANDALSO TDF_FACE(i).isFavorite = 0 THEN _CONTINUE
+        IF k >= 0 _ANDALSO TDF_FACE(i).faceType <> k THEN _CONTINUE
+        IF LEN(u) THEN IF INSTR(UCASE$(RTRIM$(TDF_FACE(i).faceName)), u) = 0 THEN _CONTINUE
+        TDFB_MATCH(n) = i
+        IF i = was THEN at = n
+        n = n + 1
+    NEXT i
+    UXW_list_n TDFB_L, n
+    UXW_list_pick TDFB_L, _MAX(0, at), TRUE
+END SUB
 
-    DIM faceIdx AS INTEGER
-    faceIdx% = TDFB_current_face%
-    IF faceIdx% < 0 THEN EXIT SUB
+''
+' The face that is picked, -1 = the list is empty.
+FUNCTION TDFB_face% ()
+    TDFB_face% = -1
+    IF TDFB_L.sel >= 0 _ANDALSO TDFB_L.sel < TDFB_L.n THEN TDFB_face% = TDFB_MATCH(TDFB_L.sel)
+END FUNCTION
 
-    DIM sample AS STRING
-    sample$ = LEFT$(TDFB.sampleTxt, TDFB.sampleLen)
-    IF LEN(_TRIM$(sample$)) = 0 THEN sample$ = RTRIM$(TDF_FACE(faceIdx%).faceName)
-    IF LEN(_TRIM$(sample$)) = 0 THEN sample$ = "DRAW"
+''
+' Face f picked; FALSE = it is not in the list as it is filtered.
+FUNCTION TDFB_goto% (f AS INTEGER)
+    DIM i AS LONG
+    FOR i = 0 TO TDFB_L.n - 1
+        IF TDFB_MATCH(i) = f THEN UXW_list_pick TDFB_L, i, TRUE: TDFB_goto% = TRUE: EXIT FUNCTION
+    NEXT i
+END FUNCTION
 
-    ' Most TheDraw faces are upper-case only (a-z simply has no glyph). Without
-    ' this the preview goes mysteriously blank the moment someone types lower
-    ' case into the sample box.
-    IF NOT TDF_has_lowercase%(faceIdx%) THEN sample$ = UCASE$(sample$)
+' =============================================================================
+' The settings: TDF_OPTS <-> the form
+' =============================================================================
 
-    ' Trim the sample to what will fit TDFB_PREV_MAX_W. A wide face is ~500px
-    ' per letter, so an untrimmed 32-character sample would compose a surface of
-    ' tens of megabytes — on every keystroke — just to be scaled into a 330px
-    ' pane. Measure with the advance and cut where it overflows.
-    DIM used AS LONG, keep AS INTEGER, ci AS INTEGER
-    used& = 0
-    keep% = 0
-    FOR ci% = 1 TO LEN(sample$)
-        used& = used& + TDF_glyph_advance%(faceIdx%, ASC(sample$, ci%))
-        IF used& > TDFB_PREV_MAX_W THEN EXIT FOR
-        keep% = ci%
-    NEXT ci%
-    IF keep% < 1 THEN keep% = 1
-    IF keep% < LEN(sample$) THEN sample$ = LEFT$(sample$, keep%)
+SUB TDFB_put ()
+    UX_set "SPACING", _TOSTR$(TDF_OPTS.extraSpacing): UX_set "STYLE", _TOSTR$(TDF_OPTS.outlineStyle + 1)
+    UX_set "SCALE", _TOSTR$(TDF_OPTS.scalePct): UX_set "SMOOTH", _IIF(TDF_OPTS.antialias, "-1", "0")
+END SUB
 
-    TDFB.previewImg = TDF_render_text&(faceIdx%, sample$, _RGB32(255, 255, 255))
-    IF TDFB.previewImg >= -1 THEN EXIT SUB
+SUB TDFB_take ()
+    TDF_OPTS.extraSpacing = _MAX(-8, _MIN(16, VAL(UX_get$("SPACING"))))
+    TDF_OPTS.outlineStyle = _MAX(0, _MIN(TDF_OUTLINE_STYLES - 1, VAL(UX_get$("STYLE")) - 1))
+    TDF_OPTS.scalePct = _MAX(TDF_SCALE_MIN, _MIN(TDF_SCALE_FULL, VAL(UX_get$("SCALE"))))
+    TDF_OPTS.antialias = ARTW_on%("SMOOTH")
+END SUB
 
-    ' Pre-fit the sample to the pane HERE, once per selection/sample change,
-    ' rather than in the draw path — the box filter is far too costly to run on
-    ' every one of the dialog's frames.
-    DIM srcW AS INTEGER, srcH AS INTEGER
-    srcW% = _WIDTH(TDFB.previewImg)
-    srcH% = _HEIGHT(TDFB.previewImg)
-    IF srcW% < 1 _ORELSE srcH% < 1 THEN EXIT SUB
-
-    DIM availW AS INTEGER, availH AS INTEGER
-    availW% = TDFB_PREV_W - 12
-    availH% = TDFB_PREV_H - 12
-    IF srcW% <= availW% _ANDALSO srcH% <= availH% THEN EXIT SUB ' fits 1:1 — leave it crisp
-
-    ' Reduce by a whole-number divisor ONLY. A fractional fit-to-pane scale makes
-    ' every output pixel straddle a non-integer number of source pixels, which
-    ' turns pixel art to mush — and _PUTIMAGE's unfiltered stretch is no better,
-    ' it just drops CP437 cells instead. An integer 1/N keeps block boundaries on
-    ' pixel boundaries, so the render stays sharp.
-    DIM divisor AS INTEGER
-    divisor% = 2
-    DO WHILE divisor% < 16
-        IF (srcW% + divisor% - 1) \ divisor% <= availW% THEN
-            IF (srcH% + divisor% - 1) \ divisor% <= availH% THEN EXIT DO
-        END IF
-        divisor% = divisor% + 1
-    LOOP
-
-    DIM shrunk AS LONG
-    shrunk& = TDF_downscale_int&(TDFB.previewImg, divisor%, TDF_OPTS.antialias)
-    IF shrunk& < -1 THEN
-        SAFE_FREEIMAGE TDFB.previewImg
-        TDFB.previewImg = shrunk&
-        TDFB.previewDiv = divisor%
+''
+' Preset i: its settings, its name in the box, its face picked (in ALL when the list as it is
+' filtered does not have it).
+SUB TDFB_recall (i AS INTEGER)
+    DIM f AS INTEGER
+    IF i < 0 _ORELSE i >= TDF_PRESET_COUNT% THEN EXIT SUB
+    f = TDF_preset_apply%(i)
+    UX_set "PNAME", RTRIM$(TDF_PRESET(i).nameTxt): TDFB_put
+    IF f < 0 THEN STATUS_flash "THE FONT OF THIS PRESET IS NOT HERE ANY MORE": EXIT SUB
+    IF TDFB_goto%(f) = 0 THEN
+        UX_set "FIND", "": UX_set "SHOW", "A": TDFB_filter "", "A"
+        IF TDFB_goto%(f) = 0 THEN _LOGWARN "TDFB_recall: face not listed"
     END IF
 END SUB
 
+' =============================================================================
+' The preview
+' =============================================================================
 
 ''
-' Show the modal TheDraw font browser.
-'
-' Returns the FONT_LIST index of the chosen face, or -1 when cancelled. The
-' caller is responsible for applying it (text bar selection, layer font, ...).
-'
+' TRUE = a face with a-z and no A-Z: capitals show nothing.
+FUNCTION TDFB_small_only% (f AS INTEGER)
+    DIM c AS INTEGER
+    FOR c = 65 TO 90: IF TDF_has_glyph%(f, c) THEN EXIT FUNCTION
+    NEXT c
+    TDFB_small_only% = TDF_has_lowercase%(f)
+END FUNCTION
+
+''
+' The words in face f -> TDFB.img, to fit w x h window px (up to fs times as big: a window px
+' is smaller than a dialog's). Whole numbers only, up and down: anything else turns pixels to mush.
+SUB TDFB_preview (f AS INTEGER, words AS STRING, w AS LONG, h AS LONG, fs AS INTEGER)
+    DIM t AS STRING, i AS INTEGER, used AS LONG, keep AS INTEGER, k AS INTEGER, img AS LONG
+    SAFE_FREEIMAGE TDFB.img: TDFB.img = 0: TDFB.zoom = 1: TDFB.face = f
+    IF f < 0 THEN EXIT SUB
+    t = words
+    IF LEN(_TRIM$(t)) = 0 THEN t = RTRIM$(TDF_FACE(f).faceName)
+    IF LEN(_TRIM$(t)) = 0 THEN t = "DRAW"
+    ' (most faces have capitals only: a-z would show nothing)
+    IF NOT TDF_has_lowercase%(f) THEN t = UCASE$(t) ELSE IF TDFB_small_only%(f) THEN t = LCASE$(t)
+    FOR i = 1 TO LEN(t)
+        used = used + TDF_glyph_advance%(f, ASC(t, i))
+        IF used > TDFB_PREV_MAX_W THEN EXIT FOR
+        keep = i
+    NEXT i
+    t = LEFT$(t, _MAX(1, keep))
+    img = TDF_render_text&(f, t, _RGB32(255, 255, 255))
+    IF img >= -1 THEN EXIT SUB
+    TDFB.img = img
+    IF _WIDTH(img) <= w _ANDALSO _HEIGHT(img) <= h THEN
+        k = _MAX(1, _MIN(fs, _MIN(w \ _WIDTH(img), h \ _HEIGHT(img))))
+        IF k > 1 THEN
+            TDFB.img = _NEWIMAGE(_WIDTH(img) * k, _HEIGHT(img) * k, 32)
+            _DONTBLEND TDFB.img: _PUTIMAGE , img, TDFB.img: _BLEND TDFB.img
+            _FREEIMAGE img: TDFB.zoom = k
+        END IF
+        EXIT SUB
+    END IF
+    k = 2
+    DO WHILE k < 16 _ANDALSO ((_WIDTH(img) + k - 1) \ k > w _ORELSE (_HEIGHT(img) + k - 1) \ k > h): k = k + 1: LOOP
+    used = TDF_downscale_int&(img, k, TDF_OPTS.antialias)
+    IF used < -1 THEN _FREEIMAGE img: TDFB.img = used: TDFB.zoom = -k
+END SUB
+
+''
+' The two lists' words.
+SUB TDFB_draw_lists ()
+    DIM i AS LONG, f AS INTEGER, w AS INTEGER, t AS STRING, dimC AS _UNSIGNED LONG
+    dimC = THEME.FILE_DIALOG_fg
+    UXW_list_back TDFB_L: w = UXW_list_w%(TDFB_L)
+    FOR i = TDFB_L.top TO _MIN(TDFB_L.n, TDFB_L.top + TDFB_L.rows) - 1
+        f = TDFB_MATCH(i)
+        IF TDF_FACE(f).isFavorite THEN UXW_list_text TDFB_L, i, 3, CHR$(15), 10, _RGB32(255, 200, 60), 0
+        UXW_list_text TDFB_L, i, 14, TDF_face_display$(f), w - 70, THEME.FILE_DIALOG_value_fg, 0
+        SELECT CASE TDF_FACE(f).faceType
+            CASE TDF_TYPE_OUTLINE: t = "OUTLINE"
+            CASE TDF_TYPE_BLOCK: t = "BLOCK"
+            CASE ELSE: t = "COLOR"
+        END SELECT
+        UXW_list_text TDFB_L, i, 4, t, 60, dimC, 1
+    NEXT i
+    IF TDFB_L.n = 0 THEN COLOR dimC: _UPRINTSTRING (TDFB_L.x + 6, TDFB_L.y + 6), "NO FONT LIKE THAT"
+    UXW_list_back TDFB_P: w = UXW_list_w%(TDFB_P)
+    FOR i = TDFB_P.top TO _MIN(TDFB_P.n, TDFB_P.top + TDFB_P.rows) - 1
+        UXW_list_text TDFB_P, i, 4, RTRIM$(TDF_PRESET(i).nameTxt), w - 44, THEME.FILE_DIALOG_value_fg, 0
+        UXW_list_text TDFB_P, i, 4, _TOSTR$(TDF_PRESET(i).scalePct) + "%", 40, dimC, 1
+    NEXT i
+    IF TDFB_P.n = 0 THEN COLOR dimC: _UPRINTSTRING (TDFB_P.x + 6, TDFB_P.y + 6), "NONE SAVED YET"
+END SUB
+
+''
+' The window. The FONT_LIST index of the face chosen, -1 = CANCEL. The caller applies it.
 FUNCTION TDF_BROWSER_show% ()
-    TDF_BROWSER_show% = -1
+    DIM ctx AS DIALOG_CTX, d AS LONG, hit AS STRING, was AS STRING, now AS STRING, filt AS STRING, filtWas AS STRING, opts AS STRING, optsWas AS STRING, f AS INTEGER, t AS STRING, ovl AS LONG, vx AS INTEGER, vy AS INTEGER, vw AS LONG, vh AS LONG, i AS INTEGER, chosen AS INTEGER
+    DIM kSp AS INTEGER, kSt AS INTEGER, kSc AS INTEGER, kAa AS INTEGER
+    STATIC seeded AS INTEGER
+    TDF_BROWSER_show% = -1: chosen = -1
     TDF_ensure_scanned
     IF TDF_FACE_COUNT% < 1 THEN
         _LOGWARN "TDF_BROWSER_show: no TheDraw faces installed"
+        STATUS_flash "THERE ARE NO THEDRAW FONTS HERE"
         EXIT FUNCTION
     END IF
-
-    ' ---- Initial state ----
-    TDFB.searchTxt  = ""
-    TDFB.searchLen  = 0
-    TDFB.sampleTxt  = "DRAW"
-    TDFB.sampleLen  = 4
-    TDFB.focusField = TDFB_FOCUS_SEARCH
-    TDFB.typeFilter = TDFB_FILTER_ALL
-    TDFB.selRow     = 0
-    TDFB.scrollTop  = 0
-    TDFB.chosenFace = -1
-    TDFB.previewImg = 0
-    TDFB.presetTxt  = ""
-    TDFB.presetLen  = 0
-    TDFB.presetSel  = -1
-    TDFB.presetTop  = 0
-    TDFB_rebuild_matches
-    ' Open on the face in use (the Text bar's TheDraw font), else the last one
-    ' chosen - [TDF] again to change the spacing etc. keeps the font (Rick 2026-12-07)
-    DIM lastFace AS INTEGER, lr AS INTEGER
-    lastFace = TDFB_LAST_FACE - 1
-    IF TDF_font_is_active% THEN
-        IF FONT_LIST(TEXT_BAR.selectedFontIdx%).tdfFaceIdx >= 0 THEN lastFace = FONT_LIST(TEXT_BAR.selectedFontIdx%).tdfFaceIdx
-    END IF
-    IF lastFace >= 0 _ANDALSO lastFace < TDF_FACE_COUNT% THEN
-        FOR lr = 0 TO TDFB.matchCount - 1
-            IF TDFB_MATCH(lr) = lastFace THEN
-                TDFB.selRow = lr
-                TDFB.scrollTop = lr - TDFB_ROWS \ 2
-                TDFB_clamp_scroll
-                EXIT FOR
-            END IF
-        NEXT lr
-    END IF
-
-    DIM ctx AS DIALOG_CTX
-    DIALOG_init ctx, TDFB_W, TDFB_H
-
-    ' ---- Hit zones ----
-    DIM srchX AS INTEGER, srchY AS INTEGER, srchW AS INTEGER, srchH AS INTEGER
-    srchX% = 10 : srchY% = 34 : srchW% = 200 : srchH% = 16
-    DIM sampX AS INTEGER, sampY AS INTEGER, sampW AS INTEGER, sampH AS INTEGER
-    sampX% = 220 : sampY% = 322 : sampW% = 240 : sampH% = 16
-    ' Five filter tabs across the top of the right-hand column.
-    DIM tabY  AS INTEGER, tabW AS INTEGER, tabH AS INTEGER
-    tabY% = 34 : tabW% = 88 : tabH% = 16
-    DIM tabX(0 TO 4) AS INTEGER
-    tabX(0) = 220 : tabX(1) = 314 : tabX(2) = 408 : tabX(3) = 502 : tabX(4) = 596
-    DIM tabFilter(0 TO 4) AS INTEGER
-    tabFilter(0) = TDFB_FILTER_FAV : tabFilter(1) = TDFB_FILTER_ALL
-    tabFilter(2) = TDF_TYPE_COLOR  : tabFilter(3) = TDF_TYPE_BLOCK : tabFilter(4) = TDF_TYPE_OUTLINE
-    DIM tabLbl(0 TO 4) AS STRING
-    tabLbl(0) = "FAVS"  : tabLbl(1) = "ALL" : tabLbl(2) = "COLOR"
-    tabLbl(3) = "BLOCK" : tabLbl(4) = "OUTLINE"
-
-    DIM okX      AS INTEGER, okY AS INTEGER, okW AS INTEGER, okH AS INTEGER
-    okX% = 456 : okY% = 454 : okW% = 110 : okH% = 22
-    DIM cnX      AS INTEGER, cnY AS INTEGER, cnW AS INTEGER, cnH AS INTEGER
-    cnX% = 576 : cnY% = 454 : cnW% = 110 : cnH% = 22
-    DIM spcY     AS INTEGER, styY AS INTEGER, sclY AS INTEGER, stepW AS INTEGER
-    spcY% = 348 : styY% = 370 : sclY% = 392 : stepW% = 22
-    ' Each parameter row is  label .... [-] [+] [R]  — R resets that one row.
-    DIM minusX   AS INTEGER, plusX AS INTEGER, rowRstX AS INTEGER
-    minusX% = 560 : plusX% = 600 : rowRstX% = 640
-    DIM aaX      AS INTEGER, aaW AS INTEGER
-    aaX% = 460 : aaW% = 60
-    ' Favourite toggle, random pick, reset-everything
-    DIM favX     AS INTEGER, favY AS INTEGER, favW AS INTEGER, favH AS INTEGER
-    favX% = 220 : favY% = 418 : favW% = 150 : favH% = 20
-    DIM rndX     AS INTEGER, rndW AS INTEGER
-    rndX% = 380 : rndW% = 110
-    DIM rstX     AS INTEGER, rstW AS INTEGER
-    rstX% = 500 : rstW% = 110
-    ' Preset panel (left column, under the face list)
-    DIM preNameY AS INTEGER, preNameW AS INTEGER
-    preNameY% = 404 : preNameW% = 128
-    DIM preSaveX AS INTEGER, preSaveW AS INTEGER, preDelX AS INTEGER, preDelW AS INTEGER
-    preSaveX% = 142 : preSaveW% = 36 : preDelX% = 182 : preDelW% = 28
-
-    DIM k       AS LONG
-    DIM wheelD  AS INTEGER
-    DIM r       AS INTEGER
-    DIM faceIdx AS INTEGER
-    DIM rowTxt  AS STRING
-    DIM ty      AS INTEGER
-
+    d = UXW_dest&
+    UXW_open ctx, TDFB_html$, 740, 500, "THEDRAW FONTS"
+    IF UXW.frm = 0 THEN UXW_dest_back d: EXIT FUNCTION
+    UXW.listq = TRUE
+    ARTW_start
+    kSp = TDF_OPTS.extraSpacing: kSt = TDF_OPTS.outlineStyle: kSc = TDF_OPTS.scalePct: kAa = TDF_OPTS.antialias
+    UXW_list_init TDFB_L, "FACES": UXW_list_init TDFB_P, "PRESETS"
+    UX_set "SHOW", "A": UX_set "SAMPLE", "DRAW": UX_set "PSEL", "-1": TDFB_put
+    optsWas = UX_get$("SPACING") + "|" + UX_get$("STYLE") + "|" + UX_get$("SCALE") + "|" + UX_get$("SMOOTH")
+    UXW_draw ctx: UXW_list_fit TDFB_L: UXW_list_fit TDFB_P ' (how many rows there are)
+    TDFB_filter "", "A": filtWas = "A"
+    UXW_list_n TDFB_P, TDF_PRESET_COUNT%
+    ' Open on the face in use (the Text bar's TheDraw font), else the last one chosen: opened
+    ' again to change the spacing etc. it keeps the font (Rick 2026-12-07)
+    f = TDFB_LAST_FACE - 1
+    IF TDF_font_is_active% THEN IF FONT_LIST(TEXT_BAR.selectedFontIdx%).tdfFaceIdx >= 0 THEN f = FONT_LIST(TEXT_BAR.selectedFontIdx%).tdfFaceIdx
+    IF TDFB_goto%(f) = 0 THEN UXW_list_pick TDFB_L, 0, FALSE
+    ARTW.focus = "FIND"
     DO
         DIALOG_poll_mouse ctx
-
-        ' ---- Mouse wheel scrolls the list ----
-        ' Take the delta from ctx.mwheel: DIALOG_poll_mouse has ALREADY drained
-        ' _MOUSEINPUT into it, so polling _MOUSEWHEEL again here only ever reads
-        ' an empty queue (which is why the wheel did nothing at first).
-        wheelD% = ctx.mwheel
-        IF wheelD% <> 0 THEN
-            TDFB.scrollTop = TDFB.scrollTop + wheelD% * 3
-            TDFB_clamp_view
+        UXW_list_feed TDFB_L, ctx: UXW_list_feed TDFB_P, ctx
+        UXW_feed ctx
+        hit = ""
+        UXD.inModal = TRUE ' (DELETE asks over this one)
+        DO WHILE UX_poll%
+            IF UX_EVENT.kind = UX_EV_CLICK THEN hit = UCASE$(UX_EVENT.target)
+        LOOP
+        UXD.inModal = FALSE
+        UX_use UXW.frm
+        IF UXW_list_key%(TDFB_L, UXW.key) = 0 THEN
+            SELECT CASE UXW.key
+                CASE 18176: UXW_list_pick TDFB_L, 0, FALSE ' Home
+                CASE 20224: UXW_list_pick TDFB_L, TDFB_L.n - 1, FALSE ' End
+                CASE 15360: hit = "FAV" ' F2
+            END SELECT
         END IF
-
-        ' ---- Keyboard ----
-        k& = _KEYHIT
-        SELECT CASE k&
-            CASE 27        ' Escape
-                ctx.done = TRUE : ctx.result = FALSE
-            CASE 13        ' Enter accepts the highlighted face
-                ctx.done = TRUE : ctx.result = TRUE
-            CASE 9         ' Tab cycles SEARCH -> SAMPLE -> PRESET NAME
-                TDFB.focusField = (TDFB.focusField + 1) MOD TDFB_FOCUS_COUNT
-            CASE 18432     ' Up
-                TDFB_move_selection -1
-            CASE 20480     ' Down
-                TDFB_move_selection 1
-            CASE 18688     ' PgUp
-                TDFB_move_selection -TDFB_ROWS
-            CASE 20736     ' PgDn
-                TDFB_move_selection TDFB_ROWS
-            CASE 18176     ' Home — first match
-                TDFB_move_selection -TDF_FACE_MAX
-            CASE 20224     ' End — last match
-                TDFB_move_selection TDF_FACE_MAX
-            CASE 15360     ' F2 — star / unstar the highlighted face
-                TDF_toggle_favorite TDFB_current_face%
-                ' Re-filter when viewing favourites, or the unstarred row lingers
-                IF TDFB.typeFilter = TDFB_FILTER_FAV THEN TDFB.listDirty = TRUE
-            CASE 8         ' Backspace edits the focused field
-                IF TDFB.focusField = TDFB_FOCUS_SEARCH THEN
-                    IF TDFB.searchLen > 0 THEN
-                        TDFB.searchLen = TDFB.searchLen - 1
-                        TDFB.listDirty = TRUE
-                    END IF
-                ELSEIF TDFB.focusField = TDFB_FOCUS_SAMPLE THEN
-                    IF TDFB.sampleLen > 0 THEN
-                        TDFB.sampleLen = TDFB.sampleLen - 1
-                        TDFB.previewDirty = TRUE
-                    END IF
+        IF UXW.ok THEN hit = _IIF(UXW.from = "PNAME" _ANDALSO UX_get$("CANSAVE") = "1", "PSAVE", "OK")
+        IF TDFB_L.dbl THEN hit = "OK"
+        IF TDFB_P.hit >= 0 THEN TDFB_recall CINT(TDFB_P.hit)
+        filt = UX_get$("SHOW") + UX_get$("FIND")
+        IF filt <> filtWas THEN filtWas = filt: TDFB_filter UX_get$("FIND"), UX_get$("SHOW")
+        opts = UX_get$("SPACING") + "|" + UX_get$("STYLE") + "|" + UX_get$("SCALE") + "|" + UX_get$("SMOOTH")
+        IF opts <> optsWas THEN optsWas = opts: TDFB_take
+        f = TDFB_face%
+        SELECT CASE hit
+            CASE "OK"
+                IF f >= 0 THEN ctx.done = TRUE: ctx.result = TRUE: chosen = f
+            CASE "CANCEL": ctx.done = TRUE: ctx.result = FALSE
+            CASE "RESET": TDF_opts_reset: TDFB_put: UX_set "SAMPLE", "DRAW"
+            CASE "FAV"
+                IF f >= 0 THEN TDF_toggle_favorite f: IF UX_get$("SHOW") = "F" THEN TDFB_filter UX_get$("FIND"), "F"
+            CASE "ANYONE"
+                IF seeded = 0 THEN RANDOMIZE TIMER: seeded = TRUE
+                IF TDFB_L.n > 0 THEN UXW_list_pick TDFB_L, INT(RND * TDFB_L.n), TRUE
+            CASE "PSAVE"
+                i = TDF_preset_store%(_TRIM$(UX_get$("PNAME")), f)
+                IF i < 0 THEN
+                    STATUS_flash _TOSTR$(TDF_PRESET_MAX) + " PRESETS ARE THE MOST"
                 ELSE
-                    IF TDFB.presetLen > 0 THEN TDFB.presetLen = TDFB.presetLen - 1
+                    UXW_list_n TDFB_P, TDF_PRESET_COUNT%: UXW_list_pick TDFB_P, i, TRUE
                 END IF
-            CASE 32 TO 126 ' printable
-                IF TDFB.focusField = TDFB_FOCUS_SEARCH THEN
-                    IF TDFB.searchLen < 32 THEN
-                        MID$(TDFB.searchTxt, TDFB.searchLen + 1, 1) = CHR$(k&)
-                        TDFB.searchLen = TDFB.searchLen + 1
-                        TDFB.listDirty = TRUE
-                    END IF
-                ELSEIF TDFB.focusField = TDFB_FOCUS_SAMPLE THEN
-                    IF TDFB.sampleLen < 32 THEN
-                        MID$(TDFB.sampleTxt, TDFB.sampleLen + 1, 1) = CHR$(k&)
-                        TDFB.sampleLen = TDFB.sampleLen + 1
-                        TDFB.previewDirty = TRUE
-                    END IF
-                ELSE
-                    IF TDFB.presetLen < 24 THEN
-                        MID$(TDFB.presetTxt, TDFB.presetLen + 1, 1) = CHR$(k&)
-                        TDFB.presetLen = TDFB.presetLen + 1
-                    END IF
+            CASE "PDEL"
+                i = TDFB_P.sel
+                IF i >= 0 _ANDALSO i < TDF_PRESET_COUNT% THEN
+                    IF DRAW_delete%("Preset", RTRIM$(TDF_PRESET(i).nameTxt), "The font itself stays.") THEN TDF_preset_delete i: UXW_list_n TDFB_P, TDF_PRESET_COUNT%: TDFB_P.sel = -1: UX_use UXW.frm: UX_set "PNAME", ""
+                    UX_use UXW.frm
                 END IF
         END SELECT
-
-        ' ---- Click dispatch ----
-        IF ctx.justClicked THEN
-            IF ctx.mx >= srchX% _ANDALSO ctx.mx <= srchX% + srchW% _ANDALSO ctx.my >= srchY% _ANDALSO ctx.my <= srchY% + srchH% THEN
-                TDFB.focusField = TDFB_FOCUS_SEARCH
-            END IF
-            IF ctx.mx >= sampX% _ANDALSO ctx.mx <= sampX% + sampW% _ANDALSO ctx.my >= sampY% _ANDALSO ctx.my <= sampY% + sampH% THEN
-                TDFB.focusField = TDFB_FOCUS_SAMPLE
-            END IF
-            ' Type filter tabs
-            IF ctx.my >= tabY% _ANDALSO ctx.my <= tabY% + tabH% THEN
-                DIM tabHit AS INTEGER
-                FOR tabHit% = 0 TO 4
-                    IF ctx.mx >= tabX(tabHit%) _ANDALSO ctx.mx < tabX(tabHit%) + tabW% THEN
-                        TDFB.typeFilter = tabFilter(tabHit%)
-                        TDFB.selRow     = 0
-                        TDFB.scrollTop  = 0
-                        TDFB.listDirty  = TRUE
-                        EXIT FOR
-                    END IF
-                NEXT tabHit%
-            END IF
-            ' List row selection
-            IF ctx.mx >= TDFB_LIST_X _ANDALSO ctx.mx <= TDFB_LIST_X + TDFB_LIST_W THEN
-                IF ctx.my >= TDFB_LIST_Y _ANDALSO ctx.my < TDFB_LIST_Y + TDFB_ROWS * TDFB_ROW_H THEN
-                    r% = TDFB.scrollTop + (ctx.my - TDFB_LIST_Y) \ TDFB_ROW_H
-                    IF r% >= 0 _ANDALSO r% < TDFB.matchCount THEN
-                        TDFB.selRow       = r%
-                        TDFB.previewDirty = TRUE
-                    END IF
-                END IF
-            END IF
-            ' Preset name field focus
-            IF ctx.mx >= TDFB_PRE_X _ANDALSO ctx.mx <= TDFB_PRE_X + preNameW% THEN
-                IF ctx.my >= preNameY% _ANDALSO ctx.my <= preNameY% + 16 THEN
-                    TDFB.focusField = TDFB_FOCUS_PRESET
-                END IF
-            END IF
-            ' Preset list row -> recall
-            IF ctx.mx >= TDFB_PRE_X _ANDALSO ctx.mx <= TDFB_PRE_X + TDFB_LIST_W THEN
-                IF ctx.my >= TDFB_PRE_Y _ANDALSO ctx.my < TDFB_PRE_Y + TDFB_PRE_ROWS * TDFB_ROW_H THEN
-                    DIM pr AS INTEGER
-                    pr% = TDFB.presetTop + (ctx.my - TDFB_PRE_Y) \ TDFB_ROW_H
-                    IF pr% >= 0 _ANDALSO pr% < TDF_PRESET_COUNT% THEN TDFB_apply_preset pr%
-                END IF
-            END IF
-
-            ' Spacing -/+
-            IF ctx.my >= spcY% _ANDALSO ctx.my <= spcY% + 16 THEN
-                IF ctx.mx >= minusX% _ANDALSO ctx.mx < minusX% + stepW% THEN
-                    TDF_OPTS.extraSpacing = TDF_OPTS.extraSpacing - 1
-                    IF TDF_OPTS.extraSpacing < -8 THEN TDF_OPTS.extraSpacing = -8
-                    TDFB.previewDirty = TRUE
-                ELSEIF ctx.mx >= plusX% _ANDALSO ctx.mx < plusX% + stepW% THEN
-                    TDF_OPTS.extraSpacing = TDF_OPTS.extraSpacing + 1
-                    IF TDF_OPTS.extraSpacing > 16 THEN TDF_OPTS.extraSpacing = 16
-                    TDFB.previewDirty = TRUE
-                ELSEIF ctx.mx >= rowRstX% _ANDALSO ctx.mx < rowRstX% + stepW% THEN
-                    TDF_OPTS.extraSpacing = 0
-                    TDFB.previewDirty     = TRUE
-                END IF
-            END IF
-            ' Outline style -/+
-            IF ctx.my >= styY% _ANDALSO ctx.my <= styY% + 16 THEN
-                IF ctx.mx >= minusX% _ANDALSO ctx.mx < minusX% + stepW% THEN
-                    TDF_OPTS.outlineStyle = TDF_OPTS.outlineStyle - 1
-                    IF TDF_OPTS.outlineStyle < 0 THEN TDF_OPTS.outlineStyle = TDF_OUTLINE_STYLES - 1
-                    TDFB.previewDirty = TRUE
-                ELSEIF ctx.mx >= plusX% _ANDALSO ctx.mx < plusX% + stepW% THEN
-                    TDF_OPTS.outlineStyle = TDF_OPTS.outlineStyle + 1
-                    IF TDF_OPTS.outlineStyle >= TDF_OUTLINE_STYLES THEN TDF_OPTS.outlineStyle = 0
-                    TDFB.previewDirty = TRUE
-                ELSEIF ctx.mx >= rowRstX% _ANDALSO ctx.mx < rowRstX% + stepW% THEN
-                    TDF_OPTS.outlineStyle = 0
-                    TDFB.previewDirty     = TRUE
-                END IF
-            END IF
-            ' Scale -/+ and the antialias toggle
-            IF ctx.my >= sclY% _ANDALSO ctx.my <= sclY% + 16 THEN
-                IF ctx.mx >= minusX% _ANDALSO ctx.mx < minusX% + stepW% THEN
-                    TDF_OPTS.scalePct = TDF_OPTS.scalePct - 5
-                    IF TDF_OPTS.scalePct < TDF_SCALE_MIN THEN TDF_OPTS.scalePct = TDF_SCALE_MIN
-                    TDFB.previewDirty = TRUE
-                ELSEIF ctx.mx >= plusX% _ANDALSO ctx.mx < plusX% + stepW% THEN
-                    TDF_OPTS.scalePct = TDF_OPTS.scalePct + 5
-                    IF TDF_OPTS.scalePct > TDF_SCALE_FULL THEN TDF_OPTS.scalePct = TDF_SCALE_FULL
-                    TDFB.previewDirty = TRUE
-                ELSEIF ctx.mx >= rowRstX% _ANDALSO ctx.mx < rowRstX% + stepW% THEN
-                    TDF_OPTS.scalePct  = TDF_SCALE_FULL
-                    TDF_OPTS.antialias = TRUE
-                    TDFB.previewDirty  = TRUE
-                ELSEIF ctx.mx >= aaX% _ANDALSO ctx.mx < aaX% + aaW% THEN
-                    TDF_OPTS.antialias = NOT TDF_OPTS.antialias
-                    TDFB.previewDirty  = TRUE
-                END IF
-            END IF
-        END IF
-
-        IF DIALOG_hit%(ctx, favX%, favY%, favW%, favH%) THEN
-            TDF_toggle_favorite TDFB_current_face%
-            IF TDFB.typeFilter = TDFB_FILTER_FAV THEN TDFB.listDirty = TRUE
-        END IF
-        IF DIALOG_hit%(ctx, preSaveX%, preNameY%, preSaveW%, 16) THEN
-            DIM saveName AS STRING
-            saveName$ = _TRIM$(LEFT$(TDFB.presetTxt, TDFB.presetLen))
-            IF LEN(saveName$) = 0 THEN
-                _LOGWARN "TDF preset: name the preset before saving"
-            ELSE
-                TDFB.presetSel = TDF_preset_store%(saveName$, TDFB_current_face%)
-            END IF
-        END IF
-        IF DIALOG_hit%(ctx, preDelX%, preNameY%, preDelW%, 16) THEN
-            IF TDFB.presetSel >= 0 _ANDALSO TDFB.presetSel < TDF_PRESET_COUNT% THEN
-                TDF_preset_delete TDFB.presetSel
-                IF TDFB.presetSel >= TDF_PRESET_COUNT% THEN TDFB.presetSel = TDF_PRESET_COUNT% - 1
-                IF TDFB.presetTop > TDF_PRESET_COUNT% - TDFB_PRE_ROWS THEN TDFB.presetTop = TDF_PRESET_COUNT% - TDFB_PRE_ROWS
-                IF TDFB.presetTop < 0 THEN TDFB.presetTop = 0
-            END IF
-        END IF
-        IF DIALOG_hit%(ctx, rndX%, favY%, rndW%, favH%) THEN
-            TDFB_pick_random
-        END IF
-        IF DIALOG_hit%(ctx, rstX%, favY%, rstW%, favH%) THEN
-            TDF_opts_reset
-            TDFB.sampleTxt    = "DRAW"
-            TDFB.sampleLen    = 4
-            TDFB.previewDirty = TRUE
-        END IF
-        IF DIALOG_hit%(ctx, okX%, okY%, okW%, okH%) THEN ctx.done = TRUE : ctx.result = TRUE
-        IF DIALOG_hit%(ctx, cnX%, cnY%, cnW%, cnH%) THEN ctx.done = TRUE : ctx.result = FALSE
-
-        IF TDFB.listDirty THEN TDFB_rebuild_matches
-        IF TDFB.previewDirty THEN TDFB_refresh_preview
-
-        ' ================= DRAW =================
-        _DEST ctx.imgHandle
-        _FONT ctx.fontH
-        DIALOG_draw_frame ctx, "THEDRAW FONTS"
-
-        ' --- Search field ---
-        DIALOG_draw_label ctx, TDFB_LIST_X, 22, "SEARCH:"
-        TDFB_draw_field srchX%, srchY%, srchW%, srchH%, LEFT$(TDFB.searchTxt, TDFB.searchLen), (TDFB.focusField = TDFB_FOCUS_SEARCH)
-
-        ' --- Type filter tabs ---
-        DIM tabI AS INTEGER
-        FOR tabI% = 0 TO 4
-            DIALOG_draw_toggle tabX(tabI%), tabY%, tabW%, tabH%, tabLbl(tabI%), (TDFB.typeFilter = tabFilter(tabI%))
-        NEXT tabI%
-
-        ' --- Face list ---
-        LINE (TDFB_LIST_X - 2, TDFB_LIST_Y - 2)-(TDFB_LIST_X + TDFB_LIST_W + 2, TDFB_LIST_Y + TDFB_ROWS * TDFB_ROW_H + 2), _RGB32(24, 24, 28), BF
-        LINE (TDFB_LIST_X - 2, TDFB_LIST_Y - 2)-(TDFB_LIST_X + TDFB_LIST_W + 2, TDFB_LIST_Y + TDFB_ROWS * TDFB_ROW_H + 2), _RGB32(90, 90, 100), B
-
-        FOR r% = 0 TO TDFB_ROWS - 1
-            IF TDFB.scrollTop + r% >= TDFB.matchCount THEN EXIT FOR
-            faceIdx% = TDFB_MATCH(TDFB.scrollTop + r%)
-            ty%      = TDFB_LIST_Y + r% * TDFB_ROW_H
-            IF TDFB.scrollTop + r% = TDFB.selRow THEN
-                LINE (TDFB_LIST_X, ty%)-(TDFB_LIST_X + TDFB_LIST_W, ty% + TDFB_ROW_H - 1), _RGB32(50, 80, 130), BF
-                COLOR _RGB32(255, 255, 255)
-            ELSE
-                COLOR _RGB32(190, 190, 200)
-            END IF
-            rowTxt$ = TDF_face_display$(faceIdx%)
-            IF TDF_FACE(faceIdx%).isFavorite THEN rowTxt$ = CHR$(15) + rowTxt$
-            _PRINTSTRING (TDFB_LIST_X + 4, ty% + 1), LEFT$(rowTxt$, 22)
-            ' Type tag on the right of the row
-            COLOR _RGB32(120, 130, 150)
-            SELECT CASE TDF_FACE(faceIdx%).faceType
-                CASE TDF_TYPE_OUTLINE : rowTxt$ = "OUT"
-                CASE TDF_TYPE_BLOCK   : rowTxt$ = "BLK"
-                CASE ELSE             : rowTxt$ = "CLR"
-            END SELECT
-            _PRINTSTRING (TDFB_LIST_X + TDFB_LIST_W - 24, ty% + 1), rowTxt$
-        NEXT r%
-
-        ' Match count / scrollbar hint
-        COLOR _RGB32(150, 150, 160)
-        _PRINTSTRING (TDFB_LIST_X, TDFB_LIST_Y + TDFB_ROWS * TDFB_ROW_H + 6), LTRIM$(STR$(TDFB.matchCount)) + " OF " + LTRIM$(STR$(TDF_FACE_COUNT%)) + " FACES"
-
-        ' --- Preview pane ---
-        LINE (TDFB_PREV_X, TDFB_PREV_Y)-(TDFB_PREV_X + TDFB_PREV_W, TDFB_PREV_Y + TDFB_PREV_H), _RGB32(16, 16, 20), BF
-        LINE (TDFB_PREV_X, TDFB_PREV_Y)-(TDFB_PREV_X + TDFB_PREV_W, TDFB_PREV_Y + TDFB_PREV_H), _RGB32(90, 90, 100), B
-        TDFB_draw_preview ctx
-
-        ' --- Sample text field ---
-        IF TDFB.previewDiv > 1 THEN
-            DIALOG_draw_label ctx, TDFB_PREV_X, 310, "SAMPLE:   (PREVIEW SHOWN AT 1/" + LTRIM$(STR$(TDFB.previewDiv)) + ")"
+        ' ----- what the form says about the face and the presets -----
+        f = TDFB_face%
+        ARTW_put "COUNT", _TOSTR$(TDFB_L.n) + " OF " + _TOSTR$(TDF_FACE_COUNT%)
+        t = _TRIM$(UX_get$("PNAME")): i = TDF_preset_find%(t)
+        ARTW_put "HAVE", _IIF(i >= 0, "1", "0"): ARTW_put "CANSAVE", _IIF(LEN(t) > 0 _ANDALSO f >= 0, "1", "0"): ARTW_put "PSEL", _TOSTR$(TDFB_P.sel)
+        ARTW_put "ERR", _IIF(f < 0, "NO FONT LIKE THAT", "")
+        IF f >= 0 THEN
+            ARTW_put "KIND", MID$("OBC", _MAX(1, _MIN(3, TDF_FACE(f).faceType + 1)), 1): ARTW_put "ISFAV", _IIF(TDF_FACE(f).isFavorite, "1", "0")
+            ARTW_put "ABOUT", UXW_u8$(TDF_face_display$(f)) + ": " + _TOSTR$(TDF_FACE(f).glyphCnt) + " LETTERS, " + _TOSTR$(TDF_FACE(f).cellsW) + " X " + _TOSTR$(TDF_FACE(f).cellsH) + " CELLS AT MOST" + _IIF(TDFB_small_only%(f), ", SMALL LETTERS ONLY", "")
         ELSE
-            DIALOG_draw_label ctx, TDFB_PREV_X, 310, "SAMPLE:   (PREVIEW 1:1)"
+            ARTW_put "ABOUT", ""
         END IF
-        TDFB_draw_field sampX%, sampY%, sampW%, sampH%, LEFT$(TDFB.sampleTxt, TDFB.sampleLen), (TDFB.focusField = TDFB_FOCUS_SAMPLE)
-
-        ' --- Spacing / outline style steppers ---
-        DIALOG_draw_label ctx, TDFB_PREV_X, spcY% + 3, "SPACING: " + LTRIM$(STR$(TDF_OPTS.extraSpacing))
-        DIALOG_draw_button_role ctx, minusX%, spcY%, stepW%, 16, "-", DLG_BTN_PLAIN
-        DIALOG_draw_button_role ctx, plusX%, spcY%, stepW%, 16, "+", DLG_BTN_PLAIN
-        DIALOG_draw_button_role ctx, rowRstX%, spcY%, stepW%, 16, "R", DLG_BTN_WARN
-
-        DIALOG_draw_label ctx, TDFB_PREV_X, styY% + 3, "OUTLINE STYLE: " + LTRIM$(STR$(TDF_OPTS.outlineStyle))
-        DIALOG_draw_button_role ctx, minusX%, styY%, stepW%, 16, "-", DLG_BTN_PLAIN
-        DIALOG_draw_button_role ctx, plusX%, styY%, stepW%, 16, "+", DLG_BTN_PLAIN
-        DIALOG_draw_button_role ctx, rowRstX%, styY%, stepW%, 16, "R", DLG_BTN_WARN
-
-        DIALOG_draw_label ctx, TDFB_PREV_X, sclY% + 3, "SCALE: " + LTRIM$(STR$(TDF_OPTS.scalePct)) + "%"
-        DIALOG_draw_toggle aaX%, sclY%, aaW%, 16, "AA", TDF_OPTS.antialias
-        DIALOG_draw_button_role ctx, minusX%, sclY%, stepW%, 16, "-", DLG_BTN_PLAIN
-        DIALOG_draw_button_role ctx, plusX%, sclY%, stepW%, 16, "+", DLG_BTN_PLAIN
-        DIALOG_draw_button_role ctx, rowRstX%, sclY%, stepW%, 16, "R", DLG_BTN_WARN
-
-        ' --- Preset panel (left column, under the face list) ---
-        COLOR _RGB32(150, 150, 160)
-        _PRINTSTRING (TDFB_PRE_X, TDFB_PRE_Y - 14), "PRESETS (" + LTRIM$(STR$(TDF_PRESET_COUNT%)) + ")"
-        LINE (TDFB_PRE_X - 2, TDFB_PRE_Y - 2)-(TDFB_PRE_X + TDFB_LIST_W + 2, TDFB_PRE_Y + TDFB_PRE_ROWS * TDFB_ROW_H + 2), _RGB32(24, 24, 28), BF
-        LINE (TDFB_PRE_X - 2, TDFB_PRE_Y - 2)-(TDFB_PRE_X + TDFB_LIST_W + 2, TDFB_PRE_Y + TDFB_PRE_ROWS * TDFB_ROW_H + 2), _RGB32(90, 90, 100), B
-
-        DIM pRow AS INTEGER, pIdx AS INTEGER, pY AS INTEGER
-        FOR pRow% = 0 TO TDFB_PRE_ROWS - 1
-            pIdx% = TDFB.presetTop + pRow%
-            IF pIdx% >= TDF_PRESET_COUNT% THEN EXIT FOR
-            pY% = TDFB_PRE_Y + pRow% * TDFB_ROW_H
-            IF pIdx% = TDFB.presetSel THEN
-                LINE (TDFB_PRE_X, pY%)-(TDFB_PRE_X + TDFB_LIST_W, pY% + TDFB_ROW_H - 1), _RGB32(50, 80, 130), BF
-                COLOR _RGB32(255, 255, 255)
-            ELSE
-                COLOR _RGB32(190, 190, 200)
-            END IF
-            _PRINTSTRING (TDFB_PRE_X + 4, pY% + 1), LEFT$(RTRIM$(TDF_PRESET(pIdx%).nameTxt), 20)
-            COLOR _RGB32(120, 130, 150)
-            _PRINTSTRING (TDFB_PRE_X + TDFB_LIST_W - 40, pY% + 1), LTRIM$(STR$(TDF_PRESET(pIdx%).scalePct)) + "%"
-        NEXT pRow%
-        IF TDF_PRESET_COUNT% = 0 THEN
-            COLOR _RGB32(110, 110, 120)
-            _PRINTSTRING (TDFB_PRE_X + 4, TDFB_PRE_Y + 2), "(NONE SAVED YET)"
+        ' ----- draw: the preview at window resolution over its box -----
+        UXW_draw ctx
+        _DEST ctx.imgHandle: _FONT ctx.fontH: _PRINTMODE _KEEPBACKGROUND
+        TDFB_draw_lists
+        vx = 1 + UX_box&("#VIEW", 0): vy = UXW.th + UX_box&("#VIEW", 1)
+        vw = _MAX(8, CLNG(UX_box&("#VIEW", 2) * ctx.fs)): vh = _MAX(8, CLNG(UX_box&("#VIEW", 3) * ctx.fs))
+        now = STR$(f) + "|" + UX_get$("SAMPLE") + "|" + UX_get$("SPACING") + "|" + UX_get$("STYLE") + "|" + UX_get$("SCALE") + "|" + UX_get$("SMOOTH") + STR$(vw) + STR$(vh)
+        IF now <> was THEN
+            was = now
+            TDFB_preview f, UX_get$("SAMPLE"), vw - 16, vh - 16, _MAX(1, INT(ctx.fs))
+            SAFE_FREEIMAGE ovl: ovl = _NEWIMAGE(vw, vh, 32)
+            _DEST ovl: CLS , _RGB32(16, 16, 20)
+            LINE (0, 0)-(vw - 1, vh - 1), THEME.FILE_DIALOG_border, B
+            IF TDFB.img < -1 THEN _PUTIMAGE ((vw - _WIDTH(TDFB.img)) \ 2, (vh - _HEIGHT(TDFB.img)) \ 2), TDFB.img, ovl
+            ARTW_put "SHOWN", _IIF(TDFB.img >= -1, "", "SHOWN " + _IIF(TDFB.zoom < 0, "AT 1/" + _TOSTR$(-TDFB.zoom), _TOSTR$(TDFB.zoom) + ":1"))
         END IF
-
-        TDFB_draw_field TDFB_PRE_X, preNameY%, preNameW%, 16, LEFT$(TDFB.presetTxt, TDFB.presetLen), (TDFB.focusField = TDFB_FOCUS_PRESET)
-        DIALOG_draw_button_role ctx, preSaveX%, preNameY%, preSaveW%, 16, "SAVE", DLG_BTN_PRIMARY
-        DIALOG_draw_button_role ctx, preDelX%, preNameY%, preDelW%, 16, "DEL", DLG_BTN_DANGER
-
-        ' --- Favourite toggle + parameter reset ---
-        DIM favFace AS INTEGER, favLbl AS STRING
-        favFace% = TDFB_current_face%
-        IF favFace% >= 0 _ANDALSO TDF_FACE(favFace%).isFavorite THEN
-            favLbl$ = CHR$(15) + " FAVORITE (F2)"
-        ELSE
-            favLbl$ = CHR$(9) + " FAVORITE (F2)"
-        END IF
-        DIALOG_draw_toggle favX%, favY%, favW%, favH%, favLbl$, (favFace% >= 0 _ANDALSO TDF_FACE(favFace%).isFavorite)
-        DIALOG_draw_button_role ctx, rndX%, favY%, rndW%, favH%, "RANDOM", DLG_BTN_ACCENT
-        DIALOG_draw_button_role ctx, rstX%, favY%, rstW%, favH%, "RESET ALL", DLG_BTN_WARN
-
-        ' --- Selected face detail ---
-        faceIdx% = TDFB_current_face%
-        COLOR _RGB32(170, 170, 180)
-        IF faceIdx% >= 0 THEN
-            _PRINTSTRING (TDFB_LIST_X, 454), LEFT$(TDF_face_display$(faceIdx%) + UCASE$(MID$(TDF_face_label$(faceIdx%), LEN(TDF_face_display$(faceIdx%)) + 1)), 26) ' face name as-is, " (TYPE)" suffix caps
-            _PRINTSTRING (TDFB_LIST_X, 466), LTRIM$(STR$(TDF_FACE(faceIdx%).glyphCnt)) + " GLYPHS, " + LTRIM$(STR$(TDF_FACE(faceIdx%).cellsW)) + "X" + LTRIM$(STR$(TDF_FACE(faceIdx%).cellsH)) + " CELLS"
-        ELSE
-            _PRINTSTRING (TDFB_LIST_X, 454), "NO MATCH"
-        END IF
-
-        DIALOG_draw_button_role ctx, okX%, okY%, okW%, okH%, "USE FONT", DLG_BTN_PRIMARY
-        DIALOG_draw_button_role ctx, cnX%, cnY%, cnW%, cnH%, "CANCEL", DLG_BTN_CANCEL
-
-        DIALOG_blit ctx
+        ARTW.qx = _TOSTR$(f) + DOCK_n$(TDFB_L.sel) + DOCK_n$(TDFB_L.n) + DOCK_n$(TDFB_L.top) + DOCK_n$(TDFB.zoom) + DOCK_n$(TDFB_P.n) + DOCK_n$(TDFB_P.sel)
+        ARTW_dump ctx, "THEDRAW_FONTS", (ctx.done = 0), "FIND|SHOW|COUNT|SAMPLE|SPACING|STYLE|SCALE|SMOOTH|PNAME|HAVE|CANSAVE|KIND|ISFAV|ABOUT|SHOWN", "FIND|SHOW_A|SHOW_F|SHOW_C|SHOW_B|SHOW_O|FACES|PRESETS|PNAME|PSAVE|PDEL|VIEW|SAMPLE|S_SPACING|N_SPACING|S_STYLE|N_STYLE|S_SCALE|N_SCALE|SMOOTH|FAV|ANYONE"
+        DIALOG_blit_over ctx, ovl, vx, vy
+        IF LEN(ARTW.focus) THEN UXW_focus ARTW.focus: ARTW.focus = ""
     LOOP UNTIL ctx.done
-
-    IF ctx.result THEN TDFB.chosenFace = TDFB_current_face%: TDFB_LAST_FACE = TDFB.chosenFace + 1
-
-    IF TDFB.previewImg < -1 THEN SAFE_FREEIMAGE TDFB.previewImg
-    TDFB.previewImg = 0
-    DIALOG_cleanup ctx
-
-    IF TDFB.chosenFace >= 0 THEN TDF_BROWSER_show% = FONT_LIST_add_tdf_font%(TDFB.chosenFace)
+    IF ctx.result = 0 THEN TDF_OPTS.extraSpacing = kSp: TDF_OPTS.outlineStyle = kSt: TDF_OPTS.scalePct = kSc: TDF_OPTS.antialias = kAa
+    SAFE_FREEIMAGE ovl: SAFE_FREEIMAGE TDFB.img: TDFB.img = 0
+    ARTW_end
+    UXW_close ctx
+    UXW_dest_back d
+    IF chosen >= 0 THEN TDFB_LAST_FACE = chosen + 1: TDF_BROWSER_show% = FONT_LIST_add_tdf_font%(chosen)
 END FUNCTION
-
-
-''
-' A simple bordered text field with a caret when focused.
-'
-SUB TDFB_draw_field (fx%, fy%, fw%, fh%, txt$, focused%)
-    LINE (fx%, fy%)-(fx% + fw%, fy% + fh%), _RGB32(20, 20, 24), BF
-    IF focused% THEN
-        LINE (fx%, fy%)-(fx% + fw%, fy% + fh%), _RGB32(120, 170, 255), B
-    ELSE
-        LINE (fx%, fy%)-(fx% + fw%, fy% + fh%), _RGB32(80, 80, 90), B
-    END IF
-    COLOR _RGB32(235, 235, 240)
-    _PRINTSTRING (fx% + 4, fy% + 2), txt$
-    IF focused% THEN
-        DIM caretX AS INTEGER
-        caretX% = fx% + 4 + _PRINTWIDTH(txt$)
-        IF caretX% < fx% + fw% - 2 THEN LINE (caretX%, fy% + 2)-(caretX%, fy% + fh% - 3), _RGB32(200, 220, 255)
-    END IF
-END SUB
-
-
-''
-' Blit the live sample into the preview pane, scaled down to fit when the face
-' is large. TheDraw faces reach 55x41 cells (440x656 px) for a single letter, so
-' a whole word routinely overflows a 330x234 pane.
-'
-SUB TDFB_draw_preview (ctx AS DIALOG_CTX)
-    IF TDFB.previewImg >= -1 THEN
-        COLOR _RGB32(110, 110, 120)
-        _PRINTSTRING (TDFB_PREV_X + 8, TDFB_PREV_Y + 8), "(NO PREVIEW)"
-        EXIT SUB
-    END IF
-
-    DIM srcW AS INTEGER, srcH AS INTEGER
-    srcW% = _WIDTH(TDFB.previewImg)
-    srcH% = _HEIGHT(TDFB.previewImg)
-    IF srcW% < 1 THEN EXIT SUB
-    IF srcH% < 1 THEN EXIT SUB
-
-    ' TDFB_refresh_preview has already box-filtered this down to fit, so just
-    ' centre it 1:1 — no stretching in the draw path.
-    DIM dx AS INTEGER, dy AS INTEGER
-    dx% = TDFB_PREV_X + (TDFB_PREV_W - srcW%) \ 2
-    dy% = TDFB_PREV_Y + (TDFB_PREV_H - srcH%) \ 2
-    IF dx% < TDFB_PREV_X THEN dx% = TDFB_PREV_X
-    IF dy% < TDFB_PREV_Y THEN dy% = TDFB_PREV_Y
-
-    _PUTIMAGE (dx%, dy%), TDFB.previewImg, ctx.imgHandle
-END SUB

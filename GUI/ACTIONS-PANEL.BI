@@ -94,7 +94,7 @@ TYPE ACTP_OBJ
     rowsAll AS INTEGER
     listY   AS INTEGER
     listH   AS INTEGER
-    btnY    AS INTEGER ' the first button row's top (two rows; three when narrow: ACTP_btn_rows%)
+    btnY    AS INTEGER ' the form's top (GUI/PANEL-UX)
     ren     AS INTEGER ' renaming in the row: the node (0 = no)
     renNew  AS INTEGER ' ...the press that began it is still down
     renHeld AS INTEGER ' ...the mouse was pressed on the field
@@ -110,5 +110,5 @@ TYPE ACTP_OBJ
 END TYPE
 DIM SHARED ACTP AS ACTP_OBJ
 DIM SHARED ACTP_VIS(1 TO ACTS_MAX * 2) AS INTEGER ' the rows: their nodes (folded children left out); -node = the values under it
-DIM SHARED ACTP_BX(1 TO ACTPB_N) AS INTEGER, ACTP_BY(1 TO ACTPB_N) AS INTEGER, ACTP_BW(1 TO ACTPB_N) AS INTEGER ' the buttons
+DIM SHARED ACTP_BX(1 TO ACTPB_N) AS INTEGER, ACTP_BY(1 TO ACTPB_N) AS INTEGER, ACTP_BW(1 TO ACTPB_N) AS INTEGER, ACTP_BH(1 TO ACTPB_N) AS INTEGER ' the buttons, as the form drew them
 DIM SHARED ACTP_MENU_NEXT AS INTEGER ' DOCK_menu_open: its right-click menu, not the dock's

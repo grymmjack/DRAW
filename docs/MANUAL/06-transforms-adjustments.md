@@ -188,6 +188,12 @@ alpha where appropriate, and undo in a single `Ctrl+Z`.
 - **NOISE →** Add Noise, Median / Despeckle, Dust & Scratches
 - **RENDER →** Clouds, Difference Clouds, Lens Flare, Terrain, Grid (with perspective), Sky (day / night / space)
 
+**GRADIENT MAP** colors a picture by its brightness: its darkest places get the DARK color, its
+lightest the LIGHT one. Tick **USE THE DRAWER'S GRADIENT** to use every color of the gradient picked
+in the drawer (`F2`) instead; the strip shows it from dark to light. Where the gradient is
+see-through, the picture stays as it is. **SWAP THE ENDS** turns it round. A preset, a recorded
+action and `Ctrl+F` keep the gradient's colors, also when you change the bin later.
+
 ### SHAPE → (Eye Candy "Shape", 20 effects)
 
 Effects that work off the shape's alpha edge — backlights, glows, shadows, and

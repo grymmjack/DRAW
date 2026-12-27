@@ -22,9 +22,24 @@ Press `T` to grab the Text tool, then click on the canvas to drop a text caret. 
 
 DRAW ships with **620 color bitmap fonts** in the DPaint-style `.bmp` spritesheet format. Their pixels are preserved verbatim — no antialiasing, no recoloring — at a fixed native height per font. PSF, BDF, and Fontaption formats are also supported.
 
+### TheDraw fonts
+
+**TheDraw** fonts are letters made of text blocks, from the BBS days. DRAW comes with 3757 of them. **[TDF]** on the Text bar (or **Tools → TheDraw Font**) opens them:
+
+- **FIND** takes part of a name, `Up` / `Down` go through the list meanwhile. **FAVORITES**, **COLOR**, **BLOCK** and **OUTLINE** show only those; `F2` marks a favorite, **RANDOM** picks one for you.
+- **WORDS** is what the picture says. **SPACING**, **OUTLINE** (19 styles, for outline fonts), **SCALE** and **SMOOTH** change how the font is used.
+- A **preset** is a font with these settings: type a name and **SAVE**, click it to take it back.
+- **USE THIS FONT**, `Enter` or a double-click. **CANCEL** leaves the font and the settings as they were.
+
+<div align="center">
+  <img src="images/ch07-thedraw-fonts.png" alt="Chapter 7 - THEDRAW FONTS" style="max-width: 5.5in; width: 82%; height: auto;" />
+</div>
+
 ### The Text Property Bar
 
 When the text tool is active (or a text layer is being edited), a property bar appears with the font dropdown, size, and the standard formatting toggles (bold, italic, underline, strikethrough). With any other tool it is hidden, and the space it took goes back to the canvas.
+
+Its lists take the keys too: `Up` / `Down` start at what is in use, `Enter` uses the row, `Esc` closes, and a letter goes to the next row that starts with it. In the font list `Right` goes into a folder and `Left` comes back.
 
 The bar is a dock panel like the others. By default it is a row of its own along the top, under the menu bar. Drag the small grip on its top edge to move it:
 
@@ -115,11 +130,9 @@ Open with `Ctrl+M` for a 16×16 grid of all 256 glyphs in the active font.
 - Hovering a glyph shows it on the status bar: its code (decimal, hex and the character), its Unicode codepoint (for a C=64 font, the PETSCII screen code too), and the font's size, `_FONTHEIGHT`, `_FONTWIDTH`, advance and the glyph's ink box. A bitmap font shows its cell size instead.
 - A C=64 TrueType font (*C64 Pro … STYLE*) keeps its PETSCII pages in Unicode's private area: U+EE00 (unshifted) and U+EF00 (shifted) in the C64 Pro DRAW ships, U+E000 / U+E100 in later releases of the font. The map draws those pages from DRAW's PETSCII bitmap fonts so each glyph shows whole. QB64-PE clips a TrueType glyph to the font's line box, and these fonts draw their top row above it.
 
-> 📸 **Screenshot needed — Character Map panel**
-> - **Setup:** Switch to VGA font, enable Character Mode, open `Ctrl+M`.
-> - **Action:** Hover one of the block-shading glyphs (e.g., `▒`).
-> - **Capture:** Character Map panel docked right, glyph grid clearly visible.
-> - **Save as:** `images/ch07-charmap.png`
+<div align="center">
+  <img src="images/ch07-charmap.png" alt="Chapter 7 - the Character Map" style="max-width: 3.0in; width: 45%; height: auto;" />
+</div>
 
 > 🎨 **Try it — DOS-style title card**
 > 1. Enable Character Mode.
@@ -228,7 +241,7 @@ A cell still has only two colors. Where a third comes in, the nearest of the two
 
 In a saved text file a symbol that takes one column in a terminal, like ✂, has a space after it, so the columns line up. An emoji takes two columns by itself and is saved as it is.
 
-Save it with **Export As** as `.utf8ans` (24-bit colors) or `.txt`, or as a picture. Every other text format gets the nearest ANSI cells, and the status bar says how many characters became `?`. Changing KIND back to ANSI does the same to the layer; `Ctrl+Z` brings it back. UTF-8 art with characters DOS never had opens as a UNICODE layer by itself.
+Save it with **Export As** as `.utf8ans` (24-bit colors) or `.txt`, or as a picture. An `.ans` keeps the colors and gets the nearest DOS characters; the other text formats get the nearest of the 16 colors too. The status bar says how many characters became `?`. Changing KIND back to ANSI does the same to the layer; `Ctrl+Z` brings it back. UTF-8 art with characters DOS never had opens as a UNICODE layer by itself.
 
 ### Fill on a TEXTMODE layer
 
@@ -386,7 +399,7 @@ From the command line: `DRAW art.draw --export-take art.ans` (or `.cast` / `.bas
 
 ### Converting a picture to text art
 
-Any picture layer (an image, an AI layer, a pasted photo) can become text art: right-click it in the Layers panel and pick **CONVERT TO ANSI...**, **CONVERT TO ASCII...**, **CONVERT TO PETSCII...** or **CONVERT TO UNICODE...** (also **Layer → CONVERT TO**, the bottom of the **Image** menu, or the command palette; they are greyed on a layer that is already TEXTMODE). It is the other way from **RASTERIZE TEXT**: the picture stays, and a new TEXTMODE layer is made above it, ready to edit. One Ctrl+Z takes it away again.
+Any picture layer (an image, an AI layer, a pasted photo) can become text art: right-click it in the Layers panel and pick **ANSI...**, **ASCII...**, **PETSCII...** or **UNICODE...** under **TURN IT INTO** (also **Layer → CONVERT TO**, the bottom of the **Image** menu, or the command palette; they are greyed on a layer that is already TEXTMODE). It is the other way from **RASTERIZE TEXT**: the picture stays, and a new TEXTMODE layer is made above it, ready to edit. One Ctrl+Z takes it away again.
 
 The window has the options in one column on the left (it scrolls) and a live preview on the right, redrawn after every change. It grows with DRAW's window.
 

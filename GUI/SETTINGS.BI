@@ -39,8 +39,6 @@ CONST SETTINGS_TAB_W     = 100 ' Tab sidebar width
 CONST SETTINGS_TAB_H     = 22  ' Individual tab button height
 CONST SETTINGS_TITLE_H   = 16  ' Title bar height
 CONST SETTINGS_BTN_BAR_H = 28  ' OK/Cancel/Apply button bar height
-CONST SETTINGS_BTN_W     = 56  ' Button width
-CONST SETTINGS_BTN_H     = 20  ' Button height
 CONST SETTINGS_PADDING   = 8   ' Generic inner padding
 CONST SETTINGS_SCROLL_W  = 10  ' Scrollbar track width in content area
 
@@ -53,7 +51,6 @@ CONST ACTION_SETTINGS = 2100
 TYPE SETTINGS_CTX
     ctx            AS DIALOG_CTX ' Wrapped DIALOG_CTX for infrastructure
     activeTab      AS INTEGER    ' Currently selected tab (0..7)
-    hoverTab       AS INTEGER    ' Tab under mouse (-1 = none)
     scrollY        AS INTEGER    ' Current scroll offset for active tab
     contentH       AS INTEGER    ' Total content height for active tab
     viewportH      AS INTEGER    ' Visible content viewport height
@@ -69,6 +66,15 @@ TYPE SETTINGS_CTX
 END TYPE
 
 DIM SHARED SETTINGS AS SETTINGS_CTX
+
+' Its frame: the tabs and the foot (RESET ALL, APPLY, OK, CANCEL), one UX form round the page
+TYPE SETFR_OBJ
+    frm   AS LONG
+    shown AS INTEGER ' the tab it shows lit
+    held  AS INTEGER ' a press that began on it goes on
+    away  AS INTEGER ' a press that began on the page goes on
+END TYPE
+DIM SHARED SETFR AS SETFR_OBJ
 
 ' Shadow copy of config — edited in dialog, applied on OK/Apply
 DIM SHARED SETTINGS_CFG AS DRAW_CONFIG

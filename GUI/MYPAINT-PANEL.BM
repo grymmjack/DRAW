@@ -36,7 +36,7 @@ END FUNCTION
 ''
 ' Its shortest (its units): the three header rows and one row of cells.
 FUNCTION MYPP_min_h% ()
-    MYPP_min_h% = 3 * MYPP_row_h% + 6 + MYPP_cell%
+    MYPP_min_h% = MYPP_top_h% + 4 + MYPP_cell%
 END FUNCTION
 
 
@@ -250,23 +250,13 @@ END SUB
 ' Lay out in the rect it was given (MYPP.x / y / w / h, its units): the header
 ' controls (MYPP_BX / BW, MYPP_BY = the first row), the grid's metrics.
 SUB MYPP_layout ()
-    DIM rowH AS INTEGER, x AS INTEGER, cell AS INTEGER, gw AS INTEGER, n AS INTEGER, gh AS INTEGER
-    rowH = MYPP_row_h%
-    MYPP_BY = MYPP.y + 2
-    ' row 1: < GROUP (n) >
-    MYPP_BX(MYPPB_PREV) = MYPP.x + 2: MYPP_BW(MYPPB_PREV) = 14
-    MYPP_BX(MYPPB_NEXT) = MYPP.x + MYPP.w - 16: MYPP_BW(MYPPB_NEXT) = 14
-    MYPP_BX(MYPPB_GROUP) = MYPP.x + 18: MYPP_BW(MYPPB_GROUP) = _MAX(8, MYPP.w - 36)
-    ' row 2: LOAD  SAVE  (the size, right)
-    x = MYPP.x + 2
-    MYPP_BX(MYPPB_LOAD) = x: MYPP_BW(MYPPB_LOAD) = MYPP_tw%("LOAD") + 8
-    x = x + MYPP_BW(MYPPB_LOAD) + 3
-    MYPP_BX(MYPPB_SAVE) = x: MYPP_BW(MYPPB_SAVE) = MYPP_tw%("SAVE") + 8
-    ' the grid under row 3 (the brush's name)
+    DIM cell AS INTEGER, gw AS INTEGER, n AS INTEGER, gh AS INTEGER
+    MYPP_form
+    ' the grid under the form
     cell = MYPP_cell%
     MYPP.cell = cell
     MYPP.gridX = MYPP.x + 2
-    MYPP.gridY = MYPP.y + 2 + 3 * rowH + 2
+    MYPP.gridY = MYPP.y + MYPP_top_h%
     gw = MYPP.w - 4 - 4 ' (a scroll strip at the right)
     MYPP.cols = _MAX(1, (gw + MYPP_GAP) \ (cell + MYPP_GAP))
     gh = MYPP.y + MYPP.h - 2 - MYPP.gridY
@@ -291,21 +281,33 @@ FUNCTION MYPP_cell_xy% (k AS INTEGER, cx AS INTEGER, cy AS INTEGER)
 END FUNCTION
 
 
-SUB MYPP_button (id AS INTEGER, t AS STRING, rowY AS INTEGER, centred AS INTEGER)
-    DIM x AS INTEGER, w AS INTEGER, rowH AS INTEGER, bg AS _UNSIGNED LONG, fg AS _UNSIGNED LONG, tx AS INTEGER
-    x = MYPP_BX(id): w = MYPP_BW(id): rowH = MYPP_row_h%
-    IF MYPP.hover = id THEN
-        bg = THEME.BAR_button_hover_bg~&: fg = THEME.BAR_button_hover_fg~&
-    ELSE
-        bg = THEME.BAR_button_bg~&: fg = THEME.BAR_button_fg~&
+''
+' What is over the grid (GUI/PANEL-UX): the group with < and >, LOAD / SAVE and the size, and the
+' brush under the pointer, else the one in use.
+SUB MYPP_form ()
+    DIM t AS STRING, n AS INTEGER, g AS INTEGER, i AS INTEGER, nm AS STRING
+    PUX_form DP_MYPAINT, "<style>.g > button.st { flex: 0 0 14px; padding: 1px 0; } .g > button.w { flex: 0 0 auto; padding: 1px 5px; } #NAME { margin: 2px 2px 1px 2px; white-space: nowrap; overflow: hidden; color: var(--theme-panel-value-fg); } #NAME.no { color: var(--ux-dim); }</style>" + _
+        "<div class='g' style='flex-wrap: nowrap;'><button id='B1' class='st'>&lt;</button>" + PUX_menu_btn$("B2", "GROUP", FALSE) + "<button id='B3' class='st'>&gt;</button></div>" + _
+        "<div class='g' style='flex-wrap: nowrap;'><button id='B4' class='w'>LOAD</button><button id='B5' class='w'>SAVE</button><span class='t'>{SIZE}</span></div>" + _
+        "<div id='NAME'>{NAME}</div>" + TDFB_hidden$("GROUP|SIZE|NAME")
+    g = MYPP.group
+    IF g >= 1 _ANDALSO g <= MYPP.nGroups THEN t = MYPP_GNAME(g): n = MYPP_GN(g)
+    PUX_put DP_MYPAINT, "GROUP", UCASE$(t) + " (" + _TOSTR$(n) + ")"
+    PUX_put DP_MYPAINT, "SIZE", MYPAINT_size_text$
+    nm = MYPAINT.brushName
+    IF MYPP.hover >= MYPPB_CELL0 _ANDALSO g >= 1 THEN
+        i = MYPP_GFIRST(g) + MYPP.hover - MYPPB_CELL0
+        IF i >= 1 _ANDALSO i <= MYPP_NB THEN nm = MYPAINT_name_of$(MYPP_PATH(i))
     END IF
-    LINE (x, rowY + 1)-(x + w - 1, rowY + rowH - 3), bg, BF
-    LINE (x, rowY + 1)-(x + w - 1, rowY + rowH - 3), THEME.BAR_button_border~&, B
-    IF THEMEED.started THEN THEMEED_seen _DEST, "", "MYPB:" + _TRIM$(STR$(id)), "BUTTON " + UCASE$(t), x, rowY, w, rowH, THEMEED_BAR_BUTTON_KEYS ' Theme Edit (CFG/THEME-EDIT)
-    COLOR fg, _RGBA32(0, 0, 0, 0)
-    tx = x + 4: IF centred THEN tx = x + (w - MYPP_tw%(t)) \ 2
-    _UPRINTSTRING (tx, rowY + (rowH - _UFONTHEIGHT) \ 2), t
+    PUX_put DP_MYPAINT, "NAME", UCASE$(nm)
 END SUB
+
+FUNCTION MYPP_top_h% ()
+    DIM h AS INTEGER
+    h = PUX_fit_h%(DP_MYPAINT, _IIF(MYPP.w > 0, MYPP.w, 120))
+    IF h < 1 THEN h = 3 * MYPP_row_h% + 4
+    MYPP_top_h% = h
+END FUNCTION
 
 
 ''
@@ -322,9 +324,9 @@ END FUNCTION
 
 
 SUB MYPP_render ()
-    DIM rowH AS INTEGER, oldFont AS LONG, g AS INTEGER, k AS INTEGER, i AS INTEGER, n AS INTEGER
-    DIM cx AS INTEGER, cy AS INTEGER, cell AS INTEGER, cur AS INTEGER, t AS STRING, ty AS INTEGER
-    DIM sx AS INTEGER, sy1 AS INTEGER, sy2 AS INTEGER, th AS INTEGER, thY AS INTEGER, nm AS STRING
+    DIM oldFont AS LONG, g AS INTEGER, k AS INTEGER, i AS INTEGER
+    DIM cx AS INTEGER, cy AS INTEGER, cell AS INTEGER, cur AS INTEGER
+    DIM sx AS INTEGER, sy1 AS INTEGER, sy2 AS INTEGER, th AS INTEGER, thY AS INTEGER
     IF MYPP.visible = 0 _ORELSE MYPP.w <= 0 _ORELSE MYPP.h <= 0 THEN EXIT SUB
     IF MYPP.scanned = 0 THEN MYPAINT_init: MYPP_rescan
     ' MYPAINT_SET changed under it (a workspace, --option): show that group
@@ -338,33 +340,15 @@ SUB MYPP_render ()
     REGION_set_bounds REGION_MYPAINT, MYPP.x, MYPP.y, MYPP.w, MYPP.h, ZORDER_PANEL ' (its footprint at a Scale: PSURF_render)
     MYPP_layout
     MYPP_load_thumbs
-    rowH = MYPP_row_h%
     oldFont& = _FONT
     IF MENU_BAR.fontHandle& > 0 THEN _FONT MENU_BAR.fontHandle&
     _PRINTMODE _KEEPBACKGROUND
-    ty = (rowH - _UFONTHEIGHT) \ 2
     g = MYPP.group
-    ' row 1: < GROUP (n) >
-    t = "": n = 0
-    IF g >= 1 _ANDALSO g <= MYPP.nGroups THEN t = MYPP_GNAME(g): n = MYPP_GN(g)
-    MYPP_button MYPPB_PREV, "<", MYPP_BY, TRUE
-    MYPP_button MYPPB_NEXT, ">", MYPP_BY, TRUE
-    MYPP_button MYPPB_GROUP, MYPP_fit$(UCASE$(t) + " (" + _TRIM$(STR$(n)) + ")", MYPP_BW(MYPPB_GROUP) - 20), MYPP_BY, TRUE
-    MYPP_drop_arrow MYPP_BX(MYPPB_GROUP) + MYPP_BW(MYPPB_GROUP) - 9, MYPP_BY + rowH \ 2 - 1
-    ' row 2: LOAD SAVE, the size at the right
-    MYPP_button MYPPB_LOAD, "LOAD", MYPP_BY + rowH, FALSE
-    MYPP_button MYPPB_SAVE, "SAVE", MYPP_BY + rowH, FALSE
-    COLOR THEME.BAR_value_fg~&, _RGBA32(0, 0, 0, 0)
-    t = MYPAINT_size_text$
-    _UPRINTSTRING (MYPP.x + MYPP.w - 4 - MYPP_tw%(t), MYPP_BY + rowH + ty), t
-    ' row 3: the brush under the pointer, else the one in use
-    nm = MYPAINT.brushName
-    IF MYPP.hover >= MYPPB_CELL0 _ANDALSO g >= 1 THEN
-        i = MYPP_GFIRST(g) + MYPP.hover - MYPPB_CELL0
-        IF i >= 1 _ANDALSO i <= MYPP_NB THEN nm = MYPAINT_name_of$(MYPP_PATH(i))
-    END IF
-    IF CURRENT_TOOL% = TOOL_MYPAINT _ANDALSO MYPP.hover < MYPPB_CELL0 THEN COLOR THEME.BAR_value_fg~& ELSE COLOR THEME.BAR_item_fg~& ' (a cell's name, or the brush while another tool is in use)
-    _UPRINTSTRING (MYPP.x + 4, MYPP_BY + 2 * rowH + ty), MYPP_fit$(UCASE$(nm), MYPP.w - 8)
+    PUX_draw DP_MYPAINT, MYPP.x, MYPP.y, MYPP.w, MYPP.gridY - MYPP.y
+    FOR i = 1 TO 5
+        PUX_box DP_MYPAINT, "#B" + _TOSTR$(VAL(MID$("13452", i, 1))), MYPP_BX(i), MYPP_BY(i), MYPP_BW(i), MYPP_BH(i)
+        IF THEMEED.started THEN THEMEED_seen _DEST, "", "MYPB:" + _TOSTR$(i), "BUTTON", MYPP_BX(i), MYPP_BY(i), MYPP_BW(i), MYPP_BH(i), "K:PANEL_BUTTON_BG|K:PANEL_BUTTON_FG|K:PANEL_BUTTON_BORDER|K:PANEL_BUTTON_HOVER_BG|K:PANEL_BUTTON_HOVER_FG" ' Theme Edit (CFG/THEME-EDIT)
+    NEXT i
     ' the grid
     cell = MYPP.cell
     cur = MYPP_index_of%(MYPAINT.brushPath)
@@ -410,11 +394,9 @@ END SUB
 ''
 ' The control or cell at (mx, my) - its units - as last laid out: MYPPB_*, 0 = none.
 FUNCTION MYPP_hit% (mx AS INTEGER, my AS INTEGER)
-    DIM id AS INTEGER, rowH AS INTEGER, rowY AS INTEGER, k AS INTEGER, cx AS INTEGER, cy AS INTEGER, g AS INTEGER
-    rowH = MYPP_row_h%
+    DIM id AS INTEGER, k AS INTEGER, cx AS INTEGER, cy AS INTEGER, g AS INTEGER
     FOR id = 1 TO 5
-        rowY = MYPP_BY: IF id = MYPPB_LOAD _ORELSE id = MYPPB_SAVE THEN rowY = MYPP_BY + rowH
-        IF mx >= MYPP_BX(id) _ANDALSO mx < MYPP_BX(id) + MYPP_BW(id) _ANDALSO my >= rowY _ANDALSO my < rowY + rowH THEN MYPP_hit% = id: EXIT FUNCTION
+        IF mx >= MYPP_BX(id) _ANDALSO mx < MYPP_BX(id) + MYPP_BW(id) _ANDALSO my >= MYPP_BY(id) _ANDALSO my < MYPP_BY(id) + MYPP_BH(id) THEN MYPP_hit% = id: EXIT FUNCTION
     NEXT id
     g = MYPP.group
     IF g < 1 _ORELSE g > MYPP.nGroups THEN EXIT FUNCTION
@@ -479,23 +461,12 @@ END SUB
 
 
 ''
-' The group name's dropdown mark: a small down triangle centred at (cx, cy).
-SUB MYPP_drop_arrow (cx AS INTEGER, cy AS INTEGER)
-    DIM fg AS _UNSIGNED LONG, r AS INTEGER
-    IF MYPP.hover = MYPPB_GROUP THEN fg = THEME.BAR_button_hover_fg~& ELSE fg = THEME.BAR_button_fg~& ' (it sits on the group button)
-    FOR r = 0 TO 2
-        LINE (cx - 3 + r, cy - 1 + r)-(cx + 3 - r, cy - 1 + r), fg
-    NEXT r
-END SUB
-
-
-''
 ' A click on the group name: every group in a dropdown under it (the dock's popup
 ' menu, like the Pen Control presets - DOCK_UI.menuMyp).
 SUB MYPP_menu_open ()
     DIM x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER
     IF MYPP.nGroups < 1 THEN EXIT SUB
-    x = MYPP_BX(MYPPB_GROUP): y = MYPP_BY + 1: w = MYPP_BW(MYPPB_GROUP): h = MYPP_row_h% - 3
+    x = MYPP_BX(MYPPB_GROUP): y = MYPP_BY(MYPPB_GROUP): w = MYPP_BW(MYPPB_GROUP): h = MYPP_BH(MYPPB_GROUP)
     PSURF_rect_to_view DP_MYPAINT, x, y, w, h ' (its units -> the viewport at a Scale)
     MYPP_MENU_NEXT = TRUE
     DOCK_menu_open DP_MYPAINT, x, y + h
@@ -558,7 +529,7 @@ END SUB
 ' QA dump: MYPP visible x y w h group nGroups n cell cols rowsFit rowsAll scroll gridX gridY hover cur name
 ' then MYPPB id x y w per header control (its units).
 FUNCTION MYPP_dump$ ()
-    DIM d AS STRING, lf AS STRING, g AS INTEGER, n AS INTEGER, cur AS INTEGER, id AS INTEGER, rowY AS INTEGER
+    DIM d AS STRING, lf AS STRING, g AS INTEGER, n AS INTEGER, cur AS INTEGER, id AS INTEGER
     lf = CHR$(10)
     g = MYPP.group
     IF g >= 1 _ANDALSO g <= MYPP.nGroups THEN n = MYPP_GN(g)
@@ -572,8 +543,7 @@ FUNCTION MYPP_dump$ ()
     IF g >= 1 _ANDALSO g <= MYPP.nGroups THEN d = d + MYPP_GNAME(g)
     d = d + lf
     FOR id = 1 TO 5
-        rowY = MYPP_BY: IF id = MYPPB_LOAD _ORELSE id = MYPPB_SAVE THEN rowY = MYPP_BY + MYPP_row_h%
-        d = d + "MYPPB" + DOCK_n$(id) + DOCK_n$(MYPP_BX(id)) + DOCK_n$(rowY) + DOCK_n$(MYPP_BW(id)) + lf
+        d = d + "MYPPB" + DOCK_n$(id) + DOCK_n$(MYPP_BX(id)) + DOCK_n$(MYPP_BY(id)) + DOCK_n$(MYPP_BW(id)) + lf
     NEXT id
     MYPP_dump$ = d
 END FUNCTION

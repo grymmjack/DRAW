@@ -146,6 +146,7 @@ END FUNCTION
 SUB HISTP_only_toggle ()
     HISTP.only = _NEGATE HISTP.only
     HISTP.seen = "": HISTP_watch
+    PUX_put DP_HISTORY, "ONLY", _IIF(HISTP.only, "-1", "0")
     STATUS_flash "HISTORY: " + _IIF(HISTP.only, "ONLY THE STEPS OF THE CURRENT LAYER", "EVERY STEP")
 END SUB
 
@@ -205,29 +206,50 @@ END FUNCTION
 ' Lay it out in the rect it was given (HISTP.x / y / w / h, its units): its header
 ' (DOCK_own_header_u%), the list, the buttons under it.
 SUB HISTP_layout ()
-    DIM i AS INTEGER, bw AS INTEGER, x AS INTEGER, two AS INTEGER
+    DIM fh AS INTEGER
     HISTP.rowH = HISTP_row_h%
-    HISTP.btnY = HISTP.y + HISTP.h - HISTP.rowH - 2
+    HISTP_form
+    fh = HISTP_foot_h%(HISTP.w)
+    HISTP.btnY = HISTP.y + HISTP.h - fh
     HISTP.listY = HISTP.y + DOCK_own_header_u%(DP_HISTORY) + 2
-    two = (HISTP_word_w%("THIS LAYER") + 8 + 3 * (HISTP_word_w%("CLEAR") + 8) > HISTP.w - 10)
-    HISTP.listH = HISTP.btnY - _IIF(two, HISTP.rowH + 1, 0) - 2 - HISTP.listY
+    HISTP.listH = HISTP.btnY - 1 - HISTP.listY
     IF HISTP.listH < HISTP.rowH + 2 THEN HISTP.listH = HISTP.rowH + 2
     HISTP.rowsFit = _MAX(1, (HISTP.listH - 2) \ HISTP.rowH)
-    x = HISTP.x + 2
-    HISTP_BX(HISTPB_ONLY) = x: HISTP_BY(HISTPB_ONLY) = HISTP.btnY
-    bw = HISTP_word_w%("THIS LAYER") + 8
-    IF two THEN ' (a narrow panel: THIS LAYER over the others)
-        HISTP_BW(HISTPB_ONLY) = HISTP.w - 4: HISTP_BY(HISTPB_ONLY) = HISTP.btnY - HISTP.rowH - 1
-    ELSE
-        HISTP_BW(HISTPB_ONLY) = bw: x = x + bw + 2
-    END IF
-    bw = (HISTP.x + HISTP.w - 2 - x - 2 * 2) \ 3: IF bw < 10 THEN bw = 10
-    FOR i = 1 TO 3
-        HISTP_BX(i) = x: HISTP_BY(i) = HISTP.btnY: HISTP_BW(i) = bw: x = x + bw + 2
-    NEXT i
     HISTP_clamp
 END SUB
 
+
+''
+' What is under the list (GUI/PANEL-UX): THIS LAYER and where in the list it stands, the buttons.
+SUB HISTP_form ()
+    DIM k AS STRING
+    PUX_form DP_HISTORY, "<div class='g'><label class='ck'><input type='checkbox' name='ONLY' id='ONLY'> THIS LAYER</label><span class='t'>{STEPS}</span></div>" + _
+        "<div class='g'>" + PUX_btn$("UNDO", "UNDO", "CANUNDO") + PUX_btn$("REDO", "REDO", "CANREDO") + PUX_btn$("CLEAR", "CLEAR", "CANCLEAR") + "</div>" + TDFB_hidden$("STEPS|CANUNDO|CANREDO|CANCLEAR")
+    PUX_put DP_HISTORY, "ONLY", _IIF(HISTP.only, "-1", "0")
+    IF HISTP.rowsAll > 1 THEN k = _IIF(HISTP.cur > 0, _TOSTR$(HISTP.cur), "START") + " OF " + _TOSTR$(HISTP.rowsAll - 1) ELSE k = "NO STEPS YET"
+    PUX_put DP_HISTORY, "STEPS", k
+    PUX_put DP_HISTORY, "CANUNDO", _IIF(HISTP_btn_on%(HISTPB_UNDO), "1", "0")
+    PUX_put DP_HISTORY, "CANREDO", _IIF(HISTP_btn_on%(HISTPB_REDO), "1", "0")
+    PUX_put DP_HISTORY, "CANCLEAR", _IIF(HISTP_btn_on%(HISTPB_CLEAR), "1", "0")
+END SUB
+
+FUNCTION HISTP_foot_h% (w AS INTEGER)
+    DIM h AS INTEGER
+    h = PUX_fit_h%(DP_HISTORY, w)
+    IF h < 1 THEN h = 2 * (HISTP_row_h% + 3) + 2
+    HISTP_foot_h% = h
+END FUNCTION
+
+''
+' A button or the box of the form was clicked.
+SUB HISTP_event (n AS STRING)
+    SELECT CASE n
+        CASE "UNDO": CMD_execute_action 301
+        CASE "REDO": CMD_execute_action 302
+        CASE "CLEAR": HISTP_clear
+        CASE "ONLY": IF (PUX_get$(DP_HISTORY, "ONLY") = "-1") <> (HISTP.only <> 0) THEN HISTP_only_toggle
+    END SELECT
+END SUB
 
 ''
 ' t's width in the panel's font.
@@ -249,14 +271,14 @@ END FUNCTION
 ''
 ' The shortest it can be (its units): three rows and the buttons (two rows of them: a narrow one).
 FUNCTION HISTP_min_h% ()
-    HISTP_min_h% = DOCK_own_header_u%(DP_HISTORY) + 2 + 3 * HISTP_row_h% + 2 + 2 + 2 * HISTP_row_h% + 3
+    HISTP_min_h% = DOCK_own_header_u%(DP_HISTORY) + 2 + 3 * HISTP_row_h% + 2 + 1 + HISTP_foot_h%(HISTP_last_w%)
 END FUNCTION
 
 
 ''
 ' The height it asks of a dock row: ten rows and the buttons.
 FUNCTION HISTP_want_h% ()
-    HISTP_want_h% = DOCK_own_header_u%(DP_HISTORY) + 2 + 10 * HISTP_row_h% + 2 + 2 + HISTP_row_h% + 2
+    HISTP_want_h% = DOCK_own_header_u%(DP_HISTORY) + 2 + 10 * HISTP_row_h% + 2 + 1 + HISTP_foot_h%(HISTP_last_w%)
 END FUNCTION
 
 
@@ -294,19 +316,9 @@ FUNCTION HISTP_btn_on% (b AS INTEGER)
 END FUNCTION
 
 
-FUNCTION HISTP_btn_label$ (b AS INTEGER)
-    SELECT CASE b
-        CASE HISTPB_UNDO: HISTP_btn_label$ = "UNDO"
-        CASE HISTPB_REDO: HISTP_btn_label$ = "REDO"
-        CASE HISTPB_CLEAR: HISTP_btn_label$ = "CLEAR"
-        CASE HISTPB_ONLY: HISTP_btn_label$ = "THIS LAYER"
-    END SELECT
-END FUNCTION
-
-
 SUB HISTP_render ()
     DIM oldFont AS LONG, r AS INTEGER, ry AS INTEGER, tx AS INTEGER, tw AS INTEGER, b AS INTEGER
-    DIM fg AS _UNSIGNED LONG, bg AS _UNSIGNED LONG, t AS STRING, lx AS INTEGER, lw AS INTEGER, ty AS INTEGER
+    DIM fg AS _UNSIGNED LONG, t AS STRING, lx AS INTEGER, lw AS INTEGER, ty AS INTEGER
     DIM sx AS INTEGER, sy1 AS INTEGER, sy2 AS INTEGER, th AS INTEGER, thY AS INTEGER, my AS INTEGER, k AS INTEGER, ln AS STRING, lnW AS INTEGER
     IF HISTP.visible = 0 _ORELSE HISTP.w <= 0 _ORELSE HISTP.h <= 0 THEN EXIT SUB
     LINE (HISTP.x, HISTP.y)-(HISTP.x + HISTP.w - 1, HISTP.y + HISTP.h - 1), THEME.PANEL_bg~&, BF
@@ -374,23 +386,12 @@ SUB HISTP_render ()
         thY = sy1 + (sy2 - sy1 + 1 - th) * HISTP.scroll \ _MAX(1, HISTP.rowsAll - HISTP.rowsFit)
         LINE (sx, thY)-(sx + HISTP_SB_W - 2, thY + th - 1), THEME.PANEL_scrollbar_thumb~&, BF
     END IF
-    ' the buttons
+    ' under it: the form
+    PUX_draw DP_HISTORY, HISTP.x, HISTP.btnY, HISTP.w, HISTP.y + HISTP.h - HISTP.btnY
     FOR b = 1 TO HISTPB_N
-        IF HISTP_btn_on%(b) = 0 THEN
-            bg = THEME.PANEL_button_disabled_bg~&: fg = THEME.PANEL_disabled_fg~&
-        ELSEIF b = HISTPB_ONLY _ANDALSO HISTP.only <> 0 THEN
-            bg = THEME.PANEL_button_fg~&: fg = THEME.PANEL_button_bg~& ' (turned round: the themes' own ON colors are hardly told from a button that is off)
-        ELSEIF HISTP.hover = b THEN
-            bg = THEME.PANEL_button_hover_bg~&: fg = THEME.PANEL_button_hover_fg~&
-        ELSE
-            bg = THEME.PANEL_button_bg~&: fg = THEME.PANEL_button_fg~&
-        END IF
-        LINE (HISTP_BX(b), HISTP_BY(b) + 1)-(HISTP_BX(b) + HISTP_BW(b) - 1, HISTP_BY(b) + HISTP.rowH), bg, BF
-        LINE (HISTP_BX(b), HISTP_BY(b) + 1)-(HISTP_BX(b) + HISTP_BW(b) - 1, HISTP_BY(b) + HISTP.rowH), THEME.PANEL_button_border~&, B
-        IF THEMEED.started THEN THEMEED_seen _DEST, "", "HISTPB:" + _TRIM$(STR$(b)), "HISTORY BUTTON", HISTP_BX(b), HISTP_BY(b), HISTP_BW(b), HISTP.rowH + 2, "K:PANEL_BUTTON_BG|K:PANEL_BUTTON_FG|K:PANEL_BUTTON_BORDER|K:PANEL_BUTTON_HOVER_BG|K:PANEL_BUTTON_HOVER_FG|K:PANEL_BUTTON_DISABLED_BG|K:PANEL_DISABLED_FG" ' Theme Edit
-        t = HISTP_fit$(HISTP_btn_label$(b), HISTP_BW(b) - 4)
-        COLOR fg, _RGBA32(0, 0, 0, 0)
-        _UPRINTSTRING (HISTP_BX(b) + (HISTP_BW(b) - PSL_tw%(t)) \ 2, HISTP_BY(b) + 1 + (HISTP.rowH - _UFONTHEIGHT) \ 2), t
+        PUX_box DP_HISTORY, VEC_word$("UNDO REDO CLEAR ONLY", b - 1), HISTP_BX(b), HISTP_BY(b), HISTP_BW(b), HISTP_BH(b)
+        IF b = HISTPB_ONLY _ANDALSO HISTP_BW(b) > 0 THEN HISTP_BW(b) = HISTP_BW(b) + 4 + PSL_tw%("THIS LAYER") ' (its words too)
+        IF THEMEED.started THEN THEMEED_seen _DEST, "", "HISTPB:" + _TRIM$(STR$(b)), "HISTORY BUTTON", HISTP_BX(b), HISTP_BY(b), HISTP_BW(b), HISTP_BH(b), "K:PANEL_BUTTON_BG|K:PANEL_BUTTON_FG|K:PANEL_BUTTON_BORDER|K:PANEL_BUTTON_HOVER_BG|K:PANEL_BUTTON_HOVER_FG|K:PANEL_BUTTON_DISABLED_BG|K:PANEL_DISABLED_FG" ' Theme Edit
     NEXT b
     _FONT oldFont&
 END SUB
@@ -405,7 +406,7 @@ END SUB
 FUNCTION HISTP_hit% (mx AS INTEGER, my AS INTEGER)
     DIM b AS INTEGER, r AS INTEGER, lx AS INTEGER, lw AS INTEGER
     FOR b = 1 TO HISTPB_N
-        IF mx >= HISTP_BX(b) _ANDALSO mx < HISTP_BX(b) + HISTP_BW(b) _ANDALSO my >= HISTP_BY(b) _ANDALSO my <= HISTP_BY(b) + HISTP.rowH THEN HISTP_hit% = b: EXIT FUNCTION
+        IF mx >= HISTP_BX(b) _ANDALSO mx < HISTP_BX(b) + HISTP_BW(b) _ANDALSO my >= HISTP_BY(b) _ANDALSO my < HISTP_BY(b) + HISTP_BH(b) THEN HISTP_hit% = b: EXIT FUNCTION
     NEXT b
     lx = HISTP.x + 2: lw = HISTP.w - 4
     IF mx < lx _ORELSE mx >= lx + lw _ORELSE my <= HISTP.listY _ORELSE my >= HISTP.listY + HISTP.listH - 1 THEN EXIT FUNCTION
@@ -456,10 +457,7 @@ FUNCTION HISTP_click% (inX AS INTEGER, inY AS INTEGER)
     mx = PSURF_mx%(DP_HISTORY, inX): my = PSURF_my%(DP_HISTORY, inY)
     id = HISTP_hit%(mx, my)
     SELECT CASE id
-        CASE HISTPB_UNDO: IF HISTP_btn_on%(id) THEN CMD_execute_action 301
-        CASE HISTPB_REDO: IF HISTP_btn_on%(id) THEN CMD_execute_action 302
-        CASE HISTPB_CLEAR: IF HISTP_btn_on%(id) THEN HISTP_clear
-        CASE HISTPB_ONLY: HISTP_only_toggle
+        CASE 0 TO HISTPB_N: PUX_press DP_HISTORY ' (the form's)
         CASE HISTPB_SCROLL
             HISTP.drag = TRUE
             HISTP_scroll_to my

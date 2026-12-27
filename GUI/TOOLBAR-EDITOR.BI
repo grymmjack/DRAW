@@ -4,11 +4,17 @@
 ' Customize Toolbars: a non-modal floating window that edits what the toolbox,
 ' the edit bar and the advanced bar show (plan: PLANS/_/TOOLBAR-EDITOR-PLAN.md).
 '
-'   [ TOOLBOX | EDIT BAR | ADVANCED BAR ]               SAVES TO: <workspace>
-'   Available (tools + commands by category,   ->  <-   The panel's buttons,
-'   search filter)                             up dn    in order
-'                                              +DIV +GAP RESET
-'   COLUMNS [-] n [+]                                                  DONE
+'   [ TOOLBOX | EDIT BAR | ADVANCED BAR | PANELS | I/O ]
+'   FIND ______                                ADD      ON THE TOOLBOX (35)
+'   Available (tools + commands by category)   REMOVE   The panel's buttons,
+'                                              UP DOWN  in order
+'                                              + DIVIDER  + GAP
+'   COLUMNS [1|2|3|4 ...]
+'   DIVIDER [-] n [+]   [x] SHOW DIVIDERS   [x] SHOW GAPS
+'   SAVES TO <workspace>        [ UNDO ] [ RESET ] [ DONE ]
+'
+' Everything but the two lists is a UX form (TBED_html$, in the panel's image under its title
+' bar); the lists are drawn here, in the form's boxes #AV and #LS, as they are dragged from.
 '
 ' The tab is the panel. Its buttons are a button list (GUI/BUTTON-LIST): the
 ' bars draw straight from theirs; the toolbox's is copied from / written back
@@ -30,28 +36,13 @@ CONST TBED_ACTION = 2460 ' View > Customize Toolbars
 CONST TBED_ACT_OWN = 2462 ' View > Keep This Workspace's Own Buttons (on / off; [TOOLBOX] OWN_BUTTONS=TRUE)
 CONST TBED_ACT_UNIVERSAL = 2461 ' View > Same Buttons in Every Workspace (on / off; GUI/WORKSPACE-APPLY WS_buttons_universal_toggle)
 
-' Controls (TBED_hit% ids)
+' What the pointer is on in the window (TBED_hit%): one of the two lists, else the form's
 CONST TBED_CTL_NONE    = 0
-CONST TBED_CTL_TAB     = 20 ' + panel - 1 (BL_TOOLBOX .. BL_PANELS): 20 .. 24
-CONST TBED_CTL_SEARCH  = 5
 CONST TBED_CTL_AVAIL   = 6  ' the Available list
 CONST TBED_CTL_LIST    = 7  ' the panel's list
-CONST TBED_CTL_ADD     = 8  ' middle buttons
-CONST TBED_CTL_REMOVE  = 9
-CONST TBED_CTL_UP      = 10
-CONST TBED_CTL_DOWN    = 11
-CONST TBED_CTL_DIV     = 12
-CONST TBED_CTL_GAP     = 13
-CONST TBED_CTL_RESET   = 14
-CONST TBED_CTL_COLS_DN = 15
-CONST TBED_CTL_COLS_UP = 16
-CONST TBED_CTL_DONE    = 17
-CONST TBED_CTL_DIVSZ_DN = 18 ' DIVIDER - (the dividers / gaps row)
-CONST TBED_CTL_DIVSZ_UP = 19 ' DIVIDER +
-CONST TBED_CTL_SHOWDIV  = 25 ' [x] SHOW DIVIDERS (20 .. 24 are the tabs)
-CONST TBED_CTL_SHOWGAP  = 26 ' [x] SHOW GAPS
-CONST TBED_BTN_FIRST   = 8
-CONST TBED_BTN_LAST    = 14
+
+CONST TBED_MID_W  = 60  ' the buttons between the lists
+CONST TBED_FORM_H = 176 ' the form's height without the lists' rows
 
 ' The Available list: rows of tools / commands under category headers
 CONST TBED_AV_MAX    = 700
@@ -120,23 +111,26 @@ TYPE TBED_OBJ
     lastClickT  AS DOUBLE  ' double-click on the Available list
     lastClickR  AS INTEGER
 
-    ' layout (native px, TBED_layout)
+    ' layout (native px, TBED_layout; the lists' from the form's boxes, TBED_boxes)
     rowH        AS INTEGER ' list row height
     rows        AS INTEGER ' visible list rows
-    yTabs       AS INTEGER
-    yHead       AS INTEGER ' list captions
-    ySearch     AS INTEGER
     yList       AS INTEGER ' top of both lists' rows
-    yStyle      AS INTEGER ' the dividers / gaps row (DIVIDER - n +, SHOW DIVIDERS, SHOW GAPS)
-    yBottom     AS INTEGER
+    listH       AS INTEGER
     listW       AS INTEGER
     avX         AS INTEGER
-    midX        AS INTEGER
-    midW        AS INTEGER
     lsX         AS INTEGER
-    lsY         AS INTEGER ' the panel list starts at the search row (no search there)
-    lsRows      AS INTEGER
-    btnH        AS INTEGER
+    fitW        AS INTEGER ' the list width and rows the window was sized for (TBED_fit_dims)
+    fitR        AS INTEGER
+
+    ' the form
+    frm         AS LONG
+    gen         AS LONG    ' the theme it was made with
+    colsMax     AS INTEGER ' the COLUMNS buttons it has
+    held        AS INTEGER ' a mouse button went down in it
+    over        AS INTEGER ' the pointer was over its form (TBED_left when it goes)
+    wasIn       AS LONG    ' the form that was current before (TBED_in / TBED_out)
+    canUndo     AS INTEGER ' the panels UNDO puts back (TBED_bit%), 0 = none
+    undoWs      AS STRING  ' ... in this workspace
 
     sig         AS LONG    ' the tab's list when Available was built (rebuild when it changes)
 

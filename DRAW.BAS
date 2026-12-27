@@ -682,6 +682,7 @@ DO
     ' to here on purpose: error trapping is armed again, so a failure while
     ' writing the report is itself trappable instead of an unhandled hang.
     IF CRASH.PENDING% THEN CRASH_flush_pending
+    CRASH_test_error ' (a test asks for one: DRAW_TEST_ERROR)
     MUSIC_tick
     AI_JOB_tick   ' Poll any in-flight AI generation (self-throttled, no-op when idle)
     VECM_tick     ' ... drawn again when their anti-aliasing changed (TOOLS/VECTOR-MENU)
@@ -725,6 +726,8 @@ DO
     PERF_start PERF_MOUSE_INPUT
     ANIM_LB_view_push ' lightbox: the handler sees the view of the pane under the pointer (2.2)
     MOUSE_input_handler
+    IF FONT_PREVIEW_MORE THEN FONT_PREVIEW_MORE = FALSE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE ' (the font lists fill in over a few frames)
+    PUX_frame ' the UX buttons of the panels that draw their own list (GUI/PANEL-UX)
     MPS_frame ' the MyPaint Brush Settings' form (GUI/MYPAINT-SET)
     LPP_frame ' the Layer Properties form: the mouse, what it draws, its changes to the code layer (GUI/LAYER-PROPS)
     DSP_frame ' the DRAW STRING panel: the editor's mouse, live render, one undo step per pause (GUI/DRAW-STR-PANEL)
@@ -852,7 +855,7 @@ DO
         '  just the pointer's rect, so only the bit of grip under it appeared)
         IF DOCK_UI.gripShown THEN GUI_NEEDS_REDRAW% = TRUE
     END IF
-    IF CRASH.NOTIFY_UNTIL# > 0 THEN FRAME_IDLE% = FALSE   ' Crash banner up — keep painting so it shows and can self-dismiss
+    CRASH_notice_tick ' a notice (CORE/CRASH): drawn while it is up, goes when its time is up
     IF modifiersChanged% THEN FRAME_IDLE% = FALSE: SCENE_CHANGED% = TRUE   ' Modifier overlays affect cached scene and must repaint on press/release
     IF SCRN.panning% THEN FRAME_IDLE% = FALSE                             ' Panning active — only dirty scene when mouse moves
     IF SCRN.panning% AND mouseMoved% THEN SCENE_CHANGED% = TRUE

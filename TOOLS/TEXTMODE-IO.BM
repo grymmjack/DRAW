@@ -461,11 +461,17 @@ FUNCTION TM_export_slot% (s AS INTEGER, fn AS STRING)
     IF TM_ok%(s) = FALSE THEN EXIT FUNCTION
     i = _INSTRREV(fn, "."): IF i > 0 THEN ext = LCASE$(MID$(fn, i))
     DIM keepC AS STRING, lost AS LONG, keep16 AS STRING
-    IF TM(s).kind = TM_KIND_UNICODE THEN ' UTF-8 has it all; the others get the nearest ANSI cells
+    IF TM(s).kind = TM_KIND_UNICODE THEN ' UTF-8 has it all; an .ans the nearest CP437 characters in every colour; the others of the 16 too
         SELECT CASE ext
             CASE ".utf8ans", ".utf8": body = TMU_stream$(s, TRUE): ext = "-": dataType = -1
             CASE ".txt": body = TMU_stream$(s, FALSE): ext = "-": dataType = -1
-            CASE ELSE: keepC = TM_CELLS(s): TM_CELLS(s) = TMU_classic$(s, keepC, lost, FALSE): TM(s).kind = TM_KIND_ANSI: IF lost THEN TM_EXPORT_NOTE = _TOSTR$(lost) + " characters have no CP437 likeness: ?"
+            CASE ELSE
+                SELECT CASE ext
+                    CASE ".asc", ".nfo", ".diz", ".bin", ".xb", ".xbin", ".bas", ".bsv", ".seq", ".petmate": i = FALSE
+                    CASE ELSE: i = TRUE
+                END SELECT
+                keepC = TM_CELLS(s): TM_CELLS(s) = TMU_classic$(s, keepC, lost, i): TM(s).kind = TM_KIND_ANSI
+                IF lost THEN TM_EXPORT_NOTE = _TOSTR$(lost) + " characters have no CP437 likeness: ?"
         END SELECT
     ELSEIF TM_rich%(s) THEN ' (an .ans, a .utf8ans say any colour; the rest hold 16)
         IF ext <> ".ans" _ANDALSO ext <> ".utf8ans" _ANDALSO TM_depth%(s) > 16 THEN
@@ -495,7 +501,7 @@ FUNCTION TM_export_slot% (s AS INTEGER, fn AS STRING)
         CASE ELSE: body = TM_ans_stream$(s): dataType = 1: fileType = 1
     END SELECT
     IF LEN(keep16) THEN TM_CELLS(s) = keep16: STATUS_flash "THE NEAREST OF THE 16 COLORS (AN .ANS KEEPS THEM ALL)"
-    IF LEN(keepC) THEN TM_CELLS(s) = keepC: TM(s).kind = TM_KIND_UNICODE: STATUS_flash "THE NEAREST ANSI CELLS" + _IIF(lost, ": " + _TOSTR$(lost) + " CHARACTERS BECAME ?", "")
+    IF LEN(keepC) THEN TM_CELLS(s) = keepC: TM(s).kind = TM_KIND_UNICODE: STATUS_flash "THE NEAREST ANSI " + _IIF(i, "CHARACTERS, ITS COLORS KEPT", "CELLS") + _IIF(lost, ": " + _TOSTR$(lost) + " CHARACTERS BECAME ?", "")
     IF dataType >= 0 THEN body = body + CHR$(26) + TM_sauce_build$(s, LEN(body), dataType, fileType)
     ff = FREEFILE
     OPEN fn FOR OUTPUT AS #ff: CLOSE #ff ' truncate

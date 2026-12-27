@@ -47,15 +47,10 @@ TYPE BSP_OBJ
     cell    AS INTEGER
     gridX   AS INTEGER
     gridY   AS INTEGER
-    chipY   AS INTEGER ' the shape chips' row
-    sw      AS INTEGER ' a slider's width, label / value columns
-    lw      AS INTEGER
-    vw      AS INTEGER
     thumbKey AS STRING ' what the cached thumbnails show (shape, soft, cell, AA, colour)
 END TYPE
 DIM SHARED BSP AS BSP_OBJ
-DIM SHARED BSP_CX(1 TO 4) AS INTEGER, BSP_CW(1 TO 4) AS INTEGER        ' shape chips (its units)
-DIM SHARED BSP_SX(BSPB_SIZE TO BSPB_SOFT) AS INTEGER, BSP_SY(BSPB_SIZE TO BSPB_SOFT) AS INTEGER ' sliders
+DIM SHARED BSP_CX(1 TO 4) AS INTEGER, BSP_CY(1 TO 4) AS INTEGER, BSP_CW(1 TO 4) AS INTEGER, BSP_CH(1 TO 4) AS INTEGER ' shape chips (its units)
 DIM SHARED BSP_THUMB(1 TO BSP_NSIZES) AS LONG ' a cell x cell picture per size (BSP_thumbs)
 DIM SHARED BSP_ICON(1 TO 4) AS LONG           ' the chips' shapes
 DIM SHARED BSP_ICON_KEY AS STRING

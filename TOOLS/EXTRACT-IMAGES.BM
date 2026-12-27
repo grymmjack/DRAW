@@ -11,18 +11,6 @@ OPTION _EXPLICIT
 OPTION _EXPLICITARRAY
 '$DYNAMIC
 
-' Dialog layout constants
-CONST EXDLG_W       = 380
-CONST EXDLG_H       = 400
-CONST EXDLG_PAD     = 10
-CONST EXDLG_LBL_H   = 14
-CONST EXDLG_ROW_H   = 20
-CONST EXDLG_BTN_H   = 22
-CONST EXDLG_TGL_W   = 90
-CONST EXDLG_TGL_H   = 18
-CONST EXDLG_CHK_SZ  = 12
-CONST EXDLG_INPUT_H = 18
-
 FUNCTION EXTRACT_clean_output_filename$ (rawName AS STRING)
     DIM result AS STRING
     DIM i      AS INTEGER
@@ -78,704 +66,358 @@ FUNCTION EXTRACT_clean_output_filename$ (rawName AS STRING)
 END FUNCTION
 
 
+FUNCTION EXTRACT_html$ ()
+    DIM r AS STRING, p AS LONG
+    r = ARTW_seg_row$("MODE", "FROM", "P|A|L|M", "PIECES HERE|ALL PIECES|LAYERS|LAYERS AS SEEN", "EVERY PIECE OF THIS LAYER THAT TOUCHES NOTHING ELSE|THE PIECES OF THE WHOLE PICTURE, ALL LAYERS TOGETHER|ONE FILE A LAYER, CUT TO WHAT IS ON IT|ONE FILE A LAYER: ITS PLACE IN THE WHOLE PICTURE", "", "")
+    r = r + ARTW_seg_row$("BG", "BEHIND", "T|F|B", "TRANSPARENT|FG COLOR|BG COLOR", "WHAT IS CLEAR STAYS CLEAR|THE FG COLOR DOES NOT COUNT AS A PIECE, AND GOES BEHIND THEM|THE BG COLOR DOES NOT COUNT AS A PIECE, AND GOES BEHIND THEM", "", "")
+    r = r + ARTW_row$("AT LEAST", "<input type='text' class='num' id='MINW' name='MINW' maxlength='5' status='SMALLER ONES ARE LEFT OUT (THE GREY BOXES)'><span class='un' style='margin-right: 6px;'>X</span><input type='text' class='num' id='MINH' name='MINH' maxlength='5' status='SMALLER ONES ARE LEFT OUT (THE GREY BOXES)'><span class='un'>PIXELS</span>", "", "")
+    r = r + "<div class='sec'>FILES</div>" + ARTW_row$("FOLDER", "<input type='text' id='DIR' name='DIR' maxlength='255' status='WHERE THE FILES GO. MADE WHEN IT IS NOT THERE'><button id='BROWSE' status='CHOOSE THE FOLDER'>BROWSE</button>", "", "")
+    r = r + ARTW_row$("NAME", "<input type='text' id='BASE' name='BASE' maxlength='60' status='EVERY FILE NAME BEGINS WITH THIS'>", "", "")
+    r = r + ARTW_seg_row$("NM", "THEN", "N|L", "A NUMBER|THE LAYER'S NAME", "1, 2, 3 ...|THE NAME OF THE LAYER IT IS FROM", "", "")
+    r = r + ARTW_num_row$("FIRST", "FIRST", "", "THE NUMBER OF THE FIRST FILE", "NM = 'N'", "")
+    r = r + ARTW_row$("ADD", ARTW_check$("DIMS", "SIZE, PLACE AND BLEND MODE", "LIKE _16x16@32x0_NRM, TO PUT THEM TOGETHER AGAIN", ""), "", "")
+    r = r + "<input type='hidden' name='DONE' value='0'>"
+    r = ARTW_html$("EXTRACT_IMAGES", r, "WHAT IT MAKES", 3, "{IIF(DONE = 1, 'OPEN FOLDER', 'EXTRACT')}", "{IIF(DONE = 1, 'SHOW THE FILES', 'WRITE THE FILES')}", "THE BOXES ARE THE FILES IT MAKES", "WIDE")
+    p = INSTR(r, ">CANCEL</button>")
+    EXTRACT_html$ = LEFT$(r, p) + "{IIF(DONE = 1, 'CLOSE', 'CANCEL')}" + MID$(r, p + 7)
+END FUNCTION
+
 ''
-' Main Extract Images dialog — collects user configuration and runs extraction.
-'
-SUB EXTRACT_IMAGES_dialog ()
-    IF CURRENT_LAYER% < 1 OR CURRENT_LAYER% > LAYER_COUNT% THEN EXIT SUB
+' The window's values from what was used last (the .draw keeps it), first = as DRAW was new.
+SUB EXTRACT_put (first AS INTEGER)
+    DIM d AS STRING
+    IF first THEN d = EXTRACT_SAVED_DEST_DIR$: EXTRACT_reset_saved_config: EXTRACT_SAVED_DEST_DIR$ = d
+    SELECT CASE EXTRACT_SAVED_MERGE_LAYERS%
+        CASE 0: ARTW_put "MODE", _IIF(LAYER_COUNT% > 1, "L", "P") ' (what the old window did by itself)
+        CASE EXTRACT_FROM_PIECES: ARTW_put "MODE", "P"
+        CASE EXTRACT_FROM_ALL: ARTW_put "MODE", "A"
+        CASE EXTRACT_FROM_LAYERS: ARTW_put "MODE", "L"
+        CASE ELSE: ARTW_put "MODE", "M"
+    END SELECT
+    ARTW_put "BG", MID$("TFB", _MAX(1, _MIN(3, EXTRACT_SAVED_BG_MODE% + 1)), 1)
+    ARTW_put "MINW", _TOSTR$(_MAX(1, EXTRACT_SAVED_MIN_WIDTH%)): ARTW_put "MINH", _TOSTR$(_MAX(1, EXTRACT_SAVED_MIN_HEIGHT%))
+    ARTW_put "BASE", EXTRACT_SAVED_BASE_FILENAME$
+    ARTW_put "NM", _IIF(EXTRACT_SAVED_NAMING_METHOD% = EXTRACT_NAME_LAYER_NAME, "L", "N")
+    ARTW_put "FIRST", _TOSTR$(EXTRACT_SAVED_START_NUMBER%)
+    ARTW_put "DIMS", _IIF(EXTRACT_SAVED_APPEND_DIMS%, "-1", "0")
+    d = EXTRACT_SAVED_DEST_DIR$
+    IF LEN(d) = 0 THEN d = CFG.LAST_DIR_EXTRACT$
+    IF LEN(d) = 0 THEN d = CFG.LAST_DIR_EXPORT_LAYER$
+    IF LEN(d) = 0 THEN d = CFG.LAST_DIR_SAVE$
+    IF LEN(d) = 0 THEN d = _CWD$
+    ARTW_put "DIR", d
+END SUB
 
-    DIM ctx AS DIALOG_CTX
-    DIALOG_init ctx, EXDLG_W, EXDLG_H
-
-    ' ---- State variables (restore from saved config if available) ----
-    DIM bgMode       AS INTEGER
-    DIM namingMethod AS INTEGER
-    DIM startNum     AS INTEGER
-    DIM appendDims   AS INTEGER
-    DIM mergeLayers  AS INTEGER
-    DIM canMerge     AS INTEGER: canMerge% = (LAYER_COUNT% > 1)
-    DIM destDir      AS STRING
-    DIM baseFile     AS STRING
-
-    DIM minWidth      AS INTEGER
-    DIM minHeight     AS INTEGER
-    DIM minWidthText  AS STRING
-    DIM minHeightText AS STRING
-
-    IF EXTRACT_HAS_CONFIG% THEN
-        bgMode%       = EXTRACT_SAVED_BG_MODE%
-        namingMethod% = EXTRACT_SAVED_NAMING_METHOD%
-        startNum%     = EXTRACT_SAVED_START_NUMBER%
-        appendDims%   = EXTRACT_SAVED_APPEND_DIMS%
-        mergeLayers%  = EXTRACT_SAVED_MERGE_LAYERS%
-        baseFile$     = EXTRACT_SAVED_BASE_FILENAME$
-        minWidth%     = EXTRACT_SAVED_MIN_WIDTH%
-        minHeight%    = EXTRACT_SAVED_MIN_HEIGHT%
-        IF EXTRACT_SAVED_DEST_DIR$ <> "" THEN
-            destDir$ = EXTRACT_SAVED_DEST_DIR$
-        ELSE
-            destDir$ = ""
-        END IF
-    ELSE
-        bgMode%       = EXTRACT_BG_TRANSPARENT
-        namingMethod% = EXTRACT_NAME_NUMBERS
-        startNum%     = 1
-        appendDims%   = TRUE
-        mergeLayers%  = FALSE
-        baseFile$     = "Image-"
-        destDir$      = ""
-        minWidth%     = 1
-        minHeight%    = 1
-    END IF
-    IF minWidth% < 1 THEN minWidth% = 1
-    IF minHeight% < 1 THEN minHeight% = 1
-    minWidthText$  = LTRIM$(STR$(minWidth%))
-    minHeightText$ = LTRIM$(STR$(minHeight%))
-
-    ' Destination directory fallback (priority: saved > last extract > last export > last save > CWD)
-    IF destDir$ = "" THEN
-        IF CFG.LAST_DIR_EXTRACT$ <> "" THEN
-            destDir$ = CFG.LAST_DIR_EXTRACT$
-        ELSEIF CFG.LAST_DIR_EXPORT_LAYER$ <> "" THEN
-            destDir$ = CFG.LAST_DIR_EXPORT_LAYER$
-        ELSEIF CFG.LAST_DIR_SAVE$ <> "" THEN
-            destDir$ = CFG.LAST_DIR_SAVE$
-        ELSE
-            destDir$ = _CWD$
-        END IF
-    END IF
-
-    ' Start number text buffer
-    DIM startNumText AS STRING: startNumText$ = LTRIM$(STR$(startNum%))
-
-    ' Focus tracking for text fields (0=none, 1=destDir, 2=baseFile, 3=startNum, 4=minW, 5=minH)
-    DIM focusField AS INTEGER: focusField% = 0
-
-    ' Layout Y positions
-    DIM yBgLabel    AS INTEGER : yBgLabel% = 26
-    DIM yBgRow      AS INTEGER : yBgRow% = yBgLabel% + EXDLG_LBL_H + 2
-    DIM yDestLabel  AS INTEGER : yDestLabel% = yBgRow% + EXDLG_TGL_H + 8
-    DIM yDestInput  AS INTEGER : yDestInput% = yDestLabel% + EXDLG_LBL_H + 2
-    DIM yBaseLabel  AS INTEGER : yBaseLabel% = yDestInput% + EXDLG_INPUT_H + 8
-    DIM yBaseInput  AS INTEGER : yBaseInput% = yBaseLabel% + EXDLG_LBL_H + 2
-    DIM yNameLabel  AS INTEGER : yNameLabel% = yBaseInput% + EXDLG_INPUT_H + 8
-    DIM yNameRow    AS INTEGER : yNameRow% = yNameLabel% + EXDLG_LBL_H + 2
-    DIM yStartLabel AS INTEGER : yStartLabel% = yNameRow% + EXDLG_TGL_H + 4
-    DIM yStartInput AS INTEGER : yStartInput% = yStartLabel%
-    DIM yFlags      AS INTEGER : yFlags% = yStartInput% + EXDLG_INPUT_H + 8
-    DIM yMinLabel   AS INTEGER : yMinLabel% = yFlags% + EXDLG_ROW_H * 2 + 8
-    DIM yMinInput   AS INTEGER : yMinInput% = yMinLabel% + EXDLG_LBL_H + 2
-    DIM yPreview    AS INTEGER : yPreview% = yMinInput% + EXDLG_INPUT_H + 8
-    DIM yButtons    AS INTEGER : yButtons% = EXDLG_H - EXDLG_BTN_H - 8
-
-    ' Button layout
-    DIM okX AS INTEGER : okX% = EXDLG_PAD
-    DIM okW AS INTEGER : okW% = 140
-    DIM cxX AS INTEGER : cxX% = EXDLG_W - EXDLG_PAD - 140
-    DIM cxW AS INTEGER : cxW% = 140
-
-    ' Toggle widths for BG mode (3 buttons)
-    DIM bgTglW AS INTEGER: bgTglW% = (EXDLG_W - EXDLG_PAD * 2 - 4) \ 3
-
-    ' Toggle widths for naming method (2 buttons)
-    DIM nmTglW AS INTEGER: nmTglW% = (EXDLG_W - EXDLG_PAD * 2 - 2) \ 2
-
-    ' Input field dimensions
-    DIM inputW  AS INTEGER : inputW% = EXDLG_W - EXDLG_PAD * 2 - 70
-    DIM browseX AS INTEGER : browseX% = EXDLG_PAD + inputW% + 4
-    DIM browseW AS INTEGER : browseW% = 62
-
-    DIM k AS LONG
-    DO
-        DIALOG_poll_mouse ctx
-        k& = _KEYHIT
-        IF k& = 27 THEN ctx.done% = TRUE : ctx.result% = FALSE
-        IF k& = 13 THEN ctx.done% = TRUE : ctx.result% = TRUE
-
-        ' ---- Input handling ----
-
-        ' Background mode toggles
-        IF DIALOG_hit%(ctx, EXDLG_PAD, yBgRow%, bgTglW%, EXDLG_TGL_H) THEN
-            bgMode% = EXTRACT_BG_TRANSPARENT
-        END IF
-        IF DIALOG_hit%(ctx, EXDLG_PAD + bgTglW% + 2, yBgRow%, bgTglW%, EXDLG_TGL_H) THEN
-            bgMode% = EXTRACT_BG_FG_COLOR
-        END IF
-        IF DIALOG_hit%(ctx, EXDLG_PAD + (bgTglW% + 2) * 2, yBgRow%, bgTglW%, EXDLG_TGL_H) THEN
-            bgMode% = EXTRACT_BG_BG_COLOR
-        END IF
-
-        ' Destination input field click → focus
-        IF DIALOG_hit%(ctx, EXDLG_PAD, yDestInput%, inputW%, EXDLG_INPUT_H) THEN
-            focusField% = 1
-        END IF
-
-        ' Browse button
-        IF DIALOG_hit%(ctx, browseX%, yDestInput%, browseW%, EXDLG_INPUT_H) THEN
-            DIM browseResult AS STRING
-            _MOUSEHIDE
-            browseResult$ = DRAW_save_file$("Select Extract Destination", destDir$, "All Files|*.*", 0, "extract-here", "")
-            _MOUSESHOW "DEFAULT"
-            IF browseResult$ <> "" THEN
-                destDir$    = CONFIG_extract_dir$(browseResult$)
-                focusField% = 0
-            END IF
-        END IF
-
-        ' Base filename input field click → focus
-        IF DIALOG_hit%(ctx, EXDLG_PAD, yBaseInput%, inputW% + browseW% + 4, EXDLG_INPUT_H) THEN
-            focusField% = 2
-        END IF
-
-        ' Naming method toggles
-        IF DIALOG_hit%(ctx, EXDLG_PAD, yNameRow%, nmTglW%, EXDLG_TGL_H) THEN
-            namingMethod% = EXTRACT_NAME_NUMBERS
-        END IF
-        IF canMerge% THEN
-            IF DIALOG_hit%(ctx, EXDLG_PAD + nmTglW% + 2, yNameRow%, nmTglW%, EXDLG_TGL_H) THEN
-                namingMethod% = EXTRACT_NAME_LAYER_NAME
-            END IF
-        END IF
-
-        ' Start number input click → focus
-        IF namingMethod% = EXTRACT_NAME_NUMBERS THEN
-            DIM startInputX AS INTEGER: startInputX% = EXDLG_PAD + 130
-            IF DIALOG_hit%(ctx, startInputX%, yStartInput%, 50, EXDLG_INPUT_H) THEN
-                focusField% = 3
-            END IF
-        END IF
-
-        ' Append dimensions checkbox
-        IF DIALOG_hit%(ctx, EXDLG_PAD, yFlags%, EXDLG_W - EXDLG_PAD * 2, EXDLG_ROW_H) THEN
-            appendDims% = NOT appendDims%
-        END IF
-
-        ' Merge layers checkbox
-        IF canMerge% THEN
-            IF DIALOG_hit%(ctx, EXDLG_PAD, yFlags% + EXDLG_ROW_H, EXDLG_W - EXDLG_PAD * 2, EXDLG_ROW_H) THEN
-                mergeLayers% = NOT mergeLayers%
-            END IF
-        END IF
-
-        ' Min width input click → focus
-        DIM minWInputX AS INTEGER: minWInputX% = EXDLG_PAD + 80
-        IF DIALOG_hit%(ctx, minWInputX%, yMinInput%, 50, EXDLG_INPUT_H) THEN
-            focusField% = 4
-        END IF
-
-        ' Min height input click → focus
-        DIM minHInputX AS INTEGER: minHInputX% = EXDLG_PAD + 80 + 50 + 60
-        IF DIALOG_hit%(ctx, minHInputX%, yMinInput%, 50, EXDLG_INPUT_H) THEN
-            focusField% = 5
-        END IF
-
-
-
-        ' Click outside fields clears focus
-        IF ctx.justClicked% AND focusField% > 0 THEN
-            ' Check if click was NOT in any text field
-            DIM inField AS INTEGER: inField% = FALSE
-            IF ctx.mx >= EXDLG_PAD AND ctx.mx <= EXDLG_PAD + inputW% AND ctx.my >= yDestInput% AND ctx.my <= yDestInput% + EXDLG_INPUT_H THEN inField% = TRUE
-            IF ctx.mx >= EXDLG_PAD AND ctx.mx <= EXDLG_PAD + inputW% + browseW% + 4 AND ctx.my >= yBaseInput% AND ctx.my <= yBaseInput% + EXDLG_INPUT_H THEN inField% = TRUE
-            DIM snfX    AS INTEGER: snfX% = EXDLG_PAD + 130
-            IF ctx.mx >= snfX% AND ctx.mx <= snfX% + 50 AND ctx.my >= yStartInput% AND ctx.my <= yStartInput% + EXDLG_INPUT_H THEN inField% = TRUE
-            IF ctx.mx >= minWInputX% AND ctx.mx <= minWInputX% + 50 AND ctx.my >= yMinInput% AND ctx.my <= yMinInput% + EXDLG_INPUT_H THEN inField% = TRUE
-            IF ctx.mx >= minHInputX% AND ctx.mx <= minHInputX% + 50 AND ctx.my >= yMinInput% AND ctx.my <= yMinInput% + EXDLG_INPUT_H THEN inField% = TRUE
-            IF NOT inField% THEN focusField% = 0
-        END IF
-
-        ' OK / Cancel buttons
-        IF DIALOG_hit%(ctx, okX%, yButtons%, okW%, EXDLG_BTN_H) THEN
-            ctx.done% = TRUE: ctx.result% = TRUE
-        END IF
-        IF DIALOG_hit%(ctx, cxX%, yButtons%, cxW%, EXDLG_BTN_H) THEN
-            ctx.done% = TRUE: ctx.result% = FALSE
-        END IF
-
-        ' ---- Keyboard input for focused text field ----
-        IF focusField% > 0 AND k& > 0 THEN
-            SELECT CASE focusField%
-                CASE 1 ' destDir
-                    IF k& = 8 THEN ' Backspace
-                        IF LEN(destDir$) > 0 THEN destDir$ = LEFT$(destDir$, LEN(destDir$) - 1)
-                    ELSEIF k& >= 32 AND k& <= 126 THEN
-                        IF LEN(destDir$) < 255 THEN destDir$ = destDir$ + CHR$(k&)
-                    END IF
-                CASE 2 ' baseFile
-                    IF k& = 8 THEN
-                        IF LEN(baseFile$) > 0 THEN baseFile$ = LEFT$(baseFile$, LEN(baseFile$) - 1)
-                    ELSEIF k& >= 32 AND k& <= 126 THEN
-                        IF LEN(baseFile$) < 60 THEN baseFile$ = baseFile$ + CHR$(k&)
-                    END IF
-                CASE 3 ' startNum
-                    IF k& = 8 THEN
-                        IF LEN(startNumText$) > 0 THEN startNumText$ = LEFT$(startNumText$, LEN(startNumText$) - 1)
-                    ELSEIF k& >= 48 AND k& <= 57 THEN ' digits only
-                        IF LEN(startNumText$) < 3 THEN
-                            DIM testVal  AS INTEGER
-                            testVal% = VAL(startNumText$ + CHR$(k&))
-                            IF testVal% >= 0 AND testVal% <= 999 THEN
-                                startNumText$ = startNumText$ + CHR$(k&)
-                            END IF
-                        END IF
-                    END IF
-                CASE 4 ' minWidth
-                    IF k& = 8 THEN
-                        IF LEN(minWidthText$) > 0 THEN minWidthText$ = LEFT$(minWidthText$, LEN(minWidthText$) - 1)
-                    ELSEIF k& >= 48 AND k& <= 57 THEN
-                        IF LEN(minWidthText$) < 4 THEN
-                            DIM testMinW AS INTEGER
-                            testMinW% = VAL(minWidthText$ + CHR$(k&))
-                            IF testMinW% >= 0 AND testMinW% <= 9999 THEN
-                                minWidthText$ = minWidthText$ + CHR$(k&)
-                            END IF
-                        END IF
-                    END IF
-                CASE 5 ' minHeight
-                    IF k& = 8 THEN
-                        IF LEN(minHeightText$) > 0 THEN minHeightText$ = LEFT$(minHeightText$, LEN(minHeightText$) - 1)
-                    ELSEIF k& >= 48 AND k& <= 57 THEN
-                        IF LEN(minHeightText$) < 4 THEN
-                            DIM testMinH AS INTEGER
-                            testMinH% = VAL(minHeightText$ + CHR$(k&))
-                            IF testMinH% >= 0 AND testMinH% <= 9999 THEN
-                                minHeightText$ = minHeightText$ + CHR$(k&)
-                            END IF
-                        END IF
-                    END IF
-
-            END SELECT
-        END IF
-
-        ' ---- Drawing ----
-        _DEST ctx.imgHandle
-        DIALOG_draw_frame ctx, "EXTRACT IMAGES"
-
-        ' Background color section
-        DIALOG_draw_label ctx, EXDLG_PAD, yBgLabel%, "BACKGROUND COLOR:"
-        DIALOG_draw_toggle EXDLG_PAD, yBgRow%, bgTglW%, EXDLG_TGL_H, "TRANSPARENT", (bgMode%                  = EXTRACT_BG_TRANSPARENT)
-        DIALOG_draw_toggle EXDLG_PAD + bgTglW% + 2, yBgRow%, bgTglW%, EXDLG_TGL_H, "FG COLOR", (bgMode%       = EXTRACT_BG_FG_COLOR)
-        DIALOG_draw_toggle EXDLG_PAD + (bgTglW% + 2) * 2, yBgRow%, bgTglW%, EXDLG_TGL_H, "BG COLOR", (bgMode% = EXTRACT_BG_BG_COLOR)
-
-        ' Destination section
-        DIALOG_draw_label ctx, EXDLG_PAD, yDestLabel%, "DESTINATION:"
-        EXTRACT_draw_text_field ctx, EXDLG_PAD, yDestInput%, inputW%, EXDLG_INPUT_H, destDir$, (focusField% = 1)
-        DIALOG_draw_button_role ctx, browseX%, yDestInput%, browseW%, EXDLG_INPUT_H, "BROWSE", DLG_BTN_ACCENT
-
-        ' Base filename section
-        DIALOG_draw_label ctx, EXDLG_PAD, yBaseLabel%, "BASE FILENAME:"
-        EXTRACT_draw_text_field ctx, EXDLG_PAD, yBaseInput%, inputW% + browseW% + 4, EXDLG_INPUT_H, baseFile$, (focusField% = 2)
-
-        ' Naming method section
-        DIALOG_draw_label ctx, EXDLG_PAD, yNameLabel%, "NAMING METHOD:"
-        DIALOG_draw_toggle EXDLG_PAD, yNameRow%, nmTglW%, EXDLG_TGL_H, "NUMBERS", (namingMethod% = EXTRACT_NAME_NUMBERS)
-        IF canMerge% THEN
-            DIALOG_draw_toggle EXDLG_PAD + nmTglW% + 2, yNameRow%, nmTglW%, EXDLG_TGL_H, "LAYER NAME", (namingMethod% = EXTRACT_NAME_LAYER_NAME)
-        ELSE
-            ' Grayed out
-            DIM grayBg AS _UNSIGNED LONG: grayBg~& = _RGB32(40, 40, 40)
-            LINE (EXDLG_PAD + nmTglW% + 2, yNameRow%)-STEP(nmTglW%, EXDLG_TGL_H), grayBg~&, BF
-            LINE (EXDLG_PAD + nmTglW% + 2, yNameRow%)-STEP(nmTglW%, EXDLG_TGL_H), _RGB32(60, 60, 60), B
-            COLOR _RGB32(80, 80, 80)
-            DIM gfH    AS INTEGER: gfH% = DIALOG_font_height%(ctx)
-            _PRINTSTRING (EXDLG_PAD + nmTglW% + 2 + (nmTglW% - _PRINTWIDTH("LAYER NAME")) \ 2, yNameRow% + (EXDLG_TGL_H - gfH%) \ 2), "LAYER NAME"
-        END IF
-
-        ' Start number (only when NUMBERS naming)
-        IF namingMethod% = EXTRACT_NAME_NUMBERS THEN
-            DIALOG_draw_label ctx, EXDLG_PAD, yStartLabel% + (EXDLG_INPUT_H - DIALOG_font_height%(ctx)) \ 2, "STARTING NUMBER:"
-            EXTRACT_draw_text_field ctx, EXDLG_PAD + 130, yStartInput%, 50, EXDLG_INPUT_H, startNumText$, (focusField% = 3)
-        END IF
-
-        ' Checkboxes
-        EXTRACT_draw_checkbox ctx, EXDLG_PAD, yFlags%, "APPEND WxH@XxY + BLEND MODE", appendDims%
-        IF canMerge% THEN
-            EXTRACT_draw_checkbox ctx, EXDLG_PAD, yFlags% + EXDLG_ROW_H, "EXPORT LAYERS MERGED", mergeLayers%
-        ELSE
-            COLOR _RGB32(80, 80, 80)
-            _PRINTSTRING (EXDLG_PAD + EXDLG_CHK_SZ + 6, yFlags% + EXDLG_ROW_H + 1), "EXPORT LAYERS MERGED"
-            LINE (EXDLG_PAD, yFlags% + EXDLG_ROW_H + 1)-STEP(EXDLG_CHK_SZ, EXDLG_CHK_SZ), _RGB32(60, 60, 60), B
-        END IF
-
-        ' Minimum dimensions section
-        DIALOG_draw_label ctx, EXDLG_PAD, yMinLabel%, "MINIMUM SIZE (FILTER):"
-        DIALOG_draw_label ctx, EXDLG_PAD, yMinInput% + (EXDLG_INPUT_H - DIALOG_font_height%(ctx)) \ 2, "WIDTH:"
-        EXTRACT_draw_text_field ctx, minWInputX%, yMinInput%, 50, EXDLG_INPUT_H, minWidthText$, (focusField% = 4)
-        DIALOG_draw_label ctx, EXDLG_PAD + 80 + 50 + 10, yMinInput% + (EXDLG_INPUT_H - DIALOG_font_height%(ctx)) \ 2, "HEIGHT:"
-        EXTRACT_draw_text_field ctx, minHInputX%, yMinInput%, 50, EXDLG_INPUT_H, minHeightText$, (focusField% = 5)
-
-        ' Preview label showing example filename
-        DIM exampleName AS STRING
-        exampleName$ = baseFile$
-        IF namingMethod% = EXTRACT_NAME_NUMBERS THEN
-            IF startNumText$ = "" THEN
-                exampleName$ = exampleName$ + "1"
-            ELSE
-                exampleName$ = exampleName$ + startNumText$
-            END IF
-        ELSE
-            exampleName$ = exampleName$ + "LayerName"
-        END IF
-        IF appendDims% THEN exampleName$ = exampleName$ + "_16x16@0x0_NRM"
-        exampleName$ = exampleName$ + ".png"
-        COLOR _RGB32(140, 140, 160)
-        _PRINTSTRING (EXDLG_PAD, yPreview%), "EXAMPLE: " + exampleName$
-
-        ' OK / Cancel
-        DIALOG_draw_button_role ctx, okX%, yButtons%, okW%, EXDLG_BTN_H, "EXTRACT", DLG_BTN_PRIMARY
-        DIALOG_draw_button_role ctx, cxX%, yButtons%, cxW%, EXDLG_BTN_H, "CANCEL", DLG_BTN_CANCEL
-
-        DIALOG_blit ctx
-        _DISPLAY
-        _LIMIT 30
-    LOOP UNTIL ctx.done%
-
-    DIALOG_cleanup ctx
-
-    IF NOT ctx.result% THEN EXIT SUB
-
-    ' ---- Validate and parse inputs ----
-    IF LEN(destDir$) = 0 THEN destDir$ = "."
-
-    ' Parse start number
-    IF startNumText$ = "" THEN
-        startNum% = 1
-    ELSE
-        startNum% = VAL(startNumText$)
-        IF startNum% < 0 THEN startNum% = 0
-        IF startNum% > 999 THEN startNum% = 999
-    END IF
-
-    ' Parse min width/height
-    IF minWidthText$ = "" THEN
-        minWidth% = 1
-    ELSE
-        minWidth% = VAL(minWidthText$)
-        IF minWidth% < 1 THEN minWidth% = 1
-        IF minWidth% > 9999 THEN minWidth% = 9999
-    END IF
-    IF minHeightText$ = "" THEN
-        minHeight% = 1
-    ELSE
-        minHeight% = VAL(minHeightText$)
-        IF minHeight% < 1 THEN minHeight% = 1
-        IF minHeight% > 9999 THEN minHeight% = 9999
-    END IF
-    ' Save last directory
-    CFG.LAST_DIR_EXTRACT$      = destDir$
-    CFG.LAST_DIR_EXPORT_LAYER$ = destDir$
-    LAST_DIRECTORY$            = destDir$
+''
+' ... and back: what the window says, kept for the next time and in the .draw.
+SUB EXTRACT_take ()
+    EXTRACT_HAS_CONFIG% = TRUE
+    EXTRACT_SAVED_MERGE_LAYERS% = EXTRACT_mode%(UX_get$("MODE"))
+    EXTRACT_SAVED_BG_MODE% = _MAX(0, INSTR("TFB", UX_get$("BG")) - 1)
+    EXTRACT_SAVED_MIN_WIDTH% = GJ_val#(UX_get$("MINW")): EXTRACT_SAVED_MIN_HEIGHT% = GJ_val#(UX_get$("MINH"))
+    EXTRACT_SAVED_BASE_FILENAME$ = UX_get$("BASE")
+    EXTRACT_SAVED_NAMING_METHOD% = _IIF(UX_get$("NM") = "L", EXTRACT_NAME_LAYER_NAME, EXTRACT_NAME_NUMBERS)
+    EXTRACT_SAVED_START_NUMBER% = GJ_val#(UX_get$("FIRST"))
+    EXTRACT_SAVED_APPEND_DIMS% = ARTW_on%("DIMS")
+    EXTRACT_SAVED_DEST_DIR$ = _TRIM$(UX_get$("DIR"))
+    CFG.LAST_DIR_EXTRACT$ = EXTRACT_SAVED_DEST_DIR$
+    CFG.LAST_DIR_EXPORT_LAYER$ = EXTRACT_SAVED_DEST_DIR$
+    LAST_DIRECTORY$ = EXTRACT_SAVED_DEST_DIR$
     CONFIG_save
+END SUB
 
-    ' ---- Populate config ----
-    EXTRACT_CONFIG.bgMode%       = bgMode%
-    EXTRACT_CONFIG.destDir$      = destDir$
-    EXTRACT_CONFIG.baseFilename$ = baseFile$
-    EXTRACT_CONFIG.namingMethod% = namingMethod%
-    EXTRACT_CONFIG.startNumber%  = startNum%
-    EXTRACT_CONFIG.appendDims%   = appendDims%
-    EXTRACT_CONFIG.mergeLayers%  = mergeLayers%
-    EXTRACT_CONFIG.cancelled%    = FALSE
+FUNCTION EXTRACT_mode% (m AS STRING)
+    SELECT CASE m
+        CASE "A": EXTRACT_mode% = EXTRACT_FROM_ALL
+        CASE "L": EXTRACT_mode% = EXTRACT_FROM_LAYERS
+        CASE "M": EXTRACT_mode% = TRUE
+        CASE ELSE: EXTRACT_mode% = EXTRACT_FROM_PIECES
+    END SELECT
+END FUNCTION
 
-    ' ---- Save config for persistence (DRW file + dialog re-open) ----
-    EXTRACT_HAS_CONFIG%          = TRUE
-    EXTRACT_SAVED_BG_MODE%       = bgMode%
-    EXTRACT_SAVED_BASE_FILENAME$ = baseFile$
-    EXTRACT_SAVED_NAMING_METHOD% = namingMethod%
-    EXTRACT_SAVED_START_NUMBER%  = startNum%
-    EXTRACT_SAVED_APPEND_DIMS%   = appendDims%
-    EXTRACT_SAVED_MERGE_LAYERS%  = mergeLayers%
-    EXTRACT_SAVED_DEST_DIR$      = destDir$
-    EXTRACT_SAVED_MIN_WIDTH%     = minWidth%
-    EXTRACT_SAVED_MIN_HEIGHT%    = minHeight%
-
-    ' ---- Get source image and build component list ----
-    DIM srcImg AS LONG
-    DIM li     AS INTEGER
-    DIM elci   AS INTEGER: elci% = 0
-
-    ' Pre-allocate arrays
-    REDIM EXTRACT_COMPS(1 TO MAX_LAYERS) AS EXTRACT_COMPONENT_OBJ
-    REDIM EXTRACT_LAYER_NAMES(1 TO MAX_LAYERS) AS STRING
-    REDIM EXTRACT_SRC_IMGS(1 TO MAX_LAYERS) AS LONG
-    REDIM EXTRACT_BLEND_MODES(1 TO MAX_LAYERS) AS INTEGER
-    EXTRACT_COMP_COUNT%      = 0
-    EXTRACT_FLOOD_FILL_MODE% = FALSE
-
-    IF mergeLayers% AND LAYER_COUNT% > 1 THEN
-        ' ---- Merged mode: flatten with blend modes, extract per-layer bbox ----
-        EXTRACT_MERGED_MODE% = TRUE
-        srcImg&              = LAYERS_flatten&
-
-        FOR li% = 1 TO MAX_LAYERS
-            IF LAYERS(li%).imgHandle& <> 0 AND LAYERS(li%).visible% THEN
-                DIM elw        AS INTEGER, elh AS INTEGER
-                elw% = _WIDTH(LAYERS(li%).imgHandle&)
-                elh% = _HEIGHT(LAYERS(li%).imgHandle&)
-                DIM elMem      AS _MEM
-                elMem = _MEMIMAGE(LAYERS(li%).imgHandle&)
-                DIM elMinX     AS INTEGER, elMinY AS INTEGER, elMaxX AS INTEGER, elMaxY AS INTEGER
-                DIM elPixCount AS LONG
-                elMinX%     = elw%: elMinY% = elh%: elMaxX% = -1: elMaxY% = -1
-                elPixCount& = 0
-                DIM elx        AS INTEGER, ely AS INTEGER
-                DIM elPix      AS _UNSIGNED LONG
-                FOR ely% = 0 TO elh% - 1
-                    FOR elx% = 0 TO elw% - 1
-                        _MEMGET elMem, elMem.OFFSET + (ely% * elw% + elx%) * 4, elPix~&
-                        IF _ALPHA32(elPix~&) > 0 THEN
-                            elPixCount& = elPixCount& + 1
-                            IF elx% < elMinX% THEN elMinX% = elx%
-                            IF elx% > elMaxX% THEN elMaxX% = elx%
-                            IF ely% < elMinY% THEN elMinY% = ely%
-                            IF ely% > elMaxY% THEN elMaxY% = ely%
-                        END IF
-                    NEXT elx%
-                NEXT ely%
-                _MEMFREE elMem
-
-                DIM elName AS STRING
-                elName$ = LTRIM$(RTRIM$(LAYERS(li%).label))
-
-                IF elMaxX% >= 0 THEN
-                    elci% = elci% + 1
-                    EXTRACT_COMPS(elci%).minX%       = elMinX%
-                    EXTRACT_COMPS(elci%).minY%       = elMinY%
-                    EXTRACT_COMPS(elci%).maxX%       = elMaxX%
-                    EXTRACT_COMPS(elci%).maxY%       = elMaxY%
-                    EXTRACT_COMPS(elci%).pixelCount& = elPixCount&
-                    EXTRACT_COMPS(elci%).origIndex%  = elci%
-                    EXTRACT_LAYER_NAMES(elci%)       = elName$
-                    EXTRACT_BLEND_MODES(elci%)       = LAYERS(li%).blendMode%
-                    EXTRACT_SRC_IMGS(elci%)          = srcImg&
-                END IF
-            END IF
-        NEXT li%
-        EXTRACT_COMP_COUNT% = elci%
-
-        IF elci% > 0 THEN
-            REDIM _PRESERVE EXTRACT_COMPS(1 TO elci%) AS EXTRACT_COMPONENT_OBJ
-            REDIM _PRESERVE EXTRACT_LAYER_NAMES(1 TO elci%) AS STRING
-            REDIM _PRESERVE EXTRACT_SRC_IMGS(1 TO elci%) AS LONG
-            REDIM _PRESERVE EXTRACT_BLEND_MODES(1 TO elci%) AS INTEGER
+''
+' The pieces for a mode, all sizes (EXTRACT_COMPS and what goes with it). The pictures they are
+' cut from are EXTRACT_free_images' to free.
+SUB EXTRACT_collect (m AS INTEGER, bgMode AS INTEGER)
+    DIM li AS INTEGER, n AS INTEGER, img AS LONG, i AS INTEGER, k AS INTEGER, fmode AS INTEGER
+    EXTRACT_free_images
+    EXTRACT_FLOOD_FILL_MODE% = (m = EXTRACT_FROM_PIECES _ORELSE m = EXTRACT_FROM_ALL)
+    IF m <> EXTRACT_FROM_LAYERS _ANDALSO m <> EXTRACT_FROM_PIECES THEN EXTRACT_WHOLE& = LAYERS_flatten&
+    IF EXTRACT_FLOOD_FILL_MODE% THEN
+        IF m = EXTRACT_FROM_PIECES THEN
+            IF LAYERS(CURRENT_LAYER%).imgHandle& < -1 THEN EXTRACT_WHOLE& = EXPLX_layer_canvas&(CURRENT_LAYER%)
+            fmode = LAYERS(CURRENT_LAYER%).blendMode%
         END IF
-
-    ELSEIF LAYER_COUNT% > 1 AND NOT mergeLayers% THEN
-        ' ---- Multi-layer non-merged: extract each visible layer individually ----
-        EXTRACT_MERGED_MODE% = FALSE
-        srcImg&              = 0
-
-        FOR li% = 1 TO MAX_LAYERS
-            IF LAYERS(li%).imgHandle& <> 0 AND LAYERS(li%).visible% THEN
-                DIM plw        AS INTEGER, plh AS INTEGER
-                plw% = _WIDTH(LAYERS(li%).imgHandle&)
-                plh% = _HEIGHT(LAYERS(li%).imgHandle&)
-                DIM plMem      AS _MEM
-                plMem = _MEMIMAGE(LAYERS(li%).imgHandle&)
-                DIM plMinX     AS INTEGER, plMinY AS INTEGER, plMaxX AS INTEGER, plMaxY AS INTEGER
-                DIM plPixCount AS LONG
-                plMinX%     = plw%: plMinY% = plh%: plMaxX% = -1: plMaxY% = -1
-                plPixCount& = 0
-                DIM plx        AS INTEGER, ply AS INTEGER
-                DIM plPix      AS _UNSIGNED LONG
-                FOR ply% = 0 TO plh% - 1
-                    FOR plx% = 0 TO plw% - 1
-                        _MEMGET plMem, plMem.OFFSET + (ply% * plw% + plx%) * 4, plPix~&
-                        IF _ALPHA32(plPix~&) > 0 THEN
-                            plPixCount& = plPixCount& + 1
-                            IF plx% < plMinX% THEN plMinX% = plx%
-                            IF plx% > plMaxX% THEN plMaxX% = plx%
-                            IF ply% < plMinY% THEN plMinY% = ply%
-                            IF ply% > plMaxY% THEN plMaxY% = ply%
-                        END IF
-                    NEXT plx%
-                NEXT ply%
-                _MEMFREE plMem
-
-                DIM plName AS STRING
-                plName$ = LTRIM$(RTRIM$(LAYERS(li%).label))
-
-                IF plMaxX% >= 0 THEN
-                    elci% = elci% + 1
-                    EXTRACT_COMPS(elci%).minX%       = plMinX%
-                    EXTRACT_COMPS(elci%).minY%       = plMinY%
-                    EXTRACT_COMPS(elci%).maxX%       = plMaxX%
-                    EXTRACT_COMPS(elci%).maxY%       = plMaxY%
-                    EXTRACT_COMPS(elci%).pixelCount& = plPixCount&
-                    EXTRACT_COMPS(elci%).origIndex%  = elci%
-                    EXTRACT_LAYER_NAMES(elci%)       = plName$
-                    EXTRACT_BLEND_MODES(elci%)       = LAYERS(li%).blendMode%
-                    EXTRACT_SRC_IMGS(elci%)          = _COPYIMAGE(LAYERS(li%).imgHandle&, 32)
-                END IF
-            END IF
-        NEXT li%
-        EXTRACT_COMP_COUNT% = elci%
-
-        IF elci% > 0 THEN
-            REDIM _PRESERVE EXTRACT_COMPS(1 TO elci%) AS EXTRACT_COMPONENT_OBJ
-            REDIM _PRESERVE EXTRACT_LAYER_NAMES(1 TO elci%) AS STRING
-            REDIM _PRESERVE EXTRACT_SRC_IMGS(1 TO elci%) AS LONG
-            REDIM _PRESERVE EXTRACT_BLEND_MODES(1 TO elci%) AS INTEGER
+        IF EXTRACT_WHOLE& >= -1 THEN EXIT SUB
+        EXTRACT_find_components EXTRACT_WHOLE&, bgMode
+        n = EXTRACT_COMP_COUNT%
+        REDIM EXTRACT_SRC_IMGS(1 TO _MAX(1, n)) AS LONG, EXTRACT_LAYER_NAMES(1 TO _MAX(1, n)) AS STRING, EXTRACT_BLEND_MODES(1 TO _MAX(1, n)) AS INTEGER
+        FOR i = 1 TO n
+            EXTRACT_SRC_IMGS(i) = EXTRACT_WHOLE&: EXTRACT_BLEND_MODES(i) = fmode
+            EXTRACT_LAYER_NAMES(i) = _IIF(m = EXTRACT_FROM_PIECES, _TRIM$(LAYERS(CURRENT_LAYER%).label), "")
+        NEXT i
+        IF m = EXTRACT_FROM_ALL THEN ' (a piece of the whole picture goes by the top layer it has pixels on)
+            FOR k = 1 TO RENDER_ORDER_COUNT%
+                li = RENDER_ORDER%(k)
+                IF li >= 1 _ANDALSO li <= MAX_LAYERS THEN EXTRACT_name_pieces li
+            NEXT k
         END IF
-
     ELSE
-        ' ---- Single layer (or 1 layer non-merged): flood fill component extraction ----
-        EXTRACT_MERGED_MODE%     = FALSE
-        EXTRACT_FLOOD_FILL_MODE% = TRUE
-
-        IF LAYERS(CURRENT_LAYER%).imgHandle& < -1 THEN
-            srcImg& = _COPYIMAGE(LAYERS(CURRENT_LAYER%).imgHandle&, 32)
-        ELSE
-            _LOGWARN "EXTRACT: invalid layer image handle"
-            EXIT SUB
-        END IF
-
-        EXTRACT_find_components srcImg&, bgMode%
-
-        ' Populate SRC_IMGS, LAYER_NAMES, BLEND_MODES for flood fill components
-        IF EXTRACT_COMP_COUNT% > 0 THEN
-            DIM ffName  AS STRING
-            ffName$ = LTRIM$(RTRIM$(LAYERS(CURRENT_LAYER%).label))
-            DIM ffBlend AS INTEGER
-            ffBlend% = LAYERS(CURRENT_LAYER%).blendMode%
-            REDIM EXTRACT_SRC_IMGS(1 TO EXTRACT_COMP_COUNT%) AS LONG
-            REDIM EXTRACT_LAYER_NAMES(1 TO EXTRACT_COMP_COUNT%) AS STRING
-            REDIM EXTRACT_BLEND_MODES(1 TO EXTRACT_COMP_COUNT%) AS INTEGER
-            DIM ffi     AS INTEGER
-            FOR ffi% = 1 TO EXTRACT_COMP_COUNT%
-                EXTRACT_SRC_IMGS(ffi%)    = srcImg&
-                EXTRACT_LAYER_NAMES(ffi%) = ffName$
-                EXTRACT_BLEND_MODES(ffi%) = ffBlend%
-            NEXT ffi%
-        END IF
-    END IF
-
-    ' ---- Filter by minimum dimensions and opaque pixel count ----
-    DIM minPixelCount AS LONG
-    minPixelCount& = CLNG(minWidth%) * CLNG(minHeight%)
-    IF EXTRACT_COMP_COUNT% > 0 AND (minWidth% > 1 OR minHeight% > 1) THEN
-        DIM filtIdx AS INTEGER: filtIdx% = 0
-        DIM filtI   AS INTEGER
-        FOR filtI% = 1 TO EXTRACT_COMP_COUNT%
-            DIM compW AS INTEGER, compH AS INTEGER
-            compW% = EXTRACT_COMPS(filtI%).maxX% - EXTRACT_COMPS(filtI%).minX% + 1
-            compH% = EXTRACT_COMPS(filtI%).maxY% - EXTRACT_COMPS(filtI%).minY% + 1
-            IF compW% >= minWidth% AND compH% >= minHeight% AND EXTRACT_COMPS(filtI%).pixelCount& >= minPixelCount& THEN
-                filtIdx% = filtIdx% + 1
-                IF filtIdx% <> filtI% THEN
-                    EXTRACT_COMPS(filtIdx%)       = EXTRACT_COMPS(filtI%)
-                    EXTRACT_LAYER_NAMES(filtIdx%) = EXTRACT_LAYER_NAMES(filtI%)
-                    EXTRACT_BLEND_MODES(filtIdx%) = EXTRACT_BLEND_MODES(filtI%)
-                    EXTRACT_SRC_IMGS(filtIdx%)    = EXTRACT_SRC_IMGS(filtI%)
+        REDIM EXTRACT_COMPS(1 TO MAX_LAYERS) AS EXTRACT_COMPONENT_OBJ, EXTRACT_SRC_IMGS(1 TO MAX_LAYERS) AS LONG, EXTRACT_LAYER_NAMES(1 TO MAX_LAYERS) AS STRING, EXTRACT_BLEND_MODES(1 TO MAX_LAYERS) AS INTEGER
+        FOR li = 1 TO MAX_LAYERS
+            IF LAYERS(li).imgHandle& < -1 _ANDALSO LAYERS(li).visible% _ANDALSO LAYERS(li).layerType% <> LAYER_TYPE_GROUP THEN
+                img = EXPLX_layer_canvas&(li)
+                IF img < -1 THEN
+                    n = n + 1
+                    IF EXTRACT_bounds%(img, EXTRACT_COMPS(n)) = 0 THEN
+                        n = n - 1: _FREEIMAGE img
+                    ELSE
+                        EXTRACT_COMPS(n).origIndex% = n
+                        EXTRACT_LAYER_NAMES(n) = _TRIM$(LAYERS(li).label): EXTRACT_BLEND_MODES(n) = LAYERS(li).blendMode%
+                        IF m = EXTRACT_FROM_LAYERS THEN EXTRACT_SRC_IMGS(n) = img ELSE EXTRACT_SRC_IMGS(n) = EXTRACT_WHOLE&: _FREEIMAGE img
+                    END IF
                 END IF
             END IF
-        NEXT filtI%
-        EXTRACT_COMP_COUNT% = filtIdx%
-    END IF
-
-    IF EXTRACT_COMP_COUNT% = 0 THEN
-        DRAW_alert "Extract Images", "No components found matching minimum size (" + LTRIM$(STR$(minWidth%)) + "x" + LTRIM$(STR$(minHeight%)) + " = " + LTRIM$(STR$(minPixelCount&)) + " pixels)."
-        IF srcImg& < -1 THEN SAFE_FREEIMAGE srcImg&
-        EXIT SUB
-    END IF
-
-    ' ---- Create output directory (best effort) ----
-    $IF WIN THEN
-        SHELL _HIDE "mkdir " + CHR$(34) + destDir$ + CHR$(34) + " 2>NUL"
-    $ELSE
-        SHELL _HIDE "mkdir -p " + CHR$(34) + destDir$ + CHR$(34) + " 2>/dev/null"
-    $END IF
-
-    ' ---- Run extraction with progress ----
-    EXTRACT_progress_dialog srcImg&, EXTRACT_LABELS()
-
-    ' Free source images
-    IF EXTRACT_MERGED_MODE% THEN
-        IF srcImg& < -1 THEN SAFE_FREEIMAGE srcImg&
-    ELSEIF EXTRACT_FLOOD_FILL_MODE% THEN
-        IF srcImg& < -1 THEN SAFE_FREEIMAGE srcImg&
-    ELSE
-        ' Free per-layer copies
-        DIM freeI AS INTEGER
-        FOR freeI% = 1 TO EXTRACT_COMP_COUNT%
-            SAFE_FREEIMAGE EXTRACT_SRC_IMGS(freeI%) : EXTRACT_SRC_IMGS(freeI%) = 0
-        NEXT freeI%
+        NEXT li
+        EXTRACT_COMP_COUNT% = n
     END IF
 END SUB
 
+''
+' The pieces layer li has pixels in go by its name (from the bottom up: the top one stays).
+SUB EXTRACT_name_pieces (li AS INTEGER)
+    DIM img AS LONG, m AS _MEM, x AS LONG, y AS LONG, w AS LONG, c AS _UNSIGNED LONG, k AS LONG
+    IF LAYERS(li).imgHandle& >= -1 _ORELSE LAYERS(li).visible% = 0 _ORELSE LAYERS(li).layerType% = LAYER_TYPE_GROUP THEN EXIT SUB
+    img = EXPLX_layer_canvas&(li)
+    IF img >= -1 THEN EXIT SUB
+    m = _MEMIMAGE(img): w = _WIDTH(img)
+    FOR y = 0 TO _HEIGHT(img) - 1
+        FOR x = 0 TO w - 1
+            k = EXTRACT_LABELS(x, y)
+            IF k > 0 THEN
+                _MEMGET m, m.OFFSET + (y * w + x) * 4, c
+                IF _ALPHA32(c) THEN EXTRACT_LAYER_NAMES(k) = _TRIM$(LAYERS(li).label): EXTRACT_BLEND_MODES(k) = LAYERS(li).blendMode%
+            END IF
+        NEXT x
+    NEXT y
+    _MEMFREE m: _FREEIMAGE img
+END SUB
 
 ''
-' Draw a text input field (local helper, not added to DIALOG.BM for minimal scope).
-' @param ctx DIALOG_CTX Dialog context for font metrics
-' @param fx INTEGER X position of the field
-' @param fy INTEGER Y position of the field
-' @param fw INTEGER Width of the field in pixels
-' @param fh INTEGER Height of the field in pixels
-' @param text STRING Text content to display
-' @param focused INTEGER Whether the field currently has keyboard focus
-'
-SUB EXTRACT_draw_text_field (ctx AS DIALOG_CTX, fx AS INTEGER, fy AS INTEGER, fw AS INTEGER, fh AS INTEGER, text AS STRING, focused AS INTEGER)
-    DIM bg AS _UNSIGNED LONG, border AS _UNSIGNED LONG
-    IF focused% THEN
-        bg~&     = THEME.DIALOG_field_active_bg~&
-        border~& = THEME.DIALOG_field_active_border~&
-    ELSE
-        bg~&     = THEME.DIALOG_field_bg~&
-        border~& = THEME.DIALOG_field_border~&
-    END IF
-    LINE (fx%, fy%)-STEP(fw%, fh%), bg~&, BF
-    LINE (fx%, fy%)-STEP(fw%, fh%), border~&, B
+' The box round what is on img; FALSE = nothing is.
+FUNCTION EXTRACT_bounds% (img AS LONG, c AS EXTRACT_COMPONENT_OBJ)
+    DIM m AS _MEM, x AS LONG, y AS LONG, w AS LONG, h AS LONG, p AS _UNSIGNED LONG, n AS LONG
+    m = _MEMIMAGE(img): w = _WIDTH(img): h = _HEIGHT(img)
+    c.minX% = w: c.minY% = h: c.maxX% = -1: c.maxY% = -1
+    FOR y = 0 TO h - 1
+        FOR x = 0 TO w - 1
+            _MEMGET m, m.OFFSET + (y * w + x) * 4, p
+            IF _ALPHA32(p) THEN
+                n = n + 1
+                IF x < c.minX% THEN c.minX% = x
+                IF x > c.maxX% THEN c.maxX% = x
+                IF y < c.minY% THEN c.minY% = y
+                c.maxY% = y
+            END IF
+        NEXT x
+    NEXT y
+    _MEMFREE m
+    c.pixelCount& = n
+    EXTRACT_bounds% = (n > 0)
+END FUNCTION
 
-    DIM fontH       AS INTEGER: fontH% = DIALOG_font_height%(ctx)
-    DIM displayText AS STRING
-    DIM availW      AS INTEGER: availW% = fw% - 6
+SUB EXTRACT_free_images ()
+    DIM i AS LONG
+    FOR i = 1 TO EXTRACT_COMP_COUNT%
+        IF EXTRACT_SRC_IMGS(i) < -1 _ANDALSO EXTRACT_SRC_IMGS(i) <> EXTRACT_WHOLE& THEN _FREEIMAGE EXTRACT_SRC_IMGS(i)
+        EXTRACT_SRC_IMGS(i) = 0
+    NEXT i
+    SAFE_FREEIMAGE EXTRACT_WHOLE&: EXTRACT_WHOLE& = 0
+    EXTRACT_COMP_COUNT% = 0
+END SUB
 
-    ' Trim from the left until the text fits the available pixel width
-    displayText$ = text$
-    IF _PRINTWIDTH(displayText$) > availW% THEN
-        DO WHILE LEN(displayText$) > 1 AND _PRINTWIDTH(displayText$) > availW%
-            displayText$ = RIGHT$(displayText$, LEN(displayText$) - 1)
+''
+' Is piece i big enough?
+FUNCTION EXTRACT_fits% (i AS LONG, minW AS LONG, minH AS LONG)
+    EXTRACT_fits% = (EXTRACT_COMPS(i).maxX% - EXTRACT_COMPS(i).minX% + 1 >= minW _ANDALSO EXTRACT_COMPS(i).maxY% - EXTRACT_COMPS(i).minY% + 1 >= minH _ANDALSO EXTRACT_COMPS(i).pixelCount& >= minW * minH)
+END FUNCTION
+
+''
+' The file name (no folder) of piece i, the nth one written.
+FUNCTION EXTRACT_file$ (i AS LONG, n AS LONG, pbase AS STRING, byLayer AS INTEGER, first AS LONG, dims AS INTEGER)
+    DIM t AS STRING
+    IF byLayer THEN t = pbase + EXTRACT_LAYER_NAMES(i) ELSE t = pbase + _TOSTR$(first + n - 1)
+    IF dims THEN t = t + "_" + _TOSTR$(EXTRACT_COMPS(i).maxX% - EXTRACT_COMPS(i).minX% + 1) + "x" + _TOSTR$(EXTRACT_COMPS(i).maxY% - EXTRACT_COMPS(i).minY% + 1) + "@" + _TOSTR$(EXTRACT_COMPS(i).minX%) + "x" + _TOSTR$(EXTRACT_COMPS(i).minY%) + "_" + BLEND_mode_short$(EXTRACT_BLEND_MODES(i))
+    EXTRACT_file$ = EXTRACT_clean_output_filename$(t)
+END FUNCTION
+
+''
+' Every piece big enough gets its name in EXTRACT_FILES (two the same: _2, _3 ...); how many, and
+' how many of those files are there already.
+SUB EXTRACT_name_all (minW AS LONG, minH AS LONG, n AS LONG, there AS LONG)
+    DIM i AS LONG, k AS LONG, t AS STRING, byLayer AS INTEGER, first AS LONG, dims AS INTEGER, pbase AS STRING, d AS STRING, seen AS STRING, u AS STRING
+    byLayer = (UX_get$("NM") = "L"): first = GJ_val#(UX_get$("FIRST")): dims = ARTW_on%("DIMS"): pbase = UX_get$("BASE"): d = EXTRACT_dir$
+    n = 0: there = 0: seen = "|"
+    REDIM EXTRACT_FILES(0 TO _MAX(1, EXTRACT_COMP_COUNT%)) AS STRING
+    FOR i = 1 TO EXTRACT_COMP_COUNT%
+        IF EXTRACT_fits%(i, minW, minH) THEN
+            n = n + 1: t = EXTRACT_file$(i, n, pbase, byLayer, first, dims)
+            IF byLayer THEN
+                u = t: k = 1
+                DO WHILE INSTR(seen, "|" + UCASE$(u) + "|"): k = k + 1: u = t + "_" + _TOSTR$(k): LOOP
+                t = u: seen = seen + UCASE$(t) + "|"
+            END IF
+            EXTRACT_FILES(i) = t + ".png"
+            IF n <= 2000 THEN IF _FILEEXISTS(d + "/" + EXTRACT_FILES(i)) THEN there = there + 1
+        END IF
+    NEXT i
+END SUB
+
+FUNCTION EXTRACT_dir$ ()
+    DIM d AS STRING
+    d = _TRIM$(UX_get$("DIR"))
+    DO WHILE LEN(d) > 1 _ANDALSO (RIGHT$(d, 1) = "/" _ORELSE RIGHT$(d, 1) = "\"): d = LEFT$(d, LEN(d) - 1): LOOP
+    EXTRACT_dir$ = d
+END FUNCTION
+
+''
+' The picture with a box round every piece: what is written bright, what is too small grey.
+FUNCTION EXTRACT_preview& (pbase AS LONG)
+    DIM img AS LONG, d AS LONG, k AS INTEGER, t AS INTEGER, i AS LONG, j AS INTEGER, c AS _UNSIGNED LONG, x0 AS LONG, y0 AS LONG, x1 AS LONG, y1 AS LONG
+    IF pbase >= -1 THEN EXIT FUNCTION
+    k = _MAX(1, _MIN(8, 320 \ _MAX(_WIDTH(pbase), _HEIGHT(pbase)))): t = 1 + (_MAX(_WIDTH(pbase), _HEIGHT(pbase)) * k - 1) \ 320 ' (the view is 320 wide: no line of a box is lost in it)
+    img = _NEWIMAGE(_WIDTH(pbase) * k, _HEIGHT(pbase) * k, 32)
+    IF img >= -1 THEN EXIT FUNCTION
+    d = _DEST
+    GEDW_checks img
+    _PUTIMAGE , pbase, img
+    _DEST img
+    FOR i = 1 TO EXTRACT_COMP_COUNT%
+        c = _IIF(LEN(EXTRACT_FILES(i)) > 0, THEME.DIALOG_preview_split~&, _RGB32(110, 110, 110))
+        x0 = EXTRACT_COMPS(i).minX% * k: y0 = EXTRACT_COMPS(i).minY% * k: x1 = (EXTRACT_COMPS(i).maxX% + 1) * k - 1: y1 = (EXTRACT_COMPS(i).maxY% + 1) * k - 1
+        LINE (x0 - t - 1, y0 - t - 1)-(x1 + t + 1, y1 + t + 1), _RGB32(0, 0, 0), B
+        FOR j = 1 TO t: LINE (x0 - j, y0 - j)-(x1 + j, y1 + j), c, B: NEXT j
+    NEXT i
+    _DEST d
+    EXTRACT_preview& = img
+END FUNCTION
+
+''
+' File > EXTRACT IMAGES: the window, the files.
+SUB EXTRACT_IMAGES_dialog ()
+    DIM ctx AS DIALOG_CTX, d AS LONG, hit AS STRING, now AS STRING, was AS STRING, cut AS STRING, cutWas AS STRING, e AS STRING, pic AS LONG, pbase AS LONG, n AS LONG, there AS LONG, t AS STRING, written AS LONG
+    IF CURRENT_LAYER% < 1 OR CURRENT_LAYER% > LAYER_COUNT% THEN EXIT SUB
+    d = _DEST
+    UXW_open ctx, EXTRACT_html$, 760, 420, "EXTRACT IMAGES"
+    IF UXW.frm = 0 THEN _DEST d: EXIT SUB
+    EXTRACT_put FALSE
+    ARTW_start
+    DO
+        ARTW_input ctx
+        hit = ""
+        UXD.inModal = TRUE
+        DO WHILE UX_poll%
+            IF UX_EVENT.kind = UX_EV_CLICK THEN hit = UCASE$(UX_EVENT.target)
         LOOP
-    END IF
-
-    IF focused% THEN COLOR THEME.DIALOG_field_active_fg~& ELSE COLOR THEME.DIALOG_field_fg~&
-    _PRINTSTRING (fx% + 3, fy% + (fh% - fontH%) \ 2), displayText$
-
-    ' Blinking cursor
-    IF focused% THEN
-        DIM cursorX AS INTEGER
-        cursorX% = fx% + 3 + _PRINTWIDTH(displayText$)
-        IF cursorX% < fx% + fw% - 2 THEN
-            IF (TIMER MOD 1) < 0.5 THEN
-                LINE (cursorX%, fy% + 2)-(cursorX%, fy% + fh% - 2), THEME.DIALOG_field_active_fg~&
+        UXD.inModal = FALSE
+        UX_use UXW.frm
+        IF UXW.ok THEN hit = "OK"
+        SELECT CASE hit
+            CASE "CANCEL": ctx.done = TRUE: ctx.result = FALSE
+            CASE "RESET": EXTRACT_put TRUE
+            CASE "BROWSE"
+                t = DRAW_choose_folder$("Extract Images Into", EXTRACT_dir$)
+                UX_use UXW.frm: IF LEN(t) THEN ARTW_put "DIR", t
+        END SELECT
+        ' ----- the pieces, when what they come from changed; the names, when anything did -----
+        cut = UX_get$("MODE") + UX_get$("BG")
+        now = cut + "|" + UX_get$("MINW") + "|" + UX_get$("MINH") + "|" + UX_get$("DIR") + "|" + UX_get$("BASE") + "|" + UX_get$("NM") + "|" + UX_get$("FIRST") + "|" + UX_get$("DIMS")
+        IF now <> was THEN
+            was = now: ARTW_put "DONE", "0"
+            IF cut <> cutWas THEN
+                cutWas = cut
+                SAFE_FREEIMAGE pbase: pbase = 0
+                EXTRACT_collect EXTRACT_mode%(UX_get$("MODE")), _MAX(0, INSTR("TFB", UX_get$("BG")) - 1)
+                IF EXTRACT_WHOLE& < -1 THEN pbase = _COPYIMAGE(EXTRACT_WHOLE&, 32) ELSE pbase = LAYERS_flatten&
+                _DEST d: UX_use UXW.frm
+            END IF
+            e = ARTW_num_err$("MINW", "AT LEAST", 1, 9999)
+            IF LEN(e) = 0 THEN e = ARTW_num_err$("MINH", "AT LEAST", 1, 9999)
+            IF LEN(e) = 0 _ANDALSO UX_get$("NM") = "N" THEN e = ARTW_num_err$("FIRST", "FIRST", 0, 9999)
+            IF LEN(e) = 0 THEN
+                EXTRACT_name_all CLNG(GJ_val#(UX_get$("MINW"))), CLNG(GJ_val#(UX_get$("MINH"))), n, there
+                ARTW_put "SUM1", _TOSTR$(n) + _IIF(n = 1, " FILE", " FILES") + _IIF(EXTRACT_COMP_COUNT% > n, ", " + _TOSTR$(EXTRACT_COMP_COUNT% - n) + " TOO SMALL", "")
+                ARTW_put "SUM2", UXW_u8$(EXTRACT_first$)
+                ARTW_put "SUM3", _IIF(there > 0, _TOSTR$(there) + _IIF(there = 1, " IS", " ARE") + " THERE ALREADY AND WRITTEN OVER", "")
+                IF n = 0 THEN e = _IIF(EXTRACT_COMP_COUNT% = 0, "NOTHING TO CUT OUT", "ALL OF THEM ARE TOO SMALL")
+                IF LEN(e) = 0 _ANDALSO LEN(EXTRACT_dir$) = 0 THEN e = "FOLDER: WHERE THE FILES GO"
+                SAFE_FREEIMAGE pic: pic = EXTRACT_preview&(pbase): ARTW.paint = TRUE
+            END IF
+            ARTW_put "ERR", e
+        END IF
+        IF hit = "OK" _ANDALSO LEN(e) = 0 THEN
+            IF UX_get$("DONE") = "1" THEN
+                EXTRACT_open_folder EXTRACT_dir$
+            ELSE
+                EXTRACT_take
+                written = EXTRACT_write&(ctx, n)
+                ARTW_put "SUM1", _IIF(written = n, "DONE: ", "STOPPED: ") + _TOSTR$(written) + _IIF(written = 1, " FILE", " FILES") + " WRITTEN"
+                ARTW_put "SUM3", _IIF(written < n, _TOSTR$(n - written) + " NOT WRITTEN: " + EXTRACT_FAIL$, "")
+                IF written > 0 THEN ARTW_put "DONE", "1"
+                UXW.ok = FALSE
             END IF
         END IF
-    END IF
+        _DEST d
+        ARTW_draw pic, 0, 0, 0
+        ARTW_show ctx
+        ARTW_dump ctx, "EXTRACT_IMAGES", (ctx.done = 0), "MODE|BG|MINW|MINH|DIR|BASE|NM|FIRST|DIMS|DONE", "MODE_P|MODE_A|MODE_L|MODE_M|BG_T|BG_F|BG_B|MINW|MINH|DIR|BROWSE|BASE|NM_N|NM_L|FIRST|DIMS"
+    LOOP UNTIL ctx.done
+    SAFE_FREEIMAGE pic: SAFE_FREEIMAGE pbase
+    EXTRACT_free_images
+    REDIM EXTRACT_LABELS(0, 0) AS INTEGER
+    ARTW_end
+    UXW_close ctx
+    _DEST d
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
 END SUB
 
+FUNCTION EXTRACT_first$ ()
+    DIM i AS LONG
+    FOR i = 1 TO EXTRACT_COMP_COUNT%
+        IF LEN(EXTRACT_FILES(i)) THEN EXTRACT_first$ = EXTRACT_FILES(i): EXIT FUNCTION
+    NEXT i
+END FUNCTION
 
 ''
-' Draw a checkbox — small square with X mark when checked, label to the right.
-' @param ctx DIALOG_CTX Dialog context for font metrics
-' @param cx INTEGER X position of the checkbox
-' @param cy INTEGER Y position of the checkbox
-' @param label STRING Text label displayed to the right of the checkbox
-' @param checked INTEGER Whether the checkbox is currently checked
-'
-SUB EXTRACT_draw_checkbox (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, label AS STRING, checked AS INTEGER)
-    DIM boxColor AS _UNSIGNED LONG: boxColor~& = THEME.DIALOG_checkbox_border~&
-    LINE (cx%, cy% + 1)-STEP(EXDLG_CHK_SZ, EXDLG_CHK_SZ), THEME.DIALOG_checkbox_bg~&, BF
-    LINE (cx%, cy% + 1)-STEP(EXDLG_CHK_SZ, EXDLG_CHK_SZ), boxColor~&, B
-    IF checked% THEN
-        ' Draw X check mark
-        DIM chkCol AS _UNSIGNED LONG: chkCol~& = THEME.DIALOG_checkbox_mark~&
-        LINE (cx% + 2, cy% + 3)-(cx% + EXDLG_CHK_SZ - 2, cy% + EXDLG_CHK_SZ - 1), chkCol~&
-        LINE (cx% + EXDLG_CHK_SZ - 2, cy% + 3)-(cx% + 2, cy% + EXDLG_CHK_SZ - 1), chkCol~&
+' The files; how many were written. The window says how far it is; Esc stops it.
+FUNCTION EXTRACT_write& (ctx AS DIALOG_CTX, total AS LONG)
+    DIM i AS LONG, n AS LONG, d AS STRING, bg AS INTEGER, shown AS DOUBLE, now AS DOUBLE
+    d = EXTRACT_dir$: bg = _MAX(0, INSTR("TFB", UX_get$("BG")) - 1): EXTRACT_FAIL$ = ""
+    IF _DIREXISTS(d) = 0 THEN
+        $IF WIN THEN
+            SHELL _HIDE "mkdir " + CHR$(34) + d + CHR$(34) + " 2>NUL"
+        $ELSE
+            SHELL _HIDE "mkdir -p " + CHR$(34) + d + CHR$(34) + " 2>/dev/null"
+        $END IF
+        IF _DIREXISTS(d) = 0 THEN EXTRACT_FAIL$ = "THE FOLDER CAN NOT BE MADE": EXIT FUNCTION
     END IF
-    DIM fontH AS INTEGER: fontH% = DIALOG_font_height%(ctx)
-    COLOR THEME.DIALOG_label_fg~&
-    _PRINTSTRING (cx% + EXDLG_CHK_SZ + 6, cy% + (EXDLG_CHK_SZ + 2 - fontH%) \ 2 + 1), label$
-END SUB
+    FOR i = 1 TO EXTRACT_COMP_COUNT%
+        IF LEN(EXTRACT_FILES(i)) THEN
+            EXTRACT_save_component EXTRACT_SRC_IMGS(i), i, EXTRACT_LABELS(), d + "/" + EXTRACT_FILES(i), bg
+            IF _FILEEXISTS(d + "/" + EXTRACT_FILES(i)) = 0 THEN EXTRACT_FAIL$ = "THE FOLDER TAKES NO FILES": EXIT FOR
+            n = n + 1: now = TIMER(.001)
+            IF now - shown > 0.1 _ORELSE now < shown THEN
+                shown = now
+                IF _KEYDOWN(27) THEN EXTRACT_FAIL$ = "ESC": EXIT FOR
+                UX_use UXW.frm: ARTW_put "SUM1", "WRITING " + _TOSTR$(n) + " OF " + _TOSTR$(total) + " (ESC STOPS)"
+                UXW_show ctx
+            END IF
+        END IF
+    NEXT i
+    DO WHILE _KEYHIT: LOOP ' (Esc stopped it; the window stays)
+    UX_use UXW.frm
+    EXTRACT_write& = n
+END FUNCTION
 
 
 ''
@@ -847,7 +489,7 @@ SUB EXTRACT_find_components (srcImg AS LONG, bgMode AS INTEGER)
             END IF
 
             ' Grow component array
-            REDIM _PRESERVE EXTRACT_COMPS(1 TO compId%) AS EXTRACT_COMPONENT_OBJ
+            IF compId% > UBOUND(EXTRACT_COMPS) THEN REDIM _PRESERVE EXTRACT_COMPS(0 TO _MIN(EXTRACT_MAX_COMPONENTS, compId% * 2& + 100)) AS EXTRACT_COMPONENT_OBJ
             EXTRACT_COMPS(compId%).minX%       = px%
             EXTRACT_COMPS(compId%).minY%       = py%
             EXTRACT_COMPS(compId%).maxX%       = px%
@@ -925,148 +567,6 @@ SUB EXTRACT_find_components (srcImg AS LONG, bgMode AS INTEGER)
     ERASE stkX, stkY
 END SUB
 
-
-''
-' Progress dialog — iterates all components, saves each, shows progress bar.
-' When done, shows summary with OPEN DESTINATION and OK buttons.
-' @param srcImg LONG Source image handle used for pixel extraction
-' @param labelArr() INTEGER 2D label array mapping pixels to component IDs (flood fill mode)
-'
-SUB EXTRACT_progress_dialog (srcImg AS LONG, labelArr() AS INTEGER)
-    DIM ctx AS DIALOG_CTX
-    DIALOG_init ctx, 480, 120
-
-    _LOGINFO "EXTRACT_progress_dialog: srcImg handle = " + STR$(srcImg&)
-
-    DIM i           AS INTEGER
-    DIM outputPath  AS STRING
-    DIM isDone      AS INTEGER : isDone% = FALSE
-    DIM currentComp AS INTEGER : currentComp% = 0
-    DIM compName    AS STRING
-
-    ' Process all components first pass (no dialog interaction during save)
-    FOR i% = 1 TO EXTRACT_COMP_COUNT%
-        currentComp% = i%
-
-        ' Build output filename
-        DIM fname AS STRING
-        IF EXTRACT_CONFIG.namingMethod% = EXTRACT_NAME_NUMBERS THEN
-            fname$ = EXTRACT_CONFIG.baseFilename$ + LTRIM$(STR$(EXTRACT_CONFIG.startNumber% + i% - 1))
-        ELSE
-            IF i% >= 1 AND i% <= UBOUND(EXTRACT_LAYER_NAMES) THEN
-                fname$ = EXTRACT_CONFIG.baseFilename$ + EXTRACT_LAYER_NAMES(i%)
-            ELSE
-                fname$ = EXTRACT_CONFIG.baseFilename$ + LTRIM$(STR$(i%))
-            END IF
-        END IF
-
-        IF EXTRACT_CONFIG.appendDims% THEN
-            DIM cw        AS INTEGER, ch AS INTEGER, cx AS INTEGER, cy AS INTEGER
-            cw% = EXTRACT_COMPS(i%).maxX% - EXTRACT_COMPS(i%).minX% + 1
-            ch% = EXTRACT_COMPS(i%).maxY% - EXTRACT_COMPS(i%).minY% + 1
-            cx% = EXTRACT_COMPS(i%).minX%
-            cy% = EXTRACT_COMPS(i%).minY%
-            DIM blendAbbr AS STRING
-            blendAbbr$ = BLEND_mode_short$(EXTRACT_BLEND_MODES(i%))
-            fname$ = fname$ + "_" + LTRIM$(STR$(cw%)) + "x" + LTRIM$(STR$(ch%)) + "@" + LTRIM$(STR$(cx%)) + "x" + LTRIM$(STR$(cy%)) + "_" + blendAbbr$
-        END IF
-
-        fname$ = EXTRACT_clean_output_filename$(fname$)
-
-        outputPath$ = EXTRACT_CONFIG.destDir$ + "/" + fname$ + ".png"
-        compName$   = fname$ + ".png"
-
-        ' Save this component — use per-component source image
-        DIM compSrcImg AS LONG
-        compSrcImg& = EXTRACT_SRC_IMGS(i%)
-        EXTRACT_save_component compSrcImg&, i%, labelArr(), outputPath$, EXTRACT_CONFIG.bgMode%
-
-        ' Draw progress frame
-        _DEST ctx.imgHandle
-        ctx.noClose = TRUE ' (a progress frame: it reads no mouse, an [x] would do nothing)
-        DIALOG_draw_frame ctx, "EXTRACTING..."
-        ctx.noClose = FALSE
-
-        ' Progress bar
-        DIM barX  AS INTEGER : barX% = 10
-        DIM barY  AS INTEGER : barY% = 30
-        DIM barW  AS INTEGER : barW% = 460
-        DIM barH  AS INTEGER : barH% = 16
-        DIM fillW AS INTEGER
-        fillW% = INT(barW% * (i% / EXTRACT_COMP_COUNT%))
-        LINE (barX%, barY%)-STEP(barW%, barH%), _RGB32(40, 40, 50), BF
-        LINE (barX%, barY%)-STEP(fillW%, barH%), _RGB32(60, 140, 60), BF
-        LINE (barX%, barY%)-STEP(barW%, barH%), _RGB32(80, 80, 100), B
-
-        ' Progress text
-        DIM progText AS STRING
-        progText$ = LTRIM$(STR$(i%)) + " / " + LTRIM$(STR$(EXTRACT_COMP_COUNT%))
-        COLOR THEME.DIALOG_label_fg~&
-        DIM progFH   AS INTEGER: progFH% = DIALOG_font_height%(ctx)
-        _PRINTSTRING (barX% + (barW% - _PRINTWIDTH(progText$)) \ 2, barY% + (barH% - progFH%) \ 2), progText$
-
-        ' Current file name — truncate from left using pixel width
-        DIM dispName AS STRING  : dispName$ = compName$
-        DIM maxPxW   AS INTEGER : maxPxW% = 460
-        DO WHILE _PRINTWIDTH(dispName$) > maxPxW% AND LEN(dispName$) > 1
-            dispName$ = RIGHT$(dispName$, LEN(dispName$) - 1)
-        LOOP
-        _PRINTSTRING (10, barY% + barH% + 6), dispName$
-
-        DIALOG_blit ctx
-        _DISPLAY
-    NEXT i%
-
-    ' ---- Done state — show summary with buttons ----
-    isDone% = TRUE
-    DIM doneMsg AS STRING
-    doneMsg$ = "DONE! " + LTRIM$(STR$(EXTRACT_COMP_COUNT%)) + " IMAGES EXTRACTED."
-
-    DIM openBtnX AS INTEGER : openBtnX% = 10
-    DIM openBtnW AS INTEGER : openBtnW% = 260
-    DIM okBtnX   AS INTEGER : okBtnX% = 280
-    DIM okBtnW   AS INTEGER : okBtnW% = 190
-    DIM btnY     AS INTEGER : btnY% = 120 - EXDLG_BTN_H - 8
-
-    ctx.done% = FALSE
-    DO
-        DIALOG_poll_mouse ctx
-        DIM dk AS LONG
-        dk& = _KEYHIT
-        IF dk& = 27 OR dk& = 13 THEN ctx.done% = TRUE
-
-        IF DIALOG_hit%(ctx, openBtnX%, btnY%, openBtnW%, EXDLG_BTN_H) THEN
-            EXTRACT_open_folder EXTRACT_CONFIG.destDir$
-        END IF
-        IF DIALOG_hit%(ctx, okBtnX%, btnY%, okBtnW%, EXDLG_BTN_H) THEN
-            ctx.done% = TRUE
-        END IF
-
-        _DEST ctx.imgHandle
-        DIALOG_draw_frame ctx, "EXTRACT IMAGES"
-
-        ' Full progress bar
-        LINE (10, 30)-STEP(460, 16), _RGB32(60, 140, 60), BF
-        LINE (10, 30)-STEP(460, 16), _RGB32(80, 200, 80), B
-        COLOR THEME.DIALOG_label_fg~&
-        DIM doneFH AS INTEGER: doneFH% = DIALOG_font_height%(ctx)
-        _PRINTSTRING (10 + (460 - _PRINTWIDTH("100%")) \ 2, 30 + (16 - doneFH%) \ 2), "100%"
-
-        ' Done message
-        COLOR _RGB32(150, 255, 150)
-        _PRINTSTRING (10, 54), doneMsg$
-
-        ' Buttons
-        DIALOG_draw_button_role ctx, openBtnX%, btnY%, openBtnW%, EXDLG_BTN_H, "OPEN DESTINATION", DLG_BTN_ACCENT
-        DIALOG_draw_button_role ctx, okBtnX%, btnY%, okBtnW%, EXDLG_BTN_H, "OK", DLG_BTN_PRIMARY
-
-        DIALOG_blit ctx
-        _DISPLAY
-        _LIMIT 30
-    LOOP UNTIL ctx.done%
-
-    DIALOG_cleanup ctx
-END SUB
 
 ''
 ' Save a single component as a cropped PNG. Only pixels matching the given

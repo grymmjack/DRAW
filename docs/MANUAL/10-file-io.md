@@ -124,7 +124,7 @@ At the left are your own places, the usual folders and the last four folders you
 
 ### The Browser panel
 
-**View → Panels → Browser** is the file window as a panel: it stays open while you draw, docked or floating. Places, path, FIND, sorting, the three views and the right-click menu work as described above. Drag the lines between its parts to make one wider; PREVIEW turns the preview off.
+**View → Panels → Browser** is the file window as a panel: it stays open while you draw, docked or floating. Places, path, FIND, sorting, the three views and the right-click menu work as described above. Drag the lines between its parts to make one wider (a line lights up when the pointer is on it); PREVIEW turns the preview off.
 
 - One click selects and shows the preview. Double-click opens the file, and asks first if your picture has unsaved changes.
 - Click in the panel to type in FIND or use its keys; click the canvas and the keys are DRAW's again.
@@ -524,13 +524,18 @@ Sixel files (`.six`, `.sixel`) open like any picture (**View → MODEM PREVIEW**
 
 > 🎯 **Goal:** Extract sprites from sheets or compositions.
 
-DRAW can decompose a finished image into individual sprite PNGs. Three extraction methods are available:
+**File → Extract Images…** cuts a finished picture into separate PNG files. The picture is at the left with a box round every file it is going to make, so you see the result before anything is written.
 
-- **Flood-fill connected regions** — auto-detect distinct sprites by transparent gutters. Best for unsorted sprite sheets.
-- **Per-layer extraction** — each layer becomes one PNG. Best when your sheet was built layer-by-layer.
-- **Merged extraction** — flatten visible layers and extract regions from the result.
+| Setting | What it does |
+|---|---|
+| **FROM** | **PIECES HERE**: every piece of this layer that touches nothing else. **ALL PIECES**: the same for the whole picture, all layers together. **LAYERS**: one file a layer, cut to what is on it. **LAYERS AS SEEN**: a layer's place, cut from the whole picture. |
+| **BEHIND** | **TRANSPARENT**, or the **FG** / **BG COLOR**: that color then does not count as a piece, and goes behind each one. |
+| **AT LEAST** | Pieces smaller than this are left out. Their boxes turn grey. |
+| **FOLDER** | Where the files go. It is made when it is not there. |
+| **NAME**, **THEN** | What every file name begins with, then **A NUMBER** (from **FIRST** on) or **THE LAYER'S NAME**. Two pieces with the same name get `_2`, `_3`. |
+| **ADD SIZE, PLACE AND BLEND MODE** | Puts them in the name (`_16x16@32x0_NRM`), to put the pieces together again somewhere else. |
 
-Background options for each output sprite: **Transparent**, **FG color**, or **BG color**. Output is a folder of separate PNG files; the settings you pick are persisted in the `.draw` file so you can re-export later with one click.
+Under **WHAT IT MAKES** is how many files, the first name, and how many of them are there already and will be written over. **EXTRACT** writes them; then the same button opens the folder. `Esc` stops a long one. Your settings are kept in the `.draw` file.
 
 There is a related command, **Extract From Grid…**, which slices a regular grid (e.g., 16×16 cells) into named PNGs — perfect for tilesets — and **Extract To Layers From Grid…**, which slices a grid into named *layers* in a new project.
 

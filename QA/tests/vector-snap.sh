@@ -35,7 +35,8 @@ S
 draw_quit; draw_settle; rm -f "$VX_DUMP"
 DRAW_EXTRA_ARGS="--new vga --vector-svg $VX/b.svg"; draw_launch 15; DRAW_EXTRA_ARGS=""
 wait_for 1.5 "launched"; key ctrl+0; wait_for 0.6 "fit"; vx_settle
-k a; c 40 60; c 60.2 41.1; W0="$(nodes 1)"; vx_cmd "snap selection"; vx_settle
+k a; c 40 60; for i in 1 2 3; do c 60.2 41.1; [[ "$(nsel)" == 1.2 ]] && break; [[ $i == 3 ]] || warn "the node was not chosen, clicked again"; done
+w "$(nsel)" "1.2" "a node chosen"; W0="$(nodes 1)"; vx_cmd "snap selection"; vx_settle
 W1="$(nodes 1)"; w "$W1" "20.3,40.8 60,41 60.7,80.4 19.6,79.7" "one node: only it, to the pixel's corner (no stroke)"
 undo; w "$(nodes 1)" "$W0" "one undo step"
 k v; c 40 60; vx_cmd "snap selection"; vx_settle; k a; w "$(nodes 1)" "20,41 60,41 61,80 20,80" "Move tool: every node of the object"

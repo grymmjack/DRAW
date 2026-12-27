@@ -1,6 +1,6 @@
 # Ch. 14  🔍 Pixel Art Analyzer
 
-> **What you'll learn:** How DRAW's built-in Pixel Art Analyzer detects the five most common pixel-art mistakes and how to fix each one.
+> **What you'll learn:** How DRAW's built-in Pixel Art Analyzer finds eight common pixel-art mistakes, and how to go to each one and fix it.
 
 ---
 
@@ -8,29 +8,36 @@
 
 > 🎯 **Goal:** Improve pixel art quality with automated analysis.
 
-The **Pixel Art Analyzer** scans the active layer (or selection) for five well-known pixel-art problems and visualizes each one in an overlay so you can fix them efficiently.
+**Image → Pixel Art Analyzer** looks at the whole picture (in the lightbox: the frame you are on) and opens a window: the picture with every place it found marked in a color, and a list.
 
-### Detection categories
-
-| Category | What it finds | Why it's a problem |
-| --- | --- | --- |
-| **Orphan pixels** | Single isolated pixels surrounded by transparency or different-colored pixels. | Visual noise and unintentional speckling. |
-| **Jagged lines** | Stairstepped lines with uneven step lengths. | Reads as rough or amateurish; clean stairsteps should be regular. |
-| **Banding** | Repeating horizontal/vertical color stripes that should be a smooth gradient. | Looks like a quantization artefact, not intentional shading. |
-| **Pillow shading** | Concentric layered shading that follows the silhouette outline. | Produces a "puffed up" 3D effect that ignores light direction. |
-| **Doubles** | Two adjacent identical-color pixels along an outline that should be 1px. | Throws off the line weight and stair-step rhythm. |
+| Kind | What it finds |
+| --- | --- |
+| **JAGGIES** | Steps of uneven length on a slope or a curve. |
+| **ISLANDS** | One or two pixels that touch nothing of their color. |
+| **BANDING** | Shades that follow the outline in stripes. |
+| **FAT PIXELS** | Lines twice as wide as they should be. |
+| **DITHERING** | Too much of a checker pattern. |
+| **CONTRAST** | Too little between light and dark. |
+| **VALUES** | Too few tones, no highlights or no shadows. |
+| **NOISE** | Many single pixels close together. Off until you tick it. |
 
 ### How it works
 
-The analyzer uses a precompute engine for fast incremental analysis. After the first scan it caches the per-pixel classifications so re-analysis after a fix is near-instant. Results are presented in an interactive dialog with totals per category and a clickable list that pans/zooms to each occurrence.
+- **Click a row**, or go through the list with `Up` / `Down`: the picture zooms to the place, and under the list is why it matters and what to do. The wheel zooms the picture, a drag moves it.
+- **GO THERE** (`Enter`, or a double-click on the row) closes the window with the place in the middle of the canvas, ready to fix.
+- **The ticks** (keys `1` to `8`) hide or show a kind. **SHOW ALL** is `0`, none is `9`.
+- **SURE** (`[` and `]`) leaves out what it is less sure of.
+- **THE MARKS** (`Space`) hides the colors. **GREY PICTURE** (`G`) shows only light and dark, to judge the values.
+
+It is a second pair of eyes, not a judge: an island can be a highlight you put there.
 
 <div class="page-break"></div>
 
 > 🎨 **Try it — before/after cleanup**
 > 1. Open a sprite that you know is rough.
 > 2. Run `Image → Pixel Art Analyzer`.
-> 3. Step through orphan pixels first; remove or merge each one.
-> 4. Re-analyze. Move to jagged lines next, then doubles, banding, and pillow shading last.
+> 3. Press `9`, then `2`: only the islands. Go to the first, fix it, open the analyzer again.
+> 4. Then the jaggies (`1`), fat pixels (`4`) and banding (`3`).
 > 5. Save before-and-after copies for your portfolio.
 
 <div align="center">

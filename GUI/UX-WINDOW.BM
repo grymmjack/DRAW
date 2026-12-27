@@ -24,7 +24,7 @@ END FUNCTION
 
 SUB UXW_open (ctx AS DIALOG_CTX, html AS STRING, w AS INTEGER, h AS INTEGER, title AS STRING)
     DIM d AS LONG
-    UXW.was = UX_CUR: UXW.title = title: UXW.held = 0: UXW.grab = 0: UXW.ok = 0: UXW.escq = 0: UXW.esc = 0: UXW.tabq = 0: UXW.tab = 0: UXW.from = ""
+    UXW.was = UX_CUR: UXW.title = title: UXW.held = 0: UXW.grab = 0: UXW.ok = 0: UXW.escq = 0: UXW.esc = 0: UXW.tabq = 0: UXW.listq = 0: UXW.keysq = 0: UXW.tab = 0: UXW.from = ""
     UX_host_status ""
     d = _DEST: _DEST 0
     UXW.frm = UX_load_string%(html)
@@ -89,6 +89,7 @@ SUB UXW_feed (ctx AS DIALOG_CTX)
         IF k = 0 _ORELSE ctx.done <> 0 THEN EXIT DO
         UXW_key ctx, k
         UX_use UXW.frm
+        IF UXW.key THEN EXIT DO ' (one at a time: the next may be for the field this one goes to)
     LOOP
 END SUB
 
@@ -107,12 +108,16 @@ SUB UXW_key (ctx AS DIALOG_CTX, k AS LONG)
             IF UX_typing% THEN UX_blur ' (what is typed counts)
             UXW.ok = TRUE
         END IF
+    ELSEIF UXW.listq <> 0 _ANDALSO (k = 18432 _ORELSE k = 20480 _ORELSE k = 18688 _ORELSE k = 20736) _ANDALSO UX_box&("input[type=number]:focus", 0) < 0 THEN
+        UXW.key = k
+    ELSEIF UXW.keysq <> 0 _ANDALSO k >= 32 _ANDALSO k <= 126 _ANDALSO UX_typing% = 0 THEN
+        UXW.key = k
     ELSEIF k = 9 _ANDALSO UXW.tabq <> 0 _ANDALSO UX_typing% = 0 THEN
         UXW.tab = TRUE
     ELSEIF k = 27 THEN
         IF UXW.escq THEN UXW.esc = TRUE ELSE ctx.done = TRUE: ctx.result = FALSE
     ELSE
-        IF UXD_key%(UXW.frm, k) = 0 THEN UXW.key = k: EXIT SUB
+        IF UXD_key%(UXW.frm, k) = 0 THEN UXW.key = _IIF(k > 0, k, 0): EXIT SUB ' (a key let go is no key)
         IF k = 9 THEN UXW_select
     END IF
 END SUB
@@ -139,6 +144,13 @@ FUNCTION UXW_picking% ()
 END FUNCTION
 
 SUB UXW_show (ctx AS DIALOG_CTX)
+    UXW_draw ctx
+    DIALOG_blit_over ctx, 0, 0, 0
+END SUB
+
+''
+' ... only into ctx's image: an owner that draws over the form blits it itself.
+SUB UXW_draw (ctx AS DIALOG_CTX)
     UX_use UXW.frm
     ' (Enter meant OK and the owner said no: back to the field it was pressed in)
     IF UXW.ok <> 0 _ANDALSO ctx.done = 0 _ANDALSO LEN(UXW.from) > 0 _ANDALSO LEN(UX_focused$) = 0 THEN
@@ -148,7 +160,6 @@ SUB UXW_show (ctx AS DIALOG_CTX)
     DIALOG_draw_frame ctx, UXW.title
     IF UXD_update%(UXW.frm, UXW.fw, UXW.fh) THEN UX_use UXW.frm
     UXD_put UXW.frm, 1, UXW.th
-    DIALOG_blit_over ctx, 0, 0, 0
 END SUB
 
 ''
@@ -158,6 +169,149 @@ FUNCTION UXW_qa_box$ (ctx AS DIALOG_CTX, id AS STRING)
     t = CFX_qa_box$(ctx, id, 1, UXW.th)
     IF LEN(t) THEN UXW_qa_box$ = MID$(t, 6 + LEN(id))
 END FUNCTION
+
+' =============================================================================
+' A list the owner draws (UXW_LIST_OBJ)
+' =============================================================================
+
+SUB UXW_list_init (l AS UXW_LIST_OBJ, el AS STRING)
+    DIM z AS UXW_LIST_OBJ
+    l = z: l.el = el: l.rowH = UXW_LIST_ROW: l.sel = -1: l.hov = -1: l.hit = -1: l.last = -1
+END SUB
+
+''
+' n rows from now on; the picked one stays inside.
+SUB UXW_list_n (l AS UXW_LIST_OBJ, n AS LONG)
+    l.n = n
+    IF l.sel >= n THEN l.sel = n - 1
+    l.top = _MAX(0, _MIN(l.top, n - _MAX(1, l.rows)))
+END SUB
+
+''
+' Row i picked and brought into view (mid: in the middle when it was not in it).
+SUB UXW_list_pick (l AS UXW_LIST_OBJ, i AS LONG, wantMid AS INTEGER)
+    DIM r AS INTEGER
+    r = _MAX(1, l.rows)
+    l.sel = _MAX(-1, _MIN(l.n - 1, i))
+    IF l.sel < 0 THEN EXIT SUB
+    IF l.sel < l.top _ORELSE l.sel > l.top + r - 1 THEN
+        IF wantMid THEN
+            l.top = l.sel - r \ 2
+        ELSEIF l.sel < l.top THEN
+            l.top = l.sel
+        ELSE
+            l.top = l.sel - r + 1
+        END IF
+    END IF
+    l.top = _MAX(0, _MIN(l.top, l.n - r))
+END SUB
+
+''
+' The arrows and PgUp / PgDn (UXW.key with UXW.listq); TRUE = it was one of them.
+FUNCTION UXW_list_key% (l AS UXW_LIST_OBJ, k AS LONG)
+    DIM by AS LONG
+    SELECT CASE k
+        CASE 18432: by = -1
+        CASE 20480: by = 1
+        CASE 18688: by = -_MAX(1, l.rows - 1)
+        CASE 20736: by = _MAX(1, l.rows - 1)
+        CASE ELSE: EXIT FUNCTION
+    END SELECT
+    UXW_list_key% = TRUE
+    IF l.n > 0 THEN UXW_list_pick l, _MAX(0, l.sel + by), FALSE
+END FUNCTION
+
+''
+' Its box now (the form was laid out).
+SUB UXW_list_fit (l AS UXW_LIST_OBJ)
+    UX_use UXW.frm
+    l.x = 1 + UX_box&("#" + l.el, 0): l.y = UXW.th + UX_box&("#" + l.el, 1): l.w = _MAX(16, UX_box&("#" + l.el, 2)): l.h = _MAX(8, UX_box&("#" + l.el, 3))
+    l.rows = _MAX(1, (l.h - 4) \ l.rowH)
+    l.top = _MAX(0, _MIN(l.top, l.n - l.rows))
+END SUB
+
+''
+' The mouse of this frame, before UXW_feed: the wheel over it is its own.
+SUB UXW_list_feed (l AS UXW_LIST_OBJ, ctx AS DIALOG_CTX)
+    DIM t0 AS LONG, tl AS LONG, i AS LONG, th AS LONG
+    UXW_list_fit l
+    l.hov = -1: l.hit = -1: l.dbl = FALSE
+    IF ctx.mb1 = 0 THEN l.held = FALSE
+    th = l.h - 2: UXW_list_thumb l, t0, tl
+    IF l.held THEN
+        IF th > tl THEN l.top = _MAX(0, _MIN(l.n - l.rows, CLNG(ctx.my - l.offY - l.y - 1) * (l.n - l.rows) \ (th - tl)))
+        EXIT SUB
+    END IF
+    IF DIALOG_point_in%(ctx, l.x, l.y, l.w, l.h) = 0 _ORELSE ctx.moveDrag <> 0 THEN EXIT SUB
+    IF ctx.mwheel <> 0 THEN l.top = _MAX(0, _MIN(l.n - l.rows, l.top + ctx.mwheel * 3)): ctx.mwheel = 0
+    IF l.n > l.rows _ANDALSO ctx.mx >= l.x + l.w - UXW_LIST_SB - 1 THEN
+        IF ctx.justClicked THEN
+            i = ctx.my - l.y - 1
+            IF i < t0 THEN
+                l.top = _MAX(0, l.top - l.rows + 1)
+            ELSEIF i >= t0 + tl THEN
+                l.top = _MIN(l.n - l.rows, l.top + l.rows - 1)
+            ELSE
+                l.held = TRUE: l.offY = i - t0
+            END IF
+        END IF
+        EXIT SUB
+    END IF
+    i = l.top + (ctx.my - l.y - 2) \ l.rowH
+    IF ctx.my < l.y + 2 _ORELSE i >= l.n _ORELSE i >= l.top + l.rows THEN EXIT SUB
+    l.hov = i
+    IF ctx.justClicked THEN
+        l.hit = i: l.sel = i
+        IF l.last = i _ANDALSO ABS(TIMER(.001) - l.t) < 0.4 THEN l.dbl = TRUE: l.last = -1 ELSE l.last = i: l.t = TIMER(.001)
+    END IF
+END SUB
+
+SUB UXW_list_thumb (l AS UXW_LIST_OBJ, t0 AS LONG, tl AS LONG)
+    DIM h AS LONG
+    h = l.h - 2
+    IF l.n <= l.rows THEN t0 = 0: tl = h: EXIT SUB
+    tl = _MIN(h, _MAX(10, h * l.rows \ l.n)): t0 = (h - tl) * l.top \ (l.n - l.rows)
+END SUB
+
+''
+' The box, the picked row, the bar (into _DEST, ctx's image). The words are the owner's.
+SUB UXW_list_back (l AS UXW_LIST_OBJ)
+    DIM t0 AS LONG, tl AS LONG, w AS INTEGER, y AS INTEGER
+    UXW_list_fit l
+    LINE (l.x, l.y)-(l.x + l.w - 1, l.y + l.h - 1), THEME.FILE_DIALOG_list_bg, BF
+    w = UXW_list_w%(l)
+    y = UXW_list_y%(l, l.hov)
+    IF y >= 0 THEN LINE (l.x + 1, y)-(l.x + w, y + l.rowH - 1), THEME.FILE_DIALOG_hover_bg, BF
+    y = UXW_list_y%(l, l.sel)
+    IF y >= 0 THEN LINE (l.x + 1, y)-(l.x + w, y + l.rowH - 1), FLW_sel_bg~&, BF
+    IF l.n > l.rows THEN
+        UXW_list_thumb l, t0, tl
+        LINE (l.x + l.w - UXW_LIST_SB, l.y + 1 + t0)-(l.x + l.w - 3, l.y + t0 + tl), _IIF(l.held, THEME.FILE_DIALOG_value_fg, THEME.FILE_DIALOG_border), BF
+    END IF
+    LINE (l.x, l.y)-(l.x + l.w - 1, l.y + l.h - 1), THEME.FILE_DIALOG_border, B
+END SUB
+
+''
+' The width a row has (its bar is at the right), and the top of row i; -1 = it is not shown.
+FUNCTION UXW_list_w% (l AS UXW_LIST_OBJ)
+    UXW_list_w% = l.w - 2 - _IIF(l.n > l.rows, UXW_LIST_SB, 0)
+END FUNCTION
+
+FUNCTION UXW_list_y% (l AS UXW_LIST_OBJ, i AS LONG)
+    UXW_list_y% = _IIF(i >= l.top _ANDALSO i < l.top + l.rows _ANDALSO i < l.n _ANDALSO i >= 0, l.y + 2 + (i - l.top) * l.rowH, -1)
+END FUNCTION
+
+''
+' Words in row i: t from x px in (side 1: up to x px from the right), cut at w px.
+SUB UXW_list_text (l AS UXW_LIST_OBJ, i AS LONG, x AS INTEGER, t AS STRING, w AS INTEGER, c AS _UNSIGNED LONG, side AS INTEGER)
+    DIM y AS INTEGER, r AS STRING
+    y = UXW_list_y%(l, i)
+    IF y < 0 THEN EXIT SUB
+    r = t
+    DO WHILE LEN(r) > 1 _ANDALSO _UPRINTWIDTH(r) > w: r = LEFT$(r, LEN(r) - 1): LOOP
+    COLOR _IIF(i = l.sel, _RGB32(255, 255, 255), c)
+    _UPRINTSTRING (_IIF(side, l.x + UXW_list_w%(l) - x - _UPRINTWIDTH(r), l.x + 1 + x), DIALOG_ink_y%(y, l.rowH)), r
+END SUB
 
 ''
 ' CP437 bytes (a SAUCE field, a TextMode name) as the UTF-8 a form wants, and back.

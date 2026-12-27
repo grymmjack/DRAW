@@ -349,3 +349,14 @@ GIMP-style tabbed settings dialog opened with `Ctrl+,` (action ID `ACTION_SETTIN
 - **OK / Cancel / Apply** buttons along the bottom.
 - **Widget helpers**: `SETTINGS-WIDGETS.BM` provides reusable checkbox, slider, dropdown, and color-swatch widget rendering/hit-testing.
 - **Tab renderers**: `SETTINGS-TABS.BM` contains per-tab content rendering and input handling.
+
+## UX controls in panels that draw their own lists (`GUI/PANEL-UX`, `PUX_`)
+
+A panel keeps its own list, layout and click code; its buttons, boxes and sliders are a UX form.
+
+- **A flowing form** (HISTORY, ACTIONS, INSPECTOR, CHARACTER MAP, SWATCHES, 3D COLOR SPACE, the command palette): `PUX_form id, body$` every render (made again only when the body or the theme changed), `PUX_put` for what changes (`{NAME}` in the body), `PUX_draw`, `PUX_box` for the dump and hit tests. Clicks come to `PUX_event`.
+- **Placed controls** (ANIMATION, LAYERS, MYPAINT, BRUSH PALETTE, DRAW STRING, Tool Options, Text bar, WORKFLOW, lightbox bar, MODEM PREVIEW): `PUX_at_begin id, x, y`, the controls at the px the click code knows, `PUX_at_draw w, h`. `FPANEL_chip` / `ANIMP_chip` / `FPANEL_checkbox` go into the open form by themselves; `PUX_ink_*` = a picture or text on top. These forms only look: the panel's own click code acts.
+- What changes every frame (a playing seek bar, a time) is drawn on top, not in the form: a changed value lays the form out again.
+- Hover: `PUX_over%` says whether the pointer is on the panel with nothing in front; a loop of its own (MODEM PREVIEW) passes `hot`.
+- A button's border next to a dock seam reads as a double seam (`dk_seams` fails): `PUX_AT_BAR = 2`.
+- A control whose place moves only with the layout is cheap; one whose place is in the body and moves with the mouse makes the form again each time - use a value.

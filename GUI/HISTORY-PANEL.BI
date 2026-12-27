@@ -12,7 +12,7 @@
 '                 layer it was on at the right (Rick 2026-12-25)
 '   the current state highlighted, the redo states after it dimmed; a click goes to
 '   that state (undo / redo until there); the wheel scrolls (Shift: 10 rows); the
-'   list follows the current state. Buttons: UNDO / REDO / CLEAR (asks), and THIS
+'   list follows the current state. Under it a UX form (GUI/PANEL-UX): UNDO / REDO / CLEAR (asks), and THIS
 '   LAYER: only the steps of the current layer (not saved: the whole list at each start). Right-click:
 '   the same as a menu.
 ' Colours: the [PANEL] list keys (PANEL_LIST_*, PANEL_DISABLED_FG, PANEL_SCROLLBAR_*,
@@ -28,7 +28,7 @@ CONST HISTP_SB_W = 4     ' the scroll strip at the right
 CONST HISTPB_UNDO = 1
 CONST HISTPB_REDO = 2
 CONST HISTPB_CLEAR = 3
-CONST HISTPB_ONLY = 4 ' THIS LAYER (the first of the row, or a row of its own)
+CONST HISTPB_ONLY = 4 ' THIS LAYER (a box over them)
 CONST HISTPB_N = 4
 CONST HISTPB_SCROLL = 9
 CONST HISTPB_ROW0 = 100
@@ -67,5 +67,5 @@ DIM SHARED HISTP_LAST(0 TO HISTORY_MAX_RECORDS) AS INTEGER ' a row's last record
 DIM SHARED HISTP_NAME(0 TO HISTORY_MAX_RECORDS) AS STRING  ' a row's name (stored case: upper-cased where drawn)
 DIM SHARED HISTP_CNT(0 TO HISTORY_MAX_RECORDS) AS INTEGER ' a row's records
 DIM SHARED HISTP_LID(0 TO HISTORY_MAX_RECORDS) AS LONG ' a row's layer (its historyId), 0 = none, < 0 = that many
-DIM SHARED HISTP_BX(1 TO HISTPB_N) AS INTEGER, HISTP_BW(1 TO HISTPB_N) AS INTEGER, HISTP_BY(1 TO HISTPB_N) AS INTEGER ' the buttons (its units)
+DIM SHARED HISTP_BX(1 TO HISTPB_N) AS INTEGER, HISTP_BW(1 TO HISTPB_N) AS INTEGER, HISTP_BY(1 TO HISTPB_N) AS INTEGER, HISTP_BH(1 TO HISTPB_N) AS INTEGER ' the buttons (its units), as its form drew them
 DIM SHARED HISTP_MENU_NEXT AS INTEGER ' DOCK_menu_open: the right-click menu, not the dock's (GUI/DOCK)

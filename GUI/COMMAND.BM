@@ -99,6 +99,9 @@ SUB CMD_init ()
     CMD_register "Clear Drawer Set", "", CMD_CAT_FILE, 1913
     CMD_register "Explore Drawer Sets", "", CMD_CAT_FILE, 1914
     CMD_register "New from Template...", "", CMD_CAT_FILE, 210
+    CMD_register "Extract Images...", "", CMD_CAT_FILE, 214
+    CMD_register "Palette Picker: Foreground...", "", CMD_CAT_COLOR, 1505
+    CMD_register "Palette Picker: Background...", "", CMD_CAT_COLOR, 1506
     CMD_register "Extract From Grid", "", CMD_CAT_FILE, 218
     CMD_register "Extract To Layers From Grid", "", CMD_CAT_LAYER, 219
     CMD_register "Export as PNG (DRAW Native)", "", CMD_CAT_FILE, EXPORT_ACT_PNG_NATIVE
@@ -974,156 +977,109 @@ END SUB
 
 
 ''
+' A row's height in the palette's font, and where its list starts (viewport px).
+FUNCTION CMD_row_h% ()
+    IF CMD_FONT_HANDLE > 0 THEN CMD_row_h% = _UFONTHEIGHT(CMD_FONT_HANDLE) + 4 ELSE CMD_row_h% = _IIF(THEME.GLOBAL_FONT_SIZE% < 1, 8, THEME.GLOBAL_FONT_SIZE%) + 4
+END FUNCTION
+FUNCTION CMD_list_y% ()
+    CMD_list_y% = CMD_PALETTE_Y + 2 * CMD_row_h% + 12
+END FUNCTION
+
+''
+' The row of the list under (x, y), as an index in CMD_RESULTS; -1 = none.
+FUNCTION CMD_row_at% (x AS INTEGER, y AS INTEGER)
+    DIM r AS INTEGER, top AS INTEGER
+    CMD_row_at% = -1: top = CMD_list_y%
+    IF y < top _ORELSE x < CMD_PALETTE_X + 6 _ORELSE x > CMD_PALETTE_X + CMD_PALETTE_W - 6 THEN EXIT FUNCTION
+    r = (y - top) \ CMD_row_h%
+    IF r < CMD_MAX_VISIBLE _ANDALSO r + CMD_PALETTE.scroll < CMD_PALETTE.result_count THEN CMD_row_at% = r + CMD_PALETTE.scroll
+END FUNCTION
+
+''
+' The mouse over the list: the row under it is the one Enter runs.
+SUB CMD_hover (x AS INTEGER, y AS INTEGER)
+    STATIC lastX AS INTEGER, lastY AS INTEGER
+    DIM r AS INTEGER
+    IF x = lastX _ANDALSO y = lastY THEN EXIT SUB ' (at rest: the arrow keys have it)
+    lastX = x: lastY = y
+    r = CMD_row_at%(x, y)
+    IF r >= 0 _ANDALSO r <> CMD_PALETTE.hover THEN CMD_PALETTE.hover = r: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' The palette's form (GUI/PANEL-UX): rows of rh px, as many as show, filled by CMD_render.
+FUNCTION CMD_body$ (rh AS INTEGER)
+    DIM s AS STRING, i AS INTEGER, n AS STRING, h AS STRING
+    h = _TOSTR$(rh)
+    s = "<style>#F { position: relative; padding: 0; height: " + _TOSTR$(CMD_PALETTE_H + 5) + "px; box-sizing: border-box; background-color: var(--theme-cmd-palette-bg); border: 1px solid var(--theme-cmd-palette-frame-outer); }" + _
+        " .in { position: absolute; left: 0; right: 0; top: 0; bottom: 0; border: 1px solid var(--theme-cmd-palette-frame-mid); }" + _
+        " .a { position: absolute; left: 7px; right: 7px; height: " + h + "px; line-height: " + h + "px; display: flex; flex-direction: row; white-space: nowrap; overflow: hidden; }" + _
+        " .a > div { flex: 0 0 auto; } .hd { padding: 0 4px; color: var(--theme-cmd-palette-header-fg); } .hd > .nm { flex: 1 1 0; } .hd > .es { color: var(--theme-cmd-palette-hint-fg); }" + _
+        " .q { height: " + _TOSTR$(rh + 1) + "px; box-sizing: border-box; line-height: " + _TOSTR$(rh - 1) + "px; padding: 0 3px; background-color: var(--theme-cmd-palette-search-bg); border: 1px solid var(--theme-cmd-palette-search-border); color: var(--theme-cmd-palette-search-fg); }" + _
+        " .q > .cr { width: 1px; height: " + _TOSTR$(rh - 3) + "px; margin: 1px 1px 0 1px; background-color: var(--theme-cmd-palette-cursor-fg); } .q > .ph { color: var(--theme-cmd-palette-search-placeholder-fg); }" + _
+        " .hl { background-color: var(--theme-cmd-palette-hover-bg); } .rw { padding: 0 4px; right: 13px; } .rw > .ca { width: 70px; overflow: hidden; color: var(--theme-cmd-palette-category-fg); }" + _
+        " .rw > .nm { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--theme-cmd-palette-name-fg); } .rw > .ky { margin-left: 8px; color: var(--theme-cmd-palette-hotkey-fg); }" + _
+        " .ft { padding: 0 4px; color: var(--theme-cmd-palette-scroll-fg); } .sb { position: absolute; right: 7px; width: 4px; background-color: var(--theme-cmd-palette-search-bg); } .sb.th { background-color: var(--theme-cmd-palette-hint-fg); }</style>"
+    s = s + "<div class='in'></div><div class='a hd' style='top: 5px;'><div class='nm'>{HD}</div><div class='es'>ESC CLOSE</div></div>" + _
+        "<div class='a q' style='top: " + _TOSTR$(rh + 8) + "px;'><div>{Q}</div><div class='cr'></div><div class='ph'>{PH}</div></div>" + _
+        "<div class='a hl' style='right: 13px; top: {HT}px;'></div>"
+    FOR i = 1 TO CMD_MAX_VISIBLE
+        n = _TOSTR$(i)
+        s = s + "<div class='a rw' style='top: " + _TOSTR$(2 * rh + 14 + (i - 1) * rh) + "px;'><div class='ca'>{C" + n + "}</div><div class='nm'>{N" + n + "}</div><div class='ky'>{K" + n + "}</div></div>"
+    NEXT i
+    s = s + "<div class='sb' style='top: " + _TOSTR$(2 * rh + 14) + "px; height: {SH}px;'></div><div class='sb th' style='top: {ST}px; height: {SK}px;'></div>" + _
+        "<div class='a ft' style='top: " + _TOSTR$(CMD_PALETTE_H - rh + 2) + "px;'><div>{FT}</div></div>"
+    FOR i = 1 TO CMD_MAX_VISIBLE: n = _TOSTR$(i): s = s + "<input type='hidden' name='C" + n + "' value=''><input type='hidden' name='N" + n + "' value=''><input type='hidden' name='K" + n + "' value=''>": NEXT i
+    CMD_body$ = s + "<input type='hidden' name='HD' value=''><input type='hidden' name='Q' value=''><input type='hidden' name='PH' value=''><input type='hidden' name='HT' value='-99'><input type='hidden' name='SH' value='0'><input type='hidden' name='ST' value='-99'><input type='hidden' name='SK' value='0'><input type='hidden' name='FT' value=''>"
+END FUNCTION
+
+''
 ' Render command palette
 ' @param dest LONG - Image handle to draw the palette UI onto
 '
 SUB CMD_render (dest AS LONG)
-    DIM nameRoom AS INTEGER
+    DIM oldDest AS LONG, i AS INTEGER, idx AS INTEGER, rh AS INTEGER, n AS INTEGER, k AS STRING, all AS INTEGER, thumb AS INTEGER
     IF NOT CMD_PALETTE.visible THEN EXIT SUB
-    
-    DIM oldDest       AS LONG
-    DIM oldFont       AS LONG
-    DIM i             AS INTEGER, idx AS INTEGER
-    DIM item_y        AS INTEGER
-    DIM display_count AS INTEGER
-    DIM cat_name      AS STRING
-    DIM name_str      AS STRING, hotkey_str AS STRING
-    DIM row_height    AS INTEGER
-    DIM char_width    AS INTEGER
-    DIM font_height   AS INTEGER
-    
-    oldDest& = _DEST
-    _DEST dest&
-    
-    ' Set font
-    oldFont& = _FONT(dest&)
-    IF CMD_FONT_HANDLE > 0 THEN
-        _FONT CMD_FONT_HANDLE, dest&
-        font_height% = _UFONTHEIGHT(CMD_FONT_HANDLE)
-        char_width%  = _PRINTWIDTH("M", dest&) ' Use M width for proportional
-    ELSE
-        font_height% = THEME.GLOBAL_FONT_SIZE%
-        IF font_height% < 1 THEN font_height% = 8
-        char_width% = font_height%
-    END IF
-    row_height% = font_height% + 4
-    
-    ' Recalculate dimensions based on font — width scales with canvas
-    CMD_PALETTE_W = INT(SCRN.w& * THEME.CMD_PALETTE_width_ratio!)
-    IF CMD_PALETTE_W < THEME.CMD_PALETTE_min_width% THEN CMD_PALETTE_W = THEME.CMD_PALETTE_min_width%
-    IF CMD_PALETTE_W > THEME.CMD_PALETTE_max_width% THEN CMD_PALETTE_W = THEME.CMD_PALETTE_max_width%
-    CMD_PALETTE_H = (CMD_MAX_VISIBLE + 2) * row_height% + 30
+    oldDest = _DEST: _DEST dest
+    rh = CMD_row_h%
+    ' width scales with canvas
+    CMD_PALETTE_W = _MIN(THEME.CMD_PALETTE_max_width%, _MAX(THEME.CMD_PALETTE_min_width%, INT(SCRN.w& * THEME.CMD_PALETTE_width_ratio!)))
+    CMD_PALETTE_H = (CMD_MAX_VISIBLE + 2) * rh + 30
     CMD_PALETTE_X = (SCRN.w& - CMD_PALETTE_W) \ 2
     CMD_PALETTE_Y = THEME.CMD_PALETTE_top%
-    
-    ' Draw background with border
-    LINE (CMD_PALETTE_X - 2, CMD_PALETTE_Y - 2)-(CMD_PALETTE_X + CMD_PALETTE_W + 2, CMD_PALETTE_Y + CMD_PALETTE_H + 2), THEME.CMD_PALETTE_frame_outer~&, BF
-    LINE (CMD_PALETTE_X - 1, CMD_PALETTE_Y - 1)-(CMD_PALETTE_X + CMD_PALETTE_W + 1, CMD_PALETTE_Y + CMD_PALETTE_H + 1), THEME.CMD_PALETTE_frame_mid~&, BF
-    LINE (CMD_PALETTE_X, CMD_PALETTE_Y)-(CMD_PALETTE_X + CMD_PALETTE_W, CMD_PALETTE_Y + CMD_PALETTE_H), THEME.CMD_PALETTE_bg~&, BF
-    
-    ' Draw header
-    DIM header_text AS STRING
-    IF CMD_PALETTE.mode = 0 THEN
-        header_text$ = "COMMAND PALETTE"
-    ELSE
-        header_text$ = "HOTKEY QUICK REFERENCE"
-    END IF
-    COLOR THEME.CMD_PALETTE_header_fg~&, _RGBA32(0, 0, 0, 0)
-    _UPRINTSTRING (CMD_PALETTE_X + 10, CMD_PALETTE_Y + 6), header_text$
-    
-    ' Draw close hint
-    DIM hint_text AS STRING
-    hint_text$ = "ESC CLOSE"
-    COLOR THEME.CMD_PALETTE_hint_fg~&, _RGBA32(0, 0, 0, 0)
-    _UPRINTSTRING (CMD_PALETTE_X + CMD_PALETTE_W - _PRINTWIDTH(hint_text$, dest&) - 10, CMD_PALETTE_Y + 6), hint_text$
-    
-    ' Draw search box
-    DIM search_y AS INTEGER
-    search_y% = CMD_PALETTE_Y + row_height% + 6
-    
-    IF TRUE THEN
-        LINE (CMD_PALETTE_X + 6, search_y%)-(CMD_PALETTE_X + CMD_PALETTE_W - 6, search_y% + row_height%), THEME.CMD_PALETTE_search_bg~&, BF
-        LINE (CMD_PALETTE_X + 6, search_y%)-(CMD_PALETTE_X + CMD_PALETTE_W - 6, search_y% + row_height%), THEME.CMD_PALETTE_search_border~&, B
-        
-        COLOR THEME.CMD_PALETTE_search_fg~&, _RGBA32(0, 0, 0, 0)
-        IF CMD_PALETTE.search_len > 0 THEN
-            _UPRINTSTRING (CMD_PALETTE_X + 10, search_y% + 3), LEFT$(CMD_PALETTE.search, CMD_PALETTE.search_len)
+
+    PUX_form PUX_CMDPAL, CMD_body$(rh)
+    PUX_put PUX_CMDPAL, "HD", _IIF(CMD_PALETTE.mode = 0, "COMMAND PALETTE", "HOTKEY QUICK REFERENCE")
+    PUX_put PUX_CMDPAL, "Q", LEFT$(CMD_PALETTE.search, CMD_PALETTE.search_len)
+    PUX_put PUX_CMDPAL, "PH", _IIF(CMD_PALETTE.search_len > 0, "", "TYPE TO SEARCH...")
+    n = _MIN(CMD_MAX_VISIBLE, CMD_PALETTE.result_count - CMD_PALETTE.scroll)
+    FOR i = 1 TO CMD_MAX_VISIBLE
+        IF i <= n THEN
+            idx = CMD_RESULTS(CMD_PALETTE.scroll + i - 1)
+            k = _TOSTR$(i)
+            PUX_put PUX_CMDPAL, "C" + k, UCASE$(LEFT$(CMD_category_name$(CMD_LIST(idx).category), 8))
+            PUX_put PUX_CMDPAL, "N" + k, UCASE$(RTRIM$(CMD_LIST(idx).label)) ' UI caps at draw only - CMD_LIST names stay as registered
+            PUX_put PUX_CMDPAL, "K" + k, UCASE$(BINDINGS_hotkey$(CMD_LIST(idx).action_id, RTRIM$(CMD_LIST(idx).hotkey)))
         ELSE
-            COLOR THEME.CMD_PALETTE_search_placeholder_fg~&, _RGBA32(0, 0, 0, 0)
-            _UPRINTSTRING (CMD_PALETTE_X + 10, search_y% + 3), "TYPE TO SEARCH..."
+            k = _TOSTR$(i): PUX_put PUX_CMDPAL, "C" + k, "": PUX_put PUX_CMDPAL, "N" + k, "": PUX_put PUX_CMDPAL, "K" + k, ""
         END IF
-        
-        ' Draw cursor
-        DIM cursor_x    AS INTEGER
-        DIM search_text AS STRING
-        search_text$ = LEFT$(CMD_PALETTE.search, CMD_PALETTE.search_len)
-        cursor_x%    = CMD_PALETTE_X + 10 + _PRINTWIDTH(search_text$, dest&)
-        LINE (cursor_x%, search_y% + 2)-(cursor_x%, search_y% + row_height% - 2), THEME.CMD_PALETTE_cursor_fg~&
-    END IF
-    
-    ' Draw results
-    DIM list_y AS INTEGER
-    list_y% = search_y% + row_height% + 4
-    
-    display_count% = CMD_PALETTE.result_count - CMD_PALETTE.scroll
-    IF display_count% > CMD_MAX_VISIBLE THEN display_count% = CMD_MAX_VISIBLE
-    
-    ' Column positions
-    DIM cat_col AS INTEGER, name_col AS INTEGER, hotkey_col AS INTEGER
-    cat_col%    = CMD_PALETTE_X + 10
-    name_col%   = CMD_PALETTE_X + 80
-    hotkey_col% = CMD_PALETTE_X + CMD_PALETTE_W - 10 ' Right edge for right-aligned hotkeys
-    
-    FOR i% = 0 TO display_count% - 1
-        idx%    = CMD_RESULTS(CMD_PALETTE.scroll + i%)
-        item_y% = list_y% + (i% * row_height%)
-        
-        ' Highlight hovered item
-        IF i% + CMD_PALETTE.scroll = CMD_PALETTE.hover THEN
-            LINE (CMD_PALETTE_X + 6, item_y%)-(CMD_PALETTE_X + CMD_PALETTE_W - 6, item_y% + row_height% - 1), THEME.CMD_PALETTE_hover_bg~&, BF
-        END IF
-        
-        ' Get category name
-        cat_name$ = CMD_category_name$(CMD_LIST(idx%).category)
-        
-        ' Draw category in dim color
-        COLOR THEME.CMD_PALETTE_category_fg~&, _RGBA32(0, 0, 0, 0)
-        _UPRINTSTRING (cat_col%, item_y% + 2), UCASE$(LEFT$(cat_name$, 8))
-        
-        ' Draw command name - fitted to the room left of the hotkey, "..." when
-        ' cut (long names ran into the hotkey column, cut mid-word - 2026-12-09)
-        hotkey_str$ = BINDINGS_hotkey$(CMD_LIST(idx%).action_id, RTRIM$(CMD_LIST(idx%).hotkey))
-        name_str$ = UCASE$(RTRIM$(CMD_LIST(idx%).label)) ' UI caps at draw only - CMD_LIST names stay as registered
-        nameRoom% = CMD_PALETTE_X + CMD_PALETTE_W - 10 - name_col%
-        IF LEN(hotkey_str$) > 0 THEN nameRoom% = hotkey_col% - _PRINTWIDTH(UCASE$(hotkey_str$), dest&) - 8 - name_col%
-        IF _PRINTWIDTH(name_str$, dest&) > nameRoom% THEN
-            DO WHILE LEN(name_str$) > 1 _ANDALSO _PRINTWIDTH(name_str$ + "...", dest&) > nameRoom%
-                name_str$ = LEFT$(name_str$, LEN(name_str$) - 1)
-            LOOP
-            name_str$ = RTRIM$(name_str$) + "..."
-        END IF
-        COLOR THEME.CMD_PALETTE_name_fg~&, _RGBA32(0, 0, 0, 0)
-        _UPRINTSTRING (name_col%, item_y% + 2), name_str$
-        
-        ' Draw hotkey on right side (right-aligned)
-        IF LEN(hotkey_str$) > 0 THEN
-            COLOR THEME.CMD_PALETTE_hotkey_fg~&, _RGBA32(0, 0, 0, 0)
-            _UPRINTSTRING (hotkey_col% - _PRINTWIDTH(UCASE$(hotkey_str$), dest&), item_y% + 2), UCASE$(hotkey_str$)
-        END IF
-    NEXT i%
-    
-    ' Draw scroll indicator if needed
+    NEXT i
+    i = CMD_PALETTE.hover - CMD_PALETTE.scroll
+    PUX_put PUX_CMDPAL, "HT", _TOSTR$(_IIF(i >= 0 _ANDALSO i < n, 2 * rh + 14 + i * rh, -99))
+    ' the bar at the right, and which rows these are
+    all = CMD_MAX_VISIBLE * rh
     IF CMD_PALETTE.result_count > CMD_MAX_VISIBLE THEN
-        DIM scroll_info AS STRING
-        scroll_info$ = _TRIM$(STR$(CMD_PALETTE.scroll + 1)) + "-" + _TRIM$(STR$(CMD_PALETTE.scroll + display_count%)) + " OF " + _TRIM$(STR$(CMD_PALETTE.result_count))
-        COLOR THEME.CMD_PALETTE_scroll_fg~&, _RGBA32(0, 0, 0, 0)
-        _UPRINTSTRING (CMD_PALETTE_X + 10, CMD_PALETTE_Y + CMD_PALETTE_H - row_height%), scroll_info$
+        thumb = _MAX(6, CLNG(all) * CMD_MAX_VISIBLE \ CMD_PALETTE.result_count)
+        PUX_put PUX_CMDPAL, "SH", _TOSTR$(all)
+        PUX_put PUX_CMDPAL, "SK", _TOSTR$(thumb)
+        PUX_put PUX_CMDPAL, "ST", _TOSTR$(2 * rh + 14 + CLNG(all - thumb) * CMD_PALETTE.scroll \ (CMD_PALETTE.result_count - CMD_MAX_VISIBLE))
+        PUX_put PUX_CMDPAL, "FT", _TOSTR$(CMD_PALETTE.scroll + 1) + "-" + _TOSTR$(CMD_PALETTE.scroll + n) + " OF " + _TOSTR$(CMD_PALETTE.result_count)
+    ELSE
+        PUX_put PUX_CMDPAL, "SH", "0": PUX_put PUX_CMDPAL, "SK", "0": PUX_put PUX_CMDPAL, "ST", "-99"
+        PUX_put PUX_CMDPAL, "FT", _IIF(n < 1, "NOTHING FOUND", "")
     END IF
-    
-    ' Restore font
-    IF oldFont& > 0 THEN _FONT oldFont&, dest&
-    
-    _DEST oldDest&
+    PUX_draw PUX_CMDPAL, CMD_PALETTE_X - 2, CMD_PALETTE_Y - 2, CMD_PALETTE_W + 5, CMD_PALETTE_H + 5
+    _DEST oldDest
 END SUB
 
 
@@ -1178,32 +1134,11 @@ SUB CMD_handle_click (x AS INTEGER, y AS INTEGER)
         EXIT SUB
     END IF
     
-    ' Calculate row height based on font
-    DIM row_height AS INTEGER
-    IF CMD_FONT_HANDLE > 0 THEN
-        row_height% = _UFONTHEIGHT(CMD_FONT_HANDLE) + 4
-    ELSE
-        row_height% = THEME.GLOBAL_FONT_SIZE%
-        IF row_height% < 1 THEN row_height% = 10
-        row_height% = row_height% + 4
-    END IF
-    
-    ' Calculate which item was clicked
-    DIM list_y   AS INTEGER
     DIM item_idx AS INTEGER
-    
-    IF CMD_PALETTE.mode = 0 THEN
-        list_y% = CMD_PALETTE_Y + row_height% + 6 + row_height% + 4 ' After header and search box
-    ELSE
-        list_y% = CMD_PALETTE_Y + row_height% + 6                   ' After header
-    END IF
-    
-    IF y% >= list_y% THEN
-        item_idx% = (y% - list_y%) \ row_height% + CMD_PALETTE.scroll
-        IF item_idx% >= 0 AND item_idx% < CMD_PALETTE.result_count THEN
-            CMD_PALETTE.hover = item_idx%
-            CMD_execute_selected
-        END IF
+    item_idx% = CMD_row_at%(x%, y%)
+    IF item_idx% >= 0 THEN
+        CMD_PALETTE.hover = item_idx%
+        CMD_execute_selected
     END IF
 END SUB
 
@@ -5504,6 +5439,7 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             SCREEN_render
             _DISPLAY
             DIM out_picker_color AS _UNSIGNED LONG
+            PALETTE_PICKER_NO_CLEAR% = TRUE
             out_picker_color~& = PALETTE_PICKER_show~&("Choose Outline Color", TEXT_BAR.outlineColor~&)
             IF NOT PALETTE_PICKER_CHOSE_TRANSPARENT% THEN
                 IF out_picker_color~& <> TEXT_BAR.outlineColor~& THEN
@@ -5520,6 +5456,7 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             SCREEN_render
             _DISPLAY
             DIM shd_picker_color AS _UNSIGNED LONG
+            PALETTE_PICKER_NO_CLEAR% = TRUE
             shd_picker_color~& = PALETTE_PICKER_show~&("Choose Shadow Color", TEXT_BAR.shadowColor~&)
             IF NOT PALETTE_PICKER_CHOSE_TRANSPARENT% THEN
                 IF shd_picker_color~& <> TEXT_BAR.shadowColor~& THEN

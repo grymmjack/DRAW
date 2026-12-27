@@ -334,27 +334,33 @@ toolbox / edit bar / advanced bar / PANELS bar / I/O bar handle → **Customize
 Buttons…**) opens a floating window for changing what the toolbox and the four
 bars show, in any order:
 
+<div align="center">
+  <img src="images/ch22-customize-toolbars.png" alt="Customize Toolbars" style="max-width: 5.5in; width: 85%; height: auto;" />
+</div>
+
 | Part | What it does |
 | --- | --- |
-| **Tabs** | **Toolbox**, **Edit Bar**, **Advanced Bar**, **PANELS**, **I/O**: the panel you are editing |
-| **Available** (left) | Every tool and command not on that panel yet: the toolbox tools, then the commands by category, then menu commands. Type in **Search…** to filter it. |
-| **On the …** (right) | The panel's buttons, in order. Click one to select it. |
-| **→** | Add the selected Available item after the selected button (or at the end) |
-| **←** | Remove the selected button |
-| **↑ / ↓** | Move the selected button |
-| **+ DIV** | Insert a divider after the selection: the next button starts a new row |
-| **+ GAP** | Insert an empty cell |
-| **RESET** | Put the panel's default buttons back |
+| **Tabs** | **TOOLBOX**, **EDIT BAR**, **ADVANCED BAR**, **PANELS**, **I/O**: the panel you are editing |
+| **Left list** | Every tool and command not on that panel yet: the toolbox tools, then the commands by category, then menu commands |
+| **FIND** | Type part of a name. The first match is marked: `Enter` adds it, `Up` and `Down` mark another, `Esc` empties the field |
+| **Right list** | The panel's buttons, in order. Click one to select it |
+| **ADD** | Put the marked command after the selected button (or at the end) |
+| **REMOVE** | Take the selected button off |
+| **UP / DOWN** | Move the selected button |
+| **+ DIVIDER** | A divider after the selection: the next button starts a new row |
+| **+ GAP** | An empty cell |
+| **COLUMNS** | How many buttons stand side by side (toolbox 1-8, bars 1-4) |
 | **DIVIDER − / +** | The space a divider takes on this panel, 0-16 px. **AUTO** (the start) is the theme's size on a bar; in the toolbox a divider then only starts a new row |
 | **SHOW DIVIDERS** | Draw a line in each divider's space. A bar docked in a top or bottom row then also breaks at its dividers: each group gets its own icon columns with a line between them (off, the row bar is one even grid) |
 | **SHOW GAPS** | Draw a dotted outline round each empty cell (gap), so you can see where they are. In a top or bottom row a bar's gaps then take a cell too (off, they are left out there) |
-| **COLUMNS − / +** | The panel's columns (toolbox 1-8, bars 1-4) |
+| **UNDO** | Take back the last change; press it again to have it back |
+| **RESET** | Put the panel's default buttons back |
 | **DONE** | Close the window (changes are already saved) |
 
-You can also double-click an Available item to add it, press **Delete** to
+You can also double-click a command in the left list to add it, press **Delete** to
 remove the selected button, and drag rows between the two lists: drag within
-the right list to reorder, from Available into the right list to add, or from
-the right list onto Available to remove.
+the right list to reorder, from left to right to add, or from right to left
+to remove.
 
 **Anything can go anywhere.** A tool on a bar works like its toolbox button.
 A command in the toolbox runs when clicked. A command without an icon shows
@@ -373,7 +379,7 @@ Toolbars is showing, the toolbox and bars don't run anything when clicked:
   same panel or on another one, so you can move it from the toolbox to the edit
   bar.
 - **Drop it off every panel**, for example on the canvas, to remove it.
-- **Drag an Available item** onto a panel to add it right there.
+- **Drag a command from the left list** onto a panel to add it right there.
 
 Close the window and the buttons work normally again.
 

@@ -50,6 +50,10 @@ CONST FXW_T_POINT = 8         ' x,y on the canvas, set by a click on the preview
 
 CONST FXW_T_PALETTE = 9       ' a palette of DRAW's list, by its key (NEWIMG_palette_key$); "" = the one in use (GUI/FX-REMAP)
 CONST FXW_T_PAIRS = 10        ' color pairs "RRGGBB>RRGGBB,..." (GUI/FX-REMAP)
+CONST FXW_T_GRAD = 11         ' a gradient as its 256 colors (FXW_grad_now$); it opens with the drawer's
+
+CONST FXW_STRIP_W = 170       ' a gradient's strip
+CONST FXW_STRIP_H = 16
 
 CONST FXW_H_FORM = 1          ' what a held button is on: the form
 CONST FXW_H_SPLIT = 2         ' ... the preview's yellow line

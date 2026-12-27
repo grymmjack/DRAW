@@ -21,12 +21,11 @@ CONST CHARMAP_DOCK_LEFT         = 0
 CONST CHARMAP_DOCK_RIGHT        = 1
 CONST CHARMAP_NO_SELECTION      = -1    ' No glyph selected
 CONST CHARMAP_MAX_UNICODE_CPS   = 16384 ' Max discoverable Unicode codepoints per font
-CONST CHARMAP_PAGE_INDICATOR_H  = 14    ' Height of page nav bar in pixels
+CONST CHARMAP_PAGE_INDICATOR_H  = 16    ' Height of page nav bar in pixels
 ' SHOW PAGES (CFG.CHARMAP_SHOW_PAGES): the map is a list of cells - the CP437 page
 ' (unless the map is in Unicode mode) then every Unicode page the font has, up to 16.
 CONST CHARMAP_MAX_PAGES         = 16
 CONST CHARMAP_MAX_CELLS         = 4352  ' 256 + CHARMAP_MAX_PAGES * 256
-CONST CHARMAP_PAGES_BOX_W       = 54    ' the bottom bar's [x] PAGES box (from its right end)
 
 ' Largest glyph metrics the character map will accept from a font. The map lays
 ' out 16 columns, so anything beyond this builds a panel wider than the screen.
@@ -154,3 +153,4 @@ CONST CHARMAP_ZOOM_MAX_H = 128
 DIM SHARED CMZ_CODE AS INTEGER, CMZ_X AS INTEGER, CMZ_Y AS INTEGER, CMZ_K AS INTEGER
 DIM SHARED CMP_CSY AS INTEGER, CMP_BRY AS INTEGER, CMP_FROWS AS INTEGER ' the footer: CHARSET's row, BRUSH's, its rows (2, 3 when C: and CHARSET do not fit one)
 CMP_SEL = -1: CMP_HOV = -1
+DIM SHARED CMN_DUMP AS STRING ' (QA: where the bar's buttons are)

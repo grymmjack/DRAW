@@ -30,7 +30,35 @@ TYPE UXW_OBJ
     tab    AS INTEGER
     key    AS LONG    ' a key the form had no use for, in the frame it came (0 = none)
     from   AS STRING  ' the field Enter was pressed in, "" = none
+    keysq  AS INTEGER ' TRUE: every key that types something is the owner's while no field has the keyboard
+    listq  AS INTEGER ' TRUE: Up / Down / PgUp / PgDn are the owner's (a list), also while a text field has the keyboard
     scale  AS INTEGER ' set before UXW_open: the window's own scale (0 = the dialogs')
     ok     AS INTEGER ' TRUE in the frame Enter / #OK said OK (the owner checks, then closes)
 END TYPE
 DIM SHARED UXW AS UXW_OBJ
+
+''
+' A list of rows an owner draws itself, in the element #el of its form: which one is picked, the
+' scrolling, its bar. Each frame UXW_list_feed (before the form gets the mouse), after UXW_draw
+' UXW_list_back, then the owner's words in the rows UXW_list_y% says.
+TYPE UXW_LIST_OBJ
+    el   AS STRING
+    n    AS LONG    ' rows; the owner sets it (UXW_list_n)
+    sel  AS LONG    ' the picked one, 0-based, -1 = none
+    top  AS LONG    ' the first one shown
+    rowH AS INTEGER ' 0 = UXW_LIST_ROW
+    x    AS INTEGER ' its box in dialog px, and how many rows are in it
+    y    AS INTEGER
+    w    AS INTEGER
+    h    AS INTEGER
+    rows AS INTEGER
+    hov  AS LONG    ' the row under the mouse, -1 = none
+    hit  AS LONG    ' the row clicked in this frame, -1 = none
+    dbl  AS INTEGER ' TRUE: it was the second click on it
+    held AS INTEGER ' the bar is being dragged
+    offY AS INTEGER
+    last AS LONG    ' the click before, for dbl
+    t    AS DOUBLE
+END TYPE
+CONST UXW_LIST_ROW = 13
+CONST UXW_LIST_SB = 8 ' its bar

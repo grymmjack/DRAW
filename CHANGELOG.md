@@ -6,10 +6,34 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 ## Unreleased
 
-- New palette **$COLOR:32**: 256 of QB64-PE's named colors, each with its name as `$COLOR:32` defines it, sorted by family and lightness.
+- **Panels and bars have the same buttons, boxes and sliders as the new windows**: HISTORY, ACTIONS, INSPECTOR, CHARACTER MAP, SWATCHES, 3D COLOR SPACE, MYPAINT BRUSHES, BRUSH PALETTE, ANIMATION, DRAW STRING, LAYERS, WORKFLOW BUTTONS, Tool Options, the Text bar, the lightbox's transport bar, MODEM PREVIEW and full screen animation. Every button lights under the mouse, and a theme's colors reach all of them.
+- **The command palette**: the mouse moves the highlight, a bar at the right shows where you are in the list, and it says so when nothing is found.
+- Command names are shown in full in the command palette and CUSTOMIZE TOOLBARS; 99 of them were cut off.
+- **GRADIENT MAP can use the gradient picked in the drawer** (manual Ch. 6): tick USE THE DRAWER'S GRADIENT, and all its colors go over the picture from dark to light.
+- **Pictures to try colors on**, in `SAMPLES/COLOR-TEST`: 11 test charts with known values and 10 free photographs and screenshots, one of each type, with their authors and licenses. `DEV/samples/fetch-photos.py` gets 24 more.
+- Fixed: in a maximized BROWSER panel with all files in sight, the line beside the preview was hard to find. The whole empty strip there can be dragged now, and the line lights up under the pointer, in OPEN and SAVE too.
+- Fixed: the BROWSER panel showed DRAW's folder twice in its path.
+- [macOS] The end of the status bar (REC, the INSPECTOR button) keeps clear of the window's round corner, where a click resized the window.
+- Fixed: [Linux] pasting text copied in another program could now and then paste the text copied before it.
+- Fixed: in the Text bar's font lists some samples stayed empty and wide ones ran out of the list until the mouse moved, and some were cut off at the bottom.
 - Fixed: panning with Space dropped the nodes chosen with Direct Select and the Fill tool's handles, and a space typed in the command palette did the same: CORNER RADIUS... could then round every corner instead of the chosen one.
+- Fixed: a click in the HOTKEY QUICK REFERENCE ran the command one row further down.
+- New palette **$COLOR:32**: 256 of QB64-PE's named colors, each with its name as `$COLOR:32` defines it, sorted by family and lightness. The names show in the SWATCHES panel's LIST too, also in a picture you open again.
+- **EXTRACT IMAGES, CANVAS RECORDING, THEDRAW FONTS, PIXEL ART ANALYZER and the text window are new windows.** EXTRACT IMAGES (manual Ch. 10): the picture with a box round every file it makes, before anything is written. CANVAS RECORDING (Ch. 11): the size is a row of buttons and a typed rate takes the place of the old one. THEDRAW FONTS (Ch. 7): Up and Down go through the list while you type a name, a double-click uses a font. PIXEL ART ANALYZER (Ch. 14): click what it found and the picture goes there; GO THERE takes the canvas. The text window (compile logs, documentation) has FIND.
+- **The PALETTE PICKER is a new window** (manual Ch. 3): type a name or part of a hex value to find a color, move with the arrows, see its name and values. ANY COLOR... opens the color window. It is in the command palette too, for the foreground and the background.
+- **CUSTOMIZE TOOLBARS is new** (manual Ch. 22): UNDO, a FIND field that marks the first match so `Enter` adds it, and the columns as buttons.
+- **After an error DRAW tells you with a notice you can click**: SAVE, SHOW THE REPORT or the x. It stays while the mouse is on it.
+- Fixed: a transparent color picked once in the palette picker could make the next color you picked from the status bar transparent.
+- THEDRAW FONTS: a font that has only small letters shows its preview.
+- EXTRACT IMAGES is in the command palette. Two pieces with the same layer's name no longer write over each other.
+- Fixed: in the PIXEL ART ANALYZER a click could pick another row than the one under the mouse when a kind was hidden.
 - **All menus are new** (manual Ch. 1, *Menus*): dark like the windows, with fewer rows at once. The rest is in second menus: a layer's BLEND MODE, TURN IT INTO, GROUP; EDIT > SNAPPING and CANVAS RECORDING. A row that is on or off has a box, and clicking it leaves the menu open. DELETE is at the bottom, in red.
 - **Keys in every menu**: arrows, `Enter`, `Esc`, and a letter goes to the next row that starts with it. Also in the palette list, where the arrows used to stop working while the pointer was on it.
+- A second menu that is taller than the window scrolls: with the wheel, the arrows at its ends or the keys. Its last rows used to be out of reach on a small screen.
+- Fixed: `Right` went to the next menu of the bar when the pointer had opened a second menu; it goes into that menu.
+- Fixed: with a menu open over the BROWSER, CUSTOMIZE TOOLBARS, COLOR MIXER or PEN panel, the panel lit up and gave hints for what was under the menu.
+- The Text bar's lists (font, size, style, and the TEXTMODE ones) take the same keys: arrows, `Enter`, `Esc`, a letter. `Right` goes into a font folder, `Left` comes back.
+- A UNICODE layer saved as `.ans` keeps its colors (256 and 24-bit). They used to become the nearest of the 16.
 - Fixed: grey rows in second menus looked normal and could be clicked.
 - Fixed: in a window, a click followed by a quick move could be missed when DRAW was busy.
 - Fixed: NEW IMAGE's FONT: RANDOM could take a font without A to Z, and its LIMITED FONT message came up over the new picture. It takes only fonts you can type with now.
@@ -17,6 +41,7 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **Saving over a file asks in the window itself**: the button turns into REPLACE IT and a line says why. It used to write over the file without a word when the ending was added for you.
 - **DELETE in the file window asks, and the file goes to the trash.** It used to be gone at once.
 - **The BROWSER panel has the parts of the new OPEN window** (manual Ch. 10, *The Browser panel*): your places, a path you can click, FIND, sorting, LIST, DETAILS and PICTURES, and the same right-click menu. Its DELETE asks and uses the trash too. Typing in it no longer reaches DRAW's shortcuts.
+- A middle-click on the status bar's FG or BG color opens the color window, not the system's own chooser.
 - **The color window is new** (manual Ch. 3, *The color window*): your palette, the last colors you used and the steps from FG to BG are in it, with USE THE NEAREST. The lower sliders are HSL or HSV, SNAP is called LEVELS, and every number box takes a sum.
 - **The COLOR MIXER panel has the same parts** (manual Ch. 3): HSL or HSV, LEVELS, boxes that take a sum, PICK, USE THE NEAREST and the last colors used. Right-click a small color to make it the background.
 - **Message, question and text boxes are new** (manual Ch. 10, *DRAW asks first*): each button says what it does, such as SAVE, DON'T SAVE, DELETE or KEEP IT. Press its first letter, click it, or use the arrows and `Enter`; `Esc` always leaves things as they are. A message can copy its text.
@@ -36,6 +61,7 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **REMAP TO PALETTE twice in a row** (from the menu, `Ctrl+F` or an action) is safe. The second one freed a picture DRAW no longer owned.
 - **EDIT never touches DRAW's own effects** (CODE EFFECT and the INSPECTOR): an effect that came with DRAW is copied to your effects or shaders folder first, and the copy is what you edit. In the INSPECTOR the layer uses your copy from then on. A program effect runs again when you save it, as a shader does.
 - **A quick tap of an arrow key always nudges**, also when the computer is busy: with the Move tool, on a selection and in IMPORT IMAGE.
+- **The SETTINGS window looks like the other windows**: OK is green and RESET ALL TO DEFAULT stands out, the line between them says what the button under the mouse does, and in a small DRAW window the tabs scroll.
 - **A quick tap of `>` or `<` always rotates**, also when the computer is busy. The same for `` ` ``, `/` and `F9` with a brush, and the flip, scale and rotate keys of IMPORT IMAGE.
 - **A NEW IMAGE setup with CHARACTERS on** no longer leaves the Character Map open on the next picture.
 - **A double-click counts on a busy computer.** When DRAW was slow for a moment, the second click could get lost, and nothing opened.

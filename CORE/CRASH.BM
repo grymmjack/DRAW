@@ -804,63 +804,150 @@ SUB CRASH_notify_once ()
     ' knock-on error. ALWAYS show the non-blocking, auto-dismissing banner; the
     ' full crash report is already saved to disk (Help > Crash Logs Folder), and
     ' repeat errors this session are collapsed by the CRASH.NOTIFIED% guard above.
-    CRASH.NOTIFY_MSG$   = "DRAW recovered from an internal error - crash log saved (Help > Crash Logs Folder). Save your work."
-    CRASH.NOTIFY_UNTIL# = TIMER(.001) + 10 ' non-blocking banner, auto-dismiss ~10s
+    CRASH_notice "DRAW HIT AN ERROR AND WENT ON", "SAVE YOUR WORK. A REPORT WITH WHAT HAPPENED IS IN THE CRASH LOGS FOLDER.", 20, CRASH_NOTE_ERROR
+END SUB
+
+
+''
+' A notice at the top of the window that never waits for an answer and goes by itself: a title, a
+' line, an x; an error also SAVE and SHOW THE REPORT. It stays while the mouse is on it.
+' Drawn by hand (no UX form): it must come up when anything else is broken.
+'
+SUB CRASH_notice (title AS STRING, message AS STRING, secs AS INTEGER, kind AS INTEGER)
+    CRASH.NOTIFY_TITLE$ = UCASE$(title$)
+    CRASH.NOTIFY_MSG$   = message$
+    CRASH.NOTIFY_KIND%  = kind%
+    CRASH.NOTIFY_UNTIL# = TIMER(.001) + secs%
+    CRASH.NW% = 0: CRASH.N_HOVER% = 0: CRASH.N_HELD% = 0
 END SUB
 
 ''
-' Draw the non-blocking crash banner onto dest (the composited canvas), if
-' active. Auto-clears on expiry. Purely additive overlay — safe to call from the
-' pointer-overlay stage of SCREEN_render every frame. Saves/restores _DEST +
-' _FONT + _SOURCE so it never disturbs the render pipeline.
+' The notice goes; what was under it is drawn again.
+'
+SUB CRASH_notice_close ()
+    CRASH.NOTIFY_UNTIL# = 0: CRASH.NW% = 0: CRASH.N_HOVER% = 0: CRASH.N_HELD% = 0
+    GUI_NEEDS_REDRAW% = TRUE: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' Once a frame (DRAW.BAS): its time is up. Without it a frame with nothing to do is not drawn.
+'
+SUB CRASH_notice_tick ()
+    IF CRASH.NOTIFY_UNTIL# <= 0 THEN EXIT SUB
+    FRAME_IDLE% = FALSE
+    ' (the second test: TIMER starts again at midnight)
+    IF TIMER(.001) > CRASH.NOTIFY_UNTIL# _ORELSE TIMER(.001) < CRASH.NOTIFY_UNTIL# - 3600 THEN CRASH_notice_close
+END SUB
+
+''
+' The mouse on the notice, before anything under it. TRUE = the notice has it.
+'
+FUNCTION CRASH_notice_mouse% (x AS INTEGER, y AS INTEGER)
+    DIM i AS INTEGER, was AS INTEGER, b AS INTEGER
+    b% = (MOUSE.B1% <> 0 _ORELSE MOUSE.B2% <> 0 _ORELSE MOUSE.B3% <> 0)
+    IF CRASH.N_HELD% = -1 THEN ' (it is gone, the button is still down)
+        IF b% THEN CRASH_notice_mouse% = TRUE ELSE CRASH.N_HELD% = 0: CRASH_notice_mouse% = TRUE
+        EXIT FUNCTION
+    END IF
+    IF CRASH.NOTIFY_UNTIL# <= 0 _ORELSE CRASH.NW% = 0 THEN EXIT FUNCTION
+    was% = CRASH.N_HOVER%: CRASH.N_HOVER% = 0
+    IF x% >= CRASH.NX% _ANDALSO y% >= CRASH.NY% _ANDALSO x% < CRASH.NX% + CRASH.NW% _ANDALSO y% < CRASH.NY% + CRASH.NH% THEN
+        CRASH.N_HOVER% = 4
+        FOR i% = 1 TO 3
+            IF CRASH_NBW(i%) > 0 _ANDALSO x% >= CRASH_NBX(i%) _ANDALSO x% < CRASH_NBX(i%) + CRASH_NBW(i%) THEN CRASH.N_HOVER% = i%
+        NEXT i%
+        IF CRASH.NOTIFY_UNTIL# < TIMER(.001) + 3 THEN CRASH.NOTIFY_UNTIL# = TIMER(.001) + 3
+    END IF
+    IF was% <> CRASH.N_HOVER% THEN GUI_NEEDS_REDRAW% = TRUE
+    IF CRASH.N_HELD% > 0 THEN
+        CRASH_notice_mouse% = TRUE
+        IF b% THEN EXIT FUNCTION
+        i% = CRASH.N_HELD%: CRASH.N_HELD% = 0
+        IF i% <> CRASH.N_HOVER% _ORELSE i% = 4 THEN EXIT FUNCTION
+        CRASH_notice_close
+        IF i% = 1 THEN CMD_execute_action 202 ' (SAVE)
+        IF i% = 2 THEN CRASH_open_log_folder
+        EXIT FUNCTION
+    END IF
+    IF CRASH.N_HOVER% = 0 THEN EXIT FUNCTION
+    IF b% THEN
+        IF MOUSE.OLD_B1% <> 0 _ORELSE MOUSE.OLD_B2% <> 0 _ORELSE MOUSE.OLD_B3% <> 0 THEN EXIT FUNCTION ' (a stroke that goes under it)
+        CRASH.N_HELD% = CRASH.N_HOVER%
+    END IF
+    CRASH_notice_mouse% = TRUE
+END FUNCTION
+
+''
+' The notice, over everything on dest (the composited canvas), and on the window. _DEST, _FONT and
+' _SOURCE are put back.
 '
 SUB CRASH_render_toast (dest AS LONG)
-    IF CRASH.NOTIFY_UNTIL# <= 0 THEN EXIT SUB
-    DIM now AS DOUBLE : now# = TIMER(.001)
-    ' Expired → clear. The second test only fires on a midnight TIMER wrap (now
-    ' jumps back to ~0 while UNTIL is near 86400); the 3600s slack is far larger
-    ' than any banner duration so it never trips during a normal countdown.
-    IF now# > CRASH.NOTIFY_UNTIL# OR now# < CRASH.NOTIFY_UNTIL# - 3600 THEN
-        CRASH.NOTIFY_UNTIL# = 0
-        EXIT SUB
-    END IF
-    IF dest& >= -1 THEN EXIT SUB
-
-    DIM oldDest AS LONG : oldDest& = _DEST
-    DIM oldFont AS LONG : oldFont& = _FONT
-    DIM oldSrc  AS LONG : oldSrc& = _SOURCE
+    IF CRASH.NOTIFY_UNTIL# <= 0 _ORELSE dest& >= -1 THEN EXIT SUB
+    DIM oldDest AS LONG, oldFont AS LONG, oldSrc AS LONG, ds AS INTEGER
+    DIM i AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, th AS INTEGER, n AS INTEGER, lit AS INTEGER
+    DIM t AS STRING, m AS STRING, bg AS _UNSIGNED LONG, hov AS _UNSIGNED LONG, bd AS _UNSIGNED LONG, fg AS _UNSIGNED LONG
+    oldDest& = _DEST: oldFont& = _FONT: oldSrc& = _SOURCE
     _DEST dest&
     IF MENU_BAR.fontHandle& > 0 THEN _FONT MENU_BAR.fontHandle&
-
-    DIM padX AS INTEGER : padX% = 10
-    DIM padY AS INTEGER : padY% = 6
-    DIM tw   AS INTEGER : tw% = _PRINTWIDTH(CRASH.NOTIFY_MSG$)
-    DIM th   AS INTEGER : th% = _FONTHEIGHT
-    DIM bw   AS INTEGER : bw% = tw% + padX% * 2
-    DIM bh   AS INTEGER : bh% = th% + padY% * 2
-    DIM bx   AS INTEGER : bx% = (_WIDTH(dest&) - bw%) \ 2
-    IF bx% < 4 THEN bx% = 4
-    DIM by   AS INTEGER : by% = 16 ' just below the menu bar
-
-    ' Amber warning banner with a dark border, matching the crash-log accent.
-    LINE (bx%, by%)-(bx% + bw% - 1, by% + bh% - 1), _RGB32(28, 24, 8), BF
-    LINE (bx%, by%)-(bx% + bw% - 1, by% + bh% - 1), _RGB32(240, 200, 60), B
-    COLOR _RGB32(240, 210, 90), _RGBA32(0, 0, 0, 0)
     _PRINTMODE _KEEPBACKGROUND
-    _UPRINTSTRING (bx% + padX%, by% + padY%), CRASH.NOTIFY_MSG$
-
-    ' The full CANVAS& -> screen-0 upscale already ran earlier this frame, so a
-    ' fresh overlay on CANVAS& only reaches the display via a targeted reblit —
-    ' exactly how TOOLTIP_reblit_to_screen0 pushes the tooltip. Scale by display.
-    DIM ds AS INTEGER : ds% = SCRN.displayScale%
-    IF ds% < 1 THEN ds% = 1
+    th% = _FONTHEIGHT
+    ' ----- the size: the longer line, the buttons at the right -----
+    n% = 0
+    FOR i% = 1 TO 3
+        CRASH_NBW(i%) = 0
+        IF i% = 3 _ORELSE CRASH.NOTIFY_KIND% = CRASH_NOTE_ERROR THEN CRASH_NBW(i%) = _UPRINTWIDTH(CRASH_notice_button$(i%)) + 14: n% = n% + CRASH_NBW(i%) + 5
+    NEXT i%
+    m$ = CRASH.NOTIFY_MSG$
+    w% = _MIN(_WIDTH(dest&) - 8, 12 + _MAX(_UPRINTWIDTH(CRASH.NOTIFY_TITLE$), _UPRINTWIDTH(m$)) + 14 + n% + 2)
+    DO WHILE LEN(m$) > 4 _ANDALSO _UPRINTWIDTH(m$) > w% - 28 - n%
+        m$ = LEFT$(m$, LEN(m$) - 4) + "..."
+    LOOP
+    h% = th% * 2 + 15
+    x% = (_WIDTH(dest&) - w%) \ 2: y% = 16 ' (under the menu bar)
+    CRASH.NX% = x%: CRASH.NY% = y%: CRASH.NW% = w%: CRASH.NH% = h%
+    ' ----- the box -----
+    LINE (x%, y%)-STEP(w% - 1, h% - 1), THEME.DIALOG_bg~&, BF
+    LINE (x%, y%)-STEP(w% - 1, h% - 1), THEME.DIALOG_border_outer~&, B
+    DIALOG_button_colors _IIF(CRASH.NOTIFY_KIND% = CRASH_NOTE_ERROR, DLG_BTN_DANGER, DLG_BTN_WARN), bg~&, hov~&, bd~&, fg~&
+    LINE (x%, y%)-STEP(3, h% - 1), bd~&, BF
+    COLOR THEME.DIALOG_title_fg~&: _UPRINTSTRING (x% + 12, y% + 5), CRASH.NOTIFY_TITLE$
+    COLOR THEME.DIALOG_label_fg~&: _UPRINTSTRING (x% + 12, y% + th% + 9), m$
+    n% = x% + w% - n% - 2
+    FOR i% = 1 TO 3
+        IF CRASH_NBW(i%) > 0 THEN
+            CRASH_NBX(i%) = n%: t$ = CRASH_notice_button$(i%)
+            lit% = (CRASH.N_HOVER% = i%)
+            DIALOG_button_colors _IIF(i% = 1, DLG_BTN_PRIMARY, 0), bg~&, hov~&, bd~&, fg~&
+            LINE (n%, y% + (h% - th% - 9) \ 2)-STEP(CRASH_NBW(i%) - 1, th% + 8), _IIF(lit%, hov~&, bg~&), BF
+            LINE (n%, y% + (h% - th% - 9) \ 2)-STEP(CRASH_NBW(i%) - 1, th% + 8), bd~&, B
+            COLOR fg~&: _UPRINTSTRING (n% + 7, y% + (h% - th% - 9) \ 2 + 5), t$
+            n% = n% + CRASH_NBW(i%) + 5
+        END IF
+    NEXT i%
+    ' ----- onto the window: the canvas went there before this was drawn -----
+    ds% = _MAX(1, SCRN.displayScale%)
     _DEST 0
-    _PUTIMAGE (CLNG(bx%) * ds%, CLNG(by%) * ds%)-((CLNG(bx%) + CLNG(bw%)) * ds% - 1, (CLNG(by%) + CLNG(bh%)) * ds% - 1), dest&, 0, (bx%, by%)-(bx% + bw% - 1, by% + bh% - 1)
-
-    _DEST oldDest&
-    _FONT oldFont&
-    _SOURCE oldSrc&
+    _PUTIMAGE (CLNG(x%) * ds%, CLNG(y%) * ds%)-((CLNG(x%) + w%) * ds% - 1, (CLNG(y%) + h%) * ds% - 1), dest&, 0, (x%, y%)-(x% + w% - 1, y% + h% - 1)
+    _DEST oldDest&: _FONT oldFont&: _SOURCE oldSrc&
 END SUB
+
+FUNCTION CRASH_notice_button$ (i AS INTEGER)
+    CRASH_notice_button$ = _IIF(i% = 1, "SAVE", _IIF(i% = 2, "SHOW THE REPORT", "X"))
+END FUNCTION
+
+''
+' For the tests (the dock's dump): NOTICE open kind x y w h, the middle of SAVE / SHOW THE REPORT /
+' the x (-1 = not there), title | text
+'
+FUNCTION CRASH_notice_dump$ ()
+    DIM i AS INTEGER, r AS STRING
+    IF CRASH.NOTIFY_UNTIL# <= 0 _ORELSE CRASH.NW% = 0 THEN CRASH_notice_dump$ = "NOTICE 0" + CHR$(10): EXIT FUNCTION
+    r$ = "NOTICE 1" + STR$(CRASH.NOTIFY_KIND%) + STR$(CRASH.NX%) + STR$(CRASH.NY%) + STR$(CRASH.NW%) + STR$(CRASH.NH%)
+    FOR i% = 1 TO 3
+        IF CRASH_NBW(i%) > 0 THEN r$ = r$ + STR$(CRASH_NBX(i%) + CRASH_NBW(i%) \ 2) ELSE r$ = r$ + " -1"
+    NEXT i%
+    CRASH_notice_dump$ = r$ + " " + CRASH.NOTIFY_TITLE$ + " | " + CRASH.NOTIFY_MSG$ + CHR$(10)
+END FUNCTION
 
 
 ''
@@ -874,7 +961,7 @@ SUB CRASH_open_log_folder ()
     dir$ = CRASH_log_dir$
 
     IF NOT CRASH.DIR_READY% THEN
-        _MESSAGEBOX "DRAW - Crash Logs", "Could not create the crash log folder:" + CHR$(10) + dir$, "error"
+        CRASH_notice "NO CRASH LOGS FOLDER", "IT COULD NOT BE MADE: " + dir$, 10, CRASH_NOTE_INFO
         EXIT SUB
     END IF
 
@@ -885,4 +972,17 @@ SUB CRASH_open_log_folder ()
     $ELSE
         SHELL _DONTWAIT "xdg-open " + q$ + dir$ + q$ + " &"
     $END IF
+END SUB
+
+
+''
+' DRAW_TEST_ERROR=1: one runtime error, two seconds after the start (QA/tests/crash-notice.sh).
+'
+SUB CRASH_test_error ()
+    STATIC done AS INTEGER
+    IF done% THEN EXIT SUB
+    IF ENVIRON$("DRAW_TEST_ERROR") = "" THEN done% = TRUE: EXIT SUB
+    IF TIMER(.001) - CRASH.SESSION_START# < 2 THEN EXIT SUB
+    done% = TRUE
+    ERROR 5
 END SUB

@@ -20,17 +20,11 @@ CONST EXTRACT_BG_BG_COLOR    = 2
 CONST EXTRACT_NAME_NUMBERS    = 0
 CONST EXTRACT_NAME_LAYER_NAME = 1
 
-' Configuration for extraction dialog result
-TYPE EXTRACT_CONFIG_OBJ
-    bgMode       AS INTEGER ' EXTRACT_BG_* constant
-    destDir      AS STRING  ' Output directory path
-    baseFilename AS STRING  ' Base filename prefix (e.g. "Image-")
-    namingMethod AS INTEGER ' EXTRACT_NAME_* constant
-    startNumber  AS INTEGER ' Starting number for sequential naming (0-999)
-    appendDims   AS INTEGER ' TRUE = append WxH@XxY to filename
-    mergeLayers  AS INTEGER ' TRUE = merge all visible layers before extraction
-    cancelled    AS INTEGER ' TRUE = user cancelled dialog
-END TYPE
+' What the pieces come from (EXTRACT_SAVED_MERGE_LAYERS, in the .draw): 0 = as documents before
+' 2026-12-26 say it (layers when there are several, else pieces), TRUE = layers as seen
+CONST EXTRACT_FROM_PIECES = 1
+CONST EXTRACT_FROM_ALL    = 2
+CONST EXTRACT_FROM_LAYERS = 3
 
 ' Per-component bounding box result
 TYPE EXTRACT_COMPONENT_OBJ
@@ -45,8 +39,6 @@ END TYPE
 ' Maximum components (INTEGER label limit)
 CONST EXTRACT_MAX_COMPONENTS = 32767
 
-DIM SHARED EXTRACT_CONFIG AS EXTRACT_CONFIG_OBJ
-
 ' Component results - populated by EXTRACT_find_components
 DIM SHARED EXTRACT_COMP_COUNT AS INTEGER
 REDIM SHARED EXTRACT_COMPS(0) AS EXTRACT_COMPONENT_OBJ
@@ -55,13 +47,14 @@ REDIM SHARED EXTRACT_COMPS(0) AS EXTRACT_COMPONENT_OBJ
 REDIM SHARED EXTRACT_LABELS(0, 0) AS INTEGER
 
 ' Per-layer mode state
-DIM SHARED EXTRACT_MERGED_MODE     AS INTEGER     ' TRUE = merged flatten, FALSE = per-layer raw
 DIM SHARED EXTRACT_FLOOD_FILL_MODE AS INTEGER     ' TRUE = connected-component flood fill used
 REDIM SHARED EXTRACT_LAYER_NAMES(0) AS STRING
 REDIM SHARED EXTRACT_SRC_IMGS(0) AS LONG          ' Per-component source image handle
 REDIM SHARED EXTRACT_BLEND_MODES(0) AS INTEGER    ' Per-component blend mode
 
-' Declarations
+DIM SHARED EXTRACT_WHOLE AS LONG                  ' The picture pieces (and layers as seen) are cut from
+REDIM SHARED EXTRACT_FILES(0) AS STRING           ' Each piece's file name, "" = too small
+DIM SHARED EXTRACT_FAIL AS STRING                 ' Why files were not written
 
 ' Persisted extract config — saved in DRW file, survives dialog re-open
 DIM SHARED EXTRACT_HAS_CONFIG          AS INTEGER ' TRUE if config has been stored

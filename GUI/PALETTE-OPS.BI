@@ -16,7 +16,7 @@
 '   SHIFT+L-CLICK chip         → Ramp: chips between the selected chip and this
 '                               one become an interpolated ramp (Gradient Blend
 '                               space), pixels follow; this chip becomes selected
-'   Double L-CLICK chip        → OS color dialog for that chip
+'   Double L-CLICK chip        → the color window for that chip
 '   L-DRAG chip                → Move it (a marked chip moves ALL marked chips)
 '   R-CLICK / R-DRAG chips     → Mark / unmark (drag paints the first chip's new state)
 '   M-CLICK chip               → Delete it (a marked chip deletes ALL marked)
@@ -90,6 +90,7 @@ REDIM SHARED PALETTE_OPS_EDIT_OFF(0) AS LONG
 ' Document palette state - snapshot of modified palette for switching back
 DIM SHARED PALETTE_DOC_EXISTS AS INTEGER                  ' TRUE when document palette has been created
 DIM SHARED PALETTE_DOC_COLORS(0 TO 255) AS _UNSIGNED LONG ' Snapshot of PAL() colors
+DIM SHARED PALETTE_DOC_LABELS(0 TO 255) AS STRING ' ... and their names
 DIM SHARED PALETTE_DOC_COUNT  AS INTEGER                  ' Color count in document palette
 PALETTE_DOC_EXISTS% = FALSE
 PALETTE_DOC_COUNT%  = 0

@@ -2139,28 +2139,32 @@ SUB MENUBAR_render_submenu (rootIdx AS INTEGER)
     NEXT r
 
     ' The scroll arrows, over the rows
-    IF moreUp THEN MENUBAR_scroll_arrow MENU_BAR.subY% + 1, 24
-    IF moreDn THEN MENUBAR_scroll_arrow MENU_BAR.subY% + MENU_BAR.subH% - MENU_ITEM_HEIGHT, 25
+    IF moreUp THEN MENUBAR_scroll_arrow MENU_BAR.subX%, MENU_BAR.subW%, MENU_BAR.subY% + 1, 24
+    IF moreDn THEN MENUBAR_scroll_arrow MENU_BAR.subX%, MENU_BAR.subW%, MENU_BAR.subY% + MENU_BAR.subH% - MENU_ITEM_HEIGHT, 25
 
     IF MENU_FLY(1).kind THEN MENUBAR_fly_render 1
     IF MENU_FLY(2).kind THEN MENUBAR_fly_render 2
 END SUB
 
-SUB MENUBAR_scroll_arrow (y AS INTEGER, ch AS INTEGER)
-    LINE (MENU_BAR.subX% + 1, y)-(MENU_BAR.subX% + MENU_BAR.subW% - 2, y + MENU_ITEM_HEIGHT - 1), THEME.MENU_SUB_bg~&, BF
+SUB MENUBAR_scroll_arrow (x AS INTEGER, w AS INTEGER, y AS INTEGER, ch AS INTEGER)
+    LINE (x + 1, y)-(x + w - 2, y + MENU_ITEM_HEIGHT - 1), THEME.MENU_SUB_bg~&, BF
     COLOR THEME.MENU_SUB_fg~&, _RGBA32(0, 0, 0, 0)
-    _UPRINTSTRING (MENU_BAR.subX% + (MENU_BAR.subW% - _PRINTWIDTH(CHR$(ch))) \ 2, y + 1), CHR$(ch)
+    _UPRINTSTRING (x + (w - _PRINTWIDTH(CHR$(ch))) \ 2, y + 1), CHR$(ch)
 END SUB
 
 ''
 ' A second menu: beside the menu whose row opens it (left of it when the screen ends),
-' its top at that row.
+' its top at that row. One taller than the window scrolls as the dropdown does.
 SUB MENUBAR_fly_render (v AS INTEGER)
-    DIM r AS INTEGER, px AS INTEGER, pw AS INTEGER, tk AS STRING
+    DIM r AS INTEGER, px AS INTEGER, pw AS INTEGER, tk AS STRING, y AS INTEGER, h AS INTEGER
+    STATIC maxH AS LONG ' QA: DRAW_TEST_MENU_H = the tallest a second menu gets (a small screen's; the smallest window holds them all)
+    IF maxH = 0 THEN maxH = VAL(ENVIRON$("DRAW_TEST_MENU_H")): IF maxH < 60 THEN maxH = 32000
     MENUBAR_rows v
     IF MENU_ROW_N = 0 THEN MENUBAR_fly_close v: EXIT SUB
     IF v = 1 THEN px = MENU_BAR.subX%: pw = MENU_BAR.subW% ELSE px = MENU_FLY(1).x: pw = MENU_FLY(1).w
-    MENU_FLY(v).w = MENUBAR_rows_w%: MENU_FLY(v).h = MENU_ROW_H
+    MENU_FLY(v).w = MENUBAR_rows_w%: MENU_FLY(v).h = _MIN(_MIN(MENU_ROW_H, SCRN.h&), maxH)
+    MENU_FLY(v).scrollMax = MENU_ROW_H - MENU_FLY(v).h: IF MENU_FLY(v).scrollMax > 0 THEN MENU_FLY(v).scrollMax = MENU_FLY(v).scrollMax + MENU_ITEM_HEIGHT ' (the upper arrow's row)
+    MENU_FLY(v).scroll = _MAX(0, _MIN(MENU_FLY(v).scroll, MENU_FLY(v).scrollMax))
     MENU_FLY(v).x = px + pw
     IF MENU_FLY(v).x + MENU_FLY(v).w > SCRN.w& THEN MENU_FLY(v).x = _MAX(0, px - MENU_FLY(v).w)
     MENU_FLY(v).y = MENU_FLY(v).rowY
@@ -2171,9 +2175,12 @@ SUB MENUBAR_fly_render (v AS INTEGER)
     tk = "MENU:F" + _TRIM$(STR$(v))
     IF THEMEED.started THEN THEMEED_seen SCRN.GUI&, "OVER", tk, "SECOND MENU", MENU_FLY(v).x - 1, MENU_FLY(v).y - 1, MENU_FLY(v).w + 2, MENU_FLY(v).h + 2, "@MENUBAR_fly_render|@MENU_row_rule"
     FOR r = 0 TO MENU_ROW_N - 1
-        MENUBAR_row_put r, MENU_FLY(v).x, MENU_FLY(v).y + MENU_ROW(r).top, MENU_FLY(v).w, MENU_FLY(v).hover, tk
-        IF v = 1 _ANDALSO MENU_FLY(2).kind <> 0 _ANDALSO MENU_FLY(2).row = r THEN MENU_FLY(2).rowY = MENU_FLY(1).y + MENU_ROW(r).top
+        y = MENUBAR_row_y%(v, r): h = _IIF(MENU_ROW(r).kind = MENU_KIND_RULE, MENU_DIVIDER_HEIGHT, MENU_ITEM_HEIGHT)
+        IF v = 1 _ANDALSO MENU_FLY(2).kind <> 0 _ANDALSO MENU_FLY(2).row = r THEN MENU_FLY(2).rowY = y
+        IF y >= MENU_FLY(v).y _ANDALSO y + h <= MENU_FLY(v).y + MENU_FLY(v).h THEN MENUBAR_row_put r, MENU_FLY(v).x, y, MENU_FLY(v).w, MENU_FLY(v).hover, tk
     NEXT r
+    IF MENU_FLY(v).scroll > 0 THEN MENUBAR_scroll_arrow MENU_FLY(v).x, MENU_FLY(v).w, MENU_FLY(v).y + 1, 24
+    IF MENU_FLY(v).scroll < MENU_FLY(v).scrollMax THEN MENUBAR_scroll_arrow MENU_FLY(v).x, MENU_FLY(v).w, MENU_FLY(v).y + MENU_FLY(v).h - MENU_ITEM_HEIGHT, 25
 END SUB
 
 ''
@@ -2202,7 +2209,7 @@ FUNCTION MENUBAR_row_y% (lv AS INTEGER, r AS INTEGER)
     SELECT CASE lv
         CASE 0: MENUBAR_row_y% = MENU_BAR.subY% + MENU_ROW(r).top - MENU_BAR.subScroll% + _IIF(MENU_BAR.subScroll% > 0, MENU_ITEM_HEIGHT, 0)
         CASE MENU_LV_MORE: MENUBAR_row_y% = MENU_OVERFLOW_Y% + MENU_ROW(r).top
-        CASE ELSE: MENUBAR_row_y% = MENU_FLY(lv).y + MENU_ROW(r).top
+        CASE ELSE: MENUBAR_row_y% = MENU_FLY(lv).y + MENU_ROW(r).top - MENU_FLY(lv).scroll + _IIF(MENU_FLY(lv).scroll > 0, MENU_ITEM_HEIGHT, 0)
     END SELECT
 END FUNCTION
 
@@ -2213,7 +2220,7 @@ FUNCTION MENUBAR_row_at% (lv AS INTEGER, y AS INTEGER)
     DIM r AS INTEGER, ry AS INTEGER
     MENUBAR_row_at% = -1
     MENUBAR_rows lv
-    IF lv = 0 _ANDALSO MENUBAR_arrow_at%(y) <> 0 THEN EXIT FUNCTION
+    IF MENUBAR_arrow_at%(lv, y) <> 0 THEN EXIT FUNCTION
     FOR r = 0 TO MENU_ROW_N - 1
         ry = MENUBAR_row_y%(lv, r)
         IF MENU_ROW(r).kind = MENU_KIND_ROW _ANDALSO y >= ry _ANDALSO y < ry + MENU_ITEM_HEIGHT THEN MENUBAR_row_at% = r: EXIT FUNCTION
@@ -2221,16 +2228,41 @@ FUNCTION MENUBAR_row_at% (lv AS INTEGER, y AS INTEGER)
 END FUNCTION
 
 ''
-' Is y on one of the dropdown's scroll arrows: -1 the upper, 1 the lower, 0 neither.
-FUNCTION MENUBAR_arrow_at% (y AS INTEGER)
+' Is y on one of level lv's scroll arrows: -1 the upper, 1 the lower, 0 neither.
+FUNCTION MENUBAR_arrow_at% (lv AS INTEGER, y AS INTEGER)
+    IF lv = MENU_LV_MORE THEN EXIT FUNCTION
+    IF lv > 0 THEN
+        IF MENU_FLY(lv).scroll > 0 _ANDALSO y < MENU_FLY(lv).y + MENU_ITEM_HEIGHT + 2 THEN MENUBAR_arrow_at% = -1: EXIT FUNCTION
+        IF MENU_FLY(lv).scroll < MENU_FLY(lv).scrollMax _ANDALSO y >= MENU_FLY(lv).y + MENU_FLY(lv).h - MENU_ITEM_HEIGHT - 2 THEN MENUBAR_arrow_at% = 1
+        EXIT FUNCTION
+    END IF
     IF MENU_BAR.subScroll% > 0 _ANDALSO y < MENU_BAR.subY% + MENU_ITEM_HEIGHT + 2 THEN MENUBAR_arrow_at% = -1: EXIT FUNCTION
     IF MENU_BAR.subScroll% < MENU_BAR.subScrollMax% _ANDALSO y >= MENU_BAR.subY% + MENU_BAR.subH% - MENU_ITEM_HEIGHT - 2 THEN MENUBAR_arrow_at% = 1
 END FUNCTION
 
-SUB MENUBAR_scroll_by (dirY AS INTEGER)
-    MENU_BAR.subScroll% = _MAX(0, _MIN(MENU_BAR.subScrollMax%, MENU_BAR.subScroll% + dirY * MENU_ITEM_HEIGHT))
+SUB MENUBAR_scroll_by (lv AS INTEGER, dirY AS INTEGER)
+    IF lv = MENU_LV_MORE THEN EXIT SUB
+    IF lv > 0 THEN
+        IF lv = 1 THEN MENUBAR_fly_close 2 ' (its row moves away)
+        MENU_FLY(lv).scroll = _MAX(0, _MIN(MENU_FLY(lv).scrollMax, MENU_FLY(lv).scroll + dirY * MENU_ITEM_HEIGHT))
+    ELSE
+        MENU_BAR.subScroll% = _MAX(0, _MIN(MENU_BAR.subScrollMax%, MENU_BAR.subScroll% + dirY * MENU_ITEM_HEIGHT))
+    END IF
     GUI_NEEDS_REDRAW% = TRUE
 END SUB
+
+''
+' The wheel over an open second menu that scrolls: TRUE = it took it.
+FUNCTION MENUBAR_fly_wheel% (x AS INTEGER, y AS INTEGER, delta AS INTEGER)
+    DIM v AS INTEGER
+    FOR v = 2 TO 1 STEP -1
+        IF MENUBAR_fly_in%(v, x, y) THEN
+            MENUBAR_fly_wheel% = TRUE
+            IF MENU_FLY(v).scrollMax > 0 THEN MENUBAR_scroll_by v, SGN(delta)
+            EXIT FUNCTION
+        END IF
+    NEXT v
+END FUNCTION
 
 ''
 ' Open the second menu kind k from row r of the level before v (item = its MENU_ITEMS row).
@@ -2248,7 +2280,7 @@ SUB MENUBAR_fly_close (v AS INTEGER)
     FOR i = v TO 2
         IF MENU_FLY(i).kind THEN GUI_NEEDS_REDRAW% = TRUE: SCENE_DIRTY% = TRUE
         MENU_FLY(i).kind = 0: MENU_FLY(i).hover = -1: MENU_FLY(i).row = -1: MENU_FLY(i).item = -1
-        MENU_FLY(i).w = 0: MENU_FLY(i).h = 0
+        MENU_FLY(i).w = 0: MENU_FLY(i).h = 0: MENU_FLY(i).scroll = 0: MENU_FLY(i).scrollMax = 0
     NEXT i
 END SUB
 
@@ -2469,13 +2501,14 @@ SUB MENUBAR_handle_click (rawX AS INTEGER, rawY AS INTEGER)
     ' A second menu, then the dropdown
     FOR v = 2 TO 1 STEP -1
         IF MENUBAR_fly_in%(v, rawX%, rawY%) THEN
-            MENUBAR_row_run v, MENUBAR_row_at%(v, rawY%), FALSE
+            i% = MENUBAR_arrow_at%(v, rawY%)
+            IF i% THEN MENUBAR_scroll_by v, i% ELSE MENUBAR_row_run v, MENUBAR_row_at%(v, rawY%), FALSE
             EXIT SUB
         END IF
     NEXT v
     IF MENUBAR_submenu_in_bounds%(rawX%, rawY%) THEN
-        i% = MENUBAR_arrow_at%(rawY%)
-        IF i% THEN MENUBAR_scroll_by i% ELSE MENUBAR_row_run 0, MENUBAR_row_at%(0, rawY%), FALSE
+        i% = MENUBAR_arrow_at%(0, rawY%)
+        IF i% THEN MENUBAR_scroll_by 0, i% ELSE MENUBAR_row_run 0, MENUBAR_row_at%(0, rawY%), FALSE
         EXIT SUB
     END IF
 
@@ -2556,6 +2589,8 @@ SUB MENUBAR_handle_mouse_move (rawX AS INTEGER, rawY AS INTEGER)
             IF MENUBAR_fly_in%(v, rawX%, rawY%) THEN EXIT FOR
         NEXT v
         IF v > 0 THEN ' on a second menu; the rows that lead to it stay lit
+            i% = MENUBAR_arrow_at%(v, rawY%)
+            IF i% THEN IF TIMER - arrowScrollTimer > 0.1 _ORELSE TIMER < arrowScrollTimer THEN arrowScrollTimer = TIMER: MENUBAR_scroll_by v, i%
             r = MENUBAR_row_at%(v, rawY%)
             MENU_BAR.hoverRoot% = MENU_BAR.openMenu%
             MENU_BAR.hoverSub% = MENU_FLY(1).row
@@ -2565,9 +2600,9 @@ SUB MENUBAR_handle_mouse_move (rawX AS INTEGER, rawY AS INTEGER)
             IF r >= 0 THEN snd = MENU_ROW(r).usable
         ELSEIF MENUBAR_submenu_in_bounds%(rawX%, rawY%) THEN
             MENU_BAR.hoverRoot% = MENU_BAR.openMenu%
-            i% = MENUBAR_arrow_at%(rawY%)
+            i% = MENUBAR_arrow_at%(0, rawY%)
             IF i% THEN
-                IF TIMER - arrowScrollTimer > 0.1 _ORELSE TIMER < arrowScrollTimer THEN arrowScrollTimer = TIMER: MENUBAR_scroll_by i%
+                IF TIMER - arrowScrollTimer > 0.1 _ORELSE TIMER < arrowScrollTimer THEN arrowScrollTimer = TIMER: MENUBAR_scroll_by 0, i%
                 MENU_BAR.hoverSub% = -1
                 MENUBAR_fly_close 1
             ELSE
@@ -2716,7 +2751,11 @@ FUNCTION MENUBAR_handle_key% (k AS LONG)
             IF r >= 0 _ANDALSO lv <> MENU_LV_MORE THEN
                 IF MENU_ROW(r).fly <> 0 _ANDALSO MENU_ROW(r).usable <> 0 THEN MENUBAR_row_run lv, r, TRUE: MENU_BAR.kbActive% = TRUE: EXIT FUNCTION
             END IF
-            MENUBAR_root_step 1
+            IF r < 0 _ANDALSO (lv = 1 _ORELSE lv = 2) THEN ' (the pointer opened it, nothing in it is lit: go in)
+                MENUBAR_light lv, MENUBAR_next_row%(-1, 1, "")
+            ELSE
+                MENUBAR_root_step 1
+            END IF
         CASE 13: MENUBAR_row_run lv, r, TRUE
         CASE 33 TO 126
             t = UCASE$(CHR$(k))
@@ -2771,7 +2810,13 @@ SUB MENUBAR_light (lv AS INTEGER, r AS INTEGER)
             IF v - MENU_BAR.subScroll% < MENU_ITEM_HEIGHT THEN MENU_BAR.subScroll% = _MAX(0, v - MENU_ITEM_HEIGHT)
             IF v + MENU_ITEM_HEIGHT - MENU_BAR.subScroll% > MENU_BAR.subH% - 4 - MENU_ITEM_HEIGHT THEN MENU_BAR.subScroll% = _MIN(MENU_BAR.subScrollMax%, v + 2 * MENU_ITEM_HEIGHT - (MENU_BAR.subH% - 4))
             IF MENU_BAR.subScroll% < 0 THEN MENU_BAR.subScroll% = 0
-        CASE ELSE: MENU_FLY(lv).hover = r
+        CASE ELSE
+            MENU_FLY(lv).hover = r
+            IF MENU_FLY(lv).scrollMax > 0 THEN
+                v = MENU_ROW(r).top
+                IF v - MENU_FLY(lv).scroll < MENU_ITEM_HEIGHT THEN MENU_FLY(lv).scroll = _MAX(0, v - MENU_ITEM_HEIGHT)
+                IF v + MENU_ITEM_HEIGHT - MENU_FLY(lv).scroll > MENU_FLY(lv).h - 4 - MENU_ITEM_HEIGHT THEN MENU_FLY(lv).scroll = _MAX(0, _MIN(MENU_FLY(lv).scrollMax, v + 2 * MENU_ITEM_HEIGHT - (MENU_FLY(lv).h - 4)))
+            END IF
     END SELECT
 END SUB
 
