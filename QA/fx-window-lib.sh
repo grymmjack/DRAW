@@ -40,7 +40,7 @@ fx_open() {
     rm -f "$FX_DUMPF"
     park_mouse; key question; wait_for 0.6 "Command palette"
     type_text "$1"; wait_for 0.4 "Filtered"; key Return; wait_for 0.8 "$1"
-    for i in $(seq 1 20); do fx_read; [[ "$FX_ON" == 1 ]] && break; sleep 0.15; done
+    for i in $(seq 1 80); do fx_read; [[ "$FX_ON" == 1 ]] && break; sleep 0.15; done # (a heavy preview on a slow machine: over 3 s)
     [[ "$FX_ON" == 1 && ( -z "${2:-}" || "$FX" == "FXW 1 $2"* ) ]] || { fail "$1: the window did not open"; return 1; }
     fx_idle
 }
