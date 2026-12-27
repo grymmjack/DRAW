@@ -75,8 +75,8 @@ su_type() { # KEY TEXT: click KEY's field, type TEXT, Tab away
     su_click $(( BX + BW - 8 )) $(( BY + BH / 2 ))
     key ctrl+a; key BackSpace; type_text "$2"; key Tab; wait_for 0.6 "typed"
     local i
-    for i in 1 2 3 4 5; do # (a long text: its keys can still be coming in)
-        rm -f "$SU_DUMPF.settings"; su_again $(( BX + 3 + i )) $(( BY + 3 ))
+    for i in $(seq 1 20); do # (a long text: its keys can still be coming in)
+        rm -f "$SU_DUMPF.settings"; su_again $(( BX + 3 + i % 5 )) $(( BY + 3 ))
         [[ "$(su_v "$1")" == "$2" ]] && break
         wait_real 0.5
     done
