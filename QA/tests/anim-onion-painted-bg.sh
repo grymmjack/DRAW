@@ -39,7 +39,7 @@ op_open() { # FILE
     DRAW_EXTRA_ARGS="$1"
     draw_launch 15; wait_for 1.5 "loaded"; assert_no_crash
     op_read
-    [[ "${LB_SHOWN:-}" == -1 ]] || { op_key KP_0; op_read; }
+    for n in 1 2 3; do [[ "${LB_SHOWN:-}" == -1 ]] && break; op_key KP_0; op_read; done # (again: read before it was up, the first press shut it)
     for (( n = 0; n < 8 && A_CUR != 5; n++ )); do op_key KP_5; op_read; done
 }
 
