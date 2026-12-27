@@ -332,7 +332,7 @@ SUB MVB_stamp_xf (cx AS SINGLE, cy AS SINGLE, e AS SINGLE, dest AS LONG, preview
     ccx = INT(cx + .5) - W \ 2 + W / 2: ccy = INT(cy + .5) - H \ 2 + H / 2
     DIM pvx AS SINGLE, pvy AS SINGLE
     pvx = W / 2: pvy = H / 2
-    XF_draw src, dest, ccx, ccy, pvx, pvy, sz, sz, az, ax, ay, zz, op, tn, PAINT_COLOR~&, doErase
+    XF_draw src, dest, ccx, ccy, pvx, pvy, sz, sz, az, ax, ay, zz, op, tn, PAINT_COLOR~&, doErase, CFG.ANTIALIAS%
     _FREEIMAGE src
 END SUB
 
@@ -341,9 +341,10 @@ END SUB
 ' clip layer lanes): src's pivot (pvx, pvy, in its pixels) lands on (ccx, ccy)
 ' in dest (pixel-edge space); scale sx / sy and turn az (radians, Z) about the
 ' pivot, then tilt ax (X) / turn ay (Y) and depth zz with a perspective
-' (MVB_EYE) about dest's middle. Nearest sampling; opacity op (0..1), tint tn
-' (0..1) toward colour tint; doErase = src's alpha erases dest instead.
-SUB XF_draw (src AS LONG, dest AS LONG, ccx AS SINGLE, ccy AS SINGLE, pvx AS SINGLE, pvy AS SINGLE, sx AS SINGLE, sy AS SINGLE, az AS SINGLE, ax AS SINGLE, ay AS SINGLE, zz AS SINGLE, op AS SINGLE, tn AS SINGLE, tint AS _UNSIGNED LONG, doErase AS INTEGER)
+' (MVB_EYE) about dest's middle. Opacity op (0..1), tint tn (0..1) toward colour tint;
+' doErase = src's alpha erases dest instead. Nearest sampling, or with soft smooth edges
+' (native/xf_soft.h) - except straight up at a whole size, or a quarter turn: exact pixels.
+SUB XF_draw (src AS LONG, dest AS LONG, ccx AS SINGLE, ccy AS SINGLE, pvx AS SINGLE, pvy AS SINGLE, sx AS SINGLE, sy AS SINGLE, az AS SINGLE, ax AS SINGLE, ay AS SINGLE, zz AS SINGLE, op AS SINGLE, tn AS SINGLE, tint AS _UNSIGNED LONG, doErase AS INTEGER, soft AS INTEGER)
     DIM W AS INTEGER, H AS INTEGER
     DIM qx(0 TO 3) AS SINGLE, qy(0 TO 3) AS SINGLE, lx AS SINGLE, ly AS SINGLE, lz AS SINGLE, t AS SINGLE
     DIM c AS INTEGER, dw AS LONG, dh AS LONG, vx AS SINGLE, vy AS SINGLE, den AS SINGLE
@@ -354,7 +355,7 @@ SUB XF_draw (src AS LONG, dest AS LONG, ccx AS SINGLE, ccy AS SINGLE, pvx AS SIN
     DIM fx AS SINGLE, fy AS SINGLE, ww AS SINGLE, u AS SINGLE, v AS SINGLE, su AS LONG, sv AS LONG
     DIM ms AS _MEM, md2 AS _MEM, sp AS _UNSIGNED LONG, dpx AS _UNSIGNED LONG, o AS _OFFSET
     DIM sa AS SINGLE, sr AS SINGLE, sg AS SINGLE, sb AS SINGLE, da AS SINGLE, oa AS SINGLE
-    DIM tr AS SINGLE, tg AS SINGLE, tb AS SINGLE, opc AS SINGLE, tnc AS SINGLE
+    DIM tr AS SINGLE, tg AS SINGLE, tb AS SINGLE, opc AS SINGLE, tnc AS SINGLE, useSoft AS INTEGER, inv(0 TO 8) AS SINGLE
     IF src >= -1 _ORELSE dest >= -1 THEN EXIT SUB
     W = _WIDTH(src): H = _HEIGHT(src)
     IF W < 1 _ORELSE H < 1 _ORELSE ABS(sx) < .001 _ORELSE ABS(sy) < .001 _ORELSE op <= 0 THEN EXIT SUB
@@ -399,6 +400,13 @@ SUB XF_draw (src AS LONG, dest AS LONG, ccx AS SINGLE, ccy AS SINGLE, pvx AS SIN
     IF y2 > dh - 1 THEN y2 = dh - 1
     tr = _RED32(tint): tg = _GREEN32(tint): tb = _BLUE32(tint)
     ms = _MEMIMAGE(src): md2 = _MEMIMAGE(dest)
+    IF soft THEN IF ax = 0 _ANDALSO ay = 0 _ANDALSO zz = 0 _ANDALSO ABS(sx - CINT(sx)) < .001 _ANDALSO ABS(sy - CINT(sy)) < .001 _ANDALSO ABS(SIN(az * 2)) < .001 THEN useSoft = 0 ELSE useSoft = -1
+    IF useSoft THEN
+        inv(0) = i11: inv(1) = i12: inv(2) = i13: inv(3) = i21: inv(4) = i22: inv(5) = i23: inv(6) = i31: inv(7) = i32: inv(8) = i33
+        xfs_draw ms.OFFSET, W, H, md2.OFFSET, dw, dh, _OFFSET(inv(0)), x1, y1, x2, y2, opc, tnc, tint, doErase, AA_PAL
+        _MEMFREE ms: _MEMFREE md2
+        EXIT SUB
+    END IF
     FOR py = y1 TO y2
         FOR px = x1 TO x2
             fx = px + .5: fy = py + .5

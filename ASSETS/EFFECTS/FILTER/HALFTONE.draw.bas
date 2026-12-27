@@ -12,6 +12,7 @@
 '$UX:INPUT PAPER COLOR #F4EEDC "PAPER"
 '$UX:INPUT OWNINK CHECK FALSE "INK IN THE PICTURE COLOURS"
 '$UX:INPUT NOPAPER CHECK FALSE "NO PAPER (TRANSPARENT)"
+'$UX:INPUT ANTIALIAS CHECK TRUE "ANTI-ALIAS"
 $CONSOLE:ONLY
 DIM SHARED OUTPUT$, IN_FILE$, SRC&, W&, H&
 ON ERROR GOTO EffectFailed ' an error ends the run with its message (DRAW shows it)
@@ -24,7 +25,7 @@ REDIM SHARED PX(0 TO W& * H& - 1) AS _UNSIGNED LONG ' its pixels, &HAARRGGBB
 GetPixels SRC&, PX()
 '
 
-DIM cell AS SINGLE, ang AS SINGLE, shape$, ink AS _UNSIGNED LONG, paper AS _UNSIGNED LONG, ownInk AS INTEGER, noPaper AS INTEGER
+DIM cell AS SINGLE, ang AS SINGLE, shape$, ink AS _UNSIGNED LONG, paper AS _UNSIGNED LONG, ownInk AS INTEGER, noPaper AS INTEGER, hard AS INTEGER
 DIM x AS LONG, y AS LONG, i AS LONG, ca AS SINGLE, sa AS SINGLE, u AS SINGLE, v AS SINGLE, cu AS SINGLE, cv AS SINGLE
 DIM sx AS LONG, sy AS LONG, c AS _UNSIGNED LONG, lum AS SINGLE, rad AS SINGLE, dist AS SINGLE, cov AS SINGLE, col AS _UNSIGNED LONG
 REDIM SHARED ORIG(0 TO W& * H& - 1) AS _UNSIGNED LONG
@@ -34,6 +35,7 @@ shape$ = UCASE$(DrawIn$("SHAPE", "DOT"))
 ink = HexColor~&(DrawIn$("INK", "#141420")): paper = HexColor~&(DrawIn$("PAPER", "#F4EEDC"))
 ownInk = (VAL(DrawIn$("OWNINK", "0")) <> 0): noPaper = (VAL(DrawIn$("NOPAPER", "0")) <> 0)
 FOR i = 0 TO W& * H& - 1: ORIG(i) = PX(i): NEXT i
+hard = (VAL(DrawIn$("ANTIALIAS", "1")) = 0)
 ca = COS(ang): sa = SIN(ang)
 FOR y = 0 TO H& - 1
     FOR x = 0 TO W& - 1
@@ -56,6 +58,7 @@ FOR y = 0 TO H& - 1
         cov = (rad - dist) * cell + 0.5 ' (in pixels: a soft edge one pixel wide)
         IF cov < 0 THEN cov = 0
         IF cov > 1 THEN cov = 1
+        IF hard THEN cov = -(cov >= 0.5) ' (ANTI-ALIAS off)
         col = ink
         IF ownInk THEN col = _RGB32(_RED32(ORIG(y * W& + x)), _GREEN32(ORIG(y * W& + x)), _BLUE32(ORIG(y * W& + x)))
         i = y * W& + x

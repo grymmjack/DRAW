@@ -6,7 +6,7 @@
 #   2. right-click on an object selects it and opens its menu: DELETE, PASTE where it was opened
 #   3. SELECTION SCOPE: ALL VECTOR LAYERS - Ctrl+A and a move reach both layers, one undo step
 #   4. SET DEFAULT STYLE FROM SELECTION: a new rectangle has the object's style
-#   5. ANTI-ALIASING on a vector layer is the document's own: no soft pixels; kept in the .draw
+#   5. ANTI-ALIASING on a vector layer is that layer's own: no soft pixels; kept in the .draw; ALL VECTOR LAYERS LIKE THIS
 #   6. Settings > VECTOR: its values, a change, OK saves it
 # QA-OPTIONS: WORKSPACE=default TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE GRID_SNAP=FALSE DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
@@ -62,13 +62,14 @@ src = open(sys.argv[2]).read().split("h8 =")[0]; exec(src)
 print(sum(1 for r in png(sys.argv[1]) for v in r if 0 < v[3] < 255))
 PY
 }
-is "anti-aliased as in Settings" "$(vm 1 3)" "1 -1"
-vx_cmd "toggle anti-aliasing"; vx_settle; is "the document's own: off" "$(vm 1 3)" "0 0"
+al() { grep -m1 "^AAL" "$VX_DUMP" | tr " " "\n" | sed -n "s/.*:V//p" | tr -d "\n"; }; is "both layers anti-aliased, as in Settings" "$(al)" "11"
+vx_cmd "toggle anti-aliasing"; vx_settle; is "this layer's own: off" "$(vm 1) $(al | tr -d 1)" "0 0"; is "... the other keeps its own" "$(al | tr -d 0)" 1
+vx_cmd "all vector layers like this one"; vx_settle; is "ALL VECTOR LAYERS LIKE THIS" "$(al)" 00; undo; is "... one Ctrl+Z" "$(al | tr -d 0)" 1; vx_cmd "all vector layers like this one"; vx_settle
 M0=$(md5sum "$F"); wake_draw; key ctrl+s; wait_for 1.5 "saved"; key Return; wait_for 0.5 "any dialog"
 [[ "$(md5sum "$F")" != "$M0" ]] && pass "Ctrl+S wrote the .draw" || { fail "not saved"; screenshot "vector-menu-save"; }
 vx_run hard "$F" --export "$P"; is "no half-transparent pixels" "$(vx_soft "$P")" 0
-vx_relaunch "$F"; key v; wait_for 0.3 "Move"; vx_settle; is "kept in the .draw" "$(vm 1 3)" "0 0"
-vx_cmd "anti-aliasing as in settings"; vx_settle; is "AS IN SETTINGS" "$(vm 1 3)" "1 -1"
+vx_relaunch "$F"; key v; wait_for 0.3 "Move"; vx_settle; is "kept in the .draw" "$(vm 1) $(al)" "0 00"
+vx_cmd "toggle anti-aliasing"; vx_cmd "all vector layers like this one"; vx_settle; is "on again" "$(al)" 11
 # -- Settings > VECTOR --
 su_init VECTOR 13; su_open; screenshot "vector-menu-settings"
 [[ "$(su_v VECTOR_ANTIALIAS)" == [1-]* ]] && pass "anti-aliasing on by default" || fail "VECTOR_ANTIALIAS $(su_v VECTOR_ANTIALIAS)"

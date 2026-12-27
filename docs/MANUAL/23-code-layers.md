@@ -341,6 +341,7 @@ Settings > CODE > **VARS** shows the same list inside DRAW. The prefixes:
 | `DO_C_APR` | Apron / border colour | RGBA `~&` |
 | `DO_FG` | The foreground (paint) colour | RGBA `~&` |
 | `DO_BG` | The background colour | RGBA `~&` |
+| `DO_AA` | The AA button is on: draw with soft edges | `-1` / `0` |
 | `DO_HAS_TM` | The document has a TEXTMODE layer | 0 / 1 |
 | `DO_HAS_RI` | A reference image is showing | 0 / 1 |
 | `DO_ZOOM` | Canvas zoom | SINGLE |
@@ -951,6 +952,9 @@ is a code layer program with these changes:
   applies the effect.
 - `DRAW_DO_CW` and `DRAW_DO_CH` are the picture's size, not the canvas's.
 - `'$UX:INPUT` lines make the controls, read as `DRAW_<NAME>`, as in a code layer.
+- A control named `ANTIALIAS` (`'$UX:INPUT ANTIALIAS CHECK TRUE "ANTI-ALIAS"`) starts as the
+  toolbox's AA button is. In the effects kit, use `FX_Cov!` for an edge: soft with the box on,
+  whole pixels with it off.
 
 Run by hand, the shipped effects and the template make a test picture, so you can try
 one without DRAW.
@@ -980,7 +984,7 @@ original in `FX_ORIG()`, and gives you DRAW's colours in `FX_FG~&` / `FX_BG~&`.
 | Kind | Routines |
 |------|----------|
 | Inputs | `FX_In$`, `FX_Text$`, `FX_Num!`, `FX_On%`, `FX_Color~&` (`#RRGGBB`, `FG`, `BG`) |
-| Numbers | `FX_Clamp!`, `FX_Smooth!` (smoothstep), `FX_C255&`, `FX_Hex~&` |
+| Numbers | `FX_Clamp!`, `FX_Cov!` (how much of a pixel an edge covers, by ANTI-ALIAS), `FX_Smooth!` (smoothstep), `FX_C255&`, `FX_Hex~&` |
 | Pixels | `FX_At~&` (the original, edges clamped), `FX_Sample~&` (smooth), `FX_Plot`, `FX_Put`, `FX_Dot`, `FX_LineAA` |
 | Colour | `FX_Mix~&`, `FX_Over~&`, `FX_Fade~&`, `FX_Lum!`, `FX_Shade~&`, `FX_Light~&`, `FX_Ramp~&` (a gradient through `"#hex #hex ..."`; in a loop make a table once with `FX_RampLut` and read it with `FX_RampAt~&`), `FX_HexOf$` |
 | Blending | `FX_Blend~&(under, over, mode$, amount)`: REPLACE, OVER, BEHIND, INSIDE, MULTIPLY, SCREEN, OVERLAY, DIFFERENCE, ADD, SOFT LIGHT (in a loop: `id% = FX_ModeId%(mode$)` once, then `FX_BlendId~&`) |

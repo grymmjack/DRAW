@@ -20,6 +20,7 @@
 '$UX:INPUT ANGLE RANGE 0 359 0 1 "ROTATION"
 '$UX:INPUT MODE SELECT OVER|REPLACE|BEHIND|INSIDE|MULTIPLY|SCREEN|OVERLAY|DIFFERENCE OVER "MODE"
 '$UX:INPUT AMOUNT RANGE 0 100 100 1 "AMOUNT"
+'$UX:INPUT ANTIALIAS CHECK TRUE "ANTI-ALIAS"
 '$INCLUDE:'../FX-KIT.BI'
 
 DIM kind%, sp!, lw!, sbd%, style$, fill%, glow!, persp%, hy!, fade!, ang!, ca!, sa!, mode$, amt!
@@ -101,7 +102,7 @@ FOR y& = 0 TO H& - 1
                 sc! = SQR(ABS(ax! * by! - ay! * bx!)) ' grid units a pixel holds
                 nx! = ux! / sp!: ny! = uy! / sp!
                 t! = SQR((nx! - CINT(nx!)) ^ 2 + (ny! - CINT(ny!)) ^ 2) * sp! / sc!
-                cm! = FX_Clamp!(lw! * 1.2 + 0.5 - t!, 0, 1)
+                cm! = FX_Cov!(lw! * 1.2 + 0.5 - t!)
                 gt! = sc! / sp!: IF gt! > 0.2 THEN cm! = cm! + (_MIN(1, 4.5 * (lw! * 1.2) ^ 2 * gt! * gt!) - cm!) * FX_Smooth!(0.2, 0.45, gt!)
             CASE 2 ' crosses: the lines only near the crossings
                 nx! = ux! / sp!: ny! = uy! / sp!
@@ -110,7 +111,7 @@ FOR y& = 0 TO H& - 1
             CASE ELSE ' hexagons: the distance to the edge of the one the pixel is in
                 sc! = SQR(ABS(ax! * by! - ay! * bx!))
                 t! = GR_HexEdge!(ux! / sp!, uy! / sp!) * sp! / sc!
-                cm! = FX_Clamp!(lw! / 2 + 0.5 - t!, 0, 1)
+                cm! = FX_Cov!(lw! / 2 + 0.5 - t!)
                 gt! = sc! / sp!: IF gt! > 0.25 THEN cm! = cm! + (_MIN(1, lw! * gt! * 2.3) - cm!) * FX_Smooth!(0.25, 0.6, gt!)
         END SELECT
         cmap(i&) = cm! * fr!: nmap(i&) = cn! * fr!
@@ -158,7 +159,7 @@ FUNCTION GR_Line! (d!, dx!, dy!, s!, wid!)
     g! = SQR(dx! * dx! + dy! * dy!) / s! ' lines a pixel crosses
     IF g! <= 0 THEN EXIT FUNCTION
     px! = t! / g!
-    cv! = FX_Clamp!(wid! / 2 + 0.5 - px!, 0, 1)
+    cv! = FX_Cov!(wid! / 2 + 0.5 - px!)
     IF g! > 0.2 THEN cv! = cv! + (_MIN(0.65, wid! * g!) - cv!) * FX_Smooth!(0.2, 0.5, g!)
     GR_Line! = cv!
 END FUNCTION

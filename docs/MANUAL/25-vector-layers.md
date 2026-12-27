@@ -38,7 +38,7 @@ This chapter also covers three tools that work on ordinary picture layers too:
 
 While a vector layer is current the **VECT** menu is on. Right-clicking an object shows the commands for it.
 
-By default objects are drawn with soft edges. **View → ANTI-ALIASING** switches the document to **hard pixels**, where a 1 px line is exactly one pixel wide and no colour in between appears. Objects and nodes land on whole pixels while **VECT → SNAP TO PIXELS** is on. For what is off the pixels already, select it and use **VECT → SNAP SELECTION TO PIXELS** (also on the right-click menu): with Direct Select it moves the selected nodes, with the Move tool every node of the selected objects. Shapes that keep their numbers, such as rectangles and stars, are fitted by their box.
+By default objects are drawn with soft edges. The AA button in the toolbox (also **VECT → ANTI-ALIASING**; it sets the drawing tools too) switches the current layer to **hard pixels**, where a 1 px line is exactly one pixel wide and no colour in between appears. Each vector layer remembers its own choice, in the .draw file too, and changing it is one undo step. **VECT → ANTI-ALIASING: ALL VECTOR LAYERS LIKE THIS** gives every vector layer what the current one has. Objects and nodes land on whole pixels while **VECT → SNAP TO PIXELS** is on. For what is off the pixels already, select it and use **VECT → SNAP SELECTION TO PIXELS** (also on the right-click menu): with Direct Select it moves the selected nodes, with the Move tool every node of the selected objects. Shapes that keep their numbers, such as rectangles and stars, are fitted by their box.
 
 ## Drawing on it
 
@@ -330,7 +330,7 @@ It is where LAYER PROPERTIES is. When you do not see it: **View > Panels > 3D**.
 - **The selected thing**: its place, turn and size as numbers, its color, and what it shows. PICTURE > LAYER puts another layer of the document on a model, so you can paint a texture and see it on the model as you go.
 - **BOARD** makes a board of the layer under this one: its opaque pixels, as THICK as you like. This is how a vector logo becomes a 3D one. It follows the layer.
 - **CAMERA**: FRONT, SIDE, TOP, BACK, FIT, and **ISO 2:1**, the pixel artist's isometric view, where edges on the ground step two pixels across and one down.
-- **PIXELS**: how it is drawn. SIZE makes blocks of 2 x 2 or 4 x 4, BANDS puts the light in 2 to 6 steps, PALETTE uses only the document's colors, with DITHER as much as you like, and OUTLINE draws lines around things or along their edges too. CLEAN LINES takes the double pixels out of corners.
+- **PIXELS**: how it is drawn. ANTI-ALIAS gives it soft edges: a new 3D layer has it when the toolbox's AA button is on, and the button on a 3D layer changes that layer only (one undo step). With PALETTE, or with the AA button's PALETTE ONLY, the soft edges use palette colors. SIZE makes blocks of 2 x 2 or 4 x 4, BANDS puts the light in 2 to 6 steps, PALETTE uses only the document's colors, with DITHER as much as you like, and OUTLINE draws lines around things or along their edges too. CLEAN LINES takes the double pixels out of corners.
 
 ### Moving
 

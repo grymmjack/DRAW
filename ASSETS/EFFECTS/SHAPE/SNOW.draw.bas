@@ -18,6 +18,7 @@
 '$UX:INPUT SHADOWC COLOR #8FA8D8 "SHADOW (CUSTOM)"
 '$UX:INPUT SEED RANGE 1 999 1 1 "SEED"
 '$UX:INPUT AMOUNT RANGE 0 100 100 1 "OPACITY"
+'$UX:INPUT ANTIALIAS CHECK TRUE "ANTI-ALIAS"
 '$INCLUDE:'../FX-KIT.BI'
 
 DIM dep!, lumps!, grip!, sink!, shade!, sparkle!, flakes!, fsz!, amt!, cols$, snowC~&, shadC~&
@@ -95,7 +96,7 @@ NEXT x&
 FX_BlurMap m(), _MAX(1, CLNG(dep! * 0.18))
 DIM cov(0 TO n& - 1) AS SINGLE, hgt(0 TO n& - 1) AS SINGLE
 FOR i& = 0 TO n& - 1
-    cov(i&) = FX_Smooth!(0.32, 0.55, m(i&))
+    cov(i&) = FX_Cov!(FX_Smooth!(0.32, 0.55, m(i&)))
     hgt(i&) = cov(i&)
 NEXT i&
 ' a soft height of the snow, for its light (puffy: lit from the top left)

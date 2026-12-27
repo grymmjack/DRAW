@@ -87,6 +87,7 @@ TYPE CLIP_INST_OBJ
     py       AS INTEGER
     dirty    AS INTEGER ' rebuild at the next CLIP_tick%
     tint     AS _UNSIGNED LONG ' the colour the TINT lane goes toward (phase 3)
+    aa       AS INTEGER ' its cels turn and scale with soft edges (a new clip: as the AA button)
 END TYPE
 
 ' Sound cues (phase 2 K7): a source's sounds - one plays whenever cel k

@@ -275,7 +275,7 @@ END FUNCTION
 SUB PEN_opacity_begin ()
     DIM img AS LONG, aa AS INTEGER
     PEN_opacity_end
-    ' Antialias on with a round brush (Rick 2026-11-17): the pen stroke's dabs get
+    ' Antialias on with a round (or, 2026-12-27, a square: PAINT_aa_box) brush (Rick 2026-11-17): the pen stroke's dabs get
     ' fractional sizes and centers - every size 1, 2, 3 ... and a soft 1px line - and
     ' go through this per-pixel mask too, so overlapping soft dabs never darken.
     ' (Not the mix brush: it mixes against the live layer.)
@@ -286,7 +286,7 @@ SUB PEN_opacity_begin ()
     ' must not pile up - but draws its own dabs (PAINT_shape_dab), not the round capsules.
     DIM sp AS INTEGER
     sp% = (BRUSH_SIZE_special% <> 0 _ANDALSO BRUSH_SIZE_pixels% > 1 _ANDALSO (CFG.ANTIALIAS% <> 0 _ORELSE BRUSH_SIZE.SOFT > 0))
-    aa% = ((CFG.ANTIALIAS% <> 0 _ANDALSO BRUSH_SIZE.SHAPE = 0) _ORELSE sp%) _ANDALSO (CFG.BRUSH_MIX% = 0 _ORELSE CURRENT_TOOL% <> TOOL_BRUSH)
+    aa% = ((CFG.ANTIALIAS% <> 0 _ANDALSO (BRUSH_SIZE.SHAPE = BRUSH_SHAPE_ROUND _ORELSE BRUSH_SIZE.SHAPE = BRUSH_SHAPE_SQUARE _ORELSE BRUSH_SIZE_pixels% <= 1)) _ORELSE sp%) _ANDALSO (CFG.BRUSH_MIX% = 0 _ORELSE CURRENT_TOOL% <> TOOL_BRUSH)
     ' Mouse expression with a taper: the mask stroke too, so the release can redraw
     ' the stroke's end from the snapshot (PEN_mx_taper_out). Not the mix brush.
     DIM mx AS INTEGER
@@ -402,6 +402,17 @@ SUB PEN_op_write (bx AS LONG, by AS LONG, col AS _UNSIGNED LONG, coverage AS SIN
     _MEMPUT TABLET_MASK_MEM, TABLET_MASK_MEM.OFFSET + idx&, m% AS _UNSIGNED _BYTE
     bk~& = _MEMGET(TABLET_BAK_MEM, TABLET_BAK_MEM.OFFSET + idx& * 4, _UNSIGNED LONG)
     _DONTBLEND
+    IF AA_PAL THEN ' PALETTE ONLY: the pixel gone or whole, a mix in the palette's colors
+        IF _ALPHA32(c~&) = 0 THEN
+            IF coverage! >= 0.5 THEN PSET (bx&, by&), 0~&
+        ELSEIF _ALPHA32(bk~&) = 0 THEN
+            IF coverage! >= 0.5 THEN PSET (bx&, by&), c~&
+        ELSE
+            PSET (bx&, by&), aap_cover~&(c~&, m% / 255!, bk~&)
+        END IF
+        _BLEND
+        EXIT SUB
+    END IF
     IF _ALPHA32(c~&) = 0 THEN
         a% = INT(_ALPHA32(bk~&) * (255 - m%) / 255 + 0.5)
         PSET (bx&, by&), _RGBA32(_RED32(bk~&), _GREEN32(bk~&), _BLUE32(bk~&), a%)
@@ -608,7 +619,11 @@ SUB PEN_mx_taper_out ()
                 sz = PEN_MX_F(i)
                 IF k AND PEN_MXK_SIZE THEN sz = PEN_size_frac!(PEN_MX_F(i), p)
                 sz = sz * f: IF sz < 0.5 THEN sz = 0.5
-                PAINT_draw_disc_aa PEN_MX_X(i), PEN_MX_Y(i), sz / 2, DRAW_COLOR~&
+                IF BRUSH_SIZE.SHAPE = BRUSH_SHAPE_SQUARE _ANDALSO PEN_MX_F(i) > 1 THEN
+                    PAINT_aa_box PEN_MX_X(_MAX(1, i - 1)), PEN_MX_Y(_MAX(1, i - 1)), PEN_MX_X(i), PEN_MX_Y(i), PAINT_aa_box_half!(PEN_MX_F(i), sz), DRAW_COLOR~&
+                ELSE
+                    PAINT_draw_disc_aa PEN_MX_X(i), PEN_MX_Y(i), sz / 2, DRAW_COLOR~&
+                END IF
             ELSE
                 sz = PEN_MX_F(i)
                 IF k AND PEN_MXK_SIZE THEN sz = PEN_scaled_size%(PEN_MX_F(i), p)

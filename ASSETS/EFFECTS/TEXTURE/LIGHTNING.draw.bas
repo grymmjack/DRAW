@@ -22,6 +22,7 @@
 '$UX:INPUT SEED RANGE 1 999 1 1 "SEED"
 '$UX:INPUT MODE SELECT OVER|SCREEN|ADD|REPLACE|BEHIND|INSIDE OVER "MODE"
 '$UX:INPUT AMOUNT RANGE 0 100 100 1 "AMOUNT"
+'$UX:INPUT ANTIALIAS CHECK TRUE "ANTI-ALIAS"
 '$INCLUDE:'../FX-KIT.BI'
 
 ' the segments of every bolt: ends, width (times CORE) and brightness
@@ -178,7 +179,7 @@ SUB LT_Seg (m() AS SINGLE, k&, cw!)
             qx! = i& + 0.5: qy! = j& + 0.5
             IF l2! > 0 THEN t! = FX_Clamp!(((qx! - x1!) * dx! + (qy! - y1!) * dy!) / l2!, 0, 1) ELSE t! = 0
             d! = SQR((x1! + t! * dx! - qx!) ^ 2 + (y1! + t! * dy! - qy!) ^ 2)
-            v! = FX_Clamp!(r! + 0.5 - d!, 0, 1) * LT_BR!(k&)
+            v! = FX_Cov!(r! + 0.5 - d!) * LT_BR!(k&)
             IF r! < 0.5 THEN v! = v! * (r! + 0.5) ' thinner than a pixel: fainter
             idx& = j& * W& + i&
             IF v! > m(idx&) THEN m(idx&) = v!

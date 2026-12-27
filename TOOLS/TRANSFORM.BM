@@ -276,6 +276,47 @@ FUNCTION TRANSFORM_sample_smooth~& (srcMem AS _MEM, sw AS INTEGER, sh AS INTEGER
 END FUNCTION
 
 ''
+' TRUE when the handles make the picture exactly kx by ky times as big (whole numbers, one of
+' them more than 1), upright and on whole pixels.
+FUNCTION TRANSFORM_whole% (sw AS INTEGER, sh AS INTEGER, kx AS LONG, ky AS LONG)
+    DIM w AS SINGLE, h AS SINGLE, x AS SINGLE, y AS SINGLE
+    CONST TW_E = 0.01
+    x = TRANSFORM_HX(0): y = TRANSFORM_HY(0)
+    IF ABS(x - TRANSFORM_HX(3)) > TW_E _ORELSE ABS(TRANSFORM_HX(1) - TRANSFORM_HX(2)) > TW_E THEN EXIT FUNCTION
+    IF ABS(y - TRANSFORM_HY(1)) > TW_E _ORELSE ABS(TRANSFORM_HY(2) - TRANSFORM_HY(3)) > TW_E THEN EXIT FUNCTION
+    IF ABS(x - CLNG(x)) > TW_E _ORELSE ABS(y - CLNG(y)) > TW_E THEN EXIT FUNCTION
+    w = TRANSFORM_HX(1) - x + 1: h = TRANSFORM_HY(2) - y + 1
+    IF w < 1 _ORELSE h < 1 _ORELSE sw < 1 _ORELSE sh < 1 THEN EXIT FUNCTION
+    kx = CLNG(w / sw): ky = CLNG(h / sh)
+    IF kx < 1 _ORELSE ky < 1 _ORELSE kx * ky < 2 THEN EXIT FUNCTION
+    TRANSFORM_whole% = (ABS(w - kx * sw) <= TW_E _ANDALSO ABS(h - ky * sh) <= TW_E)
+END FUNCTION
+
+''
+' srcMem's pixels as kx by ky blocks, the first one at (ox, oy) of a dw by dh picture.
+SUB TRANSFORM_blocks (srcMem AS _MEM, sw AS INTEGER, sh AS INTEGER, kx AS LONG, ky AS LONG, dstMem AS _MEM, dw AS INTEGER, dh AS INTEGER, ox AS LONG, oy AS LONG)
+    DIM x AS LONG, y AS LONG, sx AS LONG, sy AS LONG, p AS _UNSIGNED LONG
+    FOR y = 0 TO dh - 1
+        FOR x = 0 TO dw - 1
+            p = 0
+            IF x >= ox _ANDALSO y >= oy THEN
+                sx = (x - ox) \ kx: sy = (y - oy) \ ky
+                IF sx < sw _ANDALSO sy < sh THEN _MEMGET srcMem, srcMem.OFFSET + (sy * sw + sx) * 4, p
+            END IF
+            _MEMPUT dstMem, dstMem.OFFSET + (y * dw + x) * 4, p
+        NEXT x
+    NEXT y
+END SUB
+
+''
+' PALETTE ONLY: smooth sample px in the palette's colors, given its place in the source.
+FUNCTION TRANSFORM_pal_fit~& (px AS _UNSIGNED LONG, srcMem AS _MEM, sw AS INTEGER, sh AS INTEGER, ix AS LONG, iy AS LONG)
+    DIM p AS _UNSIGNED LONG
+    IF ix >= 0 _ANDALSO ix < sw _ANDALSO iy >= 0 _ANDALSO iy < sh THEN _MEMGET srcMem, srcMem.OFFSET + (iy * sw + ix) * 4, p
+    TRANSFORM_pal_fit~& = aap_fit~&(px, p)
+END FUNCTION
+
+''
 ' Compute the warped preview image from current handle positions and store in
 ' TRANSFORM_PREVIEW_IMG.  Bounding-box origin stored in TRANSFORM_PREVIEW_OX/OY.
 '
@@ -344,10 +385,21 @@ SUB TRANSFORM_compute_preview ()
     DIM srcMem      AS _MEM           : srcMem = _MEMIMAGE(TRANSFORM.SRC_IMG)
     DIM dstMem      AS _MEM           : dstMem = _MEMIMAGE(TRANSFORM_PREVIEW_IMG)
     DIM transparent AS _UNSIGNED LONG : transparent = _RGBA32(0, 0, 0, 0)
-    ' Antialias on: a smooth (bicubic) resample once the handles are let go and on
-    ' commit; while a handle is dragged the quick nearest-pixel one keeps up.
+    ' Antialias on: a smooth (bicubic) resample; while a handle of a big one is dragged the quick
+    ' nearest-pixel one keeps up, the smooth one comes when it is let go.
     DIM smooth AS INTEGER
-    smooth% = (CFG.ANTIALIAS% <> 0 _ANDALSO TRANSFORM.GRABBED < 0)
+    smooth% = (CFG.ANTIALIAS% <> 0 _ANDALSO (TRANSFORM.GRABBED < 0 _ORELSE CLNG(bbW%) * bbH% <= TRANSFORM_LIVE_MAX))
+    ' ... but exactly 2x, 3x, ... stays crisp: each pixel a whole block (Rick 2026-12-27)
+    DIM kx AS LONG, ky AS LONG
+    IF smooth% THEN
+        IF TRANSFORM_whole%(sw%, sh%, kx&, ky&) THEN
+            TRANSFORM_blocks srcMem, sw%, sh%, kx&, ky&, dstMem, bbW%, bbH%, CLNG(dc0x!), CLNG(dc0y!)
+            _MEMFREE srcMem: _MEMFREE dstMem
+            _BLEND TRANSFORM_PREVIEW_IMG
+            TRANSFORM_PREVIEW_DIRTY = FALSE
+            EXIT SUB
+        END IF
+    END IF
 
     IF TRANSFORM.MODE = TRANSFORM_MODE_PERSPECTIVE THEN
         ' Full projective homography inverse
@@ -372,6 +424,7 @@ SUB TRANSFORM_compute_preview ()
                         hSiy&  = INT(hSrcY! + 0.5!)
                         IF smooth% THEN
                             hPx~& = TRANSFORM_sample_smooth~&(srcMem, sw%, sh%, hSrcX!, hSrcY!, 1, 1)
+                            IF AA_PAL THEN hPx~& = TRANSFORM_pal_fit~&(hPx~&, srcMem, sw%, sh%, hSix&, hSiy&)
                         ELSEIF hSix& >= 0 AND hSix& < sw% AND hSiy& >= 0 AND hSiy& < sh% THEN
                             _MEMGET srcMem, srcMem.OFFSET + (hSiy& * sw% + hSix&) * 4, hPx~&
                         ELSE
@@ -443,6 +496,7 @@ SUB TRANSFORM_compute_preview ()
                         ELSE
                             aPx~& = TRANSFORM_sample_smooth~&(srcMem, sw%, sh%, aSrcX!, aSrcY!, sfxB!, sfyB!)
                         END IF
+                        IF AA_PAL THEN aPx~& = TRANSFORM_pal_fit~&(aPx~&, srcMem, sw%, sh%, INT(aSrcX! + 0.5!), INT(aSrcY! + 0.5!))
                     END IF
                 ELSEIF inQuad% = 1 THEN
                     aSix& = INT(aSrcX! + 0.5!) : aSiy& = INT(aSrcY! + 0.5!)
@@ -1684,7 +1738,7 @@ FUNCTION TRANSFORM_cmd_filter% (act AS INTEGER)
     DIM i AS INTEGER, c AS INTEGER
     IF TRANSFORM.ACTIVE = 0 THEN EXIT FUNCTION
     SELECT CASE act
-        CASE 303, 322, 325 TO 329, 334, 958, 959: EXIT FUNCTION ' copy, another transform, anti-aliasing
+        CASE 303, 322, 325 TO 329, 334, 958, 959, AA_ACT_PALETTE: EXIT FUNCTION ' copy, another transform, anti-aliasing
         CASE VECM_ACT_MERGE TO VECM_ACT_SETTINGS: EXIT FUNCTION ' (settings)
         CASE 319, 320
             IF TRANSFORM.MODE = TRANSFORM_MODE_ROTATE THEN TRANSFORM_rotate_step _IIF(act = 319, 90, -90): MENUBAR_close_all: TRANSFORM_cmd_filter% = TRUE: EXIT FUNCTION

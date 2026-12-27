@@ -248,7 +248,7 @@ inline std::map<int, int> &pic_ver() { static std::map<int, int> p; return p; }
 // ---- the scene -------------------------------------------------------------
 enum { MODEL, LIGHT, EMPTY };
 enum { PX, PY, PZ, RX, RY, RZ, SX, SY, SZ, VISIBLE, PARENT, KIND, COLOR, SHADE, SPEC, BULB, POWER, PICTURE, LAYER, DEPTH, NF };  // a node's numbers
-enum { YAW, PITCH, DIST, FOV, ORTHO, TX, TY, TZ, AMB, AMBPOW, RES, BANDS, PAL, DITHER, OUTLINE, OUTCOL, CLEAN, EDGES, SNAP, SEL, SF };  // the scene's
+enum { YAW, PITCH, DIST, FOV, ORTHO, TX, TY, TZ, AMB, AMBPOW, RES, BANDS, PAL, DITHER, OUTLINE, OUTCOL, CLEAN, EDGES, SNAP, SEL, SMOOTH, SF };  // the scene's
 struct key { int frame; double v[9]; int ease; };
 struct node { string name, mesh, file; double f[NF]; vector<key> keys; };
 struct scene { double f[SF]; vector<node> n; vector<key> cam; };
@@ -256,11 +256,11 @@ inline node fresh(int kind, const string &name) {
   node n; n.name = name; double d[NF] = {0, 0, 0, 0, 0, 0, 1, 1, 1, 1, -1, (double)kind, 0xFFFFFF, 2, 0, 0, 1, 1, 0, 0.1}; memcpy(n.f, d, sizeof d); return n;
 }
 inline scene blank() {
-  scene s; double d[SF] = {30, 25, 4, 35, 0, 0, 0.5, 0, 0xFFFFFF, 0.35, 1, 0, 0, 0, 0, 0, 1, 40, 0, -1}; memcpy(s.f, d, sizeof d);
+  scene s; double d[SF] = {30, 25, 4, 35, 0, 0, 0.5, 0, 0xFFFFFF, 0.35, 1, 0, 0, 0, 0, 0, 1, 40, 0, -1, 0}; memcpy(s.f, d, sizeof d);
   node l = fresh(LIGHT, "SUN"); l.f[PX] = 2; l.f[PY] = 4; l.f[PZ] = 3; l.f[POWER] = 0.8; s.n.push_back(l); return s;
 }
 inline const char *NN[NF] = {"px", "py", "pz", "rx", "ry", "rz", "sx", "sy", "sz", "visible", "parent", "kind", "color", "shade", "spec", "point", "power", "picture", "layer", "depth"};
-inline const char *SN[SF] = {"yaw", "pitch", "dist", "fov", "ortho", "tx", "ty", "tz", "ambient", "ambpower", "res", "bands", "palette", "dither", "outline", "outcolor", "clean", "edges", "snap", "sel"};
+inline const char *SN[SF] = {"yaw", "pitch", "dist", "fov", "ortho", "tx", "ty", "tz", "ambient", "ambpower", "res", "bands", "palette", "dither", "outline", "outcolor", "clean", "edges", "snap", "sel", "aa"};
 inline string num(double v) { char t[40]; snprintf(t, sizeof t, "%.6g", fabs(v) < 5e-7 ? 0.0 : v); if (fabs(v) >= 1e5 && v == floor(v)) snprintf(t, sizeof t, "%.0f", v); return t; }
 inline string esc(const string &s) { string o; for (unsigned char c : s) if (c <= 32 || c == '%' || c == '=') { char t[4]; snprintf(t, sizeof t, "%%%02X", c); o += t; } else o += (char)c; return o; }
 inline string unesc(const string &s) { string o; for (size_t i = 0; i < s.size(); i++) if (s[i] == '%' && i + 2 < s.size() + 0) { o += (char)strtol(s.substr(i + 1, 2).c_str(), nullptr, 16); i += 2; } else o += s[i]; return o; }
@@ -366,11 +366,12 @@ inline void draw(const scene &s, double fr, int w, int h, double turn, frame &o)
 }
 // what makes it pixel art: palette + dither, then the outline (1 around it, 2 its own edge, 3 its edge and the edges within)
 inline void lab(uint32_t c, double *o) { auto L = [](double v) { v /= 255; return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4); }; double r = L(c >> 16 & 255), g = L(c >> 8 & 255), b = L(c & 255), l = cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), s = cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b); o[0] = 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s; o[1] = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s; o[2] = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s; }
-inline void post(const scene &s, frame &o, const vector<uint32_t> &pal) {
+// k: how many pixels of o make one of the picture (anti-aliasing): the pattern and the line are that big
+inline void post(const scene &s, frame &o, const vector<uint32_t> &pal, int kk = 1) {
   int w = o.w, h = o.h; double dith = s.f[DITHER] / 100;
   if (s.f[PAL] != 0 && !pal.empty()) {
     static const int B[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5}; vector<double> pl(pal.size() * 3); for (size_t i = 0; i < pal.size(); i++) lab(pal[i], &pl[i * 3]); std::map<uint32_t, uint32_t> memo; double amp = dith * 256 / std::max(2.0, cbrt((double)pal.size()));
-    for (size_t i = 0; i < o.px.size(); i++) { uint32_t c = o.px[i]; if (!c) continue; int x = (int)(i % w), y = (int)(i / w); if (dith > 0) { double d = (B[(y & 3) * 4 + (x & 3)] / 16.0 - 0.46875) * amp; auto C = [&](int sh) { double v = (c >> sh & 255) + d; return (uint32_t)(v < 0 ? 0 : v > 255 ? 255 : v) << sh; }; c = 0xFF000000u | C(16) | C(8) | C(0); }
+    for (size_t i = 0; i < o.px.size(); i++) { uint32_t c = o.px[i]; if (!c) continue; int x = (int)(i % w) / kk, y = (int)(i / w) / kk; if (dith > 0) { double d = (B[(y & 3) * 4 + (x & 3)] / 16.0 - 0.46875) * amp; auto C = [&](int sh) { double v = (c >> sh & 255) + d; return (uint32_t)(v < 0 ? 0 : v > 255 ? 255 : v) << sh; }; c = 0xFF000000u | C(16) | C(8) | C(0); }
       auto f = memo.find(c); if (f == memo.end()) { double q[3], bd = 1e9; lab(c, q); uint32_t best = 0; for (size_t k = 0; k < pal.size(); k++) { double d = 0; for (int j = 0; j < 3; j++) d += (q[j] - pl[k * 3 + j]) * (q[j] - pl[k * 3 + j]); if (d < bd) { bd = d; best = pal[k]; } } f = memo.emplace(c, 0xFF000000u | best).first; } o.px[i] = f->second; }
   }
   int mode = (int)s.f[OUTLINE]; if (mode < 1) return; vector<char> e(o.px.size(), 0); double lim = cs(std::max(1.0, s.f[EDGES]));
@@ -381,7 +382,10 @@ inline void post(const scene &s, frame &o, const vector<uint32_t> &pal) {
       // between two things the one in front has the line; on one thing, where the surface turns
       if (n != o.id[i]) { if (o.z[i] < o.z[j]) e[i] = 1; } else if (d[0] + d[1] > 0) { double k = (o.nx[i] * o.nx[j] + o.ny[i] * o.ny[j] + o.nz[i] * o.nz[j]) / 16129.0; if (k < lim) e[i] = 1; } }
   }
-  if (s.f[CLEAN] != 0) for (int y = 1; y < h - 1; y++) for (int x = 1; x < w - 1; x++) {  // a line one pixel thin: the elbow of an L goes
+  for (int g = 1; g < kk; g++) {  // the line as wide as one pixel of the picture
+    vector<char> was = e; for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { size_t i = (size_t)y * w + x; if (was[i] || (mode == 1) == (o.id[i] >= 0)) continue; const int D[4][2] = {{1, 0}, {0, 1}, {-1, 0}, {0, -1}}; for (auto &d : D) { int X = x + d[0], Y = y + d[1]; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; size_t j = (size_t)Y * w + X; if (was[j] && o.id[j] == o.id[i]) { e[i] = 1; break; } } }
+  }
+  if (kk == 1 && s.f[CLEAN] != 0) for (int y = 1; y < h - 1; y++) for (int x = 1; x < w - 1; x++) {  // a line one pixel thin: the elbow of an L goes
     size_t i = (size_t)y * w + x; if (!e[i]) continue; int l = e[i - 1], r = e[i + 1], u = e[i - w], d = e[i + w]; if (l + r != 1 || u + d != 1) continue; int dx = l ? -1 : 1, dy = u ? -1 : 1; if (!e[i + dy * w + dx] && !e[i - dx + dy * w] && !e[i + dx - dy * w]) e[i] = 0;
   }
   uint32_t c = 0xFF000000u | (uint32_t)s.f[OUTCOL]; for (size_t i = 0; i < e.size(); i++) if (e[i]) o.px[i] = c;
@@ -393,6 +397,20 @@ inline frame &F() { static frame f; return f; }
 inline mesh &in() { static mesh m; return m; }
 inline string &ans() { static string s; return s; }
 inline vector<uint32_t> &pal() { static vector<uint32_t> p; return p; }
+inline bool &only() { static bool b; return b; }   // PALETTE ONLY: a mixed pixel is a color of the palette
+inline bool &quick() { static bool b; return b; }  // no anti-aliasing for now
+inline uint32_t closest(uint32_t c) { double q[3], p[3], bd = 1e9; lab(c, q); uint32_t best = c; for (uint32_t k : pal()) { lab(k, p); double d = 0; for (int j = 0; j < 3; j++) d += (q[j] - p[j]) * (q[j] - p[j]); if (d < bd) { bd = d; best = 0xFF000000u | k; } } return best; }
+// H (n times as big) averaged into f (toPal: mixed pixels in palette colors, solid or clear; any: also those of one thing); f's things are those in the middle of each pixel
+inline void shrink(const frame &H, int n, bool toPal, bool any, frame &f) {
+  int w = H.w / n, h = H.h / n; f.w = w; f.h = h; f.px.assign((size_t)w * h, 0); f.id.assign((size_t)w * h, -1); std::map<uint32_t, uint32_t> memo;
+  for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+    int r = 0, g = 0, b = 0, c = 0; uint32_t first = H.px[(size_t)y * n * H.w + x * n]; bool same = true; f.id[(size_t)y * w + x] = H.id[(size_t)(y * n + n / 2) * H.w + x * n + n / 2]; int id0 = H.id[(size_t)y * n * H.w + x * n];
+    for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) { size_t at = (size_t)(y * n + j) * H.w + x * n + i; uint32_t p = H.px[at]; if (p != first && (any || !p || !first || H.id[at] != id0)) same = false; if (!p) continue; c++; r += p >> 16 & 255; g += p >> 8 & 255; b += p & 255; }
+    if (!c) continue; auto D = [&](int v) { return (uint32_t)((v + c / 2) / c); }; uint32_t p = D(r) << 16 | D(g) << 8 | D(b), a = (uint32_t)((c * 255 + n * n / 2) / (n * n)); if (toPal) { if (c * 2 < n * n) continue; a = 255; }
+    if (toPal && !same && !pal().empty()) { auto m = memo.find(p); if (m == memo.end()) m = memo.emplace(p, closest(p)).first; p = m->second & 0xFFFFFF; }
+    f.px[(size_t)y * w + x] = a << 24 | p;
+  }
+}
 inline bool ok(int i) { return i >= 0 && i < (int)S().n.size(); }
 }
 
@@ -431,9 +449,14 @@ inline int32_t r3d_layer(int32_t id, uintptr_t px, int32_t w, int32_t h) {  // (
 inline void r3d_palette(const char *p, int32_t n) { r3d::pal().resize(n); memcpy(r3d::pal().data(), p, (size_t)n * 4); for (auto &c : r3d::pal()) c &= 0xFFFFFF; }
 // frame fr into (x, y) w x h of a 32-bit picture iw x ih
 inline void r3d_render(uintptr_t img, int32_t iw, int32_t ih, int32_t x, int32_t y, int32_t w, int32_t h, double fr, double turn) {
-  using namespace r3d; int k = std::max(1, (int)S().f[RES]), rw = std::max(1, (w + k - 1) / k), rh = std::max(1, (h + k - 1) / k); draw(S(), fr, rw, rh, turn, F()); post(S(), F(), pal()); uint32_t *o = (uint32_t *)img;
+  using namespace r3d; int k = std::max(1, (int)S().f[RES]), rw = std::max(1, (w + k - 1) / k), rh = std::max(1, (h + k - 1) / k); bool limit = S().f[PAL] != 0;
+  if (S().f[SMOOTH] != 0 && !quick()) { static frame H; int n = (double)rw * rh > 1.5e6 ? 2 : 3; draw(S(), fr, rw * n, rh * n, turn, H); post(S(), H, pal(), n); shrink(H, n, limit || only(), limit, F()); }
+  else { draw(S(), fr, rw, rh, turn, F()); post(S(), F(), pal()); }
+  uint32_t *o = (uint32_t *)img;
   for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) if (x + i >= 0 && y + j >= 0 && x + i < iw && y + j < ih) o[(size_t)(y + j) * iw + x + i] = F().px[(size_t)(j / k) * rw + i / k];
 }
+// the next pictures: mixed pixels in palette colors only; no anti-aliasing (while something is dragged)
+inline void r3d_soft(int32_t only, int32_t quick) { r3d::only() = only != 0; r3d::quick() = quick != 0; }
 inline int32_t r3d_pick(int32_t x, int32_t y) { using namespace r3d; int k = std::max(1, (int)S().f[RES]); x /= k; y /= k; return x < 0 || y < 0 || x >= F().w || y >= F().h || F().id.empty() ? -1 : F().id[(size_t)y * F().w + x]; }
 // a place in the world on a w x h view: what 0 x, 1 y, 2 how far ahead
 inline double r3d_at(double X, double Y, double Z, double fr, int32_t w, int32_t h, int32_t what) { using namespace r3d; view q = look(S(), fr, w, h); V p = onto(q, see(q, V{X, Y, Z})); return what == 0 ? p.x : what == 1 ? p.y : p.z; }

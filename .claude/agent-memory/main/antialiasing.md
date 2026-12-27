@@ -83,7 +83,8 @@ primitive: `PAINT_erase_pixel(x,y,coverage)` = coverage-SUBTRACT (`dstAlpha − 
 POINT on the current layer, selection-gated, opacity-lock does NOT gate erasing) + `_sym` +
 `PAINT_erase_circle_aa` (solid core + feather). `ERASER_draw_at` uses it for round brushes >1px when
 AA on; 1px/square/AA-off keep the verbatim hard `PAINT_stamp_brush` erase. **Intentional AA no-ops:**
-RECT + square brush/eraser (axis-aligned), 1px brush, **spray** (stochastic 1px stipple — nothing to
+RECT + one square dab / its level and upright strokes (slanted ones are soft since 2026-12-27: `PAINT_aa_box`,
+the square swept between whole points), 1px brush, **spray** (stochastic 1px stipple — nothing to
 feather). Remaining AA work is Phases 3-6 (fill/wand tolerance, feathered selection, bilinear
 transform/crop resample, text `aaActive%` wiring) — NOT the raster drawing tools, which are done.
 
@@ -116,3 +117,13 @@ canvas area-averaged (`RENDER_minify_put` + `native/minify.h`), Advanced Color P
 always antialiased (ACP library). Still binary: **selections** - see [[selection-mask-readers]].
 [Linux] `_PUTIMAGE ..., _SMOOTH` on software 32-bit images does no averaging (probe: only
 0 / FFFFFFFF out of a 2:1 stripe shrink) - write the filter yourself (native/ kernel).
+
+## AA everywhere (branch `aa-everywhere`, 2026-12-27, `PLANS/AA-EVERYWHERE.md`)
+- One switch: `AA_set on, layerToo` (TOOLS/AA) sets every AA setting; a new one goes there. Writers ask `AA_PAL` for PALETTE ONLY.
+- Vector layers remember: `draw:aa` in the SVG, `VECX_aa%(slot)` / `VECX_aa_put%`; text layers their own, a new one takes `AA_TEXT_NEW`.
+- Fill: `FILL_soft_edges%` + `native/fill_soft.h` after the flood, needs the picture before it. Turns: `XF_draw ... soft` + `native/xf_soft.h` (whole sizes and quarter turns stay exact).
+- Bugs found: 1 px Line, new text and line end caps ignored AA; caps also ignored the selection.
+- The `drCd` chunk is compressed: a test that edits a .draw's SVG must unpack and pack it again.
+- 3D layers: `aa=1` in the scene text, `L3D_soft%(slot)` / `L3D_aa_put`, drawn 3x in `r3d_render` (`r3d_soft only, quick`). Clips `CLIP_INST().aa`, lanes `LL_AA(e)`: 2 bytes after the lanes in their blobs, only when on.
+- Effects: the box `ANTIALIAS` in the form; absent in a preset / Action = 0 for built-in windows, but = soft for the shipped code effects (they always were). An effect asks `AA_PALQ` (PALETTE ONLY on, whatever the button), painting asks `AA_PAL`.
+- KALEIDOSCOPE with 4 / 8 parts, not turned, is flips: pixel for pixel, no soft edges to expect in a test.

@@ -55,6 +55,23 @@ FUNCTION L3D_use% (slot AS INTEGER)
 END FUNCTION
 
 ''
+' A 3D layer's own anti-aliasing (its scene says aa=1; a name in the scene has no blank).
+FUNCTION L3D_soft% (slot AS INTEGER)
+    IF L3D_is%(slot) THEN L3D_soft% = (INSTR(CLAY_VALS(CLAY_of%(slot)), " aa=1") > 0)
+END FUNCTION
+
+''
+' The AA button on a 3D layer. One undo step.
+SUB L3D_aa_put (slot AS INTEGER, v AS INTEGER)
+    IF L3D_is%(slot) = 0 _ORELSE slot <> CURRENT_LAYER% THEN EXIT SUB
+    IF (L3D_soft%(slot) <> 0) = (v <> 0) THEN EXIT SUB
+    IF L3D_begin%("Anti-Aliasing") = 0 THEN EXIT SUB
+    r3d_put -1, L3D_AA, ABS(v <> 0)
+    L3D_changed -2
+    L3D_land
+END SUB
+
+''
 ' Work in frame f's cell (0: the whole canvas, no frames).
 SUB L3D_frame (f AS INTEGER)
     L3D.fr = f: L3D.fx = 0: L3D.fy = 0: L3D.fw = SCRN.canvasW&: L3D.fh = SCRN.canvasH&
@@ -95,6 +112,8 @@ FUNCTION L3D_shot& (w AS LONG, h AS LONG, fr AS INTEGER, turn AS DOUBLE)
     DIM img AS LONG, m AS _MEM, p AS STRING
     img = _NEWIMAGE(w, h, 32): IF img >= -1 THEN EXIT FUNCTION
     p = DSTRX_palette$: r3d_palette p, LEN(p) \ 4
+    AA_tick ' (a command line's layer is drawn before the first frame)
+    r3d_soft AA_PALQ, (LEN(L3D_BEFORE) > 0 _ANDALSO w * h > L3D_AA_QUICK) ' (a big one: soft when the drag is over)
     m = _MEMIMAGE(img): r3d_render m.OFFSET, w, h, 0, 0, w, h, fr, turn: _MEMFREE m
     L3D_shot& = img
 END FUNCTION
@@ -170,6 +189,7 @@ SUB L3D_land
     IF LEN(L3D_BEFORE) = 0 THEN EXIT SUB
     b = L3D_BEFORE: L3D_BEFORE = "": slot = HISTORY_find_layer_slot_by_id%(L3D.id): L3D.at = 0
     IF slot = 0 THEN EXIT SUB
+    IF ANIM_has_frames% = 0 _ANDALSO L3D_soft%(slot) <> 0 _ANDALSO SCRN.canvasW& * SCRN.canvasH& > L3D_AA_QUICK THEN L3D_render slot ' (drawn quick until now)
     IF CLAY_state$(slot) = b THEN EXIT SUB
     CLAY_record slot, b, "3D " + L3D_WHAT
     HISTORY_saved_this_frame% = TRUE: CANVAS_DIRTY% = TRUE
@@ -192,7 +212,7 @@ FUNCTION L3D_add_layer% (src AS STRING, nm AS STRING)
     k = CLAY_make%(li, "", "")
     IF k = 0 THEN HISTORY_end_group: L3D_ERR = "too many code layers (" + _TOSTR$(CLAY_MAX) + ")": EXIT FUNCTION
     CLAY(k).kind = CLAY_KIND_3D
-    IF LEN(src) THEN CLAY_VALS(k) = "R3D=" + src ELSE r3d_new: CLAY_VALS(k) = "R3D=" + L3D_out$(r3d_text&)
+    IF LEN(src) THEN CLAY_VALS(k) = "R3D=" + src ELSE r3d_new: r3d_put -1, L3D_AA, ABS(CFG.ANTIALIAS% <> 0): CLAY_VALS(k) = "R3D=" + L3D_out$(r3d_text&)
     CLAY_record li, before, "New 3D Layer"
     HISTORY_end_group
     CURRENT_LAYER% = li: L3D.selId = 0

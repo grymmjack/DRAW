@@ -11,7 +11,8 @@ picture: until it exists DRAW shows a word, a name or what it shows today.
 
 ## Retouch tools, DARK theme (2026-12-27)
 
-The eight for DEFAULT are done and in the toolbox. DARK shows those until it has its own: 11 x 11 in
+A first pass is in (2026-12-27): made from the DEFAULT ones with the colors of the other DARK icons, no
+bevel. Draw over any of them. Their places: 11 x 11 in
 `ASSETS/THEMES/DARK/IMAGES/TOOLBOX/`: `clone.png`, `heal.png`, `dodge.png`, `burn.png`,
 `sharpen.png`, `blur.png`, `pixelate.png`, `scramble.png`.
 

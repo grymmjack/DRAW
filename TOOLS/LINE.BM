@@ -336,6 +336,12 @@ SUB LINE_draw_cap (destImg AS LONG, capType AS INTEGER, cx AS INTEGER, cy AS INT
     END IF
     dxf! = dxf! / capLen!
     dyf! = dyf! / capLen!
+    ' on the layer with anti-aliasing, a selection or the opacity lock: pixel by pixel
+    IF destImg& = LAYER_current_image& _ANDALSO (CFG.ANTIALIAS% <> 0 _ORELSE SELECTION_has_active% <> 0 _ORELSE LAYERS(CURRENT_LAYER%).opacityLock% <> 0) THEN
+        _DEST oldDest&
+        LINE_cap_cover capType%, cx% - LINE_OX, cy% - LINE_OY, dxf!, dyf!, sz%
+        EXIT SUB
+    END IF
     ' Perpendicular (rotate 90 CCW)
     pxf! = -dyf!
     pyf! = dxf!
@@ -385,6 +391,48 @@ SUB LINE_draw_cap (destImg AS LONG, capType AS INTEGER, cx AS INTEGER, cy AS INT
     END SELECT
 
     _DEST oldDest&
+END SUB
+
+''
+' LINE_draw_cap's shapes painted on the layer by how much of each pixel they cover (whole pixels
+' with anti-aliasing off), inside the selection. (cx, cy): the line's end, canvas px; (dx, dy):
+' its direction; sz: the cap's size.
+SUB LINE_cap_cover (capType AS INTEGER, cx AS INTEGER, cy AS INTEGER, dx AS SINGLE, dy AS SINGLE, sz AS INTEGER)
+    DIM n AS INTEGER, i AS INTEGER, k AS INTEGER, x AS INTEGER, y AS INTEGER, r AS INTEGER, c AS SINGLE, d AS SINGLE, ln AS SINGLE, useMax AS INTEGER
+    DIM vx(0 TO 3) AS SINGLE, vy(0 TO 3) AS SINGLE
+    SELECT CASE capType
+        CASE LINE_CAP_ARROW ' tip, wing, wing
+            n = 3
+            vx(0) = cx + dx * sz * 2: vy(0) = cy + dy * sz * 2
+            vx(1) = cx - dx * (sz \ 2) - dy * sz: vy(1) = cy - dy * (sz \ 2) + dx * sz
+            vx(2) = cx - dx * (sz \ 2) + dy * sz: vy(2) = cy - dy * (sz \ 2) - dx * sz
+        CASE LINE_CAP_CUBE
+            n = 4
+            vx(0) = cx + (dx - dy) * sz: vy(0) = cy + (dy + dx) * sz
+            vx(1) = cx + (-dx - dy) * sz: vy(1) = cy + (-dy + dx) * sz
+            vx(2) = cx + (-dx + dy) * sz: vy(2) = cy + (-dy - dx) * sz
+            vx(3) = cx + (dx + dy) * sz: vy(3) = cy + (dy - dx) * sz
+    END SELECT
+    useMax = PAINT_AAM_USE: IF _ALPHA32(DRAW_COLOR~&) THEN PAINT_AAM_USE = TRUE ' (over the line's own soft end: the stronger of the two)
+    r = sz * 2 + 2
+    FOR y = cy - r TO cy + r
+        FOR x = cx - r TO cx + r
+            IF n = 0 THEN
+                c = sz + 0.5 - SQR((x - cx) * (x - cx) + (y - cy) * (y - cy)) + 0.5
+            ELSE
+                c = 1
+                FOR i = 0 TO n - 1
+                    k = (i + 1) MOD n: ln = SQR((vx(k) - vx(i)) ^ 2 + (vy(k) - vy(i)) ^ 2)
+                    d = ((vx(k) - vx(i)) * (y - vy(i)) - (vy(k) - vy(i)) * (x - vx(i))) / ln + 0.5
+                    IF d < c THEN c = d
+                NEXT i
+            END IF
+            IF c > 1 THEN c = 1
+            IF CFG.ANTIALIAS% = 0 THEN c = _IIF(c >= 0.5, 1, 0)
+            IF c > 0.004 THEN PAINT_blend_pixel x, y, DRAW_COLOR~&, c
+        NEXT x
+    NEXT y
+    PAINT_AAM_USE = useMax
 END SUB
 
 ' Fill a triangle (x0,y0)-(x1,y1)-(x2,y2) with col using horizontal scanlines.

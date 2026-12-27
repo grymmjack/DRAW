@@ -116,6 +116,8 @@ END TYPE
 REDIM SHARED VEC_O(1 TO 32) AS VEC_OBJ
 DIM SHARED VEC_N AS LONG
 DIM SHARED VEC_W AS LONG, VEC_H AS LONG ' the picture's size
+DIM SHARED VEC_AA AS INTEGER             ' drawn with soft edges: 0 / 1, -1 = its SVG does not say (draw:aa on <svg>)
+VEC_AA = -1
 DIM SHARED VEC_NEXT AS LONG             ' the next object's id
 DIM SHARED VEC_ERR AS STRING            ' why VEC_read% failed
 DIM SHARED VEC_SKIP AS STRING           ' what VEC_read% left out: "<text> <image>"

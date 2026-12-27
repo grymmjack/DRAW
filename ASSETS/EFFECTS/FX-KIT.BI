@@ -17,6 +17,8 @@
 ''   FX_ORIG(i)     the picture as it came (PX changes as the effect works)
 ''   W&, H&         its size
 ''   FX_PREVIEW%    TRUE in the dialog's preview (a crop of a big picture: do less, if you like)
+''   FX_AA%         FALSE when its ANTI-ALIAS box is off ('$UX:INPUT ANTIALIAS CHECK TRUE "ANTI-ALIAS";
+''                  it starts as DRAW's AA button): FX_Cov! then gives whole pixels
 ''   FX_FG~&, FX_BG~&  DRAW's foreground and background colours
 '' and the routines in FX-KIT.BM: reading inputs, colours and blending, seeded noise
 '' (value, Perlin, fBm, turbulence, ridged, Worley), ramps as tables (FX_RampLut / FX_RampAt),
@@ -25,7 +27,7 @@
 '' Run by hand (no DRAW_INPUT) it works on a test picture and writes OUTPUT.PNG.
 
 $CONSOLE:ONLY
-DIM SHARED OUTPUT$, IN_FILE$, SRC&, W&, H&, FX_PREVIEW%, FX_FG~&, FX_BG~&
+DIM SHARED OUTPUT$, IN_FILE$, SRC&, W&, H&, FX_PREVIEW%, FX_FG~&, FX_BG~&, FX_AA%
 DIM SHARED FX_PERM(0 TO 2047) AS LONG ' the noise's shuffled table (FX_SetSeed)
 DIM SHARED FX_W2!, FX_WID&, FX_WX!, FX_WY! ' FX_Worley's second distance, the nearest point's id and place
 DIM SHARED FX_HASCLEAR% ' TRUE when the picture has a see-through pixel (else its border is the shape's edge)
@@ -42,6 +44,7 @@ REDIM SHARED FX_ORIG(0 TO W& * H& - 1) AS _UNSIGNED LONG
 REDIM SHARED FX_DIN(0) AS SINGLE, FX_DOUT(0) AS SINGLE ' FX_Distances fills them
 FX_GetPixels SRC&, PX()
 FX_GetPixels SRC&, FX_ORIG()
+FX_AA% = (LEN(ENVIRON$("DRAW_ANTIALIAS")) = 0 _ORELSE VAL(ENVIRON$("DRAW_ANTIALIAS")) <> 0) ' (not said: soft, as it was before there was a box)
 FX_PREVIEW% = (VAL(ENVIRON$("DRAW_PREVIEW")) <> 0)
 IF LEN(ENVIRON$("DRAW_DO_FG")) THEN
     FX_FG~& = VAL(ENVIRON$("DRAW_DO_FG")): FX_BG~& = VAL(ENVIRON$("DRAW_DO_BG"))

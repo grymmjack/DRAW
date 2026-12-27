@@ -21,6 +21,7 @@ CONST TRANSFORM_ACT_SHEAR       = 329
 CONST TRANSFORM_ACT_FLYOUT      = 330
 
 CONST TRANSFORM_FLYOUT_ITEMS = 5
+CONST TRANSFORM_LIVE_MAX = 40000 ' anti-aliasing: up to this many px the smooth resample keeps up with a drag
 
 ' ---- Transform modes ----
 CONST TRANSFORM_MODE_SCALE       = 1

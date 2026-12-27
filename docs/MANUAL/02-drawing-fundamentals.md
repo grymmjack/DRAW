@@ -47,7 +47,7 @@ The two beginner tools you'll meet first are the **Brush** (`B`) for freehand st
 | Brush | ![brush](../../ASSETS/THEMES/DEFAULT/IMAGES/TOOLBOX/brush.png) | `B` | Drag to paint a continuous stroke. |
 | Dot | ![dot](../../ASSETS/THEMES/DEFAULT/IMAGES/TOOLBOX/dot.png) | `D` | Click to stamp one pixel (or one brush footprint). |
 
-**Brush size** runs from 1 to 50 pixels and is adjusted with `[` (smaller) and `]` (larger). The **brush shape** toggles between circle and square with `\`. To preview the current footprint and color before committing, hold the backtick key (`` ` ``).
+**Brush size** runs from 1 to 50 pixels and is adjusted with `[` (smaller) and `]` (larger). The **brush shape** toggles between circle and square with `\`. With AA on both get soft edges; a square one stays crisp where its stroke runs level or upright. To preview the current footprint and color before committing, hold the backtick key (`` ` ``).
 
 DRAW follows the universal "left = foreground, right = background" convention. **Left-click paints with the FG color**, **right-click paints with the BG color**. Holding `Shift` while drawing constrains the stroke to a perfectly horizontal or vertical axis. Holding `Shift` and right-clicking draws a **connecting line** from the previous click to the current position — invaluable for stitching together long straight lines without ever touching the Line tool.
 
@@ -85,11 +85,24 @@ Every slider has a number beside it: click it, type and press `Enter` (sums like
 
 Opacity by pressure shows live as you draw. Going over the same spot again never builds the paint up past the strongest pressure you used there.
 
+**The anti-aliasing button.** The AA button in the toolbox (also **Edit → ANTI-ALIASING**) turns soft edges on or off everywhere at once: the drawing tools, new vector objects and new text, the Warp tool, a scaled CLONE copy, and the Magic Wand's edge. Each of those keeps its own setting, so you can still change one by itself afterwards; the next press of the button sets them all again. When the current layer is a vector, text, 3D or clip layer, the button also shows and changes that layer, and one undo takes that back. Your other layers keep the look they have, and so does a picture you made before: each of those layers remembers its own setting in the .draw file. A layer with keyframe lanes remembers one for how its lanes turn and scale it; the button on that layer sets it as well. Turning PIXEL PERFECT on turns anti-aliasing off, and the other way round.
+
+Right-click the button for its menu:
+
+- **ANTI-ALIASING**: the same as pressing the button.
+- **PALETTE ONLY**: soft edges use only the colors in your palette. Where paint meets paint, the in-between pixel takes the palette color closest to the mix. Where paint meets nothing, there is no in-between: a pixel that is at least half covered is solid, the rest stay clear. The Spray tool sprays plain dots instead of its soft airbrush. The button shows three small color chips while this is on. It's also at **Edit → ANTI-ALIASING: PALETTE ONLY**.
+
+With anti-aliasing on, making something exactly 2, 3, 4 or more times as big keeps its pixels crisp. Every other size is smoothed.
+
+The **Fill** tool runs in under soft edges when anti-aliasing is on, so no pale rim is left between a smooth shape and the new color. TOLERANCE works as before.
+
+With a 1 px brush, a stroke is smooth and a single click is one solid pixel.
+
 With **Antialias** on and a round brush, a pen stroke sizes smoothly through every width - 1, 2, 3, 4 px and the fractions between - instead of jumping between odd sizes, and thin parts of the stroke (down to 1px) stay soft-edged. Overlapping parts of one stroke never darken each other. With Antialias off, pen strokes stay crisp whole-pixel circles.
 
 Mouse strokes get the same treatment: with **Antialias** on and a round brush, a stroke keeps soft edges however much it overlaps itself. It follows the pointer's exact position between pixels (at a display scale of 2 or more, and when zoomed in), and its path rounds off the one-pixel steps of slow movement. Thick lines from the Line, Rectangle, Polygon, Bezier and smart-shape tools are drawn as one smooth shape, and soft edges on a transparent layer no longer turn dark. Curves - thick Ellipse outlines, Bezier curves and smart-shape arcs - follow their exact path rather than the nearest whole pixels, so their edges stay smooth instead of stepping.
 
-With **Antialias** on, **Edit > Transform** (Scale, Rotate, Shear, Distort, Perspective) resamples smoothly (bicubic) instead of picking the nearest pixel, so rotated and scaled art keeps soft, even edges; shrinking averages the pixels it covers. While you drag a handle the preview uses the quick nearest-pixel version and sharpens when you let go. With Antialias off, transforms stay pixel-exact for pixel art.
+With **Antialias** on, **Edit > Transform** (Scale, Rotate, Shear, Distort, Perspective) resamples smoothly (bicubic) instead of picking the nearest pixel, so rotated and scaled art keeps soft, even edges; shrinking averages the pixels it covers. Exactly 2x, 3x and so on stays crisp. While you drag a handle the preview uses the quick nearest-pixel version and sharpens when you let go. With Antialias off, transforms stay pixel-exact for pixel art.
 
 Rounded smart shapes (rounded rectangle, tab, pill, Pac-Man) follow their exact curves with **Antialias** on, solid dice and 3D text get smooth face edges, and the divider lines of the Rectangle and Ellipse tools (and the Line tool's spokes) are drawn with your brush size and softened like the outline. Zoomed out below 100%, the canvas view averages the pixels each screen pixel covers, so thin lines and fine detail stay visible instead of breaking up. The Advanced Color Picker's hue ring, triangle and markers are always drawn smooth.
 

@@ -15,6 +15,7 @@
 '$UX:INPUT COLORS SELECT ICE|GLACIER|CRYSTAL|SHAPE|FG|COLOUR ICE "COLOURS"
 '$UX:INPUT C1 COLOR #A8DCF8 "COLOUR"
 '$UX:INPUT SEED RANGE 1 999 1 1 "SEED"
+'$UX:INPUT ANTIALIAS CHECK TRUE "ANTI-ALIAS"
 '$INCLUDE:'../FX-KIT.BI'
 
 DIM lenP!, thick!, cnt!, variety!, coat!, bend!, opac!, cols$
@@ -156,10 +157,10 @@ SUB IC_Spike (x!, y!, wid!, ln!, bend!, c~&, IA() AS SINGLE, IL() AS SINGLE, IC(
             FOR xx& = INT(cx! - hw! - 1) TO INT(cx! + hw! + 1)
                 IF xx& >= 0 _ANDALSO xx& < W& THEN
                     d! = ABS(xx& + 0.5 - cx!)
-                    cov! = FX_Clamp!(hw! + 0.5 - d!, 0, 1)
+                    cov! = FX_Cov!(hw! + 0.5 - d!)
                     ' where it flares, only under the shape (not past the end of an edge)
                     IF cov! > 0 _ANDALSO d! > hb! - 0.5 THEN ' (the flare: only under the shape)
-                        IF IC_Under%(xx&, yy&, INT(ln! * 0.2) + 4) = 0 THEN cov! = FX_Clamp!(hb! + 0.5 - d!, 0, 1)
+                        IF IC_Under%(xx&, yy&, INT(ln! * 0.2) + 4) = 0 THEN cov! = FX_Cov!(hb! + 0.5 - d!)
                     END IF
                     IF cov! > 0 THEN
                         i& = yy& * W& + xx&

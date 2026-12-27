@@ -15,7 +15,7 @@ $INCLUDEONCE
 ' An empty picture of w x h pixels.
 SUB VEC_clear (w AS LONG, h AS LONG)
     REDIM VEC_O(1 TO 32) AS VEC_OBJ
-    VEC_N = 0: VEC_NEXT = 1: VEC_W = w: VEC_H = h: VEC_ERR = "": VEC_SKIP = ""
+    VEC_N = 0: VEC_NEXT = 1: VEC_W = w: VEC_H = h: VEC_ERR = "": VEC_SKIP = "": VEC_AA = -1
 END SUB
 
 ''
@@ -1587,7 +1587,7 @@ FUNCTION VEC_svg$ (flags AS INTEGER)
     NEXT i
     DO WHILE n > 0: n = n - 1: part(VEC_N + 1) = part(VEC_N + 1) + _IIF(LEN(nl), SPACE$(n * 2 + 2), "") + "</g>" + nl: LOOP
     head = "<svg xmlns=" + q + "http://www.w3.org/2000/svg" + q
-    IF flags AND VEC_SVG_DRAW THEN head = head + " xmlns:draw=" + q + VEC_NS + q
+    IF flags AND VEC_SVG_DRAW THEN head = head + " xmlns:draw=" + q + VEC_NS + q + _IIF(VEC_AA >= 0, VEC_at$("draw:aa", _TOSTR$(VEC_AA)), "")
     head = head + " width=" + q + _TRIM$(STR$(VEC_W)) + q + " height=" + q + _TRIM$(STR$(VEC_H)) + q + " viewBox=" + q + "0 0" + STR$(VEC_W) + STR$(VEC_H) + q + ">" + nl
     VEC_sb_clear
     VEC_sb_add head
@@ -1832,10 +1832,30 @@ FUNCTION VEC_read% (t AS STRING, fitW AS LONG, fitH AS LONG)
     tg = MID$(t, p, q - p + 1)
     m = VEC_frame$(tg, fitW, fitH, w, h): IF LEN(m) = 0 THEN EXIT FUNCTION
     VEC_W = w: VEC_H = h
+    VEC_AA = VEC_aa_of%(tg)
     VEC_css_read t
     VEC_read_els t, q + 1, m, VEC_decl$(tg, "svg", ""), 0, 0
     IF VEC_N = 0 _ANDALSO LEN(VEC_SKIP) > 0 THEN VEC_ERR = "nothing DRAW can edit (left out: " + VEC_SKIP + ")": EXIT FUNCTION
     VEC_read% = -1
+END FUNCTION
+
+''
+' What the <svg> tag of t says about soft edges (draw:aa): 0, 1, -1 = nothing.
+FUNCTION VEC_aa_of% (t AS STRING)
+    DIM a AS LONG, p AS LONG
+    VEC_aa_of% = -1
+    p = INSTR(t, "<svg"): IF p = 0 THEN EXIT FUNCTION
+    a = INSTR(p, t, " draw:aa=")
+    IF a > 0 _ANDALSO a < INSTR(p, t, ">") THEN VEC_aa_of% = ABS(MID$(t, a + 10, 1) <> "0")
+END FUNCTION
+
+''
+' SVG text t with v (0 / 1) as its draw:aa.
+FUNCTION VEC_aa_in$ (t AS STRING, v AS INTEGER)
+    DIM p AS LONG, a AS LONG
+    p = INSTR(t, "<svg"): IF p = 0 THEN VEC_aa_in$ = t: EXIT FUNCTION
+    IF VEC_aa_of%(t) >= 0 THEN a = INSTR(p, t, " draw:aa="): VEC_aa_in$ = LEFT$(t, a + 9) + CHR$(48 + v) + MID$(t, a + 11): EXIT FUNCTION
+    VEC_aa_in$ = LEFT$(t, p + 3) + _IIF(INSTR(t, "xmlns:draw=") = 0, VEC_at$("xmlns:draw", VEC_NS), "") + VEC_at$("draw:aa", CHR$(48 + v)) + MID$(t, p + 4)
 END FUNCTION
 
 ''

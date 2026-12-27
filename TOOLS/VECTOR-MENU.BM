@@ -13,16 +13,9 @@ $INCLUDEONCE
 ' =============================================================================
 
 ''
-' TRUE when this document's vector layers are drawn with soft edges.
+' TRUE when the objects in memory (VEC_O) are drawn with soft edges: their layer's own value.
 FUNCTION VECM_aa%
-    IF VECM.aa < 0 THEN VECM_aa% = (CFG.VECTOR_ANTIALIAS% <> 0) ELSE VECM_aa% = (VECM.aa <> 0)
-END FUNCTION
-
-''
-' What the ANTI-ALIASING button / menu row shows: on a vector layer the document's vector
-' anti-aliasing, elsewhere the brushes'.
-FUNCTION VECM_aa_now%
-    IF VECX_is%(CURRENT_LAYER%) THEN VECM_aa_now% = VECM_aa% ELSE VECM_aa_now% = (CFG.ANTIALIAS% <> 0)
+    IF VEC_AA < 0 THEN VECM_aa% = (CFG.VECTOR_ANTIALIAS% <> 0) ELSE VECM_aa% = (VEC_AA <> 0)
 END FUNCTION
 
 ''
@@ -38,17 +31,27 @@ FUNCTION VECM_style$
 END FUNCTION
 
 ''
-' Every frame: the vector layers drawn again when the anti-aliasing they should have is not
-' the one they were drawn with (the button, Settings, a document from elsewhere).
+' Every frame: a vector layer that does not say how its edges are (a document from before each
+' layer had its own) gets what it was drawn with; all drawn again when that is not known.
 SUB VECM_tick
-    DIM i AS INTEGER, a AS INTEGER
-    a = ABS(VECM_aa%)
-    IF a = VECM.drew THEN EXIT SUB
-    VECM.drew = a
-    FOR i = 1 TO MAX_LAYERS
-        IF VECX_is%(i) THEN VECX_render i
+    DIM i AS INTEGER, v AS INTEGER
+    FOR i = 1 TO CLAY_N
+        IF CLAY(i).layerId _ANDALSO CLAY(i).kind = CLAY_KIND_VECTOR THEN
+            IF VEC_aa_of%(CLAY_VALS(i)) < 0 _ANDALSO LEN(CLAY_VALS(i)) > 0 THEN
+                v = VECM.aa: IF v < 0 THEN IF VECM.drew < 2 THEN v = VECM.drew ELSE v = ABS(CFG.VECTOR_ANTIALIAS% <> 0)
+                CLAY_VALS(i) = VEC_aa_in$(CLAY_VALS(i), v)
+            END IF
+        END IF
     NEXT i
-    SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+    VECM.aa = -1
+    IF VECM.drew = 3 THEN EXIT SUB
+    IF VECM.drew = 2 THEN
+        FOR i = 1 TO MAX_LAYERS
+            IF VECX_is%(i) THEN VECX_render i
+        NEXT i
+        SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+    END IF
+    VECM.drew = 3
 END SUB
 
 SUB VECM_new_document
@@ -58,10 +61,14 @@ END SUB
 ''
 ' The .draw's "drVe" data: VE01, then KEY=value lines ("" = nothing of its own).
 FUNCTION VECM_chunk$
-    DIM s AS STRING, i AS INTEGER, n AS INTEGER
-    FOR i = 1 TO MAX_LAYERS: n = n - VECX_is%(i): NEXT i
-    IF n THEN s = "DREW=" + _TRIM$(STR$(VECM.drew)) + CHR$(10) ' (its pixels are in the file)
-    IF VECM.aa >= 0 THEN s = s + "AA=" + _TRIM$(STR$(VECM.aa)) + CHR$(10)
+    DIM s AS STRING, i AS INTEGER, n AS INTEGER, soft AS INTEGER
+    FOR i = 1 TO MAX_LAYERS
+        IF VECX_is%(i) THEN n = n + 1: soft = soft - VECX_aa%(i)
+    NEXT i
+    ' its pixels are in the file: nothing to draw again. (AA: for a DRAW from before each layer
+    ' had its own, when they are all the same.)
+    IF n THEN s = "DREW=" + _IIF(soft * 2 > n, "1", "0") + CHR$(10)
+    IF n > 0 _ANDALSO (soft = 0 _ORELSE soft = n) THEN s = s + "AA=" + _IIF(soft, "1", "0") + CHR$(10)
     IF VECM.mode >= 0 THEN s = s + "MODE=" + _TRIM$(STR$(VECM.mode)) + CHR$(10)
     IF LEN(VECM_CSS) THEN s = s + "STYLE=" + VECM_CSS + CHR$(10)
     IF LEN(s) THEN VECM_chunk$ = "VE01" + s
@@ -234,7 +241,7 @@ SUB VECM_register_menu (root AS INTEGER)
     MENUBAR_register_submenu_child "KEEP DRAW DATA IN SVG FILES", "", root, VSV_ACT_DRAW, c: MENUBAR_last_checkbox VSV_ACT_DRAW
     MENUBAR_register_item "---", "", root, 0, FALSE, TRUE
     MENUBAR_register_item "ANTI-ALIASING", "", root, 958, TRUE, FALSE
-    MENUBAR_register_item "ANTI-ALIASING AS IN SETTINGS", "", root, VECM_ACT_AA_GLOBAL, TRUE, FALSE
+    MENUBAR_register_item "ANTI-ALIASING: ALL VECTOR LAYERS LIKE THIS", "", root, VECM_ACT_AA_GLOBAL, FALSE, FALSE
     MENUBAR_register_item "RIPSCRIP PREVIEW", "", root, VRP_ACT_PREVIEW, TRUE, FALSE
     MENUBAR_register_item "SNAP TO PIXELS", "", root, VECM_ACT_SNAP, TRUE, FALSE
     MENUBAR_register_item "SNAP SELECTION TO PIXELS", "", root, VECM_ACT_SNAP_SEL, FALSE, FALSE
@@ -323,7 +330,7 @@ SUB VECM_register_commands
     CMD_register "Vector: Stroke Cut Edges (toggle)", "", CMD_CAT_LAYER, VECM_ACT_CUT
     CMD_register "Vector: Snap to Pixels (toggle)", "", CMD_CAT_LAYER, VECM_ACT_SNAP
     CMD_register "Vector: Snap Selection to Pixels (the selected nodes or objects)", "", CMD_CAT_LAYER, VECM_ACT_SNAP_SEL
-    CMD_register "Vector: Anti-Aliasing as in Settings", "", CMD_CAT_LAYER, VECM_ACT_AA_GLOBAL
+    CMD_register "Vector: Anti-Aliasing, All Vector Layers Like This One", "", CMD_CAT_LAYER, VECM_ACT_AA_GLOBAL
     CMD_register "Vector: Settings...", "", CMD_CAT_LAYER, VECM_ACT_SETTINGS
     CMD_register "Direct Select Tool (nodes of vector objects)", "A", CMD_CAT_TOOL, VECD_ACT_TOOL
     CMD_register "Vector: Node Type Cusp", "Shift+C", CMD_CAT_LAYER, VECD_ACT_CUSP
@@ -399,7 +406,6 @@ FUNCTION VECM_checked% (act AS INTEGER)
         CASE VSV_ACT_DRAW: VECM_checked% = (CFG.VECTOR_SVG_DRAW% <> 0)
         CASE VECM_ACT_CUT: VECM_checked% = (CFG.VECTOR_CUT_STROKED% <> 0)
         CASE VECM_ACT_SNAP: VECM_checked% = (CFG.VECTOR_SNAP% <> 0)
-        CASE VECM_ACT_AA_GLOBAL: VECM_checked% = (VECM.aa < 0)
         CASE VECS_ACT_CAP TO VECS_ACT_DASH_LAST, VECS_ACT_ALIGN TO VECS_ACT_ALIGN + 2: VECM_checked% = VECS_checked%(act)
         CASE VECD_ACT_HANDLES: VECM_checked% = (VECD.hideH = 0)
         CASE VGR_ACT_SHAPE TO VGR_ACT_LAST: VECM_checked% = VGR_on%(act)
@@ -422,7 +428,7 @@ FUNCTION VECM_enabled% (act AS INTEGER)
 END FUNCTION
 
 SUB VECM_action (act AS INTEGER)
-    DIM i AS LONG
+    DIM i AS LONG, v AS INTEGER, n AS INTEGER
     SELECT CASE act
         CASE VECM_ACT_MERGE, VECM_ACT_OBJECT
             VECM.mode = act - VECM_ACT_MERGE: CANVAS_DIRTY% = TRUE
@@ -453,8 +459,11 @@ SUB VECM_action (act AS INTEGER)
             SNP_said VECM_ACT_SNAP
         CASE VECM_ACT_SNAP_SEL: VECD_snap_sel
         CASE VECM_ACT_AA_GLOBAL
-            VECM.aa = -1: CANVAS_DIRTY% = TRUE
-            STATUS_flash "VECTOR ANTI-ALIASING AS IN SETTINGS: " + _IIF(VECM_aa%, "ON", "OFF")
+            v = VECX_aa%(CURRENT_LAYER%)
+            HISTORY_begin_group
+            FOR i = 1 TO MAX_LAYERS: n = n - VECX_aa_put%(i, v): NEXT i
+            HISTORY_end_group
+            STATUS_flash "ANTI-ALIASING " + _IIF(v, "ON", "OFF") + ": " + _IIF(n = 0, "ALL VECTOR LAYERS ALREADY", _TOSTR$(n) + _IIF(n = 1, " LAYER CHANGED", " LAYERS CHANGED"))
         CASE VECM_ACT_SETTINGS: SETTINGS_open_at SETTINGS_TAB_VECTOR, ""
         CASE VECD_ACT_TOOL TO VECD_ACT_LAST: VECD_action act ' Direct Select (TOOLS/VECTOR-DIRECT)
         CASE VGR_ACT_TOOL TO VGR_ACT_LAST, VGT_ACT_TOOL TO VGT_ACT_STOP: VGR_action act ' the Gradient tool (TOOLS/VECTOR-GRAD)
@@ -484,14 +493,6 @@ END SUB
 FUNCTION VECM_scope_name$ (n AS INTEGER)
     VECM_scope_name$ = _TRIM$(MID$("THIS LAYER           ALL VECTOR LAYERS    VECTOR + PIXEL LAYERS", n * 21 + 1, 21))
 END FUNCTION
-
-''
-' The ANTI-ALIASING command (958) on a vector layer: the document's own value.
-SUB VECM_aa_toggle
-    VECM.aa = _IIF(VECM_aa%, 0, 1)
-    CANVAS_DIRTY% = TRUE
-    STATUS_flash "THIS DOCUMENT'S VECTOR LAYERS: " + _IIF(VECM.aa, "ANTI-ALIASED", "HARD PIXEL EDGES")
-END SUB
 
 ' =============================================================================
 ' THE RIGHT-CLICK MENU

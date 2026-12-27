@@ -18,6 +18,7 @@
 '$UX:INPUT C1 COLOR #3080FF "COLOUR"
 '$UX:INPUT ANGLE RANGE 0 359 135 1 "LIGHT ANGLE"
 '$UX:INPUT SEED RANGE 1 999 1 1 "SEED"
+'$UX:INPUT ANTIALIAS CHECK TRUE "ANTI-ALIAS"
 '$INCLUDE:'../FX-KIT.BI'
 
 DIM sz!, variety!, cover!, wob!, onShape%, refr!, edge!, shine!, shadow!, cols$, tintC~&, tintA!
@@ -147,7 +148,7 @@ SUB WD_Drop (x!, y!, r!, ph!, wob!, refr!, edge!, shine!, lx!, ly!, tintC~&, tin
                 th! = _ATAN2(dy!, dx!)
                 ' a not-quite-round outline
                 re! = r! * (1 + wob! * (0.1 * SIN(2 * th! + ph!) + 0.06 * SIN(3 * th! + ph! * 1.7)))
-                cov! = FX_Clamp!(re! - d! + 0.5, 0, 1)
+                cov! = FX_Cov!(re! - d! + 0.5)
                 IF cov! > 0 THEN
                     q! = FX_Clamp!(d! / re!, 0, 0.999)
                     ' a flattened dome: steep only at its rim
