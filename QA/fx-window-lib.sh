@@ -29,6 +29,8 @@ fx_read() {
 fx_v() { sed -n "s/^FXWV $1=//p" <<< "$FX"; }
 fx_f() { awk -v l="$1" -v n="$2" '$1 == l { print $(n + 1); exit }' <<< "$FX"; }
 fx_box() { BX=""; read -r _ _ BX BY BW BH <<< "$(grep -m1 "^FXWB $1 " <<< "$FX")"; [[ -n "$BX" ]]; }
+# the control must be there: a slow machine has the window up before its list is written
+fx_need() { local i; for i in $(seq 1 40); do fx_box "$1" && return 0; sleep 0.1; fx_read; done; return 1; }
 fx_idle() { local i; for i in $(seq 1 30); do fx_read; [[ "$FX_ON" == 0 || "$(fx_f FXWR 2)" == 0 ]] && return 0; sleep 0.1; done; return 1; }
 # After OK: the window is gone and the canvas drawn again (a slow machine is still at it when
 # the clock says so: effect-colorize on the Mac compared the picture from before)
@@ -42,15 +44,15 @@ fx_open() {
     [[ "$FX_ON" == 1 && ( -z "${2:-}" || "$FX" == "FXW 1 $2"* ) ]] || { fail "$1: the window did not open"; return 1; }
     fx_idle
 }
-fx_click() { fx_box "$1" || { fail "no $1 in the window"; return 1; }; click $(( BX + BW / 2 )) $(( BY + BH / 2 )); wait_for 0.3 "$1"; fx_idle; [[ "$1" == OK ]] && { local i; for i in $(seq 1 80); do [[ "$FX_ON" == 0 ]] && break; sleep 0.1; fx_read; done; }; return 0; } # (OK: until it is applied)
-fx_dbl() { fx_box "$1" || { fail "no $1 in the window"; return 1; }; double_click $(( BX + ${2:-8} )) $(( BY + BH / 2 )); wait_for 0.3 "$1 twice"; fx_idle; }
-fx_slide() { fx_box "$1" || { fail "no $1 in the window"; return 1; }; click $(( BX + BW * $2 / 100 )) $(( BY + BH / 2 )); wait_for 0.3 "$1"; fx_idle; }
+fx_click() { fx_need "$1" || { fail "no $1 in the window"; return 1; }; click $(( BX + BW / 2 )) $(( BY + BH / 2 )); wait_for 0.3 "$1"; fx_idle; [[ "$1" == OK ]] && { local i; for i in $(seq 1 80); do [[ "$FX_ON" == 0 ]] && break; sleep 0.1; fx_read; done; }; return 0; } # (OK: until it is applied)
+fx_dbl() { fx_need "$1" || { fail "no $1 in the window"; return 1; }; double_click $(( BX + ${2:-8} )) $(( BY + BH / 2 )); wait_for 0.3 "$1 twice"; fx_idle; }
+fx_slide() { fx_need "$1" || { fail "no $1 in the window"; return 1; }; click $(( BX + BW * $2 / 100 )) $(( BY + BH / 2 )); wait_for 0.3 "$1"; fx_idle; }
 fx_type() {
-    fx_box "N_$1" || { fail "no number box for $1"; return 1; }
+    fx_need "N_$1" || { fail "no number box for $1"; return 1; }
     click $(( BX + 8 )) $(( BY + BH / 2 )); wait_for 0.2 "in the box"
     key ctrl+a; type_text "$2"; key Tab; wait_for 0.3 "$1 = $2"; fx_idle
 }
-fx_shot() { fx_box "$1" || { fail "no $1 in the window"; return 1; }; snap_region "$BX" "$BY" "$BW" "$BH" "$2"; }
+fx_shot() { fx_need "$1" || { fail "no $1 in the window"; return 1; }; snap_region "$BX" "$BY" "$BW" "$BH" "$2"; }
 fx_reset() { fx_click RESET; }
 fx_again() { draw_quit; draw_settle; rm -f "$FX_DUMPF"; draw_launch 15; wait_for 1.0 "DRAW up"; assert_no_crash; }
 fx_own_data() {
