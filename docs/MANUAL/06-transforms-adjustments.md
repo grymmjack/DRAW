@@ -181,10 +181,10 @@ effect opens in the [effect window](#the-effect-window). Effects apply per-layer
 alpha where appropriate, and undo in a single `Ctrl+Z`.
 
 - **ADJUST →** Gamma, Sepia, Threshold, Colorize, Gradient Map, Solarize, Duotone / Tritone
-- **STYLIZE →** Glow, Film Grain, Vignette, Outline / Stroke, Edge Detect (Sobel), Grow / Shrink (dilate / erode), Chromatic Aberration, **Emboss** (with a **Light Angle**), Wind
+- **STYLIZE →** Glow, Film Grain, Vignette (black, or any **COLOR**), Outline / Stroke, Edge Detect (Sobel), Grow / Shrink (dilate / erode), Chromatic Aberration, **Emboss** (with a **Light Angle**), Wind
 - **LAYER FX →** **Drop Shadow** (Distance / **Angle** / Softness / Opacity), Perspective Shadow (Length / **Cast Angle**), **Bevel** (Height / Strength / **Light Angle** / Direction), Outer Glow, Inner Glow, Chrome / Metallic
 - **DISTORT →** Wave / Ripple, Twirl, Pinch / Bulge (spherize), Kaleidoscope (auto mandala)
-- **PIXELATE →** Crystallize, Stained Glass, Mosaic / Tessellate, Extrude, Pointillize
+- **PIXELATE →** Crystallize, Stained Glass, Mosaic / Tessellate (**USE CUSTOM SIZE** gives tiles their own width and height), Extrude, Pointillize
 - **NOISE →** Add Noise, Median / Despeckle, Dust & Scratches
 - **RENDER, SHAPE, TEXTURE and more →** effects that are programs you can read and change: Clouds, Fire, Glass, Wood, Brick Wall and many others ([Chapter 23](23-code-layers.md)). They need QB64-PE on your computer.
 

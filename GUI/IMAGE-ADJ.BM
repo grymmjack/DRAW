@@ -1463,11 +1463,12 @@ END FUNCTION
 ' @param grout     INTEGER 0 = none, 1 = 1px dark grout between tiles
 ' @return LONG  New mosaic image handle
 '
-FUNCTION IMAGE_ADJ_mosaic& (sourceImg AS LONG, tile AS INTEGER, grout AS INTEGER, groutSz AS INTEGER, groutColor AS _UNSIGNED LONG, shape AS INTEGER, seed AS INTEGER)
+FUNCTION IMAGE_ADJ_mosaic& (sourceImg AS LONG, tile AS INTEGER, ownH AS INTEGER, grout AS INTEGER, groutSz AS INTEGER, groutColor AS _UNSIGNED LONG, shape AS INTEGER, seed AS INTEGER)
     IF NOT (sourceImg& < -1) THEN IMAGE_ADJ_mosaic& = 0 : EXIT FUNCTION
     IF tile% < 2 THEN tile% = 2
+    DIM tv AS INTEGER : tv% = _IIF(ownH% > 0, _MAX(2, ownH%), tile%) ' (a tile's height; ownH = CUSTOM SIZE)
     DIM moGs AS INTEGER : moGs% = groutSz% : IF moGs% < 1 THEN moGs% = 1
-    IF moGs% > tile% - 1 THEN moGs% = tile% - 1        ' leave at least 1px of tile
+    IF moGs% > _MIN(tile%, tv%) - 1 THEN moGs% = _MIN(tile%, tv%) - 1        ' leave at least 1px of tile
     DIM moGr AS INTEGER, moGg AS INTEGER, moGb AS INTEGER
     moGr% = _RED32(groutColor~&) : moGg% = _GREEN32(groutColor~&) : moGb% = _BLUE32(groutColor~&)
 
@@ -1481,10 +1482,10 @@ FUNCTION IMAGE_ADJ_mosaic& (sourceImg AS LONG, tile AS INTEGER, grout AS INTEGER
     resM = _MEMIMAGE(result&)
 
     DIM cols  AS LONG, rows AS LONG
-    cols& = (moW& + tile% - 1) \ tile% : rows& = (moH& + tile% - 1) \ tile%
+    cols& = (moW& + tile% - 1) \ tile% : rows& = (moH& + tv% - 1) \ tv%
     IF cols& < 1 THEN cols& = 1
     IF rows& < 1 THEN rows& = 1
-    DIM tileH AS INTEGER : tileH% = tile% \ 2 : IF tileH% < 2 THEN tileH% = 2
+    DIM tileH AS INTEGER : tileH% = _IIF(ownH% > 0, tv%, tile% \ 2) : IF tileH% < 2 THEN tileH% = 2
     DIM rowsH AS LONG    : rowsH& = (moH& + tileH% - 1) \ tileH%
 
     ' cell-ID map + per-cell colour accumulators. maxCells covers the fullest case
@@ -1509,12 +1510,12 @@ FUNCTION IMAGE_ADJ_mosaic& (sourceImg AS LONG, tile AS INTEGER, grout AS INTEGER
             FOR gx& = 0 TO cols& - 1
                 si&        = gy& * cols& + gx&
                 seedX(si&) = gx& * tile% + tile% / 2.0
-                seedY(si&) = gy& * tile% + tile% / 2.0
+                seedY(si&) = gy& * tv% + tv% / 2.0
                 IF shape% = MOSAIC_SHAPE_HEX THEN
                     IF (gy& AND 1) = 1 THEN seedX(si&) = seedX(si&) + tile% / 2.0
                 ELSE
                     seedX(si&) = seedX(si&) + (IMGADJ_cell_jitter!(gx&, gy&, seed%, 11) - 0.5) * tile% * jit!
-                    seedY(si&) = seedY(si&) + (IMGADJ_cell_jitter!(gx&, gy&, seed%, 37) - 0.5) * tile% * jit!
+                    seedY(si&) = seedY(si&) + (IMGADJ_cell_jitter!(gx&, gy&, seed%, 37) - 0.5) * tv% * jit!
                 END IF
             NEXT gx&
         NEXT gy&
@@ -1531,18 +1532,18 @@ FUNCTION IMAGE_ADJ_mosaic& (sourceImg AS LONG, tile AS INTEGER, grout AS INTEGER
                 CASE MOSAIC_SHAPE_RECT
                     id& = (y& \ tileH%) * cols& + (x& \ tile%)
                 CASE MOSAIC_SHAPE_TRIANGLE
-                    lx& = x& MOD tile% : ly& = y& MOD tile%
-                    id& = ((y& \ tile%) * cols& + (x& \ tile%)) * 2
-                    IF lx& + ly& >= tile% THEN id& = id& + 1
+                    lx& = x& MOD tile% : ly& = y& MOD tv%
+                    id& = ((y& \ tv%) * cols& + (x& \ tile%)) * 2
+                    IF lx& * tv% + ly& * tile% >= CLNG(tile%) * tv% THEN id& = id& + 1
                 CASE MOSAIC_SHAPE_HEX, MOSAIC_SHAPE_VORONOI, MOSAIC_SHAPE_RANDOM
-                    bx0&   = x& \ tile% : by0& = y& \ tile%
+                    bx0&   = x& \ tile% : by0& = y& \ tv%
                     bestD! = 1E30       : best& = by0& * cols& + bx0&
                     FOR ngy& = by0& - 1 TO by0& + 1
                         IF ngy& >= 0 AND ngy& < rows& THEN
                             FOR ngx& = bx0& - 1 TO bx0& + 1
                                 IF ngx& >= 0 AND ngx& < cols& THEN
                                     si&  = ngy& * cols& + ngx&
-                                    ddx! = x& - seedX(si&) : ddy! = y& - seedY(si&)
+                                    ddx! = x& - seedX(si&) : ddy! = (y& - seedY(si&)) * tile% / tv%
                                     dd!  = ddx! * ddx! + ddy! * ddy!
                                     IF dd! < bestD! THEN bestD! = dd! : best& = si&
                                 END IF
@@ -1551,7 +1552,7 @@ FUNCTION IMAGE_ADJ_mosaic& (sourceImg AS LONG, tile AS INTEGER, grout AS INTEGER
                     NEXT ngy&
                     id& = best&
                 CASE ELSE ' SQUARE
-                    id& = (y& \ tile%) * cols& + (x& \ tile%)
+                    id& = (y& \ tv%) * cols& + (x& \ tile%)
             END SELECT
             IF id& < 0 THEN id& = 0
             IF id& >= maxCells& THEN id& = maxCells& - 1
