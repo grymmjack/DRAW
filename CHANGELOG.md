@@ -10,7 +10,7 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **The command palette**: the mouse moves the highlight, a bar at the right shows where you are in the list, and it says so when nothing is found.
 - Command names are shown in full in the command palette and CUSTOMIZE TOOLBARS; 99 of them were cut off.
 - **GRADIENT MAP can use the gradient picked in the drawer** (manual Ch. 6): tick USE THE DRAWER'S GRADIENT, and all its colors go over the picture from dark to light.
-- **Pictures to try colors on**, in `SAMPLES/COLOR-TEST`: 11 test charts with known values. `DEV/samples/fetch-photos.py` adds 34 free photographs and screenshots, with their authors and licenses.
+- **Pictures to try colors on**, in `SAMPLES/COLOR-TEST`: 11 test charts with known values and 10 free photographs and screenshots, one of each type, with their authors and licenses. `DEV/samples/fetch-photos.py` gets 24 more.
 - Fixed: [Linux] pasting text copied in another program could now and then paste the text copied before it.
 - Fixed: in the Text bar's font lists some samples stayed empty and wide ones ran out of the list until the mouse moved, and some were cut off at the bottom.
 - Fixed: panning with Space dropped the nodes chosen with Direct Select and the Fill tool's handles, and a space typed in the command palette did the same: CORNER RADIUS... could then round every corner instead of the chosen one.

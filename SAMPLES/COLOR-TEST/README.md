@@ -2,9 +2,9 @@
 
 For effects, palettes, dithers and conversions: open one, change it, compare.
 
-- **PHOTOS**: 34 free photographs and screenshots - nature, landscapes, weather, space, portraits,
-  food, art, infographics, games and programs. `CREDITS.md` says what each is good for, who made it and its license.
-  They are not in the repository: `python3 DEV/samples/fetch-photos.py` gets them from Wikimedia Commons.
+- **PHOTOS**: free photographs and screenshots, one of each type: nature, landscape, weather, space, portrait,
+  food, art, infographic, game and program. `CREDITS.md` says what each is good for, who made it and its license.
+  `python3 DEV/samples/fetch-photos.py` gets 24 more from Wikimedia Commons.
 - **CHARTS**: made by DRAW's own script (`DEV/samples/color-charts.py`), so every value in them is known.
 
 | Chart | What it shows |

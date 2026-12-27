@@ -18,6 +18,7 @@ SYSTEMS/PETSCII/          WORMY-CHRISTMAS as a .DRAW, a C64 .seq and a .petmate 
                           outline (LAYER PROPERTIES).
 
 COLOR-TEST/CHARTS/        Test charts with known colors: grays, hues, bars, skins, fine detail.
+COLOR-TEST/PHOTOS/        Free photos and screenshots, one of each type (CREDITS.md: authors, licenses).
 
 SHADERS/CHECKERS.frag     A first shader to change: open it, drag its center, press EDIT SOURCE.
 
