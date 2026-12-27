@@ -2,7 +2,7 @@
 
 Rick, 2026-12-27: "when that AA button is on in toolbox, EVERYTHING, i mean EVERYTHING gets AA if
 it's off nope ... like mesh warp, resize, scale, all the effects, etc. etc."
-Task AAEV, branch `aa-everywhere`. Status: **plan, waiting for Rick's go; nothing built.**
+Task AAEV, branch `aa-everywhere`. Rick 2026-12-27: "go with your picks, start on the switch". Status: **step 1 built** (`TOOLS/AA`).
 
 ## Decided (Rick, 2026-12-27)
 
@@ -49,7 +49,7 @@ Task AAEV, branch `aa-everywhere`. Status: **plan, waiting for Rick's go; nothin
 
 ## Steps, each with its tests, docs and a build to try
 
-1. **The switch.** One place that answers "is AA on here" and one that sets them all; right-click menu,
+1. **The switch.** (Done 2026-12-27.) One place that answers "is AA on here" and one that sets them all; right-click menu,
    Edit menu rows, the button's mark, PALETTE ONLY (`AA_PALETTE`), applied where a stroke, shape or
    transform is committed. Whole-number scaling stays crisp.
 2. **Layers remember.** Vector AA per layer, 3D and clips get the flag, `.draw` keeps it; a file without
@@ -64,6 +64,13 @@ Task AAEV, branch `aa-everywhere`. Status: **plan, waiting for Rick's go; nothin
    that draw edges use it; 3D drawn at a higher size and brought down before bands and outline.
 7. **A sweep test**: every tool and effect once with AA on (in-between colors there), once off (none, and
    the same picture as the build before), once with PALETTE ONLY (no color outside the palette).
+
+## Found on the way
+
+- The Line tool's plain 1 px line skipped AA unless a selection or a paint mode was active: fixed in step 1.
+- Step 1 keeps vector AA per document: pressed on a pixel layer, a document with vector layers keeps
+  their look, and new vector layers in it get that too. Step 2 makes it per layer.
+- The Line tool's spokes and end caps, and a transparent 1 px line: look at them in step 3.
 
 ## Risks
 

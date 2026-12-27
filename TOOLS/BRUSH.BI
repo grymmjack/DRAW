@@ -25,3 +25,4 @@ DIM SHARED PAINT_AAM_IMG AS LONG    ' the image the mask is for (0 = none)
 DIM SHARED PAINT_AAM_W   AS LONG
 DIM SHARED PAINT_AAM_H   AS LONG
 DIM SHARED PAINT_AAM_MEM AS _MEM
+DIM SHARED PAINT_AAM_BAK AS _MEM    ' PALETTE ONLY: the pixels as they were before this frame's first soft stamp there

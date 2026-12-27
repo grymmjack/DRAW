@@ -685,6 +685,7 @@ DO
     CRASH_test_error ' (a test asks for one: DRAW_TEST_ERROR)
     MUSIC_tick
     AI_JOB_tick   ' Poll any in-flight AI generation (self-throttled, no-op when idle)
+    AA_tick       ' Anti-aliasing: PALETTE ONLY and its palette (TOOLS/AA)
     VECM_tick     ' ... drawn again when their anti-aliasing changed (TOOLS/VECTOR-MENU)
     SELBAR_num_tick ' a selected smart shape's numbers in the Tool Options bar
     VECD_tick     ' ... the nodes that are selected (TOOLS/VECTOR-DIRECT)

@@ -259,6 +259,8 @@ SUB PAINT_blend_pixel (x AS INTEGER, y AS INTEGER, col AS _UNSIGNED LONG, covera
         ELSEIF cov! >= 1.0 THEN
             ' Full coverage — the same write as the PSET path (PAINT_put_px).
             PAINT_put_px x% + apW%, y% + apH%, resolvedCol~&, targetImg&
+        ELSEIF AA_PAL _ANDALSO NOT is_transparent% THEN
+            AA_pal_over x% + apW%, y% + apH%, resolvedCol~&, cov!, targetImg& ' (PALETTE ONLY)
         ELSEIF NOT is_transparent% THEN
             ' Partial coverage — straight-alpha source-over (PAINT_cover_over).
             PAINT_cover_over x% + apW%, y% + apH%, resolvedCol~&, cov!, targetImg&
@@ -328,6 +330,22 @@ SUB PAINT_aam_write (bx AS LONG, by AS LONG, col AS _UNSIGNED LONG, cov AS SINGL
     e% = INT(cov! * 255 + 0.5): IF e% > 255 THEN e% = 255
     IF e% <= m% THEN EXIT SUB
     _MEMPUT PAINT_AAM_MEM, PAINT_AAM_MEM.OFFSET + idx&, e% AS _UNSIGNED _BYTE
+    IF AA_PAL THEN
+        ' PALETTE ONLY: from the pixel as it was (a share of an already rounded color would
+        ' never reach the next one)
+        DIM bk AS _UNSIGNED LONG, oldSrc AS LONG
+        IF _MEMEXISTS(PAINT_AAM_BAK) = 0 THEN PAINT_AAM_BAK = _MEMNEW(PAINT_AAM_W * PAINT_AAM_H * 4)
+        IF m% = 0 THEN
+            oldSrc = _SOURCE: _SOURCE img&: bk = POINT(bx&, by&): _SOURCE oldSrc
+            _MEMPUT PAINT_AAM_BAK, PAINT_AAM_BAK.OFFSET + idx& * 4, bk
+        ELSE
+            _MEMGET PAINT_AAM_BAK, PAINT_AAM_BAK.OFFSET + idx& * 4, bk
+        END IF
+        _DONTBLEND img&
+        PSET (bx&, by&), aap_cover~&(col~&, e% / 255!, bk)
+        _BLEND img&
+        EXIT SUB
+    END IF
     IF e% >= 255 THEN
         PSET (bx&, by&), col~&
     ELSE
@@ -342,6 +360,7 @@ END SUB
 SUB PAINT_aam_end ()
     IF PAINT_AAM_IMG <> 0 THEN
         IF _MEMEXISTS(PAINT_AAM_MEM) THEN _MEMFREE PAINT_AAM_MEM
+        IF _MEMEXISTS(PAINT_AAM_BAK) THEN _MEMFREE PAINT_AAM_BAK
     END IF
     PAINT_AAM_IMG = 0: PAINT_AAM_W = 0: PAINT_AAM_H = 0
 END SUB
@@ -527,6 +546,7 @@ SUB PAINT_erase_pixel (x AS INTEGER, y AS INTEGER, coverage AS SINGLE)
             dstCol~& = POINT(x% + apW%, y% + apH%)
             dstA%    = _ALPHA32(dstCol~&)
             newA%    = dstA% - INT(cov! * 255.0 + 0.5)
+            IF AA_PAL THEN newA% = _IIF(cov! >= 0.5, 0, dstA%) ' (PALETTE ONLY: gone or whole)
             IF newA% < 0 THEN newA% = 0
 
             _DONTBLEND targetImg&

@@ -68,7 +68,7 @@ M0=$(md5sum "$F"); wake_draw; key ctrl+s; wait_for 1.5 "saved"; key Return; wait
 [[ "$(md5sum "$F")" != "$M0" ]] && pass "Ctrl+S wrote the .draw" || { fail "not saved"; screenshot "vector-menu-save"; }
 vx_run hard "$F" --export "$P"; is "no half-transparent pixels" "$(vx_soft "$P")" 0
 vx_relaunch "$F"; key v; wait_for 0.3 "Move"; vx_settle; is "kept in the .draw" "$(vm 1 3)" "0 0"
-vx_cmd "anti-aliasing as in settings"; vx_settle; is "AS IN SETTINGS" "$(vm 1 3)" "1 -1"
+vx_cmd "anti-aliasing as in settings"; vx_settle; is "AS IN SETTINGS (the button set those too)" "$(vm 1 3)" "0 -1"; vx_cmd "toggle anti-aliasing"; vx_cmd "anti-aliasing as in settings"; vx_settle; is "... on again" "$(vm 1 3)" "1 -1"
 # -- Settings > VECTOR --
 su_init VECTOR 13; su_open; screenshot "vector-menu-settings"
 [[ "$(su_v VECTOR_ANTIALIAS)" == [1-]* ]] && pass "anti-aliasing on by default" || fail "VECTOR_ANTIALIAS $(su_v VECTOR_ANTIALIAS)"
