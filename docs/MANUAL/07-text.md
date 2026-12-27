@@ -356,8 +356,9 @@ TEXTMODE layers are saved in `.draw` files like any other layer.
 An animation drawn on TEXTMODE layers can be exported as one animated ANSI file, as BBS ansimations were: a viewer plays it by printing it.
 
 1. Make the canvas a sprite sheet of frames (**ANIM → Frames → Create Frames from Grid**, or **File → New Animation**). Each frame must be a whole number of cells, at most **80 × 50**.
-2. Draw the frames on TEXTMODE layers (ANSI or ASCII; PETSCII is not supported). Each frame is what you see: every visible TEXTMODE layer, stacked as in **What you see is what you save** above. Frame holds from the X-sheet are kept.
-3. **ANIM → EXPORT → ANSIMATION (TEXTMODE)...** (or the command palette: *Export ANSIMATION*). The window plays the frames at the left (**PLAY** / **PAUSE**, and a slider to go anywhere), and has:
+2. `Num +` adds a frame: every TEXTMODE layer gets a copy of its characters there, and typing, cursor keys, `Home` / `End`, and row and column commands stay inside the frame you are in. **CANVAS** and **FONT** on the Text bar set the size of a frame, for every frame at once; `Ctrl+Z` takes it back in one step.
+3. Draw the frames on TEXTMODE layers (ANSI or ASCII; PETSCII is not supported). Each frame is what you see: every visible TEXTMODE layer, stacked as in **What you see is what you save** above. Frame holds from the X-sheet are kept.
+4. **ANIM → EXPORT → ANSIMATION (TEXTMODE)...** (or the command palette: *Export ANSIMATION*). The window plays the frames at the left (**PLAY** / **PAUSE**, and a slider to go anywhere), and has:
    - **FRAMES**: **ALL**, or **TAG**: just the frames of the tag selected on the X-sheet (it starts on TAG when one is selected).
    - **FORMAT**
      - **.ANS**: a single ANSI stream. Frame 1 is drawn on a cleared screen; after that, each frame writes only the cells that changed, moving the cursor the shortest way.
@@ -370,6 +371,8 @@ An animation drawn on TEXTMODE layers can be exported as one animated ANSI file,
 4. **EXPORT** asks where to save. Enter exports and Esc cancels. **RESET** puts every option back to its default.
 
 Frames taller than 25 rows play on an 80 × 50 screen. The screen's bottom-right cell is never written (writing it would scroll an ANSI screen), and the summary says when a frame changes it.
+
+**Save As** a text file (`.ans`, `.xb`, ...) from a page with frames asks which it should hold: **THIS FRAME**, or all of them **SIDE BY SIDE**. Save as `.draw` to keep the frames.
 
 From the command line: `DRAW art.draw --export-ansim out.ans` (or `.cast` / `.bas`). Add `--tag NAME` for just that tag's frames. It uses the saved options; change them for one run with `--option ANSIMATION_BAUD=0` and the like.
 

@@ -1,0 +1,415 @@
+''
+' DRAW - TOOLS/ANIM-TM.BM
+' =============================================================================
+' TEXTMODE layers and frames. See ANIM-TM.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+''
+' Does slot s have frames (whole cells, from the canvas's top left)?
+FUNCTION ANTM_on% (s AS INTEGER)
+    DIM w AS INTEGER, h AS INTEGER
+    IF ANIM.active = FALSE THEN EXIT FUNCTION
+    IF TM_ok%(s) = FALSE THEN EXIT FUNCTION
+    w = TM(s).cellW: h = TM(s).cellH
+    IF w < 1 _ORELSE h < 1 _ORELSE TEXT_LAYER_DATA(s).startX <> 0 _ORELSE TEXT_LAYER_DATA(s).startY <> 0 THEN EXIT FUNCTION
+    ANTM_on% = (ANIM.frameW MOD w = 0 _ANDALSO ANIM.gutter MOD w = 0 _ANDALSO ANIM.margin MOD w = 0 _ANDALSO ANIM.frameH MOD h = 0 _ANDALSO ANIM.gutter MOD h = 0 _ANDALSO ANIM.margin MOD h = 0)
+END FUNCTION
+
+''
+' Layer li's text slot when it is a TEXTMODE layer with frames, else 0.
+FUNCTION ANTM_slot% (li AS INTEGER)
+    IF LAYERS(li).imgHandle& >= -1 _ORELSE LAYERS(li).layerType% <> LAYER_TYPE_TEXT THEN EXIT FUNCTION
+    IF ANTM_on%(LAYERS(li).textDataIdx%) THEN ANTM_slot% = LAYERS(li).textDataIdx%
+END FUNCTION
+
+FUNCTION ANTM_any% ()
+    DIM i AS INTEGER
+    FOR i = 1 TO MAX_LAYERS
+        IF ANTM_slot%(i) THEN ANTM_any% = TRUE: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+''
+' Slot s's page: a frame's columns x rows, without frames its grid's.
+SUB ANTM_dims (s AS INTEGER, c AS INTEGER, r AS INTEGER)
+    IF ANTM_on%(s) THEN
+        c = ANIM.frameW \ TM(s).cellW: r = ANIM.frameH \ TM(s).cellH
+    ELSE
+        c = TM(s).cols: r = TM(s).rows
+    END IF
+END SUB
+
+''
+' The cells of the frame that holds cell (c, r), cut to the grid; the whole
+' grid (and FALSE) when there are no frames or the cell is in none.
+FUNCTION ANTM_box% (s AS INTEGER, c AS INTEGER, r AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER)
+    DIM n AS INTEGER, x AS LONG, y AS LONG, w AS LONG, h AS LONG, a AS LONG, b AS LONG
+    c1 = 0: r1 = 0: c2 = TM(s).cols - 1: r2 = TM(s).rows - 1
+    IF ANTM_on%(s) = FALSE THEN EXIT FUNCTION
+    a = CLNG(c) * TM(s).cellW - ANIM.margin: b = CLNG(r) * TM(s).cellH - ANIM.margin
+    IF a < 0 _ORELSE b < 0 THEN EXIT FUNCTION
+    a = a \ (CLNG(ANIM.frameW) + ANIM.gutter): b = b \ (CLNG(ANIM.frameH) + ANIM.gutter)
+    IF a >= ANIM_cols% THEN EXIT FUNCTION
+    n = b * ANIM_cols% + a + 1
+    IF ANIM_cell_rect%(n, x, y, w, h) = FALSE THEN EXIT FUNCTION
+    x = x \ TM(s).cellW: y = y \ TM(s).cellH: w = w \ TM(s).cellW: h = h \ TM(s).cellH
+    IF c < x _ORELSE c >= x + w _ORELSE r < y _ORELSE r >= y + h THEN EXIT FUNCTION ' (a gutter)
+    c1 = x: r1 = y: c2 = _MIN(c2, x + w - 1): r2 = _MIN(r2, y + h - 1)
+    ANTM_box% = TRUE
+END FUNCTION
+
+''
+' The cursor by a key: to (c, r), kept in the frame it is in.
+SUB ANTM_cursor (s AS INTEGER, c AS INTEGER, r AS INTEGER)
+    DIM c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER, b AS INTEGER
+    b = ANTM_box%(s, TM(s).curCol, TM(s).curRow, c1, r1, c2, r2)
+    TM_set_cursor s, TM_clamp%(c, c1, c2), TM_clamp%(r, r1, r2)
+END SUB
+
+''
+' The layer being edited: the cursor to the same place in frame n.
+SUB ANTM_cursor_to_frame (n AS INTEGER)
+    DIM s AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER, c AS LONG, r AS LONG, w AS LONG, h AS LONG
+    s = TM_edit_slot%
+    IF s = 0 THEN EXIT SUB
+    IF ANTM_box%(s, TM(s).curCol, TM(s).curRow, c1, r1, c2, r2) = FALSE THEN EXIT SUB
+    IF ANTM_rect%(s, n, c, r, w, h) THEN TM_set_cursor s, c + TM(s).curCol - c1, r + TM(s).curRow - r1
+END SUB
+
+''
+' Slot s's grid grown to cover the sheet (never smaller).
+SUB ANTM_cover (s AS INTEGER)
+    DIM nc AS INTEGER, nr AS INTEGER
+    IF ANTM_on%(s) = FALSE THEN EXIT SUB
+    nc = _MIN(TM_MAX_COLS, _MAX(TM(s).cols, SCRN.canvasW& \ TM(s).cellW))
+    nr = _MIN(TM_MAX_ROWS, _MAX(TM(s).rows, SCRN.canvasH& \ TM(s).cellH))
+    IF nc = TM(s).cols _ANDALSO nr = TM(s).rows THEN EXIT SUB
+    TM_resize s, nc, nr
+    ANTM_redraw s
+END SUB
+
+SUB ANTM_redraw (s AS INTEGER)
+    TM_changed s, 0, 0, 0, 0, TRUE
+    TM_img_ensure s
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE: GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+''
+' A click beside every TEXTMODE grid, but on the sheet (a document whose frames
+' were made before its grids covered them): the current / topmost layer's grid
+' grown over it. Its layer, 0 = none (the click then makes a layer).
+FUNCTION ANTM_grow_at% (x AS LONG, y AS LONG)
+    DIM li AS INTEGER, s AS INTEGER
+    IF ANIM.active = FALSE THEN EXIT FUNCTION
+    li = TM_target_layer%
+    IF li < 1 THEN EXIT FUNCTION
+    IF LAYERS(li).visible% = 0 THEN EXIT FUNCTION
+    s = ANTM_slot%(li)
+    IF s = 0 THEN EXIT FUNCTION
+    ANTM_cover s
+    IF x >= 0 _ANDALSO y >= 0 _ANDALSO x < CLNG(TM(s).cols) * TM(s).cellW _ANDALSO y < CLNG(TM(s).rows) * TM(s).cellH THEN ANTM_grow_at% = li
+END FUNCTION
+
+''
+' w x h cells at (c, r) of a grid of cols x rows cells; past its edges blank.
+FUNCTION ANTM_get$ (src AS STRING, cols AS INTEGER, rows AS INTEGER, c AS LONG, r AS LONG, w AS LONG, h AS LONG)
+    DIM o AS STRING, y AS LONG, n AS LONG
+    o = TM_fill_cells$(TM_blank_cell$, w * h)
+    n = _MIN(w, cols - c)
+    IF c >= 0 _ANDALSO r >= 0 _ANDALSO n > 0 THEN
+        FOR y = 0 TO _MIN(h, rows - r) - 1
+            MID$(o, y * w * TM_CELL_BYTES + 1, n * TM_CELL_BYTES) = MID$(src, ((r + y) * cols + c) * TM_CELL_BYTES + 1, n * TM_CELL_BYTES)
+        NEXT y
+    END IF
+    ANTM_get$ = o
+END FUNCTION
+
+''
+' Lay a block of w x h cells at (c, r) of slot s (cut at the grid's edges).
+SUB ANTM_put (s AS INTEGER, c AS LONG, r AS LONG, w AS LONG, h AS LONG, blk AS STRING)
+    DIM y AS LONG, n AS LONG
+    n = _MIN(w, TM(s).cols - c)
+    IF c < 0 _ORELSE r < 0 _ORELSE n < 1 THEN EXIT SUB
+    FOR y = 0 TO _MIN(h, TM(s).rows - r) - 1
+        MID$(TM_CELLS(s), ((r + y) * TM(s).cols + c) * TM_CELL_BYTES + 1, n * TM_CELL_BYTES) = MID$(blk, y * w * TM_CELL_BYTES + 1, n * TM_CELL_BYTES)
+    NEXT y
+END SUB
+
+''
+' Frame n's box in slot s's cells.
+FUNCTION ANTM_rect% (s AS INTEGER, n AS INTEGER, c AS LONG, r AS LONG, w AS LONG, h AS LONG)
+    IF ANIM_cell_rect%(n, c, r, w, h) = FALSE THEN EXIT FUNCTION
+    c = c \ TM(s).cellW: r = r \ TM(s).cellH: w = w \ TM(s).cellW: h = h \ TM(s).cellH
+    ANTM_rect% = TRUE
+END FUNCTION
+
+''
+' ANIM_OPS_move_cells for the TEXTMODE layers: new frame n gets old frame
+' ANIM_SRC(n) (blank for 0), frames past the new count are cleared.
+SUB ANTM_move_cells (oldCount AS INTEGER, newCount AS INTEGER)
+    DIM i AS INTEGER, s AS INTEGER, n AS INTEGER, src AS STRING, blk AS STRING
+    DIM c AS LONG, r AS LONG, w AS LONG, h AS LONG, sc AS LONG, sr AS LONG, sw AS LONG, sh AS LONG
+    FOR i = 1 TO MAX_LAYERS
+        s = ANTM_slot%(i)
+        IF s THEN
+            ANTM_cover s
+            src = TM_CELLS(s)
+            FOR n = 1 TO _MAX(oldCount, newCount)
+                IF ANTM_rect%(s, n, c, r, w, h) THEN
+                    blk = ""
+                    IF n <= newCount _ANDALSO ANIM_SRC(n) > 0 THEN
+                        IF ANTM_rect%(s, ANIM_SRC(n), sc, sr, sw, sh) THEN blk = ANTM_get$(src, TM(s).cols, TM(s).rows, sc, sr, w, h)
+                    END IF
+                    IF LEN(blk) = 0 THEN blk = TM_fill_cells$(TM_blank_cell$, w * h)
+                    ANTM_put s, c, r, w, h, blk
+                END IF
+            NEXT n
+            ANTM_redraw s
+        END IF
+    NEXT i
+END SUB
+
+''
+' Before the frames change size: every TEXTMODE layer's cells and where its
+' frames are in them.
+SUB ANTM_keep ()
+    DIM s AS INTEGER, w AS INTEGER, h AS INTEGER
+    FOR s = 1 TO TM_POOL
+        ANTM_K(s).has = ANTM_on%(s): ANTM_K_CELLS(s) = ""
+        IF ANTM_K(s).has THEN
+            w = TM(s).cellW: h = TM(s).cellH
+            ANTM_K(s).cols = TM(s).cols: ANTM_K(s).rows = TM(s).rows: ANTM_K_CELLS(s) = TM_CELLS(s)
+            ANTM_K(s).fc = ANIM.frameW \ w: ANTM_K(s).fr = ANIM.frameH \ h
+            ANTM_K(s).gc = ANIM.gutter \ w: ANTM_K(s).gr = ANIM.gutter \ h
+            ANTM_K(s).mc = ANIM.margin \ w: ANTM_K(s).mr = ANIM.margin \ h
+        END IF
+    NEXT s
+    ANTM_KEPT = TRUE
+END SUB
+
+''
+' ... and after: the grids cover the new sheet, each frame's cells in its new
+' place (cut or padded at its top left). cols = the sheet's columns of frames.
+SUB ANTM_put_back (cols AS INTEGER, frames AS LONG)
+    DIM s AS INTEGER, n AS LONG, c AS LONG, r AS LONG, w AS LONG, h AS LONG, sc AS LONG, sr AS LONG
+    IF ANTM_KEPT = FALSE THEN EXIT SUB
+    ANTM_KEPT = FALSE
+    FOR s = 1 TO TM_POOL
+        IF ANTM_K(s).has THEN
+            IF ANTM_on%(s) THEN
+                TM_resize s, SCRN.canvasW& \ TM(s).cellW, SCRN.canvasH& \ TM(s).cellH
+                TM_CELLS(s) = TM_fill_cells$(TM_blank_cell$, CLNG(TM(s).cols) * TM(s).rows)
+                FOR n = 1 TO frames
+                    IF ANTM_rect%(s, CINT(n), c, r, w, h) THEN
+                        sc = ANTM_K(s).mc + ((n - 1) MOD cols) * CLNG(ANTM_K(s).fc + ANTM_K(s).gc)
+                        sr = ANTM_K(s).mr + ((n - 1) \ cols) * CLNG(ANTM_K(s).fr + ANTM_K(s).gr)
+                        w = _MIN(w, ANTM_K(s).fc): h = _MIN(h, ANTM_K(s).fr)
+                        ANTM_put s, c, r, w, h, ANTM_get$(ANTM_K_CELLS(s), ANTM_K(s).cols, ANTM_K(s).rows, sc, sr, w, h)
+                    END IF
+                NEXT n
+            END IF
+            ANTM_redraw s
+        END IF
+        ANTM_K_CELLS(s) = ""
+    NEXT s
+END SUB
+
+''
+' CANVAS / FONT / 9PX on layer li (being edited or not) of a document with
+' frames: what TM_apply_grid does (mode: see there), the frame taking the size
+' instead of the canvas - every frame, and every layer on the sheet, one undo
+' step (Rick 2026-12-27: 80X25 left frames of 81 columns on a canvas of 80).
+SUB ANTM_apply_grid (li AS INTEGER, mode AS INTEGER)
+    DIM s AS INTEGER, fc AS INTEGER, fr AS INTEGER, before AS STRING, was AS TM_SET_OBJ, gc AS INTEGER, mc AS INTEGER, ok AS INTEGER
+    DIM ocw AS INTEGER, och AS INTEGER, gpx AS LONG, mpx AS LONG, wasKind AS INTEGER
+    s = LAYERS(li).textDataIdx%
+    was = TMS ' (the commit and the re-edit take the layer's settings: the pick is in here)
+    IF TEXT.ACTIVE THEN TEXT_commit
+    ANIM_play_stop
+    TMS = was
+    before = ANIM_OPS_snapshot$(TRUE)
+    ANTM_dims s, fc, fr
+    ocw = TM(s).cellW: och = TM(s).cellH: gc = ANIM.gutter \ ocw: mc = ANIM.margin \ ocw: wasKind = TM(s).kind
+    ANTM_keep
+    IF mode = 2 THEN
+        TM(s).nineCol = TMS.nineCol
+        IF TM(s).kind = TM_KIND_UNICODE _ORELSE TMS.kind = TM_KIND_UNICODE _ORELSE TM_rich%(s) THEN TMU_switch s, TMS.kind ELSE TM(s).kind = TMS.kind
+        ANTM_K_CELLS(s) = TM_CELLS(s) ' (TMU_switch reads them over)
+    END IF
+    IF mode = 2 _ORELSE mode = 4 THEN fc = TM_canvas_cols%(TMS.canvas): fr = TM_canvas_rows%(TMS.canvas)
+    IF mode = 1 _ORELSE mode = 2 THEN TM_FONT(s) = TM_fontsel_name$(TMS.fontSel): TM(s).fontIdx = -1
+    TM_pal_switch s
+    IF wasKind = TM_KIND_PETSCII _ANDALSO TM(s).kind = TM_KIND_ANSI THEN
+        TM_set_color s, TM_near16%(s, PAINT_COLOR~&), FALSE: TM_set_color s, TM_near16%(s, PAINT_BG_COLOR~&), TRUE
+    END IF
+    TM_changed s, 0, 0, 0, 0, TRUE
+    TM_img_ensure s
+    gpx = CLNG(gc) * TM(s).cellW: mpx = CLNG(mc) * TM(s).cellW
+    IF gpx MOD TM(s).cellH THEN gpx = 0
+    IF mpx MOD TM(s).cellH THEN mpx = 0
+    ok = ANIM_OPS_resize_frames%(fc * TM(s).cellW, fr * TM(s).cellH, CINT(gpx), CINT(mpx))
+    ANTM_KEPT = FALSE
+    IF ok THEN
+        HISTORY_saved_this_frame% = FALSE
+        ANIM_OPS_record before, ANIM_OPS_snapshot$(TRUE), "Frame Size " + _TOSTR$(fc) + "X" + _TOSTR$(fr), 0
+        STATUS_flash "EVERY FRAME: " + _TOSTR$(fc) + "X" + _TOSTR$(fr) + " CHARACTERS"
+    ELSE
+        ANIM_OPS_restore before
+    END IF
+    TM_grids_follow s, ocw, och
+    BLEND_invalidate_cache
+    INVALIDATE_canvas
+    TM_re_edit li
+END SUB
+
+''
+' Alt + arrows (TM_rows_cols): the row / column op inside the frame the cursor
+' is in, the other frames left alone. FALSE = no frames (the whole grid then).
+FUNCTION ANTM_rows_cols% (s AS INTEGER, op AS INTEGER)
+    DIM c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER, w AS LONG, h AS LONG
+    DIM allC AS STRING, blk AS STRING, gc AS INTEGER, gr AS INTEGER
+    IF ANTM_box%(s, TM(s).curCol, TM(s).curRow, c1, r1, c2, r2) = FALSE THEN EXIT FUNCTION
+    w = c2 - c1 + 1: h = r2 - r1 + 1
+    allC = TM_CELLS(s): gc = TM(s).cols: gr = TM(s).rows
+    TM_CELLS(s) = ANTM_get$(allC, gc, gr, (c1), (r1), w, h): TM(s).cols = w: TM(s).rows = h
+    SELECT CASE op
+        CASE 1: TM_insert_row s, TM(s).curRow - r1
+        CASE 2: TM_delete_row s, TM(s).curRow - r1
+        CASE 3: TM_insert_col s, TM(s).curCol - c1
+        CASE 4: TM_delete_col s, TM(s).curCol - c1
+    END SELECT
+    blk = TM_CELLS(s)
+    TM_CELLS(s) = allC: TM(s).cols = gc: TM(s).rows = gr
+    ANTM_put s, (c1), (r1), w, h, blk
+    ANTM_rows_cols% = TRUE
+END FUNCTION
+
+''
+' TM_row_shift (typing in INSERT, Delete, Backspace) inside the cursor's frame.
+SUB ANTM_row_shift (s AS INTEGER, c AS INTEGER, r AS INTEGER, d AS INTEGER)
+    DIM c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER, n AS LONG, t AS STRING
+    IF ANTM_box%(s, c, r, c1, r1, c2, r2) = FALSE THEN TM_row_shift s, c, r, d: EXIT SUB
+    n = CLNG(c2 - c + 1) * TM_CELL_BYTES
+    t = MID$(TM_CELLS(s), TM_ofs&(s, c, r), n)
+    IF d < 0 THEN t = MID$(t, TM_CELL_BYTES + 1) + TM_blank_cell$ ELSE t = LEFT$(TM_blank_cell$ + t, n)
+    MID$(TM_CELLS(s), TM_ofs&(s, c, r), n) = t
+END SUB
+
+''
+' The TEXTMODE layers' part of ANIM_OPS_snapshot$: each layer's whole text data
+' (kind, font, grid, cells), with its length behind it - it is read from the end.
+FUNCTION ANTM_snapshot$ ()
+    DIM i AS INTEGER, n AS INTEGER, s AS STRING, c AS STRING
+    FOR i = 1 TO MAX_LAYERS
+        IF LAYERS(i).imgHandle& < -1 _ANDALSO LAYERS(i).layerType% = LAYER_TYPE_TEXT THEN
+            IF TM_ok%(LAYERS(i).textDataIdx%) THEN
+                c = TM_content$(LAYERS(i).textDataIdx%): n = n + 1
+                s = s + MKL$(LAYERS(i).historyId&) + MKL$(LEN(c)) + c
+            END IF
+        END IF
+    NEXT i
+    IF n = 0 THEN EXIT FUNCTION
+    s = MKI$(n) + s
+    ANTM_snapshot$ = s + MKL$(LEN(s)) + "TMX1"
+END FUNCTION
+
+SUB ANTM_snapshot_apply (s AS STRING)
+    DIM e AS LONG, p AS LONG, n AS INTEGER, i AS INTEGER, L AS LONG
+    e = LEN(s)
+    IF RIGHT$(s, 4) = "VEX1" _ANDALSO e > 8 THEN e = e - 8 - CVL(MID$(s, e - 7, 4)) ' (the vector layers' part is behind it)
+    IF e < 10 THEN EXIT SUB
+    IF MID$(s, e - 3, 4) <> "TMX1" THEN EXIT SUB
+    p = e - 7 - CVL(MID$(s, e - 7, 4))
+    IF p < 1 THEN EXIT SUB
+    n = CVI(MID$(s, p, 2)): p = p + 2
+    FOR i = 1 TO n
+        L = CVL(MID$(s, p + 4, 4))
+        TM_history_apply CVL(MID$(s, p, 4)), MID$(s, p + 8, L)
+        p = p + 8 + L
+    NEXT i
+END SUB
+
+''
+' Is anything on a TEXTMODE layer in frame n?
+FUNCTION ANTM_drawn% (n AS INTEGER)
+    DIM i AS INTEGER, s AS INTEGER, c AS LONG, r AS LONG, w AS LONG, h AS LONG, blk AS STRING
+    FOR i = 1 TO MAX_LAYERS
+        s = ANTM_slot%(i)
+        IF s THEN
+            IF ANTM_rect%(s, n, c, r, w, h) THEN
+                blk = ANTM_get$(TM_CELLS(s), TM(s).cols, TM(s).rows, c, r, w, h)
+                IF blk <> TM_fill_cells$(TM_blank_cell$, w * h) THEN ANTM_drawn% = TRUE: EXIT FUNCTION
+            END IF
+        END IF
+    NEXT i
+END FUNCTION
+
+''
+' COPY FRAMES: the selected frames' cells, layer by layer.
+SUB ANTM_copy ()
+    DIM i AS INTEGER, s AS INTEGER, f AS INTEGER, n AS INTEGER, c AS LONG, r AS LONG, w AS LONG, h AS LONG, o AS STRING
+    ANTM_CLIP = ""
+    FOR i = 1 TO MAX_LAYERS
+        s = ANTM_slot%(i)
+        IF s THEN
+            FOR f = 1 TO ANIM.count
+                IF ANIM_SEL_is%(f) THEN
+                    IF ANTM_rect%(s, f, c, r, w, h) = FALSE THEN w = 0: h = 0
+                    o = o + MKL$(w) + MKL$(h)
+                    IF w > 0 THEN o = o + ANTM_get$(TM_CELLS(s), TM(s).cols, TM(s).rows, c, r, w, h)
+                END IF
+            NEXT f
+            n = n + 1
+        END IF
+    NEXT i
+    IF n THEN ANTM_CLIP = MKI$(n) + o
+END SUB
+
+''
+' PASTE FRAMES: the copied cells into frames start .. start + n - 1, the k-th
+' layer copied to the k-th TEXTMODE layer here (as the pixel layers' rows go).
+SUB ANTM_paste (start AS INTEGER, n AS INTEGER)
+    DIM i AS INTEGER, s AS INTEGER, k AS INTEGER, had AS INTEGER, j AS INTEGER, p AS LONG, w AS LONG, h AS LONG
+    DIM c AS LONG, r AS LONG, fw AS LONG, fh AS LONG, blk AS STRING
+    IF LEN(ANTM_CLIP) < 2 THEN EXIT SUB
+    had = CVI(LEFT$(ANTM_CLIP, 2)): p = 3
+    FOR i = 1 TO MAX_LAYERS
+        s = ANTM_slot%(i)
+        IF s > 0 _ANDALSO j < had THEN
+            j = j + 1
+            ANTM_cover s
+            FOR k = 0 TO n - 1
+                IF p + 7 > LEN(ANTM_CLIP) THEN EXIT FOR
+                w = CVL(MID$(ANTM_CLIP, p, 4)): h = CVL(MID$(ANTM_CLIP, p + 4, 4)): p = p + 8
+                blk = MID$(ANTM_CLIP, p, w * h * TM_CELL_BYTES): p = p + LEN(blk)
+                IF ANTM_rect%(s, start + k, c, r, fw, fh) THEN
+                    ANTM_put s, c, r, fw, fh, TM_fill_cells$(TM_blank_cell$, fw * fh)
+                    IF w > 0 THEN ANTM_put s, c, r, _MIN(w, fw), _MIN(h, fh), ANTM_get$(blk, CINT(w), CINT(h), 0, 0, _MIN(w, fw), _MIN(h, fh))
+                END IF
+            NEXT k
+            ANTM_redraw s
+        END IF
+    NEXT i
+END SUB
+
+''
+' Slot s is about to be saved as text art and has frames: a text file is one
+' page. Asks which (ANTM_ONLY, for TM_export_file%). FALSE = cancelled.
+FUNCTION ANTM_ask% (s AS INTEGER)
+    DIM k AS INTEGER
+    ANTM_ONLY = 0: ANTM_ask% = TRUE
+    IF ANTM_on%(s) = FALSE _ORELSE ANIM.count < 2 THEN EXIT FUNCTION
+    IF BATCH_pending% _ORELSE LEN(BATCH_EXPORT_QB64_PATH$) > 0 THEN EXIT FUNCTION ' (a command-line run: the whole grid)
+    POINTER_hide_for_dialog
+    k = DRAW_message_box_ex%("SAVE AS TEXT ART", "This page has" + STR$(ANIM.count) + " frames, a text file holds one page." + CHR$(10) + "All of them, playing: ANIM > EXPORT > ANSIMATION. To keep working on them: save as .draw.", MB_BTN_YES_NO, MB_ICON_QUESTION, "THIS FRAME (" + _TOSTR$(ANIM.current) + ")|SIDE BY SIDE|CANCEL")
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog TRUE
+    SELECT CASE k
+        CASE MB_RESULT_1: ANTM_ONLY = ANIM.current
+        CASE MB_RESULT_2
+        CASE ELSE: ANTM_ask% = FALSE
+    END SELECT
+END FUNCTION

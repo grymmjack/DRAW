@@ -1680,3 +1680,19 @@ Field guide Parts 3-4 (`docs/XSHEET-HOLDS-AND-LANES.md`); checklist `.claude/TAS
   POINTER_build matches `CASE 1`).
 - QA dump: `XLSEL on f1 f2 keys slot:lane...`, `XLCB rows frames newest lane=f:v,...`. Tests
   `lane-key-select.sh`, `lane-key-clipboard.sh`.
+
+### TEXTMODE layers and frames (TOOLS/ANIM-TM `ANTM_`, 2026-12-27)
+
+- A TEXTMODE layer has frames when `ANTM_on%(slot)`: its start is 0, 0 and frame size, gutter and margin
+  are whole cells of it. Its grid covers the whole sheet (`ANTM_cover`); a frame is a box of cells
+  (`ANTM_box%`, `ANTM_rect%`). Without frames every call falls back to the whole grid.
+- ANIM-OPS calls in beside its pixel work: `ANTM_move_cells`, `ANTM_keep` / `ANTM_put_back` (frame size),
+  `ANTM_copy` / `ANTM_paste`, `ANTM_drawn%`, `ANTM_snapshot$` (trailer `TMX1`, before the vector layers'
+  `VEX1`: both are read from the end). A new frame op must carry the cells too. A TEXTMODE edit is
+  committed before the op and opened again after it, the cursor in the new frame.
+- In TOOLS/TEXTMODE-EDIT use `ANTM_dims` for the page's size, `ANTM_cursor` for cursor keys and
+  `ANTM_row_shift` for INSERT / Delete, never `TM().cols` / `.rows` as "the page". Nothing may size the
+  canvas from a grid while `ANIM.active` (`TM_fit_canvas` did: frame 2 left the sheet).
+- CANVAS / FONT / 9PX with frames = `ANTM_apply_grid`: every frame's size, one undo step.
+- `ANTM_ask%`: a text file from a page with frames (`ANTM_ONLY` = the frame written, 0 = all side by side).
+- QA `anim-textmode-frames.sh`, `anim-textmode-layer-order.sh`.

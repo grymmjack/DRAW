@@ -43,5 +43,6 @@ xopen; bx SHRINK; is "$(v SHRINK)" 0 "off"; save "$VX/o.art"; is "$(pic "$VX/o.a
 xopen; sys "VGA"; read -r _ _ X Y W H _ <<< "$(grep -m1 '^EXPDB FMT ' "$XD")"
 for i in 5 4 6 7 3; do click $(( X + 30 )) $(( Y + H * i / 16 )); wait_real 0.5 "a format"; [[ "$(fld 3)" == PC-BMP ]] && break; done; bx SHRINK; screenshot "export-resize-vga"
 is "$(fld 3) $(v SHRINK)" "PC-BMP -1" "VGA, BMP, on again"; is "$(grep -m1 '^EXPDS ' "$XD")" "EXPDS 320 X 160*" "its size"
+is "$(v SYSTEM)" VGA "the machine picked stays"
 save "$VX/p.bmp"; is "$(magick identify -format '%wx%h' "$VX/p.bmp" 2>/dev/null)" "320x160" "the BMP"
 assert_no_crash; vx_done

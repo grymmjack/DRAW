@@ -7,6 +7,11 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 ## Unreleased
 
 - **`Enter` in a text box never closes a window any more.** It takes what you typed (a sum becomes its number: `40*2` is 80) and leaves the box; `Enter` again, with no box being typed in, is OK. The same in every window: values, names, SAVE AS, effects, CONVERT TO. `Ctrl+Enter` is OK right away. Holding `Enter` does one thing only.
+- **TEXTMODE pages have real frames** (manual Ch. 7). Adding, copying, moving and deleting frames takes the characters along; typing in a frame stays in it; CANVAS and FONT set the size of every frame. Saving a text file asks whether it is this frame or all of them side by side.
+- Fixed: drawing in frame 2 of a TEXTMODE page made a new layer and cut the canvas back to one page, so the frame went dark and EXPORT ANSIMATION said it was not on the sheet.
+- Fixed: CANVAS 80X25 on a page saved 81 columns wide left its frames at 81, or cleared the page.
+- **Scrollbars are brighter** in both themes, so they stand out on gray panes, and light up under the mouse. A theme's `PANEL_SCROLLBAR_THUMB` colors them in every window.
+- Fixed: EXPORT forgot which system was picked when a setting changed: a `.bmp` or `.gif` for a PC screen was not resized, and `{system}` in a file name came out as 0.
 - **CONVERT TO PETSCII: a slider for each character you picked** (manual Ch. 7). Pick a few under CHARACTERS, and BLOCKS shows each with how much of the picture it gets: 0% none, 100% everywhere. On / off, lock and RESET as for ANSI; presets keep it.
 - **CONVERT TO UNICODE has the same sliders**, for LETTERS and for the blocks and dots, and a grid to pick single characters: a page at a time for LETTERS.
 - **CREATE PALETTE FROM IMAGE takes the colors that stand for the whole picture**, not the first ones from the top left. DOWNSAMPLE IMAGE (2, 4, 8) and SAMPLE RECT (1 to 16) smooth the picture before the colors are chosen; both are set by its size, and off for pixel art (manual Ch. 3).
