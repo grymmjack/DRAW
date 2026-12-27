@@ -12,8 +12,8 @@ source "$DRAW_ROOT/QA/file-window-lib.sh"
 info "=== SAVE AS: the folder ==="
 
 SF="/tmp/draw-qa-saf-$$"; mkdir -p "$SF/home" "$SF/data" "$SF/first" "$SF/last"
-OLD_HOME="$HOME"; OLD_XDG="${XDG_DATA_HOME-__unset__}"
-export HOME="$SF/home" XDG_DATA_HOME="$SF/data" DRAW_DATA_DIR="$SF/data/DRAW"
+OLD_XDG="${XDG_DATA_HOME-__unset__}"
+fw_home "$SF/home"; export XDG_DATA_HOME="$SF/data" DRAW_DATA_DIR="$SF/data/DRAW"
 draw_quit; draw_settle; draw_launch 15
 wait_for 1.0 "DRAW up"
 rm -f "$FW_DUMPF"
@@ -46,6 +46,6 @@ assert_no_crash
 assert_window_exists
 
 draw_quit; draw_settle
-export HOME="$OLD_HOME"; [[ "$OLD_XDG" == __unset__ ]] && unset XDG_DATA_HOME || export XDG_DATA_HOME="$OLD_XDG"
+fw_home_end; [[ "$OLD_XDG" == __unset__ ]] && unset XDG_DATA_HOME || export XDG_DATA_HOME="$OLD_XDG"
 unset DRAW_DATA_DIR
 [[ "$SF" == /tmp/draw-qa-saf-* ]] && rm -r "$SF"
