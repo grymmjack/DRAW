@@ -8,10 +8,10 @@ const uint32_t EGA[16] = {0xFF000000,0xFF0000AA,0xFF00AA00,0xFF00AAAA,0xFFAA0000
 int main() {
   CHECK(uc_load("ASSETS/FONTS/UNIFONT/unifont-pages.bin") == uc::PAGES, "the pages load");
   std::vector<uint8_t> atlas(256 * 128, 0); for (int i = 0; i < 128; i++) atlas[219 * 128 + i] = 1, atlas[223 * 128 + i] = i < 64, atlas[220 * 128 + i] = i >= 64, atlas[221 * 128 + i] = i % 8 < 4, atlas[222 * 128 + i] = i % 8 >= 4;
-  uint32_t pal[256]; std::vector<uint8_t> cells; int n = 0; std::vector<int16_t> codes;
+  uint32_t pal[256]; std::vector<uint8_t> cells; int n = 0; std::vector<int16_t> codes; std::vector<float> use;
   auto run = [&](std::vector<uint32_t> &im, int w, int h, int cols, int rows, int way, int col, const uint32_t *fix = 0, int fixN = 0, int behind = 0) {
     memcpy(pal, EGA, sizeof EGA); cells.assign(cols * rows * 4, 0);
-    n = uv_convert((intptr_t)im.data(), w, h, cols, rows, 8, 16, (intptr_t)atlas.data(), way, col, (intptr_t)fix, fixN, (intptr_t)codes.data(), (int)codes.size(), behind, (intptr_t)cells.data(), (intptr_t)pal);
+    n = uv_convert((intptr_t)im.data(), w, h, cols, rows, 8, 16, (intptr_t)atlas.data(), way, col, (intptr_t)fix, fixN, (intptr_t)codes.data(), (int)codes.size(), behind, (intptr_t)(use.empty() ? 0 : use.data()), (intptr_t)cells.data(), (intptr_t)pal);
   };
   auto code = [&](int i) { return uc::code(&cells[i * 4]); };
   const uint32_t R = 0xFFC01020, B = 0xFF1040C0;
@@ -57,5 +57,19 @@ int main() {
     std::vector<uint32_t> d(56 * 48); uv_render((intptr_t)cells.data(), 7, 3, (intptr_t)atlas.data(), 8, 16, (intptr_t)pal, (intptr_t)d.data(), 56, 48);
     std::vector<char> big(512 * 128); uc_bits_wide(code(0) >> 8, 16, 16, big.data()); int off = 0; for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) off += d[y * 56 + x] != pal[cells[big[(code(0) & 255) * 256 + y * 16 + x] ? 1 : 2]];
     CHECK(!off, "... and drawn over both cells"); }
+  // use: a share of the cells for each (0 none, 1/2 its own, 1 all), for the patterns and the letters
+  { const int cw = 20, ch = 10, N = cw * ch; std::vector<uint32_t> im;
+    for (int y = 0; y < ch * 16; y++) for (int x = 0; x < cw * 8; x++) { int v = (x * 5 + y * 3 + x * y % 97) & 255; im.push_back(0xFF000000u | v << 16 | (v * 2 / 3) << 8 | (255 - v)); }
+    auto cnt = [&](int c) { int k = 0; for (int i = 0; i < N; i++) k += code(i) == c; return k; };
+    auto line = [&](int way, int i, int c) { std::string t; bool ok = true; const float was = use[i]; use[i] = .5f; run(im, cw * 8, ch * 16, cw, ch, way, 0); const int own = cnt(c);
+      for (int k = 0; k <= 10; k++) { use[i] = k / 10.f; run(im, cw * 8, ch * 16, cw, ch, way, 0); const int m = cnt(c), w = k < 5 ? own * k / 5 : own + (N - own) * (k - 5) / 5; t += " " + std::to_string(m); ok &= std::abs(m - w) <= 4; }
+      printf("     own %d:%s\n", own, t.c_str()); use[i] = was; return ok; };
+    for (int way = ucv::HALF; way <= ucv::BRAILLE; way++) {
+      use.clear(); run(im, cw * 8, ch * 16, cw, ch, way, 0); const auto plain = cells; use.assign(256, .5f); run(im, cw * 8, ch * 16, cw, ch, way, 0); CHECK(cells == plain, "use: every pattern at 50% = as without it");
+      CHECK(line(way, 1, uv_code(way, 1)), "use: the first piece alone, 0% none, 100% all");
+      std::fill(use.begin(), use.end(), -1.f); use[1] = use[2] = .5f; run(im, cw * 8, ch * 16, cw, ch, way, 0); const int a = cnt(uv_code(way, 1)), b = cnt(uv_code(way, 2)); CHECK(a + b == N && a && (b || way == ucv::BRAILLE || way == ucv::HALF), "use: only the two picked"); }
+    use.assign(codes.size(), .5f); codes.clear(); for (int c = 'A'; c <= 'H'; c++) codes.push_back((int16_t)uc_code(c)); codes.push_back((int16_t)uc_code(0x391)); use.assign(9, .5f);
+    CHECK(line(ucv::LETTERS, 2, codes[2]), "use: a letter"); use[8] = 1; run(im, cw * 8, ch * 16, cw, ch, ucv::LETTERS, 0); CHECK(cnt(codes[8]) == N, "use: one that looks like another (Greek Alpha) at 100%");
+    use[8] = .5f; codes.push_back((int16_t)uc_code(0x24B6)); use.push_back(0); run(im, cw * 8, ch * 16, cw, ch, ucv::LETTERS, 0); CHECK(!cnt(codes[9]), "use: a wide one at 0%"); use[9] = 1; run(im, cw * 8, ch * 16, cw, ch, ucv::LETTERS, 0); CHECK(cnt(codes[9]) == N / 2, "use: at 100%, every pair of cells"); }
   printf(bad ? "FAILED %d\n" : "ALL OK\n", bad); return bad;
 }

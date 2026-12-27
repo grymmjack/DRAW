@@ -106,7 +106,7 @@ else
     double_click "$X4" "$YM"; wait_for 0.6 "double-click"; ll_read
     [[ "$LLN" == "1=0:0:0,3:0:0" ]] && pass "double-click frame 4 on the X row: a key there (0)" || fail "add key: $(ll_s)"
     double_click "$X4" "$YM"; wait_for 0.9 "input box"
-    type_text "4"; wait_for 0.3 "typed"; key Return; wait_for 0.8 "typed 4"; ll_read
+    type_text "4"; wait_for 0.3 "typed"; key Return Return; wait_for 0.8 "typed 4"; ll_read
     [[ "$LLN" == "1=0:0:0,3:4:0" ]] && pass "double-click the key: typed X = 4" || fail "type value: $(ll_s)"
     [[ "$LLD" == "$LL_MOVED" ]] && pass "each frame's drawing moves by X (0, 1, 3, 4, 4, 4 px)" || fail "display: [$LLD] want [$LL_MOVED]"
     [[ "$(ll_cells)" == "$C0" ]] && pass "the layer's pixels are untouched (non-destructive)" || fail "pixels changed: $(ll_cells) vs $C0"

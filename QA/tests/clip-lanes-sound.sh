@@ -37,7 +37,7 @@ ln_tap() { cl_hclick "$(( P_X + ($2 + $3 / 2) * P_SC / 100 ))" "$(( P_Y + ($1 + 
 ln_box() { # Y SLOT TEXT
     local x=$(( P_X + (${!2} + PM_VW / 2) * P_SC / 100 )) y=$(( P_Y + ($1 + L_RH / 2) * P_SC / 100 ))
     cl_hclick "$x" "$y"; wait_for 0.8 "input box"
-    type_text "$3"; wait_for 0.3 "typed"; key Return; wait_for 1.2 "typed $3 (the mix)"; ln_read
+    type_text "$3"; wait_for 0.3 "typed"; key Return Return; wait_for 1.2 "typed $3 (the mix)"; ln_read
 }
 ln_pick() { # LANE - press > until it is picked
     local n
@@ -49,7 +49,7 @@ CL_EXTRA="--option LAST_DIR_OPEN=$CL_DIR/snd"
 cl_setup
 if (( CL_OK )); then
     cl_cmd "clip layer: sound on this cel"; wait_for 0.8 "the file dialog"
-    type_text step.wav; wait_for 0.4 "typed"; key Return; wait_for 1.5 "picked (the mix)"
+    type_text step.wav; wait_for 0.4 "typed"; key Return Return; wait_for 1.5 "picked (the mix)"
     ln_read; for i in $(seq 1 20); do [[ "$SV" == "0 0 "* || -z "$SV" ]] || break; wait_real 0.3 "the mix"; ln_read; done
     [[ "$SG" == 2 && "$SV" == "24 24 100 0 100 0" ]] && pass "cel 1's sound on frames 2 and 6: volume 100, pan 0, the mix at 24 %" || fail "start: $(ln_s)"
 

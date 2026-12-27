@@ -80,7 +80,7 @@ On the **PRESSURE** tab:
 - **TIP slider:** the tip threshold. The pen draws only once it presses at least this hard (default 3%). It's shown as a red mark on the meter. This stops stray dots when the pen grazes the tablet and registers a click. A graze that never passes the threshold draws nothing and adds no undo step.
 - **Response graph:** plots the curve, with a dot that follows your pen. You can also drag the graph itself: the red dot in the middle bends the **Curve**, the one at the bottom moves **TIP**.
 
-Every slider has a number beside it: click it, type and press `Enter` (sums like `100/3` work). A double-click or middle-click on a slider or a dot brings back its default, and **RESET** does that for the whole tab you're on.
+Every slider has a number beside it: click it, type and press `Enter` (sums like `100/3` work). In a window that first `Enter` only takes the number; `Enter` again, with no box being typed in, is OK. A double-click or middle-click on a slider or a dot brings back its default, and **RESET** does that for the whole tab you're on.
 
 Opacity by pressure shows live as you draw. Going over the same spot again never builds the paint up past the strongest pressure you used there.
 

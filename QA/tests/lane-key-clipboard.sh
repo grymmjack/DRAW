@@ -79,7 +79,7 @@ else
     XY=$(( $(kc_lane_y 1) + XLH / 2 )); YY=$(( $(kc_lane_y 2) + XLH / 2 ))
     double_click "$(kc_fmid 4)" "$XY"; wait_for 0.6 "a key on X"
     double_click "$(kc_fmid 4)" "$XY"; wait_for 0.9 "input box"
-    key ctrl+a; type_text "6"; key Return; wait_for 0.8 "typed 6"
+    key ctrl+a; type_text "6"; key Return Return; wait_for 0.8 "typed 6"
     double_click "$(kc_fmid 3)" "$YY"; wait_for 0.6 "a key on Y"
     kc_read
     [[ "$LLN" == "1=0:0:0,3:6:0 2=0:0:0,2:0:0" ]] && pass "X keys 1 (0) and 4 (6), Y keys 1 and 3" || fail "setup: $(kc_s)"

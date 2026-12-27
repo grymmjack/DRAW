@@ -121,7 +121,7 @@ else
     bx_wait "*[Hh][Oo][Ll][Dd]*"
     key ctrl+a; type_text "3"; key Return; wait_for 0.5 "3 refused"; bx_read
     [[ "$BX_ON" == 1 ]] && pass "3 frames from frame 5 of 6: the box does not take it" || fail "the hold box took 3 at frame 5 of 6"
-    key ctrl+a; type_text "2"; key Return; wait_for 0.8 "hold dialog"; lh_read
+    key ctrl+a; type_text "2"; key Return Return; wait_for 0.8 "hold dialog"; lh_read
     [[ "$LH" == "1-3 5-6" && "${C[6]}" == "${C0[5]}" ]] && pass "Hold for N Frames... (2) on frame 5: held 5-6" || fail "hold for n: $(lh_s)"
 
     # -- Release Hold on frame 5: frame 6 blank --

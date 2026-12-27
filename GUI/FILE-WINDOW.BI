@@ -28,6 +28,7 @@ CONST FLW_PL_MAX = 96     ' places + their headings
 CONST FLW_TY_MAX = 64     ' SHOW / SAVE AS buttons
 CONST FLW_HIST = 32       ' folders BACK remembers
 CONST FLW_RECENT_MAX = 4  ' RECENT FOLDERS
+CONST FLW_IZ_MAX = 5     ' icons up to 5 times as big (60 px)
 CONST FLW_ROW = 15        ' a row's height, the header's
 CONST FLW_SB = 7          ' a scrollbar's width
 CONST FLW_MIN_W = 440     ' the window, in its own px

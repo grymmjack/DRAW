@@ -154,7 +154,7 @@ aw_click BAUD_14400
 [[ -z "$(aw_s 3)" ]] && pass "14400 baud: none run long" || fail "14400: [$(aw_s 3)]"
 aw_click OK; wait_for 1.0 "the save dialog"
 for (( i = 0; i < 40; i++ )); do key BackSpace; done
-type_text "$AX_DIR/out.ans"; wait_for 0.3 "typed"; key Return; wait_for 1.5 "exported"; settle "exported"
+type_text "$AX_DIR/out.ans"; wait_for 0.3 "typed"; key Return Return; wait_for 1.5 "exported"; settle "exported"
 aw_read; [[ "$AW_ON $AW_OK" == "0 1" ]] && pass "EXPORT: the dialog closed, exported" || fail "after EXPORT: $AW_ON $AW_OK"
 read -r _ X_FMT X_N X_C X_R X_B X_OV _ <<< "$(grep -m1 '^ANSMX ' "$AX_X")"
 X_ENDS=$(grep -m1 '^ANSMXE' "$AX_X" | cut -d' ' -f2-)
@@ -188,7 +188,7 @@ wake_draw; xs_read
 [[ "$XS_ON" == -1 ]] || { park_mouse; key KP_8; wait_for 0.6 "the X-sheet"; xs_read; }
 click "$(xs_hx 2)" "$(xs_hy)"; wait_for 0.4 "frame 2"
 with_mods shift click "$(xs_hx 4)" "$(xs_hy)"; wait_for 0.4 "shift+click frame 4"
-pal_cmd "tag frames"; type_text walk; wait_for 0.3 "typed"; key Return; wait_for 0.8 "tagged"; xs_read
+pal_cmd "tag frames"; type_text walk; wait_for 0.3 "typed"; key Return Return; wait_for 0.8 "tagged"; xs_read
 [[ "$TG_N $TG_SEL $TG_LIST" == "1 1 walk 2 4" ]] && pass "X-sheet: frames 2-4 tagged 'walk', selected" || fail "tag: [$TG_N $TG_SEL $TG_LIST] x-sheet on $XS_ON"
 pal_cmd "export ansimation"; aw_wait EXPORT_ANSIMATION; settle "the window"; aw_read
 [[ "$(aw_v RNG)" == TAG && "$(aw_s 1)" == "3 FRAMES OF 20 X 3 "* ]] && pass "FRAMES: the selected tag by default (3 frames)" || fail "FRAMES: [$(aw_v RNG)] [$(aw_s 1)]"
@@ -199,7 +199,7 @@ aw_click RNG_TAG
 screenshot "anim-ansimation-tag"
 aw_click OK; wait_for 1.0 "the save dialog"
 for (( i = 0; i < 40; i++ )); do key BackSpace; done
-type_text "$AX_DIR/tag.ans"; wait_for 0.3 "typed"; key Return; wait_for 1.5 "exported"; settle "exported"
+type_text "$AX_DIR/tag.ans"; wait_for 0.3 "typed"; key Return Return; wait_for 1.5 "exported"; settle "exported"
 read -r _ X_FMT X_N _ <<< "$(grep -m1 '^ANSMX ' "$AX_X")"
 X_ENDS=$(grep -m1 '^ANSMXE' "$AX_X" | cut -d' ' -f2-)
 R=$(python3 "$AX_DIR/ax.py" check "$AX_DIR/tag.ans" "$X_ENDS" 1)
@@ -209,7 +209,7 @@ assert_no_crash
 # --- the CLI: Save As .draw, --export-ansim ---
 wake_draw; key ctrl+shift+s; wait_for 1.2 "Save As"
 for (( i = 0; i < 40; i++ )); do key BackSpace; done
-type_text "$AX_DIR/anim.draw"; wait_for 0.3 "typed"; key Return; wait_for 1.8 "saved"
+type_text "$AX_DIR/anim.draw"; wait_for 0.3 "typed"; key Return Return; wait_for 1.8 "saved"
 key Return; wait_for 0.3 "any dialog"; key Escape; wait_for 0.3 "escape"
 [[ -s "$AX_DIR/anim.draw" ]] && pass "Save As anim.draw (the TEXTMODE layer + the frames)" || fail "anim.draw not written"
 draw_quit; draw_settle
@@ -241,7 +241,7 @@ if [[ -x "$AX_QB" ]]; then
     # ([macOS] make 3.81 compares whole seconds: a compile right after another one gave b.run
     # again, which waits in its SLEEP - 0 runs, every Mac run up to 2026-12-18)
     [[ "$(uname)" == Darwin ]] && sleep 1.1
-    ( cd "$AX_DIR" && "$AX_QB" -x -w bc.bas -o bc.run > qbc.log 2>&1 && timeout --foreground -k 5 20 ./bc.run </dev/null > bc.txt 2>&1 ); BC_RC=$?
+    ( cd "$AX_DIR" && "$AX_QB" -x -w bc.bas -o bc.run > qbc.log 2>&1 && timeout --foreground -k 5 "$([[ "$(uname)" == Linux || "$(uname)" == Darwin ]] && echo 20 || echo 60)" ./bc.run </dev/null > bc.txt 2>&1 ); BC_RC=$?
     BC_ERR=$(grep -c '^ERR' "$AX_DIR/bc.txt" 2>/dev/null); BC_RUNS=$(grep -c '^RUN' "$AX_DIR/bc.txt" 2>/dev/null)
     BC_DATA=$(python3 - "$AX_DIR/b.bas" <<'PY'
 import sys

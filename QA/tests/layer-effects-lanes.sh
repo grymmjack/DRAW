@@ -30,10 +30,17 @@ ALL="1INVERT 1STROKE 1PIXELATE 100 100 100"; is "$(names) $(fx 1 5) $(fx 2 5) $(
 box LANE_3; T=$BY; box LANE_1; (( BY > T )) && pass "the last effect is the top lane" || fail "lanes: 3 at $T, 1 at $BY"
 
 info "--- in the lane ---"
+eye() { box "ON_$1"; dk_park >&2; snap_region $((BX + 1)) $((BY + 1)) $((BW - 2)) $((BH - 2)) "eye$2" >&2; magick "$SNAP_RESULT" -colorspace Gray -format '%[fx:int(maxima*255)]' info:; } # LANE NAME: the brightest pixel in its box
+E3=$(eye 3 a); E1=$(eye 1 b); (( E3 > 150 && E1 > 150 )) && pass "an eye in the box: it shows (picked $E3, not picked $E1)" || fail "no eye in the box: $E3, $E1"
+press ON_3; E3=$(eye 3 c); (( E3 < 110 )) && pass "switched off: the box is empty ($E3)" || fail "off, and the box still has something ($E3)"; screenshot "fx-lanes-off"; back
 press ON_1; is "$(names)" "0INVERT 1STROKE 1PIXELATE" "the switch of a lane that is not picked"; is "$(sel)" 3 "still the top one"; back
 mid MIX_2; click $((BX + BW / 4)) $MY; wait_for 0.6 "mix"; vx_settle; M=$(fx 2 5); (( M > 5 && M < 50 )) && pass "MIX of lane 2: $M" || fail "MIX of lane 2: $M"; is "$(fx 1 5) $(fx 3 5)" "100 100" "the others keep theirs"; back
 mid MIX_2; scroll_down $MX $MY; wait_for 0.6 "wheel"; vx_settle; M=$(fx 2 5); (( M < 100 )) && pass "the wheel over MIX: $M" || fail "the wheel over MIX: $M"; back
-mid BLEND_1; scroll_down $MX $MY; wait_for 0.6 "wheel"; vx_settle; is "$(fx 1 6) $(fx 2 6)" "1 0" "the wheel over BLEND"; back
+mid BLEND_1; scroll_down $MX $MY; wait_for 0.6 "wheel"; vx_settle; is "$(fx 1 6) $(fx 2 6)" "1 0" "the wheel over BLEND"
+middle_click $MX $MY; wait_for 0.6 "middle"; vx_settle; is "$(fx 1 6)" 0 "a middle click: NORMAL"
+scroll_up $MX $MY; wait_for 0.6 "wheel up"; vx_settle; is "$(fx 1 6)" 0 "the wheel up at NORMAL: it stays"
+for i in $(seq 1 21); do scroll_down $MX $MY; wait_for 0.1 "wheel"; done; vx_settle; is "$(fx 1 6)" 18 "and down it stops at LUMINOSITY"
+middle_click $MX $MY; wait_for 0.6 "middle"; vx_settle; is "$(names) $(fx 1 6)" "1INVERT 1STROKE 1PIXELATE 0" "NORMAL again"
 box MIX_2; (( BW >= 22 )) && pass "MIX is wide enough to drag: $BW" || fail "MIX is $BW wide"; box BLEND_2; (( BW >= 58 )) && pass "BLEND holds LINEAR LIGHT: $BW" || fail "BLEND is $BW wide"
 mid BLEND_2; click $MX $MY; wait_real 1.0 "the open list"; screenshot "fx-lanes-blend-list"; click $MX $MY; wait_for 0.5 "closed"; vx_settle
 press LANE_1; is "$(sel)" 1 "a click on the name picks it"; grep -q '^LPPB I_' "$VX_DUMP" && fail "INVERT has settings?" || pass "INVERT: no settings below"

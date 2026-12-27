@@ -31,7 +31,7 @@ park_mouse; key question; wait_for 1.0 "Command palette"; vx_settle
 grep -q '^POPUP cmdpalette' "$VX_DUMP" && pass "the palette is open" || fail "no palette"
 type_text "corner"; raw_key down space; wait_real 0.4 "held"; w "$(sel)" "$A" "Space held in it: still the arrow, still chosen"; raw_key up space
 key Escape; wait_for 0.5 "closed"; w "$(sel)" "$A" "Esc closes it: still chosen" # (a held key repeats: its spaces are not in the command's name)
-vx_cmd "Corner Radius..."; vx_ask_open; key ctrl+a; type_text "12"; key Return; wait_for 0.6 "radius"; vx_settle
+vx_cmd "Corner Radius..."; vx_ask_open; key ctrl+a; type_text "12"; key Return Return; wait_for 0.6 "radius"; vx_settle
 w "$(grep '^VECN 1 ' "$VX_DUMP" | awk '{printf "%s%s:%s", (n++ ? " " : ""), $11, $12}')" "0:0 1:12 0:0" "CORNER RADIUS... rounds the one chosen"
 assert_no_crash
 vx_done

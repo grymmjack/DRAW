@@ -31,6 +31,8 @@ CONST VECS_ACT_LAST = 3553
 CONST VECS_ACT_ALIGN = 3628     ' the stroke lies ON THE OUTLINE, OUTSIDE, INSIDE (VEC_AL_*)
 CONST VECS_ACT_COPY = 3592, VECS_ACT_PASTE = 3593 ' COPY STYLE, PASTE STYLE (Ctrl+Shift+C / V with objects selected)
 
+CONST VECS_WHEEL_S = .8 ' this long without a turn: the wheel's undo step
+
 TYPE VECS_OBJ
     lastFg AS _UNSIGNED LONG ' the colours of the last frame (alpha 0 = none)
     lastBg AS _UNSIGNED LONG
@@ -39,6 +41,13 @@ TYPE VECS_OBJ
     num AS DOUBLE            ' what VECS_OP_WIDTH ... set
     txt AS STRING
     pend AS INTEGER          ' VECS_OP_*: shown while a button is down, recorded when it is up
+    wid AS LONG              ' the wheel is changing this object's stroke width (VECS_wheel%; 0 = no), on layer wlay
+    wlay AS LONG
+    wt AS DOUBLE             ' when it last did
+    wx AS INTEGER            ' where the pointer was then
+    wy AS INTEGER
+    wk AS INTEGER            ' its stroke's paint before it went to none
+    wg AS STRING
 END TYPE
 DIM SHARED VECS AS VECS_OBJ
 DIM SHARED VECS_CLIP AS STRING ' the style copied last (PASTE STYLE when the clipboard has none)

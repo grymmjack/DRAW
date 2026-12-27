@@ -71,7 +71,7 @@ ap_menu() { # VALUE LABEL [ROW]: right-click (on row ROW, else the list's top) a
     if dk_menu_has "$1"; then dk_pick "$1" "$2"; else fail "its menu has no '$2' [$(grep '^DMENUR ' "$DK_DUMP" | tr '\n' '|')]"; key Escape; fi
     dk_park; dk_settle
 }
-ap_name() { wait_for 1.0 "the name box"; key ctrl+a; type_text "$1"; wait_for 0.3 "typed"; key Return; wait_for 1.0 "named"; dk_park; dk_settle; }
+ap_name() { wait_for 1.0 "the name box"; key ctrl+a; type_text "$1"; wait_for 0.3 "typed"; key Return Return; wait_for 1.0 "named"; dk_park; dk_settle; }
 setf() { tr -d '\r' < "$SETF"; } # (the file as text: QB64-PE's PRINT # may end lines CRLF)
 pcmd() { dk_park; key question; wait_for 1.0 "command palette"; type_text "$1"; wait_for 0.6 "filtered"; key Return; wait_for 1.0 "$1"; dk_park; dk_settle; }
 ren_read() { dk_settle; N_NODE=""; read -r _ N_NODE N_X N_Y N_W N_H N_T <<< "$(grep -m1 '^ACTPN ' "$DK_DUMP")"; N_T=${N_T#|}; }

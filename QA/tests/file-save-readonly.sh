@@ -55,7 +55,7 @@ wait_for 1.2 "Save dialog open"
 screenshot "save-readonly-dialog"
 type_text "$RO_DIR/qa-readonly.png"
 wait_for 0.3 "Path typed"
-key Return
+key Return Return
 wait_for 1.5 "Save attempted"
 assert_no_crash
 screenshot "save-readonly-refused"
@@ -94,7 +94,7 @@ key ctrl+shift+s
 wait_for 1.2 "Save dialog open"
 type_text "$WR_DIR/qa-writable.png"
 wait_for 0.3 "Path typed"
-key Return
+key Return Return
 wait_for 1.5 "Save attempted"
 assert_no_crash
 # Dismiss any residual dialog (there should be none on success)

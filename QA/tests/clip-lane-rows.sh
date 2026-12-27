@@ -28,7 +28,7 @@ ln_read() {
 ln_box() { # Y SLOT TEXT
     local x=$(( P_X + (${!2} + PM_VW / 2) * P_SC / 100 )) y=$(( P_Y + ($1 + L_RH / 2) * P_SC / 100 ))
     cl_hclick "$x" "$y"; wait_for 0.8 "input box"
-    type_text "$3"; wait_for 0.3 "typed"; key Return; wait_for 0.8 "typed $3"; ln_read
+    type_text "$3"; wait_for 0.3 "typed"; key Return Return; wait_for 0.8 "typed $3"; ln_read
 }
 xl_read() {
     ln_read

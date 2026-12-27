@@ -86,6 +86,8 @@ END FUNCTION
 ' Zoom in one snap level: 1%->...->25%->50%->100%->200%->300%->...->800%
 '
 SUB ZOOM_in ()
+    DIM oldZ AS SINGLE
+    oldZ = SCRN.zoom!
     IF SCRN.zoom! < 0.25 - 0.0001 THEN
         SCRN.zoom! = ZOOM_small_in!(SCRN.zoom!) ' below 25%: the small levels
     ELSEIF SCRN.zoom! < 0.5 THEN
@@ -95,6 +97,7 @@ SUB ZOOM_in ()
     ELSE
         SCRN.zoom! = INT(SCRN.zoom!) + 1.0 ' 100% -> 200%, etc.
     END IF
+    SCRN.zoom! = ZOOM_stop_actual!(oldZ, SCRN.zoom!)
     IF SCRN.zoom! > SCRN.zoomMax! THEN SCRN.zoom! = SCRN.zoomMax!
     GUI_NEEDS_REDRAW% = TRUE
 END SUB
@@ -103,6 +106,8 @@ END SUB
 ' Zoom out one snap level: ...300%->200%->100%->50%->25%->20%->...->1%
 '
 SUB ZOOM_out ()
+    DIM oldZ AS SINGLE
+    oldZ = SCRN.zoom!
     IF SCRN.zoom! > 1.0 THEN
         SCRN.zoom! = INT(SCRN.zoom!) - 1.0 ' 200% -> 100%, etc.
         IF SCRN.zoom! < 1.0 THEN SCRN.zoom! = 1.0 ' 150% -> 100%, not the floor
@@ -113,28 +118,48 @@ SUB ZOOM_out ()
     ELSE
         SCRN.zoom! = ZOOM_small_out!(SCRN.zoom!) ' 25% -> 20% -> ... -> 1%
     END IF
+    SCRN.zoom! = ZOOM_stop_actual!(oldZ, SCRN.zoom!)
     IF SCRN.zoom! < SCRN.zoomMin! THEN SCRN.zoom! = SCRN.zoomMin!
     GUI_NEEDS_REDRAW% = TRUE
 END SUB
 
 ''
-' Reset zoom to 100% and center canvas
+' The zoom where one image px is one screen px: 1 / display scale.
+FUNCTION ZOOM_actual! ()
+    ZOOM_actual! = 1 / _MAX(1, SCRN.displayScale%)
+END FUNCTION
+
+''
+' A step from oldZ to newZ stops at ACTUAL PIXELS on its way (33% at a display scale of 3).
+FUNCTION ZOOM_stop_actual! (oldZ AS SINGLE, newZ AS SINGLE)
+    DIM a AS SINGLE
+    a = ZOOM_actual!
+    ZOOM_stop_actual! = newZ
+    IF a > _MIN(oldZ, newZ) + 0.001 _ANDALSO a < _MAX(oldZ, newZ) - 0.001 THEN ZOOM_stop_actual! = a
+END FUNCTION
+
+''
+' Zoom 100% (z = 1) / ACTUAL PIXELS, the canvas centred
 '
 SUB ZOOM_reset ()
+    ZOOM_centred 1
+END SUB
+
+SUB ZOOM_centred (z AS SINGLE)
     DIM vl AS INTEGER, vt AS INTEGER, vr AS INTEGER, vb AS INTEGER, ox AS INTEGER, oy AS INTEGER
-    SCRN.zoom!    = 1.0
+    SCRN.zoom!    = z
     SCRN.offsetX% = 0
     SCRN.offsetY% = 0
-    ' a canvas bigger than the view at 100 %: its top / left at the view's edge on that
+    ' a canvas bigger than the view: its top / left at the view's edge on that
     ' axis - centred on the window it went under the Text bars (Rick 2026-12-07)
     SCREEN_compute_layout
     ZOOM_viewport_rect vl, vt, vr, vb
-    IF SCRN.canvasW& > vr - vl + 1 _ORELSE SCRN.canvasH& > vb - vt + 1 THEN
-        ZOOM_center_on (vr - vl + 1) / 2, (vb - vt + 1) / 2
+    IF SCRN.canvasW& * z > vr - vl + 1 _ORELSE SCRN.canvasH& * z > vb - vt + 1 THEN
+        ZOOM_center_on (vr - vl + 1) / 2 / z, (vb - vt + 1) / 2 / z
         ox = SCRN.offsetX%: oy = SCRN.offsetY%
         SCRN.offsetX% = 0: SCRN.offsetY% = 0
-        IF SCRN.canvasW& > vr - vl + 1 THEN SCRN.offsetX% = ox
-        IF SCRN.canvasH& > vb - vt + 1 THEN SCRN.offsetY% = oy
+        IF SCRN.canvasW& * z > vr - vl + 1 THEN SCRN.offsetX% = ox
+        IF SCRN.canvasH& * z > vb - vt + 1 THEN SCRN.offsetY% = oy
     END IF
     GUI_NEEDS_REDRAW% = TRUE
     SCENE_DIRTY%      = TRUE

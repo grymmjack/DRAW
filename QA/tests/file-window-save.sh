@@ -58,7 +58,7 @@ assert_no_crash
 wait_for 0.5 "settled"; rec_no; key ctrl+shift+s; wait_for 0.6 "Save As"; rec_no; fw_open "a third time"; fw_click NAME; key ctrl+a; type_text "$A/inside"; key Return
 fw_is FLWP "$A/inside" "a folder as the name goes there"
 fw_click NAME; key ctrl+a; type_text "$A/whole.draw"; fw_is FLWG "$A/whole.draw" "a whole path is used as it is"
-key Return; fw_gone; wait_for 0.8 "saving"; rec_no; wait_for 1.0 "saved"
+key Return Return; fw_gone; wait_for 0.8 "saving"; rec_no; wait_for 1.0 "saved"
 [[ -s "$A/whole.draw" ]] && pass "Enter saves there" || fail "no whole.draw"
 key Escape
 

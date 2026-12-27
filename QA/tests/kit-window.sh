@@ -28,7 +28,7 @@ kt_type() { kt_at "$(kt_box "$1")" "$1" 20; key ctrl+a; key BackSpace; type_text
 kt_item() { grep -m1 "^KITI [0-9]*|$1|$2|" "$KD" | cut -d'|' -f"$3"; } # KIND NAME field
 # the open window: into a folder that holds just that file, then the file
 kt_pick() { rm -rf "$KT/in"; mkdir -p "$KT/in"; cp "$1" "$KT/in/"; wait_for 1.0 "the file window"; key ctrl+l; wait_for 0.4 "path"; type_text "$KT/in"; key Return; wait_for 0.8 "the folder"; key Home; wait_for 0.3 "the file"; key Return; wait_for 1.0 "picked"; }
-kt_file() { wait_for 1.0 "the file window"; key ctrl+a; type_text "$1"; wait_for 0.4 "path"; key Return; wait_for 1.0 "done"; }
+kt_file() { wait_for 1.0 "the file window"; key ctrl+a; type_text "$1"; wait_for 0.4 "path"; key Return Return; wait_for 1.0 "done"; }
 
 info "--- EXPORT KIT ---"
 kt_open "export kit"; kt_w; is "$K_ON $K_PAGE" "1 0" "the window, its EXPORT KIT tab"; is "$K_ERR" "PICK SOMETHING TO PUT IN" "EXPORT waits"

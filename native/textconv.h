@@ -24,6 +24,7 @@
 #include <vector>
 #include <algorithm>
 #include <cstdlib>
+#include "use_share.h"
 
 #pragma GCC push_options
 #pragma GCC optimize ("O3")
@@ -411,11 +412,13 @@ extern "C" void gj_tc_ansi(intptr_t src, int32_t sw, int32_t sh, int32_t cols, i
 // with the least error (every pixel the glyph inks vs fg, every other vs the bg).
 //   purity 0..1: 0 strongly prefers block glyphs (each quarter all ink or all paper),
 //   1 = the whole font on equal terms. bgIdx < 0: the bg is picked (least total error).
+// use (256 floats 0..1; null = all as they are): how much of the picture each glyph gets
+// (native/use_share.h: 0.5 = its own cells, 1 = all). Not for finding the background.
 // *bgOut gets the background used.
 // -----------------------------------------------------------------------------
 extern "C" void gj_tc_petscii(intptr_t src, int32_t sw, int32_t sh, int32_t cols, int32_t rows,
                               int32_t gw, int32_t gh, intptr_t glyphsP, intptr_t pal, int32_t palN,
-                              float purity, int32_t bgIdx, intptr_t allowedP, intptr_t outP, intptr_t bgOutP) {
+                              float purity, int32_t bgIdx, intptr_t allowedP, intptr_t useP, intptr_t outP, intptr_t bgOutP) {
     using namespace gjtc;
     if (!src || !outP || !glyphsP || !pal || palN < 1 || cols < 1 || rows < 1 || gw < 2 || gh < 2 || sw < 1 || sh < 1) return;
     const uint8_t *G = (const uint8_t *)glyphsP;
@@ -441,7 +444,6 @@ extern "C" void gj_tc_petscii(intptr_t src, int32_t sw, int32_t sh, int32_t cols
         isBlock[c] = blk;
     }
     const float penalty = (1.0f - std::min(1.0f, std::max(0.0f, purity))) * np * 3000.0f;
-
     const int nc = cols * rows;
     std::vector<RGBf> cpx((size_t)nc * np);
     std::vector<bool> clear(nc);
@@ -457,30 +459,35 @@ extern "C" void gj_tc_petscii(intptr_t src, int32_t sw, int32_t sh, int32_t cols
         clear[ci] = aSum < 0.5f * 255.0f * np;
     }
 
-    auto match = [&](int ci, int bg, float pen, bool blockOnly, int &code, int &fgOut) -> float {
+    // glyph g in cell ci on bg: its error, and the colour of its ink
+    auto err = [&](int ci, int g, int bg, float pen, int &fgOut) -> float {
         const RGBf &B = pf[bg];
         const RGBf *c = &cpx[(size_t)ci * np];
+        const uint8_t *m = G + (size_t)g * np;
+        float ss[3] = {0, 0, 0}, sq = 0, sn = 0, clr = 0;
+        for (int i = 0; i < np; ++i) {
+            const RGBf &s = c[i];
+            if (m[i]) { ss[0] += s.r; ss[1] += s.g; ss[2] += s.b; sq += s.r * s.r + s.g * s.g + s.b * s.b; sn += 1; }
+            else clr += d2(s, B);
+        }
+        fgOut = bg;
+        float es = 0;
+        if (sn > 0) {
+            fgOut = nearest(RGBf{ss[0] / sn, ss[1] / sn, ss[2] / sn}, pf);
+            const RGBf &F = pf[fgOut];
+            es = sq - 2.0f * (F.r * ss[0] + F.g * ss[1] + F.b * ss[2]) + sn * (F.r * F.r + F.g * F.g + F.b * F.b);
+        }
+        const float e = es + clr;
+        return isBlock[g] ? e : e + pen;
+    };
+    auto match = [&](int ci, int bg, float pen, bool blockOnly, int &code, int &fgOut) -> float {
         float best = 3.4e38f;
         code = 32; fgOut = bg;
         for (int g = 0; g < 256; ++g) {
             if (blockOnly && !isBlock[g]) continue;
             if (!ok_glyph(allowed, g)) continue;
-            const uint8_t *m = G + (size_t)g * np;
-            float ss[3] = {0, 0, 0}, sq = 0, sn = 0, clr = 0;
-            for (int i = 0; i < np; ++i) {
-                const RGBf &s = c[i];
-                if (m[i]) { ss[0] += s.r; ss[1] += s.g; ss[2] += s.b; sq += s.r * s.r + s.g * s.g + s.b * s.b; sn += 1; }
-                else clr += d2(s, B);
-            }
-            int fi = bg;
-            float es = 0;
-            if (sn > 0) {
-                fi = nearest(RGBf{ss[0] / sn, ss[1] / sn, ss[2] / sn}, pf);
-                const RGBf &F = pf[fi];
-                es = sq - 2.0f * (F.r * ss[0] + F.g * ss[1] + F.b * ss[2]) + sn * (F.r * F.r + F.g * F.g + F.b * F.b);
-            }
-            float e = es + clr;
-            if (!blockOnly && !isBlock[g]) e += pen;
+            int fi;
+            const float e = err(ci, g, bg, pen, fi);
             if (e < best) { best = e; code = g; fgOut = fi; }
         }
         return best;
@@ -498,6 +505,25 @@ extern "C" void gj_tc_petscii(intptr_t src, int32_t sw, int32_t sh, int32_t cols
         }
     }
     if (bgOutP) *(int32_t *)bgOutP = bg;
+
+    if (useP) { // (native/use_share.h)
+        float use[256];
+        for (int g = 0; g < 256; ++g) use[g] = ok_glyph(allowed, g) ? std::max(0.0f, ((const float *)useP)[g]) : -1.0f;
+        use_share us(use, 256, nc);
+        if (us.on) {
+            int fg;
+            for (int ci = 0; ci < nc; ++ci)
+                for (int g = 0; g < 256 && !clear[ci]; ++g)
+                    if (use[g] >= 0) us.add(ci, g, err(ci, g, bg, penalty, fg));
+            const std::vector<int> r = us.solve();
+            for (int ci = 0; ci < nc; ++ci) {
+                if (clear[ci] || r[ci] < 0) { out[ci] = cell(32, bg, bg, clear[ci]); continue; }
+                err(ci, r[ci], bg, penalty, fg);
+                out[ci] = cell(r[ci], fg, bg, false);
+            }
+            return;
+        }
+    }
     for (int ci = 0; ci < nc; ++ci) {
         if (clear[ci]) { out[ci] = cell(32, bg, bg, true); continue; }
         int cd, fg;

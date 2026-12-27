@@ -58,7 +58,7 @@ import_file() { # NAME: editing ended, File > Import Image, the name
     tkey Escape; tkey Escape
     editing && { fail "still editing before IMPORT IMAGE"; return 1; }
     cmd "Import Image" || return 1
-    type_text "$1"; wait_for 0.4 "typed"; key Return; wait_for 1.5 "import $1"; dk_park; dk_settle
+    type_text "$1"; wait_for 0.4 "typed"; key Return Return; wait_for 1.5 "import $1"; dk_park; dk_settle
 }
 
 draw_quit; draw_settle; rm -f "$DK_DUMP" "$TC_F"

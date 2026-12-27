@@ -97,7 +97,7 @@ modal_kind() { tr -d '\r' < "$D.modal" 2>/dev/null | awk '/^MODAL /{print $2; ex
 imp() { # ROW-VALUE: import prog.bas through the dialog and pick that row
     rm -f "$D.modal"
     ds_cmd "import draw strings"; wait_for 1.0 "the open dialog"
-    type_text "prog.bas"; wait_for 0.4 "typed"; key Return; wait_for 1.0 "the pick menu"
+    type_text "prog.bas"; wait_for 0.4 "typed"; key Return Return; wait_for 1.0 "the pick menu"
     [[ "$(modal_kind)" == dsimport ]] || { fail "no pick menu (modal [$(modal_kind)])"; return 1; }
     modal_row "$1" || { fail "no row $1: $(tr -d '\r' < "$D.modal" | tr '\n' '|')"; return 1; }
     hover "$RX" "$RY"; wait_for 0.3 "hover"; click "$RX" "$RY"; wait_for 1.0 "imported"; st

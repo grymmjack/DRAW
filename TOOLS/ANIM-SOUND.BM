@@ -138,7 +138,8 @@ SUB ANIM_SS_open_all ()
                     ' DRAW reads itself into a sound it can (the waveform, the mix)
                     IF ANIM_SND_readable%(h) = 0 THEN
                         h2 = ANIM_SND_wav_load&(f)
-                        IF h2 > 0 THEN ANIM_SND_close h: h = h2: _LOGINFO "ANIM_SS_open_all: " + f + ": read as a WAV by DRAW"
+                        IF h2 < 1 THEN h2 = ANIM_SND_ogg_load&(f) ' (nor for any OGG)
+                        IF h2 > 0 THEN ANIM_SND_close h: h = h2: _LOGINFO "ANIM_SS_open_all: " + f + ": read by DRAW"
                     END IF
                     ANIM_SS_H(k) = h: ANIM_SS_FILE(k) = f
                     ANIM_SS_MS(k) = INT(_SNDLEN(h) * 1000 + 0.5)
@@ -323,6 +324,36 @@ FUNCTION ANIM_SND_wav_load& (f AS STRING)
     IF _MEMEXISTS(md) = 0 THEN ANIM_SND_close h: EXIT FUNCTION
     _MEMFREE md
     ANIM_SND_wav_load& = h
+END FUNCTION
+
+''
+' Read OGG file f into a new stereo 32-bit float sound at the device rate: QB64-PE's _MEMSOUND
+' gives no samples of an OGG, so it had no waveform and was left out of a mix (native/ogg_pcm.h;
+' DEV/UPSTREAM.md sound-ogg). 0 when f is no OGG or is longer than a mix can be.
+FUNCTION ANIM_SND_ogg_load& (f AS STRING)
+    DECLARE LIBRARY "../native/ogg_pcm"
+        FUNCTION gj_ogg_open& (BYVAL mem AS _OFFSET, BYVAL n AS LONG, BYVAL rate AS LONG)
+        SUB gj_ogg_read (BYVAL dst AS _OFFSET, BYVAL n AS LONG, BYVAL rate AS LONG)
+        SUB gj_ogg_close ()
+    END DECLARE
+    DIM s AS STRING, n AS LONG, h AS LONG, dr AS LONG, m AS _MEM
+    IF UCASE$(RIGHT$(f, 4)) <> ".OGG" _ORELSE _FILEEXISTS(f) = 0 THEN EXIT FUNCTION
+    s = _READFILE$(f): dr = _SNDRATE
+    n = gj_ogg_open&(_OFFSET(s), LEN(s), dr)
+    IF n > 0 _ANDALSO n / dr <= ANIM_SND_MIX_MAX_S THEN
+        h = _SNDNEW(n, 2, 32)
+        IF h > 0 THEN
+            m = _MEMSOUND(h, 0)
+            IF _MEMEXISTS(m) _ANDALSO m.SIZE >= n * 8 _ANDALSO m.TYPE = 260 THEN
+                gj_ogg_read m.OFFSET, n, dr
+                _MEMFREE m
+                ANIM_SND_ogg_load& = h
+            ELSE
+                ANIM_SND_close h
+            END IF
+        END IF
+    END IF
+    gj_ogg_close
 END FUNCTION
 
 ''

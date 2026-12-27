@@ -20,7 +20,7 @@ rm -f "$FW_DUMPF"
 rec_no() { bx_read; [[ "$BX_ON" == 1 && "$BX_TITLE" == "CANVAS RECORDING" ]] && { key Escape; bx_gone; }; return 0; }
 save_as() { # FOLDER NAME
     key ctrl+shift+s; wait_for 0.6 "Save As"; rec_no; fw_open "Save As"
-    fw_go "$1"; fw_click NAME; key ctrl+a; type_text "$2"; key Return; fw_gone; wait_for 1.0 "saved"; rec_no
+    fw_go "$1"; fw_click NAME; key ctrl+a; type_text "$2"; key Return Return; fw_gone; wait_for 1.0 "saved"; rec_no
 }
 canvas_focus b
 drag $(( CANVAS_CX - 20 )) "$CANVAS_CY" $(( CANVAS_CX + 20 )) "$CANVAS_CY"; wait_for 0.4 "a stroke"

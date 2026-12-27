@@ -408,30 +408,41 @@ FUNCTION TM_cur_nine%
 END FUNCTION
 
 ''
+' The TEXTMODE layer CANVAS speaks of: the one being edited, else the one a pick
+' changes (TM_target_layer%); 0 = none, the next one's size.
+FUNCTION TM_shown_slot%
+    DIM s AS INTEGER
+    s = TM_edit_slot%
+    IF s = 0 THEN s = TM_target_layer%: IF s THEN s = LAYERS(s).textDataIdx%
+    TM_shown_slot% = s
+END FUNCTION
+
+''
 ' The canvas choice shown: TM_CANVAS_*, or -1 for a grid of another size.
 FUNCTION TM_cur_canvas%
     DIM s AS INTEGER
-    s = TM_edit_slot%
+    s = TM_shown_slot%
     IF s = 0 THEN TM_cur_canvas% = TMS.canvas ELSE TM_cur_canvas% = TM_slot_canvas%(s)
 END FUNCTION
 
 ''
 ' Slot s's grid as a TM_CANVAS_* (-1: another size).
 FUNCTION TM_slot_canvas% (s AS INTEGER)
-    DIM i AS INTEGER, r AS INTEGER
-    r = -1
+    DIM i AS INTEGER, r AS INTEGER, pc AS INTEGER, pr AS INTEGER
+    r = -1: ANTM_dims s, pc, pr ' (with frames: a frame's)
     FOR i = TM_CANVAS_80X25 TO TM_CANVAS_40X25
-        IF TM(s).cols = TM_canvas_cols%(i) _ANDALSO TM(s).rows = TM_canvas_rows%(i) THEN r = i
+        IF pc = TM_canvas_cols%(i) _ANDALSO pr = TM_canvas_rows%(i) THEN r = i
     NEXT i
     TM_slot_canvas% = r
 END FUNCTION
 
 FUNCTION TM_cur_canvas_label$
-    DIM s AS INTEGER, i AS INTEGER
+    DIM s AS INTEGER, i AS INTEGER, c AS INTEGER, r AS INTEGER
     i = TM_cur_canvas%
     IF i >= 0 THEN TM_cur_canvas_label$ = TM_canvas_label$(i): EXIT FUNCTION
-    s = TM_edit_slot%
-    TM_cur_canvas_label$ = _TRIM$(STR$(TM(s).cols)) + "X" + _TRIM$(STR$(TM(s).rows))
+    s = TM_shown_slot%
+    ANTM_dims s, c, r
+    TM_cur_canvas_label$ = _TOSTR$(c) + "X" + _TOSTR$(r)
 END FUNCTION
 
 ''
@@ -703,8 +714,10 @@ SUB TM_action (id AS INTEGER)
             TM_kind_set id - TM_ACT_KIND: EXIT SUB
         CASE TM_ACT_CANVAS TO TM_ACT_CANVAS + 2
             ' 80 X 25 _FONT 16, 80 X 50 _FONT 8, PETSCII its font (TM_canvas_fontsel%)
+            IF s = 0 THEN s = TM_open_target% ' (the layer there is, not only the next one)
             TMS.canvas = id - TM_ACT_CANVAS: TMS.fontSel = TM_canvas_fontsel%(TMS.canvas): regrid = 2
         CASE TM_ACT_FONT TO TM_ACT_FONT + 2
+            IF s = 0 THEN s = TM_open_target%
             TMS.fontSel = id - TM_ACT_FONT: regrid = 1
         CASE TM_ACT_ICE
             IF s = 0 THEN s = TM_open_target% ' (the layer there is, not only the next one)
@@ -727,6 +740,7 @@ SUB TM_action (id AS INTEGER)
         CASE TM_ACT_SETTINGS
             SETTINGS_open_at SETTINGS_TAB_TEXTMODE, ""
         CASE TM_ACT_CANVAS_SIZE
+            IF s = 0 THEN s = TM_open_target%
             IF TM_canvas_size_dialog% THEN regrid = 4
         CASE TM_ACT_BGMODE TO TM_ACT_BGMODE + 2
             v = id - TM_ACT_BGMODE: TMS.bgMode = v
@@ -967,10 +981,10 @@ END FUNCTION
 ' the layer being edited from its top left, its font kept). The limits: 400
 ' columns, 2000 rows, and the canvas no more than TM_CANVAS_MAX_PX either way.
 FUNCTION TM_canvas_size_dialog%
-    DIM s AS INTEGER, c AS LONG, r AS LONG, cw AS INTEGER, ch AS INTEGER, t AS STRING, xp AS INTEGER
+    DIM s AS INTEGER, c AS LONG, r AS LONG, cw AS INTEGER, ch AS INTEGER, t AS STRING, xp AS INTEGER, pc AS INTEGER, pr AS INTEGER
     s = TM_edit_slot%
     IF s THEN
-        c = TM(s).cols: r = TM(s).rows: cw = TM(s).cellW: ch = TM(s).cellH
+        ANTM_dims s, pc, pr: c = pc: r = pr: cw = TM(s).cellW: ch = TM(s).cellH
     ELSE
         c = TM_canvas_cols%(TMS.canvas): r = TM_canvas_rows%(TMS.canvas): cw = 8 - (TMS.nineCol <> 0): ch = 16
     END IF
@@ -999,6 +1013,7 @@ END FUNCTION
 ' cell size and the canvas refitted (asking first when that would cut pixels).
 SUB TM_apply_grid (s AS INTEGER, mode AS INTEGER)
     DIM ocw AS INTEGER, och AS INTEGER, stampUp AS INTEGER, sc AS INTEGER, sr AS INTEGER, was AS INTEGER
+    IF ANTM_on%(s) THEN TM_float_drop: ANTM_apply_grid TM_slot_layer%(s), mode: EXIT SUB ' (frames: the frame's size, not the canvas's - TOOLS/ANIM-TM)
     ocw = TM(s).cellW: och = TM(s).cellH: was = TM(s).kind
     ' a stamp loaded stays loaded (a brush): off the grid for the change, then
     ' floated again where it was (Rick: "i clicked 9px ... and it stamped it down")
@@ -1142,6 +1157,7 @@ FUNCTION TM_mouse_press% (x AS LONG, y AS LONG)
     ' not into the topmost TEXTMODE layer - Rick 2026-12-10), then the topmost
     li = TM_current_at%(x, y)
     IF li = 0 THEN li = TM_layer_at%(x, y, TEXT.editingTextLayer%)
+    IF li = 0 THEN li = ANTM_grow_at%(x, y) ' (another frame of the sheet: the layer's grid reaches it)
     IF li THEN
         TM_re_edit li
         s = TM_edit_slot%
@@ -1866,6 +1882,10 @@ FUNCTION TM_start%
     TM_new_defaults s
     TM(s).fontIdx = -1
     TM_img_ensure s ' (the cell size, from the font)
+    IF ANIM.active THEN ' (frames: the sheet keeps its size, the grid covers it)
+        TM_resize s, _MIN(TM_MAX_COLS, _MAX(1, SCRN.canvasW& \ TM(s).cellW)), _MIN(TM_MAX_ROWS, _MAX(1, SCRN.canvasH& \ TM(s).cellH))
+        TM_changed s, 0, 0, 0, 0, TRUE: TM_img_ensure s
+    END IF
     TM_fit_canvas s
     TM_begin_edit li
     TM_start% = li
@@ -1920,7 +1940,7 @@ SUB TM_adopt_settings (s AS INTEGER)
     IF TM(s).kind = TM_KIND_PETSCII THEN TMS.bgMode = TM(s).bgMode
     TMS.fontSel = TM_slot_fontsel%(s): IF TMS.fontSel = TM_FONTSEL_OTHER THEN TMS_FONT = TM_FONT(s)
     v = TM_slot_canvas%(s)
-    IF v >= 0 THEN TMS.canvas = v ELSE TMS.canvas = TM_CANVAS_CUSTOM: TMS.cols = TM(s).cols: TMS.rows = TM(s).rows
+    IF v >= 0 THEN TMS.canvas = v ELSE TMS.canvas = TM_CANVAS_CUSTOM: ANTM_dims s, TMS.cols, TMS.rows
     TEXT_BAR.needsRedraw% = TRUE: GUI_NEEDS_REDRAW% = TRUE
 END SUB
 
@@ -1930,6 +1950,7 @@ END SUB
 SUB TM_fit_canvas (slot AS INTEGER)
     DIM w AS LONG, h AS LONG, ok AS INTEGER, ow AS LONG, oh AS LONG
     IF TM_ok%(slot) = FALSE THEN EXIT SUB
+    IF ANIM.active THEN TEXT_LAYER_DATA(slot).dirty = TRUE: EXIT SUB ' (the canvas is a sheet of frames: another width moves or drops them)
     w = CLNG(TM(slot).cols) * TM(slot).cellW: h = CLNG(TM(slot).rows) * TM(slot).cellH
     IF w < 1 _ORELSE h < 1 _ORELSE w > TM_CANVAS_MAX_PX _ORELSE h > TM_CANVAS_MAX_PX THEN EXIT SUB
     IF w = SCRN.canvasW& _ANDALSO h = SCRN.canvasH& THEN EXIT SUB
@@ -2691,6 +2712,7 @@ SUB TM_rows_cols (s AS INTEGER, op AS INTEGER)
     DIM c AS INTEGER, r AS INTEGER
     c = TM(s).curCol: r = TM(s).curRow
     TEXT_UNDO_push
+    IF ANTM_rows_cols%(s, op) THEN op = 0 ' (inside the frame)
     SELECT CASE op
         CASE 1: TM_insert_row s, r
         CASE 2: TM_delete_row s, r
@@ -2705,7 +2727,7 @@ END SUB
 ''
 ' One INKEY$ key for TEXTMODE slot s: a character, or CHR$(0) + scan code.
 SUB TM_key (s AS INTEGER, k AS STRING)
-    DIM c AS INTEGER, r AS INTEGER, a AS INTEGER, i AS INTEGER
+    DIM c AS INTEGER, r AS INTEGER, a AS INTEGER, i AS INTEGER, b1 AS INTEGER, b2 AS INTEGER, bi AS INTEGER
     a = ASC(k)
     IF a = 27 _ANDALSO TGRX_escape% THEN EXIT SUB ' (a gradient drag cancelled / GRADIENT off)
     IF TMFLT.active THEN
@@ -2732,6 +2754,7 @@ SUB TM_key (s AS INTEGER, k AS STRING)
         END IF
     END IF
     c = TM(s).curCol: r = TM(s).curRow
+    bi = ANTM_box%(s, c, r, b1, bi, b2, bi) ' (the frame's left / right edge, else the grid's)
     IF a = 0 _ANDALSO LEN(k) > 1 THEN
         SELECT CASE ASC(k, 2)
             CASE 72, 80, 75, 77 ' arrows: move a marked block / the float, else the cursor
@@ -2757,14 +2780,14 @@ SUB TM_key (s AS INTEGER, k AS STRING)
                     CASE 77: TM_move s, 1, 0 ' Right
                     CASE 71 ' Home: onto the row's first character; again (or a blank row): the left edge
                         i = TM_row_first%(s, r)
-                        IF i < 0 _ORELSE c = i THEN i = 0
+                        IF i < 0 _ORELSE c = i THEN i = b1
                         TM_set_cursor s, i, r
                     CASE 79 ' End: onto the row's last character; again (or a blank row): the right edge
                         i = TM_row_last%(s, r)
-                        IF i < 0 _ORELSE c = i THEN i = TM(s).cols - 1
+                        IF i < 0 _ORELSE c = i THEN i = b2
                         TM_set_cursor s, i, r
-                    CASE 73: TM_set_cursor s, c, r - TM_page_rows%(s) ' PgUp
-                    CASE 81: TM_set_cursor s, c, r + TM_page_rows%(s) ' PgDn
+                    CASE 73: ANTM_cursor s, c, r - TM_page_rows%(s) ' PgUp
+                    CASE 81: ANTM_cursor s, c, r + TM_page_rows%(s) ' PgDn
                 END SELECT
             ' (F1-F12 type their characters from the key slots 54-65: TM_hot%)
             CASE 83 ' Delete: clear the block, else the cell at the cursor goes and the row moves left
@@ -2774,8 +2797,8 @@ SUB TM_key (s AS INTEGER, k AS STRING)
                     TEXT_UNDO_push
                     IF TM_tail%(s, c, r) THEN c = c - 1
                     i = TM_wide%(s, c, r)
-                    TM_row_shift s, c, r, -1
-                    IF i THEN TM_row_shift s, c, r, -1 ' (a wide character: both its cells)
+                    ANTM_row_shift s, c, r, -1
+                    IF i THEN ANTM_row_shift s, c, r, -1 ' (a wide character: both its cells)
                     TM_changed s, c, r, TM(s).cols - 1, r, FALSE
                     TM_set_cursor s, c, r
                 END IF
@@ -2801,20 +2824,20 @@ SUB TM_key (s AS INTEGER, k AS STRING)
                 IF TMFLT.stamp THEN TM_float_put ELSE TM_float_drop ' (a stamp is put down there and nothing stays marked; a moved / pasted block stays marked)
             ELSE
                 SOUND_play SND_TEXT_ENTER
-                TM_set_cursor s, 0, r + TM_line_rows%
+                ANTM_cursor s, b1, r + TM_line_rows%
             END IF
         CASE 9 ' Tab: the next tab stop (8 columns)
-            TM_set_cursor s, (c \ 8 + 1) * 8, r
+            ANTM_cursor s, b1 + ((c - b1) \ 8 + 1) * 8, r
         CASE 8 ' Backspace: back one cell, clearing it (a TheDraw letter: all of it)
             SOUND_play SND_MENU_SELECT
             IF TM_tdf_back%(s) THEN
-            ELSEIF c > 0 THEN
+            ELSEIF c > b1 THEN
                 TEXT_UNDO_push
                 IF TM_tail%(s, c - 1, r) THEN c = c - 1
                 i = TM_wide%(s, c - 1, r)
                 IF TM_INSERT_MODE THEN ' INSERT: the row closes up behind the cursor
-                    TM_row_shift s, c - 1, r, -1
-                    IF i THEN TM_row_shift s, c - 1, r, -1 ' (a wide character: both its cells)
+                    ANTM_row_shift s, c - 1, r, -1
+                    IF i THEN ANTM_row_shift s, c - 1, r, -1 ' (a wide character: both its cells)
                     TM_changed s, c - 1, r, TM(s).cols - 1, r, FALSE
                 ELSE
                     TM_put_cell s, c - 1, r, TM_blank_cell$
@@ -2896,23 +2919,24 @@ END FUNCTION
 ' Character code ch itself in the cell at the cursor, stepping right (the
 ' F-keys and the char map: a glyph, never a TheDraw letter).
 SUB TM_put_char (s AS INTEGER, ch AS INTEGER)
-    DIM c AS INTEGER, r AS INTEGER, fl AS INTEGER, n AS INTEGER
+    DIM c AS INTEGER, r AS INTEGER, fl AS INTEGER, n AS INTEGER, b1 AS INTEGER, b2 AS INTEGER, t1 AS INTEGER, t2 AS INTEGER, fr AS INTEGER
     IF TM_ok%(s) = FALSE THEN EXIT SUB
     c = TM(s).curCol: r = TM(s).curRow: n = 1
+    fr = ANTM_box%(s, c, r, b1, t1, b2, t2) ' (typing wraps inside the frame)
     IF ch > 255 _ANDALSO TM(s).kind = TM_KIND_UNICODE THEN IF uc_wide&(ch) THEN n = 2
-    IF c + n > TM(s).cols THEN STATUS_flash "NO ROOM: THIS CHARACTER TAKES TWO CELLS": EXIT SUB
+    IF c + n > b2 + 1 THEN STATUS_flash "NO ROOM: THIS CHARACTER TAKES TWO CELLS": EXIT SUB
     TEXT_UNDO_push
     IF PAL_BG_IS_TRANSPARENT% THEN fl = TM_F_CLEARBG
     TM_part s, c, r
     IF TM_INSERT_MODE THEN ' INSERT: the row moves right first
-        TM_row_shift s, c, r, 1: IF n = 2 THEN TM_row_shift s, c, r, 1
+        ANTM_row_shift s, c, r, 1: IF n = 2 THEN ANTM_row_shift s, c, r, 1
     END IF
     IF TM_put_wide%(s, c, r, TM_make_cell$(ch, TM_fg_index%(s), TM_bg_index%(s), fl)) = 0 THEN EXIT SUB
     TM_changed s, c, r, _IIF(TM_INSERT_MODE, TM(s).cols - 1, c + n - 1), r, FALSE
-    IF c < TM(s).cols - n THEN
+    IF c <= b2 - n THEN
         TM_set_cursor s, c + n, r
-    ELSEIF r < TM(s).rows - 1 THEN
-        TM_set_cursor s, 0, r + 1
+    ELSEIF r < t2 THEN
+        TM_set_cursor s, b1, r + 1
     ELSE
         TM_set_cursor s, c, r
     END IF
@@ -3080,15 +3104,16 @@ END FUNCTION
 ''
 ' Move the cursor by (dc, dr), stopping at the grid's edges.
 SUB TM_move (s AS INTEGER, dc AS INTEGER, dr AS INTEGER)
-    TM_set_cursor s, TM(s).curCol + dc, TM(s).curRow + dr
+    ANTM_cursor s, TM(s).curCol + dc, TM(s).curRow + dr
 END SUB
 
 ''
 ' Row r's last character that is not blank (-1: the row is blank) - End.
 FUNCTION TM_row_last% (s AS INTEGER, r AS INTEGER)
-    DIM c AS INTEGER
+    DIM c AS INTEGER, b1 AS INTEGER, b2 AS INTEGER, bi AS INTEGER
+    bi = ANTM_box%(s, TM(s).curCol, r, b1, bi, b2, bi) ' (its frame's part)
     TM_row_last% = -1
-    FOR c = TM(s).cols - 1 TO 0 STEP -1
+    FOR c = b2 TO b1 STEP -1
         IF TM_cell_blank%(TM_cell$(s, c, r)) = FALSE THEN TM_row_last% = c: EXIT FUNCTION
     NEXT c
 END FUNCTION
@@ -3096,9 +3121,10 @@ END FUNCTION
 ''
 ' Row r's first character that is not blank (-1: the row is blank) - Home.
 FUNCTION TM_row_first% (s AS INTEGER, r AS INTEGER)
-    DIM c AS INTEGER
+    DIM c AS INTEGER, b1 AS INTEGER, b2 AS INTEGER, bi AS INTEGER
+    bi = ANTM_box%(s, TM(s).curCol, r, b1, bi, b2, bi) ' (its frame's part)
     TM_row_first% = -1
-    FOR c = 0 TO TM(s).cols - 1
+    FOR c = b1 TO b2
         IF TM_cell_blank%(TM_cell$(s, c, r)) = FALSE THEN TM_row_first% = c: EXIT FUNCTION
     NEXT c
 END FUNCTION

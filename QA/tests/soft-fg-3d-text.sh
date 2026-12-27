@@ -64,7 +64,7 @@ pass "Tool Options KIND: 3D TEXT"
 
 # the first press asks for the text; then a drag draws it
 wake_draw; click "$CANVAS_CX" "$CANVAS_CY"; wait_for 1.0 "3D TEXT box"
-type_text "HH"; wait_for 0.4 "typed"; key Return; wait_for 1.0 "mesh built"
+type_text "HH"; wait_for 0.4 "typed"; key Return Return; wait_for 1.0 "mesh built"
 wake_draw; drag $(( CANVAS_CX - 25 )) $(( CANVAS_CY - 25 )) $(( CANVAS_CX + 25 )) $(( CANVAS_CY + 25 )); wait_for 1.0 "3D text drawn"
 screenshot "soft-fg-3d-text"
 wake_draw; key ctrl+s; wait_for 2.0 "saved"

@@ -39,7 +39,7 @@ screenshot "export-sel-armed"
 drag "$(sx 100)" "$(sy 60)" "$(sx 150)" "$(sy 90)"; wait_for 1.5 "select -> the export dialog"
 screenshot "export-sel-dialog"
 type_text "$EX_DIR/part.png"; sleep 0.3
-key Return; wait_for 1.5 "export"
+key Return Return; wait_for 1.5 "export"
 if [[ -f "$EX_DIR/part.png" ]]; then
     read -r PW PH <<< "$(magick identify -format '%w %h' "$EX_DIR/part.png" 2>/dev/null)"
     (( PW >= 49 && PW <= 51 && PH >= 29 && PH <= 31 )) && pass "the selection made after the click was exported (${PW}x$PH)" || fail "exported ${PW}x$PH, want 50x30"

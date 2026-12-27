@@ -78,12 +78,12 @@ key Escape; fw_go "$A"
 # ----- new folder, rename, copy, delete -----
 fw_click MK; bx_wait "NEW FOLDER"
 screenshot "new-folder"
-key ctrl+a; type_text "made here"; key Return; bx_gone
+key ctrl+a; type_text "made here"; key Return Return; bx_gone
 wait_for 0.4 "made"; [[ -d "$A/made here" ]] && pass "NEW FOLDER makes it" || fail "no folder"
 fw_file big.png; key F2; bx_wait "RENAME"
-key ctrl+a; type_text "large.png"; key Return; bx_gone; wait_for 0.4 "renamed"
+key ctrl+a; type_text "large.png"; key Return Return; bx_gone; wait_for 0.4 "renamed"
 [[ -f "$A/large.png" && ! -f "$A/big.png" ]] && pass "F2 renames" || fail "not renamed"
-key F2; bx_wait "RENAME"; key ctrl+a; type_text "apple.png"; key Return; bx_gone; wait_for 0.4 "taken"
+key F2; bx_wait "RENAME"; key ctrl+a; type_text "apple.png"; key Return Return; bx_gone; wait_for 0.4 "taken"
 [[ -f "$A/large.png" && "$(magick identify -format %w "$A/apple.png")" == 16 ]] && pass "never over another file" || fail "apple.png was replaced"
 fw_is FLWH "THAT NAME IS TAKEN" "it says why"
 fw_file large.png; key ctrl+c; fw_file zoo double_click; key ctrl+v; wait_for 0.5 "pasted"

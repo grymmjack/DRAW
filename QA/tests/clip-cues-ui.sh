@@ -40,7 +40,7 @@ cu_chip() { # ROW (7 8 9) K - click that chip of the clip rows
 }
 cu_add() { # K FILE - a SOUND row chip, then the file dialog
     cu_chip 8 "$1"; wait_for 0.8 "the file dialog"
-    type_text "$2"; wait_for 0.4 "typed"; key Return; wait_for 1.0 "picked"
+    type_text "$2"; wait_for 0.4 "typed"; key Return Return; wait_for 1.0 "picked"
     cl_read
 }
 cu_xsq() { cl_line ANIMXSQ | cut -d' ' -f2-; }   # slot y heard ms...

@@ -38,7 +38,7 @@ pal_cmd() { park_mouse; key question; wait_for 1.0 "palette"; type_text "$1"; wa
 take() { read -r _ TK_S TK_REC TK_N TK_B TK_MS TK_C TK_R _ <<< "$(grep -m1 '^TAKE ' "$TK_T" 2>/dev/null | tr -d '\r')"; TK_SAME=$(grep -m1 '^TAKEC' "$TK_T" 2>/dev/null | tr -d '\r' | cut -d' ' -f2); TK_SH=$(grep -m1 '^TAKES' "$TK_T" 2>/dev/null | tr -d '\r' | cut -d' ' -f2); }
 tk_s() { echo "take [$(grep -m1 '^TAKE ' "$TK_T" 2>/dev/null | tr -d '\r')] replay=layer ${TK_SAME:-?} replay=shadow ${TK_SH:-?}"; }
 tr_row() { local l n; for n in 1 2 3 4 5; do l=$(grep -m1 "^TMR $1 " "$DK_DUMP" 2>/dev/null) && break; sleep 0.1; done; sed 's/^[^|]*|//' <<< "$l" | tr -d '\r'; }
-type_path() { local i; for (( i = 0; i < 40; i++ )); do key BackSpace; done; type_text "$1"; wait_for 0.3 "typed"; key Return; wait_for 1.5 "$1"; }
+type_path() { local i; for (( i = 0; i < 40; i++ )); do key BackSpace; done; type_text "$1"; wait_for 0.3 "typed"; key Return Return; wait_for 1.5 "$1"; }
 tg_read() { read -r _ G_SLOT G_COLS G_ROWS G_CW G_CH _ <<< "$(grep -m1 '^TMG ' "$DK_DUMP")"; }
 edit_at() { # COL ROW: click that cell of the TEXTMODE grid (at the canvas origin)
     local cx cy

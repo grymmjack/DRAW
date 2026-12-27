@@ -49,7 +49,7 @@ type_text "2*60"; wait_for 0.4 "a sum"; is "$(bx_v BOXH)" "160 X 120 PIXELS" "th
 
 info "--- over a window ---"
 fx_open "blur..." BLUR && {
-    fx_click SAVE; bx_wait "SAVE PRESET"; type_text "Soft Glow"; wait_for 0.3 "a name"; key Return; bx_gone; wait_for 0.5 "saved"
+    fx_click SAVE; bx_wait "SAVE PRESET"; type_text "Soft Glow"; wait_for 0.3 "a name"; key Return Return; bx_gone; wait_for 0.5 "saved"
     fx_click SAVE; bx_wait "SAVE PRESET"; key ctrl+a; type_text "Soft Glow"; wait_for 0.4 "again"; screenshot "box-name-taken"
     is "$(bx_v BOXH)" "THERE IS ONE WITH THIS NAME" "it says so"; bx_click REPLACE; bx_gone; is "$(bx_v BOXV)" "Soft Glow" "REPLACE IT"
     fx_click DEL; bx_wait "DELETE PRESET"; screenshot "box-delete"; is "$(bx_v BOXH)" "ENTER: DELETE.  ESC: KEEP IT" "its buttons"
@@ -63,7 +63,7 @@ assert_no_crash
 
 info "--- quit + save ---"
 key ctrl+q; bx_wait "QUIT DRAW"; key Return; bx_gone; wait_real 2.0 "the save dialog"
-type_text "$FX_DATA/kept.draw"; wait_real 0.4 "typed"; key Return
+type_text "$FX_DATA/kept.draw"; wait_real 0.4 "typed"; key Return Return
 bx_wait "CANVAS RECORDING"; is "$(bx_v BOXH)" "ENTER: KEEP IT.  ESC: SAVE WITHOUT IT" "it asks about the recording"; key Return
 for i in $(seq 1 60); do alive || break; sleep 0.1; done
 [[ -s "$FX_DATA/kept.draw" ]] && pass "SAVE wrote the picture" || { fail "nothing was saved"; screenshot "box-quit-save"; }

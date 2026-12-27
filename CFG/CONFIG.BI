@@ -287,6 +287,9 @@ TYPE DRAW_CONFIG
     FD_DIALOG_H                     AS INTEGER        ' File dialog height in pixels (0 = auto 70% of window)
     FD_DIALOG_LAST_X                AS INTEGER        ' Last modal file dialog X position (−1 = auto-center)
     FD_DIALOG_LAST_Y                AS INTEGER        ' Last modal file dialog Y position (−1 = auto-center)
+    FILE_ICONS_LIST                 AS INTEGER        ' Icon size 1-5 in LIST of the file windows and the BROWSER panel (Ctrl+wheel there)
+    FILE_ICONS_DETAILS              AS INTEGER        ' ... in DETAILS
+    FILE_ICONS_PLACES               AS INTEGER        ' ... in the places at the left
     FD_DIALOG_PLACES_W              AS INTEGER        ' Last modal file dialog places pane width (0 = auto)
     FD_DIALOG_PREVIEW_W             AS INTEGER        ' Last modal file dialog preview pane width (0 = auto)
     FD_DIALOG_PLACES_MIN_W          AS INTEGER        ' Minimum modal file dialog places pane width (0 = library default)
@@ -632,6 +635,9 @@ TYPE DRAW_CONFIG
     BROWSER_ICON_SCALE              AS INTEGER        ' Browser icon scale (1-4 explicit, 0=compact compat fallback)
     BROWSER_PLACES_MIN_W            AS INTEGER        ' Minimum places pane width in FD native pixels (0=auto)
     BROWSER_PREVIEW_MIN_W           AS INTEGER        ' Minimum preview pane width in FD native pixels (0=auto)
+    BROWSER_PLACES_W                AS INTEGER        ' the places' width as it was dragged (0 = not dragged: the default)
+    BROWSER_PREVIEW_W               AS INTEGER        ' ... the preview's
+    BROWSER_PREVIEW_H               AS INTEGER        ' ... its height under the places (docked in a side column)
     BROWSER_AUTOSAVE_GEOMETRY       AS INTEGER        ' TRUE = remember panel size/pos on move/resize; FALSE = always open at the fixed WIDTH/HEIGHT/POS below
     BROWSER_SHOW_HIDDEN             AS INTEGER        ' TRUE = show dotfiles/hidden entries in the browser
     PIXEL_ANALYZER_CONFIDENCE       AS INTEGER        ' Pixel analyzer confidence threshold percent (10-90)
@@ -764,6 +770,8 @@ TYPE DRAW_CONFIG
     CODE_EDITOR_ENV                 AS STRING         ' NAME=VALUE;NAME=VALUE set for the editor (@VAR@ substituted)
     CODE_EDITOR_ARGS                AS STRING         ' the editor's arguments (@VAR@ substituted; "@S_FQPN@" = the source)
     CODE_TIMEOUT                    AS INTEGER        ' seconds a compile / a run may take before it is stopped
+    CODE_EFFECT_W                   AS INTEGER        ' the CODE EFFECT window as it was dragged, window px (0 = its own size)
+    CODE_EFFECT_H                   AS INTEGER
     ANSIMATION_FORMAT               AS STRING         ' ANIM > EXPORT > ANSIMATION...: ANS / CAST / BAS
     ANSIMATION_BAUD                 AS LONG           ' ... .ans padded to this modem speed (0 = no padding)
     ANSIMATION_HIDE_CURSOR          AS INTEGER        ' ... ESC[?25l while it plays (modern viewers)
@@ -837,6 +845,7 @@ TYPE DRAW_CONFIG
     SMART_GUIDES_COLOR_FG           AS _UNSIGNED LONG ' Guide line color override (0 = use theme)
     SMART_GUIDES_OPACITY            AS INTEGER        ' Opacity override (0 = use theme)
     ' Opacity slider settings
+    BLEND_WHEEL_ROUND               AS INTEGER        ' TRUE: the wheel over a blend mode goes on from the last to the first; FALSE (default): it stops at both ends
     OPACITY_WARN_THRESHOLD          AS INTEGER        ' Opacity level at or below which warning colors show (default 10)
     ' Anti-aliasing (experimental) — coverage-weighted edge blending for drawing tools.
     ' Default OFF to protect the hard-edged pixel-art identity; per-document toggle.

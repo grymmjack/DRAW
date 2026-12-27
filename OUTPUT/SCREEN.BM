@@ -531,11 +531,21 @@ SUB SCREEN_set_display_scale (newScale AS INTEGER)
     ' scale is what lets the scale go UP from a low-scale / large-viewport state —
     ' the old code clamped the scale to the existing (large) viewport, so it never
     ' grew. If the resulting viewport is too small for the chrome, step back down.
+    ' The window keeps the size it has: a maximized one stayed as big as it was while the
+    ' picture was made for 90% of the desktop - black at the right and below it (Rick
+    ' 2026-12-27). Only where the chrome does not fit in it at that scale it is made
+    ' that big (90%), then the scale is stepped down.
+    DIM keepWin AS INTEGER: keepWin% = TRUE
     DO
-        ' ~10% margin so window (viewport*scale) + title bar + taskbar fit the
-        ' desktop and the window centers correctly (matches SCREEN_init).
-        newVpW& = ((SCREEN_desktop_w& * 9) \ 10) \ clampedScale%
-        newVpH& = ((SCREEN_desktop_h& * 9) \ 10) \ clampedScale%
+        IF keepWin% THEN
+            newVpW& = _WIDTH(0) \ clampedScale%
+            newVpH& = _HEIGHT(0) \ clampedScale%
+        ELSE
+            ' ~10% margin so window (viewport*scale) + title bar + taskbar fit the
+            ' desktop and the window centers correctly (matches SCREEN_init).
+            newVpW& = ((SCREEN_desktop_w& * 9) \ 10) \ clampedScale%
+            newVpH& = ((SCREEN_desktop_h& * 9) \ 10) \ clampedScale%
+        END IF
         newVpW& = (newVpW& \ 2) * 2
         newVpH& = (newVpH& \ 2) * 2
         estTB%  = SCREEN_effective_chrome_scale%(clampedScale%)
@@ -545,8 +555,13 @@ SUB SCREEN_set_display_scale (newScale AS INTEGER)
         minH& = SCREEN_fit_min_h&(estTB%, -1)
         IF CFG.WIN_MIN_WIDTH% > minW& THEN minW& = CFG.WIN_MIN_WIDTH%
         IF CFG.WIN_MIN_HEIGHT% > minH& THEN minH& = CFG.WIN_MIN_HEIGHT%
-        IF (newVpW& >= minW& AND newVpH& >= minH&) OR clampedScale% <= 1 THEN EXIT DO
-        clampedScale% = clampedScale% - 1
+        IF newVpW& >= minW& _ANDALSO newVpH& >= minH& THEN EXIT DO
+        IF keepWin% _ANDALSO (_WIDTH(0) < (SCREEN_desktop_w& * 9) \ 10 _ORELSE _HEIGHT(0) < (SCREEN_desktop_h& * 9) \ 10) THEN
+            keepWin% = FALSE ' (it can still grow)
+        ELSE
+            IF clampedScale% <= 1 THEN EXIT DO
+            clampedScale% = clampedScale% - 1: keepWin% = TRUE
+        END IF
     LOOP
 
     _LOGINFO "SCREEN_set_display_scale: requested=" + _TRIM$(STR$(newScale%)) + " -> scale=" + _TRIM$(STR$(clampedScale%)) + " viewport=" + _TRIM$(STR$(newVpW&)) + "x" + _TRIM$(STR$(newVpH&)) + " desktop=" + _TRIM$(STR$(SCREEN_desktop_w&)) + "x" + _TRIM$(STR$(SCREEN_desktop_h&))
@@ -582,7 +597,7 @@ SUB SCREEN_set_display_scale (newScale AS INTEGER)
     SCREEN _NEWIMAGE(winW&, winH&, 32)
     POINTER_invalidate_os_cursor ' new GLFW surface drops the HW cursor — force re-apply
     _DEST SCRN.CANVAS&
-    _SCREENMOVE _MIDDLE
+    IF keepWin% = 0 THEN _SCREENMOVE _MIDDLE
 
     ' displayScale changed → the pixel size limits (min/max viewport * scale) changed too;
     ' recompute and re-apply so the OS floor tracks the new scale.
@@ -1202,6 +1217,7 @@ SUB RENDER_layers (dx AS LONG, dy AS LONG, zw AS LONG, zh AS LONG)
             ELSE
                 _PUTIMAGE (dx&, dy&)-(dx& + zw& - 1, dy& + zh& - 1), stepImg&, SCRN.CANVAS&
             END IF
+            SHZ_picture stepImg&, dx&, dy&, zw&, zh&
             CANVAS_CONTENT_SRC& = stepImg&
             EXIT SUB
         END IF
@@ -1246,7 +1262,7 @@ SUB RENDER_layers (dx AS LONG, dy AS LONG, zw AS LONG, zh AS LONG)
             END IF
         END IF
 
-        IF smoothMin% THEN useComposite% = TRUE ' (one shrink of the whole composite)
+        IF smoothMin% _ORELSE SHZ_ON THEN useComposite% = TRUE ' (one shrink of the whole composite)
 
         ' Start index for layer loop (1 = full composite, >1 = partial cache hit)
         DIM compositeStartIdx AS INTEGER
@@ -1768,6 +1784,7 @@ SUB RENDER_layers (dx AS LONG, dy AS LONG, zw AS LONG, zh AS LONG)
                 _PUTIMAGE (dx&, dy&)-(dx& + zw& - 1, dy& + zh& - 1), shownImg&, SCRN.CANVAS&
             END IF
             ' compositeImg& is persistent (COMPOSITE_BUFFER&), do NOT free it
+            SHZ_picture shownImg&, dx&, dy&, zw&, zh&
             CANVAS_CONTENT_SRC& = shownImg& ' Where PREVIEW reads from
 
             ' Save completed composite for next frame's region-based path.
@@ -2955,6 +2972,7 @@ SUB SCREEN_upscale_rect (rx1 AS LONG, ry1 AS LONG, rx2 AS LONG, ry2 AS LONG)
         ms = _MEMIMAGE(SCRN.CANVAS&): md = _MEMIMAGE(0)
         IF _MEMEXISTS(ms) _ANDALSO _MEMEXISTS(md) THEN gj_upscale_rect ms.OFFSET, SCRN.w&, md.OFFSET, _WIDTH(0), sc, ux1, uy1, ux2, uy2
         _MEMFREE ms: _MEMFREE md
+        IF sc > 1 THEN SHZ_put ux1, uy1, ux2, uy2 ' (zoomed out: the picture at the window's own px, OUTPUT/SHARP)
     ELSE
         _PUTIMAGE (ux1 * sc, uy1 * sc)-((ux2 + 1) * sc - 1, (uy2 + 1) * sc - 1), SCRN.CANVAS&, 0, (ux1, uy1)-(ux2, uy2)
     END IF
@@ -3642,6 +3660,7 @@ SUB SCREEN_render ()
         ' ====== LIGHTBOX (TOOLS/ANIM-LB): strip, transport bar, panes ======
         ' Composite the sheet (forced on in RENDER_layers; the blit lands off
         ' screen), then cut every frame the lightbox shows from it.
+        SHZ_begin ' (drops the last one: the lightbox has its own panes)
         PERF_start PERF_FULL_LAYERS
         RENDER_layers -zw& - 16, -zh& - 16, zw&, zh&
         PERF_stop PERF_FULL_LAYERS
@@ -3678,6 +3697,7 @@ SUB SCREEN_render ()
         END IF
 
         PERF_start PERF_FULL_LAYERS
+        SHZ_begin
         FOR tRow% = -1 TO 1
             FOR tCol% = -1 TO 1
                 tdx& = dx& + tCol% * zw&
@@ -3685,6 +3705,7 @@ SUB SCREEN_render ()
                 RENDER_layers tdx&, tdy&, zw&, zh&
             NEXT tCol%
         NEXT tRow%
+        SHZ_end
         PERF_stop PERF_FULL_LAYERS
 
         ' Reference image — render on center tile only
@@ -3764,7 +3785,9 @@ SUB SCREEN_render ()
         END IF
 
         PERF_start PERF_FULL_LAYERS
+        SHZ_begin ' (OUTPUT/SHARP: the picture at the window's own px)
         RENDER_layers dx&, dy&, zw&, zh&
+        SHZ_end
         PERF_stop PERF_FULL_LAYERS
 
         ' ==== REFERENCE IMAGE (above layers, behind grid) ====

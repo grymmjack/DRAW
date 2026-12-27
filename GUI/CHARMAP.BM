@@ -177,9 +177,7 @@ FUNCTION CHARMAP_fit_scale! ()
     IF DOCK_floating%(DP_CHARMAP) THEN CHARMAP_fit_scale! = 1: EXIT FUNCTION ' (a floating window: scrolls both ways instead, R4-28)
     ' docked in a column its cells flow into the width it is given (R4-29): shrunk
     ' only when even CHARMAP_MIN_CELLS_PER_ROW of them would pass the cap (a huge font)
-    z! = CFG.CHARMAP_ZOOM_LEVEL!
-    IF z! < 0.25 THEN z! = 0.25
-    IF z! > 4.0 THEN z! = 4.0
+    z! = CHARMAP_z!
     cw% = INT(CHARMAP.cellW% * z! + 0.5)
     IF cw% < 2 THEN cw% = 2
     cols%    = CHARMAP_MIN_CELLS_PER_ROW
@@ -202,15 +200,31 @@ END FUNCTION
 
 
 ''
+' The smallest zoom this font's characters can still be read at: cells of 6 x 8 px, never
+' over 100%. Rick 2026-12-27: "character map is not displaying any characters" - at 50% the
+' 8 px font came down to 2 or 3 dots a letter.
+FUNCTION CHARMAP_z_min! ()
+    DIM r AS SINGLE
+    IF CHARMAP.cellW% < 1 _ORELSE CHARMAP.cellH% < 1 THEN CHARMAP_z_min! = 1: EXIT FUNCTION
+    r = _MAX(6 / CHARMAP.cellW%, 8 / CHARMAP.cellH%)
+    CHARMAP_z_min! = _MIN(1, r)
+END FUNCTION
+
+''
+' The zoom the map is drawn at: CHARMAP_ZOOM_LEVEL, not under what can be read.
+FUNCTION CHARMAP_z! ()
+    CHARMAP_z! = _MIN(4, _MAX(CFG.CHARMAP_ZOOM_LEVEL!, CHARMAP_z_min!))
+END FUNCTION
+
+
+''
 ' Resolve effective cell width after CHARMAP_ZOOM_LEVEL scaling and the
 ' screen-fit clamp (CHARMAP_fit_scale!).
 '
 FUNCTION CHARMAP_cell_w_effective% ()
     DIM cw AS INTEGER
     DIM z  AS SINGLE
-    z! = CFG.CHARMAP_ZOOM_LEVEL!
-    IF z! < 0.25 THEN z! = 0.25
-    IF z! > 4.0 THEN z! = 4.0
+    z! = CHARMAP_z!
     cw% = INT(CHARMAP.cellW% * z! * CHARMAP_fit_scale! + 0.5)
     IF cw% < 2 THEN cw% = 2
     CHARMAP_cell_w_effective% = cw%
@@ -224,9 +238,7 @@ END FUNCTION
 FUNCTION CHARMAP_cell_h_effective% ()
     DIM ch AS INTEGER
     DIM z  AS SINGLE
-    z! = CFG.CHARMAP_ZOOM_LEVEL!
-    IF z! < 0.25 THEN z! = 0.25
-    IF z! > 4.0 THEN z! = 4.0
+    z! = CHARMAP_z!
     ch% = INT(CHARMAP.cellH% * z! * CHARMAP_fit_scale! + 0.5)
     IF ch% < 2 THEN ch% = 2
     CHARMAP_cell_h_effective% = ch%
@@ -239,9 +251,7 @@ END FUNCTION
 FUNCTION CHARMAP_cell_padding_effective% ()
     DIM cp AS INTEGER
     DIM z  AS SINGLE
-    z! = CFG.CHARMAP_ZOOM_LEVEL!
-    IF z! < 0.25 THEN z! = 0.25
-    IF z! > 4.0 THEN z! = 4.0
+    z! = CHARMAP_z!
     cp% = INT(CHARMAP.cellPadding% * z! + 0.5)
     IF cp% < 0 THEN cp% = 0
     CHARMAP_cell_padding_effective% = cp%
@@ -322,9 +332,7 @@ END FUNCTION
 ' side-column fit (a dock row)
 FUNCTION CHARMAP_width_for% (cols AS INTEGER)
     DIM cw AS INTEGER, cp AS INTEGER, z AS SINGLE
-    z = CFG.CHARMAP_ZOOM_LEVEL!
-    IF z < 0.25 THEN z = 0.25
-    IF z > 4.0 THEN z = 4.0
+    z = CHARMAP_z!
     cw = INT(CHARMAP.cellW% * z + 0.5): IF cw < 2 THEN cw = 2
     cp = CHARMAP_cell_padding_effective%
     CHARMAP_width_for% = cols * cw + (cols - 1) * cp + 4 + 1 + CHARMAP_scroll_w%
@@ -615,7 +623,7 @@ END SUB
 SUB CHARMAP_zoom (dir AS INTEGER)
     DIM z AS SINGLE, i AS INTEGER, n AS INTEGER, stp(0 TO 7) AS SINGLE
     stp(0) = 0.5: stp(1) = 0.75: stp(2) = 1: stp(3) = 1.5: stp(4) = 2: stp(5) = 2.5: stp(6) = 3: stp(7) = 4
-    z = CFG.CHARMAP_ZOOM_LEVEL!
+    z = CHARMAP_z!
     n = 2
     FOR i = 0 TO 7
         IF ABS(stp(i) - z) < 0.01 THEN n = i
@@ -628,6 +636,7 @@ SUB CHARMAP_zoom (dir AS INTEGER)
     n = n + SGN(dir)
     IF n < 0 THEN n = 0
     IF n > 7 THEN n = 7
+    IF stp(n) < CHARMAP_z_min! - 0.01 THEN STATUS_flash "CHARACTER MAP: SMALLER THAN THIS IT CAN NOT BE READ": EXIT SUB
     IF ABS(stp(n) - CFG.CHARMAP_ZOOM_LEVEL!) < 0.01 THEN EXIT SUB
     CFG.CHARMAP_ZOOM_LEVEL! = stp(n)
     STATUS_flash "CHARACTER MAP ZOOM" + STR$(INT(stp(n) * 100 + 0.5)) + "%"
@@ -731,6 +740,35 @@ SUB CHARMAP_smooth_build (i AS INTEGER, n AS INTEGER, fg AS _UNSIGNED LONG)
     CHARMAP_SGLYPH_W(i) = w
     CHARMAP_SGLYPH_H(i) = h
     CHARMAP_SGLYPH_YOFF(i) = y
+END SUB
+
+
+''
+' Cell i's glyph shrunk to its drawn cell cw x ch (scale fitS < 1) by area, so no stroke of it
+' is dropped; tinted fg, or its own colours (own). CHARMAP_SGLYPH = 1 when there is none.
+SUB CHARMAP_shrink_build (i AS INTEGER, fitS AS SINGLE, cw AS INTEGER, ch AS INTEGER, fg AS _UNSIGNED LONG, own AS INTEGER)
+    DIM box AS LONG, img AS LONG, w AS INTEGER, h AS INTEGER
+    DIM m AS _MEM, d AS _MEM, o AS _OFFSET, e AS _OFFSET
+    CHARMAP_SGLYPH(i) = 1
+    w = _MAX(CHARMAP_GLYPH_W(i), INT(cw / fitS + 0.5)): h = _MAX(CHARMAP_GLYPH_YOFF(i) + CHARMAP_GLYPH_H(i), INT(ch / fitS + 0.5))
+    box = _NEWIMAGE(w, h, 32)
+    IF box >= -1 THEN EXIT SUB
+    img = _NEWIMAGE(cw, ch, 32)
+    IF img >= -1 THEN _FREEIMAGE box: EXIT SUB
+    _DONTBLEND box
+    _PUTIMAGE ((w - CHARMAP_GLYPH_W(i)) \ 2, CHARMAP_GLYPH_YOFF(i)), CHARMAP_GLYPH(i), box
+    m = _MEMIMAGE(box): d = _MEMIMAGE(img)
+    IF own = 0 THEN
+        e = m.OFFSET + m.SIZE
+        FOR o = m.OFFSET TO e - 4 STEP 4
+            _MEMPUT m, o, (fg AND &HFFFFFF~&) OR _SHL(_MEMGET(m, o + 3, _UNSIGNED _BYTE) + 0~&, 24) AS _UNSIGNED LONG
+        NEXT o
+    END IF
+    gj_minify d.OFFSET, cw, ch, m.OFFSET, w, h, 0, 0, cw - 1, ch - 1
+    _MEMFREE m: _MEMFREE d
+    _FREEIMAGE box
+    CHARMAP_SGLYPH(i) = img
+    CHARMAP_SGLYPH_W(i) = cw: CHARMAP_SGLYPH_H(i) = ch: CHARMAP_SGLYPH_YOFF(i) = 0
 END SUB
 
 
@@ -1934,12 +1972,16 @@ SUB CHARMAP_render ()
     END IF
 
     ' The drawn scale; smooth glyphs (AA zoom, R4-27): smN = their font size, 0 none
-    DIM smFit AS SINGLE, smK AS SINGLE, smN AS INTEGER, smKey AS STRING
-    smFit! = CHARMAP_fit_scale! * CFG.CHARMAP_ZOOM_LEVEL!
+    DIM smFit AS SINGLE, smK AS SINGLE, smN AS INTEGER, smKey AS STRING, smOwn AS INTEGER
+    smFit! = CHARMAP_fit_scale! * CHARMAP_z!
     IF smFit! < 0.05 THEN smFit! = 0.05
     smN% = CHARMAP_smooth_size%(smFit!, smK!)
     IF smN% THEN
         smKey$ = STR$(smN%) + STR$(THEME.CHARMAP_FG~&)
+        IF smKey$ <> CHARMAP_SMOOTH_KEY THEN CHARMAP_free_smooth: CHARMAP_SMOOTH_KEY = smKey$
+    ELSEIF smFit! < 0.999 _ANDALSO CHARMAP.cacheFontIdx% >= 0 _ANDALSO CHARMAP.cacheFontIdx% < FONT_LIST_COUNT% THEN ' (smaller than the font: its px averaged, CHARMAP_shrink_build)
+        smOwn% = FONT_LIST(CHARMAP.cacheFontIdx%).isColorBitmapFont
+        smKey$ = "S" + STR$(smFit!) + STR$(cw%) + STR$(ch%) + STR$(THEME.CHARMAP_FG~&)
         IF smKey$ <> CHARMAP_SMOOTH_KEY THEN CHARMAP_free_smooth: CHARMAP_SMOOTH_KEY = smKey$
     END IF
 
@@ -2011,6 +2053,9 @@ SUB CHARMAP_render ()
                     gw% = CHARMAP_SGLYPH_W(idx%): gh% = CHARMAP_SGLYPH_H(idx%)
                     fitS! = smK!
                 END IF
+            ELSEIF smFit! < 0.999 THEN
+                IF CHARMAP_SGLYPH(idx%) = 0 THEN CHARMAP_shrink_build idx%, smFit!, cw%, ch%, THEME.CHARMAP_FG~&, smOwn%
+                IF CHARMAP_SGLYPH(idx%) < -1 THEN gSrc& = CHARMAP_SGLYPH(idx%): gYoff% = 0: gw% = cw%: gh% = ch%: fitS! = 1
             END IF
             dw% = INT(gw% * fitS! + 0.5) : IF dw% < 1 THEN dw% = 1
             gx% = cx% + (cw% - dw%) \ 2
@@ -2045,7 +2090,7 @@ SUB CHARMAP_render ()
             DIM gdOwned AS INTEGER
             gdOwned% = FALSE
             IF cmIsCbf% THEN
-                glyphDest& = CHARMAP_GLYPH(idx%)
+                glyphDest& = gSrc&
             ELSEIF gSrc& <> CHARMAP_GLYPH(idx%) _ANDALSO cellFg~& = THEME.CHARMAP_FG~& THEN
                 glyphDest& = gSrc& ' (a smooth glyph is already tinted CHARMAP_FG)
             ELSE

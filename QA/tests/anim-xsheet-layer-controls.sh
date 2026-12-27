@@ -66,7 +66,7 @@ else
     [[ "$O1" == 88 ]] && pass "Shift+wheel down over the opacity box: 88 % (10 a notch)" || fail "Shift+wheel over opacity: '${O1:-}', wanted 88"
     mouse_down "$OX" "$(xl_y)"; hover "$OX" $(( $(xl_y) - 10 )); sleep 0.15; hover "$OX" $(( $(xl_y) + 20 )); sleep 0.2; mouse_up; wait_for 0.4 "drag"; xl_read
     [[ "$O1" == 68 ]] && pass "drag the opacity box 20 px down: 68 %" || fail "drag opacity down 20 px: '${O1:-}', wanted 68"
-    click "$OX" "$(xl_y)"; wait_for 0.8 "input box"; type_text "35"; key Return; wait_for 0.6 "typed"; xl_read
+    click "$OX" "$(xl_y)"; wait_for 0.8 "input box"; type_text "35"; key Return Return; wait_for 0.6 "typed"; xl_read
     [[ "$O1" == 35 ]] && pass "click the opacity box, type 35: 35 %" || fail "typed opacity: '${O1:-}', wanted 35"
     screenshot "anim-xsheet-layer-controls"
 

@@ -79,7 +79,7 @@ as_drag() { # ROW DY - press the number, move DY viewport px (negative = up) in 
 as_type() { # ROW TEXT - click the number, type into the box, Return
     local x y; read -r x y <<< "$(as_box "$1")"
     click "$x" "$y"; wait_for 0.8 "input box"
-    type_text "$2"; wait_for 0.2 "typed"; key Return; wait_for 0.6 "row $1 = $2"
+    type_text "$2"; wait_for 0.2 "typed"; key Return Return; wait_for 0.6 "row $1 = $2"
 }
 as_undo() { park_mouse; key ctrl+z; wait_for 0.5 "undo"; }
 

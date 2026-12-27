@@ -90,7 +90,7 @@ assert_no_crash
 st
 N0=$(dl_n)
 ds_cmd "new draw string from svg"; wait_for 1.0 "the open dialog"
-type_text "pic.svg"; wait_for 0.4 "typed"; key Return; wait_for 1.0 "imported"; st
+type_text "pic.svg"; wait_for 0.4 "typed"; key Return Return; wait_for 1.0 "imported"; st
 F=$(grep -m1 '^FLASH ' "$D" | cut -d' ' -f2-)
 [[ "$(dl_n)" == $(( N0 + 1 )) && "$F" == *"4 SHAPES"* ]] && pass "NEW DRAW STRING FROM SVG: a DRAW STRING layer (status: $F)" || fail "gui: $(dl_n) DRAW layers (had $N0), status [$F]"
 key ctrl+z; wait_for 0.8 "undo"; st

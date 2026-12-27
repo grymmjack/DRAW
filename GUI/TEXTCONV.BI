@@ -20,14 +20,19 @@ $INCLUDEONCE
 
 DECLARE LIBRARY "../native/textconv"
     SUB gj_tc_ansi (BYVAL src AS _OFFSET, BYVAL sw AS LONG, BYVAL sh AS LONG, BYVAL cols AS LONG, BYVAL rows AS LONG, BYVAL gw AS LONG, BYVAL gh AS LONG, BYVAL glyphs AS _OFFSET, BYVAL pal AS _OFFSET, BYVAL palN AS LONG, BYVAL prm AS _OFFSET, BYVAL allowed AS _OFFSET, BYVAL outP AS _OFFSET)
-    SUB gj_tc_petscii (BYVAL src AS _OFFSET, BYVAL sw AS LONG, BYVAL sh AS LONG, BYVAL cols AS LONG, BYVAL rows AS LONG, BYVAL gw AS LONG, BYVAL gh AS LONG, BYVAL glyphs AS _OFFSET, BYVAL pal AS _OFFSET, BYVAL palN AS LONG, BYVAL purity AS SINGLE, BYVAL bgIdx AS LONG, BYVAL allowed AS _OFFSET, BYVAL outP AS _OFFSET, BYVAL bgOut AS _OFFSET)
+    SUB gj_tc_petscii (BYVAL src AS _OFFSET, BYVAL sw AS LONG, BYVAL sh AS LONG, BYVAL cols AS LONG, BYVAL rows AS LONG, BYVAL gw AS LONG, BYVAL gh AS LONG, BYVAL glyphs AS _OFFSET, BYVAL pal AS _OFFSET, BYVAL palN AS LONG, BYVAL purity AS SINGLE, BYVAL bgIdx AS LONG, BYVAL allowed AS _OFFSET, BYVAL useP AS _OFFSET, BYVAL outP AS _OFFSET, BYVAL bgOut AS _OFFSET)
     SUB gj_tc_ascii (BYVAL src AS _OFFSET, BYVAL sw AS LONG, BYVAL sh AS LONG, BYVAL cols AS LONG, BYVAL rows AS LONG, BYVAL gw AS LONG, BYVAL gh AS LONG, BYVAL glyphs AS _OFFSET, BYVAL pal AS _OFFSET, BYVAL palN AS LONG, BYVAL flags AS LONG, BYVAL ink AS LONG, BYVAL paper AS LONG, BYVAL onlyP AS _OFFSET, BYVAL onlyN AS LONG, BYVAL prm AS _OFFSET, BYVAL allowed AS _OFFSET, BYVAL outP AS _OFFSET)
     SUB gj_tc_adjust (BYVAL img AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG, BYVAL prm AS _OFFSET)
     SUB gj_tc_shrink (BYVAL src AS _OFFSET, BYVAL sw AS LONG, BYVAL sh AS LONG, BYVAL dst AS _OFFSET, BYVAL dw AS LONG, BYVAL dh AS LONG)
     SUB gj_tc_render (BYVAL cells AS _OFFSET, BYVAL cols AS LONG, BYVAL rows AS LONG, BYVAL glyphs AS _OFFSET, BYVAL gw AS LONG, BYVAL gh AS LONG, BYVAL pal AS _OFFSET, BYVAL palN AS LONG, BYVAL dst AS _OFFSET, BYVAL dw AS LONG, BYVAL dh AS LONG, BYVAL nine AS LONG)
 END DECLARE
+DECLARE LIBRARY "../native/soft_blur"
+    SUB gj_soft_blur (BYVAL img AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG, BYVAL radius AS SINGLE, BYVAL gauss AS LONG)
+END DECLARE
 DECLARE LIBRARY "../native/unicode_conv"
-    FUNCTION uv_convert& (BYVAL src AS _OFFSET, BYVAL sw AS LONG, BYVAL sh AS LONG, BYVAL cols AS LONG, BYVAL rows AS LONG, BYVAL gw AS LONG, BYVAL gh AS LONG, BYVAL atlas AS _OFFSET, BYVAL way AS LONG, BYVAL colours AS LONG, BYVAL fix AS _OFFSET, BYVAL fixN AS LONG, BYVAL codes AS _OFFSET, BYVAL codeN AS LONG, BYVAL behind AS LONG, BYVAL cells AS _OFFSET, BYVAL pal AS _OFFSET)
+    FUNCTION uv_convert& (BYVAL src AS _OFFSET, BYVAL sw AS LONG, BYVAL sh AS LONG, BYVAL cols AS LONG, BYVAL rows AS LONG, BYVAL gw AS LONG, BYVAL gh AS LONG, BYVAL atlas AS _OFFSET, BYVAL way AS LONG, BYVAL colours AS LONG, BYVAL fix AS _OFFSET, BYVAL fixN AS LONG, BYVAL codes AS _OFFSET, BYVAL codeN AS LONG, BYVAL behind AS LONG, BYVAL useP AS _OFFSET, BYVAL cells AS _OFFSET, BYVAL pal AS _OFFSET)
+    FUNCTION uv_code& (BYVAL way AS LONG, BYVAL bits AS LONG)
+    SUB uv_sheet (BYVAL codes AS _OFFSET, BYVAL atlas AS _OFFSET, BYVAL gw AS LONG, BYVAL gh AS LONG, BYVAL bw AS LONG, BYVAL dst AS _OFFSET)
     SUB uv_render (BYVAL cells AS _OFFSET, BYVAL cols AS LONG, BYVAL rows AS LONG, BYVAL atlas AS _OFFSET, BYVAL gw AS LONG, BYVAL gh AS LONG, BYVAL pal AS _OFFSET, BYVAL dst AS _OFFSET, BYVAL dw AS LONG, BYVAL dh AS LONG)
 END DECLARE
 
@@ -67,6 +72,8 @@ TYPE TC_OPTS
     aSat    AS SINGLE  ' saturation -1..3
     aVib    AS SINGLE  ' vibrance -1..3
     aShp    AS SINGLE  ' sharpen 0..4
+    aBlur   AS SINGLE  ' blur, first of all: its radius in pixels of the text art, 0..16
+    aBlurK  AS INTEGER ' 0 BOX, 1 GAUSSIAN
     dither  AS SINGLE  ' ANSI 0-1: cell error diffusion
     smooth  AS SINGLE  ' ANSI 0-3
     detail  AS SINGLE  ' ANSI 0-5
@@ -113,7 +120,7 @@ DIM SHARED TC_ONLY AS STRING ' ASCII: USE ONLY these characters ("" = the grid's
 ' CHARACTERS (R4-64): which glyphs each kind may use, 1 = allowed (kaleidotron's glyph picker);
 ' TC_MASK(code, kind) - every one allowed = as before
 DIM SHARED TC_MASK(0 TO 255, 0 TO 3) AS _UNSIGNED _BYTE
-DIM SHARED TC_PICK AS INTEGER     ' column B's view: 0 ADJUST, 1 BLOCKS (ANSI: each block on + its USE), 2 CHARS (the grid)
+DIM SHARED TC_PICK AS INTEGER     ' column B's view: 0 ADJUST, 1 BLOCKS (ANSI: each block on + its USE; PETSCII, UNICODE: the characters picked), 2 CHARS (the grid)
 DIM SHARED TC_PICK_HOT AS INTEGER ' the code under the pointer on the grid last frame (-1 = none)
 ' BLOCKS locks (Rick 2026-12-08): a locked block keeps its on / off and USE when a
 ' preset loads, so presets can be stepped through with the block choices kept.
@@ -121,6 +128,25 @@ DIM SHARED TC_PICK_HOT AS INTEGER ' the code under the pointer on the grid last 
 ' Not saved in presets; kept for the session.
 CONST TC_LOCKS = 8
 DIM SHARED TC_BLOCK_LOCK(0 TO TC_LOCKS) AS INTEGER
+' BLOCKS of PETSCII and UNICODE (Rick 2026-12-27: "when i have custom characters selected besides ALL
+' that i can have the blocks tab back and have percentage sliders", "the same option for unicode
+' letters, and blocks"): a row for each character picked. A character's key: PETSCII its code; UNICODE
+' 256 + way * 256 + its pattern of parts (HALF ... BRAILLE), LETTERS 1280 + page * 256 + its place.
+CONST TC_PU_MAX = 9471, TC_PU_LETTERS = 1280
+CONST TC_PU_ROWS = 128                    ' UNICODE: more picked than this = no rows
+DIM SHARED TC_PU(0 TO TC_PU_MAX) AS INTEGER ' how much of the picture it gets: 0-100, 50 = what it wins by itself
+DIM SHARED TC_PU_LOCK(0 TO TC_PU_MAX) AS INTEGER ' locked: presets leave its on / off and use
+DIM SHARED TC_PU_WAS(0 TO TC_PU_MAX) AS INTEGER ' the use the form shows (-1 = none yet)
+DIM SHARED TC_UM(0 TO TC_PU_MAX) AS _BYTE ' UNICODE: picked (LETTERS: and its page ticked); PETSCII: TC_MASK
+DIM SHARED TC_PU_LIST AS STRING           ' the keys with a row in the form, 2 bytes each (a row stays while it is unticked)
+DIM SHARED TC_PU_SIG AS STRING            ' the font and rows their glyphs were drawn for
+DIM SHARED TC_PU_NEW AS INTEGER           ' a preset or RESET changed what is picked: the rows are made again
+DIM SHARED TC_UPG AS INTEGER              ' LETTERS: the page the CHARACTERS grid shows, 1-31
+DIM SHARED TC_LET_NEW AS INTEGER          ' LETTERS: pages or characters changed (TC_letters)
+DIM SHARED TC_LETK(0 TO 7999) AS INTEGER  ' TC_LET's keys
+DIM SHARED TC_LETU(0 TO 7999) AS SINGLE   ' ...and uses 0-1
+DIM SHARED TC_PGN(1 TO 31) AS INTEGER, TC_PGT(1 TO 31) AS INTEGER ' LETTERS: characters picked / there on a page
+DIM SHARED TC_PICK_BW AS INTEGER          ' the grid sheet's box width (a page of wide characters: two cells)
 DIM SHARED TC_PICK_IMG AS LONG    ' ...its 16 x 16 glyph sheet, for TC_PICK_KEY
 DIM SHARED TC_PICK_KEY AS STRING
 DIM SHARED TC_PICK_PAINT AS INTEGER ' a drag over it sets this (1 allow / 0 leave out)
@@ -261,5 +287,5 @@ DIM SHARED TC_WAS(1 TO TC_SL_MAX) AS STRING ' the sliders' values in the form
 DIM SHARED TC_ONLY_WAS AS STRING
 DIM SHARED TC_PR_WAS AS STRING
 CONST TCP_LAST = ".last"             ' the settings of the last CONVERT, a preset file of its own
-TC_PREV = -1: TC_SRC = -1: TC_FULL = -1: TC_ADJ = -1: TC_AA = TRUE: TC_PICK_IMG = -1: TC_PICK_HOT = -1: TC_SFULL = -1: TC_SPREV = -1: TC_FRM = -1: TC_SPLIT = 0.5
+TC_PREV = -1: TC_SRC = -1: TC_FULL = -1: TC_ADJ = -1: TC_AA = TRUE: TC_PICK_IMG = -1: TC_PICK_HOT = -1: TC_UPG = 1: TC_SFULL = -1: TC_SPREV = -1: TC_FRM = -1: TC_SPLIT = 0.5
 TC_PVIMG = -1: TC_PVHALF = -1

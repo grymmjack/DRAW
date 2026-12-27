@@ -99,7 +99,7 @@ draw_launch 15; wait_for 1.5 "launched"; assert_no_crash
 st
 [[ -z "$(dslk)" ]] && pass "a layer kept in the document: no link (no DSLK)" || fail "before linking: DSLK [$(dslk)]"
 ds_cmd "link draw string to a file"; wait_for 1.0 "the open dialog"
-type_text "h.txt"; wait_for 0.4 "typed"; key Return; wait_for 1.0 "linked"; st
+type_text "h.txt"; wait_for 0.4 "typed"; key Return Return; wait_for 1.0 "linked"; st
 F=$(grep -m1 '^FLASH ' "$D" | cut -d' ' -f2-)
 [[ "$(dslk)" == "L9" ]] && pass "LINK DRAW STRING TO A FILE: the string is the file's (status: $F)" || fail "after linking: DSLK [$(dslk)], status [$F]"
 key ctrl+z; wait_for 0.8 "undo"; st

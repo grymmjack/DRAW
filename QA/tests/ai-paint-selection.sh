@@ -107,7 +107,7 @@ rm -f "$PT/slow"
 # --- 5. paint in
 WORDS="a wizard's \"big\" hat for \$5"
 sel; cmd "paint in selection"; screenshot "ai-paint-in-words"
-type_text "$WORDS"; wait_for 0.4 "typed"; key Return
+type_text "$WORDS"; wait_for 0.4 "typed"; key Return Return
 wait_runs 4 || fail "the tool was not run for paint in"
 wait_layers $(( L0 + 1 )) || fail "$(layers) layers after paint in"; wait_real 1 "imported"; screenshot "ai-paint-in-done"
 [[ "$(head -1 "$PT/args")" == "$WORDS" ]] && pass "the words reach the tool as typed" || fail "the tool got [$(head -1 "$PT/args")]"

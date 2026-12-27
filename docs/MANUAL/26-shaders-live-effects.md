@@ -28,7 +28,7 @@ A layer with effects has an **fx** badge in the layer panel. Click it to open th
 | Control | |
 |---|---|
 | The list | A lane for every effect, the last one at the top. Click a name to see that effect's own settings below |
-| The box | Show it, or hide it for now |
+| The box | An eye: the effect shows. Empty: it is off for now |
 | **MIX** (the slider) | How much of it, in percent. The mouse wheel works over it |
 | **BLEND** (the dropdown) | How it goes over the picture it was made from. The wheel works here too |
 | The three lines on the left | Drag them to change the order. A stroke and then a shadow gives the stroke a shadow too |

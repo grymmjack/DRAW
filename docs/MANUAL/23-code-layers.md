@@ -906,6 +906,10 @@ EFFECTS > CLIP EFFECT TO SELECTION on, only the selected pixels change.
 
 ### The dialog
 
+The window can be made bigger: drag its right or bottom edge, or the corner. It opens at
+that size again. The line at the bottom explains what is under the mouse, and shows how
+long the last preview took.
+
 | Part | What it does |
 |------|--------------|
 | The effects list | Grouped by folder: the shipped effects (`ASSETS/EFFECTS/<FOLDER>/`, a heading per folder), then **MY EFFECTS** (`EFFECTS` in DRAW's data folder, its sub-folders as groups of their own), then **OPENED** (files run with OPEN). A-Z in each group. Arrow keys, Home and End move through it. |
@@ -1001,8 +1005,8 @@ SYSTEM 0
 
 ### The shipped effects
 
-Each one also has factory presets (PRESET in the dialog). RENDER, SHAPE and TEXTURE replace the
-native effects of the same names, still in the EFFECTS menu marked (WIP). SHAPE effects work on
+Each one also has factory presets (PRESET in the dialog). RENDER, SHAPE and TEXTURE took the
+place of the built-in effects of the same names. SHAPE effects work on
 what is drawn on the layer: their glows, smoke, icicles... go into its see-through part.
 RENDER and TEXTURE effects end with MODE (how the result is laid on the picture: REPLACE,
 OVER, BEHIND, INSIDE, MULTIPLY, SCREEN, ...) and AMOUNT.

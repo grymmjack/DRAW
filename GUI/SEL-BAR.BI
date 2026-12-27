@@ -218,7 +218,8 @@ CONST SBC_L_ORIGIN    = 251 ' a label
 CONST SBC_ORIGIN      = 252 ' the pad of nine: what the handles go round (TOOLS/ORIGIN)
 CONST SBP_CW          = 9   ' ... a button's width; three rows share the bar's row
 CONST SBC_SD_ON0      = 253 ' the Fill and Transparency tools on a vector object: held to BOTH FILL STROKE (253-255; TOOLS/VECTOR-SIDE)
-CONST SBC_LAST        = 255
+CONST SBC_SD_AUTO     = 256 ' ... before them: AUTO, what is under the pointer
+CONST SBC_LAST        = 256
 CONST SELBAR_MAX_CTL  = 80 ' entries (controls + group breaks) one tool's bar can hold
 
 ' its actions (GUI/COMMAND.BM; free range checked 2026-11-18)

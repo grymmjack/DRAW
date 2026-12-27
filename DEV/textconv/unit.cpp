@@ -79,9 +79,26 @@ int main(){
   // PETSCII: blue bg everywhere with red lower half cells
   for(int y=0;y<H;y++)for(int x=0;x<W;x++)img[y*W+x]=((y%8)>=4)?0xFFAA0000:0xFF0000AA;
   std::vector<int32_t> po(8*8); int32_t bg=-9;
-  gj_tc_petscii((intptr_t)img.data(),W,H,8,8,8,8,(intptr_t)G.data(),(intptr_t)EGA,16,1.0f,-1,0,(intptr_t)po.data(),(intptr_t)&bg);
+  gj_tc_petscii((intptr_t)img.data(),W,H,8,8,8,8,(intptr_t)G.data(),(intptr_t)EGA,16,1.0f,-1,0,0,(intptr_t)po.data(),(intptr_t)&bg);
   c=po[9]; printf("     petscii bg %d cell ch %d fg %d\n",bg,c&255,(c>>8)&255);
   CHECK((bg==1&&(c&255)==98&&((c>>8)&255)==4)||(bg==4),"petscii: blue bg, red lower half glyph");
+  { // use: a glyph's share of the cells, 0 none, 1/2 its own, 1 all, a line between
+    const int UW=160,UH=80,N=200; std::vector<uint32_t> im(UW*UH);
+    for(int y=0;y<UH;y++)for(int x=0;x<UW;x++){int v=(x*7+y*3+(x*y)%61)&255; im[y*UW+x]=0xFF000000u|(v<<16)|((v*2/3)<<8)|(255-v);}
+    uint8_t al[256]={0}; al[98]=al[65]=al[160]=1;
+    std::vector<int32_t> o(N); int32_t b2=0; float use[256];
+    auto run=[&](bool on){gj_tc_petscii((intptr_t)im.data(),UW,UH,20,10,8,8,(intptr_t)G.data(),(intptr_t)EGA,16,1.0f,-1,(intptr_t)al,on?(intptr_t)use:0,(intptr_t)o.data(),(intptr_t)&b2);};
+    auto cnt=[&](int g){int n=0;for(int v:o)n+=(v&255)==g;return n;};
+    for(float&u:use)u=.5f;
+    run(false); const auto plain=o; const int own=cnt(65);
+    run(true); CHECK(o==plain,"use: all at 50% = as without it");
+    bool line=true; printf("     use: own %d;",own);
+    for(int k=0;k<=10;k++){use[65]=k/10.f; run(true); const int n=cnt(65),w=k<5?own*k/5:own+(N-own)*(k-5)/5; printf(" %d",n); line=line&&std::abs(n-w)<=2;} puts("");
+    CHECK(line,"use: 0 none, 50% its own, 100% all, a line between");
+    use[65]=1; use[98]=1; use[160]=.5f; run(true); CHECK(cnt(65)+cnt(98)==N&&cnt(65)>0&&cnt(98)>0,"use: two at 100% share the cells");
+    for(float&u:use)u=0; run(true); CHECK(o==plain,"use: every one at 0 = as without it");
+    CHECK(b2>=0&&cnt(32)==0,"use: only the glyphs allowed");
+  }
   // ASCII: gradient black->white across, flags colour off
   std::vector<uint8_t> A(256*64,0);
   for(int k=32;k<127;k++){int n=(k-32)*64/95; for(int i=0;i<n;i++)A[k*64+i]=1;}

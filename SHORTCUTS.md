@@ -132,7 +132,7 @@ Palette-Ops mode, over a specific panel). Context is noted in the row or section
 | `▼` (end of the name field) · SAVE · DELETE (PRESET row) | Pick a preset · save the settings under the typed name · delete that preset (asks) |
 | EXPORT… · IMPORT… (PRESET row) | Write a `.nip` to share (plus copies of the files it uses) · add a shared `.nip` to your presets (asks before replacing one) |
 | RESET (a section's header) · RESET ALL · double-click / `R-Click` a row's name | That section · everything · that row back to DRAW's factory defaults (OK applies them); with `Shift`: left as DRAW has it. A mark beside a row = OK changes it |
-| `Enter` | OK — make the image (zoomed to fit) |
+| `Enter` | In a text box: take the value, leave the box. Else OK — make the image (zoomed to fit). The same in every window; `Ctrl+Enter` = OK at once |
 | `Esc` / the title bar's close cross | Cancel |
 
 ### EXPORT LAYERS window (File → EXPORT PART → Export Layers…)
@@ -159,7 +159,7 @@ Opens by itself when the `[SYSTEM]` chip turns the rules on for a picture that b
 | Keys | Action |
 |------|--------|
 | `Ctrl+R` | Toggle reference image on/off (loads one if none) |
-| `Ctrl+Shift+Wheel` | Adjust reference-image opacity (5–100%) |
+| `Ctrl+Shift+Wheel` | Adjust reference-image opacity (5–100%); over a vector object's stroke: its width |
 
 **Reposition mode** (View → Reposition Reference): `Drag` move · `Wheel` scale · `Arrows` nudge 1px · `Enter` confirm · `Esc` cancel.
 
@@ -238,9 +238,10 @@ Opens by itself when the `[SYSTEM]` chip turns the rules on for a picture that b
 | Keys / Mouse | Action |
 |--------------|--------|
 | `Ctrl+0` | Reset zoom to 100% and center |
+| `Ctrl+Alt+0` | ACTUAL PIXELS: one picture pixel = one screen pixel |
 | `Ctrl+=` | Zoom in (1→2→3→5→7.5→10→15→20→25→50→100→200→300…800%; below 25% only for canvases big enough to stay 100px+ on screen) |
 | `Ctrl+-` | Zoom out |
-| `Wheel` | Zoom in/out at cursor (not while drawing a stroke with Pen Control's MOUSE tab on WHEEL: then it turns the stroke's pressure) |
+| `Wheel` | Zoom in/out at cursor: 25, 50, 75, 100, 200%... both ways (not while drawing a stroke with Pen Control's MOUSE tab on WHEEL: then it turns the stroke's pressure) |
 | `Hold Z + 1…9` | Zoom preset 100 / 200 / 300 / 400 / 500 / 600 / 700 / 800 / 1600% |
 | `Hold Z + 0` | Zoom 3200% |
 | `Shift+Wheel` | Vertical pan (wheel up shows what is above) |
@@ -394,7 +395,7 @@ Press a letter to select a tool. `Shift+letter` picks the filled/variant form.
 
 `L-Click` select · `Ctrl/Shift+L-Click` add/remove from multi-selection · `L-Click fx` its live effects · `Shift+L-Click fx` them on / off · `R-Click` the layer menu · `Ctrl+L-Click thumbnail` selection from that layer · `Ctrl+Shift+L-Click thumbnail` add its pixels to the selection (already in: take them out) · `R-Click thumbnail` thumbnail size (Tiny / Small / Medium / Hide) and what it shows (Content / Canvas) · `Shift+R-Click` cycle blend mode · `Alt+L-Click eye` solo · `Click eye` toggle visibility · `Drag across eyes` swipe show/hide · `Click lock` opacity lock · `Click/Drag opacity bar` adjust · `Drag row` reorder · `Wheel` scroll list · `Wheel on opacity bar` adjust · `Esc` cancel drag · `Click triangle` collapse/expand group.
 
-**Layer bar** (under the title; right-click it: top / bottom / hide): `Click blend` the blend list · `Wheel on blend` next / previous mode · `Click eye` hide the visible layers / show them again · `Click lock` lock all but the current layer / unlock all · `Click/Drag/Wheel opacity` the opacity of the current layer, or of all the selected ones · `1`…`0` with the pointer on the opacity slider: the layer's opacity 10–100 % (elsewhere: the paint opacity).
+**Layer bar** (under the title; right-click it: top / bottom / hide): `Click blend` the blend list · `Wheel on blend` next / previous mode, stops at the ends · `M-Click blend` NORMAL · `Click eye` hide the visible layers / show them again · `Click lock` lock all but the current layer / unlock all · `Click/Drag/Wheel opacity` the opacity of the current layer, or of all the selected ones · `1`…`0` with the pointer on the opacity slider: the layer's opacity 10–100 % (elsewhere: the paint opacity).
 
 **Live effects list** (LAYER PROPERTIES, pointer over it): `L-Click name` its settings · `Drag the grip` the order · `Wheel on MIX / BLEND` adjust · `R-Click` up / down / copy / delete · `Alt+Up` / `Alt+Down` move the picked one · `Del` take it off
 
@@ -502,6 +503,11 @@ The manual's [Ch. 25](docs/MANUAL/25-vector-layers.md) has the whole story. On a
 | `L-Drag` inside the selection, `Ctrl+Arrows`, `Del`, Cut, Copy | Cut the objects along the selection |
 | `R-Drag` inside the selection | The same with the other CUT EDGES setting |
 
+### Any tool on a vector layer
+| Input | Action |
+|-------|--------|
+| `Ctrl+Shift+Wheel` over a stroke or an outline | Stroke width, a pixel a tick, from NONE up (all selected objects when it is one of them) |
+
 ### Gradient tool (`Alt+G`, vector + TEXTMODE layers) and Transparency tool (`Alt+T`, vector + picture layers)
 | Input | Action |
 |-------|--------|
@@ -512,7 +518,7 @@ The manual's [Ch. 25](docs/MANUAL/25-vector-layers.md) has the whole story. On a
 | Transparency stop: `Wheel` · `Dbl-Click` / `R-Click` | Opacity in 5% steps · type it |
 | `L-Drag` / `Dbl-Click` a midpoint | Move it / back to the middle |
 | `Shift+L-Drag` a radial's middle | Move its focus |
-| Transparency on a vector object: start on the fill · on the stroke | Fades that side (mark beside the cursor; BOTH / FILL / STROKE in Tool Options hold it) |
+| Transparency on a vector object: start on the fill · on the stroke | Fades that side (mark at the cursor's top right; AUTO in Tool Options, BOTH / FILL / STROKE there hold it) |
 
 ### Warp tool (`Alt+W`)
 | Input | Action |
@@ -787,6 +793,7 @@ Panels move by dragging their title / handle into the dock tree (left, right, st
 | `L-Drag` a handle to the top / bottom edge of the canvas area | Dock it in a new row along the top / bottom (any panel) · in a row: left / right third of a panel = beside it, middle = tab, a row's outer / inner edge = a new row before / after |
 | `L-Drag` a row's inner edge (canvas side) | Make the top / bottom row taller or shorter |
 | `L-Drag` a panel's right edge in a row | Make it wider / narrower along the row (never narrower than fits the row's height; saved as `@px`) · `Dbl-Click` the edge: its own width again |
+| `Ctrl+Wheel` in the BROWSER panel, OPEN and SAVE | Bigger / smaller icons: over LIST, DETAILS or PICTURES, and over the places at the left |
 | `Ctrl+Wheel` over the Drawer's bins in a row | Zoom the bins: rows of bins in the row's height (1–6, `DRAWER_ROW_BIN_ROWS`) |
 | `Ctrl+Wheel` over the Advanced Color Picker | Ring thickness: down = thinner ring and a bigger triangle, up = thicker (30–100 %, `ADV_COLOR_PICKER_RING`; also Settings → Panels) |
 | `Alt` held over any panel or window | The loupe magnifies what's under the pointer (docked panels and color windows included) · `Alt+L-Click` / `Alt+R-Click` pick it as FG / BG · keep the button down and drag to keep picking |
@@ -850,7 +857,7 @@ Not yet on: the text bar (its wheel steps its dropdowns), the Color Mixer and 3D
 ### MyPaint Brush Settings (View → Panels → MyPaint Brush Settings)
 A dock panel like Pen Control for the MyPaint brush in use: **SIZE** (the brush size; on top of the brush's own radius when Size From Brush Size is off), **OPAQUE**, **SHARP** (hardness), **GAIN** (pressure gain), **PIGMENT** (spectral paint mixing), **SMOOTH** (slow tracking), **PRESSURE** (what the mouse paints with; a pen uses its own) and **TWIST** (barrel rotation, for brushes that read it). OPAQUE…SMOOTH change the loaded brush until another is picked; **RESET** puts every setting back to the brush as made, **SAVE** writes the brush with them as a `.myb` in My Brushes. A sample stroke shows the brush as set. A yellow name = changed: `Dbl L-Click` it for the brush's own value. `Click` a number to type, `Enter` when done. **SHOW IT ALONG THE BOTTOM** / **IN A COLUMN** moves it.
 
-### Brush Palette (View → Panels → Brush Palette)
+### Brush Palette (View → Panels → Brush Palette, or right-click the toolbox's Brush)
 A dock panel of brush tips: the shape chips (**round**, **square**, **slant /**, **slant \\**), **SIZE** and **SOFT** sliders (SOFT 0 = hard edge, 100 = feathered from the centre), and a thumbnail per size — `L-Click` a thumbnail to use that size, `Wheel` over the grid scrolls it, `Wheel` over a chip cycles the shape. It fits any dock shape: one column (narrow float), two, a tall column or a wide bottom row. Slants paint a slanted stroke (a calligraphy nib) and the pointer shows their outline; `.draw` files keep the shape.
 
 ### Drawer panel
@@ -1655,6 +1662,7 @@ These are behaviors rather than user shortcuts, kept out of the tables above:
 | `Ctrl+L` | Toggle Layer Panel | central |
 | `Ctrl+Shift+W` | Workspace switcher | central |
 | `Ctrl+0` | Reset Zoom | central |
+| `Ctrl+Alt+0` | Actual Pixels | central |
 | `Ctrl+=` | Zoom In | central |
 | `Ctrl+-` | Zoom Out | central |
 

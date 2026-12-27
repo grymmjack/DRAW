@@ -6,7 +6,7 @@
 ' document's picture and opens their files. File > EXPORT (GUI/EXPORT-DIALOG) and --export use it:
 '   --export NAME.koa (.hgr .dhgr .lgr .shr .mac .art .dd .spr ...), --export-set FORMAT=C64-KOALA when
 '   an extension is several formats' or none's (.prg .d64 .dsk), and a format's options:
-'   MATCH=OKLAB|RGB DITHER=NONE|BAYER2|BAYER4|BAYER8|FS|ATKINSON DITHER_STRENGTH=0..100 SIZE=CROP|FIT
+'   MATCH=OKLAB|RGB DITHER=NONE|BAYER2|BAYER4|BAYER8|FS|ATKINSON DITHER_STRENGTH=0..100 SIZE=CROP|FIT SHRINK=0|1 (a bigger one made to fit)
 '   PAD_COLOR=RRGGBB CLASH=FIX|STOP SOURCE=DOCUMENT|LAYER|SELECTION INTO=FILE|DISK BG= BORDER= ...
 ' QA: retro-formats.sh; DEV/retro/unit.cpp.
 '

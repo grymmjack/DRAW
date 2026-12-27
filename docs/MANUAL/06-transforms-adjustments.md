@@ -155,7 +155,7 @@ Every adjustment with values, and every effect of the EFFECTS menu, opens in the
 - **MIX AND BLEND** (click to open): **MIX** is how much of the effect you get, 0 = none. **BLEND** is how it goes over the picture.
 - **PRESET:** **SAVE** keeps the values under a name, **DEL** deletes a saved one. **DEFAULT** and **LAST USED** are always in the list (LAST USED after the first OK).
 - The window opens with the values you **used last**, also after DRAW was closed. **CANCEL** and `Esc` do not change them. `Ctrl+F` applies the last effect again with these values, without a window.
-- `Enter` is **OK**. With several layers selected, all of them get the effect in one undo step.
+- `Enter` is **OK**. In a number box it takes the number first, and the next `Enter` is OK. With several layers selected, all of them get the effect in one undo step.
 
 ### Blend Last Effect
 
@@ -181,12 +181,12 @@ effect opens in the [effect window](#the-effect-window). Effects apply per-layer
 alpha where appropriate, and undo in a single `Ctrl+Z`.
 
 - **ADJUST →** Gamma, Sepia, Threshold, Colorize, Gradient Map, Solarize, Duotone / Tritone
-- **STYLIZE →** Glow, Film Grain, Vignette, Outline / Stroke, Edge Detect (Sobel), Grow / Shrink (dilate / erode), Chromatic Aberration, **Emboss** (with a **Light Angle**), Wind
+- **STYLIZE →** Glow, Film Grain, Vignette (black, or any **COLOR**), Outline / Stroke, Edge Detect (Sobel), Grow / Shrink (dilate / erode), Chromatic Aberration, **Emboss** (with a **Light Angle**), Wind
 - **LAYER FX →** **Drop Shadow** (Distance / **Angle** / Softness / Opacity), Perspective Shadow (Length / **Cast Angle**), **Bevel** (Height / Strength / **Light Angle** / Direction), Outer Glow, Inner Glow, Chrome / Metallic
 - **DISTORT →** Wave / Ripple, Twirl, Pinch / Bulge (spherize), Kaleidoscope (auto mandala)
-- **PIXELATE →** Crystallize, Stained Glass, Mosaic / Tessellate, Extrude, Pointillize
+- **PIXELATE →** Crystallize, Stained Glass, Mosaic / Tessellate (**USE CUSTOM SIZE** gives tiles their own width and height), Extrude, Pointillize
 - **NOISE →** Add Noise, Median / Despeckle, Dust & Scratches
-- **RENDER →** Clouds, Difference Clouds, Lens Flare, Terrain, Grid (with perspective), Sky (day / night / space)
+- **RENDER, SHAPE, TEXTURE and more →** effects that are programs you can read and change: Clouds, Fire, Glass, Wood, Brick Wall and many others ([Chapter 23](23-code-layers.md)). They need QB64-PE on your computer.
 
 **GRADIENT MAP** colors a picture by its brightness: its darkest places get the DARK color, its
 lightest the LIGHT one. Tick **USE THE DRAWER'S GRADIENT** to use every color of the gradient picked
@@ -194,24 +194,10 @@ in the drawer (`F2`) instead; the strip shows it from dark to light. Where the g
 see-through, the picture stays as it is. **SWAP THE ENDS** turns it round. A preset, a recorded
 action and `Ctrl+F` keep the gradient's colors, also when you change the bin later.
 
-### SHAPE → (Eye Candy "Shape", 20 effects)
-
-Effects that work off the shape's alpha edge — backlights, glows, shadows, and
-elemental overlays: **Backlight, Corona, Cutout, Bevel, Chrome, Extrude, Outer
-Glow, Inner Glow, Drop Shadow, Perspective Shadow, Motion Trail, Rust, Snow, Fire,
-Smoke, Icicles, Drip, Glass, Electrify, Water Drops.**
-
-### TEXTURE → (Eye Candy "Texture", 15 effects)
-
-Procedural surfaces painted onto the shape, each with a **MIX** slider (0–100) to
-blend the texture with the original art instead of replacing it outright: **Wood,
-Marble, Brick Wall, Brushed Metal, Weave, Clouds, Swirl, Water Drops, Ripples,
-Animal Fur, Texture Noise, Stone Wall, Reptile Skin, Diamond Plate, Lightning.**
-
-> 💡 Effects that draw *outside* the shape (Drop Shadow, Outer Glow, Fire, Smoke,
-> Icicles, Drip, Backlight, Corona, Motion Trail, Snow flecks) work best on a
+> 💡 Effects that draw *outside* the shape (Drop Shadow, Outer Glow, and code
+> effects such as Fire, Smoke, Icicles, Backlight) work best on a
 > **transparent layer** so there's room around the artwork — add one with
-> `Ctrl+Shift+N`. Effects that use a colour (Backlight, Corona, Inner/Outer Glow,
+> `Ctrl+Shift+N`. Effects that use a colour (Inner/Outer Glow,
 > Gradient Map, Duotone, Drop/Perspective Shadow) start with the current **FG / BG**
 > colours; change them in the window.
 

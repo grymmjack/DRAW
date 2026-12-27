@@ -24,7 +24,7 @@ tr_row() { local l n; for n in 1 2 3 4 5; do l=$(grep -m1 "^TMR $1 " "$DK_DUMP" 
 csize() { # ANSWER: [CANVAS...], type it, Enter
     tm_ctl 11 || { fail "no [CANVAS...] (TMBC 11)"; return; }
     click "$CX" "$CY"; wait_for 1.0 "the CANVAS dialog"
-    key ctrl+a; type_text "$1"; key Return; wait_for 1.0 "canvas $1"
+    key ctrl+a; type_text "$1"; key Return Return; wait_for 1.0 "canvas $1"
     dk_park; dk_settle; tg_read
 }
 

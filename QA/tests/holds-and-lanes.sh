@@ -96,7 +96,7 @@ else
     [[ -n "$(hl_item 2610)" && -z "$(hl_item 2611)" && -n "$(hl_item 29000)" ]] \
         && pass "right-click frame 5's cell: the cell menu (Hold for N Frames..., Layer Menu...; no Release Hold off a hold)" || fail "cell menu: [${XM[*]}]"
     hl_pick 2610; wait_for 0.6 "input box"
-    type_text "2"; wait_for 0.3 "typed"; key Return; wait_for 0.8 "typed 2"; hl_read
+    type_text "2"; wait_for 0.3 "typed"; key Return Return; wait_for 0.8 "typed 2"; hl_read
     [[ "$LH" == "1-3 5-6" ]] && pass "Hold for N Frames... 2 from the cell menu: held 5-6" || fail "hold for n: $(hl_s)"
     right_click "$(hl_fmid 2)" "$RY"; wait_for 0.6 "cell menu"; hl_read
     [[ -n "$(hl_item 2611)" ]] && pass "right-click frame 2 (in the 1-3 run): Release Hold offered" || fail "release offered: [${XM[*]}]"
@@ -110,7 +110,7 @@ else
     [[ -n "$LY" && "$LLN" == "6=0:100:0" ]] && pass "+ LANE > OPACITY: a key on frame 1 at 100" || fail "+ lane opacity: $(hl_s) menu [${XM[*]}]"
     double_click "$(hl_fmid 3)" "$YM"; wait_for 0.6 "add key"; hl_read
     double_click "$(hl_fmid 3)" "$YM"; wait_for 0.9 "input box"
-    type_text "0"; wait_for 0.3 "typed"; key Return; wait_for 0.8 "typed 0"; hl_read
+    type_text "0"; wait_for 0.3 "typed"; key Return Return; wait_for 0.8 "typed 0"; hl_read
     [[ "$LLN" == "6=0:100:0,2:0:0" && "$LLD" == "1:5,5,10,10 2:5,5,10,10 3:- 4:- 5:- 6:-" && "$LH" == "1-3 5-6" ]] \
         && pass "OPACITY 100 -> 0 by frame 3: frames 1-2 show the held drawing, 3-6 nothing; the holds kept" || fail "opacity: $(hl_s)"
 

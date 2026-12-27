@@ -25,7 +25,11 @@ k f; w "$(at 90 60) $(at 40 60)" "1 2" "the Fill tool's marks"
 A="$(o)"; c 40 60; [[ "$(o)" != "$A" && "$(o)" == *FFFF0000* ]] && pass "a click on the stroke: the fill stays" || fail "on the stroke: $A -> $(o)"
 undo; w "$(o)" "$A" "Ctrl+Z"; c 90 60; [[ "$(o)" != "$A" && "$(o)" == *FF0000FF* ]] && pass "a click inside: the stroke stays" || fail "inside: $A -> $(o)"
 undo; chip $SD; c 90 60; [[ "$(o)" != *FFFF0000* && "$(o)" != *FF0000FF* ]] && pass "BOTH: the two of them" || fail "BOTH: $(o)"
-undo; w "$(o)" "$A" "in one step"; chip $SD
+undo; w "$(o)" "$A" "in one step"
+AU=$(sed -n 's/^CONST SBC_SD_AUTO *= *\([0-9]*\).*/\1/p' "$DRAW_ROOT/GUI/SEL-BAR.BI")
+chip $(( SD + 1 )); w "$(at 40 60)" "1" "FILL lit: the fill even on the stroke"
+chip $AU; w "$(at 40 60) $(at 90 60)" "2 1" "AUTO: the side under the pointer again"
+at 40 60 >/dev/null; screenshot "vector-fill-sides-mark"
 k F2; vx_settle; c 40 60; w "$(grep -m1 '^VFL ' "$VX_DUMP" | cut -d' ' -f4)" "1" "a gradient bin on the stroke"
 assert_no_crash
 vx_done

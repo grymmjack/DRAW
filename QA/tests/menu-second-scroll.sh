@@ -3,14 +3,14 @@
 # menu-second-scroll.sh - QA test: a second menu taller than there is room for scrolls
 #   (GUI/MENUBAR, MENU_FLY scroll): the wheel, the arrow rows at its ends (rest on one, or click
 #   it) and the keys reach its last rows, and a click there runs the row under the mouse.
-#   DRAW_TEST_MENU_H = 160 stands for the small screen. EFFECTS > SHAPE, 20 rows.
+#   DRAW_TEST_MENU_H = 110 stands for the small screen. EFFECTS > SHAPE, the code effects of ASSETS/EFFECTS/SHAPE.
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
 # QA-LAUNCH: self
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 source "$DRAW_ROOT/QA/menu-lib.sh"
 info "=== A second menu taller than its room ==="
-export DRAW_TEST_MENU_H=160
+export DRAW_TEST_MENU_H=110
 draw_launch 15; wait_for 1.5 "launched"; assert_no_crash; dk_begin; dk_settle
 
 last() { awk '$1=="MROW" && $2==1 {l=$0} END {split(l,a," "); print a[5], a[6], a[7]}' "$DK_DUMP"; }
@@ -18,12 +18,12 @@ first() { awk '$1=="MROW" && $2==1 {print $6; exit}' "$DK_DUMP"; }
 open_it() { mn_open effects; mn_hover 0 "SHAPE"; }
 
 open_it
-read -r X Y0 W <<< "$(last)"; TOP=$(first); TOP=$(( TOP - 2 )); BOT=$(( TOP + 160 ))
-(( Y0 > BOT )) && pass "its last row is below its end (y $Y0, it ends at $BOT)" || fail "not taller than 160: last row y $Y0, end $BOT"
+read -r X Y0 W <<< "$(last)"; TOP=$(first); TOP=$(( TOP - 2 )); BOT=$(( TOP + 110 ))
+(( Y0 > BOT )) && pass "its last row is below its end (y $Y0, it ends at $BOT)" || fail "not taller than 110: last row y $Y0, end $BOT"
 MX=$(( X + W / 2 ))
 screenshot "second-menu-top"
 
-for i in $(seq 1 14); do scroll_down $MX $(( TOP + 80 )); done; wait_for 0.4 "the wheel"; dk_settle
+for i in $(seq 1 14); do scroll_down $MX $(( TOP + 55 )); done; wait_for 0.4 "the wheel"; dk_settle
 read -r _ Y1 _ <<< "$(last)"
 (( Y1 + 11 <= BOT )) && pass "the wheel brings the last row in (y $Y1)" || fail "after the wheel the last row is at $Y1, end $BOT"
 (( $(first) < TOP )) && pass "the first rows went out at the top" || fail "the first row is still at $(first)"
@@ -48,6 +48,7 @@ key Down; wait_for 0.3 "round to its top"; dk_settle
 Y6=$(awk '$1=="MROW" && $2==1 && $12==-1 {print $6}' "$DK_DUMP")
 [[ -n "$Y6" ]] && (( Y6 >= TOP && Y6 < TOP + 30 )) && pass "Down from the last lights the first, in view: $(mn_lit)" || fail "lit $(mn_lit) at '$Y6'"
 key Up; wait_for 0.3 "the last again"; dk_settle
-mn_click 1 "WATER DROPS"; wait_for 1.0 "its window"
-[[ -s "$DK_DUMP.fxw" ]] && grep -qi "water" "$DK_DUMP.fxw" && pass "a click on the last row opens WATER DROPS" || fail "WATER DROPS did not open: $(head -2 "$DK_DUMP.fxw" 2>/dev/null)"
+N="$(mn_lit)"; N="${N#1 }"; N="${N%...}"; rm -f "$DK_DUMP.codefx"
+mn_click 1 "$N"; for i in $(seq 1 20); do [[ -s "$DK_DUMP.codefx" ]] && break; wait_for 0.3 "its window"; done
+grep -q "$N" "$DK_DUMP.codefx" 2>/dev/null && pass "a click on the last row opens $N" || fail "$N did not open: $(head -2 "$DK_DUMP.codefx" 2>/dev/null)"
 key Escape; wait_for 0.5 "closed"; assert_no_crash

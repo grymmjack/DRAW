@@ -13,16 +13,10 @@ fx_place_start
 fx_place \
     "outline / stroke...|OUTLINE" \
     "bevel...|BEVEL" \
-    "wood...|WOOD" \
-    "brushed metal...|BRUSHED-METAL" \
-    "reptile skin...|REPTILE-SKIN" \
-    "clouds...|CLOUDS" \
     "sharpen...|SHARPEN" \
     "kaleidoscope...|KALEIDOSCOPE" \
     "chrome / metallic...|CHROME" \
     "wind...|WIND" \
-    "backlight...|BACKLIGHT" \
-    "glass...|GLASS" \
     "inner glow...|INNER-GLOW"
 assert_no_crash
 fx_sweep_end

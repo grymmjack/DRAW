@@ -21,7 +21,7 @@ $INCLUDEONCE
 
 CONST FXW_W = 540             ' the window (dialog px)
 CONST FXW_H = 330             ' ... an effect's flags w= h= view= (the preview's width) may ask for more
-CONST FXW_N_FX = 72           ' effects here (FXW_index%)
+CONST FXW_N_FX = 42           ' effects here (FXW_index%)
 CONST FXW_P_MAX = 16          ' an effect's values, MIX and BLEND among them
 CONST FXW_PR_MAX = 60         ' presets listed
 CONST FXW_WHOLE_MAX = 307200  ' a canvas up to this many pixels (640 x 480) previews whole; a bigger one the part in view

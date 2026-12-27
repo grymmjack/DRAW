@@ -64,7 +64,7 @@ gl_pick() {
 gl_lane_y() { grep -m1 "^ANIMXSLN $1 $2 " "$GL_DUMPF" 2>/dev/null | cut -d' ' -f4; } # SLOT LANE
 gl_type_at() { # X Y TEXT - double-click a key, type its value
     double_click "$1" "$2"; wait_for 0.9 "input box"
-    type_text "$3"; wait_for 0.3 "typed"; key Return; wait_for 0.8 "typed $3"; gl_read
+    type_text "$3"; wait_for 0.3 "typed"; key Return Return; wait_for 0.8 "typed $3"; gl_read
 }
 gl_batch() { # IN ARGS... - a fresh DRAW (throwaway HOME, no window)
     local in=$1; shift

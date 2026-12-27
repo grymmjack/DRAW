@@ -23,6 +23,12 @@ DECLARE LIBRARY "../native/pal_near"
     SUB gj_pal_lit (BYVAL img AS _OFFSET, BYVAL src AS _OFFSET, BYVAL n AS LONG, BYVAL c AS LONG)
 END DECLARE
 
+' the colors that stand for a picture best (CREATE PALETTE FROM IMAGE; DEV/pal-pick/unit.cpp)
+DECLARE LIBRARY "../native/pal_pick"
+    FUNCTION gj_pp_sample& (BYVAL img AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG, BYVAL down AS LONG, BYVAL rect AS LONG)
+    FUNCTION gj_pp_pick& (BYVAL n AS LONG, BYVAL colors AS _OFFSET)
+END DECLARE
+
 ' What PALETTE_LOADER_remap_image% maps onto: the palette in use (PALETTE_LOADER_remap_current)
 ' or the one picked in REMAP TO PALETTE's window with its color pairs (GUI/FX-REMAP).
 DIM SHARED REMAP_N AS INTEGER                       ' its colors
@@ -31,6 +37,11 @@ DIM SHARED REMAP_NAME(0 TO 255) AS STRING           ' ... names
 DIM SHARED REMAP_PAIRS AS INTEGER                   ' pairs: this color goes to that one, no dither
 DIM SHARED REMAP_FROM(0 TO 255) AS LONG             ' ... RRGGBB of the picture
 DIM SHARED REMAP_TO(0 TO 255) AS INTEGER            ' ... REMAP_C()'s index
+
+' ... and POSTERIZE before it (REMAP TO PALETTE's row; pairs look at the picture's own colors)
+DIM SHARED REMAP_POST AS INTEGER                    ' levels a channel, 0 = off
+DIM SHARED REMAP_POST_DITHER AS INTEGER             ' its own dither (DITHER_NONE = none)
+DIM SHARED REMAP_POST_AMOUNT AS SINGLE              ' ... 0..1
 
 ' Palette info structure
 TYPE PALETTE_INFO

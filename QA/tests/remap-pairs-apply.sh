@@ -36,7 +36,7 @@ dragto "$WHITE" ROW0; W="$(row 0 | cut -d' ' -f2)"
 fx_click ROW2; fx_click "$BLACK"; fx_is "$(fx_f RMP 3)" 2 "two pairs"
 
 # --- 5a. a preset ---
-fx_click SAVE; wait_for 0.5 "its name"; key ctrl+a; type_text "mine"; key Return; wait_for 0.5 "saved"; fx_idle
+fx_click SAVE; wait_for 0.5 "its name"; key ctrl+a; type_text "mine"; key Return Return; wait_for 0.5 "saved"; fx_idle
 grep -q "^PAIRS=.*D0DD8D>$W" "$FX_DATA/DRAW/EFFECTS/WINDOWS/REMAP-TO-PALETTE/mine.uxp" && pass "the preset has the pairs" || fail "the preset: $(cat "$FX_DATA/DRAW/EFFECTS/WINDOWS/REMAP-TO-PALETTE/mine.uxp" 2>&1 | tail -3)"
 
 # --- 4. OK, undo, again ---

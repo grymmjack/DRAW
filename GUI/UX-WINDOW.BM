@@ -93,19 +93,48 @@ SUB UXW_feed (ctx AS DIALOG_CTX)
     LOOP
 END SUB
 
+''
+' Enter in the current form, asked before it is taken for OK. TRUE = it was for a text field: what
+' is typed counts (a sum becomes its number) and the caret goes, in a <textarea> a new line.
+' FALSE = no text caret anywhere, Ctrl+Enter, or the caret is in the window's only field (a layer's
+' name, one value: what is typed counts first): it is OK. A held key does one thing only.
+FUNCTION UXW_enter% ()
+    DIM nm AS STRING, v AS DOUBLE, isSum AS INTEGER
+    IF UXW_ENTER_DOWN THEN UXW_enter% = TRUE: EXIT FUNCTION
+    IF UXW_ENTER_T < 0 THEN UXW_enter% = TRUE: EXIT FUNCTION
+    IF UXW_ENTER_T > 0 THEN IF CLAY_since#(UXW_ENTER_T) < 0.25 THEN UXW_enter% = TRUE: EXIT FUNCTION ELSE UXW_ENTER_T = 0
+    IF UX_box&("textarea:focus", 0) >= 0 THEN
+        IF (UX_mods% AND 1) = 0 THEN
+            UXW_enter% = TRUE
+            IF UX_key%(13) = 0 THEN _LOGTRACE "ENTER: the text box had no use for it"
+            EXIT FUNCTION
+        END IF
+    ELSEIF UX_typing% = 0 _ORELSE UX_box&("input:focus", 0) < 0 _ORELSE (UX_mods% AND 1) <> 0 THEN
+        UXW_ENTER_DOWN = TRUE: EXIT FUNCTION ' (a list with the keyboard has no caret)
+    ELSE
+        nm = UX_focused$ ' (the window's only field: Enter is OK too; a search box has its own Enter)
+        IF UX_fields& <> 1 _ORELSE UXW_MORE <> 0 _ORELSE UCASE$(nm) = "FIND" _ORELSE UCASE$(nm) = "Q" THEN UXW_enter% = TRUE
+        isSum = (UX_box&("input.num:focus", 0) >= 0)
+        IF UX_key%(13) = 0 THEN _LOGTRACE "ENTER: " + nm + " had no use for it" ' (a number box works it out)
+        UX_blur
+        IF isSum THEN IF GJ_sum%(_TRIM$(UX_get$(nm)), v) = 1 THEN UX_set nm, ARTW_num$(v)
+    END IF
+    UXW_ENTER_DOWN = TRUE
+END FUNCTION
+
 SUB UXW_key (ctx AS DIALOG_CTX, k AS LONG)
-    DIM area AS INTEGER, c AS INTEGER
+    DIM nm AS STRING
     IF k = 34304 THEN UXIN_open UXW.frm, UXW.title: EXIT SUB ' (F12)
-    c = (UX_mods% AND 1)
+    IF k = -13 THEN UXW_ENTER_DOWN = 0
     IF UX_drop_box&(2) > 0 THEN ' (an open list has the keys)
         IF UXD_key%(UXW.frm, k) = 0 _ANDALSO k = 27 THEN UX_drop_close
     ELSEIF k = 13 THEN
-        area = UX_box&("textarea:focus", 0) >= 0
-        IF area <> 0 _ANDALSO c = 0 THEN
-            IF UXD_key%(UXW.frm, k) = 0 THEN EXIT SUB
-        ELSE
-            UXW.from = UX_focused$
-            IF UX_typing% THEN UX_blur ' (what is typed counts)
+        nm = UX_focused$
+        IF UXW_enter% THEN
+            IF UX_typing% = 0 THEN UXW.from = nm
+        ELSE ' (no caret, or Ctrl+Enter: what is typed counts there too)
+            UXW.from = nm
+            IF UX_typing% THEN UX_blur
             UXW.ok = TRUE
         END IF
     ELSEIF UXW.listq <> 0 _ANDALSO (k = 18432 _ORELSE k = 20480 _ORELSE k = 18688 _ORELSE k = 20736) _ANDALSO UX_box&("input[type=number]:focus", 0) < 0 THEN
@@ -152,7 +181,7 @@ END SUB
 ' ... only into ctx's image: an owner that draws over the form blits it itself.
 SUB UXW_draw (ctx AS DIALOG_CTX)
     UX_use UXW.frm
-    ' (Enter meant OK and the owner said no: back to the field it was pressed in)
+    ' (Ctrl+Enter meant OK and the owner said no: back to the field it was pressed in)
     IF UXW.ok <> 0 _ANDALSO ctx.done = 0 _ANDALSO LEN(UXW.from) > 0 _ANDALSO LEN(UX_focused$) = 0 THEN
         IF UX_focus%("[name=" + UXW.from + "]") = 0 THEN _LOGTRACE UXW.title + ": " + UXW.from + " did not take the keyboard back"
     END IF
@@ -169,6 +198,55 @@ FUNCTION UXW_qa_box$ (ctx AS DIALOG_CTX, id AS STRING)
     t = CFX_qa_box$(ctx, id, 1, UXW.th)
     IF LEN(t) THEN UXW_qa_box$ = MID$(t, 6 + LEN(id))
 END FUNCTION
+
+' =============================================================================
+' A window that can be dragged to another size (UXW_SIZE_OBJ)
+' =============================================================================
+
+''
+' TRUE while the mouse is on an edge or drags it: the owner's form gets no mouse in that frame.
+FUNCTION UXW_sizing% (z AS UXW_SIZE_OBJ, ctx AS DIALOG_CTX)
+    DIM k AS INTEGER, w AS INTEGER, h AS INTEGER, c AS STRING
+    IF ctx.mb1raw = 0 THEN z.drag = 0
+    k = z.drag
+    IF k = 0 _ANDALSO ctx.moveDrag = 0 _ANDALSO (ctx.mb1raw = 0 _ORELSE ctx.justClicked) THEN
+        k = TXV_size_at%(ctx)
+        IF k THEN k = _IIF(k = TXV_DRAG_SIZE_X, 1, _IIF(k = TXV_DRAG_SIZE_Y, 2, 3))
+        IF k <> 0 _ANDALSO ctx.justClicked THEN z.drag = k: z.gx = ctx.w - ctx.mx: z.gy = ctx.h - ctx.my
+    END IF
+    IF z.drag THEN
+        w = ctx.w: h = ctx.h
+        IF k AND 1 THEN w = ctx.mx + z.gx
+        IF k AND 2 THEN h = ctx.my + z.gy
+        UXW_resize z, ctx, w, h
+    END IF
+    c = "DEFAULT": IF k THEN c = EXPL_item$("HORIZONTAL|VERTICAL|TOPLEFT_BOTTOMRIGHT", k)
+    IF LEN(z.cur) = 0 THEN z.cur = "DEFAULT"
+    IF c <> z.cur THEN _MOUSESHOW c: z.cur = c
+    UXW_sizing% = (k <> 0)
+END FUNCTION
+
+''
+' ctx becomes w x h dialog px, its corner where it is, no smaller than z says and inside DRAW's window.
+SUB UXW_resize (z AS UXW_SIZE_OBJ, ctx AS DIALOG_CTX, wantW AS INTEGER, wantH AS INTEGER)
+    DIM w AS INTEGER, h AS INTEGER
+    w = _MAX(z.minW, _MIN(INT(_WIDTH(0) / ctx.fs) - ctx.x, wantW))
+    h = _MAX(z.minH, _MIN(INT(_HEIGHT(0) / ctx.fs) - ctx.y, wantH))
+    IF w = ctx.w _ANDALSO h = ctx.h THEN EXIT SUB
+    ctx.w = w: ctx.h = h
+    IF _DEST = ctx.imgHandle THEN _DEST 0
+    SAFE_FREEIMAGE ctx.imgHandle
+    ctx.imgHandle = _NEWIMAGE(w, h, 32)
+END SUB
+
+''
+' The three lines in the corner that say it can be dragged.
+SUB UXW_grip (ctx AS DIALOG_CTX)
+    DIM r AS INTEGER
+    FOR r = 0 TO 2
+        LINE (ctx.w - 6 - r * 3, ctx.h - 3)-(ctx.w - 3, ctx.h - 6 - r * 3), THEME.DIALOG_border_inner~&
+    NEXT r
+END SUB
 
 ' =============================================================================
 ' A list the owner draws (UXW_LIST_OBJ)
@@ -286,7 +364,7 @@ SUB UXW_list_back (l AS UXW_LIST_OBJ)
     IF y >= 0 THEN LINE (l.x + 1, y)-(l.x + w, y + l.rowH - 1), FLW_sel_bg~&, BF
     IF l.n > l.rows THEN
         UXW_list_thumb l, t0, tl
-        LINE (l.x + l.w - UXW_LIST_SB, l.y + 1 + t0)-(l.x + l.w - 3, l.y + t0 + tl), _IIF(l.held, THEME.FILE_DIALOG_value_fg, THEME.FILE_DIALOG_border), BF
+        LINE (l.x + l.w - UXW_LIST_SB, l.y + 1 + t0)-(l.x + l.w - 3, l.y + t0 + tl), _IIF(l.held, THEME.FILE_DIALOG_value_fg, THEME.PANEL_scrollbar_thumb~&), BF
     END IF
     LINE (l.x, l.y)-(l.x + l.w - 1, l.y + l.h - 1), THEME.FILE_DIALOG_border, B
 END SUB

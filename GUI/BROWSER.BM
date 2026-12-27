@@ -108,6 +108,25 @@ SUB BROWSER_compute_display_size ()
     BROWSER.dispY% = INT(CSNG(FD_STATE.dialogY) * BROWSER.renderScale! + 0.5)
 END SUB
 
+''
+' The floating browser at the scale it has now: its size changes, its corner stays where the user
+' put it (compute_display_size multiplies that too), and it stays under the bars at the top.
+SUB BROWSER_rescale ()
+    DIM keepX AS INTEGER, keepY AS INTEGER
+    STATIC wantW AS INTEGER, wantH AS INTEGER, gotW AS INTEGER, gotH AS INTEGER
+    keepX = BROWSER.dispX%: keepY = BROWSER.dispY%
+    ' (a scale it did not fit at made it smaller: back to its own size with the next one)
+    IF FD_STATE.dialogW = gotW _ANDALSO FD_STATE.dialogH = gotH _ANDALSO wantW > 0 THEN FD_STATE.dialogW = wantW: FD_STATE.dialogH = wantH
+    wantW = FD_STATE.dialogW: wantH = FD_STATE.dialogH
+    BROWSER_compute_display_size
+    BROWSER.dispX% = keepX: BROWSER.dispY% = keepY
+    BROWSER_clamp_size
+    BROWSER_clamp_to_work_area
+    BROWSER_sync_fd_from_display
+    gotW = FD_STATE.dialogW: gotH = FD_STATE.dialogH
+    BRF.lay = TRUE: BRF.busy = 6: FD_STATE.dirty = TRUE
+END SUB
+
 SUB BROWSER_apply_split_defaults ()
     ' Keep Browser pane widths independent from modal FD persisted splitters.
     IF FD_STATE.dialogW < 1 THEN EXIT SUB
@@ -131,6 +150,24 @@ SUB BROWSER_apply_split_defaults ()
 
     BRF.wantPl = targetPlaces%: BRF.wantPv = targetPreview%: BRF.wantPvH = 0: BRF.lay = TRUE
     FD_CFG.placesWidth = 0 ' (nothing dragged below its minimum)
+END SUB
+
+''
+' The panes as they were left (CFG, the workspace's own while it is on), else the defaults.
+SUB BROWSER_panes_from_cfg
+    BROWSER_apply_split_defaults
+    IF CFG.BROWSER_PLACES_W% > 0 THEN BRF.wantPl = CFG.BROWSER_PLACES_W%: FD_CFG.placesWidth = BRF.wantPl
+    IF CFG.BROWSER_PREVIEW_W% > 0 THEN BRF.wantPv = CFG.BROWSER_PREVIEW_W%
+    BRF.wantPvH = CFG.BROWSER_PREVIEW_H%
+END SUB
+
+''
+' A line between the panes was dragged: the sizes to keep (only what the user set; 0 = the default).
+SUB BROWSER_panes_keep
+    IF CFG.BROWSER_AUTOSAVE_GEOMETRY% = 0 THEN EXIT SUB
+    IF FLW.held = FLW_H_LEFT THEN CFG.BROWSER_PLACES_W% = BRF.wantPl
+    IF FLW.held = FLW_H_RIGHT THEN CFG.BROWSER_PREVIEW_W% = BRF.wantPv
+    IF FLW.held = FLW_H_STACK THEN CFG.BROWSER_PREVIEW_H% = BRF.wantPvH
 END SUB
 
 SUB BROWSER_sync_fd_from_display ()
@@ -169,6 +206,7 @@ SUB BROWSER_sync_fd_from_display ()
         FD_STATE.pvStack = stack%: BRF.lay = TRUE: BRF.busy = 6: FD_STATE.dirty = TRUE
     END IF
 
+    IF FD_STATE.imgHandle& < -1 THEN oldW% = _WIDTH(FD_STATE.imgHandle&): oldH% = _HEIGHT(FD_STATE.imgHandle&) ' (what is there, whoever changed the size)
     IF FD_STATE.dialogW <> oldW% OR FD_STATE.dialogH <> oldH% THEN
         IF FD_STATE.imgHandle& < -1 THEN SAFE_FREEIMAGE FD_STATE.imgHandle&
         FD_STATE.imgHandle& = _NEWIMAGE(FD_STATE.dialogW, FD_STATE.dialogH, 32)
@@ -192,13 +230,7 @@ SUB BROWSER_get_work_area (minX AS INTEGER, minY AS INTEGER, maxX AS INTEGER, ma
         END IF
     END IF
 
-    minY% = 0
-    IF SCRN.showMenubar% AND MENU_BAR.visible% THEN minY% = MENU_BAR_HEIGHT
-
-    maxY% = SCRN.h&
-    IF SCRN.showStatus% THEN
-        maxY% = SCRN.h& - THEME.STATUS_height% - PALETTE_STRIP_get_height%
-    END IF
+    CS3D_work_area minY%, maxY% ' (under the menu bar and the bars / rows below it, as every floating panel)
 END SUB
 
 SUB BROWSER_toggle_maximize ()
@@ -316,18 +348,14 @@ END SUB
 SUB BROWSER_clamp_size ()
     IF BROWSER.docked% THEN EXIT SUB ' the dock slot sizes it
     DIM availW AS INTEGER, availH AS INTEGER
-    DIM topY   AS INTEGER, bottomPad AS INTEGER
+    DIM topY   AS INTEGER, bottomY AS INTEGER
     DIM maxW   AS INTEGER, maxH AS INTEGER
 
     availW% = SCRN.uiRightEdge% - SCRN.uiLeftEdge% + 1
     IF availW% < BROWSER_narrowest_w% THEN availW% = BROWSER_narrowest_w%
 
-    topY% = 0
-    IF SCRN.showMenubar% AND MENU_BAR.visible% THEN topY% = MENU_BAR_HEIGHT
-    bottomPad% = 0
-    IF SCRN.showStatus% THEN bottomPad% = THEME.STATUS_height% + PALETTE_STRIP_get_height%
-
-    availH% = SCRN.h& - topY% - bottomPad%
+    CS3D_work_area topY%, bottomY%
+    availH% = bottomY% - topY%
     IF availH% < BROWSER_MIN_H THEN availH% = BROWSER_MIN_H
 
     ' Allow browser to grow near full work area for wide/tall browsing.
@@ -408,7 +436,7 @@ SUB BROWSER_ensure_initialized ()
     FD_STATE.dialogH = BROWSER.dispH%
     IF FD_STATE.dialogW < BROWSER_narrowest_w% THEN FD_STATE.dialogW = BROWSER_narrowest_w%
     IF FD_STATE.dialogH < BROWSER_MIN_H THEN FD_STATE.dialogH = BROWSER_MIN_H
-    IF BRF.wantPl = 0 THEN BROWSER_apply_split_defaults ' (else as the user left them)
+    IF BRF.wantPl = 0 THEN BROWSER_panes_from_cfg ' (else as the user left them)
     ' Preserve the position restored from CFG: compute_display_size recomputes
     ' BROWSER.dispX/Y from FD_STATE.dialogX/Y, which FD_init just CENTERED — using it
     ' as-is would discard the saved spot and open the browser centered instead (most
@@ -452,14 +480,13 @@ SUB BROWSER_clamp_to_work_area ()
 END SUB
 
 SUB BROWSER_auto_position ()
-    DIM pad  AS INTEGER
     DIM minX AS INTEGER, minY AS INTEGER
     DIM maxX AS INTEGER, maxY AS INTEGER
-    pad% = 8
 
+    ' never placed yet: the middle of the free area
     BROWSER_get_work_area minX%, minY%, maxX%, maxY%
-    BROWSER.dispX% = minX% + pad%
-    BROWSER.dispY% = minY% + pad%
+    BROWSER.dispX% = minX% + (maxX% - minX% - BROWSER.dispW%) \ 2
+    BROWSER.dispY% = minY% + (maxY% - minY% - BROWSER.dispH%) \ 2
 
     BROWSER_clamp_to_work_area
 
@@ -543,15 +570,18 @@ SUB BROWSER_init ()
         ' now would over-restrict the saved position at display scale > 1 (native >
         ' viewport) — the browser opened above its saved Y. The position IS clamped on
         ' the first render (needReClamp) once dispW/H are the viewport footprint.
-    ELSE
-        ' Visible on startup with no saved position: spawn in safe top-left work area.
-        DIM sx AS INTEGER, sy AS INTEGER, ex AS INTEGER, ey AS INTEGER
-        BROWSER_get_work_area sx%, sy%, ex%, ey%
-        BROWSER.dispX%      = sx% + 8
-        BROWSER.dispY%      = sy% + 8
-        BROWSER.positioned% = TRUE
-        BROWSER_clamp_to_work_area
     END IF
+END SUB
+
+''
+' The place and size CFG has now, for a browser that was not opened yet: BROWSER_init read them
+' before the workspace put its own there, and it opened where it always had (Rick 2026-12-27).
+SUB BROWSER_place_from_cfg ()
+    IF BROWSER.initialized% THEN EXIT SUB
+    BROWSER.dispW% = _MAX(CFG.BROWSER_WIDTH%, BROWSER_MIN_W): BROWSER.dispH% = _MAX(CFG.BROWSER_HEIGHT%, BROWSER_MIN_H)
+    BROWSER.positioned% = (CFG.BROWSER_POS_X% >= 0 _ANDALSO CFG.BROWSER_POS_Y% >= 0)
+    IF BROWSER.positioned% THEN BROWSER.dispX% = CFG.BROWSER_POS_X%: BROWSER.dispY% = CFG.BROWSER_POS_Y%
+    BROWSER.needReClamp% = TRUE
 END SUB
 
 SUB BROWSER_cleanup ()
@@ -806,6 +836,7 @@ SUB BROWSER_mouse_input (wheelDelta AS INTEGER)
         ELSE
             BROWSER.dragging% = FALSE
             IF DOCK_native_drag_end%(DP_BROWSER) THEN EXIT SUB
+            IF CFG.BROWSER_AUTOSAVE_GEOMETRY% THEN CONFIG_save ' (now, not only when DRAW is quit)
         END IF
         EXIT SUB
     END IF
@@ -872,6 +903,7 @@ SUB BROWSER_mouse_input (wheelDelta AS INTEGER)
         ELSE
             BROWSER.resizing%   = FALSE
             BROWSER.resizeEdge% = FD_RESIZE_NONE
+            IF CFG.BROWSER_AUTOSAVE_GEOMETRY% THEN CONFIG_save
         END IF
         EXIT SUB
     END IF
@@ -1030,6 +1062,10 @@ SUB BROWSER_remember
     IF BROWSER.zoomLevel% < 1 THEN BROWSER.zoomLevel% = 1
     IF BROWSER.zoomLevel% > 8 THEN BROWSER.zoomLevel% = 8
     CFG.BROWSER_LAST_DIR$ = BROWSER.lastDir$
+    ' (now, not only when DRAW ends: a workspace saved meanwhile takes them from CFG)
+    CFG.BROWSER_DEFAULT_VIEW_MODE% = BROWSER.viewMode%: CFG.BROWSER_DEFAULT_ZOOM_LEVEL% = BROWSER.zoomLevel%
+    CFG.BROWSER_DEFAULT_SORT_TYPE% = BROWSER.sortType%: CFG.BROWSER_DEFAULT_SORT_ORDER% = BROWSER.sortOrder%
+    CFG.BROWSER_DEFAULT_PREVIEW_OPEN% = BROWSER.previewOpen%
     CFG.BROWSER_SHOW_HIDDEN% = (FD_CFG.showHidden <> 0)
 END SUB
 
@@ -1471,9 +1507,14 @@ SUB BROWSER_render ()
     ' position does not overlap the layer panel or go off-screen.
     IF BROWSER.needReClamp% THEN
         BROWSER_clamp_size
+        IF NOT BROWSER.positioned% THEN BROWSER_auto_position
         BROWSER_clamp_to_work_area
         BROWSER_sync_fd_from_display
         BROWSER.needReClamp% = FALSE
+    ELSEIF BROWSER.docked% = 0 THEN
+        DIM topY AS INTEGER, botY AS INTEGER ' a bar shown or made bigger pushes it down (Rick 2026-12-27)
+        CS3D_work_area topY, botY
+        IF BROWSER.dispY% < topY THEN BROWSER_clamp_to_work_area: BROWSER_sync_fd_from_display
     END IF
 
     ' Register browser hitbox (floating dialog-like panel)

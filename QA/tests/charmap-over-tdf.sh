@@ -11,19 +11,19 @@ pal() { dk_park; dk_settle; park_mouse; canvas_focus b; key question; wait_for 1
 shut() { if dk_visible charmap; then fail "$1: the map shows"; screenshot "charmap-over-tdf-fail"; else pass "$1: no map"; fi; }
 open_() { if dk_visible charmap; then pass "$1: the map shows"; else fail "$1: no map"; screenshot "charmap-over-tdf-fail"; fi; }
 dk_begin
-pal "Browse TheDraw"; key Return; wait_for 1.0 "a TDF face"; dk_park; dk_settle
+pal "Browse TheDraw"; key Return Return; wait_for 1.0 "a TDF face"; dk_park; dk_settle
 F=$(face); [[ "$F" == -1 || -z "$F" ]] && fail "no TheDraw face: '$F'" || pass "a TheDraw face is picked ($F)"
 shut "with the face"
 pal "Toggle Character Map"; dk_park; dk_settle; open_ "toggled on"
 is_off=$(face); [[ "$is_off" == -1 ]] && pass "the face is let go" || fail "still the face $is_off"
 screenshot "charmap-over-tdf"
 pal "Toggle Character Map"; dk_park; dk_settle; shut "toggled off"
-pal "Browse TheDraw"; key Return; wait_for 1.0 "a TDF face"; dk_park; dk_settle; shut "the face again"
+pal "Browse TheDraw"; key Return Return; wait_for 1.0 "a TDF face"; dk_park; dk_settle; shut "the face again"
 read -r X Y W H <<< "$(awk '$1 == "BTN" && $2 != "toolbox" && $5 == 2050 {print $(NF-3), $(NF-2), $(NF-1), $NF; exit}' "$DK_DUMP")"
 [[ -n "$H" ]] && click $(( X + W / 2 )) $(( Y + H / 2 )) || fail "no toolbar button"
 wait_for 1.0 "the toolbar button"; dk_park; dk_settle; open_ "the toolbar button"
 # PETSCII takes no TheDraw face
-pal "Browse TheDraw"; key Return; wait_for 1.0 "a TDF face"
+pal "Browse TheDraw"; key Return Return; wait_for 1.0 "a TDF face"
 key t; wait_for 0.6 "text tool"; dk_park; dk_settle
 ctl() { read -r _ _ x y w <<< "$(grep -m1 "^TMBC $1 " "$DK_DUMP")"; click $(( x + w / 2 )) $(( y + 6 )); wait_for 0.8 "control $1"; dk_park; dk_settle; }
 ctl 1; F=$(face); (( F >= 0 )) && pass "ANSI keeps the face ($F)" || fail "ANSI lost the face"

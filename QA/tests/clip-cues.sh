@@ -31,7 +31,7 @@ cq_cues() { grep '^CLIPQ ' "$CL_DUMPF" | cut -d' ' -f2- | tr '\n' '|' | sed 's/|
 cq_of() { grep "^CLIPQ $1 " "$CL_DUMPF" | cut -d' ' -f3- | tr '\n' '|' | sed 's/|$//'; }
 cq_add() { # COMMAND FILE - the command, then the file dialog: the file's name, Enter
     cl_cmd "$1"; wait_for 0.8 "the file dialog"
-    type_text "$2"; wait_for 0.4 "typed"; key Return; wait_for 1.0 "picked"
+    type_text "$2"; wait_for 0.4 "typed"; key Return Return; wait_for 1.0 "picked"
     cl_read
 }
 

@@ -33,7 +33,7 @@ pcmd() { dk_park; key question; wait_for 1.0 "command palette"; type_text "$1"; 
 DX=$CANVAS_CX; DY=$CANVAS_CY
 dab() { click $(( DX + $1 )) "$DY"; wait_for 0.6 "dab $1"; }
 # Save As NAME, then answer the keep question: yes / no
-save_as() { wake_draw; key ctrl+shift+s; wait_for 1.2 "Save As"; type_text "$1"; wait_for 0.3 "typed"; key Return; wait_for 1.2 "the keep question"
+save_as() { wake_draw; key ctrl+shift+s; wait_for 1.2 "Save As"; type_text "$1"; wait_for 0.3 "typed"; key Return Return; wait_for 1.2 "the keep question"
     if [[ "$2" == no ]]; then key Tab; wait_for 0.3 "No"; fi
     key Return; wait_for 1.5 "saved"; dk_park; }
 rc_hex() { python3 "$CS_PY" get "$1" drRc 2>/dev/null; }
@@ -53,7 +53,7 @@ vclose_held() { local x y bw b2w by b2y
     mouse_down $(( x + 8 + (b2w + 4) * 4 + b2w / 2 )) $(( y + b2y + 10 )); wait_for 0.3 "CLOSE held"
     mouse_up; wait_for 1.0 "viewer closed"; }
 vexport() { local i; vbtn "$1"; for i in $(seq 1 48); do key BackSpace; done; wait_for 0.3 "cleared"
-    type_text "$2"; wait_for 0.3 "typed"; key Return; wait_for 2.0 "exported"; }
+    type_text "$2"; wait_for 0.3 "typed"; key Return Return; wait_for 2.0 "exported"; }
 
 draw_quit
 draw_settle

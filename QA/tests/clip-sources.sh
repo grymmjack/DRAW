@@ -96,7 +96,7 @@ if (( CL_OK )); then
 
     # -- Rename --
     cl_cmd "clip layer: rename clip source"; wait_for 0.6 "input box"
-    type_text "walker"; wait_for 0.3 "typed"; key Return; wait_for 0.8 "renamed"
+    type_text "walker"; wait_for 0.3 "typed"; key Return Return; wait_for 0.8 "renamed"
     cl_read
     [[ "$(cs_name 1)" == [Ww][Aa][Ll][Kk][Ee][Rr]* ]] && pass "Rename Clip Source: source 1 is 'walker'" || fail "rename: CLIPS 1 [$(cs_name 1)]"
     [[ "$(cs_name 2)" != [Ww][Aa][Ll][Kk][Ee][Rr]* ]] && pass "source 2 keeps its name" || fail "source 2 renamed too [$(cs_name 2)]"

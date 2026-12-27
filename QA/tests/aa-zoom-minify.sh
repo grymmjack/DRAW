@@ -25,7 +25,7 @@ done
 park_mouse; wait_for 0.3 "park"
 screenshot "aa-zoom-100"
 
-palette_run "zoom out"
+palette_run "zoom out"; palette_run "zoom out"; palette_run "zoom out"   # past ACTUAL PIXELS (1:1 at DISPLAY SCALE 2, nothing to average there)
 park_mouse; wait_for 0.6 "zoomed out"
 snap_region $(( CX - 60 )) $(( CY - 40 )) 120 80 "zoom-aa-on"; ON="$SNAP_RESULT"
 screenshot "aa-zoom-out-aa-on"
@@ -44,6 +44,6 @@ else
     fail "zoomed out with Antialias: no averaging ($MON in-between px, $MOFF without)"
 fi
 palette_run "toggle anti-aliasing"   # back ON
-palette_run "zoom in"
+palette_run "zoom in"; palette_run "zoom in"; palette_run "zoom in"
 
 assert_no_crash

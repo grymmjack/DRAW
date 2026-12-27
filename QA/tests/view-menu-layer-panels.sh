@@ -44,6 +44,7 @@ info "--- from another layer ---"
 key ctrl+shift+n; wait_for 0.8 "a new layer"; dk_park; dk_settle
 row 2970; is "$(lpp 2) $(lpp 8)" "[-1]* $P3" "3D picks the 3D layer"
 row 2973; is "$(lpp 8)" "$P3" "TELETEXT: there is none, 3D stays"; screenshot "vmlp-none"
+panels_open; is "$(awk '$1=="MROW" && ($4==2970 || $4==2973) {printf "%s ", $9}' "$DK_DUMP")" "-1 0 " "3D can be picked, TELETEXT is dimmed"; shut
 info "--- slices ---"
 row 2977; [[ "$(lpp 8)" != "$P3" ]] && pass "SLICES: its page" || fail "still 3D"
 panels_open; is "$(chk 2977) $(chk 2970)" "-1 0" "checked: SLICES"; shut; screenshot "vmlp-slices"

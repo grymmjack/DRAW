@@ -104,7 +104,7 @@ else
     LY=$(hl_lane_y 1); YM=$(( ${LY:-0} + XLH / 2 ))
     double_click "$(hl_fmid 4)" "$YM"; wait_for 0.6 "add key"; hl_read
     double_click "$(hl_fmid 4)" "$YM"; wait_for 0.9 "input box"
-    type_text "6"; wait_for 0.3 "typed"; key Return; wait_for 0.8 "typed 6"; hl_read
+    type_text "6"; wait_for 0.3 "typed"; key Return Return; wait_for 0.8 "typed 6"; hl_read
     [[ "$LLN" == "1=0:0:0,3:6:0" ]] && pass "+ LANE > X, keys on frames 1 (0) and 4 (6)" || fail "x lane: $(hl_s)"
     [[ "$(lt_line)" == "1,4" ]] && pass "Keyframes: lane thumbnails on frames 1 and 4" || fail "ANIMXSLT '$(lt_line)' ($(grep '^ANIMXSLT' "$HL_DUMPF"))"
     lt_snap 4 "lt-keyed"; KEYED="$SNAP_RESULT"

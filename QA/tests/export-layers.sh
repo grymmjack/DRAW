@@ -178,7 +178,7 @@ el_type DEST "$EL_N/out3"; key Tab; wait_for 0.2 "Tab"; el_read
 screenshot "export-layers-sheet"
 
 # --- SAVE that as a preset ---
-el_click SAVE; wait_for 0.6 "asks for a name"; key ctrl+a; type_text "QA Sheet"; wait_for 0.3 "typed"; key Return; wait_for 0.8 "saved"; el_read
+el_click SAVE; wait_for 0.6 "asks for a name"; key ctrl+a; type_text "QA Sheet"; wait_for 0.3 "typed"; key Return Return; wait_for 0.8 "saved"; el_read
 [[ -f "$EL_PRESETS/QA Sheet.elp" && "$EL_PL" == *"|QA Sheet"* ]] && pass "SAVE writes QA Sheet.elp" || fail "save: [$EL_PL] $(ls "$EL_PRESETS")"
 el_click EXPORT; el_done "$EL_N/out3"
 EL_LIST_OUT=$(cd "$EL_DIR/out3" 2>/dev/null && find . -type f | LC_ALL=C sort | tr '\n' ' ')

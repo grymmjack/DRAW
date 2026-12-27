@@ -28,7 +28,7 @@ for name, hz, ms in (("step.wav", 440, 200), ("start.wav", 660, 300)):
 PY
 cb_add() { # COMMAND FILE
     cl_cmd "$1"; wait_for 0.8 "the file dialog"
-    type_text "$2"; wait_for 0.4 "typed"; key Return; wait_for 1.0 "picked"
+    type_text "$2"; wait_for 0.4 "typed"; key Return Return; wait_for 1.0 "picked"
 }
 cb_sc() { # the soundtrack clips: "trk:at ..." (n first)
     local a i o; read -r -a a <<< "$(cl_line ANIMSC)"

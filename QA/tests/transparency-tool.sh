@@ -41,7 +41,7 @@ undo; w "$(v)" "2 0" "Ctrl+Z"; k ctrl+y; c 60 40; w "$(v)" "2 1 2" "Ctrl+Y"
 vn_at 70 60; double_click $AX $AY; wait_for 0.8 "add"; vx_settle; w "$(v)" "2 1 3" "a double-click on the line: a stop"
 hp VGRS 1; B=$(grep -m1 '^VGR ' "$VX_DUMP" | cut -d' ' -f7-); scroll_up $PX $PY 1; wait_for 0.5 "wheel"; vx_settle
 A=$(grep -m1 '^VGR ' "$VX_DUMP" | cut -d' ' -f7-); [[ "$A" != "$B" ]] && pass "the wheel over it: $A" || fail "the wheel changed nothing ($A)"
-hp VGRS 1; right_click $PX $PY; vx_ask_open; key ctrl+a; type_text "100"; key Return; wait_for 0.6 "set"; vx_settle
+hp VGRS 1; right_click $PX $PY; vx_ask_open; key ctrl+a; type_text "100"; key Return Return; wait_for 0.6 "set"; vx_settle
 w "$(grep -m1 '^VGR ' "$VX_DUMP" | cut -d' ' -f7- | tr ';' '\n' | sed -n 2p | cut -d: -f2)" "FFFFFF" "a right-click asks its opacity"
 screenshot "transparency-vector"
 k Delete; w "$(v) $(vx_objs)" "2 1 2 4" "Del: the stop, not the object"

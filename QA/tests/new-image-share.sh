@@ -87,10 +87,10 @@ printf "WIDTH=40\nHEIGHT=30\nPALETTE=QA Share (4)\nREF_IMAGE=%s\nREF_OPACITY=45\
 ni_name() { grep -m1 '^NEWIMG ' "$NI_F" 2>/dev/null | sed 's/.*|//'; }
 fd_type() { # PATH - the save dialog: replace its file name with PATH, Enter
     key End; for _ in $(seq 1 40); do key BackSpace; done
-    type_text "$1"; wait_for 0.4 "typed"; key Return; wait_for 1.4 "the file dialog closes"; ni_read
+    type_text "$1"; wait_for 0.4 "typed"; key Return Return; wait_for 1.4 "the file dialog closes"; ni_read
 }
 fd_pick() { # NAME - the open dialog (in the folder used last): type the name to find it, Enter
-    type_text "$1"; wait_for 0.5 "typed"; key Return; wait_for 1.4 "the file dialog closes"; ni_read
+    type_text "$1"; wait_for 0.5 "typed"; key Return Return; wait_for 1.4 "the file dialog closes"; ni_read
 }
 ni_open
 [[ -n "$(ni_ctl EXPORT)" && -n "$(ni_ctl IMPORT)" ]] && pass "PRESET row: EXPORT... and IMPORT..." || fail "share buttons: $(grep '^NEWIMGC [EI][XM]PORT' "$NI_F")"

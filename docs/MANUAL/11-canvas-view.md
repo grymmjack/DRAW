@@ -15,12 +15,15 @@
 | Zoom in/out continuously | `Ctrl`+Mouse wheel |
 | Zoom in / out 1 step | `Ctrl+=` / `Ctrl+-` |
 | Reset to 100% | `Ctrl+0` |
+| ACTUAL PIXELS (1:1 with the screen) | `Ctrl+Alt+0` |
 | Zoom to canonical level | Hold `Z` and press `1-8` for 100%-800%, `9` for 1600%, and `0` for 3200% |
 | Zoom tool | `Z` (![zoom](../../ASSETS/THEMES/DEFAULT/IMAGES/TOOLBOX/zoom.png)) |
 | Zoom to dragged region | `Z` then drag |
 | Zoom out (Zoom tool) | `Alt`+Click |
 
 Zoom snaps to canonical levels: 25%, 50%, 75%, 100%, 200%, 300%, 400%, 600%, 800%, 1600%, 3200%
+
+**ACTUAL PIXELS** and DISPLAY SCALE: with the interface at 2x, 100% shows each picture pixel as 2 x 2 screen pixels; at 3x as 3 x 3. **View → ACTUAL PIXELS** goes to the zoom where one is one (50% at 2x, 33% at 3x); the status bar then says **1:1**. Zoomed out, the picture is always drawn at your screen's own resolution. With **ANTI-ALIASING** on it is averaged, which is smooth; with it off, single pixels are picked.
 
 ### Pan
 

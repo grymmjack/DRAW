@@ -360,3 +360,9 @@ A panel keeps its own list, layout and click code; its buttons, boxes and slider
 - Hover: `PUX_over%` says whether the pointer is on the panel with nothing in front; a loop of its own (MODEM PREVIEW) passes `hot`.
 - A button's border next to a dock seam reads as a double seam (`dk_seams` fails): `PUX_AT_BAR = 2`.
 - A control whose place moves only with the layout is cheap; one whose place is in the body and moves with the mouse makes the form again each time - use a value.
+
+## A dimmed menu row says why
+
+`MENU_ITEMS(i%).enabled%` is set in `MENUBAR_update_checkboxes`. When the reason is not plain from the row's name, `MENUBAR_why$(action)` (GUI/MENUBAR.BM) returns it as `REASON` + `CHR$(10)` + `HOW TO GET IT`: the status bar shows the first line, the tooltip (`TOOLTIP_SRC_MENU`, `MENUBAR_tip%`) both. VIEW > PANELS > 3D ... CODE use `LPP_page_why$`. Test `menu-dim-why.sh`.
+
+A row that makes a kind of layer, or turns one into it, shows that kind's picture in the gutter: `MENU_row_icon` (GUI/POPUP-MENU.BM, menu bar and right-click menus) draws what `LMK_of_action%` (GUI/LAYER-MARKS.BM) names for the row's action. **A new layer kind's actions go in `LMK_of_action%`.** Rows with a mark box have none. Test `menu-layer-icons.sh`.

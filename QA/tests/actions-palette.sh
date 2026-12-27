@@ -97,7 +97,7 @@ ap_menu() { # VALUE LABEL [ROW]: right-click (on row ROW, else the list's top) a
     dk_park; dk_settle
 }
 ap_msg() { wait_for 1.0 "the message box"; key ctrl+a; local l n=0; for l in "$@"; do (( n++ )) && key Return; type_text "$l"; done; wait_for 0.3 "typed"; [[ $n == 2 ]] && screenshot "actions-palette-stop-lines"; key ctrl+Return; wait_for 1.0 "OK"; dk_park; dk_settle; }
-ap_name() { wait_for 1.0 "the name box"; key ctrl+a; type_text "$1"; wait_for 0.3 "typed"; key Return; wait_for 1.0 "named"; dk_park; dk_settle; }
+ap_name() { wait_for 1.0 "the name box"; key ctrl+a; type_text "$1"; wait_for 0.3 "typed"; key Return Return; wait_for 1.0 "named"; dk_park; dk_settle; }
 setf() { tr -d '\r' < "$SETF"; } # (the file as text: QB64-PE's PRINT # may end lines CRLF)
 steps_of() { # NAME: the steps listed under action NAME
     awk -v n="$1" '$1=="ACTPR" { nm=$0; sub(/^ACTPR +[-0-9]+ +[-0-9]+ +[-0-9]+ +[-0-9]+ +[-0-9]+ +[-0-9]+ +[-0-9]+ /, "", nm); if ($4==1) { on=(nm==n) } else if ($4==2 && on) c++ ; if ($4==0) on=0 } END { print c+0 }' "$DK_DUMP"
@@ -220,7 +220,7 @@ pcmd "Remap to Palette..."; key Return; wait_for 1.0 "remapped"; dk_park; dk_set
 ap_btn 1
 (( $(steps_of "QA Post") == 3 )) && setf | grep -A1 '^STEP 2010 1 0 Pixelate...$' | grep -q '^PARAM PIXSIZE=[0-9]' \
     && pass "REC added Pixelate with its value (PIXSIZE)" || fail "after REC: $(steps_of "QA Post") steps; file: $(setf | grep -A8 '^ACTION 1 1 QA Post$' | tr '\n' '|')"
-setf | grep -A2 '^STEP 1516 1 0 Remap to Palette...$' | tr '\n' ' ' | grep -q 'PARAM DITHER=[-0-9]* PARAM STRENGTH=50' \
+setf | grep -A8 '^STEP 1516 1 0 Remap to Palette...$' | tr '\n' ' ' | grep -q 'PARAM DITHER=[-0-9]* PARAM STRENGTH=50' \
     && pass "REC added Remap to Palette with its values (DITHER / STRENGTH)" || fail "file: $(setf | grep -A8 '^ACTION 1 1 QA Post$' | tr '\n' '|')"
 ap_find "QA Post" 1; ap_click "$R_ROW" name
 ap_btn 3; ap_read
@@ -228,7 +228,7 @@ ap_btn 3; ap_read
 key Escape; dk_park
 # a text value (Rename Layer: NAME, through ACTS_ask$), played silently
 cur_name() { awk '$1=="LAYERN" && $3==-1 { sub(/^LAYERN +[0-9]+ +-1 /, ""); print; exit }' "$DK_DUMP"; }
-rename_to() { pcmd "Rename Layer"; wait_for 0.6 "the name box"; key ctrl+a; type_text "$1"; wait_for 0.3 "typed"; key Return; wait_for 1.0 "renamed"; dk_park; dk_settle; }
+rename_to() { pcmd "Rename Layer"; wait_for 0.6 "the name box"; key ctrl+a; type_text "$1"; wait_for 0.3 "typed"; key Return Return; wait_for 1.0 "renamed"; dk_park; dk_settle; }
 ap_find "QA Post" 1; ap_click "$R_ROW" name
 ap_btn 5; ap_name "QA Name"
 rename_to "QA Renamed"
@@ -339,8 +339,8 @@ echo "not an image" > "$AB_IN/notes.txt"
 park_mouse; snap_region $(( DX - 20 )) $(( DY - 20 )) 41 41 "ap-b0"; B0="$SNAP_RESULT"
 ap_find "QA Invert" 1
 ap_menu 9113 "Batch..." "$R_ROW"
-wait_for 0.8 "the folder box"; key ctrl+a; type_text "$AB_IN"; wait_for 0.3 "typed"; key Return
-wait_for 0.8 "the output box"; screenshot "actions-palette-batch-out"; key ctrl+a; type_text "$AB_OUT"; wait_for 0.3 "typed"; key Return
+wait_for 0.8 "the folder box"; key ctrl+a; type_text "$AB_IN"; wait_for 0.3 "typed"; key Return Return
+wait_for 0.8 "the output box"; screenshot "actions-palette-batch-out"; key ctrl+a; type_text "$AB_OUT"; wait_for 0.3 "typed"; key Return Return
 wait_for 0.8 "PNG / DRAW"; screenshot "actions-palette-batch-format"; key Return
 wait_for 3.0 "the batch"; dk_park; dk_settle; ap_read
 NB=$(ls "$AB_OUT"/*.png 2>/dev/null | wc -l)

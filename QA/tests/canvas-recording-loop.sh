@@ -36,7 +36,7 @@ lp_play() { click $(( V_X + 8 + V_BW + 4 + V_BW / 2 )) $(( V_Y + V_BY + 10 )); w
 lp_export() { local i
     click $(( V_X + 8 + (V_B2W + 4) * $1 + V_B2W / 2 )) $(( V_Y + V_B2Y + 10 )); wait_for 1.0 "viewer button $1"
     for i in $(seq 1 48); do key BackSpace; done; wait_for 0.3 "cleared"
-    type_text "$2"; wait_for 0.3 "typed"; key Return; wait_for 2.0 "exported"; }
+    type_text "$2"; wait_for 0.3 "typed"; key Return Return; wait_for 2.0 "exported"; }
 cfg_val() { grep -m1 "^$1=" "$DRAW_ROOT/QA/DRAW.qa.cfg" | cut -d= -f2 | tr -d '\r'; }
 # APNG: acTL num_plays; GIF: the NETSCAPE2.0 loop count, or "none"
 apng_plays() { python3 -c '

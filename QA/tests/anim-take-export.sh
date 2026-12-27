@@ -37,7 +37,7 @@ PY
 TK_T="$DK_DUMP.take"; TX_X="$DK_DUMP.ansimx"
 settle() { wait_for 0.5 "$1"; dk_park; dk_settle; }
 pal_cmd() { park_mouse; key question; wait_for 1.0 "palette"; type_text "$1"; wait_for 0.6 "filtered"; key Return; wait_for 1.2 "$1"; }
-type_path() { local i; for (( i = 0; i < 40; i++ )); do key BackSpace; done; type_text "$1"; wait_for 0.3 "typed"; key Return; wait_for 1.5 "$1"; }
+type_path() { local i; for (( i = 0; i < 40; i++ )); do key BackSpace; done; type_text "$1"; wait_for 0.3 "typed"; key Return Return; wait_for 1.5 "$1"; }
 take() { read -r _ TK_S TK_REC TK_N _ <<< "$(grep -m1 '^TAKE ' "$TK_T" 2>/dev/null | tr -d '\r')"; }
 txd() { aw_read; D_TIM=$(aw_v TIMING); D_N=$(aw_s 1 | sed -n 's/^\([0-9]*\) FRAME.*/\1/p'); D_USED=$(aw_s 5 | sed -n "s/^\([0-9]*\) OF THE TAKE.*/\1/p"); D_USED=${D_USED:-3}; D_FMT=$(aw_v FMT); }
 txd_s() { echo "$D_TIM $D_N $D_USED $D_FMT [$(aw_s 1)] [$(aw_s 2)] [$(aw_s 5)] $(aw_err)"; }

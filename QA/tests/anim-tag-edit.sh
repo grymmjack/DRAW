@@ -58,13 +58,13 @@ if [[ -z "${TR_Y:-}" || "${TG_N:-}" != 0 ]]; then
 else
     pass "the TAGS row is there with no tags (y $TR_Y)"
     # -- double-click on an empty spot: tag that frame --
-    te_dbl 3; type_text "walk"; wait_for 0.3 "typed"; key Return; wait_for 0.8 "Tag Frames box"; te_read
+    te_dbl 3; type_text "walk"; wait_for 0.3 "typed"; key Return Return; wait_for 0.8 "Tag Frames box"; te_read
     [[ "$TG_N" == 1 && "$TG_LIST" == "walk 3 3" ]] && pass "a double-click on the TAGS row at frame 3, 'walk': frame 3 tagged" || fail "double-click to tag: $(te_s)"
     # -- double-click on the tag: rename --
-    te_dbl 3; type_text "run"; wait_for 0.3 "typed"; key Return; wait_for 0.8 "Tag Frames box"; te_read
+    te_dbl 3; type_text "run"; wait_for 0.3 "typed"; key Return Return; wait_for 0.8 "Tag Frames box"; te_read
     [[ "$TG_N" == 1 && "$TG_LIST" == "run 3 3" ]] && pass "a double-click on the tag: renamed to 'run'" || fail "double-click to rename: $(te_s)"
     # -- clear the name, OK: deleted --
-    te_dbl 3; key BackSpace; wait_for 0.3 "cleared"; key Return; wait_for 0.8 "Tag Frames box"; te_read
+    te_dbl 3; key BackSpace; wait_for 0.3 "cleared"; key Return Return; wait_for 0.8 "Tag Frames box"; te_read
     [[ "$TG_N" == 0 ]] && pass "the name cleared and OK: the tag is deleted" || fail "cleared name: $(te_s), wanted no tags"
     te_key ctrl+z; te_read
     [[ "$TG_N" == 1 && "$TG_LIST" == "run 3 3" ]] && pass "Ctrl+Z: the tag is back" || fail "undo the delete: $(te_s)"

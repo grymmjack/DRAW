@@ -66,7 +66,7 @@ wait_for 1.2 "Save As dialog open"
 screenshot "saveas-draw-dialog"
 type_text "$SA_BASENAME"
 wait_for 0.3 "Path typed"
-key Return
+key Return Return
 wait_for 1.8 "Save attempted"
 assert_no_crash
 screenshot "saveas-draw-after-save"
@@ -137,7 +137,7 @@ key ctrl+s
 wait_for 1.2 "Save dialog open (no file yet)"
 type_text "$(basename "$SS_FILE")"
 wait_for 0.3 "Name typed"
-key Return
+key Return Return
 wait_for 1.8 "Save attempted"
 screenshot "ctrls-draw-after-save"
 key Escape
@@ -158,7 +158,7 @@ key ctrl+shift+s
 wait_for 1.2 "Save As dialog open"
 type_text "$(basename "$TX_FILE")"
 wait_for 0.3 "Name typed"
-key Return
+key Return Return
 wait_for 1.5 "Save attempted"
 screenshot "saveas-badext-refused"
 key Return

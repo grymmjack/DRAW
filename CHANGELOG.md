@@ -6,12 +6,48 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 ## Unreleased
 
+- **Zoomed out, the picture is as sharp as your screen allows.** It used to be shrunk at the interface's resolution and enlarged again, so with DISPLAY SCALE 2x or 3x a big picture looked blocky. Zooms between the whole steps are sharp too.
+- **View > ACTUAL PIXELS** (`Ctrl+Alt+0`): one pixel of the picture is one pixel of the screen. The status bar says **1:1**, and the wheel stops there on its way.
+- **VIGNETTE has a COLOR** (black at first), and **MOSAIC / TESSELLATE has USE CUSTOM SIZE** with a WIDTH and a HEIGHT, for every shape.
+- **The menus show the pictures of the layer kinds**: LAYER > NEW LAYER OF KIND, and TURN IT INTO in a layer's right-click menu, have the same picture beside a row as the Layers panel has on that kind of layer.
+- **`Enter` in one of a window's text boxes never closes it any more.** It takes what you typed (a sum becomes its number: `40*2` is 80) and leaves the box; `Enter` again, with no box being typed in, is OK. The same in every window with more than one box: SAVE AS, effects, CONVERT TO. Where there is only one (a layer's name, one value), `Enter` is OK at once. `Ctrl+Enter` is OK right away. Holding `Enter` does one thing only.
+- **TEXTMODE pages have real frames** (manual Ch. 7). Adding, copying, moving and deleting frames takes the characters along; typing in a frame stays in it; CANVAS and FONT set the size of every frame. Saving a text file asks whether it is this frame or all of them side by side.
+- Fixed: an `.ogg` on the X-sheet had no waveform, and was missing where several clips play together.
+- Fixed: drawing in frame 2 of a TEXTMODE page made a new layer and cut the canvas back to one page, so the frame went dark and EXPORT ANSIMATION said it was not on the sheet.
+- Fixed: CANVAS 80X25 on a page saved 81 columns wide left its frames at 81, or cleared the page.
+- Fixed: the CHARACTER MAP showed dots instead of characters when it was zoomed out (`Ctrl+Wheel`). It now stops where they can still be read, and smaller characters keep all their strokes.
+- **Right-click the Brush in the toolbox to show or hide the BRUSH PALETTE** (shapes and sizes), whichever tool is in use.
+- VIEW > PANELS dims the panels whose kind of layer is not in the document (3D, FILL AND STROKE, RIP, TELETEXT, SHADER, CODE). Resting on one says why and how to get such a layer; MODEM PREVIEW does the same.
+- **Scrollbars are brighter** in both themes, so they stand out on gray panes, and light up under the mouse. A theme's `PANEL_SCROLLBAR_THUMB` colors them in every window.
+- Fixed: EXPORT forgot which system was picked when a setting changed: a `.bmp` or `.gif` for a PC screen was not resized, and `{system}` in a file name came out as 0.
+- **CONVERT TO PETSCII: a slider for each character you picked** (manual Ch. 7). Pick a few under CHARACTERS, and BLOCKS shows each with how much of the picture it gets: 0% none, 100% everywhere. On / off, lock and RESET as for ANSI; presets keep it.
+- **CONVERT TO UNICODE has the same sliders**, for LETTERS and for the blocks and dots, and a grid to pick single characters: a page at a time for LETTERS.
+- **CREATE PALETTE FROM IMAGE takes the colors that stand for the whole picture**, not the first ones from the top left. DOWNSAMPLE IMAGE (2, 4, 8) and SAMPLE RECT (1 to 16) smooth the picture before the colors are chosen; both are set by its size, and off for pixel art (manual Ch. 3).
+- **REMAP TO PALETTE has POSTERIZE FIRST**: LEVELS, with a dither of its own, before the remap and its dither. Colors matched by hand keep their match.
+- Fixed: POSTERIZE did nothing more past 16 LEVELS, though its slider goes to 64.
+- Fixed: the line in TRACE BITMAP broke into dots at some zooms.
+- **The Fill and Transparency tools on a vector layer show AUTO** in Tool Options: the stroke when the pointer is on it, else the fill. It was so before when neither BOTH, FILL nor STROKE was lit, but nothing said it. The mark for it is at the cursor's top right now, clear of the crosshair's x, y.
+- **`Ctrl+Shift+Wheel` over a vector object's stroke changes its width**, from NONE up, with any tool: no need for the FILL AND STROKE panel. On an outline without a stroke it starts one in FG. A run of the wheel is one undo step.
+- **EXPORT has RESIZE TO FIT SYSTEM** (manual Ch. 27): a picture bigger than the machine's screen is made smaller until all of it fits, its shape kept, instead of only its top left corner going out. On from the start; a picture that fits is not touched. On the command line: `--export-set SHRINK=1`.
+- **CONVERT TO has a BLUR**, BOX or GAUSSIAN, for all four kinds (manual Ch. 7): noise and fine texture go before the characters are matched. Presets keep it.
+- **The wheel over a blend mode stops at NORMAL and at LUMINOSITY** instead of starting again at the other end; a middle click is NORMAL. Settings > GENERAL has a switch for those who want it to go round.
+- LIVE EFFECTS: an effect that shows has an eye in its box, as a layer has; the box of one that is off is empty.
+- Fixed: black bars at the right and bottom after a display scale change in a maximized window. The picture always fills the window it is in now, and the window keeps its size.
+- CONVERT TO shows how big the text is in pixels, width x height and the area, for every kind.
+- **The CODE EFFECT window can be made bigger**: drag its right or bottom edge, or the corner. It opens at that size again. What is under the mouse is explained on a line of its own, no longer cut off.
+- **The BROWSER panel stays below the bars at the top**, also when its scale or a bar changes, and opens in the middle the first time. Changing its scale leaves its corner where it was. Fixed: it forgot the place and size a workspace had saved for it until it had been opened once.
+- **The BROWSER panel keeps the widths of its panes**, also in a workspace. The lines between the panes show three dots where they can be dragged, in OPEN and SAVE too.
+- Fixed: with the wheel, one tick in went to 100% from any zoom between 25% and 100%, however many ticks you had gone out. In and out take the same steps now: 25, 50, 75, 100, 200%...
+- Fixed: the text in FIND, the path and other tall text boxes sat too high; it is in the middle now.
+- Fixed: ADD NOISE with MONOCHROME showed bands and a repeating pattern, and so did film grain; the noise is random now.
+- **The RENDER, SHAPE and TEXTURE effects marked (WIP) are gone from the EFFECTS menu.** Their code effect versions do more and have presets: the RENDER, SHAPE and TEXTURE lists under them in the same menu (manual Ch. 23, needs QB64-PE). BEVEL, CHROME, the glows and the shadows are under LAYER FX, TWIRL under DISTORT. A recorded action skips a step with one of the old ones.
 - **Panels and bars have the same buttons, boxes and sliders as the new windows**: HISTORY, ACTIONS, INSPECTOR, CHARACTER MAP, SWATCHES, 3D COLOR SPACE, MYPAINT BRUSHES, BRUSH PALETTE, ANIMATION, DRAW STRING, LAYERS, WORKFLOW BUTTONS, Tool Options, the Text bar, the lightbox's transport bar, MODEM PREVIEW and full screen animation. Every button lights under the mouse, and a theme's colors reach all of them.
 - **The command palette**: the mouse moves the highlight, a bar at the right shows where you are in the list, and it says so when nothing is found.
 - Command names are shown in full in the command palette and CUSTOMIZE TOOLBARS; 99 of them were cut off.
 - **GRADIENT MAP can use the gradient picked in the drawer** (manual Ch. 6): tick USE THE DRAWER'S GRADIENT, and all its colors go over the picture from dark to light.
 - **Pictures to try colors on**, in `SAMPLES/COLOR-TEST`: 11 test charts with known values and 10 free photographs and screenshots, one of each type, with their authors and licenses. `DEV/samples/fetch-photos.py` gets 24 more.
 - Fixed: in a maximized BROWSER panel with all files in sight, the line beside the preview was hard to find. The whole empty strip there can be dragged now, and the line lights up under the pointer, in OPEN and SAVE too.
+- **BROWSER, OPEN and SAVE: `Ctrl+Wheel` makes the icons bigger or smaller** in LIST, DETAILS and the places at the left, each on its own; the sizes are kept. UP is a plain arrow beside back and forward, NEW FOLDER is `+` and a folder, the buttons are all one height, and FIND is always at the top right.
 - Fixed: the BROWSER panel showed DRAW's folder twice in its path.
 - [macOS] The end of the status bar (REC, the INSPECTOR button) keeps clear of the window's round corner, where a click resized the window.
 - Fixed: [Linux] pasting text copied in another program could now and then paste the text copied before it.

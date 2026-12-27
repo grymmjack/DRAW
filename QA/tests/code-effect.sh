@@ -126,7 +126,7 @@ else fail "no SHADE box"; fi
 # -- SAVE a preset --
 if ce_xy SAVE; then
     click "$CX" "$CY"; wait_for 0.8 "the name box"
-    key ctrl+a; type_text "QAPRE"; wait_for 0.2 "typed"; key Return; wait_for 0.8 "saved"; hover 330 300; ce_read
+    key ctrl+a; type_text "QAPRE"; wait_for 0.2 "typed"; key Return Return; wait_for 0.8 "saved"; hover 330 300; ce_read
     [[ "$CE_P" == "QAPRE 1" && -f "$CE_DIR/data/DRAW/EFFECTS/PRESETS/QAFILL/QAPRE.uxp" ]] && pass "SAVE: preset QAPRE, the dropdown names it" || fail "preset: [$CE_P] $(ls -R "$CE_DIR/data/DRAW/EFFECTS/PRESETS" 2>&1 | tr '\n' ' ')"
 else fail "no SAVE button"; fi
 

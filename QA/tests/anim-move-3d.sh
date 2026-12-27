@@ -86,7 +86,7 @@ m3_chip() { # ROW K N - chip K (0-based) of N across the row
 m3_type() { # ROW SLOT TEXT
     local x y; read -r x y <<< "$(m3_box "$1" "$2")"
     m3_hclick "$x" "$y"; wait_for 0.8 "input box"
-    type_text "$3"; wait_for 0.3 "typed"; key Return; wait_for 0.8 "typed $3"
+    type_text "$3"; wait_for 0.3 "typed"; key Return Return; wait_for 0.8 "typed $3"
 }
 m3_set() { # ROW SLOT TEXT VAR - type, read back, once more if it did not take
     m3_type "$1" "$2" "$3"; m3_read

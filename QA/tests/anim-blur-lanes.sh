@@ -59,7 +59,7 @@ bf_add() { # LANE - + LANE > LANE
     bf_hclick "$(bf_fmid 1)" $(( XA_Y + XLH / 2 )); bf_read
     bf_pick $(( 31100 + $1 ))
 }
-bf_type() { wait_for 0.9 "input box"; type_text "$1"; wait_for 0.3 "typed"; key Return; wait_for 0.8 "typed $1"; bf_read; }
+bf_type() { wait_for 0.9 "input box"; type_text "$1"; wait_for 0.3 "typed"; key Return Return; wait_for 0.8 "typed $1"; bf_read; }
 bf_keyval() { # LANE FRAME VALUE - a key there, then its value typed
     local y; y=$(( $(bf_lane_y "$1") + XLH / 2 ))
     double_click "$(bf_fmid "$2")" "$y"; wait_for 0.6 "add key"; bf_read

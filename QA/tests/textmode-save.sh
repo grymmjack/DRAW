@@ -78,7 +78,7 @@ key ctrl+shift+s; wait_for 1.5 "Save As"
 key ctrl+l; wait_for 0.3 "path"; type_text "$TS_DIR"; key Return; wait_for 0.8 "in $TS_DIR"
 key ctrl+a; wait_for 0.3 "FILENAME"; type_text "e-out.bin"
 screenshot "textmode-save-as"
-key Return; wait_for 1.5 "saved .bin"
+key Return Return; wait_for 1.5 "saved .bin"
 check "len(b) >= 960 and b[0] == ord('Q') and b[2:4] == b'X\x4f' and b'SAUCE00' in b[-128:]" "$TS_DIR/e-out.bin" && pass "Save As e-out.bin: Binary Text, 40 x 12 pairs + SAUCE ($(wc -c < "$TS_DIR/e-out.bin") bytes)" || fail "e-out.bin: $( [[ -f "$TS_DIR/e-out.bin" ]] && wc -c < "$TS_DIR/e-out.bin" || echo missing)"
 assert_no_crash
 assert_window_exists

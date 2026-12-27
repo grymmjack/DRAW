@@ -1253,7 +1253,7 @@ SUB MAIN_shutdown ()
     ' CFG.BROWSER_WIDTH/HEIGHT must store FD native pixels for BROWSER_init.
     ' Use FD_STATE.dialogW/H when initialized (authoritative native size).
     CFG.BROWSER_VISIBLE% = BROWSER.visible%
-    IF CFG.BROWSER_AUTOSAVE_GEOMETRY% THEN
+    IF CFG.BROWSER_AUTOSAVE_GEOMETRY% _ANDALSO BROWSER.positioned% _ANDALSO BROWSER.docked% = 0 THEN
         CFG.BROWSER_POS_X% = BROWSER.dispX%
         CFG.BROWSER_POS_Y% = BROWSER.dispY%
         IF BROWSER.initialized% THEN

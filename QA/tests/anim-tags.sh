@@ -58,7 +58,7 @@ tg_palette() {
 }
 tg_box() { # TEXT (empty = keep the default): answer the Tag Frames box
     [[ -n "$1" ]] && { type_text "$1"; wait_for 0.3 "typed"; }
-    key Return; wait_for 0.8 "Tag Frames box"
+    key Return Return; wait_for 0.8 "Tag Frames box"
 }
 tg_hx() { echo $(( ${XF[$(( 3 * $1 - 1 ))]:-0} + ${XTW:-0} / 2 )); } # FRAME -> x of its header number
 tg_hy() { echo $(( ${XY1:-0} + 1 + ${XRH:-0} / 2 )); }

@@ -52,7 +52,7 @@ nt_palette() {
     park_mouse; key question; wait_for 1.0 "Command palette"
     type_text "$1"; wait_for 0.4 "Filtered"; key Return; wait_for 1.0 "$1"
 }
-nt_box() { [[ -n "$1" ]] && { type_text "$1"; wait_for 0.3 "typed"; }; key Return; wait_for 0.8 "Frame Note box"; }
+nt_box() { [[ -n "$1" ]] && { type_text "$1"; wait_for 0.3 "typed"; }; key Return Return; wait_for 0.8 "Frame Note box"; }
 nt_fx() { echo $(( ${XF[$(( 3 * $1 - 1 ))]:-0} + ${XTW:-0} / 2 )); } # FRAME -> the middle of its first tick
 nt_head() { click "$(nt_fx "$1")" $(( ${XY1:-0} + 1 + ${XRH:-0} / 2 )); wait_for 0.4 "header $1"; }
 nt_row_click() { click "$(nt_fx "$1")" $(( NR_Y + XRH / 2 )); wait_for 0.5 "notes row $1"; }
