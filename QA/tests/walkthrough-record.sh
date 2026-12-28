@@ -26,7 +26,7 @@ DX=$CANVAS_CX; DY=$CANVAS_CY
 
 info "--- 1. the window"
 key ctrl+alt+w; aw_wait WALK_RECORD
-wk_is "its values" "$(aw_v AREA) $(aw_v FPS) $(aw_v COUNTD) $(aw_v FILES) $(aw_v TYPED)" "0 30 3 1 0"
+wk_is "its values" "$(aw_v AREA) $(aw_v FPS) $(aw_v COUNTD) $(aw_v LIVE) $(aw_v FILES) $(aw_v TYPED)" "0 30 3 0 1 0"
 snap_region 0 0 "$VP_W" "$VP_H" "walk-window"
 aw_click CANCEL; wk_read; wk_is "CANCEL: nothing is recorded" "$W_ON" 0
 
@@ -50,16 +50,17 @@ click $(( DX + 20 )) $(( DY - 25 )); wait_for 0.5 "a dab"; wk_read
 
 info "--- 4. what is private"
 key ctrl+o; wait_for 1.0 "OPEN"; key Escape; wait_for 0.8 "closed"
+aw_cmd "About DRAW"; key Escape; wait_for 0.6 "closed"
 dk_park; key question; wait_for 0.8 "the palette"; type_text "zqj"; wait_for 0.5 "typed"; key Escape; wait_for 0.6 "closed"
 wk_read; wk_is "nothing is held any more" "$W_HELD" 0
 
 info "--- 5. STOP"
 wait_for 0.6 "the last picture"; wk_read
 snap_region $(( DX - 50 )) $(( DY - 40 )) 100 80 "walk-canvas"; seen="$SNAP_RESULT"
-wk_btn "$W_S1" "$W_S2" "stopped"; wk_is "it stopped" "$W_ON" 0
+click $(( (W_S1 + W_S2) / 2 )) "$W_Y"; aw_wait WALKTHROUGH && pass "STOP: it opens to be played"; aw_click OK; wk_read; wk_is "it stopped" "$W_ON" 0
 info "a picture took $W_US us (the longest $W_WORST), $W_BYTES bytes, $W_T asked for"
 [[ -f "$W_PATH" ]] && pass "the file is there: $W_PATH" || fail "no file: $W_PATH"
-python3 -I "$DRAW_ROOT/QA/fixtures/walk-look.py" "$W_PATH" "$WK_DIR/last.png" > "$WK_DIR/look.txt" 2>&1 || fail "it does not read: $(tail -1 "$WK_DIR/look.txt")"
+python3 -I "$DRAW_ROOT/QA/fixtures/walk-look.py" "$W_PATH" "$WK_DIR/last.png" --has=E63232 > "$WK_DIR/look.txt" 2>&1 || fail "it does not read: $(tail -1 "$WK_DIR/look.txt")"
 info "$(grep -c '^IN' "$WK_DIR/look.txt") lines of input; $(grep -E '^(LEN|FRAMES|SIZE)' "$WK_DIR/look.txt" | tr '\n' ' ')"
 grep -qE '^LEN [1-9]' "$WK_DIR/look.txt" && pass "it ended well" || fail "it did not end well"
 wk_has() { grep -qE "^IN [0-9]+ $2" "$WK_DIR/look.txt" && pass "in it: $1" || fail "not in it: $1"; }
@@ -73,8 +74,7 @@ magick "$WK_DIR/last.png" -crop "$(( 100 * sc ))x$(( 80 * sc ))+$(( (DX - 50) * 
 magick "$seen" -alpha off -sample "$(( 100 * sc ))x$(( 80 * sc ))!" "$WK_DIR/seen.png"
 d="$(magick compare -metric AE "$WK_DIR/part.png" "$WK_DIR/seen.png" null: 2>&1)"; d="${d%% *}"
 [[ "$d" == 0 ]] && pass "its last picture is what the screen showed" || fail "its last picture differs from the screen: $d px ($WK_DIR/part.png, $seen)"
-red="$(magick "$WK_DIR/last.png" -crop "$(( 200 * sc ))x$(( 11 * sc ))+$(( (VP_W - 200) * sc ))+$(( (VP_H - 11) * sc ))" +repage -fill black +opaque '#E63232' -fill white -opaque '#E63232' -format '%[fx:int(mean*w*h+.5)]' info:)"
-wk_is "the controls are not in it (red px)" "$red" 0
+wk_is "REC, PAUSE and STOP are in none of its pictures (parts with their red)" "$(sed -n 's/^HAS E63232 //p' "$WK_DIR/look.txt")" 0
 
 info "--- 6. the count down, CANVAS ONLY; DRAW quits while it records"
 key ctrl+alt+w; aw_wait WALK_RECORD; aw_click COUNTD_3; aw_click AREA_1; aw_click OK

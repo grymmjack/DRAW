@@ -15,6 +15,7 @@ $INCLUDEONCE
 '   K keys      a key went down (Ctrl+Z)                     U key     ... came up
 '   A id|name   a command ran                                H 1 / H 0 the picture is held (a file window is open)
 '   Z x y w h   the part of the window that is recorded, when it changes
+'   C x y w h   the canvas between the panels, in the recorded picture
 ' Privacy: while OPEN / SAVE is up nothing is taken (CFG.WALK_HOLD_FILES), and a letter that is typed
 ' somewhere is not kept at all unless CFG.WALK_ALL_KEYS (WALK_key_shows%).
 ' =============================================================================
@@ -32,12 +33,17 @@ DECLARE LIBRARY "../native/walk_rec"
     SUB wlk_play_close
     FUNCTION wlk_info& (BYVAL what AS LONG)
     FUNCTION wlk_text$ (BYVAL what AS LONG)
+    FUNCTION wlk_frame_ms& (BYVAL i AS LONG)
+    FUNCTION wlk_seek& (BYVAL ms AS LONG)
+    SUB wlk_pic (BYVAL px AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG)
 END DECLARE
 
 CONST WALK_ACT_RECORD = 4040 ' VIEW > WALKTHROUGH > RECORD... (its window); while it records: stop
 CONST WALK_ACT_PAUSE  = 4041
 CONST WALK_ACT_STOP   = 4042
 CONST WALK_ACT_FOLDER = 4043 ' SHOW THE FOLDER
+CONST WALK_ACT_OPEN   = 4044 ' OPEN...: played in DRAW (GUI/WALK-WINDOW)
+CONST WALK_ACT_LIVE   = 4045 ' KEYS ON THE SCREEN on / off (SHOW LIVE)
 CONST WALK_KEYS_MAX = 128
 
 TYPE WALK_OBJ
@@ -53,6 +59,7 @@ TYPE WALK_OBJ
     ay     AS LONG
     aw     AS LONG
     ah     AS LONG
+    canv   AS STRING  ' the canvas noted last
     mx     AS LONG    ' what was noted last
     my     AS LONG
     mb     AS INTEGER
@@ -69,4 +76,6 @@ TYPE WALK_OBJ
     bytes  AS DOUBLE  ' the last recording's size
 END TYPE
 DIM SHARED WALK AS WALK_OBJ
+DIM SHARED WALK_INP AS WALKO_OBJ ' SHOW LIVE: the input's state now, what is on the screen of it
+DIM SHARED WALK_INP_SIG AS STRING
 DIM SHARED WALK_KC(1 TO WALK_KEYS_MAX) AS LONG, WALK_KD(1 TO WALK_KEYS_MAX) AS INTEGER, WALK_KN AS INTEGER ' the keys looked at: code, 0 up / 1 down / 2 down and noted

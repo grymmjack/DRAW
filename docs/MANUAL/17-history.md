@@ -136,20 +136,37 @@ hard you pressed the pen.
 
 1. **View > WALKTHROUGH > RECORD...** (`Ctrl+Alt+W`), choose, press RECORD.
 2. Work. **REC**, the time, **PAUSE** and **STOP** are at the right end of the status bar. They are not in the recording.
-3. **STOP** (or `Ctrl+Alt+W` again). A line at the top says where the file is.
+3. **STOP** (or `Ctrl+Alt+W` again). The recording opens and plays.
 
 | Row | What it does |
 |-----|--------------|
 | RECORD | WHOLE WINDOW, or CANVAS ONLY: what is between the panels |
 | FRAMES / S | the most pictures a second. Nothing is kept while nothing changes |
 | COUNT DOWN | time to get ready. `Esc` stops it |
+| SHOW LIVE | your keys (and pen, and mouse buttons) on your own screen too, for a live stream. Also **View > WALKTHROUGH > KEYS ON THE SCREEN**, without recording |
 | FILE WINDOWS | HOLD THE PICTURE: while OPEN or SAVE is up nothing is recorded, so your folders and file names stay yours |
 | TYPED TEXT | SHORTCUTS ONLY: letters you type into a text or a window are not kept as keys. What you see on the canvas is |
 
 The files (`.walk`) are in the folder **View > WALKTHROUGH > SHOW THE FOLDER** opens. Only the
 parts of the window that change are kept, so they stay small. If DRAW or the computer stops in
-the middle, the recording is there up to its last second. Playing them back in DRAW and saving
-them as videos is not in this version yet.
+the middle, the recording is there up to its last second.
+
+### Playing one
+
+**View > WALKTHROUGH > OPEN...** plays a recording. `Space` plays and pauses, `Left` / `Right` go one
+picture back or on, `Home` / `End` to its ends, and the bar can be dragged. Pull the window's corner
+to make it larger.
+
+What you did is drawn on top of the picture, not into it, so you can change it whenever you like:
+
+| Row | What it does |
+|-----|--------------|
+| SHOW | POINTER with a ring at each click, KEYS with the command they ran, mouse BUTTONS and wheel, PEN pressure (when one was used) |
+| PLACE, SIZE | which corner of the canvas they are in, and how large |
+| SOLID | how much of the picture shows through |
+| LOOK | DRAW, PAPER or C=64 |
+
+Saving a recording as a video is not in this version yet.
 
 ---
 

@@ -43,6 +43,11 @@ int main(int c, char **v) {
     wlk_play_close(); ok(!wlk_play_open((d + "/none.walk").c_str()) && !wlk_open((d + "/no/such/x.walk").c_str(), ""), "no such file");
     // the controls: under them comes back, what was drawn over them since stays
     pic s(100 * 50, 0xff111111), s0 = s; wlk_cover((intptr_t)s.data(), 100, 50, 80, 40, 40, 20, 0); box(s, 100, 50, 80, 40, 20, 10, 0xffff0000); wlk_cover((intptr_t)s.data(), 100, 50, 0, 0, 0, 0, 1); s[40 * 100 + 85] = 5; wlk_uncover((intptr_t)s.data(), 100, 50); s0[40 * 100 + 85] = 5; ok(same(s, s0), "uncovered");
+    s = s0; for (int k = 0; k < 2; k++) { wlk_cover((intptr_t)s.data(), 100, 50, k * 50, 40, 30, 10, 2 * k); box(s, 100, 50, k * 50, 40, 30, 10, 0xff222222 + k); wlk_cover((intptr_t)s.data(), 100, 50, 0, 0, 0, 0, 2 * k + 1); }
+    wlk_uncover((intptr_t)s.data(), 100, 50); ok(same(s, s0), "both uncovered");
+    // drawn anew with the controls' own color where letters stood: they do not come back
+    s = s0; box(s, 100, 50, 85, 42, 3, 3, 0xffffffff); wlk_cover((intptr_t)s.data(), 100, 50, 80, 40, 20, 10, 0); box(s, 100, 50, 80, 40, 20, 10, 0xffff0000); box(s, 100, 50, 85, 42, 3, 3, 0xff111111); wlk_cover((intptr_t)s.data(), 100, 50, 0, 0, 0, 0, 1);
+    pic s2(100 * 50, 0xff111111), s3 = s2; wlk_uncover((intptr_t)s2.data(), 100, 50); ok(same(s2, s3), "a new picture is left alone");
     // only a part of the window
     { int W = 300, H = 200; pic z(W * H); for (auto &q : z) q = rnd(); wlk_open(f.c_str(), ""); wlk_frame((intptr_t)z.data(), W, 37, 21, 150, 90, 0); wlk_close(5); wlk_play_open(f.c_str()); wlk_seek(0); pic a(150 * 90), b; wlk_pic((intptr_t)a.data(), 150, 90); for (int y = 0; y < 90; y++) for (int x = 0; x < 150; x++) b.push_back(z[(21 + y) * W + 37 + x]); ok(same(a, b), "a part of the window"); }
     // how fast, how big: a 4K window with a picture in it, a 200 px brush moving

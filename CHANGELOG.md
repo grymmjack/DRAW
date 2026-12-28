@@ -6,7 +6,7 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 ## Unreleased
 
-- **VIEW > WALKTHROUGH > RECORD** (`Ctrl+Alt+W`, manual Ch. 17) records the whole DRAW window while you work: menus, panels, pointer, keys and pen. PAUSE and STOP are on the status bar and never in the picture. Playing one back and saving it as a video come next.
+- **VIEW > WALKTHROUGH > RECORD** (`Ctrl+Alt+W`, manual Ch. 17) records the whole DRAW window while you work: menus, panels, pointer, keys and pen. PAUSE and STOP are on the status bar and never in the picture. STOP opens it to be played, with the pointer, keys, mouse buttons and pen on top: which, where, how large and in which look you choose afterwards. **SHOW LIVE** puts the keys on your own screen too, for a live stream. Saving it as a video comes next.
 - **The Commander X16 has programs that show the picture** (`.prg`, manual Ch. 27): 16 colors in one file, or 256 with the `.bmx` beside it. Seen in its emulator, dot for dot.
 - Fixed: the X16's 16 color `.bmx` was 640 x 480, more than its video memory holds. Now 640 x 400, and 640 x 480 in 4 colors. Some older `.bmx` files opened as noise.
 - **TEXTMODE HELP opens over the canvas, just large enough for its keys**, at any scale: no scrolling. Move or size it and it opens there from then on. A note at the top says how to keep it beside your art.

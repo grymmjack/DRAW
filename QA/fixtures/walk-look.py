@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """walk-look.py FILE [PNG [MS]] - what is in a .walk recording (native/walk_rec.h says how it is laid out).
 Prints  LEN ms (-1: it was cut off)  FRAMES n  SIZE w h  HEAD line ...  IN ms KIND ...;
-with PNG: the picture at MS (the last one without it). Standard library only."""
+--has=RRGGBB: HAS RRGGBB n = in how many of its parts that color is; with PNG: the picture at MS (the last one without it). Standard library only."""
 import struct, sys, zlib
+has = [a[6:] for a in sys.argv if a.startswith("--has=")]; sys.argv = [a for a in sys.argv if not a.startswith("--has=")]
 b = open(sys.argv[1], 'rb').read()
 assert b[:8] == b'DRAWALK1', 'not a .walk file'
 at = 8; tiles = {}; frames = []; length = -1; head = ''; inp = ''
@@ -25,6 +26,8 @@ while at + 5 <= len(b):
     elif kind == 'F': frames.append((struct.unpack_from('<5I', d), struct.unpack_from('<%dI' % ((n - 20) // 4), d, 20)))
 print('LEN', length); print('FRAMES', len(frames))
 if frames: print('SIZE', frames[-1][0][1], frames[-1][0][2])
+for c in has:
+    v = bytes.fromhex(c)[::-1]; print('HAS', c, sum(any(t[i:i + 3] == v for i in range(0, 12288, 3)) for t in tiles.values() if v in t))
 for l in head.splitlines(): print('HEAD', l)
 for l in inp.splitlines(): print('IN', l)
 if len(sys.argv) > 2:

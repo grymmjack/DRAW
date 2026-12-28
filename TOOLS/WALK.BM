@@ -6,10 +6,10 @@ $INCLUDEONCE
 ''
 ' DRAW's _DISPLAY: the window goes to the recording first. Every _DISPLAY of a finished window is this.
 SUB WALK_flip ()
-    IF WALK.live THEN
+    IF WALK.live _ORELSE CFG.WALK_LIVE% <> 0 THEN
         WALK_uncover
         WALK_input
-        WALK_take
+        IF WALK.live THEN WALK_take
         WALK_controls
     END IF
     _DISPLAY
@@ -26,13 +26,15 @@ FUNCTION WALK_clock$ (ms AS LONG)
 END FUNCTION
 
 SUB WALK_note (t AS STRING)
+    DIM k AS INTEGER, a AS LONG, b AS LONG, w AS STRING
     IF WALK.live _ANDALSO WALK.paused = 0 _ANDALSO WALK.held = 0 THEN wlk_event WALK_now&, t + CHR$(0)
+    IF CFG.WALK_LIVE% THEN WALKO_parse t, k, a, b, w: WALKO_feed WALK_INP, wlk_ms&, k, a, b, w
 END SUB
 
 ''
 ' The part of the window that is recorded -> WALK.ax ... ah.
 SUB WALK_area ()
-    DIM x1 AS LONG, y1 AS LONG, x2 AS LONG, y2 AS LONG, s AS LONG
+    DIM x1 AS LONG, y1 AS LONG, x2 AS LONG, y2 AS LONG, s AS LONG, c AS STRING
     x1 = 0: y1 = 0: x2 = _WIDTH(0) - 1: y2 = _HEIGHT(0) - 1
     IF CFG.WALK_AREA% = 1 THEN ' (the canvas between the panels)
         s = _MAX(1, SCRN.displayScale%)
@@ -44,6 +46,10 @@ SUB WALK_area ()
         WALK.ax = x1: WALK.ay = y1: WALK.aw = x2 - x1 + 1: WALK.ah = y2 - y1 + 1: WALK.mx = -9999
         WALK_note "Z" + STR$(x1) + STR$(y1) + STR$(WALK.aw) + STR$(WALK.ah)
     END IF
+    s = _MAX(1, SCRN.displayScale%)
+    SCREEN_work_area x1, y1, x2, y2
+    c = "C" + STR$(_MAX(0, x1 * s - WALK.ax)) + STR$(_MAX(0, y1 * s - WALK.ay)) + STR$(_MIN(WALK.aw, (x2 - x1 + 1) * s)) + STR$(_MIN(WALK.ah, (y2 - y1 + 1) * s))
+    IF c <> WALK.canv THEN WALK.canv = c: WALK_note c
 END SUB
 
 ''
@@ -53,7 +59,7 @@ SUB WALK_take ()
     IF WALK.paused THEN WALK.due = FALSE: EXIT SUB
     h = (FLW.isOpen <> 0 _ANDALSO CFG.WALK_HOLD_FILES% <> 0)
     IF h <> WALK.held THEN
-        IF h THEN WALK_note "H 1": WALK.held = TRUE ELSE WALK.held = FALSE: WALK_note "H 0"
+        IF h THEN WALK_note "H 1": WALK.held = TRUE ELSE WALK.held = FALSE: WALK_note "H 0": WALK.mx = -9999
     END IF
     IF h THEN WALK.due = FALSE: EXIT SUB ' (what shows now is not for the recording)
     IF _PIXELSIZE(0) <> 4 THEN EXIT SUB
@@ -75,11 +81,12 @@ END SUB
 ' Each pass of the main loop (LOOP_end): the input, a picture that waited, the clock.
 SUB WALK_tick ()
     DIM show AS INTEGER
-    IF WALK.live = 0 THEN EXIT SUB
+    IF WALK.live = 0 _ANDALSO CFG.WALK_LIVE% = 0 THEN EXIT SUB
     WALK_input
-    show = (WALK_text$ <> WALK.said)
-    IF WALK.due THEN IF WALK_now& - WALK.lastT >= 1000 \ CFG.WALK_FPS% - 2 THEN show = show OR 2
-    IF show = 0 _ORELSE WALK.live = 0 THEN EXIT SUB
+    IF WALK.live THEN show = -(WALK_text$ <> WALK.said)
+    IF CFG.WALK_LIVE% THEN IF WALKO_sig$(WALK_INP, wlk_ms&, WALK_live_mask%) <> WALK_INP_SIG THEN show = 1
+    IF WALK.live <> 0 _ANDALSO WALK.due <> 0 THEN IF WALK_now& - WALK.lastT >= 1000 \ CFG.WALK_FPS% - 2 THEN show = show OR 2
+    IF show = 0 THEN EXIT SUB
     WALK_uncover
     IF show AND 2 THEN WALK_take
     WALK_controls
@@ -87,6 +94,13 @@ SUB WALK_tick ()
 END SUB
 
 ' ----- the controls over the status bar -----
+
+''
+' Screen 0 without them: the backdrop of a window that opens now (32 bit; the caller frees it).
+FUNCTION WALK_screen& ()
+    WALK_uncover
+    WALK_screen& = _COPYIMAGE(0, 32)
+END FUNCTION
 
 FUNCTION WALK_text$ ()
     WALK_text$ = _IIF(WALK.paused, "PAUSED ", "REC ") + WALK_clock$(WALK_now&) + STR$(SCRN.w&) + STR$(SCRN.h&) + STR$(SCRN.displayScale%)
@@ -99,9 +113,40 @@ SUB WALK_uncover ()
 END SUB
 
 SUB WALK_controls ()
+    IF _PIXELSIZE(0) <> 4 THEN EXIT SUB
+    WALK_strip
+    IF CFG.WALK_LIVE% <> 0 _ANDALSO WLW.isOpen = 0 THEN WALK_show_live
+END SUB
+
+FUNCTION WALK_live_mask% ()
+    WALK_live_mask% = _IIF(CFG.WALK_LIVE% > 2, WALKO_KEYS OR WALKO_PEN OR WALKO_MOUSE, _IIF(CFG.WALK_LIVE% = 2, WALKO_KEYS OR WALKO_PEN, WALKO_KEYS))
+END FUNCTION
+
+''
+' SHOW LIVE: the keys, the pen, the buttons over the canvas's corner - on the screen, never in the recording.
+SUB WALK_show_live ()
+    DIM m AS _MEM, x1 AS LONG, y1 AS LONG, x2 AS LONG, y2 AS LONG, s AS LONG, d AS LONG
+    s = _MAX(1, SCRN.displayScale%): d = _DEST
+    SCREEN_work_area x1, y1, x2, y2
+    WALK_INP.cx = _MAX(0, x1 * s): WALK_INP.cy = _MAX(0, y1 * s): WALK_INP.cw = _MIN(_WIDTH(0) - WALK_INP.cx, (x2 - x1 + 1) * s): WALK_INP.ch = _MIN(_HEIGHT(0) - WALK_INP.cy, (y2 - y1 + 1) * s)
+    WALK_INP_SIG = WALKO_sig$(WALK_INP, wlk_ms&, WALK_live_mask%)
+    WALKO_boxes WALK_INP, wlk_ms&, WALK_live_mask%, _WIDTH(0), _HEIGHT(0)
+    IF WALKO.w THEN
+        m = _MEMIMAGE(0)
+        wlk_cover m.OFFSET, _WIDTH(0), _HEIGHT(0), WALKO.x, WALKO.y, WALKO.w * WALKO.k, WALKO.h * WALKO.k, 2
+        _BLEND 0: WALKO_put_boxes 0
+        wlk_cover m.OFFSET, _WIDTH(0), _HEIGHT(0), 0, 0, 0, 0, 3
+        _MEMFREE m
+    END IF
+    _DEST d
+END SUB
+
+''
+' REC, the time, PAUSE and STOP at the right of the status bar.
+SUB WALK_strip ()
     DIM m AS _MEM, d AS LONG, h AS INTEGER, w AS INTEGER, t AS STRING, a AS STRING, x AS INTEGER, s AS LONG, x0 AS LONG, y0 AS LONG, c1 AS INTEGER, c2 AS INTEGER, dot AS _UNSIGNED LONG
     WALK.x1 = 0: WALK.x2 = -1: WALK.x3 = 0: WALK.x4 = -1
-    IF WALK.live = 0 _ORELSE STATUS_FONT& <= 0 _ORELSE _PIXELSIZE(0) <> 4 THEN EXIT SUB
+    IF WALK.live = 0 _ORELSE STATUS_FONT& <= 0 THEN EXIT SUB
     d = _DEST: h = THEME.STATUS_height%: s = _MAX(1, SCRN.displayScale%)
     WALK.said = WALK_text$
     t = _IIF(WALK.paused, "PAUSED ", "REC ") + WALK_clock$(WALK_now&): a = _IIF(WALK.paused, "RESUME", "PAUSE")
@@ -147,7 +192,8 @@ END FUNCTION
 ' Where the pointer is, the pen, the keys. Asks only for what DRAW has read already.
 SUB WALK_input ()
     DIM x AS LONG, y AS LONG, p AS INTEGER
-    IF WALK.live = 0 _ORELSE WALK.paused <> 0 _ORELSE WALK.held <> 0 THEN EXIT SUB
+    IF CFG.WALK_LIVE% = 0 THEN IF WALK.live = 0 _ORELSE WALK.paused <> 0 _ORELSE WALK.held <> 0 THEN EXIT SUB
+    IF WALK_KN = 0 THEN WALK_keys_init: WALKO_new WALK_INP
     x = MOUSE_px%(_MOUSEX) - WALK.ax: y = MOUSE_px%(_MOUSEY) - WALK.ay
     IF x <> WALK.mx _ORELSE y <> WALK.my THEN WALK.mx = x: WALK.my = y: WALK_note "P" + STR$(x) + STR$(y)
     IF PEN_tablet_active% THEN p = _MAX(0, _MIN(1000, PD_pressure! * 1000)) ELSE p = 0
@@ -159,7 +205,7 @@ END SUB
 ' The buttons and the wheel of this pass, from who read them (the main loop, a dialog).
 SUB WALK_mouse (b1 AS INTEGER, b2 AS INTEGER, b3 AS INTEGER, wheel AS INTEGER)
     DIM b AS INTEGER
-    IF WALK.live = 0 THEN EXIT SUB
+    IF WALK.live = 0 _ANDALSO CFG.WALK_LIVE% = 0 THEN EXIT SUB
     WALK_input
     b = _IIF(b1 <> 0, 1, 0) + _IIF(b2 <> 0, 2, 0) + _IIF(b3 <> 0, 4, 0)
     IF b <> WALK.mb THEN WALK.mb = b: WALK_note "B" + STR$(b)
@@ -169,7 +215,7 @@ END SUB
 ''
 ' A command runs (CMD_execute_action, not one inside another).
 SUB WALK_did (act AS INTEGER)
-    IF WALK.live = 0 _ORELSE (act >= WALK_ACT_RECORD _ANDALSO act <= WALK_ACT_FOLDER) THEN EXIT SUB
+    IF (WALK.live = 0 _ANDALSO CFG.WALK_LIVE% = 0) _ORELSE (act >= WALK_ACT_RECORD _ANDALSO act <= WALK_ACT_LIVE) THEN EXIT SUB
     WALK_note "A" + STR$(act) + "|" + ACTS_cmd_name$(act)
 END SUB
 
@@ -211,7 +257,8 @@ SUB WALK_keys ()
         IF d = 0 _ANDALSO WALK_KC(i) >= 97 _ANDALSO WALK_KC(i) <= 122 THEN d = _KEYDOWN(WALK_KC(i) - 32)
         IF d <> 0 _ANDALSO WALK_KD(i) = 0 THEN
             WALK_KD(i) = 1
-            IF WALK_key_shows%(WALK_KC(i)) THEN WALK_KD(i) = 2: WALK_note "K " + WALK_key$(WALK_KC(i))
+            ' (Ctrl+Alt+W, the recording's own key, is not part of it)
+            IF WALK_key_shows%(WALK_KC(i)) _ANDALSO (WALK_KC(i) <> 119 _ORELSE MODIFIERS.ctrl% = 0 _ORELSE MODIFIERS.alt% = 0) THEN WALK_KD(i) = 2: WALK_note "K " + WALK_key$(WALK_KC(i))
         ELSEIF d = 0 _ANDALSO WALK_KD(i) <> 0 THEN
             IF WALK_KD(i) = 2 THEN t = WS_key_name$(WALK_KC(i)): WALK_note "U " + t
             WALK_KD(i) = 0
@@ -223,7 +270,7 @@ END SUB
 ' A key that came and went inside one slow pass (INPUT_keyhit_note): WALK_keys never saw it down.
 SUB WALK_tap (kc AS LONG)
     DIM i AS INTEGER
-    IF WALK.live = 0 THEN EXIT SUB
+    IF WALK.live = 0 _ANDALSO CFG.WALK_LIVE% = 0 THEN EXIT SUB
     FOR i = 1 TO WALK_KN
         IF WALK_KC(i) = kc THEN
             IF WALK_KD(i) = 0 _ANDALSO _KEYDOWN(kc) = 0 _ANDALSO WALK_key_shows%(kc) THEN WALK_note "K " + WALK_key$(kc): WALK_note "U " + WS_key_name$(kc)
@@ -250,7 +297,7 @@ SUB WALK_command (act AS INTEGER)
     SELECT CASE act
         CASE WALK_ACT_RECORD
             IF WALK.live THEN
-                WALK_stop
+                WALK_stop: WLW_open WALK.path
             ELSEIF WALK_window% THEN
                 IF WALK_count_down% THEN WALK_start
             END IF
@@ -263,7 +310,11 @@ SUB WALK_command (act AS INTEGER)
                 WALK.pauseT = wlk_ms&: WALK.paused = TRUE
             END IF
         CASE WALK_ACT_STOP
-            IF WALK.live THEN WALK_stop ELSE STATUS_flash "NO WALKTHROUGH IS BEING RECORDED"
+            IF WALK.live THEN WALK_stop: WLW_open WALK.path ELSE STATUS_flash "NO WALKTHROUGH IS BEING RECORDED"
+        CASE WALK_ACT_OPEN: WLW_open ""
+        CASE WALK_ACT_LIVE
+            CFG.WALK_LIVE% = _IIF(CFG.WALK_LIVE%, 0, 3): WALKO_new WALK_INP: CONFIG_save
+            SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
         CASE WALK_ACT_FOLDER
             PATHS_ensure_dir WALK_dir$
             IF PATHS_open_in_file_manager%(WALK_dir$) = 0 THEN STATUS_flash "THE FOLDER COULD NOT BE OPENED"
@@ -272,7 +323,7 @@ END SUB
 
 SUB WALK_start ()
     DIM w AS WALK_OBJ, h AS STRING, lf AS STRING, i AS INTEGER
-    lf = CHR$(10): w.strip = WALK.strip: WALK = w
+    lf = CHR$(10): w.strip = WALK.strip: WALK = w: IF CFG.WALK_LIVE% = 0 THEN WALKO_new WALK_INP
     PATHS_ensure_dir WALK_dir$
     WALK.path = WALK_dir$ + PATHS_sep$ + "WALK-" + MID$(DATE$, 7) + MID$(DATE$, 1, 2) + MID$(DATE$, 4, 2) + "-" + MID$(TIME$, 1, 2) + MID$(TIME$, 4, 2) + MID$(TIME$, 7, 2) + ".walk"
     h = "APP=DRAW " + APP_VERSION$ + lf + "DATE=" + DATE$ + " " + TIME$ + lf + "FPS=" + _TOSTR$(CFG.WALK_FPS%) + lf + "SCALE=" + _TOSTR$(SCRN.displayScale%) + lf + "AREA=" + _TOSTR$(CFG.WALK_AREA%) + lf + CHR$(0)
@@ -301,7 +352,7 @@ SUB WALK_stop ()
     IF ok _ANDALSO _FILEEXISTS(WALK.path) THEN
         DIM f AS LONG
         f = FREEFILE: OPEN WALK.path FOR BINARY ACCESS READ AS #f: WALK.bytes = LOF(f): CLOSE #f
-        CRASH_notice "WALKTHROUGH", "Saved: " + WALK_clock$(t) + ", " + _TOSTR$(INT(WALK.bytes / 104857.6 + .5) / 10) + " MB. " + WALK.path, 8, CRASH_NOTE_INFO
+        STATUS_flash "WALKTHROUGH SAVED: " + WALK_clock$(t) + ", " + _TOSTR$(INT(WALK.bytes / 104857.6 + .5) / 10) + " MB"
     ELSEIF ok = 0 THEN
         CRASH_notice "WALKTHROUGH", "Not all of the recording could be written: " + WALK.path, 12, CRASH_NOTE_ERROR
     END IF
@@ -348,13 +399,14 @@ FUNCTION WALK_window% ()
     h = h + ARTW_seg_row$("AREA", "RECORD", "0|1", "WHOLE WINDOW|CANVAS ONLY", "PANELS, MENUS AND WINDOWS TOO|WHAT IS BETWEEN THE PANELS", "", "")
     h = h + ARTW_seg_row$("FPS", "FRAMES / S", "15|30|60", "15|30|60", "SMALLER|SMOOTH|AS FAST AS DRAW DRAWS", "", "")
     h = h + ARTW_seg_row$("COUNTD", "COUNT DOWN", "0|3|5", "OFF|3 S|5 S", "IT STARTS AT ONCE|TIME TO GET READY|MORE TIME TO GET READY", "", "")
+    h = h + ARTW_seg_row$("LIVE", "SHOW LIVE", "0|1|2|3", "OFF|KEYS|KEYS + PEN|ALL", "ONLY IN THE VIDEO|THE KEYS YOU PRESS ON THE SCREEN TOO, FOR A LIVE STREAM|THE KEYS AND THE PEN ON THE SCREEN TOO|KEYS, PEN AND MOUSE BUTTONS ON THE SCREEN TOO", "", "")
     h = h + ARTW_seg_row$("FILES", "FILE WINDOWS", "1|0", "HOLD THE PICTURE|SHOW THEM", "WHILE OPEN OR SAVE IS UP NOTHING IS RECORDED: NO FOLDERS, NO NAMES|YOUR FOLDERS AND FILE NAMES ARE IN THE VIDEO", "", "")
     h = h + ARTW_seg_row$("TYPED", "TYPED TEXT", "0|1", "SHORTCUTS ONLY|SHOW ALL KEYS", "LETTERS YOU TYPE INTO A TEXT OR A WINDOW ARE NOT KEPT|EVERY KEY IS KEPT, WHAT YOU TYPE TOO", "", "")
     h = h + "<div class='fill'></div>" + ARTW_foot$("RECORD", "STARTS. STOP IS AT THE RIGHT OF THE STATUS BAR", "30 A SECOND, 3 S, THE WHOLE WINDOW", "PAUSE AND STOP ARE ON THE STATUS BAR, NOT IN THE VIDEO") + "</form>"
-    UXW_open ctx, h, 370, 206, "RECORD A WALKTHROUGH"
+    UXW_open ctx, h, 370, 230, "RECORD A WALKTHROUGH"
     IF UXW.frm = 0 THEN _DEST d: EXIT FUNCTION
     ARTW_start
-    WALK_window_put CFG.WALK_AREA%, CFG.WALK_FPS%, CFG.WALK_COUNTDOWN%, CFG.WALK_HOLD_FILES%, CFG.WALK_ALL_KEYS%
+    WALK_window_put CFG.WALK_AREA%, CFG.WALK_FPS%, CFG.WALK_COUNTDOWN%, CFG.WALK_LIVE%, CFG.WALK_HOLD_FILES%, CFG.WALK_ALL_KEYS%
     DO
         UXW_input ctx
         hit = ""
@@ -364,15 +416,16 @@ FUNCTION WALK_window% ()
         SELECT CASE hit
             CASE "OK": UXW.ok = TRUE
             CASE "CANCEL": ctx.done = TRUE: ctx.result = FALSE
-            CASE "RESET": WALK_window_put 0, 30, 3, TRUE, FALSE
+            CASE "RESET": WALK_window_put 0, 30, 3, 0, TRUE, FALSE
         END SELECT
         IF UXW.ok _ANDALSO ctx.done = 0 THEN ctx.done = TRUE: ctx.result = TRUE
         ARTW_show ctx
-        ARTW_dump ctx, "WALK_RECORD", (ctx.done = 0), "AREA|FPS|COUNTD|FILES|TYPED", "AREA_0|AREA_1|FPS_15|FPS_30|FPS_60|COUNTD_0|COUNTD_3|COUNTD_5|FILES_0|FILES_1|TYPED_0|TYPED_1"
+        ARTW_dump ctx, "WALK_RECORD", (ctx.done = 0), "AREA|FPS|COUNTD|LIVE|FILES|TYPED", "AREA_0|AREA_1|FPS_15|FPS_30|FPS_60|COUNTD_0|COUNTD_3|COUNTD_5|LIVE_0|LIVE_3|FILES_0|FILES_1|TYPED_0|TYPED_1"
     LOOP UNTIL ctx.done
     IF ctx.result THEN
         CFG.WALK_AREA% = VAL(UX_get$("AREA")): i = VAL(UX_get$("FPS")): CFG.WALK_FPS% = _IIF(i < 1, 30, i)
-        CFG.WALK_COUNTDOWN% = VAL(UX_get$("COUNTD")): CFG.WALK_HOLD_FILES% = -VAL(UX_get$("FILES")): CFG.WALK_ALL_KEYS% = -VAL(UX_get$("TYPED"))
+        IF CFG.WALK_LIVE% = 0 THEN WALKO_new WALK_INP
+        CFG.WALK_LIVE% = VAL(UX_get$("LIVE")): CFG.WALK_COUNTDOWN% = VAL(UX_get$("COUNTD")): CFG.WALK_HOLD_FILES% = -VAL(UX_get$("FILES")): CFG.WALK_ALL_KEYS% = -VAL(UX_get$("TYPED"))
         CONFIG_save
         WALK_window% = TRUE
     END IF
@@ -381,9 +434,9 @@ FUNCTION WALK_window% ()
     _DEST d
 END FUNCTION
 
-SUB WALK_window_put (area AS INTEGER, fps AS INTEGER, cd AS INTEGER, holdF AS INTEGER, allK AS INTEGER)
+SUB WALK_window_put (area AS INTEGER, fps AS INTEGER, cd AS INTEGER, liveV AS INTEGER, holdF AS INTEGER, allK AS INTEGER)
     ARTW_put "AREA", _TOSTR$(area): ARTW_put "FPS", _TOSTR$(fps): ARTW_put "COUNTD", _TOSTR$(cd)
-    ARTW_put "FILES", _IIF(holdF, "1", "0"): ARTW_put "TYPED", _IIF(allK, "1", "0")
+    ARTW_put "LIVE", _TOSTR$(liveV): ARTW_put "FILES", _IIF(holdF, "1", "0"): ARTW_put "TYPED", _IIF(allK, "1", "0")
 END SUB
 
 ''

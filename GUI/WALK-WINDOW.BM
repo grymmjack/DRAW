@@ -1,0 +1,211 @@
+$INCLUDEONCE
+' =============================================================================
+' GUI/WALK-WINDOW.BM - a walkthrough played in DRAW (WLW_). See WALK-WINDOW.BI.
+' =============================================================================
+
+''
+' Opens the recording's file: its input into WLW_MS ..., ready to play from 0. FALSE = not one, or broken.
+FUNCTION WLW_load% (path AS STRING)
+    DIM t AS STRING, i AS LONG, j AS LONG, e AS LONG, n AS LONG, l AS STRING
+    IF wlk_play_open&(path + CHR$(0)) = 0 THEN EXIT FUNCTION
+    WLW.path = path: WLW.ms = wlk_info&(0): WLW.frame = -1: WLW.was = "": WLW.n = 0
+    t = wlk_text$(1): i = 1
+    DO
+        j = INSTR(i, t, CHR$(10)): IF j = 0 THEN EXIT DO
+        n = n + 1: i = j + 1
+    LOOP
+    REDIM WLW_MS(1 TO _MAX(1, n)) AS LONG, WLW_K(1 TO _MAX(1, n)) AS INTEGER, WLW_A(1 TO _MAX(1, n)) AS LONG, WLW_B(1 TO _MAX(1, n)) AS LONG, WLW_T(1 TO _MAX(1, n)) AS STRING
+    i = 1
+    DO
+        j = INSTR(i, t, CHR$(10)): IF j = 0 THEN EXIT DO
+        l = MID$(t, i, j - i): i = j + 1: e = INSTR(l, " ")
+        IF e > 1 _ANDALSO e < LEN(l) THEN WLW.n = WLW.n + 1: WLW_MS(WLW.n) = WALKO_word&(l, 1): WALKO_parse MID$(l, e + 1), WLW_K(WLW.n), WLW_A(WLW.n), WLW_B(WLW.n), WLW_T(WLW.n)
+    LOOP
+    WALKO_new WLW_S: WLW.at = 1: WLW.t = 0
+    WLW_load% = TRUE
+END FUNCTION
+
+SUB WLW_free ()
+    wlk_play_close
+    SAFE_FREEIMAGE WLW.pict: SAFE_FREEIMAGE WLW.comp: SAFE_FREEIMAGE WLW.ovl
+    WLW.pict = 0: WLW.comp = 0: WLW.ovl = 0: WLW.was = "": WLW.n = 0
+    ERASE WLW_T
+END SUB
+
+''
+' The input's state at ms (WLW_S): on from where it was; back = from the start again.
+SUB WLW_state (ms AS LONG)
+    IF ms < WLW.t THEN WALKO_new WLW_S: WLW.at = 1
+    WLW.t = ms
+    DO WHILE WLW.at <= WLW.n
+        IF WLW_MS(WLW.at) > ms THEN EXIT DO
+        WALKO_feed WLW_S, WLW_MS(WLW.at), WLW_K(WLW.at), WLW_A(WLW.at), WLW_B(WLW.at), WLW_T(WLW.at)
+        WLW.at = WLW.at + 1
+    LOOP
+END SUB
+
+''
+' The finished picture at ms into WLW.comp (as large as recorded). FALSE = there is none.
+FUNCTION WLW_compose% (ms AS LONG)
+    DIM f AS LONG, w AS LONG, h AS LONG, m AS _MEM
+    f = wlk_seek&(ms): IF f < 0 THEN EXIT FUNCTION
+    w = wlk_info&(5): h = wlk_info&(6)
+    IF WLW.pict < -1 THEN IF _WIDTH(WLW.pict) <> w _ORELSE _HEIGHT(WLW.pict) <> h THEN SAFE_FREEIMAGE WLW.pict: SAFE_FREEIMAGE WLW.comp: WLW.pict = 0: WLW.comp = 0
+    IF WLW.pict >= -1 THEN
+        WLW.pict = _NEWIMAGE(w, h, 32): WLW.comp = _NEWIMAGE(w, h, 32): WLW.frame = -1
+        IF WLW.pict >= -1 _ORELSE WLW.comp >= -1 THEN EXIT FUNCTION
+    END IF
+    IF f <> WLW.frame THEN m = _MEMIMAGE(WLW.pict): wlk_pic m.OFFSET, w, h: _MEMFREE m: WLW.frame = f
+    WLW_state ms
+    _DONTBLEND WLW.pict: _PUTIMAGE , WLW.pict, WLW.comp
+    WALKO_paint WLW.comp, WLW_S, ms, CFG.WALK_SHOW%
+    WLW_compose% = TRUE
+END FUNCTION
+
+''
+' The picture as it shows in the window: bw x bh window px, all of it, black round it.
+SUB WLW_draw (ms AS LONG, bw AS LONG, bh AS LONG)
+    DIM k AS STRING, f AS LONG, w AS LONG, h AS LONG, s AS DOUBLE, tmp AS LONG, d AS LONG, c AS DOUBLE
+    f = wlk_seek&(ms): WLW_state ms
+    k = STR$(f) + STR$(bw) + STR$(bh) + STR$(CFG.WALK_SHOW%) + WALKO_sig$(WLW_S, ms, CFG.WALK_SHOW%)
+    IF CFG.WALK_SHOW% AND WALKO_POINTER THEN k = k + STR$(WLW_S.x) + STR$(WLW_S.y) + STR$(WLW_S.b) + STR$(WLW_S.pen) + _IIF(ms - WLW_S.ringT < WALKO_RING, STR$(ms), "")
+    IF k = WLW.was _ANDALSO WLW.ovl < -1 THEN EXIT SUB
+    c = TIMER(.0001)
+    IF WLW.ovl < -1 THEN IF _WIDTH(WLW.ovl) <> bw _ORELSE _HEIGHT(WLW.ovl) <> bh THEN SAFE_FREEIMAGE WLW.ovl: WLW.ovl = 0
+    IF WLW.ovl >= -1 THEN WLW.ovl = _NEWIMAGE(bw, bh, 32): IF WLW.ovl >= -1 THEN EXIT SUB
+    d = _DEST: _DEST WLW.ovl: CLS , _RGB32(0, 0, 0): _DEST d
+    WLW.was = k
+    IF WLW_compose%(ms) = 0 THEN EXIT SUB
+    w = _WIDTH(WLW.comp): h = _HEIGHT(WLW.comp): s = _MIN(bw / w, bh / h)
+    IF s > 1 THEN s = INT(s)
+    IF s = 1 THEN
+        _PUTIMAGE ((bw - w) \ 2, (bh - h) \ 2), WLW.comp, WLW.ovl
+    ELSE
+        w = _MAX(1, INT(w * s)): h = _MAX(1, INT(h * s))
+        tmp = _NEWIMAGE(w, h, 32): IF tmp >= -1 THEN EXIT SUB
+        IMG_scale_into WLW.comp, tmp
+        _DONTBLEND tmp: _PUTIMAGE ((bw - w) \ 2, (bh - h) \ 2), tmp, WLW.ovl
+        _FREEIMAGE tmp
+    END IF
+    WLW.took = (TIMER(.0001) - c) * 1000
+END SUB
+
+FUNCTION WLW_html$ ()
+    DIM h AS STRING, r AS STRING
+    r = "<div class='sec'>ON TOP OF IT</div>"
+    r = r + ARTW_row$("SHOW", ARTW_check$("S_POINTER", "POINTER", "WHERE THE MOUSE IS, WITH A RING AT EACH CLICK", "") + ARTW_check$("S_KEYS", "KEYS", "SHORTCUTS AND THE COMMAND THEY RAN", ""), "", "")
+    r = r + ARTW_row$("", ARTW_check$("S_MOUSE", "BUTTONS", "WHICH MOUSE BUTTON IS HELD, AND THE WHEEL", "") + ARTW_check$("S_PEN", "PEN", "HOW HARD THE PEN PRESSES, WHERE ONE WAS USED", ""), "", "")
+    r = r + ARTW_row$("PLACE", ARTW_seg$("P_Y", "0|1", "TOP|BOTTOM", "OF THE CANVAS", "") + "<span class='un'></span>" + ARTW_seg$("P_X", "0|1", "LEFT|RIGHT", "OF THE CANVAS", ""), "", "")
+    r = r + ARTW_seg_row$("SIZE", "SIZE", "0|1|2", "SMALL|MEDIUM|LARGE", "HOW LARGE THE KEYS, BUTTONS AND PEN ARE", "", "")
+    r = r + ARTW_row$("SOLID", "<input type='range' name='SOLID' min='20' max='100' status='HOW MUCH OF THE PICTURE SHOWS THROUGH'><span style='width: 28px; text-align: right;'>{SOLID}%</span>", "", "")
+    r = r + ARTW_seg_row$("LOOK", "LOOK", "0|1|2", "DRAW|PAPER|C=64", "THEIR COLORS AND LETTERS", "", "")
+    r = r + "<div class='sec'>THIS RECORDING</div><div class='sum'>{SUM1}</div><div class='sum'>{SUM2}</div><div class='row' style='margin-top: 6px;'><button id='OTHER' class='first' status='ANOTHER RECORDING'>OPEN ANOTHER...</button><button id='FOLDER' status='THE FOLDER THEY ARE IN'>FOLDER</button></div>"
+    h = "<style>" + ARTW_css$ + " .view { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; margin-right: 10px; } #SHOWN { flex: 1 1 0; min-height: 0; background: #000000; }" + _
+        " .play { display: flex; flex-direction: row; align-items: center; margin-top: 5px; flex: 0 0 auto; } .play button { flex: 0 0 52px; padding: 2px 0; margin-right: 6px; } .play input { flex: 1 1 0; min-width: 0; } .play .tm { flex: 0 0 96px; text-align: right; }" + _
+        " .opts { flex: 0 0 226px; width: 226px; display: flex; flex-direction: column; overflow-y: auto; } .opts .sec { margin-top: 2px; } .opts .sec + .row { margin-top: 2px; }</style>"
+    WLW_html$ = h + "<form id='WALKTHROUGH'><div class='main'><div class='view'><div id='SHOWN'></div><div class='play'><button id='PLAY' status='PLAY / PAUSE (SPACE)'>{IIF(PLAYING = 1, 'PAUSE', 'PLAY')}</button><input type='range' id='SEEK' name='SEEK' min='0' max='1000' value='0' status='WHERE IT IS: DRAG'><span class='tm'>{TIMETEXT}</span></div></div><div class='opts'>" + r + "</div></div>" + _
+        ARTW_foot2$("DONE", "CLOSE IT. THE RECORDING STAYS WHERE IT IS", "ERR = ''", "RESET", "WHAT IS ON TOP, AS IT WAS WHEN DRAW WAS NEW", "", "DELETE...", "THIS RECORDING. IT ASKS FIRST", "SPACE PLAYS, THE ARROWS GO ONE PICTURE ON OR BACK") + _
+        "<input type='hidden' name='PLAYING' value='1'><input type='hidden' name='TIMETEXT' value=''><input type='hidden' name='SUM1' value=''><input type='hidden' name='SUM2' value=''></form>"
+END FUNCTION
+
+SUB WLW_put_values ()
+    ARTW_put "S_POINTER", _IIF(CFG.WALK_SHOW% AND WALKO_POINTER, "1", "0"): ARTW_put "S_KEYS", _IIF(CFG.WALK_SHOW% AND WALKO_KEYS, "1", "0")
+    ARTW_put "S_MOUSE", _IIF(CFG.WALK_SHOW% AND WALKO_MOUSE, "1", "0"): ARTW_put "S_PEN", _IIF(CFG.WALK_SHOW% AND WALKO_PEN, "1", "0")
+    ARTW_put "P_X", _TOSTR$(CFG.WALK_PLACE% AND 1): ARTW_put "P_Y", _TOSTR$((CFG.WALK_PLACE% AND 2) \ 2)
+    ARTW_put "SIZE", _TOSTR$(CFG.WALK_SIZE%): ARTW_put "SOLID", _TOSTR$(CFG.WALK_SOLID%): ARTW_put "LOOK", _TOSTR$(CFG.WALK_LOOK%)
+END SUB
+SUB WLW_take_values ()
+    CFG.WALK_SHOW% = _IIF(ARTW_on%("S_POINTER"), WALKO_POINTER, 0) + _IIF(ARTW_on%("S_KEYS"), WALKO_KEYS, 0) + _IIF(ARTW_on%("S_MOUSE"), WALKO_MOUSE, 0) + _IIF(ARTW_on%("S_PEN"), WALKO_PEN, 0)
+    CFG.WALK_PLACE% = (VAL(UX_get$("P_X")) AND 1) + 2 * (VAL(UX_get$("P_Y")) AND 1)
+    CFG.WALK_SIZE% = VAL(UX_get$("SIZE")): CFG.WALK_SOLID% = _MAX(20, _MIN(100, VAL(UX_get$("SOLID")))): CFG.WALK_LOOK% = VAL(UX_get$("LOOK"))
+END SUB
+
+SUB WLW_begin_file ()
+    ARTW.span = _MAX(1, WLW.ms): ARTW.t = 0: ARTW.playing = TRUE
+    ARTW_put "SUM1", UX_html_text$(MID$(WLW.path, _INSTRREV(WLW.path, PATHS_sep$) + 1))
+    ARTW_put "SUM2", _TOSTR$(wlk_info&(2)) + " X " + _TOSTR$(wlk_info&(3)) + ", " + _TOSTR$(wlk_info&(1)) + " PICTURES" + _IIF(wlk_info&(4), "", ", CUT OFF")
+END SUB
+
+''
+' The file dialog on the recordings' folder; "" = none.
+FUNCTION WLW_ask$ ()
+    PATHS_ensure_dir WALK_dir$
+    WLW_ask$ = DRAW_open_file$("OPEN A WALKTHROUGH", WALK_dir$ + PATHS_sep$, "Walkthrough recordings|*.walk|All Files|*.*", 0)
+END FUNCTION
+
+''
+' The window. path "" = ask for one.
+SUB WLW_open (path AS STRING)
+    DIM ctx AS DIALOG_CTX, z AS UXW_SIZE_OBJ, hit AS STRING, d AS LONG, f AS STRING, sz AS SINGLE, bx AS LONG, by AS LONG, i AS LONG, sizing AS INTEGER, bw AS LONG, bh AS LONG
+    f = path: IF LEN(f) = 0 THEN f = WLW_ask$
+    IF LEN(f) = 0 THEN EXIT SUB
+    IF WLW_load%(f) = 0 THEN DRAW_error "OPEN A WALKTHROUGH", "This is not a walkthrough, or nothing in it can be read: " + f: EXIT SUB
+    d = _DEST: sz = USCALE.dialog%: IF sz < 1 THEN sz = 1
+    UXW_open ctx, WLW_html$, _MAX(560, _MIN(860, INT(_WIDTH(0) / sz) - 24)), _MAX(300, _MIN(500, INT(_HEIGHT(0) / sz) - 24)), "WALKTHROUGH"
+    IF UXW.frm = 0 THEN WLW_free: _DEST d: EXIT SUB
+    z.minW = _MIN(ctx.w, 560): z.minH = _MIN(ctx.h, 300)
+    ARTW_start: UXW.keysq = TRUE: WLW.isOpen = TRUE
+    WLW_put_values: WLW_begin_file
+    DO
+        DIALOG_poll_mouse ctx
+        sizing = UXW_sizing%(z, ctx)
+        UXW.fw = ctx.w - 2: UXW.fh = ctx.h - UXW.th - 1
+        IF sizing THEN ctx.mb1raw = 0: ctx.mb1 = 0
+        UXW_feed ctx
+        hit = ""
+        DO WHILE UX_poll%
+            IF UX_EVENT.kind = UX_EV_CLICK THEN hit = UCASE$(UX_EVENT.target)
+        LOOP
+        SELECT CASE UXW.key
+            CASE 32: hit = "PLAY"
+            CASE 19200, 19712 ' one picture back / on
+                i = wlk_seek&(CLNG(ARTW.t)) + _IIF(UXW.key = 19200, -1, 1): ARTW.playing = FALSE
+                IF i >= 0 _ANDALSO i < wlk_info&(1) THEN ARTW.t = wlk_frame_ms&(i)
+            CASE 18176: ARTW.t = 0
+            CASE 20224: ARTW.t = ARTW.span: ARTW.playing = FALSE
+        END SELECT
+        SELECT CASE hit
+            CASE "OK": UXW.ok = TRUE
+            CASE "PLAY": ARTW_play_click
+            CASE "RESET": CFG.WALK_SHOW% = 15: CFG.WALK_PLACE% = 2: CFG.WALK_SIZE% = 1: CFG.WALK_SOLID% = 75: CFG.WALK_LOOK% = 0: WLW_put_values
+            CASE "FOLDER": IF PATHS_open_in_file_manager%(PATHS_parent_dir$(WLW.path)) = 0 THEN STATUS_flash "THE FOLDER COULD NOT BE OPENED"
+            CASE "OTHER"
+                ARTW.playing = FALSE: f = WLW_ask$: UX_use UXW.frm
+                IF LEN(f) THEN
+                    hit = WLW.path
+                    IF WLW_load%(f) THEN
+                        WLW_begin_file
+                    ELSE
+                        DRAW_error "OPEN A WALKTHROUGH", "This is not a walkthrough, or nothing in it can be read: " + f
+                        IF WLW_load%(hit) THEN WLW_begin_file ELSE ctx.done = TRUE
+                    END IF
+                END IF
+                ARTW.last = TIMER(.001)
+            CASE "CANCEL"
+                ARTW.playing = FALSE
+                IF DRAW_delete%("RECORDING", MID$(WLW.path, _INSTRREV(WLW.path, PATHS_sep$) + 1), "") THEN
+                    wlk_play_close: KILL WLW.path: ctx.done = TRUE
+                END IF
+                UX_use UXW.frm: ARTW.last = TIMER(.001)
+        END SELECT
+        IF UXW.ok _ANDALSO ctx.done = 0 THEN ctx.done = TRUE: ctx.result = TRUE
+        IF ctx.done = 0 THEN
+            i = ARTW_player% ' (the slider and the time follow; WLW_draw sees what changed)
+            WLW_take_values
+            UXW_draw ctx: UXW_grip ctx
+            bx = 1 + UX_box&("SHOWN", 0): by = UXW.th + UX_box&("SHOWN", 1)
+            bw = _MAX(16, INT(UX_box&("SHOWN", 2) * ctx.fs)): bh = _MAX(16, INT(UX_box&("SHOWN", 3) * ctx.fs))
+            WLW_draw CLNG(ARTW.t), bw, bh
+            DIALOG_blit_over ctx, WLW.ovl, bx, by
+        END IF
+        ARTW.qx = _TOSTR$(WLW.frame) + STR$(CLNG(ARTW.t)) + STR$(WLW.ms) + STR$(WALKO.w) + STR$(WALKO.x) + STR$(WALKO.y) + STR$(WALKO.k) + STR$(CLNG(WLW.took * 10)) + " |" + UCASE$(WLW_S.ink) + "|" + WLW_S.did
+        IF ARTW.playing THEN ARTW.qx = "" ' (it changes every frame: the dump is for a still)
+        ARTW_dump ctx, "WALKTHROUGH", (ctx.done = 0), "S_POINTER|S_KEYS|S_MOUSE|S_PEN|P_X|P_Y|SIZE|SOLID|LOOK|SUM1|SUM2", "S_POINTER|S_KEYS|S_MOUSE|S_PEN|P_X_0|P_X_1|P_Y_0|P_Y_1|SIZE_0|SIZE_1|SIZE_2|SOLID|LOOK_0|LOOK_1|LOOK_2|OTHER|FOLDER"
+    LOOP UNTIL ctx.done
+    WLW.isOpen = FALSE
+    CONFIG_save
+    ARTW_end
+    WLW_free
+    UXW_close ctx
+    _DEST d
+END SUB

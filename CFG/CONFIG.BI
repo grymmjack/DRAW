@@ -769,6 +769,12 @@ TYPE DRAW_CONFIG
     WALK_COUNTDOWN                  AS INTEGER        ' ... starts after 0, 3 or 5 seconds
     WALK_HOLD_FILES                 AS INTEGER        ' ... TRUE: nothing is recorded while OPEN / SAVE is up
     WALK_ALL_KEYS                   AS INTEGER        ' ... TRUE: the letters that are typed are kept too
+    WALK_SHOW                       AS INTEGER        ' what is shown on a walkthrough: 1 pointer + 2 keys + 4 mouse buttons + 8 pen (TOOLS/WALK-SHOW)
+    WALK_PLACE                      AS INTEGER        ' ... in which corner of the canvas: 1 right + 2 bottom
+    WALK_SIZE                       AS INTEGER        ' ... 0 small, 1 medium, 2 large
+    WALK_SOLID                      AS INTEGER        ' ... how solid it is, percent (20 - 100)
+    WALK_LOOK                       AS INTEGER        ' ... 0 DRAW, 1 PAPER, 2 C=64
+    WALK_LIVE                       AS INTEGER        ' ... on DRAW's own window too: 0 off, 1 keys, 2 keys + pen, 3 all
     MODEM_BAUD                      AS LONG           ' the modem preview's speed (0 = all at once; TOOLS/MODEM)
     MODEM_COMPRESSION               AS INTEGER        ' ... a compressing modem's, up to 4 times it
     MODEM_LOOP                      AS INTEGER        ' ... starts over at the end

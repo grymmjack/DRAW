@@ -185,7 +185,7 @@ inline player *P = 0;
 
 // a small part of the window with DRAW's own controls on it, which the recording must not show
 struct cover { int x, y, w, h, on; px_t under, drawn; };
-inline cover C = {};
+inline cover CS[2] = {}; // (0 REC / PAUSE / STOP, 1 the keys shown live)
 inline std::string back;
 } // namespace wlk
 
@@ -245,18 +245,21 @@ inline int32_t wlk_close(int32_t ms) {
 // Before a frame is taken: the pixels under the controls come back where the controls still show.
 inline void wlk_uncover(intptr_t px, int32_t w, int32_t h) {
     using namespace wlk;
-    if (!C.on) return;
-    C.on = 0; if (C.x < 0 || C.y < 0 || C.x + C.w > w || C.y + C.h > h) return;
+    for (int k = 1; k >= 0; k--) {
+    cover &C = CS[k]; if (!C.on) continue;
+    C.on = 0; if (C.x + C.w > w || C.y + C.h > h) continue;
     uint32_t *s = (uint32_t *)px + (size_t)C.y * w + C.x; size_t still = 0, gone = 0;
     // (drawn anew since, or are they still there, maybe with something over a part? A new picture shares the bar's
     // color with the controls: taken for them, it would get letters back that stood there before)
     for (int y = 0, i = 0; y < C.h; y++) for (int x = 0; x < C.w; x++, i++) if (C.drawn[i] != C.under[i]) { uint32_t p = s[(size_t)y * w + x]; still += p == C.drawn[i]; gone += p == C.under[i]; }
-    if (gone > still) return;
+    if (gone > still) continue;
     for (int y = 0, i = 0; y < C.h; y++) for (int x = 0; x < C.w; x++, i++) { uint32_t &p = s[(size_t)y * w + x]; if (p == C.drawn[i]) p = C.under[i]; }
+    }
 }
-// Before they are drawn (after = 0) and after.
-inline void wlk_cover(intptr_t px, int32_t w, int32_t h, int32_t x, int32_t y, int32_t cw, int32_t ch, int32_t after) {
+// Before control k is drawn (what = 2 k) and after (2 k + 1).
+inline void wlk_cover(intptr_t px, int32_t w, int32_t h, int32_t x, int32_t y, int32_t cw, int32_t ch, int32_t what) {
     using namespace wlk;
+    cover &C = CS[what >> 1 & 1]; int after = what & 1;
     if (!after) { x = std::max(0, x); y = std::max(0, y); C.x = x; C.y = y; C.w = std::max(0, std::min(cw, w - x)); C.h = std::max(0, std::min(ch, h - y)); }
     px_t &k = after ? C.drawn : C.under; k.resize((size_t)C.w * C.h); const uint32_t *s = (const uint32_t *)px;
     for (int r = 0; r < C.h; r++) memcpy(&k[(size_t)r * C.w], s + (size_t)(C.y + r) * w + C.x, C.w * 4);
