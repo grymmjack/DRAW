@@ -9,6 +9,7 @@ $INCLUDEONCE
 ' No system: a document made or opened starts here (DRW_load_binary, the flat
 ' PNG path, DRW_create_canvas_at_size - the three creation paths).
 SUB SYSD_reset ()
+    PXS_set 1, 1 ' (square pixels: CORE/PIXEL-SHAPE)
     IF LEN(SYSD_KEYS) = 0 THEN EXIT SUB
     SYSD_KEYS = ""
     SYSR_rules_load SYSD_RULES, ""
@@ -22,7 +23,7 @@ SUB SYSD_set_keys (b AS STRING)
     DIM t AS STRING
     t = SYSR_kv_put$(_TRIM$(b), "SYSTEM", SYSR_kv_get$(_TRIM$(b), "SYSTEM")) ' (tidy: one key a line)
     IF LEN(SYSR_kv_get$(t, "SYSTEM")) = 0 THEN SYSD_reset: EXIT SUB
-    SYSD_KEYS = t
+    SYSD_KEYS = SYSR_kv_put$(t, PXS_KEY, "") ' (that one is PXS_W : PXS_H)
     SYSR_rules_load SYSD_RULES, SYSD_KEYS
     SYSD_changed
     _LOGINFO "SYSD: " + SYSD_name$ + " - rules " + _IIF(SYSD_on%, "on", "off")
@@ -190,16 +191,20 @@ SUB SYSD_action (id AS INTEGER)
     END SELECT
 END SUB
 
-' The "drSy" chunk's data: "SY01" + the keys; "" without a system.
+' The "drSy" chunk's data: "SY01" + the keys + PIXEL_SHAPE=; "" without a system and with square pixels.
 FUNCTION SYSD_chunk$ ()
-    IF LEN(SYSD_KEYS) = 0 THEN EXIT FUNCTION
-    SYSD_chunk$ = "SY01" + SYSD_KEYS
+    IF LEN(SYSD_KEYS) = 0 _ANDALSO PXS_odd% = 0 THEN EXIT FUNCTION
+    SYSD_chunk$ = "SY01" + SYSR_kv_put$(SYSD_KEYS, PXS_KEY, PXS_text$(PXS_W, PXS_H))
 END FUNCTION
 
 ' Read a saved system (after the document loaded, so after SYSD_reset).
 SUB SYSD_read_chunk (s AS STRING)
     IF LEFT$(s, 4) <> "SY01" THEN _LOGWARN "SYSD_read_chunk: unknown drSy version - opened without its system": EXIT SUB
+    DIM t AS STRING, w AS INTEGER, h AS INTEGER
     SYSD_set_keys MID$(s, 5)
+    t = SYSR_kv_get$(MID$(s, 5), PXS_KEY)
+    IF LEN(t) = 0 _ANDALSO SYSD_active% THEN t = NEWIMG_nip_text$(RFMT_nip$(SYSD_name$), PXS_KEY) ' (saved before there was one: its system's)
+    PXS_parse t, w, h: PXS_set w, h
 END SUB
 
 ' QA dump line: SYSD active on chipX chipW short borderPen apronRGB name
@@ -209,5 +214,5 @@ FUNCTION SYSD_dump$ ()
     DO: p = INSTR(nm, " "): IF p = 0 THEN EXIT DO
         MID$(nm, p, 1) = "_"
     LOOP
-    SYSD_dump$ = "SYSD " + _TRIM$(STR$(ABS(SYSD_active%))) + " " + _TRIM$(STR$(ABS(SYSD_on%))) + " " + _TRIM$(STR$(SYSD_CHIP_X)) + " " + _TRIM$(STR$(SYSD_CHIP_W)) + " " + _TRIM$(STR$(ABS(SYSD_CHIP_SHORT))) + " " + _TRIM$(STR$(SYSR_kv_pen%(SYSD_KEYS, "BORDER_PEN"))) + " " + RIGHT$("00000" + HEX$(SYSD_apron~& AND &HFFFFFF), 6) + " " + nm
+    SYSD_dump$ = "SYSD " + _TRIM$(STR$(ABS(SYSD_active%))) + " " + _TRIM$(STR$(ABS(SYSD_on%))) + " " + _TRIM$(STR$(SYSD_CHIP_X)) + " " + _TRIM$(STR$(SYSD_CHIP_W)) + " " + _TRIM$(STR$(ABS(SYSD_CHIP_SHORT))) + " " + _TRIM$(STR$(SYSR_kv_pen%(SYSD_KEYS, "BORDER_PEN"))) + " " + RIGHT$("00000" + HEX$(SYSD_apron~& AND &HFFFFFF), 6) + " " + nm + CHR$(10) + "PXS " + PXS_text$(PXS_W, PXS_H)
 END FUNCTION

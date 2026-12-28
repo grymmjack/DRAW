@@ -127,7 +127,7 @@ FUNCTION TTXL_add_layer% (src AS STRING, nm AS STRING)
 END FUNCTION
 
 ''
-' Every page of the teletext file f (.tti, .t42, .bin, a text with an edit.tf link) as a layer each.
+' Every page of the teletext file f (.tti, .t42, .ep1, .bin, a text with an edit.tf link) as a layer each.
 ' Returns the first one's slot.
 FUNCTION TTXL_file_layer% (f AS STRING)
     DIM t AS STRING, n AS LONG, i AS LONG, r AS INTEGER, nm AS STRING, got AS INTEGER
@@ -406,14 +406,14 @@ SUB TTXL_overlay (dx AS LONG, dy AS LONG)
     stroking = (TTXL.tx <> 0 _ORELSE TTXL.pen <> 0 _ORELSE TTXL.live <> 0)
     IF stroking = 0 THEN IF TTXL_use%(CURRENT_LAYER%) = 0 THEN EXIT SUB
     IF ttx_level&(-1) THEN ' level 2.5: the colour around the page, its side panels
-        x1 = dx - 2 - INT(ttx_own&(9, -1) * TTXL_CW * z): x2 = dx + INT((40 + ttx_own&(9, -1)) * TTXL_CW * z) + 2: y1 = dy - 2: y2 = dy + INT(TTXL_H * z) + 2: col = TTXL_rgb~&(ttx_own&(8, -1))
-        LINE (x1, y1)-(dx - 1, y2), col, BF: LINE (dx + INT(TTXL_W * z), y1)-(x2, y2), col, BF: LINE (x1, y1)-(x2, dy - 1), col, BF: LINE (x1, dy + INT(TTXL_H * z))-(x2, y2), col, BF
+        x1 = dx - 2 - INT(ttx_own&(9, -1) * TTXL_CW * z * PXV_X!): x2 = dx + INT((40 + ttx_own&(9, -1)) * TTXL_CW * z * PXV_X!) + 2: y1 = dy - 2: y2 = dy + INT(TTXL_H * z * PXV_Y!) + 2: col = TTXL_rgb~&(ttx_own&(8, -1))
+        LINE (x1, y1)-(dx - 1, y2), col, BF: LINE (dx + INT(TTXL_W * z * PXV_X!), y1)-(x2, y2), col, BF: LINE (x1, y1)-(x2, dy - 1), col, BF: LINE (x1, dy + INT(TTXL_H * z * PXV_Y!))-(x2, y2), col, BF
     END IF
     FOR r = 0 TO 24
         FOR c = 0 TO 39
-            x1 = dx + INT(c * TTXL_CW * z): x2 = dx + INT((c + 1) * TTXL_CW * z) - 1: y1 = dy + INT(r * TTXL_CH * z): y2 = dy + INT((r + 1) * TTXL_CH * z) - 1
+            x1 = dx + INT(c * TTXL_CW * z * PXV_X!): x2 = dx + INT((c + 1) * TTXL_CW * z * PXV_X!) - 1: y1 = dy + INT(r * TTXL_CH * z * PXV_Y!): y2 = dy + INT((r + 1) * TTXL_CH * z * PXV_Y!) - 1
             IF TTXL.phase _ANDALSO stroking = 0 THEN
-                IF ttx_attr&(c, r, TTXL_FL_FLASH, -1) THEN LINE (x1, y1)-(x2, _IIF(ttx_attr&(c, r, TTXL_FL_DOUBLE, -1), y2 + INT(TTXL_CH * z), y2)), TTXL_rgb~&(_IIF(ttx_char_at&(c, r), ttx_color_at&(c, r, 1), 0)), BF
+                IF ttx_attr&(c, r, TTXL_FL_FLASH, -1) THEN LINE (x1, y1)-(x2, _IIF(ttx_attr&(c, r, TTXL_FL_DOUBLE, -1), y2 + INT(TTXL_CH * z * PXV_Y!), y2)), TTXL_rgb~&(_IIF(ttx_char_at&(c, r), ttx_color_at&(c, r, 1), 0)), BF
             END IF
             v = ttx_code&(c, r)
             IF TTXL.codes _ANDALSO v < 32 THEN
@@ -432,7 +432,7 @@ SUB TTXL_overlay (dx AS LONG, dy AS LONG)
         NEXT c
     NEXT r
     IF TTXL.tx THEN
-        x1 = dx + INT(TTXL.txC * TTXL_CW * z): x2 = dx + INT((TTXL.txC + 1) * TTXL_CW * z) - 1: y1 = dy + INT(TTXL.txR * TTXL_CH * z): h = _IIF(TTXL.attr AND TTXL_FL_DOUBLE, 2, 1): y2 = dy + INT((TTXL.txR + h) * TTXL_CH * z) - 1
+        x1 = dx + INT(TTXL.txC * TTXL_CW * z * PXV_X!): x2 = dx + INT((TTXL.txC + 1) * TTXL_CW * z * PXV_X!) - 1: y1 = dy + INT(TTXL.txR * TTXL_CH * z * PXV_Y!): h = _IIF(TTXL.attr AND TTXL_FL_DOUBLE, 2, 1): y2 = dy + INT((TTXL.txR + h) * TTXL_CH * z * PXV_Y!) - 1
         LINE (x1 - 1, y1 - 1)-(x2 + 1, y2 + 1), _RGB32(0, 0, 0), B: LINE (x1, y1)-(x2, y2), _RGB32(255, 255, 255), B
     END IF
     _FONT oldFont
@@ -513,8 +513,15 @@ FUNCTION TTXL_gif% (f AS STRING)
 END FUNCTION
 
 FUNCTION TTXL_is_file% (f AS STRING)
-    DIM e AS STRING
-    e = LCASE$(MID$(f, _INSTRREV(f, "."))): TTXL_is_file% = (e = ".tti" _ORELSE e = ".ttix" _ORELSE e = ".t42")
+    DIM e AS STRING, h AS INTEGER, t AS STRING
+    e = LCASE$(MID$(f, _INSTRREV(f, "."))): TTXL_is_file% = (e = ".tti" _ORELSE e = ".ttix" _ORELSE e = ".t42" _ORELSE e = ".ep1")
+    IF e = ".bin" _ANDALSO _FILEEXISTS(f) THEN h = FREEFILE: OPEN f FOR BINARY ACCESS READ AS #h: TTXL_is_file% = (LOF(h) = 1000): CLOSE #h ' 25 rows of 40 codes: no ANSI screen of whole rows has that size
+    IF (e = ".txt" _ORELSE e = ".url") _ANDALSO _FILEEXISTS(f) THEN ' a short text with a link to edit.tf in it: the page the link holds
+        h = FREEFILE: OPEN f FOR BINARY ACCESS READ AS #h
+        IF LOF(h) < 4000 THEN t = SPACE$(LOF(h)): GET #h, 1, t
+        CLOSE #h
+        IF INSTR(t, "edit.tf/#") THEN ttx_side -1: TTXL_is_file% = (ttx_import&(t, LEN(t), -1) > 0): ttx_side 0
+    END IF
 END FUNCTION
 
 ''
@@ -569,7 +576,7 @@ SUB TTXL_action (act AS INTEGER)
             IF act = TTXL_ACT_FILE THEN
                 IF CFG.LAST_DIR_OPEN$ <> "" THEN dp = CFG.LAST_DIR_OPEN$ + "/" ELSE IF LAST_DIRECTORY$ <> "" THEN dp = LAST_DIRECTORY$ + "/"
                 POINTER_hide_for_dialog
-                f = DRAW_open_file$("New Teletext Layer from File", dp, "Teletext pages|*.tti;*.ttix;*.t42;*.bin;*.txt|All Files|*.*", 0)
+                f = DRAW_open_file$("New Teletext Layer from File", dp, "Teletext pages|*.tti;*.ttix;*.t42;*.ep1;*.bin;*.txt|All Files|*.*", 0)
                 POINTER_show_after_dialog
                 MOUSE_cleanup_after_dialog TRUE
                 IF f = "" THEN EXIT SUB

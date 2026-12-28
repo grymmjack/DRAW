@@ -1,0 +1,78 @@
+''
+' DRAW - OUTPUT/PIXEL-VIEW.BM
+' =============================================================================
+' TRUE PIXEL SHAPE (Rick 2026-12-28: "it's presenting wide here, but in the emulator it looked
+' thinner"): a document made for a machine whose pixels are not square (PXS_W : PXS_H, CORE/PIXEL-SHAPE)
+' shown as that machine's screen showed it. Only the view: no pixel changes. It only ever stretches
+' (tall pixels get taller, wide ones wider), so no pixel is lost.
+'
+$INCLUDEONCE
+
+FUNCTION PXV_on% ()
+    PXV_on% = (CFG.TRUE_PIXEL_SHAPE% <> 0 _ANDALSO PXS_odd%)
+END FUNCTION
+
+''
+' View > TRUE PIXEL SHAPE, and the status bar's PX box.
+SUB PXV_toggle ()
+    IF PXS_odd% = 0 THEN
+        STATUS_flash "THIS DOCUMENT'S PIXELS ARE SQUARE"
+        EXIT SUB
+    END IF
+    CFG.TRUE_PIXEL_SHAPE% = (CFG.TRUE_PIXEL_SHAPE% = 0)
+    CONFIG_save
+    PXV_tick
+    STATUS_flash "TRUE PIXEL SHAPE " + _IIF(CFG.TRUE_PIXEL_SHAPE%, "ON: PIXELS " + PXS_text$(PXS_W, PXS_H), "OFF: SQUARE PIXELS")
+END SUB
+
+''
+' Is the whole canvas in the view?
+FUNCTION PXV_whole% ()
+    DIM l AS INTEGER, t AS INTEGER, r AS INTEGER, b AS INTEGER, zw AS LONG, zh AS LONG, x AS LONG, y AS LONG
+    ZOOM_viewport_rect l, t, r, b
+    zw = SCRN.canvasW& * SCRN.zoom! * PXV_X!: zh = SCRN.canvasH& * SCRN.zoom! * PXV_Y!
+    x = (SCRN.w& - zw) \ 2 + SCRN.offsetX% + SCRN.panelShiftX%
+    y = (SCRN.h& - zh) \ 2 + SCRN.offsetY% + SCRN.panelShiftY%
+    PXV_whole% = (x >= l - 1 _ANDALSO y >= t - 1 _ANDALSO x + zw <= r + 2 _ANDALSO y + zh <= b + 2)
+END FUNCTION
+
+''
+' Once a frame, before it is drawn: the factors follow the switch and the document. What was in the
+' middle of the view stays there; a canvas that was all in the view stays all in it.
+SUB PXV_tick ()
+    DIM fx AS SINGLE, fy AS SINGLE, l AS INTEGER, t AS INTEGER, r AS INTEGER, b AS INTEGER
+    DIM cx AS SINGLE, cy AS SINGLE, whole AS INTEGER, fresh AS INTEGER, pvFit AS INTEGER
+    fx = 1: fy = 1
+    IF PXV_on% THEN PXV_factors PXS_W, PXS_H, fx, fy
+    IF fx = PXV_X! _ANDALSO fy = PXV_Y! _ANDALSO PXV_CHECK% = 0 THEN EXIT SUB
+    fresh = PXV_CHECK%: PXV_CHECK% = FALSE
+    IF fresh _ANDALSO fx = 1 _ANDALSO fy = 1 _ANDALSO PXV_X! = 1 _ANDALSO PXV_Y! = 1 THEN PXV_OLDZ! = 0: EXIT SUB ' (square: as it came in)
+    IF fresh THEN PXV_OLDZ! = 0
+    SCREEN_compute_layout
+    whole = PXV_whole%
+    ZOOM_viewport_rect l, t, r, b
+    cx = ((l + r + 1) / 2 - ((SCRN.w& - CLNG(SCRN.canvasW& * SCRN.zoom! * PXV_X!)) \ 2 + SCRN.offsetX% + SCRN.panelShiftX%)) / SCRN.zoom! / PXV_X!
+    cy = ((t + b + 1) / 2 - ((SCRN.h& - CLNG(SCRN.canvasH& * SCRN.zoom! * PXV_Y!)) \ 2 + SCRN.offsetY% + SCRN.panelShiftY%)) / SCRN.zoom! / PXV_Y!
+    pvFit = PREVIEW_is_fit%
+    PXV_X! = fx: PXV_Y! = fy
+    IF pvFit _ANDALSO fresh = 0 THEN PREVIEW_fit
+    IF fx = 1 _ANDALSO fy = 1 _ANDALSO PXV_OLDZ! > 0 _ANDALSO SCRN.zoom! = PXV_FITZ! THEN SCRN.zoom! = PXV_OLDZ! ' (off again: as it was)
+    IF fx = 1 _ANDALSO fy = 1 THEN PXV_OLDZ! = 0
+    ZOOM_center_on cx, cy
+    IF (whole _ORELSE fresh) _ANDALSO PXV_whole% = 0 THEN
+        IF fresh = 0 THEN PXV_OLDZ! = SCRN.zoom!
+        ZOOM_fit_canvas
+        PXV_FITZ! = SCRN.zoom!
+    END IF
+    GUI_NEEDS_REDRAW% = TRUE: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' A round thing r canvas px in radius, z viewport px a canvas px: an outline at viewport (x, y),
+' more px bigger (the dark rim round it).
+SUB PXV_ring (x AS LONG, y AS LONG, r AS SINGLE, more AS INTEGER, c AS _UNSIGNED LONG)
+    DIM rx AS SINGLE, ry AS SINGLE
+    rx = r * PXV_X! + more: ry = r * PXV_Y! + more
+    IF rx = ry THEN CIRCLE (x, y), rx, c: EXIT SUB
+    CIRCLE (x, y), _MAX(rx, ry), c, , , ry / rx ' (its radius is the longer one)
+END SUB

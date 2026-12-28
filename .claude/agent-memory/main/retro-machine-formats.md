@@ -16,3 +16,11 @@ what an emulator confirmed and what is only written + read back is in PLANS/EXPO
 - A cell is "one color" by the DITHERED pixels, never by the plain ones: that turned dither off in flat cells.
 - A QA test that writes several formats gives each its own name: `.bb1` and `.chr` both put a `.pal` beside
   themselves and the second is refused, rightly.
+- `DEV/retro/samples.sh [REGEX]` makes `SAMPLES/SYSTEMS/` (one picture in every format; `DRAW_BIN=` another build);
+  each file's `retro` command is in that folder's README. A new format = a line there and in the README.
+- [Linux] Checking an export on a machine: `retro-loadvideo SYSTEM FILE OUT.mp4` in ~/git/retro-lab compares the
+  screen with the file. `retro-shot` runs one after another only (two at once took each other's display: the
+  TIC-80 shot showed the Apple); BBC (b2) clashes on a port too. Flatpak emulators (TIC-80) cannot see /tmp:
+  give `RETRO_ROOT` a folder under ~/.cache.
+- Checking a reader: decode every file of retro-lab's `samples/` (5786) and look at a contact sheet, not only at
+  the count: 24 `.pnt` "read" were noise. An extension is never enough; test a length or a fixed byte too.

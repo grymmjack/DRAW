@@ -1,0 +1,194 @@
+; 8 sprites, multicolor ($d01c), from DRAW
+; $d025 = 1, $d026 = 12 (shared colors)
+
+sprite_0: ; color 1
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $81
+
+sprite_1: ; color 10
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$aa
+    .byte $00,$02,$aa
+    .byte $00,$0a,$aa
+    .byte $00,$aa,$aa
+    .byte $00,$6a,$ab
+    .byte $05,$7f,$ff
+    .byte $17,$ea,$aa
+    .byte $8a
+
+sprite_2: ; color 15
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$02
+    .byte $00,$00,$29
+    .byte $00,$00,$a5
+    .byte $00,$0a,$55
+    .byte $00,$09,$55
+    .byte $00,$09,$55
+    .byte $00,$09,$55
+    .byte $00,$09,$95
+    .byte $00,$29,$95
+    .byte $00,$29,$aa
+    .byte $00,$2a,$aa
+    .byte $ff,$ff,$ff
+    .byte $ff,$ff,$fa
+    .byte $ff,$ff,$fe
+    .byte $fa,$aa,$aa
+    .byte $fa,$aa,$aa
+    .byte $fe,$a5,$55
+    .byte $ff,$a9,$55
+    .byte $8f
+
+sprite_3: ; color 15
+    .byte $02,$c0,$00
+    .byte $0a,$c0,$00
+    .byte $a5,$c0,$00
+    .byte $95,$c0,$00
+    .byte $55,$c0,$00
+    .byte $55,$c0,$00
+    .byte $55,$c0,$00
+    .byte $55,$c0,$00
+    .byte $55,$c0,$00
+    .byte $55,$c0,$00
+    .byte $55,$c0,$00
+    .byte $55,$c0,$00
+    .byte $aa,$c0,$00
+    .byte $aa,$c0,$00
+    .byte $ff,$c0,$00
+    .byte $aa,$c0,$00
+    .byte $aa,$c0,$00
+    .byte $aa,$c0,$00
+    .byte $aa,$c0,$00
+    .byte $55,$80,$00
+    .byte $5a,$b0,$00
+    .byte $8f
+
+sprite_4: ; color 15
+    .byte $00,$00,$01
+    .byte $00,$00,$05
+    .byte $00,$00,$5a
+    .byte $00,$01,$6b
+    .byte $00,$06,$bf
+    .byte $00,$1f,$ff
+    .byte $01,$7f,$ff
+    .byte $0a,$55,$55
+    .byte $29,$aa,$ae
+    .byte $95,$6a,$be
+    .byte $9a,$aa,$fe
+    .byte $bf,$ff,$ff
+    .byte $ff,$ff,$ff
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $00,$00,$00
+    .byte $8f
+
+sprite_5: ; color 2
+    .byte $57,$bf,$ff
+    .byte $57,$bf,$ff
+    .byte $df,$aa,$aa
+    .byte $df,$aa,$aa
+    .byte $aa,$aa,$aa
+    .byte $aa,$aa,$aa
+    .byte $aa,$aa,$aa
+    .byte $55,$55,$55
+    .byte $ff,$d5,$55
+    .byte $ff,$d5,$55
+    .byte $ff,$d5,$55
+    .byte $ff,$ff,$ff
+    .byte $ff,$d5,$55
+    .byte $00,$ff,$ff
+    .byte $00,$3f,$ff
+    .byte $00,$0f,$d5
+    .byte $00,$03,$f5
+    .byte $00,$00,$fd
+    .byte $00,$00,$3f
+    .byte $00,$00,$0f
+    .byte $00,$00,$03
+    .byte $82
+
+sprite_6: ; color 15
+    .byte $ff,$ea,$55
+    .byte $ff,$fa,$95
+    .byte $ff,$fe,$a5
+    .byte $ff,$ff,$a9
+    .byte $ff,$ff,$ea
+    .byte $ff,$ff,$fa
+    .byte $ff,$ff,$fe
+    .byte $55,$55,$55
+    .byte $55,$55,$55
+    .byte $55,$55,$55
+    .byte $55,$55,$55
+    .byte $ff,$ff,$ff
+    .byte $55,$55,$55
+    .byte $aa,$aa,$aa
+    .byte $aa,$aa,$aa
+    .byte $5a,$aa,$aa
+    .byte $55,$55,$5a
+    .byte $55,$6a,$aa
+    .byte $55,$55,$55
+    .byte $95,$55,$aa
+    .byte $e5,$55,$55
+    .byte $8f
+
+sprite_7: ; color 15
+    .byte $55,$60,$00
+    .byte $55,$ac,$00
+    .byte $55,$58,$00
+    .byte $55,$5b,$00
+    .byte $55,$aa,$00
+    .byte $95,$56,$c0
+    .byte $a5,$5a,$80
+    .byte $a9,$56,$b0
+    .byte $6a,$aa,$a0
+    .byte $f5,$55,$54
+    .byte $ff,$c0,$00
+    .byte $ff,$c0,$00
+    .byte $55,$c0,$00
+    .byte $aa,$c0,$00
+    .byte $aa,$80,$00
+    .byte $aa,$b0,$00
+    .byte $aa,$a0,$00
+    .byte $aa,$ac,$00
+    .byte $6a,$a8,$00
+    .byte $aa,$ab,$00
+    .byte $5a,$aa,$00
+    .byte $8f

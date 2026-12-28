@@ -8,7 +8,7 @@
 // the plain picture: a px something was drawn over (grid, handles, brush, panel) stays enlarged.
 //
 //   gj_sharp_begin  the screen canvas before the picture is drawn: what is under it
-//   gj_sharp_layer  the picture (canvas px) at (dx, dy), step = canvas px a screen px
+//   gj_sharp_layer  the picture (canvas px) at (dx, dy), stepx / stepy = canvas px a screen px
 //   gj_sharp_end    the screen canvas after it: the px to look for (LOW)
 //   gj_sharp_put    after a rect was enlarged onto the window: the fine px over it
 //
@@ -76,11 +76,12 @@ extern "C" void gj_sharp_begin(intptr_t canvas, int32_t w, int32_t h, int32_t sc
 
 // The picture src (sw x sh) at viewport (dx, dy), zw x zh viewport px there.
 extern "C" void gj_sharp_layer(intptr_t src_, int32_t sw, int32_t sh, int32_t dx, int32_t dy, int32_t zw, int32_t zh,
-                          double step, int32_t aa) {
+                          double stepx, double stepy, int32_t aa) {
     using namespace shz;
     const uint32_t *src = (const uint32_t *)src_;
-    if (!src || SC < 2 || sw < 1 || sh < 1 || step <= 0) return;
-    if (std::fabs(step - 1) < 1e-4) step = 1;
+    if (!src || SC < 2 || sw < 1 || sh < 1 || stepx <= 0 || stepy <= 0) return;
+    if (std::fabs(stepx - 1) < 1e-4) stepx = 1;
+    if (std::fabs(stepy - 1) < 1e-4) stepy = 1;
     const int32_t vx1 = std::max(0, dx), vy1 = std::max(0, dy), vx2 = std::min(W, dx + zw) - 1, vy2 = std::min(H, dy + zh) - 1;
     if (vx2 < vx1 || vy2 < vy1) return;
     bx1 = std::min(bx1, vx1); by1 = std::min(by1, vy1); bx2 = std::max(bx2, vx2); by2 = std::max(by2, vy2);
@@ -89,8 +90,8 @@ extern "C" void gj_sharp_layer(intptr_t src_, int32_t sw, int32_t sh, int32_t dx
     static std::vector<int32_t> nx;
     sx.resize(n); nx.resize(n);
     for (int32_t i = 0; i < n; ++i) {
-        sx[i] = span_of(fx1 + i, step, sw);
-        nx[i] = std::min((int32_t)((fx1 + i + .5) * step), sw - 1);
+        sx[i] = span_of(fx1 + i, stepx, sw);
+        nx[i] = std::min((int32_t)((fx1 + i + .5) * stepx), sw - 1);
     }
     const int32_t c0 = sx[0].a, cn = sx[n - 1].b - c0 + 1; // the source columns in view
     auto rows = [&](int32_t y1, int32_t y2) {
@@ -101,13 +102,13 @@ extern "C" void gj_sharp_layer(intptr_t src_, int32_t sw, int32_t sh, int32_t dx
         for (int32_t k = 0; k < SC; ++k) {
             const int32_t fy = (vy - dy) * SC + k;
             uint32_t *out = fine.data() + ((size_t)vy * SC + k) * fw + (size_t)vx1 * SC;
-            if (!aa || step == 1) { // one canvas px each
-                const uint32_t *row = src + (size_t)(step == 1 ? std::min(fy, sh - 1) : std::min((int32_t)((fy + .5) * step), sh - 1)) * sw;
+            if (!aa || (stepx == 1 && stepy == 1)) { // one canvas px each
+                const uint32_t *row = src + (size_t)(stepy == 1 ? std::min(fy, sh - 1) : std::min((int32_t)((fy + .5) * stepy), sh - 1)) * sw;
                 const int32_t *ix = nx.data();
                 for (int32_t i = 0, v = 0; i < n; ++v) for (int32_t m = 0; m < SC; ++m, ++i) out[i] = over1(u[v], row[ix[i]]);
                 continue;
             }
-            const span y = span_of(fy, step, sh);
+            const span y = span_of(fy, stepy, sh);
             if (y.a != pa || y.b != pb || y.wa != pwa || y.wb != pwb) {
                 pa = y.a; pb = y.b; pwa = y.wa; pwb = y.wb;
                 std::fill(acc.begin(), acc.end(), 0.f);

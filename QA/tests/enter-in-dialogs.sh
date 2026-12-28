@@ -67,7 +67,7 @@ dk_park; key ctrl+shift+s; fw_open "Save As"; fw_go "$FX_DATA"; fw_type ".PNG"; 
 is "$FW_ON" 1 "Enter in NAME: open"; [[ -e "$FX_DATA/typed.png" ]] && fail "it was saved" || pass "nothing is written"
 fw_is FLWG "*typed.png" "the name counts"; enter; fw_gone; wait_real 0.6 "saved"; bx_read; [[ "$BX_ON" == 1 ]] && { key Escape; bx_gone; }
 for i in $(seq 1 20); do [[ -s "$FX_DATA/typed.png" ]] && break; sleep 0.1; done; [[ -s "$FX_DATA/typed.png" ]] && pass "Enter again saves" || fail "no typed.png"
-dk_park; key ctrl+o; fw_open "Open"; fw_go "$FX_DATA"; type_text "typed"; wait_for 0.4 "found"; enter; fw_read; is "$FW_ON" 1 "Enter in FIND: open"
+fw_gone; dk_park; dk_settle; key ctrl+o; fw_open "Open"; fw_go "$FX_DATA"; type_text "typed"; wait_for 0.4 "found"; enter; fw_read; is "$FW_ON" 1 "Enter in FIND: open"
 key Down; wait_for 0.2 "the file"; enter; fw_gone && pass "Enter on the file opens it"; wait_real 0.8 "loaded"; bx_read; [[ "$BX_ON" == 1 ]] && { key Escape; bx_gone; }
 
 info "--- NEW IMAGE ---"

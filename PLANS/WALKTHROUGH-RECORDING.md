@@ -1,0 +1,57 @@
+# Walkthrough recording (idea, not started)
+
+Record the whole DRAW window with the pointer, clicks, keys and pen shown on top, add speech
+bubbles, and save a small video to share. For tutorials (see `PLANS/TUTORIAL/`). Asked for by Rick
+2026-12-28, "for the later bin"; mockup and Rick's answers come before any code.
+
+## Rick's words
+
+> modify canvas recording to include the entire program window and mouse movements so that the process
+> and tooling changes and hot keys are displayed (hotkey display can be simply skinned/themed and
+> positioned in a corner or put somehwere) and mouse buttons and movements. so that the entire process
+> can be captured. also gif export is fine but it's kinda crapppy quality. definitely need ffmpeg like
+> export with mp4 or such, something small and easy to share online... for tools that support pressure
+> and gestures and things would want those too. so like an input dashboard with overlays that were small
+> and semi-transparent of keyboard, mouse, pen/tablet. make sense? if it was not too difficult adding an
+> insert pause / comment tool also would be nice. like speech bubbles, that can type themselves out in a
+> format/font that we configure and point to things on canvas, then be hidden/erased - so basically a
+> paint-walkthrough or how-to could be made just using the program itself. that would be AMAZINGLY helpful
+> for me to make the tutorial videos i've been wanting to make too. we can plan this out and make it more
+> robust but please capture.
+
+## What he asks for
+
+- [ ] The entire program window: panels, menus, dialogs, tool changes
+- [ ] Mouse: movements and buttons
+- [ ] Hotkeys shown: themed, in a corner or wherever it is put
+- [ ] Pen / tablet: pressure and gestures, for the tools that use them
+- [ ] Those together = an input dashboard: small, semi-transparent overlays for keyboard, mouse, pen
+- [ ] A video such as MP4: small, easy to share online, better than the GIF
+- [ ] Insert a pause / a comment: speech bubbles that type themselves out, in a format and font that is
+      set, point at things on the canvas, then are hidden / erased
+- [ ] A walkthrough made with nothing but DRAW
+
+## What is there today
+
+- `TOOLS/CANVAS-REC` keeps the flattened picture, one frame per undo step, inside the `.draw`. No panels,
+  pointer, keys or time between steps. Viewer; exports APNG, GIF, PNG sequence.
+- Annotate (`GUI/ANNOTATE`) has a callout tool; workspaces and screen capture are in `GUI/CAPTURE`.
+- Key names and pen pressure are already known to DRAW (`INPUT/INPUT`, `INPUT/PEN`).
+
+## Ideas to weigh (Claude's, nothing decided)
+
+- A mode beside the canvas recording, not in place of it: that one is small and always on; this one is
+  started on purpose, runs in real time and is far bigger.
+- Keep the input as events with their times, apart from the picture: overlays, bubbles and pauses can then
+  be moved, restyled or switched off after recording, without recording again.
+- Overlays drawn into the video only, or on the screen too (for OBS or a live stream).
+
+## To settle first
+
+1. How the video is made. DRAW has no runtime dependencies: use an `ffmpeg` the user has, offer to fetch
+   one, or build in a small encoder? Size, licences (H.264 / x264 above all) and all three systems.
+2. Sound: a spoken voice, DRAW's own sounds, or silent?
+3. Bubbles placed while recording, afterwards on a time line, or both?
+4. Typed text: names, paths and dialogs show up in the video. A way to hide them?
+5. Speed: what reading back the whole window each frame costs at 4K while painting. Measure this first.
+6. Cutting: trim, speed up dull parts, skip idle time?

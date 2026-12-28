@@ -6,6 +6,14 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 ## Unreleased
 
+- **TEXTMODE HELP opens over the canvas, just large enough for its keys**, at any scale: no scrolling. Move or size it and it opens there from then on. A note at the top says how to keep it beside your art.
+- Fixed: a floating panel's **X** (HISTORY, ACTIONS, LAYERS, TEXTMODE and others) was a few pixels on the edge above the title. Now it is in the title, as large as when the panel is docked.
+- Fixed: the boxes, arrows and layer pictures in the menus were a pixel higher than their text. Now they are level with it.
+- **View > TRUE PIXEL SHAPE** (manual Ch. 11) shows a document with the pixels of its machine: C=128 pixels twice as tall, NES and C=64 ones a little wide, a VGA page as the monitor had it. Also in the Preview window, the full-screen preview and the lightbox. Click **PX 15:32** in the status bar to switch it. The SYSTEMS tiles of NEW IMAGE turn it on. The picture itself is not changed, and `Shift` then draws circles and squares that are round and square on the screen.
+- **EXPORT has CORRECT PIXEL SHAPE** (manual Ch. 27). Many old machines' pixels are not square, so a picture came out too thin on a C=128, or too tall on a VGA screen. Now it is stretched to look there as it does in DRAW. A picture drawn at the screen's own size is not touched.
+- **A document knows its machine's pixel shape**: the SYSTEMS and QB tiles of NEW IMAGE set it (**PX SHAPE**), opened machine files have it, the `.draw` keeps it. **MAKE ITS PIXELS SQUARE** exports a PNG that looks right on any screen.
+- **Netpbm pictures: `.ppm` `.pgm` `.pbm` `.pnm` `.pam`** (manual Ch. 10) open, save and export, as bytes or as plain text you can read. Made for programs you write yourself: the manual has a reader in a dozen lines of QB64.
+- **The Browser and the OPEN window show the old machines' files as pictures**: screens, tapes, cartridges and programs, everything DRAW can open. A folder whose files DRAW can't open says how many there are instead of looking empty.
 - **FILM, a live effect that looks like a projected print** (manual Ch. 26): grain in clumps, colored if you like, a faded and tinted print, flicker, jitter, jumps, warp, dust, hairs and scratches. Six looks to start from, SILENT 1910 to 35 MM. It replaces GRAIN; pictures and styles that use GRAIN still work.
 - **EFFECTS > STYLIZE > FILM GRAIN has all of it too**, with the same looks as presets, and STAY IN PALETTE for pixel art.
 - **A live effect's settings can change over the frames.** Click the diamond beside a setting in LAYER PROPERTIES, go to another frame, move the slider. On the X-sheet each is a row under its layer, and + LANE lists them all. On the command line: `--effect-set MIX@1=0`.
@@ -124,6 +132,9 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **USED in the TEXTMODE panel** (manual Ch. 7): the characters, colors and color pairs a layer or a marked block uses, counted. Point at a row to light up its cells; paint with it, select its cells, replace it everywhere, or export the list as text or CSV.
 - **A `.draw` in a folder you can't write to opens**, and two DRAWs can open the same file at the same moment. DRAW put a scratch file beside the document for that; it is in its own cache folder now.
 - **21 more SYSTEMS in NEW IMAGE and EXPORT** (manual Ch. 10), each with its picture, size and palette: Atari TT and Falcon, Archimedes, C=128, TRS-80, Minitel, Timex 2048, SAM Coupé, ZX81, Amstrad Plus, Oric, Thomson, PC-98, X68000, Master System, ColecoVision, AGI, SCI, SCUMM, SIXEL and UTF-8 ANSI. EXPORT dims the machines whose own files DRAW can't write yet. New palettes: THOMSON (16), MINITEL (8).
+- **One picture on 36 old machines** in `SAMPLES/SYSTEMS/`: every format of EXPORT, with the command that shows each in an emulator (`README.md` there).
+- More files of other programs open: ULAplus Spectrum and Timex screens with their 64 colors, packed IIGS `.shr`, packed CPC `.scr`, Falcon `.pi4`, Oric `.hrs`, more names of the C=64 painters' files, Softel teletext `.ep1`, teletext `.bin` and edit.tf links in a `.txt`.
+- A `.pnt` that is not MacPaint and an Oric tape that is a program no longer open as noise. C=64 `.hbm` export: a picture of more than two colors is black and white dots, not two near colors. `--export-set FORMAT=C64-SPR-BAS` with a `.txt` name works.
 - **New pictures** for a layer's marks (effects, same on every frame, reference, Pass Through), the INSPECTOR button and the cursor marks of the Fill, Gradient and Transparency tools.
 - **The snapping buttons have their own pictures**: nine of a kind, in place of the words.
 - **The snapping buttons are on the edit bar of the Default workspace.** They were missing there. Your own copy of that workspace gets them too, unless you changed its edit bar.

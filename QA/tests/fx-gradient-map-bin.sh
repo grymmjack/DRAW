@@ -19,6 +19,7 @@ is() { [[ "$1" == $2 ]] && pass "$3: ${1:0:60}" || { fail "$3: '${1:0:60}', want
 P="$(mktemp -d /tmp/draw-qa-gm-XXXXXX)"
 magick -size 256x200 gradient:black-white -rotate 90 -resize '256x200!' PNG32:"$P/ramp.png" # dark to light, across
 DRAW_EXTRA_ARGS="$P/ramp.png"; fx_own_data
+# (the preview shows half the rainbow: 4 or 5 of the 16 steps counted, by ImageMagick's version; gray is 1)
 hues() { magick "$1" -alpha off -colorspace HSL -channel R -separate -depth 4 -unique-colors -format '%w' info:; }
 bin() { # N: bin N of the drawer clicked (3 across, 20 px apart; DRWB = the first) -> BIN = the one picked
     local x y w h; dk_settle; read -r _ x y w h <<< "$(grep -m1 '^DRWB ' "$DK_DUMP")"
@@ -32,7 +33,7 @@ fx_click USEGRAD; [[ "$(fx_v USEGRAD)" == 0 ]] && fx_click USEGRAD # (once more 
 is "$(fx_v USEGRAD)" -1 "ticked"; fx_box COLORLO && fail "DARK is still there" || pass "DARK and LIGHT are gone"
 fx_need STOPS && pass "the gradient's strip" || fail "no strip"
 G28="$(fx_v STOPS)"; is "$(( ${#G28} >= 1536 ))" 1 "its 256 colors are the value"
-screenshot "gradmap-window"; fx_shot PREVIEW "gm-on"; A="$SNAP_RESULT"; H=$(hues "$A"); (( H >= 5 )) && pass "the picture has many hues: $H" || fail "only $H hues"
+screenshot "gradmap-window"; fx_shot PREVIEW "gm-on"; A="$SNAP_RESULT"; H=$(hues "$A"); (( H >= 4 )) && pass "the picture has many hues: $H" || fail "only $H hues"
 fx_shot STOPS "gm-strip"; T="$SNAP_RESULT"; (( $(hues "$T") >= 5 )) && pass "so has the strip" || fail "the strip: $(hues "$T") hues"
 fx_click SWAPENDS; fx_shot PREVIEW "gm-swap"; assert_regions_differ "$A" "$SNAP_RESULT" "SWAP THE ENDS turns the picture round"; fx_shot STOPS "gm-strip-swap"; assert_regions_differ "$T" "$SNAP_RESULT" "... and the strip"
 fx_click SWAPENDS; fx_click USEGRAD; fx_need COLORLO && pass "off: DARK and LIGHT again" || fail "no DARK"; fx_box STOPS && fail "the strip is still there" || pass "no strip"

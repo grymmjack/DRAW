@@ -38,7 +38,7 @@ aw_type MINW 4; aw_type MINH 4; is "$(aw_s 1)" "2 FILES, 1 TOO SMALL" "AT LEAST 
 aw_shot big; assert_regions_differ "$A" "$SNAP_RESULT" "the small one's box is grey"
 aw_type MINW 0; is "$(aw_err)" "AT LEAST: 1 TO 9999" "0 is refused"; aw_type MINW 4
 aw_type DIR "$D/out"; aw_type BASE "bit-"; aw_type FIRST "7+3"; is "$(aw_s 2)" "bit-10_8x8@2x2_NRM.png" "FIRST takes a sum"
-aw_click OK; is "$(aw_s 1)" "DONE: 2 FILES WRITTEN" "written"; is "$(aw_v DONE)" 1 "OPEN FOLDER / CLOSE"; screenshot "extract-images-done"
+aw_click OK; for i in $(seq 1 40); do [[ "$(aw_v DONE)" == 1 ]] && break; sleep 0.1; aw_read; done; is "$(aw_s 1)" "DONE: 2 FILES WRITTEN" "written"; is "$(aw_v DONE)" 1 "OPEN FOLDER / CLOSE"; screenshot "extract-images-done"
 is "$(files "$D/out")" "bit-10_8x8@2x2_NRM.png bit-11_4x4@20x4_NRM.png" "the files"; is "$(size "$D/out/bit-11_4x4@20x4_NRM.png")" 4x4 "the green one's size"
 aw_click DIMS; is "$(aw_v DONE)" 0 "a change: EXTRACT again"; is "$(aw_s 2)" "bit-10.png" "no size in the name"; aw_click DIMS; is "$(aw_s 3)" "2 ARE THERE ALREADY AND WRITTEN OVER" "it says they are there"
 aw_click CANCEL; aw_read; is "$AW_ON" 0 "closed"

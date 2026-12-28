@@ -239,6 +239,7 @@ Opens by itself when the `[SYSTEM]` chip turns the rules on for a picture that b
 |--------------|--------|
 | `Ctrl+0` | Reset zoom to 100% and center |
 | `Ctrl+Alt+0` | ACTUAL PIXELS: one picture pixel = one screen pixel |
+| Click **PX 15:32** in the status bar | TRUE PIXEL SHAPE on / off: the machine's pixel shape (only there when its pixels are not square) |
 | `Ctrl+=` | Zoom in (1→2→3→5→7.5→10→15→20→25→50→100→200→300…800%; below 25% only for canvases big enough to stay 100px+ on screen) |
 | `Ctrl+-` | Zoom out |
 | `Wheel` | Zoom in/out at cursor: 25, 50, 75, 100, 200%... both ways (not while drawing a stroke with Pen Control's MOUSE tab on WHEEL: then it turns the stroke's pressure) |

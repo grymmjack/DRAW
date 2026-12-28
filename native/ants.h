@@ -43,11 +43,11 @@ static void gj_ant_side(int32_t which, int32_t side, int32_t p, int32_t q, int32
     if (g.w > 0 && g.h > 0) gj_ant_list[which].push_back(g);
 }
 
-// a box of canvas px: ox / oy = canvas (0, 0) in window px, z = window px a canvas px
-extern "C" void gj_ants_box(int32_t which, double ox, double oy, double z, int32_t x, int32_t y, int32_t w, int32_t h, int32_t t) {
+// a box of canvas px: ox / oy = canvas (0, 0) in window px, z / zy = window px a canvas px
+extern "C" void gj_ants_box(int32_t which, double ox, double oy, double z, double zy, int32_t x, int32_t y, int32_t w, int32_t h, int32_t t) {
     if (which < 0 || which > 2 || w < 1 || h < 1) return;
-    const int32_t x1 = gj_ant_r(ox + x * z), y1 = gj_ant_r(oy + y * z);
-    int32_t x2 = gj_ant_r(ox + (x + (double)w) * z), y2 = gj_ant_r(oy + (y + (double)h) * z);
+    const int32_t x1 = gj_ant_r(ox + x * z), y1 = gj_ant_r(oy + y * zy);
+    int32_t x2 = gj_ant_r(ox + (x + (double)w) * z), y2 = gj_ant_r(oy + (y + (double)h) * zy);
     if (x2 <= x1) x2 = x1 + 1;
     if (y2 <= y1) y2 = y1 + 1;
     gj_ant_side(which, 0, x1, x2, y1, t, 1, 1); gj_ant_side(which, 1, x1, x2, y2, t, 1, 1);
@@ -82,11 +82,11 @@ extern "C" int32_t gj_ants_mask(intptr_t mask, int32_t w, int32_t h) {
     }
     return (int32_t)gj_ant_edges.size();
 }
-extern "C" void gj_ants_mask_add(int32_t which, double ox, double oy, double z, int32_t t) {
+extern "C" void gj_ants_mask_add(int32_t which, double ox, double oy, double z, double zy, int32_t t) {
     if (which < 0 || which > 2) return;
     for (const GjAntEdge &e : gj_ant_edges) {
-        const double u = e.side < 2 ? ox : oy, v = e.side < 2 ? oy : ox;
-        const int32_t p = gj_ant_r(u + e.a * z), q = gj_ant_r(u + e.b * z), c = gj_ant_r(v + e.c * z);
+        const double u = e.side < 2 ? ox : oy, v = e.side < 2 ? oy : ox, k = e.side < 2 ? z : zy, m = e.side < 2 ? zy : z;
+        const int32_t p = gj_ant_r(u + e.a * k), q = gj_ant_r(u + e.b * k), c = gj_ant_r(v + e.c * m);
         gj_ant_side(which, e.side, p, q > p ? q : p + 1, c, t, e.e1, e.e2);
     }
 }

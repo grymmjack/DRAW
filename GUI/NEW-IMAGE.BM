@@ -89,7 +89,7 @@ SUB NEWIMG_factory (s AS NEWIMG_SPEC)
     s.gridAlign = GRID.ALIGN_MODE%
     s.gridOffX = GRID.xPos%: s.gridOffY = GRID.yPos%
     s.gridShow = (GRID.SHOW% <> 0)
-    s.pxW = 1
+    s.pxW = 1: s.parW = 1: s.parH = 1
     s.palName = ""
     s.opts = "" ' (no option set: each keeps its live value)
     s.sysKeys = "" ' (no system)
@@ -148,6 +148,8 @@ SUB NEWIMG_ctl_reset (s AS NEWIMG_SPEC, src AS NEWIMG_SPEC, i AS INTEGER, asIs A
         CASE "BG": s.bg = src.bg
         CASE "PALETTE": s.palName = src.palName
         CASE "PX": IF s.pxW <> src.pxW THEN NEWIMG_set_pixel s, src, src.pxW ' (1X1 puts back the grid 2X1 took)
+        CASE "PARW": s.parW = src.parW
+        CASE "PARH": s.parH = src.parH
         CASE "FRAMES": s.nFrames = src.nFrames
         CASE "LAYERS": s.nLayers = src.nLayers
         CASE "SHOW": s.gridShow = src.gridShow
@@ -184,6 +186,7 @@ FUNCTION NEWIMG_hi% (f AS INTEGER)
         CASE NEWIMG_F_W, NEWIMG_F_H, NEWIMG_F_OX, NEWIMG_F_OY: NEWIMG_hi% = NEWIMG_MAX_SIDE
         CASE NEWIMG_F_FRAMES: NEWIMG_hi% = ANIM_MAX_FRAMES
         CASE NEWIMG_F_LAYERS: NEWIMG_hi% = CFG.NUM_LAYERS%
+        CASE NEWIMG_F_PW, NEWIMG_F_PH: NEWIMG_hi% = PXS_MAX
         CASE ELSE: NEWIMG_hi% = NEWIMG_GRID_MAX
     END SELECT
 END FUNCTION
@@ -201,6 +204,8 @@ FUNCTION NEWIMG_get% (s AS NEWIMG_SPEC, f AS INTEGER)
         CASE NEWIMG_F_GH: NEWIMG_get% = s.gridH
         CASE NEWIMG_F_OX: NEWIMG_get% = s.gridOffX
         CASE NEWIMG_F_OY: NEWIMG_get% = s.gridOffY
+        CASE NEWIMG_F_PW: NEWIMG_get% = s.parW
+        CASE NEWIMG_F_PH: NEWIMG_get% = s.parH
     END SELECT
 END FUNCTION
 
@@ -214,6 +219,8 @@ SUB NEWIMG_set (s AS NEWIMG_SPEC, f AS INTEGER, v AS INTEGER)
         CASE NEWIMG_F_GH: s.gridH = v
         CASE NEWIMG_F_OX: s.gridOffX = v
         CASE NEWIMG_F_OY: s.gridOffY = v
+        CASE NEWIMG_F_PW: s.parW = v
+        CASE NEWIMG_F_PH: s.parH = v
     END SELECT
 END SUB
 
@@ -222,7 +229,7 @@ END SUB
 ' Every value of s into its range.
 SUB NEWIMG_clamp (s AS NEWIMG_SPEC)
     DIM f AS INTEGER, v AS INTEGER
-    FOR f = NEWIMG_F_W TO NEWIMG_F_OY
+    FOR f = NEWIMG_F_W TO NEWIMG_F_PH
         v = NEWIMG_get%(s, f)
         IF v < NEWIMG_lo%(f) THEN v = NEWIMG_lo%(f)
         IF v > NEWIMG_hi%(f) THEN v = NEWIMG_hi%(f)
@@ -334,7 +341,7 @@ END FUNCTION
 ' The canvas keys of a .nip file, in the order DRAW writes them (1 ..
 ' NEWIMG_CANVAS_KEYS), and spec s's value of one as the file has it.
 FUNCTION NEWIMG_canvas_key$ (i AS INTEGER)
-    NEWIMG_canvas_key$ = _TRIM$(MID$("WIDTH        HEIGHT       BG           FRAMES       LAYERS       GRID_MODE    GRID_W       GRID_H       GRID_SNAP    GRID_ALIGN   GRID_OFFSET_XGRID_OFFSET_YGRID_SHOW    PIXEL        PALETTE      ", (i - 1) * 13 + 1, 13))
+    NEWIMG_canvas_key$ = _TRIM$(MID$("WIDTH        HEIGHT       BG           FRAMES       LAYERS       GRID_MODE    GRID_W       GRID_H       GRID_SNAP    GRID_ALIGN   GRID_OFFSET_XGRID_OFFSET_YGRID_SHOW    PIXEL        PALETTE      PIXEL_SHAPE  ", (i - 1) * 13 + 1, 13))
 END FUNCTION
 
 FUNCTION NEWIMG_canvas_val$ (s AS NEWIMG_SPEC, k AS STRING)
@@ -355,6 +362,7 @@ FUNCTION NEWIMG_canvas_val$ (s AS NEWIMG_SPEC, k AS STRING)
         CASE "GRID_SHOW": r = _IIF(s.gridShow, "1", "0")
         CASE "PIXEL": r = _IIF(s.pxW = 2, "2X1", "1X1")
         CASE "PALETTE": r = _TRIM$(s.palName)
+        CASE PXS_KEY: r = PXS_text$(s.parW, s.parH)
     END SELECT
     NEWIMG_canvas_val$ = r
 END FUNCTION
@@ -618,6 +626,7 @@ FUNCTION NEWIMG_nip_read% (f AS STRING, s AS NEWIMG_SPEC)
     IF LEN(f) = 0 _ORELSE _FILEEXISTS(f) = 0 THEN EXIT FUNCTION
     s.opts = ""
     s.sysKeys = "" ' (a preset's system is exactly its keys too)
+    s.parW = 1: s.parH = 1
     fh = FREEFILE
     OPEN f FOR INPUT AS #fh
     DO WHILE NOT EOF(fh)
@@ -660,6 +669,7 @@ FUNCTION NEWIMG_nip_key% (s AS NEWIMG_SPEC, key0 AS STRING, val0 AS STRING)
         CASE "GRID_SHOW": s.gridShow = (n <> 0)
         CASE "PIXEL": s.pxW = _IIF(UCASE$(v) = "2X1", 2, 1)
         CASE "PALETTE": s.palName = v
+        CASE PXS_KEY: PXS_parse v, s.parW, s.parH
         CASE "NAME", "SHORT", "NOTE", "ICON", "TILE" ' (the SYSTEMS tab's text: nothing to set)
         CASE ELSE
             IF SYSR_is_key%(k) THEN
@@ -1479,6 +1489,10 @@ SUB NEWIMG_layout_cols ()
     NIC_text_btn NIC_DROP, "PALETTE", 0, TRUE, "CLICK: PICK A PALETTE. WHEEL: NEXT / PREVIOUS"
     NIC_row "PIXEL"
     NIC_choice NIC_PART, "PX", 0, "PX1|PX2", "1X1|2X1", "2X1: WIDE PIXELS - A 2X1 BRUSH ON A 2X1 SNAPPED GRID"
+    NIC_row "PX SHAPE"
+    NIC_field_num "PARW", NEWIMG_F_PW, "HOW WIDE A PIXEL IS ON THE MACHINE'S SCREEN: 15 AND 32 ON A C=128. 1 AND 1: SQUARE"
+    NIC_field_num "PARH", NEWIMG_F_PH, "HOW TALL IT IS. DRAW'S CANVAS STAYS THE SAME: EXPORT KEEPS THE LOOK WITH IT"
+    NIC_put_opt "TRUE_PIXEL_SHAPE", "SHOW"
     NIC_row "# FRAMES"
     NIC_field_num "FRAMES", NEWIMG_F_FRAMES, "OVER 1: A SPRITE SHEET OF FRAMES THIS SIZE"
     NIC_text_line "SHEET"
@@ -2265,7 +2279,7 @@ FUNCTION NEWIMG_pick_file$ (k AS STRING, cur AS STRING)
             IF LEN(d) = 0 THEN d = LAST_DIRECTORY$
             IF LEN(d) THEN d = d + "/"
             POINTER_hide_for_dialog
-            r = DRAW_open_file$("Reference Image", d, "Image files|*.png|*.bmp|*.jpg|*.jpeg|*.gif|*.psd|*.tga|*.qoi|*.hdr", 0)
+            r = DRAW_open_file$("Reference Image", d, "Image files|*.png|*.bmp|*.jpg|*.jpeg|*.gif|*.psd|*.tga|*.qoi|*.hdr" + NPM_FILTER, 0)
             POINTER_show_after_dialog
             MOUSE_cleanup_after_dialog TRUE
         CASE ELSE: r = cur
@@ -2425,6 +2439,7 @@ FUNCTION NEWIMG_qa_lines$ (ctx AS DIALOG_CTX, s AS NEWIMG_SPEC, tile AS INTEGER,
     r = r + "NEWIMGW" + DOCK_n$(_WIDTH(0)) + DOCK_n$(_HEIGHT(0)) + DOCK_n$(CLNG(ctx.want)) + DOCK_n$(CLNG(ctx.scale)) + DOCK_n$(CINT(ctx.fs * 100))
     r = r + DOCK_n$(CLNG(ctx.x * ctx.fs)) + DOCK_n$(CLNG(ctx.y * ctx.fs)) + DOCK_n$(CLNG(ctx.w * ctx.fs)) + DOCK_n$(CLNG(ctx.h * ctx.fs)) + lf
     r = r + "NEWIMGX" + DOCK_n$(-(s.gridShow <> 0)) + DOCK_n$(s.pxW) + " |" + _TRIM$(s.palName) + lf
+    r = r + "NEWIMGA " + PXS_text$(s.parW, s.parH) + lf
     ' NEWIMGS: the system (CORE/SYSRULES-DOC) - rules on, |name|its keys, ; between
     v = RTRIM$(s.sysKeys)
     DO: j = INSTR(v, CHR$(10)): IF j = 0 THEN EXIT DO

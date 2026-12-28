@@ -28,6 +28,8 @@ TYPE NEWIMG_SPEC
     gridOffY  AS INTEGER
     gridShow  AS INTEGER        ' TRUE: the grid is shown after New (snap is gridSnap)
     pxW       AS INTEGER        ' pixel shape: 1 = 1x1, 2 = 2x1 (wide pixels: a 2x1 brush on a 2x1 snapped grid)
+    parW      AS INTEGER        ' a pixel's shape on the machine's screen, parW : parH (CORE/PIXEL-SHAPE; PIXEL_SHAPE=15:32)
+    parH      AS INTEGER
     palName   AS STRING * 260   ' the palette to switch to (NEWIMG_palette_key$: its file, no .GPL); blank = keep the current one, *RANDOM* = a new pick each time
     opts      AS STRING * 6000  ' the setup options SET (NEW-IMAGE-OPTS: KEY=VALUE lines); one not here keeps the live value
     sysKeys   AS STRING * 1000  ' the system's keys (SYSTEM=, RULES=, CELL= ...: CORE/SYSRULES SYSR_is_key%), a key blob; blank = no system
@@ -106,7 +108,8 @@ DIM SHARED NEWIMG_DW AS INTEGER ' ... its width
 NEWIMG_DW = NEWIMG_COL_X0 + 2 * NEWIMG_COL_W + 14: NEWIMG_DH = NEWIMG_H
 
 ' The fields: 1 WIDTH, 2 HEIGHT, 3 # FRAMES, 4 # LAYERS, 5 GRID WIDTH, 6 GRID HEIGHT,
-' 7 OFFSET X, 8 OFFSET Y (numbers), 9 the PRESET name, 10 (the QA dump) an option's number
+' 7 OFFSET X, 8 OFFSET Y (numbers), 9 the PRESET name, 10 (the QA dump) an option's number,
+' 11 / 12 PX SHAPE (numbers)
 CONST NEWIMG_F_W = 1
 CONST NEWIMG_F_H = 2
 CONST NEWIMG_F_FRAMES = 3
@@ -117,6 +120,8 @@ CONST NEWIMG_F_OX = 7
 CONST NEWIMG_F_OY = 8
 CONST NEWIMG_F_NAME = 9
 CONST NEWIMG_F_OPT = 10
+CONST NEWIMG_F_PW = 11
+CONST NEWIMG_F_PH = 12
 DIM SHARED NEWIMG_FS AS NEWIMG_SPEC     ' what the dialog starts from (a canvas value other than this is SET)
 
 ' The last dialog's state, for the QA dump (DOCK_DUMP lines NEWIMG / NEWIMGP)
@@ -127,7 +132,7 @@ DIM SHARED NEWIMG_PRESET_NAME AS STRING  ' the PRESET field (live while open)
 DIM SHARED NEWIMG_SRC_FILE AS STRING     ' the SYSTEMS / QB tile loaded ("" = none): SAVE can write over it (R4-98)
 DIM SHARED NEWIMG_SRC_NAME AS STRING     ' ... the PRESET name it gave (another name = a USER preset)
 DIM SHARED NEWIMG_SRC_SPEC AS NEWIMG_SPEC ' ... the spec as it loaded (a canvas key its file lacks is written only when changed)
-CONST NEWIMG_CANVAS_KEYS = 15            ' NEWIMG_canvas_key$: the canvas keys of a .nip file
+CONST NEWIMG_CANVAS_KEYS = 16            ' NEWIMG_canvas_key$: the canvas keys of a .nip file
 ' A colour of the picture (the layer BG, FG / PAINT_BG, the text outline / shadow) is picked
 ' from the chosen palette's chips (R4-99, Rick 2026-12-09); MORE... is the full picker
 DIM SHARED NEWIMG_CHIP_KEY AS STRING     ' the colour being picked: "BG" (the layer) or an option's key

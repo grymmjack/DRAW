@@ -47,7 +47,7 @@ CONST EXPL_FT_PNG = 0
 CONST EXPL_FT_GIF = 1
 CONST EXPL_FT_DRAW = 2
 CONST EXPL_FT_OTHER = 3
-CONST EXPL_OTHER_LIST = "bmp jpg tga hdr ico qoi" ' OTHER's choices, in order
+CONST EXPL_OTHER_LIST = "bmp jpg tga hdr ico qoi ppm pgm pbm pam" ' OTHER's choices, in order
 
 CONST EXPL_SRC_EMBED = 0   ' $EMBED + _EMBEDDED$ - one .bas, the images built in
 CONST EXPL_SRC_DATA = 1    ' the pixels in DATA lines (run-length) - no image files needed

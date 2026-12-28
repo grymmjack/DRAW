@@ -1,0 +1,100 @@
+''
+' DRAW - TOOLS/NETPBM.BM
+' =============================================================================
+' The Netpbm pictures. See NETPBM.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+''
+' The kind f's name says: 1 .pbm, 2 .pgm, 3 .ppm, 4 .pam, 0 .pnm; -1 = none of them.
+FUNCTION NPM_kind_of% (f AS STRING)
+    NPM_kind_of% = -1
+    SELECT CASE LCASE$(MID$(f, _INSTRREV(f, ".") + 1))
+        CASE "pbm": NPM_kind_of% = 1
+        CASE "pgm": NPM_kind_of% = 2
+        CASE "ppm": NPM_kind_of% = 3
+        CASE "pam": NPM_kind_of% = 4
+        CASE "pnm": NPM_kind_of% = 0
+    END SELECT
+END FUNCTION
+
+''
+' What was read or written last, as a picture (the caller's to free); -1 = none.
+FUNCTION NPM_view&
+    DIM img AS LONG, m AS _MEM
+    NPM_view& = -1
+    IF npm_w& < 1 THEN EXIT FUNCTION
+    img = _NEWIMAGE(npm_w&, npm_h&, 32): IF img >= -1 THEN EXIT FUNCTION
+    m = _MEMIMAGE(img): npm_image m.OFFSET: _MEMFREE m
+    NPM_INFO = VEC_word$("PBM PGM PPM PAM", npm_kind& - 1) + _IIF(npm_text&, ", PLAIN TEXT", "")
+    NPM_view& = img
+END FUNCTION
+
+''
+' File f as a picture, -1 when it is none. NPM_INFO says what it was.
+FUNCTION NPM_load& (f AS STRING)
+    DIM t AS STRING
+    NPM_load& = -1: NPM_INFO = ""
+    IF _FILEEXISTS(f) = 0 THEN EXIT FUNCTION
+    t = _READFILE$(f)
+    IF npm_decode&(t, LEN(t)) = 0 THEN _LOGWARN "NPM_load: " + f + ": " + npm_error$: EXIT FUNCTION
+    NPM_load& = NPM_view&
+    IF LEN(npm_said$) THEN NPM_INFO = NPM_INFO + ". " + UCASE$(npm_said$)
+END FUNCTION
+
+''
+' Picture img made into the bytes of a file named f, with QBGX_OPTS. Its length, 0 = not. NPM_view& = what it shows.
+FUNCTION NPM_convert& (f AS STRING, img AS LONG)
+    DIM m AS _MEM, u AS STRING, c AS _UNSIGNED LONG, d AS INTEGER, l AS INTEGER, plain AS INTEGER
+    IF img >= -1 _ORELSE NPM_kind_of%(f) < 0 THEN EXIT FUNCTION
+    u = UCASE$(QBGX_opt$("UNDER")): c = _RGB32(255, 255, 255)
+    SELECT CASE u
+        CASE "", "WHITE"
+        CASE "BLACK": c = _RGB32(0, 0, 0)
+        CASE "MAGENTA": c = _RGB32(255, 0, 255)
+        CASE "BG": c = PAINT_BG_COLOR~&
+        CASE ELSE: IF LEFT$(u, 1) = "#" THEN u = MID$(u, 2)
+            IF LEN(u) = 6 THEN c = VAL("&HFF" + u + "~&")
+    END SELECT
+    d = _IIF(UCASE$(QBGX_opt$("BW")) = "FS", 1, _IIF(UCASE$(QBGX_opt$("BW")) = "BAYER4", 2, 0))
+    l = VAL(QBGX_opt$("BW_LEVEL")): IF l < 1 _ORELSE l > 100 THEN l = 50
+    plain = (VAL(QBGX_opt$("PLAIN")) <> 0)
+    IF LEN(QBGX_opt$("PLAIN")) = 0 THEN plain = NPM_is_plain%(f) ' (a text file saved again stays one)
+    m = _MEMIMAGE(img): NPM_convert& = npm_encode&(m.OFFSET, _WIDTH(img), _HEIGHT(img), NPM_kind_of%(f), plain, d, l, c): _MEMFREE m
+END FUNCTION
+
+''
+' TRUE: there is a file f, and it is one of the plain text ones.
+FUNCTION NPM_is_plain% (f AS STRING)
+    DIM h AS INTEGER, t AS STRING
+    IF _FILEEXISTS(f) = 0 THEN EXIT FUNCTION
+    h = FREEFILE: OPEN f FOR BINARY ACCESS READ AS #h
+    IF LOF(h) > 2 THEN t = SPACE$(2): GET #h, 1, t
+    CLOSE #h
+    NPM_is_plain% = (t = "P1" _ORELSE t = "P2" _ORELSE t = "P3")
+END FUNCTION
+
+''
+' _SAVEIMAGE f, img for these too. (Whether it was written: _FILEEXISTS, as with _SAVEIMAGE.)
+SUB NPM_save (f AS STRING, img AS LONG)
+    DIM n AS LONG, t AS STRING
+    IF NPM_kind_of%(f) < 0 THEN _SAVEIMAGE f, img: EXIT SUB
+    n = NPM_convert&(f, img): IF n < 1 THEN EXIT SUB
+    NPM_INFO = VEC_word$("PBM PGM PPM PAM", npm_kind& - 1) + _IIF(npm_text&, ", PLAIN TEXT", "")
+    t = SPACE$(n): npm_data t
+    IF CLAY_write_file%(f, t) = 0 THEN _LOGERROR "NPM_save: cannot write " + f
+END SUB
+
+''
+' --export: the document (SOURCE=LAYER, SELECTION) as f. TRUE when written.
+FUNCTION NPM_export% (f AS STRING)
+    DIM img AS LONG, s AS STRING
+    s = UCASE$(QBGX_opt$("SOURCE"))
+    img = ANS_get_source_image&(_IIF(s = "LAYER", ANS_SRC_LAYER, _IIF(s = "SELECTION", ANS_SRC_SELECTION, ANS_SRC_FLAT)))
+    IF img >= -1 THEN EXIT FUNCTION
+    NPM_save f, img: _FREEIMAGE img
+    NPM_INFO = NPM_INFO + ", " + _TOSTR$(npm_w&) + " x " + _TOSTR$(npm_h&)
+    NPM_export% = _FILEEXISTS(f)
+END FUNCTION

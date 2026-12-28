@@ -6,7 +6,7 @@
 
 ## The dialog
 
-- **COMMON**: PNG, GIF, JPEG, APNG, SVG, PDF and the rest.
+- **COMMON**: PNG, GIF, JPEG, APNG, PPM and its family, SVG, PDF and the rest.
 - **SYSTEMS**: the machines of the NEW IMAGE dialog, with the same pictures. Pick one and its formats are listed. Every machine has at least one.
 - **QB**: a tile for each QuickBASIC SCREEN; BSAVE, PUT arrays, palettes, programs.
 - **TEXT**: ANSI, XBIN, PETSCII, sixel, RIPscrip, teletext.
@@ -23,6 +23,8 @@ A picture you made from a SYSTEMS preset remembers its machine, so EXPORT opens 
 | **DITHER**, **STRENGTH** | Mixes the machine's colors: ordered (BAYER) or spread (FLOYD-STEINBERG, ATKINSON). |
 | **SIZE** | ONE TO ONE takes the picture from its top left corner, FIT scales all of it into the machine's screen. |
 | **RESIZE TO FIT SYSTEM** | Lit from the start: a picture bigger than the machine's screen is made smaller until all of it fits, its shape kept. One that fits already stays pixel for pixel. The PC systems' BMP and GIF have it too. |
+| **CORRECT PIXEL SHAPE** | Lit from the start. On many machines a pixel is not square: on a C=128 it is about twice as tall as wide, so a normal picture came out thin. This stretches the picture first, so it looks there as it does in DRAW. A picture of exactly the screen's size (or 2, 3 ... times that) was drawn for it and is not touched; one that fits already is only ever made a whole number of times wider or taller, so its pixels stay crisp. On the command line: `--export-set SHAPE=1`. |
+| **MAKE ITS PIXELS SQUARE** | Only for the COMMON formats, when your document is for a machine whose pixels are not square: a PNG that looks on any screen as the picture does on the machine. |
 | **PAD** | The color around a smaller picture and under see-through pixels. |
 | **CLASHES** | What to do where the picture breaks the machine's color rules. FIX uses the nearest legal colors. STOP writes nothing until you have fixed them. |
 | **NAME** | `{name}` the document, `{frame}`, `{layer}`, `{system}`. |
@@ -111,6 +113,6 @@ DRAW picture.png --export disk.d64 --export-set FORMAT=C64-MC-PRG
 - **A disk for the Amstrad or the BBC** has a program on it that shows the picture. BBC: SHIFT + BREAK.
 - **A disk for the C=64**: `LOAD"*",8` and, for the programs, `RUN`.
 
-DRAW opens these files as well: File > OPEN, the Browser (with thumbnails) and drag and drop. The document is then one of that machine, and exports back.
+DRAW opens these files as well: File > OPEN, the Browser and drag and drop. The Browser and the OPEN window show each as a small picture, and bigger in the preview. What DRAW cannot open (disk images, listings, the `.pal` beside a picture) has an icon. The document is then one of that machine, and exports back.
 Sprite files, disk images, assembler text and the double hi-res monochrome files are written only. A cartridge, ROM or program opens when DRAW made it; it does not take pictures out of games.
 The ending decides: a `.pic`, `.map`, `.scr` or `.prg` that is not a picture DRAW knows is left alone.

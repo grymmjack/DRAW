@@ -273,6 +273,9 @@ static rfm_s rfm_iigs(const rfm_fmt &f, const std::vector<rfm_c3> &src, const rf
     else { for (int y = 0; y < 200; y++) d[32000 + y] = (char)use[y]; for (int g = 0; g < k; g++) for (size_t i = 0; i < pal[g].size(); i++) put(32256 + g * 32 + (int)i * 2, pal[g][i]); }
     return d;
 }
+static rfm_s rfm_unpackbytes(const rfm_s &s, size_t most) { // the IIgs' own PackBytes (file type $C0, aux $0001)
+    rfm_s o; size_t p = 0; while (p < s.size() && o.size() < most) { int c = (uint8_t)s[p++], n = (c & 63) + 1, k = c >> 6; if (k == 0) { o += s.substr(p, n); p += n; } else { size_t u = k == 2 ? 4 : 1; if (p + u > s.size()) break; for (int i = 0; i < (k == 3 ? n * 4 : n); i++) o += s.substr(p, u); p += u; } } return o;
+}
 static void rfm_iigs_show(const rfm_fmt &f, const uint8_t *d) {
     bool brooks = !strcmp(f.id, "GS-3200");
     rfm_show(f, [&](int x, int y) { int v = d[y * 160 + x / 2]; v = x & 1 ? v & 15 : v >> 4; int at = brooks ? 32000 + y * 32 + (15 - v) * 2 : 32256 + (d[32000 + y] & 15) * 32 + v * 2; return rfm_c12((d[at] | d[at + 1] << 8) & 0xFFF); });
@@ -296,8 +299,8 @@ static rfm_s rfm_macpaint(const rfm_fmt &f, const std::vector<rfm_c3> &src, cons
 }
 static bool rfm_macpaint_show(const rfm_fmt &f, const rfm_s &s) {
     size_t p = 512; if (s.size() > 640 && s[0] == 0 && !s.compare(65, 4, "PNTG")) p += 128; std::vector<uint8_t> r(72 * 720, 0); size_t n = 0;
-    while (p < s.size() && n < r.size()) { int c = (int8_t)s[p++]; if (c >= 0) { for (int i = 0; i <= c && p < s.size() && n < r.size(); i++) r[n++] = (uint8_t)s[p++]; } else if (c != -128) { if (p >= s.size()) break; for (int i = 0; i < 1 - c && n < r.size(); i++) r[n++] = (uint8_t)s[p]; p++; } }
-    if (n < 72) return false;
+    while (p < s.size() && n < r.size()) { int c = (int8_t)s[p++]; if (c >= 0) { if (n + c + 1 > r.size()) return false; for (int i = 0; i <= c && p < s.size(); i++) r[n++] = (uint8_t)s[p++]; } else if (c != -128) { if (p >= s.size()) break; if (n + 1 - c > r.size()) return false; for (int i = 0; i < 1 - c; i++) r[n++] = (uint8_t)s[p]; p++; } }
+    if (n < r.size()) return false; // exactly a page, no more and no less: .pnt is six other programs' name too, and their bytes come out as noise
     rfm_show(f, [&](int x, int y) { return RFM_PBW[!(r[y * 72 + x / 8] >> (7 - (x & 7)) & 1)]; }); return true;
 }
 
@@ -318,8 +321,8 @@ static rfm_c64 rfm_c64_make(const rfm_fmt &f, const std::vector<rfm_c3> &src, co
         r.bg = rfm_shared(o, "BG", -1);
         if (r.bg < 0) { float bd = 1e30f; int bc = -1; for (int b = 0; b < 16; b++) { float s = 0; uint32_t m; for (int c = 0; c < 1000 && s <= bd; c++) if (hist[c].size() > 3) s += best(c, b, m); if (s < bd || (s == bd && cnt[b] > bc)) bd = s, r.bg = b, bc = cnt[b]; } }
         for (int c = 0; c < 1000; c++) best(c, r.bg, mask[c]);
-    } else if (two) { // two colors in all: the two used most
-        int a = 0, b = -1; for (int i = 1; i < 16; i++) if (cnt[i] > cnt[a]) a = i; for (int i = 0; i < 16; i++) if (i != a && (b < 0 || cnt[i] > cnt[b])) b = i; std::fill(mask.begin(), mask.end(), 1u << a | 1u << b);
+    } else if (two) { // two colors in all: the picture's own, or black and white when it has more (the file does not keep them)
+        int a = 0, b = -1; for (int i = 1; i < 16; i++) if (cnt[i] > cnt[a]) a = i; for (int i = 0; i < 16; i++) if (i != a && (b < 0 || cnt[i] > cnt[b])) b = i; int used = 0; for (int i = 0; i < 16; i++) used += cnt[i] > 0; if (used > 2) a = 0, b = 1; std::fill(mask.begin(), mask.end(), 1u << a | 1u << b);
     } else for (int c = 0; c < 1000; c++) best(c, -1, mask[c]);
     for (int c = 0; c < 1000; c++) { int n = 0; for (int i = 0; i < 16; i++) if (set0[c] >> i & 1 && !(mc && i == r.bg)) n++; if (n > own || (two && (set0[c] & ~mask[0]))) rfm_mark(f, c % 40 * cw, c / 40 * 8, cw, 8); }
     auto v = rfm_map(src, f.w, 200, di, pal, [&](int x, int y) { return mask[y / 8 * 40 + x / cw]; });
@@ -490,15 +493,15 @@ static int32_t rfm_decode(const char *bytes, int32_t n, const char *ext) {
     id = rfx_which(d, e);
     if (!id.empty()) { rfm.f = rfm_find(id.c_str()); if (rfx_decode(rfm_at(rfm.f), d)) return 1; rfm.f = -1; return 0; }
     if (is(".hgr .hbin") && (n == 8192 || n == 8184)) id = "A2-HGR"; else if (is(".dhgr .dhr .a2fc") && n == 16384) id = "A2-DHGR"; else if (is(".lgr") && n == 1024) id = "A2-LGR"; else if (is(".dlgr") && n == 2048) id = "A2-DLGR";
-    else if (is(".shr .sh .pic") && n == 32768) id = "GS-SHR"; else if (is(".3200 .sh3") && n == 38400) id = "GS-3200"; else if (is(".mac .pntg .pnt .macp") && n > 512) id = "MAC-PAINT";
-    else if (is(".koa .kla .koala") && n == 10003) id = "C64-KOALA"; else if (is(".gg") && load(0x6000)) id = "C64-KOALA-GG"; else if (is(".ocp .mpi .mpic") && n == 10018) id = "C64-OCP"; else if (is(".ami") && load(0x4000)) id = "C64-AMICA";
-    else if (is(".art .aas") && n == 9009) id = "C64-ART"; else if (is(".dd .ddp") && n == 9218) id = "C64-DOODLE"; else if (is(".hbm .hpi .fgs") && n == 8002) id = "C64-HBM"; else if (is(".prg") && n == 16145 && !d.compare(2 + RFM_VIEW_END - 8, 7, "DRAWPIC")) id = d[2 + RFM_VIEW_END - 1] ? "C64-MC-PRG" : "C64-HI-PRG"; else return 0;
+    else if (is(".shr .sh .pic") && n == 32768) id = "GS-SHR"; else if (is(".3200 .sh3 .shr") && n == 38400) id = "GS-3200"; else if (is(".mac .pntg .pnt .macp") && n > 512) id = "MAC-PAINT"; else if (is(".shr") && n > 200 && n < 38400) { rfm_s u = rfm_unpackbytes(d, 40000); if (u.size() != 32768) return 0; d = u; n = 32768; id = "GS-SHR"; }
+    else if (is(".koa .kla .koala") && n == 10003) id = "C64-KOALA"; else if (is(".gg") && load(0x6000)) id = "C64-KOALA-GG"; else if (n == 10018 && (is(".ocp .mpi .mpic") || (is(".koala .koa .kla .aas .art") && load(0x2000)))) id = "C64-OCP"; else if (is(".ami") && load(0x4000)) id = "C64-AMICA";
+    else if (is(".art .aas") && (n == 9009 || (n == 9002 && load(0x2000)))) id = "C64-ART"; else if (is(".dd .ddp") && n == 9218) id = "C64-DOODLE"; else if (is(".hbm .hpi .fgs") && n == 8002) id = "C64-HBM"; else if (is(".prg") && n == 16145 && !d.compare(2 + RFM_VIEW_END - 8, 7, "DRAWPIC")) id = d[2 + RFM_VIEW_END - 1] ? "C64-MC-PRG" : "C64-HI-PRG"; else return 0;
     int i = rfm_find(id.c_str()); const rfm_fmt &f = rfm_at(i); const uint8_t *p = (const uint8_t *)d.data(); rfm.f = i;
     if (id == "A2-HGR") { d.resize(8192, 0); rfm_hgr_show(f, (const uint8_t *)d.data()); return 1; }
     if (id == "A2-DHGR") { rfm_dhgr_show(f, p); return 1; }
     if (id == "A2-LGR" || id == "A2-DLGR") { rfm_lgr_show(f, p); return 1; }
     if (id[0] == 'G') { rfm_iigs_show(f, p); return 1; }
-    if (id == "MAC-PAINT") return rfm_macpaint_show(f, d);
+    if (id == "MAC-PAINT") { if (rfm_macpaint_show(f, d)) return 1; rfm.f = -1; return 0; }
     rfm_c64 r; memset(&r, 0, sizeof r); rfm_s u; if (id == "C64-KOALA-GG") u = rfm_unrle(d, 2, 0xFE, false, 10001); else if (id == "C64-AMICA") u = rfm_unrle(d, 2, 0xC2, true, 10257); else u = d.substr(2);
     if (id == "C64-HBM") { memcpy(r.bmp, u.data(), 8000); memset(r.scr, 0x10, 1000); rfm_c64_show(f, r); return 1; }
     if (id == "C64-ART") { memcpy(r.bmp, u.data(), 8000); memcpy(r.scr, u.data() + 8000, 1000); rfm_c64_show(f, r); return 1; }

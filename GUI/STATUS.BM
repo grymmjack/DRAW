@@ -346,11 +346,11 @@ SUB STATUS_render ()
     statusShowCanvasCoords% = FALSE
     DIM statusZW               AS LONG, statusZH AS LONG, statusDX AS INTEGER, statusDY AS INTEGER
     IF SCRN.patternTileMode% THEN
-        statusZW& = SCRN.canvasW& * 3 * SCRN.zoom!
-        statusZH& = SCRN.canvasH& * 3 * SCRN.zoom!
+        statusZW& = SCRN.canvasW& * 3 * SCRN.zoom! * PXV_X!
+        statusZH& = SCRN.canvasH& * 3 * SCRN.zoom! * PXV_Y!
     ELSE
-        statusZW& = SCRN.canvasW& * SCRN.zoom!
-        statusZH& = SCRN.canvasH& * SCRN.zoom!
+        statusZW& = SCRN.canvasW& * SCRN.zoom! * PXV_X!
+        statusZH& = SCRN.canvasH& * SCRN.zoom! * PXV_Y!
     END IF
     statusDX% = (SCRN.w& - statusZW&) \ 2 + SCRN.offsetX% + SCRN.panelShiftX%
     statusDY% = (SCRN.h& - statusZH&) \ 2 + SCRN.offsetY% + SCRN.panelShiftY%
@@ -536,6 +536,8 @@ SUB STATUS_render ()
     CREC_badge_draw STATUS_right%(recRight%, _PRINTWIDTH(CREC_badge$) + 9), py%, ph%, THEME.STATUS_fg_color~&
     ' --- RECORD TAKE badge, left of it (click = RECORD TAKE on / off; TOOLS/TAKE) ---
     recRight% = TAKE_badge_draw%(STATUS_right%(CREC_BADGE_X1 - 10, _PRINTWIDTH("TAKE 99999") + 9), py%, ph%, THEME.STATUS_fg_color~&)
+    ' --- PX 15:32, left of that: the TRUE PIXEL SHAPE switch of a document whose pixels are not square ---
+    STATUS_px_draw STATUS_right%(recRight%, _PRINTWIDTH("PX 64:64") + 6), py%, ph%
 
     ' --- AI generation progress, right-aligned -----------------------------
     ' Generation is async and the app stays usable, so this is the only signal
@@ -583,10 +585,29 @@ FUNCTION STATUS_insp_at% (x AS INTEGER, y AS INTEGER)
 END FUNCTION
 
 FUNCTION STATUS_insp_tip% (x AS INTEGER, y AS INTEGER, txt AS STRING)
+    IF SCRN.showStatus% _ANDALSO y >= SCRN.h& - THEME.STATUS_height% _ANDALSO x >= PXV_BOX_X1% _ANDALSO x <= PXV_BOX_X2% THEN
+        STATUS_insp_tip% = STATUS_INSP_TIPID + 1
+        txt = "True pixel shape" + CHR$(10) + "This document's pixels are " + PXS_text$(PXS_W, PXS_H) + " on its machine's screen" + CHR$(10) + "Click: show them " + _IIF(PXV_on%, "square", "in that shape")
+        EXIT FUNCTION
+    END IF
     IF STATUS_insp_at%(x, y) = 0 THEN EXIT FUNCTION
     STATUS_insp_tip% = STATUS_INSP_TIPID
     txt = "Inspector" + CHR$(10) + "Click: " + _IIF(CFG.CODE_VIEW_PANEL%, "hide", "show") + " what the current layer is made of"
 END FUNCTION
+
+''
+' The PX box: its pixels' shape, lit while the canvas is shown in it (click = View > TRUE PIXEL SHAPE).
+SUB STATUS_px_draw (xRight AS INTEGER, py AS INTEGER, ph AS INTEGER)
+    DIM t AS STRING, c AS _UNSIGNED LONG
+    PXV_BOX_X1% = 0: PXV_BOX_X2% = -1
+    IF PXS_odd% = 0 THEN EXIT SUB
+    t = "PX " + PXS_text$(PXS_W, PXS_H): c = THEME.STATUS_fg_color~&
+    PXV_BOX_X1% = xRight - _PRINTWIDTH(t) - 5: PXV_BOX_X2% = xRight
+    IF PXV_on% THEN LINE (PXV_BOX_X1%, py - 1)-(PXV_BOX_X2%, py + ph - 3), c, BF ELSE LINE (PXV_BOX_X1%, py - 1)-(PXV_BOX_X2%, py + ph - 3), c, B
+    COLOR _IIF(PXV_on%, THEME.STATUS_bg_color~&, c), _RGBA32(0, 0, 0, 0)
+    _UPRINTSTRING (PXV_BOX_X1% + 3, py), t
+    COLOR c, _RGBA32(0, 0, 0, 0)
+END SUB
 
 ''
 ' The right end of something w wide that would end at x: left of the button when it would be under it.
@@ -638,6 +659,11 @@ SUB STATUS_handle_click (x AS INTEGER, y AS INTEGER)
     DIM pal_idx      AS INTEGER
     DIM bg_pal_idx   AS INTEGER
     
+    ' the PX box: true pixel shape on / off
+    IF x% >= PXV_BOX_X1% _ANDALSO x% <= PXV_BOX_X2% THEN
+        IF MOUSE.B1% THEN CMD_execute_action PXV_ACT
+        EXIT SUB
+    END IF
     ' RECORD TAKE badge: click = on / off
     IF x% >= TAKE_BADGE_X1 _ANDALSO x% <= TAKE_BADGE_X2 THEN
         IF MOUSE.B1% THEN CMD_execute_action TAKE_ACT_REC

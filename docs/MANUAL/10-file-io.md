@@ -28,6 +28,7 @@ The dialog opens by itself when DRAW starts (with no file to open). Untick **SHO
 | FG / BG | The paint colors the new image starts with (right-click: none). |
 | PALETTE | The palette to switch to with the new image: click for the list (each with its first colors), or turn the wheel over it to step through them; a middle-click puts it back. **CURRENT** keeps the palette you have; **RANDOM** picks a different one every time you make an image. A C64 or DOS EGA setup is a preset with the palette, size and grid together. |
 | PIXEL | **1X1**: square pixels. **2X1**: wide pixels, the old double-width look: the image starts with a 2×1 custom brush painting in the FG color (the Brush tool), on a 2×1 grid snapped to the cell centers, so every stroke lands on whole wide pixels. Picking 2X1 fills in the GRID settings for it and turns SHOW off (a grid every 2 pixels is mostly noise; tick SHOW to have it anyway); picking 1X1 again puts the grid and SHOW back. Any tool that uses the custom brush paints wide pixels; clear the custom brush to draw single pixels again. |
+| PX SHAPE | How wide and how tall one pixel is on the machine's own screen: 5 and 6 for VGA 320 x 200, 15 and 32 for the C=128's 80 columns, 1 and 1 for square ones. The SYSTEMS and QB tiles set it. The canvas looks the same; the document remembers it (also in the `.draw`), and EXPORT uses it to keep the picture's look from one machine to another ([Ch. 27](27-export-machine-formats.md)). An old machine's file you open has it too. **SHOW** turns on TRUE PIXEL SHAPE ([Ch. 11](11-canvas-view.md)) for the new picture; the SYSTEMS tiles tick it, the QB ones leave it to you. |
 | # FRAMES | More than 1 makes a sprite sheet of frames that size: as many to a row as fit in 4096 pixels, then more rows. The sheet's size shows beside the number. |
 | # LAYERS | Layer 1 is the Background; the others start clear. The top one is selected. |
 | GRID | SHOW (a checkbox): whether the grid is on for the new image. TYPE (square, isometric, 45°, hex), cell WIDTH / HEIGHT (1 – 512), and SNAP: a checkbox for snap on/off, then snap to the cell edges or the cell centers. |
@@ -89,6 +90,7 @@ Some SYSTEMS presets (the ZX Spectrum, for one) also bring the machine's **rules
 | Format | Shortcut / menu |
 | --- | --- |
 | Image (PNG / BMP / JPG / GIF) | `Ctrl+O` (a sprite sheet PNG with its `.json` frame data beside it - Aseprite, TexturePacker, DRAW - opens with its frames; otherwise ANIM → Set Up → Detect Frames slices it at its gaps) |
+| Netpbm (`.ppm` / `.pgm` / `.pbm` / `.pnm` / `.pam`) | `Ctrl+O` (see *Netpbm* below) |
 | Project (`.draw`) | `Alt+O` |
 | Aseprite (`.ase` / `.aseprite`) | File → Open Aseprite (two or more frames open as animation frames on a sheet, with their durations, tags and linked cels) |
 | Photoshop (`.psd`) | File → Open Photoshop |
@@ -187,7 +189,7 @@ Whatever way you open a file — File → Open, Recent Files, the command line (
 | --- | --- |
 | `art.draw` | `art.draw` |
 | `art.png` | `art.png`, with your layers hidden inside (it is still a normal PNG everywhere else) |
-| `art.gif` / `.bmp` / `.jpg` / `.tga` / `.qoi` / `.ico` / `.hdr` | **Save .draw Beside Images** on (default): `art.draw` next to it, `art.gif` untouched.<br>Off: `art.gif` itself, flattened, in its own format (an animated GIF opened as frames is written back as an animated GIF). |
+| `art.gif` / `.bmp` / `.jpg` / `.tga` / `.qoi` / `.ico` / `.hdr` / `.ppm` | **Save .draw Beside Images** on (default): `art.draw` next to it, `art.gif` untouched.<br>Off: `art.gif` itself, flattened, in its own format (an animated GIF opened as frames is written back as an animated GIF). |
 | `art.psd` / `.aseprite` / `.lbm` | **on:** `art.draw` next to it. **Off:** asks where to save (DRAW cannot write these formats). |
 | `art.ans` / `.asc` / `.bin` / `.xb` / `.txt` / `.nfo` / `.diz` (a TEXTMODE layer) | Either way: the text art itself (see *Saving text art*). |
 
@@ -239,6 +241,34 @@ The format is versioned for forward compatibility — newer DRAW builds still re
 | **ICO** | Windows Icon (multi-resolution). |
 | **QOI** | Modern lossless [Quite OK Image](https://qoiformat.org/) format. |
 
+### Netpbm: pictures any program can read
+
+`.ppm` (color), `.pgm` (gray), `.pbm` (black and white) and `.pam` (color with transparency) are the simplest picture files there are: a few numbers, then the pixels. That makes them handy when you write a program, in any language, that has to read or make a picture. DRAW opens them (`.pnm` too), saves them, and has them in **File > EXPORT... > COMMON**.
+
+- **PLAIN TEXT** writes the numbers as text. A `.pbm` as text shows the picture itself in 0s and 1s. A text file you open and save again stays text.
+- **UNDER CLEAR**: `.ppm`, `.pgm` and `.pbm` have no transparency. This is the color put under see-through pixels: WHITE, BLACK, MAGENTA or your BG color. `.pam` needs none.
+- **BLACK + WHITE** (`.pbm`): by brightness, with **WHITE FROM %** as the limit, or dithered.
+
+A `.ppm` as text is `P3`, the width and height, the highest value, then red, green and blue for each pixel. This is all it takes to show one in QB64:
+
+```basic
+OPEN "SHIP.ppm" FOR INPUT AS #1
+LINE INPUT #1, magic$ ' P3
+INPUT #1, w, h, top
+SCREEN _NEWIMAGE(w, h, 32)
+FOR y = 0 TO h - 1
+    FOR x = 0 TO w - 1
+        INPUT #1, r, g, b
+        PSET (x, y), _RGB32(r, g, b)
+    NEXT x
+NEXT y
+CLOSE #1
+```
+
+From the command line: `DRAW ship.png --export ship.ppm --export-set PLAIN=1 --export-set UNDER=MAGENTA`. For `.pbm`: `BW=LEVEL`, `FS` or `BAYER4`, and `BW_LEVEL=1` to `100`.
+
+`SAMPLES/NETPBM` has a small ship in each kind.
+
 <div class="page-break"></div>
 
 ### QB64 Source Code Export
@@ -269,7 +299,7 @@ The signature feature: export your artwork as a self-contained `.bas` program. T
 | --- | --- |
 | **PRESET** | Pick one of your presets to load it; **SAVE…** asks for a name and keeps every choice below; **DELETE** removes the one picked (it asks first). |
 | **LAYERS TO EXPORT** | **ALL**, **VISIBLE** (its eye on and every group above it shown) or **NAMED** (only layers you renamed — not the automatic `Layer 3`). Group rows have no pixels of their own: their layers are exported, and the group gives `@GROUP@` and folders. **TRIM TO CONTENT** (on) makes each file just the layer's pixels, and `@POS_X@` / `@POS_Y@` say where it sat; off, every file is the whole canvas. **SKIP EMPTY** (on) writes nothing for a layer with no pixels. **RENDER BLEND MODES** (on) exports each layer as you see it: its opacity, and its groups', in the file's transparency, and its blend mode worked out against the layers below it. Stacked in order with no blend mode — in a game engine, a web page, or the generated `.bas` — the files look exactly like your picture. Off, each file holds the layer's own pixels. |
-| **FILE TYPE** | **PNG**, **GIF**, **DRAW** (a `.draw` holding that layer alone, the whole canvas, at 100 %) or **OTHER**: BMP, JPG, TGA, HDR, ICO, QOI. |
+| **FILE TYPE** | **PNG**, **GIF**, **DRAW** (a `.draw` holding that layer alone, the whole canvas, at 100 %) or **OTHER**: BMP, JPG, TGA, HDR, ICO, QOI, PPM, PGM, PBM, PAM. |
 | **SOURCE** (under FILE TYPE) | **A QB64 PROGRAM (.BAS)** also writes `@DOC_NAME@.bas`, a QB64-PE program that puts the picture back together, each layer at its place, bottom up. **$EMBED** builds the images into the program, **DATA** holds the pixels in DATA lines (no image files needed — the only choice for the DRAW type), **SIDECAR** loads the exported files from beside it. |
 | **FILE NAMING** | **LAYER NAME**, or **CUSTOM** with a template. Click a word under it to add it: `@DOC_NAME@ @GROUP@ @LAYER@ @WIDTH@ @HEIGHT@ @POS_X@ @POS_Y@ @MAG_PERC@ @INDEX@`. Characters a file name can't hold become `_`; a name used twice gets `-2`, `-3`. |
 | **MAGNIFICATION** | Any number of 50 %, 100 %, 200 %, 300 % and a CUSTOM 25–1000 % (nearest neighbour, so pixels stay sharp). Each one is a full set of files; with more than one, and no `@MAG_PERC@` in the name, `-100`, `-200`… is added. |

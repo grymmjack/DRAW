@@ -148,7 +148,7 @@ hp_read
 (( H_VIS != 0 && H_RA > 1 )) && pass "floating, it still lists ($H_RA rows)" || fail "floating: vis $H_VIS, $H_RA rows"
 screenshot "history-palette-float"
 dk_p history
-click $(( P_FX + P_FW - 6 )) $(( P_FY + 3 )); wait_for 0.8 "close"; dk_park; dk_settle
+click $(( P_FX + P_FW - 6 )) $(( P_FY + 11 )); wait_for 0.8 "close"; dk_park; dk_settle
 dk_p history
 (( P_SHOWN == 0 )) && pass "its [x] closes it" || fail "the [x] did not close it (shown $P_SHOWN)"
 pcmd "View: History"

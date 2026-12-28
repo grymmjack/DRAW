@@ -10,7 +10,7 @@ END FUNCTION
 SUB TMH_toggle ()
     CFG.TEXTMODE_HELP% = _NEGATE CFG.TEXTMODE_HELP%
     IF CFG.TEXTMODE_HELP% THEN
-        IF DPANEL(DP_TMHELP).fl _ANDALSO (TMH.unplaced _ORELSE DPANEL(DP_TMHELP).fw < PSURF_v%(DP_TMHELP, TMH_MIN_W) + 8) THEN TMH_place
+        TMH.fitFor = "": TMH_auto
         WZ_raise DP_TMHELP
     END IF
     CONFIG_save
@@ -18,7 +18,7 @@ SUB TMH_toggle ()
 END SUB
 
 FUNCTION TMH_name$ (i AS INTEGER)
-    TMH_name$ = VEC_word$("TYPING COLORS BLOCK STAMPS PAGE", i - 1)
+    TMH_name$ = VEC_word$("TYPING COLORS MARK BLOCK STAMP PLACE PAGE", i - 1)
 END FUNCTION
 
 ''
@@ -31,10 +31,28 @@ FUNCTION TMH_k$ (sl AS INTEGER)
 END FUNCTION
 
 ''
+' Slots a to b as a row's keys: "F1|..|F12", the second without the Ctrl+Alt ... they share.
+FUNCTION TMH_to$ (a AS INTEGER, b AS INTEGER)
+    DIM p AS INTEGER, k AS STRING, k2 AS STRING
+    k = TMH_k$(a): k2 = TMH_k$(b)
+    p = _INSTRREV(k, "+")
+    IF p > 1 _ANDALSO p < LEN(k) _ANDALSO LEFT$(k, p) = LEFT$(k2, p) THEN k2 = MID$(k2, p + 1)
+    TMH_to$ = k + "|..|" + k2
+END FUNCTION
+
+''
+' The id of the next row of the section being made (TMH_measure% reads where it went).
+FUNCTION TMH_row_id$ (isHead AS INTEGER)
+    TMH_RN(TMH.sec) = _MIN(TMH_ROWS, TMH_RN(TMH.sec) + 1)
+    TMH_RS(TMH.sec, TMH_RN(TMH.sec)) = isHead
+    TMH_row_id$ = " id='R" + _TOSTR$(TMH.sec) + "_" + _TOSTR$(TMH_RN(TMH.sec)) + "'"
+END FUNCTION
+
+''
 ' One row: its keys ("|" between them) and what they do.
 FUNCTION TMH_row$ (keys AS STRING, does AS STRING)
     DIM h AS STRING, i AS INTEGER, k AS STRING
-    h = "<div class='r'><div class='k'>"
+    h = "<div class='r'" + TMH_row_id$(FALSE) + "><div class='k'>"
     i = 1: k = EXPL_item$(keys, i)
     DO WHILE LEN(k)
         IF k = ".." THEN h = h + "<div class='to'>..</div>" ELSE h = h + "<div class='key'>" + SETUX_html$(k) + "</div>"
@@ -44,33 +62,36 @@ FUNCTION TMH_row$ (keys AS STRING, does AS STRING)
 END FUNCTION
 
 FUNCTION TMH_sub$ (t AS STRING)
-    TMH_sub$ = "<div class='s'>" + t + "</div>"
+    TMH_sub$ = "<div class='s'" + TMH_row_id$(TRUE) + ">" + t + "</div>"
 END FUNCTION
 
 FUNCTION TMH_section$ (i AS INTEGER)
     DIM h AS STRING
+    TMH.sec = i: TMH_RN(i) = 0
     h = "<div class='sec' id='S" + _TOSTR$(i) + "'><div class='h'>" + TMH_name$(i) + "</div>"
     SELECT CASE i
         CASE 1
             h = h + TMH_row$("ARROWS", "MOVE THE CURSOR") + TMH_row$("HOME|END", "START / END OF THE ROW") + TMH_row$("PGUP|PGDN", "A PAGE UP / DOWN")
             h = h + TMH_row$("ENTER", "THE NEXT ROW") + TMH_row$("TAB", "8 COLUMNS ON") + TMH_row$("BACKSPACE", "CLEAR THE CELL ON THE LEFT") + TMH_row$("DELETE", "TAKE THE CELL OUT, THE ROW CLOSES UP") + TMH_row$("INSERT", "INSERT / OVERTYPE")
-            h = h + TMH_row$(TMH_k$(54) + "|..|" + TMH_k$(65), "TYPE THE CHARACTERS OF THE F-KEY SET") + TMH_row$(TMH_k$(32) + "|..|" + TMH_k$(43), "F-KEY SET 1 TO 12") + TMH_row$("ESC", "DONE WITH THE LAYER")
+            h = h + TMH_row$(TMH_to$(54, 65), "TYPE THE CHARACTERS OF THE F-KEY SET") + TMH_row$(TMH_to$(32, 43), "F-KEY SET 1 TO 12") + TMH_row$("ESC", "DONE WITH THE LAYER")
         CASE 2
-            h = h + TMH_row$(TMH_k$(16) + "|..|" + TMH_k$(23), "TEXT COLOR 0 TO 7, TWICE: 8 TO 15") + TMH_row$(TMH_k$(8) + "|..|" + TMH_k$(15), "BACKGROUND 0 TO 7, TWICE: 8 TO 15")
+            h = h + TMH_row$(TMH_to$(16, 23), "TEXT COLOR 0 TO 7, TWICE: 8 TO 15") + TMH_row$(TMH_to$(8, 15), "BACKGROUND 0 TO 7, TWICE: 8 TO 15")
             h = h + TMH_row$(TMH_k$(4) + "|" + TMH_k$(5), "TEXT COLOR BACK / ON") + TMH_row$(TMH_k$(6) + "|" + TMH_k$(7), "BACKGROUND BACK / ON")
             h = h + TMH_row$(TMH_k$(24), "PICK UP THE COLORS OF THE CELL") + TMH_row$(TMH_k$(25), "SWAP TEXT COLOR AND BACKGROUND") + TMH_row$(TMH_k$(69), "GRADIENT ON / OFF, THEN DRAG")
         CASE 3
-            h = h + TMH_sub$("MARK") + TMH_row$("SHIFT+ARROWS", "MARK A BLOCK (OR DRAG)") + TMH_row$(TMH_k$(26), "START, THEN END A BLOCK") + TMH_row$(TMH_k$(27), "MARK EVERYTHING") + TMH_row$("ESC", "LET GO")
+            h = h + TMH_sub$("A BLOCK") + TMH_row$("SHIFT+ARROWS", "MARK A BLOCK (OR DRAG)") + TMH_row$(TMH_k$(26), "START, THEN END A BLOCK") + TMH_row$(TMH_k$(27), "MARK EVERYTHING") + TMH_row$("ESC", "LET GO")
             h = h + TMH_sub$("THEN") + TMH_row$("ARROWS", "MOVE IT, ENTER PUTS IT DOWN") + TMH_row$(TMH_k$(28) + "|" + TMH_k$(30), "COPY / CUT") + TMH_row$(TMH_k$(29), "PASTE")
+        CASE 4
             h = h + TMH_row$("R", "ROTATE") + TMH_row$("X|Y", "FLIP ACROSS / UP AND DOWN") + TMH_row$("F", "FILL WITH THE COLORS") + TMH_row$("E|BACKSPACE", "ERASE") + TMH_row$("U", "PICK UP THE COLORS UNDER THE CURSOR")
             h = h + TMH_row$("G", "GRADIENT ON IT: DRAG") + TMH_row$("W", "SHADOW") + TMH_row$("D", "DIM") + TMH_row$("S", "MAKE A STAMP OF IT")
-            h = h + "<div class='n'>THE LETTERS ALSO WORK WITH ALT: " + TMH_k$(47) + ", " + TMH_k$(25) + ", " + TMH_k$(46) + " ...</div>"
-        CASE 4
+            h = h + "<div class='n'" + TMH_row_id$(FALSE) + ">THE LETTERS ALSO WORK WITH ALT: " + TMH_k$(47) + ", " + TMH_k$(25) + ", " + TMH_k$(46) + " ...</div>"
+        CASE 5
             h = h + TMH_sub$("GET ONE") + TMH_row$(TMH_k$(45), "OF THE MARKED BLOCK") + TMH_row$(TMH_k$(44), "OF WHAT WAS COPIED") + TMH_row$("CLICK", "A SAVED BLOCK ON THE BLOCK TAB")
             h = h + TMH_sub$("TURN IT") + TMH_row$("R", "ROTATE") + TMH_row$("X", "FLIP ACROSS") + TMH_row$("Y", "FLIP UP AND DOWN") + TMH_row$("ARROWS", "MOVE IT")
+        CASE 6
             h = h + TMH_sub$("PUT IT DOWN") + TMH_row$("CLICK|SPACE", "STAMP IT HERE") + TMH_row$("DRAG", "STAMP ALONG THE WAY") + TMH_row$("ENTER", "DONE") + TMH_row$("ESC", "AWAY WITH IT")
-            h = h + TMH_sub$("HOW IT LANDS") + TMH_row$("O", "OVER: COVERS WHAT IS THERE") + TMH_row$("U", "UNDER: ONLY WHERE IT IS EMPTY") + TMH_row$("T", "TRANSPARENT: ITS EMPTY CELLS LET THE PAGE SHOW") + TMH_row$(TMH_k$(66), "OWN COLORS / CURRENT COLORS")
-        CASE 5
+            h = h + TMH_sub$("HOW IT LANDS") + TMH_row$("O", "OVER: COVERS WHAT IS THERE") + TMH_row$("U", "UNDER: ONLY WHERE IT IS EMPTY") + TMH_row$("T", "TRANSPARENT: SEE THROUGH ITS EMPTY CELLS") + TMH_row$(TMH_k$(66), "OWN COLORS / CURRENT COLORS")
+        CASE 7
             h = h + TMH_sub$("ROWS AND COLUMNS") + TMH_row$(TMH_k$(0) + "|" + TMH_k$(1), "PUT A ROW IN / TAKE IT OUT") + TMH_row$(TMH_k$(2) + "|" + TMH_k$(3), "PUT A COLUMN IN / TAKE IT OUT")
             h = h + TMH_sub$("FILE") + TMH_row$(TMH_k$(49), "SAVE") + TMH_row$(TMH_k$(50), "SAVE AS") + TMH_row$(TMH_k$(51), "EXPORT THE BLOCK") + TMH_row$(TMH_k$(52) + "|" + TMH_k$(53), "UNDO / REDO")
     END SELECT
@@ -81,18 +102,20 @@ END FUNCTION
 ' The sections' form for columns w wide: made when a key or the theme changed, laid out
 ' for w, TMH_SY / TMH_SH read. FALSE = it did not load.
 FUNCTION TMH_measure% (w AS INTEGER)
-    DIM keep AS LONG, d AS LONG, fnt AS LONG, h AS STRING, i AS INTEGER, r AS INTEGER, k AS STRING
+    DIM keep AS LONG, d AS LONG, fnt AS LONG, h AS STRING, i AS INTEGER, r AS INTEGER, k AS STRING, kw AS INTEGER
     keep = UX_CUR
     IF UXD_theme_changed%(TMH.gen) THEN TMH.key = ""
     FOR i = 0 TO 69: k = k + TM_key_name$(i) + "|": NEXT i
-    IF TMH.f <= 0 _ORELSE k <> TMH.key THEN
+    kw = _IIF(w >= TMH_WIDE, 118, 88) ' (no key on a second line)
+    IF TMH.f <= 0 _ORELSE k <> TMH.key _ORELSE kw <> TMH.kw THEN
+        TMH.kw = kw
         IF TMH.f > 0 THEN UX_use TMH.f: UX_free: TMH.f = 0
         FOR i = 1 TO TMH_N: h = h + TMH_section$(i): NEXT i
         d = _DEST: fnt = _FONT
         _DEST 0
         TMH.f = UX_load_string%("<style>body { margin: 0; overflow: hidden; } #ALL { display: block; } .sec { display: block; padding-bottom: 8px; } .h { padding-bottom: 1px; margin-bottom: 2px; border-bottom: 1px solid var(--ux-border); color: var(--theme-panel-value-fg); }" + _
             " .s { margin: 4px 0 1px 0; color: var(--ux-dim); } .n { margin-top: 3px; color: var(--ux-dim); } .r { display: flex; flex-direction: row; align-items: flex-start; margin-top: 2px; }" + _
-            " .k { flex: 0 0 88px; width: 88px; display: flex; flex-direction: row; flex-wrap: wrap; } .d { flex: 1 1 0; min-width: 0; padding-top: 1px; } .to { padding: 1px 3px 0 0; }" + _
+            " .k { flex: 0 0 " + _TOSTR$(kw) + "px; width: " + _TOSTR$(kw) + "px; display: flex; flex-direction: row; flex-wrap: wrap; } .d { flex: 1 1 0; min-width: 0; padding-top: 1px; } .to { padding: 1px 3px 0 0; }" + _
             " .key { padding: 0 2px; margin: 0 3px 1px 0; white-space: nowrap; border: 1px solid var(--ux-border); background-color: var(--ux-button); color: var(--ux-fg); }</style><form id='TMH'><div id='ALL'>" + h + "</div></form>")
         _DEST d: _FONT fnt
         TMH.key = k: TMH.colW = 0
@@ -104,6 +127,9 @@ FUNCTION TMH_measure% (w AS INTEGER)
             TMH.colW = w
             UX_size w, 400: r = UX_draw%
             FOR i = 1 TO TMH_N: TMH_SY(i) = UX_box&("S" + _TOSTR$(i), 1): TMH_SH(i) = UX_box&("S" + _TOSTR$(i), 3): NEXT i
+            FOR i = 1 TO TMH_N
+                FOR r = 1 TO TMH_RN(i): TMH_RY(i, r) = UX_box&("R" + _TOSTR$(i) + "_" + _TOSTR$(r), 1): NEXT r
+            NEXT i
             TMH.fullH = TMH_SY(TMH_N) + TMH_SH(TMH_N)
         END IF
         TMH_measure% = TRUE
@@ -128,6 +154,29 @@ FUNCTION TMH_pack& (n AS INTEGER)
     TMH_pack& = h
 END FUNCTION
 
+''
+' Section t in two columns, the higher as low as it goes: that height. TMH.cutY = where the second
+' starts (it stands level with the first row; a heading is never the last of the first).
+FUNCTION TMH_cut& (t AS INTEGER)
+    DIM r AS INTEGER, a AS LONG, h AS LONG, best AS LONG
+    best = TMH_SH(t): TMH.cutY = 0
+    FOR r = 3 TO TMH_RN(t)
+        IF TMH_RS(t, r - 1) = 0 THEN
+            a = TMH_RY(t, r) - TMH_SY(t)
+            h = _MAX(a, TMH_SH(t) - a + TMH_RY(t, 1) - TMH_SY(t))
+            IF h < best THEN best = h: TMH.cutY = TMH_RY(t, r)
+        END IF
+    NEXT r
+    TMH_cut& = best
+END FUNCTION
+
+''
+' The height of the note at the top in a window w wide.
+FUNCTION TMH_note_h% (w AS INTEGER)
+    IF TMH.noteW <> w _ORELSE TMH.tgen <> TMH.gen THEN TMH.noteW = w: TMH.tgen = TMH.gen: TMH_top 0, w, TRUE, FALSE, FALSE
+    TMH_note_h% = TMH.noteM
+END FUNCTION
+
 FUNCTION TMH_tab_h% ()
     TMH_tab_h% = TXP_row_h% + 4
 END FUNCTION
@@ -135,9 +184,13 @@ END FUNCTION
 ''
 ' How the sections go into the window: the fewest columns that show all of them, else tabs.
 SUB TMH_layout ()
-    DIM n AS INTEGER, w AS INTEGER, y AS INTEGER, bot AS INTEGER
+    DIM n AS INTEGER, w AS INTEGER, y AS INTEGER, bot AS INTEGER, half AS INTEGER
     y = TMH.y + DOCK_own_header_u%(DP_TMHELP) + 3: bot = TMH.y + TMH.h - 2
-    TMH.cols = 0: TMH.tabNo = _MAX(1, _MIN(TMH_N, TMH.tabNo))
+    TMH.cols = 0: TMH.cutY = 0: TMH.tabNo = _MAX(1, _MIN(TMH_N, TMH.tabNo))
+    IF TMH_measure%(TMH.w - 8 - TMH_SB_W) = 0 THEN EXIT SUB
+    TMH.noteH = TMH_note_h%(TMH.w - 8)
+    IF bot - y - TMH.noteH - TMH_tab_h% < 100 THEN TMH.noteH = 0 ' (a small window: the keys first)
+    y = y + TMH.noteH
     FOR n = 1 TO TMH_N
         w = (TMH.w - 8 - (n - 1) * TMH_GAP) \ n
         IF w < TMH_COL_W _ANDALSO n > 1 THEN EXIT FOR
@@ -145,63 +198,126 @@ SUB TMH_layout ()
         TMH.contentH = TMH_pack&(n)
         IF TMH.contentH <= bot - y THEN TMH.cols = n: EXIT FOR
     NEXT n
+    IF TMH.noteH _ORELSE TMH.cols = 0 THEN TMH_top y - TMH.noteH, TMH.w - 8, TMH.noteH, TMH.cols = 0, TRUE
     IF TMH.cols = 0 THEN ' tabs
-        IF TMH_measure%(TMH.w - 8 - TMH_SB_W) = 0 THEN EXIT SUB
-        TMH_tabs y
-        y = y + TMH_tab_h% + 3: TMH.contentH = TMH_SH(TMH.tabNo)
+        y = y + TMH_tab_h% + 3
+        w = TMH.w - 8 - TMH_SB_W: half = (w - TMH_GAP) \ 2
+        IF TMH_measure%(w) = 0 THEN EXIT SUB
+        TMH.contentH = TMH_SH(TMH.tabNo)
+        IF TMH.contentH > bot - y _ANDALSO half >= TMH_COL_W THEN
+            IF TMH_measure%(half) = 0 THEN EXIT SUB
+            TMH.contentH = TMH_cut&(TMH.tabNo)
+        END IF
     END IF
     TMH.viewY = y: TMH.viewH = _MAX(1, bot - y)
     TMH.scroll = _MAX(0, _MIN(TMH.contentH - TMH.viewH, TMH.scroll))
 END SUB
 
 ''
-' The tabs at height y, drawn; their boxes for the clicks.
-SUB TMH_tabs (y AS INTEGER)
+' The top of the window at height y, w wide: the note, the tabs, their boxes for the clicks.
+' drawIt FALSE: only measured (TMH.noteM).
+SUB TMH_top (y AS INTEGER, w AS INTEGER, note AS INTEGER, tabs AS INTEGER, drawIt AS INTEGER)
     DIM keep AS LONG, d AS LONG, fnt AS LONG, h AS STRING, i AS INTEGER, k AS INTEGER, r AS INTEGER, img AS LONG
     keep = UX_CUR: d = _DEST: fnt = _FONT
     IF TMH.tf > 0 THEN UX_use TMH.tf: UX_free: TMH.tf = 0
-    h = "<style>body { margin: 0; overflow: hidden; } .tab { flex: 1 1 auto; height: " + _TOSTR$(TMH_tab_h% - 1) + "px; padding: 2px 1px 0 1px; text-align: center; white-space: nowrap; border-bottom: 2px solid var(--ux-border); }" + _
-        " .tab.at { background-color: var(--theme-panel-button-hover-bg); color: var(--theme-panel-button-hover-fg); } .tab.on { border-bottom-color: var(--ux-accent); background-color: var(--theme-panel-button-on-bg); color: var(--theme-panel-button-on-fg); }</style><form id='TMHT'><div style='display: flex; flex-direction: row'>"
-    FOR i = 1 TO TMH_N
-        h = h + "<div class='tab" + _IIF(i = TMH.tabNo, " on", _IIF(i = TMH.tabHover, " at", "")) + "' id='T" + _TOSTR$(i) + "'>" + TMH_name$(i) + "</div>"
-    NEXT i
+    h = "<style>body { margin: 0; overflow: hidden; } #NOTE { display: block; padding: 0 0 4px 0; color: var(--ux-dim); } .tab { flex: 1 1 auto; height: " + _TOSTR$(TMH_tab_h% - 1) + "px; padding: 2px 1px 0 1px; text-align: center; white-space: nowrap; border-bottom: 2px solid var(--ux-border); }" + _
+        " .tab.at { background-color: var(--theme-panel-button-hover-bg); color: var(--theme-panel-button-hover-fg); } .tab.on { border-bottom-color: var(--ux-accent); background-color: var(--theme-panel-button-on-bg); color: var(--theme-panel-button-on-fg); }</style><form id='TMHT'>"
+    IF note THEN h = h + "<div id='NOTE'>MOVE THIS HELP, CLOSE IT, OR KEEP IT OPEN AS A REFERENCE. DRAG THE CANVAS WITH THE MIDDLE MOUSE BUTTON TO MAKE ROOM FOR BOTH.</div>"
+    h = h + "<div style='display: flex; flex-direction: row'>"
+    IF tabs THEN
+        FOR i = 1 TO TMH_N
+            h = h + "<div class='tab" + _IIF(i = TMH.tabNo, " on", _IIF(i = TMH.tabHover, " at", "")) + "' id='T" + _TOSTR$(i) + "'>" + TMH_name$(i) + "</div>"
+        NEXT i
+    END IF
     _DEST 0
     TMH.tf = UX_load_string%(h + "</div></form>")
     _DEST d: _FONT fnt
     IF TMH.tf <= 0 THEN TMH.tf = 0
     IF TMH.tf THEN
-        UX_use TMH.tf: UX_size TMH.w - 8, TMH_tab_h%: r = UX_draw%
-        FOR i = 1 TO TMH_N
-            FOR k = 0 TO 3: TMH_TB(i, k) = UX_box&("T" + _TOSTR$(i), k): NEXT k
-            TMH_TB(i, 0) = TMH_TB(i, 0) + TMH.x + 4: TMH_TB(i, 1) = TMH_TB(i, 1) + y
-        NEXT i
-        img = UX_image&
-        IF img < -1 THEN _PUTIMAGE (TMH.x + 4, y), img
+        UX_use TMH.tf: UX_size w, 200: r = UX_draw%
+        IF note THEN TMH.noteM = UX_box&("NOTE", 3)
+        IF drawIt THEN
+            k = _IIF(note, TMH.noteM, 0) + _IIF(tabs, TMH_tab_h%, 0)
+            UX_size w, _MAX(1, k): r = UX_draw%
+            IF tabs THEN
+                FOR i = 1 TO TMH_N
+                    FOR k = 0 TO 3: TMH_TB(i, k) = UX_box&("T" + _TOSTR$(i), k): NEXT k
+                    TMH_TB(i, 0) = TMH_TB(i, 0) + TMH.x + 4: TMH_TB(i, 1) = TMH_TB(i, 1) + y
+                NEXT i
+            END IF
+            img = UX_image&
+            IF img < -1 THEN _PUTIMAGE (TMH.x + 4, y), img
+        END IF
     END IF
     IF keep > 0 THEN UX_use keep
 END SUB
 
 ''
-' Its place when an arrangement has none: floating, in the middle of the canvas, as large
-' as shows every section if the window has the room.
+' Until the user moves or sizes it, its size and place are TMH_place's: as it opens, and again when
+' its Scale or the window's size changed.
+SUB TMH_auto ()
+    DIM k AS STRING
+    IF DPANEL(DP_TMHELP).fl = 0 _ORELSE DPANEL(DP_TMHELP).slot <> 0 THEN EXIT SUB
+    IF CFG.TEXTMODE_HELP_PLACED% _ANDALSO TMH.unplaced = 0 _ANDALSO DPANEL(DP_TMHELP).fw >= PSURF_v%(DP_TMHELP, TMH_MIN_W) THEN EXIT SUB
+    k = _TOSTR$(PSURF_kf!(DP_TMHELP)) + "|" + _TOSTR$(PSURF_ds%) + "|" + _TOSTR$(SCRN.w&) + "|" + _TOSTR$(SCRN.h&)
+    IF k = TMH.fitFor _ANDALSO TMH.unplaced = 0 THEN EXIT SUB
+    TMH_place
+    TMH.fitFor = k
+END SUB
+
+''
+' As large as its longest tab needs, nothing on a second line and nothing to scroll; with no room for
+' that height its long tabs go in two columns. In the middle of the canvas as it shows.
 SUB TMH_place ()
-    DIM n AS INTEGER, w AS LONG, h AS LONG, u AS INTEGER, okN AS INTEGER, t AS INTEGER
-    t = DOCK_TITLE_H + 12
-    FOR n = 2 TO TMH_N
-        u = TMH_COL_W
-        IF TMH_measure%(u) = 0 THEN EXIT FOR
-        w = PSURF_v%(DP_TMHELP, n * (u + 8) + (n - 1) * TMH_GAP + 8) + 2
-        h = PSURF_v%(DP_TMHELP, TMH_pack&(n) + t) + 2 + DOCK_FLOAT_GRIP_H
-        IF w <= SCRN.w& * 3 \ 4 _ANDALSO h <= SCRN.h& * 3 \ 4 THEN okN = n: EXIT FOR
-    NEXT n
-    IF okN = 0 THEN w = _MIN(SCRN.w& * 3 \ 4, PSURF_v%(DP_TMHELP, TMH_COL_W + 60)): h = _MIN(SCRN.h& * 3 \ 4, PSURF_v%(DP_TMHELP, 260))
-    TMH.unplaced = FALSE: DPANEL(DP_TMHELP).fl = TRUE
+    DIM w AS LONG, h AS LONG, u AS INTEGER, lo AS INTEGER, hi AS INTEGER, i AS INTEGER, best AS LONG, top AS INTEGER, need AS LONG, two AS INTEGER
+    DIM l AS INTEGER, t AS INTEGER, r AS INTEGER, b AS INTEGER, cx AS LONG, cy AS LONG, x2 AS LONG, y2 AS LONG
+    ZOOM_viewport_rect l, t, r, b
+    ' the narrowest that breaks no line
+    lo = TMH_WIDE: hi = 420
+    IF TMH_measure%(hi) = 0 THEN EXIT SUB
+    best = TMH.fullH
+    DO WHILE lo < hi
+        u = (lo + hi) \ 2
+        IF TMH_measure%(u) = 0 THEN EXIT SUB
+        IF TMH.fullH <= best THEN hi = u ELSE lo = u + 1
+    LOOP
+    FOR two = 0 TO 1
+        u = hi: IF two THEN u = 2 * hi + TMH_GAP
+        u = _MIN(u, PSURF_u%(DP_TMHELP, r - l - 9) - 8 - TMH_SB_W)
+        IF two THEN i = (u - TMH_GAP) \ 2 ELSE i = u
+        IF two _ANDALSO i < TMH_COL_W THEN EXIT FOR ' (no room for two: it scrolls)
+        IF TMH_measure%(i) = 0 THEN EXIT SUB
+        top = DOCK_TITLE_H + 3 + TMH_note_h%(u + TMH_SB_W) + TMH_tab_h% + 3
+        need = 0
+        FOR i = 1 TO TMH_N
+            IF two THEN need = _MAX(need, TMH_cut&(i)) ELSE need = _MAX(need, TMH_SH(i))
+        NEXT i
+        w = PSURF_v%(DP_TMHELP, u + 8 + TMH_SB_W) + 2
+        h = PSURF_v%(DP_TMHELP, top + need + 3) + DOCK_FLOAT_GRIP_H + 1
+        IF h <= b - t - 7 THEN EXIT FOR
+    NEXT two
+    h = _MIN(h, b - t - 7)
+    ' the middle of what shows of the canvas
+    cx = (SCRN.w& - CLNG(SCRN.canvasW& * SCRN.zoom! * PXV_X!)) \ 2 + SCRN.offsetX% + SCRN.panelShiftX%: x2 = cx + SCRN.canvasW& * SCRN.zoom! * PXV_X!
+    cy = (SCRN.h& - CLNG(SCRN.canvasH& * SCRN.zoom! * PXV_Y!)) \ 2 + SCRN.offsetY% + SCRN.panelShiftY%: y2 = cy + SCRN.canvasH& * SCRN.zoom! * PXV_Y!
+    cx = _MAX(cx, l): x2 = _MIN(x2, r): cy = _MAX(cy, t): y2 = _MIN(y2, b)
+    IF x2 <= cx _ORELSE y2 <= cy THEN cx = l: x2 = r: cy = t: y2 = b ' (none of it shows)
+    TMH.unplaced = FALSE: TMH.scroll = 0
     DPANEL(DP_TMHELP).fw = w: DPANEL(DP_TMHELP).fh = h
-    DPANEL(DP_TMHELP).fx = _MAX(0, (SCRN.w& - w) \ 2): DPANEL(DP_TMHELP).fy = _MAX(0, (SCRN.h& - h) \ 2)
+    DPANEL(DP_TMHELP).fx = _MAX(l, _MIN(r - w + 1, (cx + x2 - w) \ 2)): DPANEL(DP_TMHELP).fy = _MAX(t, _MIN(b - h + 1, (cy + y2 - h) \ 2))
+    DOCK_redraw
+END SUB
+
+''
+' h rows of the sections' image from row sy, at column x and height y of what scrolls: the part in view.
+SUB TMH_put (img AS LONG, x AS INTEGER, y AS LONG, sy AS LONG, h AS LONG)
+    DIM a AS LONG, b AS LONG
+    a = _MAX(0, TMH.scroll - y): b = _MIN(h, TMH.scroll + TMH.viewH - y)
+    IF b > a THEN _PUTIMAGE (x, TMH.viewY + y + a - TMH.scroll), img, , (0, sy + a)-(TMH.colW - 1, sy + b - 1)
 END SUB
 
 SUB TMH_render ()
-    DIM oldFont AS LONG, keep AS LONG, img AS LONG, i AS INTEGER, x AS INTEGER, r AS INTEGER, y0 AS LONG, h AS LONG, th AS INTEGER, sx AS INTEGER, thY AS INTEGER
+    DIM oldFont AS LONG, keep AS LONG, img AS LONG, i AS INTEGER, x AS INTEGER, r AS INTEGER, y0 AS LONG, th AS INTEGER, sx AS INTEGER, thY AS INTEGER
     DIM y(1 TO TMH_N) AS LONG
     IF TMH.visible = 0 _ORELSE TMH.w <= 0 _ORELSE TMH.h <= 0 THEN EXIT SUB
     oldFont = _FONT
@@ -215,8 +331,13 @@ SUB TMH_render ()
         img = UX_image&
         IF img < -1 THEN
             IF TMH.cols = 0 THEN
-                h = _MIN(TMH_SH(TMH.tabNo) - TMH.scroll, TMH.viewH): y0 = TMH_SY(TMH.tabNo) + TMH.scroll
-                IF h > 0 THEN _PUTIMAGE (TMH.x + 4, TMH.viewY), img, , (0, y0)-(TMH.colW - 1, y0 + h - 1)
+                y0 = TMH_SY(TMH.tabNo): r = TMH_SH(TMH.tabNo)
+                IF TMH.cutY THEN
+                    TMH_put img, TMH.x + 4, 0, y0, TMH.cutY - y0
+                    TMH_put img, TMH.x + 4 + TMH.colW + TMH_GAP, TMH_RY(TMH.tabNo, 1) - y0, TMH.cutY, y0 + r - TMH.cutY
+                ELSE
+                    TMH_put img, TMH.x + 4, 0, y0, r
+                END IF
             ELSE
                 FOR i = 1 TO TMH_N
                     x = TMH.x + 4 + (TMH_SC(i) - 1) * (TMH.colW + TMH_GAP)
@@ -277,10 +398,10 @@ FUNCTION TMH_wheel% (inX AS INTEGER, inY AS INTEGER, delta AS INTEGER)
 END FUNCTION
 
 ''
-' QA: "TMH vis x y w h cols tab scroll contentH viewH", a "TMHT i x y w h" line a tab.
+' QA: "TMH vis x y w h cols tab scroll contentH viewH noteH two", a "TMHT i x y w h" line a tab.
 FUNCTION TMH_dump$ ()
     DIM d AS STRING, i AS INTEGER
-    d = "TMH" + DOCK_n$(TMH.visible) + DOCK_n$(TMH.x) + DOCK_n$(TMH.y) + DOCK_n$(TMH.w) + DOCK_n$(TMH.h) + DOCK_n$(TMH.cols) + DOCK_n$(TMH.tabNo) + DOCK_n$(TMH.scroll) + DOCK_n$(TMH.contentH) + DOCK_n$(TMH.viewH) + CHR$(10)
+    d = "TMH" + DOCK_n$(TMH.visible) + DOCK_n$(TMH.x) + DOCK_n$(TMH.y) + DOCK_n$(TMH.w) + DOCK_n$(TMH.h) + DOCK_n$(TMH.cols) + DOCK_n$(TMH.tabNo) + DOCK_n$(TMH.scroll) + DOCK_n$(TMH.contentH) + DOCK_n$(TMH.viewH) + DOCK_n$(TMH.noteH) + DOCK_n$(TMH.cutY <> 0) + CHR$(10)
     IF TMH.visible _ANDALSO TMH.cols = 0 THEN
         FOR i = 1 TO TMH_N: d = d + "TMHT" + DOCK_n$(i) + DOCK_n$(TMH_TB(i, 0)) + DOCK_n$(TMH_TB(i, 1)) + DOCK_n$(TMH_TB(i, 2)) + DOCK_n$(TMH_TB(i, 3)) + CHR$(10): NEXT i
     END IF

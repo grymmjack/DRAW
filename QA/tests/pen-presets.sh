@@ -15,11 +15,13 @@
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE PEN_PANEL_VISIBLE=1
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
+source "$DRAW_ROOT/QA/box-lib.sh"
 info "=== Pen Control presets ==="
 dk_begin
 # DRAW's own data folder (OS-native: ~/.local/share/DRAW, ~/Library/Application Support/DRAW,
 # %APPDATA%...) - the XDG path alone was Linux-only (Windows farm 2026-11-19: "0 of 11 copied")
-PDIR=$("$DRAW_BIN" --dir-data 2>/dev/null | tr -d '\r' | tail -1)
+# (the harness starts DRAW with a data folder of its own, XDG_DATA_HOME/DRAW: on Windows DRAW is told by DRAW_DATA_DIR)
+PDIR=$([[ -n "${XDG_DATA_HOME:-}" && -z "${DRAW_DATA_DIR:-}" ]] && export DRAW_DATA_DIR="$(dk_native "$XDG_DATA_HOME/DRAW")"; "$DRAW_BIN" --dir-data 2>/dev/null | tr -d '\r' | tail -1)
 [[ -n "$PDIR" ]] && command -v cygpath >/dev/null && PDIR=$(cygpath -u "$PDIR")
 PDIR="${PDIR:-${XDG_DATA_HOME:-$HOME/.local/share}/DRAW}/PEN-PRESETS"
 rm -f "$PDIR/QA Pen ZZ.pen" "$PDIR/QA Pen YY.pen"
@@ -37,7 +39,8 @@ pmenu() { # open the presets menu: M_* + the DMENUR rows
 rowv() { awk -v t="$1" '$1=="DMENUR" && $3==t {print $6; exit}' "$DK_DUMP"; } # checked flag of the row with value t
 # a preset's menu value: 100 + its place in the list (A-Z, case-blind, as PENPR_scan sorts)
 pidx() { local i; i=$(command ls "$PDIR" 2>/dev/null | grep -i '\.pen$' | sed 's/\.[pP][eE][nN]$//' | awk '{print tolower($0) "\t" $0}' | LC_ALL=C sort | cut -f2 | grep -nxF "$1" | cut -d: -f1); [[ -n "$i" ]] && echo $(( 100 + i )); }
-answer() { wait_for 1.0 "dialog"; if [[ -n "$1" ]]; then type_text "$1"; wait_for 0.4 "typed"; key Return Return; else key Return; fi; wait_for 1.0 "answered"; dk_park; dk_settle; }
+answer() { # (the box is there before anything is typed: a slow machine opens it later)
+    bx_wait '*'; if [[ -n "$1" ]]; then key ctrl+a; type_text "$1"; wait_for 0.4 "typed"; is_v="$(bx_v BOXV)"; [[ "$is_v" == "$1" ]] && pass "the name is in the box: $1" || fail "the box holds '$is_v', not '$1' ($(bx_v BOXH))"; screenshot "pen-presets-name"; key Return Return; else key Return; fi; bx_gone; wait_for 1.0 "answered"; dk_park; dk_settle; }
 
 # --- the menu --------------------------------------------------------------------
 pmenu

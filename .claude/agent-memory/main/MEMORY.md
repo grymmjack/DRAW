@@ -193,3 +193,4 @@
 - [ImageMagick AE gives fractions](imagemagick-ae-fraction.md) — [Linux] one px = 0.665: never cut at the dot; exact count = ae() in marquee-keeps-paint-in.sh
 - [ANSI interpreter rules](ansi-interpreter-rules.md) — wrap / clear / ansimation detection, both interpreters the same, checked against kaleidotron
 - [Machine formats of EXPORT](retro-machine-formats.md) — [Linux] emulator check script, gray dither, files beside; what is unconfirmed
+- [True pixel shape](true-pixel-shape.md) — two view scales PXV_X / PXV_Y; what stays in pixels on purpose; QA helpers
