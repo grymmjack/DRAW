@@ -36,7 +36,24 @@ static bool rft_exact(const std::vector<std::set<uint32_t>> &cs, int np, int nc,
     }
     return false;
 }
-static rft_set rft_make(const rfm_fmt &f, const std::vector<rfm_c3> &src, const rfm_s &o, int aw, int ah, int np, int nc, bool shared, const rfx_snap &snap) {
+// Few colors (the NES's 54): one entry of a palette after the other becomes whatever color of the machine lowers
+// the whole picture's error, until none does. s: a pixel's nearest machine color; the cells follow.
+static void rft_refine(rft_set &r, const std::vector<uint32_t> &s, const std::vector<uint32_t> &all, bool shared, int N, const std::function<int(size_t)> &cellAt) {
+    std::vector<uint32_t> hw(all); std::sort(hw.begin(), hw.end()); hw.erase(std::unique(hw.begin(), hw.end()), hw.end()); int H = (int)hw.size(), np = r.np; auto no = [&](uint32_t c) { auto i = std::lower_bound(hw.begin(), hw.end(), c); return i == hw.end() || *i != c ? 0 : (int)(i - hw.begin()); };
+    rfm_pal P; P.set(hw.data(), H); std::vector<float> d((size_t)H * H); for (int i = 0; i < H * H; i++) d[i] = rfm_d(P.sp[i / H], P.sp[i % H]);
+    std::vector<int> h((size_t)N * H, 0); for (size_t i = 0; i < s.size(); i++) h[(size_t)cellAt(i) * H + no(s[i])]++; std::vector<std::vector<std::pair<int, int>>> L(N); for (int c = 0; c < N; c++) for (int k = 0; k < H; k++) if (h[(size_t)c * H + k]) L[c].push_back({k, h[(size_t)c * H + k]});
+    std::vector<std::vector<int>> q(np); for (int p = 0; p < np; p++) { for (uint32_t c : r.pal[p]) q[p].push_back(no(c)); while ((int)q[p].size() < r.nc) q[p].push_back(q[p].back()); }
+    typedef std::vector<std::vector<float>> E; auto err = [&](const std::vector<int> &w, std::vector<float> &e) { float m[256]; for (int k = 0; k < H; k++) { m[k] = 1e30f; for (int j : w) m[k] = std::min(m[k], d[(size_t)k * H + j]); } e.assign(N, 0); for (int c = 0; c < N; c++) for (auto &t : L[c]) e[c] += m[t.first] * t.second; };
+    auto sum = [&](const E &e) { double t = 0; for (int c = 0; c < N; c++) { float b = e[0][c]; for (int p = 1; p < np; p++) b = std::min(b, e[p][c]); t += b; } return t; };
+    E e(np); for (int p = 0; p < np; p++) err(q[p], e[p]); double best = sum(e); bool any = true;
+    for (int it = 0; it < 12 && any; it++) { any = false;
+        for (int p = shared ? -1 : 0; p < np; p++) for (int j = p < 0 ? 0 : shared; j < (p < 0 ? 1 : r.nc); j++) { int was = q[p < 0 ? 0 : p][j], to = was; E keep = e, eb = e; // p = -1: the color all of them share
+            for (int k = 0; k < H; k++) if (k != was) { if (p < 0) for (int w = 0; w < np; w++) q[w][0] = k, err(q[w], e[w]); else q[p][j] = k, err(q[p], e[p]); double t = sum(e); if (t < best * .9999) best = t, to = k, eb = e; e = keep; }
+            if (p < 0) for (int w = 0; w < np; w++) q[w][0] = to; else q[p][j] = to; e = eb; any |= to != was; } }
+    for (int p = 0; p < np; p++) { r.pal[p].clear(); for (int k : q[p]) r.pal[p].push_back(hw[k]); std::sort(r.pal[p].begin() + shared, r.pal[p].end(), rfx_darker); }
+    for (int c = 0; c < N; c++) { int b = 0; for (int p = 1; p < np; p++) if (e[p][c] < e[b][c]) b = p; r.cell[c] = (uint8_t)b; }
+}
+static rft_set rft_make(const rfm_fmt &f, const std::vector<rfm_c3> &src, const rfm_s &o, int aw, int ah, int np, int nc, bool shared, const rfx_snap &snap, const std::vector<uint32_t> *all = 0) {
     rft_set r; r.w = f.w; r.h = f.h; r.aw = aw; r.ah = ah; r.np = np; r.nc = nc; int cw = f.w / aw, chh = (f.h + ah - 1) / ah, N = cw * chh; r.cell.assign(N, 0); auto cellAt = [&](size_t i) { return (int)(i / f.w / ah * cw + i % f.w / aw); };
     std::map<uint32_t, uint32_t> memo; std::vector<uint32_t> s(src.size()); std::vector<std::set<uint32_t>> cs(N); for (size_t i = 0; i < src.size(); i++) { uint32_t c = rfm_int_of(src[i]); auto q = memo.find(c); if (q == memo.end()) q = memo.insert({c, snap(c)}).first; s[i] = q->second; if (cs[cellAt(i)].size() < 65) cs[cellAt(i)].insert(s[i]); }
     if (!rft_exact(cs, np, nc, shared, r.pal)) {
@@ -50,6 +67,7 @@ static rft_set rft_make(const rfm_fmt &f, const std::vector<rfm_c3> &src, const 
             std::vector<float> e((size_t)N * np, 0); for (size_t i = 0; i < src.size(); i++) for (int p = 0; p < np; p++) { float d = 1e30f; for (auto &q : P[p].sp) d = std::min(d, rfm_d(q, sp[i])); e[(size_t)cellAt(i) * np + p] += d; }
             for (int c = 0; c < N; c++) for (int p = 0; p < np; p++) if (e[(size_t)c * np + p] < e[(size_t)c * np + r.cell[c]]) r.cell[c] = (uint8_t)p;
         }
+        if (all) rft_refine(r, s, *all, shared, N, [&](size_t i) { return cellAt(i); });
         for (int c = 0; c < N; c++) { auto &p = r.pal[r.cell[c]]; for (uint32_t q : cs[c]) if (std::find(p.begin(), p.end(), q) == p.end()) { rfm_mark(f, c % cw * aw, c / cw * ah, aw, std::min(ah, f.h - c / cw * ah)); break; } }
     } else for (int c = 0; c < N; c++) for (size_t p = r.pal.size(); p-- > 0;) { bool in = true; for (uint32_t q : cs[c]) in &= std::find(r.pal[p].begin(), r.pal[p].end(), q) != r.pal[p].end(); if (in) r.cell[c] = (uint8_t)p; }
     r.pal.resize(np, r.pal[0]); std::vector<rfm_pal> P(np); for (int p = 0; p < np; p++) P[p].set(r.pal[p].data(), (int)r.pal[p].size());
@@ -199,7 +217,7 @@ static bool rft_encode(const rfm_fmt &f, const std::vector<rfm_c3> &src, const r
         rfm_s map; for (int i : m.id) if (m.t.size() > 256) rft_le(map, i); else map += (char)i; said(m, 360); if (as) d = "; 160 x 144, from DRAW: BGP = $E4\n" + rft_asm("db", "$", "Tiles:", b) + rft_asm(m.t.size() > 256 ? "db" : "db", "$", m.t.size() > 256 ? "Map: ; 20 x 18, 2 bytes each" : "Map: ; 20 x 18", map); else { d = b; rfm.more.push_back({".tilemap", map}); } return true;
     }
     if (k == "NES") {
-        std::vector<uint32_t> all; for (uint32_t c : RFT_PNES) all.push_back(c); rft_set r = rft_make(f, src, o, 16, 16, 4, 4, true, rfx_of(all.data(), 64)); rft_show(f, r); rft_map m = rft_tiles(f, r, !rom, false, 0); bool z = rom || m.t.size() > 256; if (z && !rom) m = rft_tiles(f, r, false, false, 0);
+        std::vector<uint32_t> all; for (uint32_t c : RFT_PNES) all.push_back(c); rft_set r = rft_make(f, src, o, 16, 16, 4, 4, true, rfx_of(all.data(), 64), &all); rft_show(f, r); rft_map m = rft_tiles(f, r, !rom, false, 0); bool z = rom || m.t.size() > 256; if (z && !rom) m = rft_tiles(f, r, false, false, 0);
         rfm_s c = rft_bytes(m.t, RFT_NES), n = rft_nes_nam(r, m, z), p = rft_nes_pal(r); if (rom) { d = rft_nes_rom(c, n, p); return true; } if (z) rfm.said = "4 TABLES OF TILES, ONE FOR EVERY 64 LINES"; else said(m, 256);
         if (as) d = "; 256 x 240, from DRAW\n" + rft_asm(".byte", "$", "palette: ; to $3F00", p) + rft_asm(".byte", "$", "map: ; to $2000", n) + rft_asm(".byte", "$", "tiles:", c); else { d = c; rfm.more.push_back({".nam", n}); rfm.more.push_back({".pal", p}); } return true;
     }
