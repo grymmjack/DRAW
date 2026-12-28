@@ -20,9 +20,13 @@ rt() { # EXT SIZE CANVAS [FORMAT]: out, in, out, in: the same picture
     is "$(compare -metric AE "$VX/a-$1.png" "$VX/b-$1.png" null: 2>&1 | cut -d' ' -f1)" 0 ".$1: the same picture again"
 }
 rt pi1 32034 320x200; rt scr 6912 256x192; rt ss4 24617 256x192; rt bb1 20480 320x256; rt hir 8000 240x200; rt vdt '*' 320x250
-rt bmx 77344 320x240 X16-BMX; rt mag '*' 640x400 PC98-MAG; rt tic '*' 240x136; rt nes 32784 256x240; rt chr '*' 256x240
+rt bmx 77344 320x240 X16-BMX; rt prg 38564 320x240 X16-PRG; rt mag '*' 640x400 PC98-MAG; rt tic '*' 240x136; rt nes 32784 256x240; rt chr '*' 256x240
 [[ -s "$VX/chr.nam" && -s "$VX/chr.pal" ]] && pass "a .chr has its .nam and .pal beside it" || fail "nothing beside chr.chr"
 vx_run k "$VX/nes.nes" --export "$VX/k.draw"; grep -aq 'SYSTEM=NES' "$VX/k.draw" && pass "its document is a NES one" || fail "no system in the document"
+# the X16's program and the .bmx it shows
+vx_run x --export-set FORMAT=X16-PRG256 "$VX/in.png" --export "$VX/my_pic.prg"; is "$(vx_rc x) $(qa_fsize "$VX/my_pic.prg") $(qa_fsize "$VX/my_pic.bmx")" "0 591 77344" "an X16 program with its .bmx beside it"
+grep -aq 'MY_PIC.BMX' "$VX/my_pic.prg" && pass "it asks for the .bmx by its name" || fail "no name in my_pic.prg"
+vx_run y "$VX/my_pic.prg" --export "$VX/y.png"; is "$(identify -format '%wx%h' "$VX/y.png" 2>/dev/null)" 320x240 "the program opens as its picture"
 # a palette that is somebody else's stays
 printf 'mine' > "$VX/z.pal"; vx_run z "$VX/in.png" --export "$VX/z.chr"; is "$(vx_rc z) $(cat "$VX/z.pal")" "1 mine" "a .pal that was there: $(vx_said z)"
 vx_run d --export-set FORMAT=CPC1 "$VX/in.png" --export "$VX/d.dsk"; is "$(vx_rc d) $(qa_fsize "$VX/d.dsk")" "0 194816" "an Amstrad disk"

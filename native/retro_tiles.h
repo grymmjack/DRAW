@@ -235,7 +235,7 @@ static bool rft_encode(const rfm_fmt &f, const std::vector<rfm_c3> &src, const r
 }
 static rfm_s rft_beside(const char *ext) { // the file next to the one being read
     for (auto &q : rfm.more) if (q.first == ext && rfm.side == "*") return q.second; rfm_s s; if (rfm.side.empty() || rfm.side == "*") return s;
-    for (int up = 0; up < 2 && s.empty(); up++) { rfm_s n = ext; if (up) for (char &c : n) c = (char)toupper((unsigned char)c); FILE *h = fopen((rfm.side + n).c_str(), "rb"); if (!h) continue; char b[4096]; size_t k; while (s.size() < 65536 && (k = fread(b, 1, sizeof b, h)) > 0) s.append(b, k); fclose(h); } return s;
+    for (int up = 0; up < 2 && s.empty(); up++) { rfm_s n = ext; if (up) for (char &c : n) c = (char)toupper((unsigned char)c); FILE *h = fopen((rfm.side + n).c_str(), "rb"); if (!h) continue; char b[4096]; size_t k; while (s.size() < 200000 && (k = fread(b, 1, sizeof b, h)) > 0) s.append(b, k); fclose(h); } return s;
 }
 static const char *rft_which(const rfm_s &d, const rfm_s &e) {
     size_t n = d.size(); auto has = [&](size_t at) { return n > at + 7 && !d.compare(at, 7, "DRAWPIC"); };

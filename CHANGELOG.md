@@ -6,6 +6,8 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 ## Unreleased
 
+- **The Commander X16 has programs that show the picture** (`.prg`, manual Ch. 27): 16 colors in one file, or 256 with the `.bmx` beside it. Seen in its emulator, dot for dot.
+- Fixed: the X16's 16 color `.bmx` was 640 x 480, more than its video memory holds. Now 640 x 400, and 640 x 480 in 4 colors. Some older `.bmx` files opened as noise.
 - **TEXTMODE HELP opens over the canvas, just large enough for its keys**, at any scale: no scrolling. Move or size it and it opens there from then on. A note at the top says how to keep it beside your art.
 - Fixed: a floating panel's **X** (HISTORY, ACTIONS, LAYERS, TEXTMODE and others) was a few pixels on the edge above the title. Now it is in the title, as large as when the panel is docked.
 - Fixed: the boxes, arrows and layer pictures in the menus were a pixel higher than their text. Now they are level with it.

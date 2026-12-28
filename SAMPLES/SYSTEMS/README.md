@@ -23,6 +23,8 @@ Every row was looked at in that emulator on 2026-12-28 unless it says otherwise.
 | C64, hires | `$R/retro c64 C64/WATERFALL-HIRES.prg` | |
 | C64, disk | `$R/retro c64 C64/WATERFALL.d64` | |
 | C128, 80 columns | `$R/retro c128 C128/WATERFALL.prg` | two windows: the picture is in the 80-column one |
+| Commander X16 | `$R/retro x16 COMMANDER-X16/WATERFALL.prg` | 16 colors, all in one file. `WATERFALL-SHOW256.prg`: 256 colors, it loads the `.bmx` beside it |
+| Commander X16, any `.bmx` | `$R/retro x16 COMMANDER-X16/WATERFALL-256.bmx` | also `WATERFALL-16.bmx` (640 x 400) |
 | VIC-20 | `RETRO_ARGS="-memory 8k" $R/retro vic20 VIC-20/WATERFALL.prg` | needs the 8K expansion |
 | Apple IIGS | `$R/retro iigs APPLE-IIGS/WATERFALL.shr` | |
 | Apple II, hi-res | `$R/retro apple2 APPLE-II/WATERFALL.hgr` | |
@@ -69,7 +71,7 @@ made.
 
 `C64`: `.ami`* `.gg`* · `ATARI-ST`: `.pi2`* `.pi3`* `.pc2`* `.pc3`* · `ATARI-TT` `.pi4`* · `ATARI-FALCON` `.pi7`* ·
 `ATARI-8BIT` `.pic`* · `APPLE-II` `.lgr` `.dlgr` · `APPLE-IIGS` `.3200`* · `MAC` `.mac`* · `TIMEX` `.scr`* · `SAM-COUPE` `.ss4`* ·
-`ORIC`* · `PC-98` and `X68000` `.mag`* · `ARCHIMEDES` · `THOMSON` · `TRS-80` · `MINITEL` · `COMMANDER-X16` · `SIERRA` ·
+`ORIC`* · `PC-98` and `X68000` `.mag`* · `ARCHIMEDES` · `THOMSON` · `TRS-80` · `MINITEL` · `SIERRA` ·
 the tile files (`.chr` `.2bpp` `.4bpp`)
 
 `ZX81/WATERFALL.p` and `COLECOVISION/WATERFALL.col` were seen in RetroDECK's cores: `DEV/retro/emu-shot.sh`.
