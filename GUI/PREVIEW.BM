@@ -561,8 +561,8 @@ SUB PREVIEW_render ()
             END IF
             DIM worldCX AS INTEGER : worldCX% = PREVIEW.followWorldX%
             DIM worldCY AS INTEGER : worldCY% = PREVIEW.followWorldY%
-            DIM srcW    AS INTEGER : srcW% = INT(contentW% / PREVIEW.zoom!)
-            DIM srcH    AS INTEGER : srcH% = INT(contentH% / PREVIEW.zoom!)
+            DIM srcW    AS INTEGER : srcW% = INT(contentW% / PREVIEW_zx!)
+            DIM srcH    AS INTEGER : srcH% = INT(contentH% / PREVIEW_zy!)
             IF srcW% < 1 THEN srcW% = 1
             IF srcH% < 1 THEN srcH% = 1
             srcX1! = worldCX% - (srcW% \ 2)
@@ -580,8 +580,8 @@ SUB PREVIEW_render ()
             ' Inclusive rect convention: srcX2 = srcX1 + srcW - 1.
             ' This fixes the off-by-one that made zoom=1.0 appear slightly zoomed out
             ' (the old formula gave srcX2 = srcX1 + contentW which spans contentW+1 pixels).
-            DIM srcWi   AS INTEGER : srcWi% = INT(contentW% / PREVIEW.zoom!)
-            DIM srcHi   AS INTEGER : srcHi% = INT(contentH% / PREVIEW.zoom!)
+            DIM srcWi   AS INTEGER : srcWi% = INT(contentW% / PREVIEW_zx!)
+            DIM srcHi   AS INTEGER : srcHi% = INT(contentH% / PREVIEW_zy!)
             IF srcWi% < 1 THEN srcWi% = 1
             IF srcHi% < 1 THEN srcHi% = 1
             srcX1! = PREVIEW.panX!
@@ -749,7 +749,7 @@ SUB PREVIEW_render ()
                     NEXT tvI%
                 END IF
             NEXT tvJ%
-        ELSEIF CFG.PREVIEW_AA _ANDALSO (srcX2! - srcX1! + 1 > contentW% + 0.5 _ORELSE srcY2! - srcY1! + 1 > contentH% + 0.5 _ORELSE ABS(PREVIEW.zoom! - INT(PREVIEW.zoom! + 0.5)) > 0.01) THEN
+        ELSEIF CFG.PREVIEW_AA _ANDALSO (srcX2! - srcX1! + 1 > contentW% + 0.5 _ORELSE srcY2! - srcY1! + 1 > contentH% + 0.5 _ORELSE ABS(PREVIEW_zx! - INT(PREVIEW_zx! + 0.5)) > 0.01 _ORELSE ABS(PREVIEW_zy! - INT(PREVIEW_zy! + 0.5)) > 0.01) THEN
             ' SMOOTH on, zoomed out: the pixels averaged, not every Nth one (Rick: ANSI
             ' shading unreadable); at an in-between zoom (132%: 8px cells 10 or 11 px
             ' wide) each pixel the share of the ones it covers - even widths (R4-109).
@@ -1134,8 +1134,8 @@ SUB PREVIEW_mouse_input ()
                     DIM pvCW  AS INTEGER : pvCW% = PREVIEW.w% - pvBw% * 2 - pvPad% * 2
                     DIM pvCH  AS INTEGER : pvCH% = PREVIEW.h% - pvTH% - pvBw% - pvPad% * 2
                     IF pvCW% > 0 AND pvCH% > 0 THEN
-                        DIM pvFitW AS SINGLE : pvFitW! = pvCW% / SCRN.canvasW&
-                        DIM pvFitH AS SINGLE : pvFitH! = pvCH% / SCRN.canvasH&
+                        DIM pvFitW AS SINGLE : pvFitW! = pvCW% / SCRN.canvasW& / PREVIEW_fx!
+                        DIM pvFitH AS SINGLE : pvFitH! = pvCH% / SCRN.canvasH& / PREVIEW_fy!
                         IF pvFitW! < pvFitH! THEN PREVIEW.zoom! = pvFitW! ELSE PREVIEW.zoom! = pvFitH!
                         IF PREVIEW.zoom! < PREVIEW.zoomMin! THEN PREVIEW.zoom! = PREVIEW.zoomMin!
                         IF PREVIEW.zoom! > PREVIEW.zoomMax! THEN PREVIEW.zoom! = PREVIEW.zoomMax!
@@ -1216,13 +1216,13 @@ SUB PREVIEW_mouse_input ()
                             fitImgH& = SCRN.canvasH&
                         END IF
                         IF fitCW% > 0 AND fitCH% > 0 THEN
-                            DIM fitW      AS SINGLE : fitW! = fitCW% / fitImgW&
-                            DIM fitH      AS SINGLE : fitH! = fitCH% / fitImgH&
+                            DIM fitW      AS SINGLE : fitW! = fitCW% / fitImgW& / PREVIEW_fx!
+                            DIM fitH      AS SINGLE : fitH! = fitCH% / fitImgH& / PREVIEW_fy!
                             IF fitW! < fitH! THEN PREVIEW.zoom! = fitW! ELSE PREVIEW.zoom! = fitH!
                             IF PREVIEW.zoom! < PREVIEW.zoomMin! THEN PREVIEW.zoom! = PREVIEW.zoomMin!
                             IF PREVIEW.zoom! > PREVIEW.zoomMax! THEN PREVIEW.zoom! = PREVIEW.zoomMax!
                             ' Center: pan so image center maps to viewport center
-                            DIM vpCanvasW AS SINGLE : vpCanvasW! = fitCW% / PREVIEW.zoom!
+                            DIM vpCanvasW AS SINGLE : vpCanvasW! = fitCW% / PREVIEW_zx!
                             PREVIEW.panX! = (fitImgW& - vpCanvasW!) / 2.0
                             PREVIEW.panY! = 0 ' (anchored at the top: R4-38)
                         ELSE
@@ -1415,8 +1415,8 @@ SUB PREVIEW_mouse_input ()
     IF PREVIEW.panning% AND (MOUSE.B1% OR MOUSE.B3%) THEN
         ' Pan offset is in canvas pixels. Mouse delta is VIEWPORT pixels:
         ' viewport -> native content px (/renderScale) -> canvas px (/zoom).
-        PREVIEW.panX!     = PREVIEW.panOrigX! - ((mx% - PREVIEW.panStartMX%) / pvRS!) / PREVIEW.zoom!
-        PREVIEW.panY!     = PREVIEW.panOrigY! - ((my% - PREVIEW.panStartMY%) / pvRS!) / PREVIEW.zoom!
+        PREVIEW.panX!     = PREVIEW.panOrigX! - ((mx% - PREVIEW.panStartMX%) / pvRS!) / PREVIEW_zx!
+        PREVIEW.panY!     = PREVIEW.panOrigY! - ((my% - PREVIEW.panStartMY%) / pvRS!) / PREVIEW_zy!
         GUI_NEEDS_REDRAW% = TRUE
         FRAME_IDLE%       = FALSE
         EXIT SUB
@@ -1475,11 +1475,11 @@ SUB PREVIEW_mouse_scroll (delta AS INTEGER)
         DIM relX   AS SINGLE  : relX! = lmx! - cx1%
         DIM relY   AS SINGLE  : relY! = lmy! - cy1%
         ' Canvas point under mouse at old zoom
-        DIM canvX  AS SINGLE  : canvX! = PREVIEW.panX! + relX! / oldZoom!
-        DIM canvY  AS SINGLE  : canvY! = PREVIEW.panY! + relY! / oldZoom!
+        DIM canvX  AS SINGLE  : canvX! = PREVIEW.panX! + relX! / (oldZoom! * PREVIEW_fx!)
+        DIM canvY  AS SINGLE  : canvY! = PREVIEW.panY! + relY! / (oldZoom! * PREVIEW_fy!)
         ' Adjust pan so same canvas point stays under mouse at new zoom
-        PREVIEW.panX! = canvX! - relX! / PREVIEW.zoom!
-        PREVIEW.panY! = canvY! - relY! / PREVIEW.zoom!
+        PREVIEW.panX! = canvX! - relX! / PREVIEW_zx!
+        PREVIEW.panY! = canvY! - relY! / PREVIEW_zy!
     END IF
 
     CFG.PREVIEW_ZOOM! = PREVIEW.zoom!
@@ -1735,8 +1735,8 @@ SUB PREVIEW_pick_color_at (rawX AS INTEGER, rawY AS INTEGER, button AS INTEGER)
 
     IF PREVIEW.followPointer% AND PREVIEW.mode% = PREVIEW_MODE_FOLLOW THEN
         ' Follow mode: viewport centered on mouse canvas position
-        DIM pcSrcW2   AS INTEGER : pcSrcW2% = INT(pcContentW% / PREVIEW.zoom!)
-        DIM pcSrcH2   AS INTEGER : pcSrcH2% = INT(pcContentH% / PREVIEW.zoom!)
+        DIM pcSrcW2   AS INTEGER : pcSrcW2% = INT(pcContentW% / PREVIEW_zx!)
+        DIM pcSrcH2   AS INTEGER : pcSrcH2% = INT(pcContentH% / PREVIEW_zy!)
         IF pcSrcW2% < 1 THEN pcSrcW2% = 1
         IF pcSrcH2% < 1 THEN pcSrcH2% = 1
         ' BUG-47: pick from the SAME frozen center the magnifier is displaying,
@@ -1746,12 +1746,12 @@ SUB PREVIEW_pick_color_at (rawX AS INTEGER, rawY AS INTEGER, button AS INTEGER)
         DIM pcWorldCY AS INTEGER : pcWorldCY% = PREVIEW.followWorldY%
         DIM pcSrcX1   AS SINGLE  : pcSrcX1! = pcWorldCX% - (pcSrcW2% \ 2)
         DIM pcSrcY1   AS SINGLE  : pcSrcY1! = pcWorldCY% - (pcSrcH2% \ 2)
-        pcImgX% = INT(pcSrcX1! + pcRelX! / PREVIEW.zoom!)
-        pcImgY% = INT(pcSrcY1! + pcRelY! / PREVIEW.zoom!)
+        pcImgX% = INT(pcSrcX1! + pcRelX! / PREVIEW_zx!)
+        pcImgY% = INT(pcSrcY1! + pcRelY! / PREVIEW_zy!)
     ELSE
         ' Pan/zoom mode
-        pcImgX% = INT(PREVIEW.panX! + pcRelX! / PREVIEW.zoom!)
-        pcImgY% = INT(PREVIEW.panY! + pcRelY! / PREVIEW.zoom!)
+        pcImgX% = INT(PREVIEW.panX! + pcRelX! / PREVIEW_zx!)
+        pcImgY% = INT(PREVIEW.panY! + pcRelY! / PREVIEW_zy!)
     END IF
 
     ' Bounds check
@@ -1904,18 +1904,18 @@ SUB PREVIEW_render_loupe (dest AS LONG)
             END IF
         END IF
     ELSEIF PREVIEW.followPointer% AND PREVIEW.mode% = PREVIEW_MODE_FOLLOW THEN
-        DIM plFSrcW AS INTEGER : plFSrcW% = INT(plContentW% / PREVIEW.zoom!)
-        DIM plFSrcH AS INTEGER : plFSrcH% = INT(plContentH% / PREVIEW.zoom!)
+        DIM plFSrcW AS INTEGER : plFSrcW% = INT(plContentW% / PREVIEW_zx!)
+        DIM plFSrcH AS INTEGER : plFSrcH% = INT(plContentH% / PREVIEW_zy!)
         IF plFSrcW% < 1 THEN plFSrcW% = 1
         IF plFSrcH% < 1 THEN plFSrcH% = 1
         DIM plFCX   AS INTEGER : plFCX% = MOUSE.UNSNAPPED_X%
         DIM plFCY   AS INTEGER : plFCY% = MOUSE.UNSNAPPED_Y%
-        plImgX% = INT((plFCX% - (plFSrcW% \ 2)) + plRelX! / PREVIEW.zoom!)
-        plImgY% = INT((plFCY% - (plFSrcH% \ 2)) + plRelY! / PREVIEW.zoom!)
+        plImgX% = INT((plFCX% - (plFSrcW% \ 2)) + plRelX! / PREVIEW_zx!)
+        plImgY% = INT((plFCY% - (plFSrcH% \ 2)) + plRelY! / PREVIEW_zy!)
     ELSE
         ' Pan/zoom mode
-        plImgX% = INT(PREVIEW.panX! + plRelX! / PREVIEW.zoom!)
-        plImgY% = INT(PREVIEW.panY! + plRelY! / PREVIEW.zoom!)
+        plImgX% = INT(PREVIEW.panX! + plRelX! / PREVIEW_zx!)
+        plImgY% = INT(PREVIEW.panY! + plRelY! / PREVIEW_zy!)
     END IF
 
     ' Bounds check
@@ -2277,10 +2277,10 @@ SUB PREVIEW_set_zoom (z AS SINGLE)
     IF nz > PREVIEW.zoomMax! THEN nz = PREVIEW.zoomMax!
     PREVIEW_content_wh cw, ch
     IF cw > 0 _ANDALSO ch > 0 _ANDALSO PREVIEW.zoom! > 0 THEN
-        mx = PREVIEW.panX! + cw / PREVIEW.zoom! / 2: my = PREVIEW.panY! + ch / PREVIEW.zoom! / 2
-        PREVIEW.panX! = PREVIEW_pan_axis!(mx - cw / nz / 2, cw / nz, PREVIEW_src_w&)
-        PREVIEW.panY! = PREVIEW_pan_axis!(my - ch / nz / 2, ch / nz, PREVIEW_src_h&)
-        IF ch / nz >= PREVIEW_src_h& THEN PREVIEW.panY! = 0 ' (a picture that fits sits at the top: R4-38)
+        mx = PREVIEW.panX! + cw / PREVIEW_zx! / 2: my = PREVIEW.panY! + ch / PREVIEW_zy! / 2
+        PREVIEW.panX! = PREVIEW_pan_axis!(mx - cw / nz / PREVIEW_fx! / 2, cw / nz / PREVIEW_fx!, PREVIEW_src_w&)
+        PREVIEW.panY! = PREVIEW_pan_axis!(my - ch / nz / PREVIEW_fy! / 2, ch / nz / PREVIEW_fy!, PREVIEW_src_h&)
+        IF ch / nz / PREVIEW_fy! >= PREVIEW_src_h& THEN PREVIEW.panY! = 0 ' (a picture that fits sits at the top: R4-38)
     END IF
     PREVIEW.zoom! = nz
     CFG.PREVIEW_ZOOM! = nz: CFG.PREVIEW_PAN_X! = PREVIEW.panX!: CFG.PREVIEW_PAN_Y! = PREVIEW.panY!
@@ -2303,6 +2303,29 @@ FUNCTION PREVIEW_pan_axis! (p AS SINGLE, span AS SINGLE, size AS LONG)
     PREVIEW_pan_axis! = r
 END FUNCTION
 
+' TRUE PIXEL SHAPE (OUTPUT/PIXEL-VIEW): the canvas in its pixels' shape here too, a floating image as
+' it is; PREVIEW_zx! / _zy! = native px a picture px, across and down.
+FUNCTION PREVIEW_fx!
+    IF PREVIEW.mode% = PREVIEW_MODE_FLOAT _ANDALSO PREVIEW.floatImage& < -1 THEN PREVIEW_fx! = 1 ELSE PREVIEW_fx! = PXV_X!
+END FUNCTION
+FUNCTION PREVIEW_fy!
+    IF PREVIEW.mode% = PREVIEW_MODE_FLOAT _ANDALSO PREVIEW.floatImage& < -1 THEN PREVIEW_fy! = 1 ELSE PREVIEW_fy! = PXV_Y!
+END FUNCTION
+FUNCTION PREVIEW_zx!
+    PREVIEW_zx! = PREVIEW.zoom! * PREVIEW_fx!
+END FUNCTION
+FUNCTION PREVIEW_zy!
+    PREVIEW_zy! = PREVIEW.zoom! * PREVIEW_fy!
+END FUNCTION
+
+' Is all of it in the Preview, as big as it goes (PREVIEW_fit's zoom)?
+FUNCTION PREVIEW_is_fit%
+    DIM cw AS INTEGER, ch AS INTEGER
+    PREVIEW_content_wh cw, ch
+    IF PREVIEW.followPointer% _ORELSE cw < 1 _ORELSE ch < 1 THEN EXIT FUNCTION
+    PREVIEW_is_fit% = (ABS(PREVIEW.zoom! / _MIN(cw / PREVIEW_src_w& / PREVIEW_fx!, ch / PREVIEW_src_h& / PREVIEW_fy!) - 1) < .01)
+END FUNCTION
+
 ' The size of what the Preview shows (the canvas, or the floating image).
 FUNCTION PREVIEW_src_w&
     IF PREVIEW.mode% = PREVIEW_MODE_FLOAT _ANDALSO PREVIEW.floatImage& < -1 THEN PREVIEW_src_w& = PREVIEW.floatImageW% ELSE PREVIEW_src_w& = SCRN.canvasW&
@@ -2320,7 +2343,7 @@ SUB PREVIEW_center_at (z AS SINGLE)
     IF nz > PREVIEW.zoomMax! THEN nz = PREVIEW.zoomMax!
     PREVIEW_content_wh cw, ch
     PREVIEW.zoom! = nz
-    PREVIEW.panX! = (SCRN.canvasW& - cw / nz) / 2: PREVIEW.panY! = 0
+    PREVIEW.panX! = (SCRN.canvasW& - cw / nz / PREVIEW_fx!) / 2: PREVIEW.panY! = 0
     CFG.PREVIEW_ZOOM! = nz: CFG.PREVIEW_PAN_X! = PREVIEW.panX!: CFG.PREVIEW_PAN_Y! = PREVIEW.panY!
 END SUB
 
@@ -2345,11 +2368,11 @@ SUB PREVIEW_fit
         iw = SCRN.canvasW&: ih = SCRN.canvasH&
     END IF
     IF cw < 1 _ORELSE ch < 1 _ORELSE iw < 1 _ORELSE ih < 1 THEN EXIT SUB
-    z = _MIN(cw / iw, ch / ih)
+    z = _MIN(cw / iw / PREVIEW_fx!, ch / ih / PREVIEW_fy!)
     IF z < PREVIEW.zoomMin! THEN z = PREVIEW.zoomMin!
     IF z > PREVIEW.zoomMax! THEN z = PREVIEW.zoomMax!
     PREVIEW.zoom! = z
-    PREVIEW.panX! = (iw - cw / z) / 2: PREVIEW.panY! = 0
+    PREVIEW.panX! = (iw - cw / z / PREVIEW_fx!) / 2: PREVIEW.panY! = 0
     CFG.PREVIEW_ZOOM! = z: CFG.PREVIEW_PAN_X! = PREVIEW.panX!: CFG.PREVIEW_PAN_Y! = PREVIEW.panY!
 END SUB
 
@@ -2417,10 +2440,10 @@ FUNCTION PREVIEW_view_rect% (x1 AS SINGLE, y1 AS SINGLE, x2 AS SINGLE, y2 AS SIN
     IF SCRN.zoom! <= 0 _ORELSE SCRN.canvasW& < 1 _ORELSE SCRN.canvasH& < 1 THEN EXIT FUNCTION
     ZOOM_viewport_rect vpL, vpT, vpR, vpB
     ' the canvas is drawn here (the same sum as SCREEN_render and MOUSE)
-    dx = (SCRN.w& - CLNG(SCRN.canvasW& * SCRN.zoom!)) \ 2 + SCRN.offsetX% + SCRN.panelShiftX%
-    dy = (SCRN.h& - CLNG(SCRN.canvasH& * SCRN.zoom!)) \ 2 + SCRN.offsetY% + SCRN.panelShiftY%
-    x1 = (vpL - dx) / SCRN.zoom!: x2 = (vpR + 1 - dx) / SCRN.zoom!
-    y1 = (vpT - dy) / SCRN.zoom!: y2 = (vpB + 1 - dy) / SCRN.zoom!
+    dx = (SCRN.w& - CLNG(SCRN.canvasW& * SCRN.zoom! * PXV_X!)) \ 2 + SCRN.offsetX% + SCRN.panelShiftX%
+    dy = (SCRN.h& - CLNG(SCRN.canvasH& * SCRN.zoom! * PXV_Y!)) \ 2 + SCRN.offsetY% + SCRN.panelShiftY%
+    x1 = (vpL - dx) / SCRN.zoom! / PXV_X!: x2 = (vpR + 1 - dx) / SCRN.zoom! / PXV_X!
+    y1 = (vpT - dy) / SCRN.zoom! / PXV_Y!: y2 = (vpB + 1 - dy) / SCRN.zoom! / PXV_Y!
     IF x1 < 0 THEN x1 = 0
     IF y1 < 0 THEN y1 = 0
     IF x2 > SCRN.canvasW& THEN x2 = SCRN.canvasW&
@@ -2501,8 +2524,8 @@ END SUB
 SUB PREVIEW_view_centre (vx AS SINGLE, vy AS SINGLE)
     DIM vpL AS INTEGER, vpT AS INTEGER, vpR AS INTEGER, vpB AS INTEGER, dx AS LONG, dy AS LONG
     ZOOM_viewport_rect vpL, vpT, vpR, vpB
-    dx = (SCRN.w& - CLNG(SCRN.canvasW& * SCRN.zoom!)) \ 2 + SCRN.offsetX% + SCRN.panelShiftX%
-    dy = (SCRN.h& - CLNG(SCRN.canvasH& * SCRN.zoom!)) \ 2 + SCRN.offsetY% + SCRN.panelShiftY%
-    vx = ((vpL + vpR + 1) \ 2 - dx) / SCRN.zoom!
-    vy = ((vpT + vpB + 1) \ 2 - dy) / SCRN.zoom!
+    dx = (SCRN.w& - CLNG(SCRN.canvasW& * SCRN.zoom! * PXV_X!)) \ 2 + SCRN.offsetX% + SCRN.panelShiftX%
+    dy = (SCRN.h& - CLNG(SCRN.canvasH& * SCRN.zoom! * PXV_Y!)) \ 2 + SCRN.offsetY% + SCRN.panelShiftY%
+    vx = ((vpL + vpR + 1) \ 2 - dx) / SCRN.zoom! / PXV_X!
+    vy = ((vpT + vpB + 1) \ 2 - dy) / SCRN.zoom! / PXV_Y!
 END SUB

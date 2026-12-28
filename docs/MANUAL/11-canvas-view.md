@@ -25,6 +25,18 @@ Zoom snaps to canonical levels: 25%, 50%, 75%, 100%, 200%, 300%, 400%, 600%, 800
 
 **ACTUAL PIXELS** and DISPLAY SCALE: with the interface at 2x, 100% shows each picture pixel as 2 x 2 screen pixels; at 3x as 3 x 3. **View → ACTUAL PIXELS** goes to the zoom where one is one (50% at 2x, 33% at 3x); the status bar then says **1:1**. Zoomed out, the picture is always drawn at your screen's own resolution. With **ANTI-ALIASING** on it is averaged, which is smooth; with it off, single pixels are picked.
 
+### True pixel shape
+
+On many old machines a pixel is not square. **View → TRUE PIXEL SHAPE** shows your document the way that machine's screen does: a C=128 80-column picture twice as tall, an NES picture a little wider.
+
+- When a document's pixels are not square, the status bar has a box with their shape, for example **PX 15:32** (15 wide, 32 tall). Click it to switch the view. It is filled while the view is on.
+- Only what you see changes. The picture has the same pixels, you still paint one at a time, and saving and exporting are the same. (To export a stretched PNG: **MAKE ITS PIXELS SQUARE**, Ch. 27.)
+- The Preview window, the full-screen preview and the lightbox show the same shape.
+- While it is on, `Shift` makes circles and squares that are round and square **on the screen**. In pixels they are wider or taller.
+- DRAW remembers the switch. A document with square pixels looks the same with it on or off, and its menu row is grey.
+
+The shape comes with the machine you pick in NEW IMAGE (**PX SHAPE**, Ch. 10) or with the machine file you open, and the `.draw` keeps it.
+
 ### Pan
 
 You can pan **with any tool active**, no need to switch:

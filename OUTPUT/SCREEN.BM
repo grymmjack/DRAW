@@ -1189,7 +1189,7 @@ SUB RENDER_layers (dx AS LONG, dy AS LONG, zw AS LONG, zh AS LONG)
     ' composite down (a nearest-pixel shrink drops whole rows and columns -
     ' thin lines and detail vanish or shimmer)
     DIM smoothMin AS INTEGER
-    smoothMin% = (CFG.ANTIALIAS% <> 0 _ANDALSO zw& < SCRN.canvasW& _ANDALSO zh& < SCRN.canvasH& _ANDALSO zw& > 0 _ANDALSO zh& > 0)
+    smoothMin% = (CFG.ANTIALIAS% <> 0 _ANDALSO (zw& < SCRN.canvasW& _ORELSE zh& < SCRN.canvasH&) _ANDALSO SCRN.zoom! < 1 _ANDALSO zw& > 0 _ANDALSO zh& > 0)
 
     IF LAYER_COUNT% > 0 THEN
         ' Composite layers by zIndex (bottom to top)
@@ -1854,8 +1854,8 @@ SUB RENDER_grids (dx AS LONG, dy AS LONG, zw AS LONG, zh AS LONG)
         END IF
 
         IF GRID.GRID_MODE% = GRID_MODE_SQUARE AND ssGridAngle! = 0! AND SCRN.zoom! < 1.0! THEN
-            DIM ssStepX AS SINGLE : ssStepX! = GRID.gridWidth%  * SCRN.zoom!
-            DIM ssStepY AS SINGLE : ssStepY! = GRID.gridHeight% * SCRN.zoom!
+            DIM ssStepX AS SINGLE : ssStepX! = GRID.gridWidth%  * SCRN.zoom! * PXV_X!
+            DIM ssStepY AS SINGLE : ssStepY! = GRID.gridHeight% * SCRN.zoom! * PXV_Y!
             IF ssStepX! >= 2! AND ssStepY! >= 2! THEN
                 ' Resolve colour + opacity (mirrors GRID_draw resolution logic)
                 DIM ssColor   AS _UNSIGNED LONG
@@ -1905,7 +1905,7 @@ SUB RENDER_grids (dx AS LONG, dy AS LONG, zw AS LONG, zh AS LONG)
                         _DEST GRID.ssCacheImg&
                         CLS , _RGBA32(0, 0, 0, 0)
                         ' Vertical lines (cache-local coords; offset applied at blit time)
-                        DIM ssx       AS SINGLE : ssx! = GRID.xPos% * SCRN.zoom!
+                        DIM ssx       AS SINGLE : ssx! = GRID.xPos% * SCRN.zoom! * PXV_X!
                         DO WHILE INT(ssx!) <= zw& - 1
                             IF INT(ssx!) >= 0 THEN
                                 LINE (INT(ssx!), 0)-(INT(ssx!), zh& - 1), ssColor~&
@@ -1913,7 +1913,7 @@ SUB RENDER_grids (dx AS LONG, dy AS LONG, zw AS LONG, zh AS LONG)
                             ssx! = ssx! + ssStepX!
                         LOOP
                         ' Horizontal lines
-                        DIM ssy       AS SINGLE : ssy! = GRID.yPos% * SCRN.zoom!
+                        DIM ssy       AS SINGLE : ssy! = GRID.yPos% * SCRN.zoom! * PXV_Y!
                         DO WHILE INT(ssy!) <= zh& - 1
                             IF INT(ssy!) >= 0 THEN
                                 LINE (0, INT(ssy!))-(zw& - 1, INT(ssy!)), ssColor~&
@@ -1932,14 +1932,14 @@ SUB RENDER_grids (dx AS LONG, dy AS LONG, zw AS LONG, zh AS LONG)
                     GRID.ssCacheW%    = 0
                     GRID.ssCacheH%    = 0
                     GRID.ssCacheZoom! = 0
-                    DIM ssxFb AS SINGLE : ssxFb! = dx& + GRID.xPos% * SCRN.zoom!
+                    DIM ssxFb AS SINGLE : ssxFb! = dx& + GRID.xPos% * SCRN.zoom! * PXV_X!
                     DO WHILE INT(ssxFb!) <= dx& + zw& - 1
                         IF INT(ssxFb!) >= dx& THEN
                             LINE (INT(ssxFb!), dy&)-(INT(ssxFb!), dy& + zh& - 1), ssColor~&
                         END IF
                         ssxFb! = ssxFb! + ssStepX!
                     LOOP
-                    DIM ssyFb AS SINGLE : ssyFb! = dy& + GRID.yPos% * SCRN.zoom!
+                    DIM ssyFb AS SINGLE : ssyFb! = dy& + GRID.yPos% * SCRN.zoom! * PXV_Y!
                     DO WHILE INT(ssyFb!) <= dy& + zh& - 1
                         IF INT(ssyFb!) >= dy& THEN
                             LINE (dx&, INT(ssyFb!))-(dx& + zw& - 1, INT(ssyFb!)), ssColor~&
@@ -1971,7 +1971,9 @@ SUB RENDER_grids (dx AS LONG, dy AS LONG, zw AS LONG, zh AS LONG)
         DIM pzoom     AS INTEGER
         DIM pgColor   AS _UNSIGNED LONG
         DIM pgOpacity AS INTEGER
+        DIM pzx AS SINGLE, pzy AS SINGLE
         pzoom% = INT(SCRN.zoom!)
+        pzx = pzoom% * PXV_X!: pzy = pzoom% * PXV_Y! ' (a pixel's sides there: TRUE PIXEL SHAPE)
         ' Resolve pixel grid color: config overrides theme (CFG 0 = use theme)
         IF CFG.PIXELGRID_COLOR_FG~& <> 0 THEN
             pgColor~& = CFG.PIXELGRID_COLOR_FG~&
@@ -2008,11 +2010,11 @@ SUB RENDER_grids (dx AS LONG, dy AS LONG, zw AS LONG, zh AS LONG)
                 CLS , _RGBA32(0, 0, 0, 0)
                 ' Draw vertical lines between each pixel column
                 FOR pgx% = 0 TO SCRN.canvasW&
-                    LINE (pgx% * pzoom%, 0)-(pgx% * pzoom%, zh&), pgColor~&
+                    LINE (INT(pgx% * pzx), 0)-(INT(pgx% * pzx), zh&), pgColor~&
                 NEXT pgx%
                 ' Draw horizontal lines between each pixel row
                 FOR pgy% = 0 TO SCRN.canvasH&
-                    LINE (0, pgy% * pzoom%)-(zw&, pgy% * pzoom%), pgColor~&
+                    LINE (0, INT(pgy% * pzy))-(zw&, INT(pgy% * pzy)), pgColor~&
                 NEXT pgy%
                 ' Apply resolved opacity globally to all drawn pixels
                 _SETALPHA pgOpacity%, pgColor~& TO pgColor~&, PG_CACHE_IMG&
@@ -2041,19 +2043,19 @@ SUB RENDER_grids (dx AS LONG, dy AS LONG, zw AS LONG, zh AS LONG)
             pgVisY2& = SCRN.canvasH&
             ' Clamp to what's actually visible on SCRN.CANVAS (dx + cx*pzoom in [0, SCRN.w-1])
             IF dx& < 0 THEN
-                pgVisX1& = (-dx&) \ pzoom%
+                pgVisX1& = INT(-dx& / pzx)
                 IF pgVisX1& < 0 THEN pgVisX1& = 0
             END IF
             IF dx& + zw& > SCRN.w& THEN
-                pgVisX2& = (SCRN.w& - 1 - dx&) \ pzoom% + 1
+                pgVisX2& = INT((SCRN.w& - 1 - dx&) / pzx) + 1
                 IF pgVisX2& > SCRN.canvasW& THEN pgVisX2& = SCRN.canvasW&
             END IF
             IF dy& < 0 THEN
-                pgVisY1& = (-dy&) \ pzoom%
+                pgVisY1& = INT(-dy& / pzy)
                 IF pgVisY1& < 0 THEN pgVisY1& = 0
             END IF
             IF dy& + zh& > SCRN.h& THEN
-                pgVisY2& = (SCRN.h& - 1 - dy&) \ pzoom% + 1
+                pgVisY2& = INT((SCRN.h& - 1 - dy&) / pzy) + 1
                 IF pgVisY2& > SCRN.canvasH& THEN pgVisY2& = SCRN.canvasH&
             END IF
 
@@ -2066,7 +2068,7 @@ SUB RENDER_grids (dx AS LONG, dy AS LONG, zw AS LONG, zh AS LONG)
             IF pgVlineY1& < 0 THEN pgVlineY1& = 0
             IF pgVlineY2& > SCRN.h& - 1 THEN pgVlineY2& = SCRN.h& - 1
             FOR pgx% = pgVisX1& TO pgVisX2&
-                LINE (dx& + pgx% * pzoom%, pgVlineY1&)-(dx& + pgx% * pzoom%, pgVlineY2&), pgInlineColor~&
+                LINE (dx& + INT(pgx% * pzx), pgVlineY1&)-(dx& + INT(pgx% * pzx), pgVlineY2&), pgInlineColor~&
             NEXT pgx%
             ' Horizontal lines: only visible canvas-y range
             DIM pgHlineX1 AS LONG, pgHlineX2 AS LONG
@@ -2075,7 +2077,7 @@ SUB RENDER_grids (dx AS LONG, dy AS LONG, zw AS LONG, zh AS LONG)
             IF pgHlineX1& < 0 THEN pgHlineX1& = 0
             IF pgHlineX2& > SCRN.w& - 1 THEN pgHlineX2& = SCRN.w& - 1
             FOR pgy% = pgVisY1& TO pgVisY2&
-                LINE (pgHlineX1&, dy& + pgy% * pzoom%)-(pgHlineX2&, dy& + pgy% * pzoom%), pgInlineColor~&
+                LINE (pgHlineX1&, dy& + INT(pgy% * pzy))-(pgHlineX2&, dy& + INT(pgy% * pzy)), pgInlineColor~&
             NEXT pgy%
         END IF
     END IF
@@ -2086,8 +2088,8 @@ SUB RENDER_grids (dx AS LONG, dy AS LONG, zw AS LONG, zh AS LONG)
         DIM AS LONG gaX0, gaY0, gaX1, gaY1
         gaX0 = GRID_ADJ.sx: IF MOUSE.UNSNAPPED_X% < gaX0 THEN gaX0 = MOUSE.UNSNAPPED_X%
         gaY0 = GRID_ADJ.sy: IF MOUSE.UNSNAPPED_Y% < gaY0 THEN gaY0 = MOUSE.UNSNAPPED_Y%
-        gaX1 = dx& + (gaX0 + GRID.gridWidth%) * SCRN.zoom! - 1: gaY1 = dy& + (gaY0 + GRID.gridHeight%) * SCRN.zoom! - 1
-        gaX0 = dx& + gaX0 * SCRN.zoom!: gaY0 = dy& + gaY0 * SCRN.zoom!
+        gaX1 = dx& + (gaX0 + GRID.gridWidth%) * SCRN.zoom! * PXV_X! - 1: gaY1 = dy& + (gaY0 + GRID.gridHeight%) * SCRN.zoom! * PXV_Y! - 1
+        gaX0 = dx& + gaX0 * SCRN.zoom! * PXV_X!: gaY0 = dy& + gaY0 * SCRN.zoom! * PXV_Y!
         LINE (gaX0 - 1, gaY0 - 1)-(gaX1 + 1, gaY1 + 1), _RGB32(0, 0, 0), B
         LINE (gaX0, gaY0)-(gaX1, gaY1), _RGB32(255, 255, 255), B
         LINE (gaX0 + 1, gaY0 + 1)-(gaX1 - 1, gaY1 - 1), _RGB32(0, 0, 0), B
@@ -3614,20 +3616,20 @@ SUB SCREEN_render ()
     IF SCRN.patternTileMode% THEN
         ' In tile mode, compute viewport for the full 3x3 area
         DIM totalZW AS LONG, totalZH AS LONG
-        totalZW& = SCRN.canvasW& * 3 * SCRN.zoom!
-        totalZH& = SCRN.canvasH& * 3 * SCRN.zoom!
+        totalZW& = SCRN.canvasW& * 3 * SCRN.zoom! * PXV_X!
+        totalZH& = SCRN.canvasH& * 3 * SCRN.zoom! * PXV_Y!
         DIM baseDX  AS LONG, baseDY AS LONG
         baseDX& = (SCRN.w& - totalZW&) \ 2 + SCRN.offsetX% + SCRN.panelShiftX%
         baseDY& = (SCRN.h& - totalZH&) \ 2 + SCRN.offsetY% + SCRN.panelShiftY%
         ' Single-tile zoomed size
-        zw& = SCRN.canvasW& * SCRN.zoom!
-        zh& = SCRN.canvasH& * SCRN.zoom!
+        zw& = SCRN.canvasW& * SCRN.zoom! * PXV_X!
+        zh& = SCRN.canvasH& * SCRN.zoom! * PXV_Y!
         ' Center tile origin (the source tile)
         dx& = baseDX& + zw&
         dy& = baseDY& + zh&
     ELSE
-        zw& = SCRN.canvasW& * SCRN.zoom!
-        zh& = SCRN.canvasH& * SCRN.zoom!
+        zw& = SCRN.canvasW& * SCRN.zoom! * PXV_X!
+        zh& = SCRN.canvasH& * SCRN.zoom! * PXV_Y!
         dx& = (SCRN.w& - zw&) \ 2 + SCRN.offsetX% + SCRN.panelShiftX%
         dy& = (SCRN.h& - zh&) \ 2 + SCRN.offsetY% + SCRN.panelShiftY%
     END IF
@@ -3818,7 +3820,7 @@ SUB SCREEN_render ()
     IF ANIM_LB_showing% THEN
         lbOv = ANIM_LB_overlay_begin%
         IF lbOv THEN
-            zw& = SCRN.canvasW& * SCRN.zoom!: zh& = SCRN.canvasH& * SCRN.zoom!
+            zw& = SCRN.canvasW& * SCRN.zoom! * PXV_X!: zh& = SCRN.canvasH& * SCRN.zoom! * PXV_Y!
             dx& = (SCRN.w& - zw&) \ 2 + SCRN.offsetX% + SCRN.panelShiftX%
             dy& = (SCRN.h& - zh&) \ 2 + SCRN.offsetY% + SCRN.panelShiftY%
         END IF
@@ -3952,8 +3954,8 @@ SUB SCREEN_render ()
     IF (ANIM_LB_showing% = 0 OR lbOv) AND SMART_GUIDES.ENABLED% AND (MOVE.TRANSFORMING OR ANIM_LB.mvOn OR VECD.guides) AND (SMART_GUIDES.hCount% > 0 OR SMART_GUIDES.vCount% > 0) THEN
         DIM sgZW AS LONG, sgZH AS LONG
         DIM sgDX AS INTEGER, sgDY AS INTEGER
-        sgZW& = SCRN.canvasW& * SCRN.zoom!
-        sgZH& = SCRN.canvasH& * SCRN.zoom!
+        sgZW& = SCRN.canvasW& * SCRN.zoom! * PXV_X!
+        sgZH& = SCRN.canvasH& * SCRN.zoom! * PXV_Y!
         IF SCRN.patternTileMode% THEN
             sgDX% = (SCRN.w& - sgZW& * 3) \ 2 + SCRN.offsetX% + sgZW&
             sgDY% = (SCRN.h& - sgZH& * 3) \ 2 + SCRN.offsetY% + SCRN.panelShiftY% + sgZH&
@@ -3966,8 +3968,8 @@ SUB SCREEN_render ()
     ' the lightbox: symmetry guides about the current frame's centre, in its pane (TOOLS/ANIM-CANVAS)
     IF lbOv AND SYMMETRY.MODE% > 0 THEN
         DIM symZW AS LONG, symZH AS LONG, symDX AS LONG, symDY AS LONG
-        symZW& = SCRN.canvasW& * SCRN.zoom!
-        symZH& = SCRN.canvasH& * SCRN.zoom!
+        symZW& = SCRN.canvasW& * SCRN.zoom! * PXV_X!
+        symZH& = SCRN.canvasH& * SCRN.zoom! * PXV_Y!
         symDX& = (SCRN.w& - symZW&) \ 2 + SCRN.offsetX% + SCRN.panelShiftX%
         symDY& = (SCRN.h& - symZH&) \ 2 + SCRN.offsetY% + SCRN.panelShiftY%
         ANIM_CV_sym_guides symDX&, symDY&, symZW&, symZH&
@@ -3980,8 +3982,8 @@ SUB SCREEN_render ()
     ' ring at that point (Settings / the Pen Control panel: Guides)
     IF PENC_stab_stroke% _ANDALSO ANIM_LB_showing% = 0 _ANDALSO (CFG.PEN_STAB_GUIDE_LINE% _ORELSE CFG.PEN_STAB_GUIDE_CURSOR%) THEN
         DIM pcgZW AS LONG, pcgZH AS LONG, pcgX AS SINGLE, pcgY AS SINGLE, pcgDst AS LONG, pcgR AS INTEGER
-        pcgZW& = SCRN.canvasW& * SCRN.zoom!
-        pcgZH& = SCRN.canvasH& * SCRN.zoom!
+        pcgZW& = SCRN.canvasW& * SCRN.zoom! * PXV_X!
+        pcgZH& = SCRN.canvasH& * SCRN.zoom! * PXV_Y!
         IF SCRN.patternTileMode% THEN
             pcgX = (SCRN.w& - pcgZW& * 3) \ 2 + SCRN.offsetX% + pcgZW&
             pcgY = (SCRN.h& - pcgZH& * 3) \ 2 + SCRN.offsetY% + SCRN.panelShiftY% + pcgZH&
@@ -3989,7 +3991,7 @@ SUB SCREEN_render ()
             pcgX = (SCRN.w& - pcgZW&) \ 2 + SCRN.offsetX% + SCRN.panelShiftX%
             pcgY = (SCRN.h& - pcgZH&) \ 2 + SCRN.offsetY% + SCRN.panelShiftY%
         END IF
-        pcgX = pcgX + STAB.x * SCRN.zoom!: pcgY = pcgY + STAB.y * SCRN.zoom!
+        pcgX = pcgX + STAB.x * SCRN.zoom! * PXV_X!: pcgY = pcgY + STAB.y * SCRN.zoom! * PXV_Y!
         pcgDst& = _DEST
         _DEST SCRN.CANVAS&
         IF CFG.PEN_STAB_GUIDE_LINE% THEN LINE (pcgX, pcgY)-(MOUSE.RAW_X%, MOUSE.RAW_Y%), CFG.PEN_STAB_GUIDE_COLOR~&
@@ -4007,8 +4009,8 @@ SUB SCREEN_render ()
         ' render path are not set when we arrive via GOTO SkipToPointer).
         DIM hovZW AS LONG, hovZH AS LONG
         DIM hovDX AS INTEGER, hovDY AS INTEGER
-        hovZW& = SCRN.canvasW& * SCRN.zoom!
-        hovZH& = SCRN.canvasH& * SCRN.zoom!
+        hovZW& = SCRN.canvasW& * SCRN.zoom! * PXV_X!
+        hovZH& = SCRN.canvasH& * SCRN.zoom! * PXV_Y!
         IF SCRN.patternTileMode% THEN
             hovDX% = (SCRN.w& - hovZW& * 3) \ 2 + SCRN.offsetX% + hovZW&
             hovDY% = (SCRN.h& - hovZH& * 3) \ 2 + SCRN.offsetY% + SCRN.panelShiftY% + hovZH&
@@ -4034,10 +4036,10 @@ SUB SCREEN_render ()
                                 ' Convert canvas coords to screen coords
                                 DIM hovSX1    AS INTEGER, hovSY1 AS INTEGER
                                 DIM hovSX2    AS INTEGER, hovSY2 AS INTEGER
-                                hovSX1% = INT(hovCX% * SCRN.zoom!) + hovDX% - 1
-                                hovSY1% = INT(hovCY% * SCRN.zoom!) + hovDY% - 1
-                                hovSX2% = INT((hovCX% + hovW%) * SCRN.zoom!) + hovDX%
-                                hovSY2% = INT((hovCY% + hovH%) * SCRN.zoom!) + hovDY%
+                                hovSX1% = INT(hovCX% * SCRN.zoom! * PXV_X!) + hovDX% - 1
+                                hovSY1% = INT(hovCY% * SCRN.zoom! * PXV_Y!) + hovDY% - 1
+                                hovSX2% = INT((hovCX% + hovW%) * SCRN.zoom! * PXV_X!) + hovDX%
+                                hovSY2% = INT((hovCY% + hovH%) * SCRN.zoom! * PXV_Y!) + hovDY%
                                 _DEST SCRN.CANVAS&
                                 DIM hovStroke AS INTEGER, hovS AS INTEGER
                                 hovStroke% = THEME.TEXT_LAYER_HOVER_OUTLINE_WIDTH%

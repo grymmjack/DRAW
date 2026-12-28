@@ -70,8 +70,8 @@ vx_cmd() { # never type unless the palette is open: the query would go in as hot
 vx_vec() { grep -m1 '^VEC ' "$VX_DUMP" 2>/dev/null | cut -d' ' -f2-; }
 vx_obj() { grep -m1 "^VECO $1 " "$VX_DUMP" 2>/dev/null | cut -d' ' -f3-; }
 vx_objs() { grep -c '^VECO ' "$VX_DUMP" 2>/dev/null; }
-vx_xy() { local cw cx cy w; read -r _ cw _ <<< "$(grep -m1 '^CANVAS ' "$VX_DUMP")"; read -r _ cx cy w _ <<< "$(grep -m1 '^CANVR ' "$VX_DUMP")"
-    awk -v x="$1" -v y="$2" -v cw="$cw" -v cx="$cx" -v cy="$cy" -v w="$w" 'BEGIN{z = w / cw; printf "%d %d\n", cx + (x + .5) * z, cy + (y + .5) * z}'; }
+vx_xy() { local cw ch cx cy w h; read -r _ cw ch _ <<< "$(grep -m1 '^CANVAS ' "$VX_DUMP")"; read -r _ cx cy w h _ <<< "$(grep -m1 '^CANVR ' "$VX_DUMP")"
+    awk -v x="$1" -v y="$2" -v cw="$cw" -v cx="$cx" -v cy="$cy" -v w="$w" -v ch="$ch" -v h="$h" 'BEGIN{z = w / cw; v = h / ch; printf "%d %d\n", cx + (x + .5) * z, cy + (y + .5) * v}'; }
 vx_relaunch() { # FILE [ARGS]: DRAW again with FILE open
     draw_quit; draw_settle; rm -f "$VX_DUMP"
     DRAW_EXTRA_ARGS="$*"; draw_launch 15; DRAW_EXTRA_ARGS=""
@@ -79,8 +79,8 @@ vx_relaunch() { # FILE [ARGS]: DRAW again with FILE open
 vn_helpers() {
 # --- Direct Select (vector-direct.sh, vector-nodes.sh) ---
 # vn_at X Y: canvas place (0 = a pixel's edge) -> AX AY; c / sc / m / k click, shift+click, drag, key
-vn_at() { local cw cx cy w; read -r _ cw _ <<< "$(grep -m1 '^CANVAS ' "$VX_DUMP")"; read -r _ cx cy w _ <<< "$(grep -m1 '^CANVR ' "$VX_DUMP")"
-    read -r AX AY <<< "$(awk -v x="$1" -v y="$2" -v cw="$cw" -v cx="$cx" -v cy="$cy" -v w="$w" 'BEGIN{z = w / cw; printf "%d %d\n", cx + x * z, cy + y * z}')"; }
+vn_at() { local cw ch cx cy w h; read -r _ cw ch _ <<< "$(grep -m1 '^CANVAS ' "$VX_DUMP")"; read -r _ cx cy w h _ <<< "$(grep -m1 '^CANVR ' "$VX_DUMP")"
+    read -r AX AY <<< "$(awk -v x="$1" -v y="$2" -v cw="$cw" -v cx="$cx" -v cy="$cy" -v w="$w" -v ch="$ch" -v h="$h" 'BEGIN{z = w / cw; v = h / ch; printf "%d %d\n", cx + x * z, cy + y * v}')"; }
 c() { vn_at $1 $2; click $AX $AY; wait_for 0.6 "clicked"; vx_settle; }
 sc() { vn_at $1 $2; shift_click $AX $AY; wait_for 0.6 "shift+clicked"; vx_settle; }
 m() { local a b; vn_at $1 $2; a=$AX; b=$AY; vn_at $3 $4; drag $a $b $AX $AY; wait_for 0.6 "dragged"; vx_settle; }

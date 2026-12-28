@@ -783,11 +783,11 @@ DO
 
     DIM idleZW AS LONG, idleZH AS LONG, idleDX AS INTEGER, idleDY AS INTEGER
     IF SCRN.patternTileMode% THEN
-        idleZW& = SCRN.canvasW& * 3 * SCRN.zoom!
-        idleZH& = SCRN.canvasH& * 3 * SCRN.zoom!
+        idleZW& = SCRN.canvasW& * 3 * SCRN.zoom! * PXV_X!
+        idleZH& = SCRN.canvasH& * 3 * SCRN.zoom! * PXV_Y!
     ELSE
-        idleZW& = SCRN.canvasW& * SCRN.zoom!
-        idleZH& = SCRN.canvasH& * SCRN.zoom!
+        idleZW& = SCRN.canvasW& * SCRN.zoom! * PXV_X!
+        idleZH& = SCRN.canvasH& * SCRN.zoom! * PXV_Y!
     END IF
     idleDX% = (SCRN.w& - idleZW&) \ 2 + SCRN.offsetX% + SCRN.panelShiftX%
     idleDY% = (SCRN.h& - idleZH&) \ 2 + SCRN.offsetY% + SCRN.panelShiftY%
@@ -954,6 +954,7 @@ DO
     IF CLIP_tick% THEN FRAME_IDLE% = FALSE: SCENE_CHANGED% = TRUE: GUI_NEEDS_REDRAW% = TRUE ' clip layers rebuilt (TOOLS/CLIP)
     ANIM_XL_rec_tick ' a mouse-held recording ends: one undo step (TOOLS/ANIM-XLANE)
     IF LL_tick% THEN FRAME_IDLE% = FALSE: SCENE_CHANGED% = TRUE ' laned layers' displays rebuilt (TOOLS/LAYER-LANES)
+    PXV_tick ' TRUE PIXEL SHAPE: the switch or the document changed (OUTPUT/PIXEL-VIEW)
     IF LFX_tick% THEN FRAME_IDLE% = FALSE: SCENE_CHANGED% = TRUE ' layers' live effects (TOOLS/LAYER-FX)
     IF ANIM_PLAY.playing THEN FRAME_IDLE% = FALSE
     STATUS_flash_tick
