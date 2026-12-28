@@ -727,6 +727,7 @@ DO
     PERF_start PERF_MOUSE_INPUT
     ANIM_LB_view_push ' lightbox: the handler sees the view of the pane under the pointer (2.2)
     MOUSE_input_handler
+    WALK_mouse MOUSE.B1% OR _MOUSEBUTTON(1), MOUSE.B2% OR _MOUSEBUTTON(2), MOUSE.B3% OR _MOUSEBUTTON(3), MOUSE.SW% ' (a walkthrough being recorded: TOOLS/WALK)
     IF FONT_PREVIEW_MORE THEN FONT_PREVIEW_MORE = FALSE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE ' (the font lists fill in over a few frames)
     PUX_frame ' the UX buttons of the panels that draw their own list (GUI/PANEL-UX)
     MPS_frame ' the MyPaint Brush Settings' form (GUI/MYPAINT-SET)
@@ -1209,6 +1210,7 @@ END SUB
 ' 
 SUB LOOP_end ()
     STATIC reapAt AS DOUBLE
+    WALK_tick ' a walkthrough being recorded (TOOLS/WALK)
     DOCK_dump_refresh ' QA only (DOCK_DUMP=): state lines for hovers / tooltips
     QASYNC_frame_end  ' QA only (QA_SYNC=): the frame-sync record
     ' [Linux / macOS] each SHELL _DONTWAIT (an external editor, xdg-open ...) leaves a
@@ -1226,6 +1228,7 @@ END SUB
 SUB MAIN_shutdown ()
     DIM i AS INTEGER
 
+    WALK_stop ' (a walkthrough being recorded ends here: TOOLS/WALK)
     THEMEED_shutdown ' Theme Edit mode: saves unsaved theme edits when autosave is on
 
     WS_panels_poll TRUE ' in a workspace: a panel change not saved yet goes into it (GUI/WORKSPACE-APPLY)

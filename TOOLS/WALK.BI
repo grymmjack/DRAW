@@ -1,0 +1,72 @@
+$INCLUDEONCE
+' =============================================================================
+' TOOLS/WALK.BI - walkthrough recording (WALK_): the whole DRAW window as it changes, with the
+' pointer, the keys and the pen kept beside it, in a .walk file (native/walk_rec.h, wlk_).
+' Plan: PLANS/WALKTHROUGH-RECORDING.md. View > WALKTHROUGH. Unit test: DEV/walk/unit.cpp.
+'
+' The picture: DRAW draws its window into screen 0, so WALK_flip (every _DISPLAY of DRAW's is one)
+' hands screen 0 to the recorder, at most CFG.WALK_FPS times a second; one that came too soon is
+' taken by WALK_tick. Only the 64 x 64 parts that changed are kept, a thread writes them.
+' DRAW's own controls while it records (REC 01:24 PAUSE STOP, over the status bar) are drawn after
+' the picture was taken and taken off before the next one: they are never in it.
+' Input goes in as lines "ms KIND ..." (WALK_note):
+'   P x y       the pointer, px of the recorded picture     B n       buttons held (1 left, 2 right, 4 middle)
+'   W n         the wheel                                    T n       pen pressure, 0 - 1000
+'   K keys      a key went down (Ctrl+Z)                     U key     ... came up
+'   A id|name   a command ran                                H 1 / H 0 the picture is held (a file window is open)
+'   Z x y w h   the part of the window that is recorded, when it changes
+' Privacy: while OPEN / SAVE is up nothing is taken (CFG.WALK_HOLD_FILES), and a letter that is typed
+' somewhere is not kept at all unless CFG.WALK_ALL_KEYS (WALK_key_shows%).
+' =============================================================================
+DECLARE LIBRARY "../native/walk_rec"
+    FUNCTION wlk_ms&
+    FUNCTION wlk_open& (path AS STRING, head AS STRING)
+    FUNCTION wlk_frame& (BYVAL px AS _OFFSET, BYVAL stride AS LONG, BYVAL x0 AS LONG, BYVAL y0 AS LONG, BYVAL w AS LONG, BYVAL h AS LONG, BYVAL ms AS LONG)
+    SUB wlk_event (BYVAL ms AS LONG, t AS STRING)
+    FUNCTION wlk_frames&
+    FUNCTION wlk_size#
+    FUNCTION wlk_close& (BYVAL ms AS LONG)
+    SUB wlk_uncover (BYVAL px AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG)
+    SUB wlk_cover (BYVAL px AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG, BYVAL x AS LONG, BYVAL y AS LONG, BYVAL cw AS LONG, BYVAL ch AS LONG, BYVAL after AS LONG)
+    FUNCTION wlk_play_open& (path AS STRING)
+    SUB wlk_play_close
+    FUNCTION wlk_info& (BYVAL what AS LONG)
+    FUNCTION wlk_text$ (BYVAL what AS LONG)
+END DECLARE
+
+CONST WALK_ACT_RECORD = 4040 ' VIEW > WALKTHROUGH > RECORD... (its window); while it records: stop
+CONST WALK_ACT_PAUSE  = 4041
+CONST WALK_ACT_STOP   = 4042
+CONST WALK_ACT_FOLDER = 4043 ' SHOW THE FOLDER
+CONST WALK_KEYS_MAX = 128
+
+TYPE WALK_OBJ
+    live   AS INTEGER ' TRUE: recording (paused or not)
+    paused AS INTEGER
+    path   AS STRING
+    t0     AS LONG    ' wlk_ms when it began, less the pauses
+    pauseT AS LONG    ' ... when the pause began
+    lastT  AS LONG    ' the last picture taken
+    due    AS INTEGER ' TRUE: the window changed since
+    held   AS INTEGER ' TRUE: a file window is open
+    ax     AS LONG    ' the recorded part of the window (px)
+    ay     AS LONG
+    aw     AS LONG
+    ah     AS LONG
+    mx     AS LONG    ' what was noted last
+    my     AS LONG
+    mb     AS INTEGER
+    pen    AS INTEGER
+    strip  AS LONG    ' image: the controls
+    said   AS STRING  ' what is on them
+    x1     AS INTEGER ' PAUSE and STOP on the status bar (GUI px), for clicks
+    x2     AS INTEGER
+    x3     AS INTEGER
+    x4     AS INTEGER
+    takes  AS LONG    ' pictures taken; how long they took together, the longest (ms / 1000), for the dump
+    us     AS DOUBLE
+    worst  AS DOUBLE
+    bytes  AS DOUBLE  ' the last recording's size
+END TYPE
+DIM SHARED WALK AS WALK_OBJ
+DIM SHARED WALK_KC(1 TO WALK_KEYS_MAX) AS LONG, WALK_KD(1 TO WALK_KEYS_MAX) AS INTEGER, WALK_KN AS INTEGER ' the keys looked at: code, 0 up / 1 down / 2 down and noted

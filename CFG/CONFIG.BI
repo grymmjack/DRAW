@@ -764,6 +764,11 @@ TYPE DRAW_CONFIG
     RETOUCH_REACH                   AS INTEGER        ' SCRAMBLE: 1-32 px
     RIP_FILL                        AS INTEGER        ' RIP layers: the fill pattern, 0 - 11 (1 = solid)
     RIP_LINE                        AS INTEGER        ' ... the line style, 0 - 3 (0 = solid)
+    WALK_AREA                       AS INTEGER        ' a walkthrough records 0 the whole window, 1 the canvas (TOOLS/WALK)
+    WALK_FPS                        AS INTEGER        ' ... at most this many pictures a second (15 30 60)
+    WALK_COUNTDOWN                  AS INTEGER        ' ... starts after 0, 3 or 5 seconds
+    WALK_HOLD_FILES                 AS INTEGER        ' ... TRUE: nothing is recorded while OPEN / SAVE is up
+    WALK_ALL_KEYS                   AS INTEGER        ' ... TRUE: the letters that are typed are kept too
     MODEM_BAUD                      AS LONG           ' the modem preview's speed (0 = all at once; TOOLS/MODEM)
     MODEM_COMPRESSION               AS INTEGER        ' ... a compressing modem's, up to 4 times it
     MODEM_LOOP                      AS INTEGER        ' ... starts over at the end

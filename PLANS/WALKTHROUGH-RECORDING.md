@@ -56,7 +56,7 @@ bubbles, and save a small video to share. For tutorials (see `PLANS/TUTORIAL/`).
 5. Speed: what reading back the whole window each frame costs at 4K while painting. Measure this first.
 6. Cutting: trim, speed up dull parts, skip idle time?
 
-## Plan, 2026-12-28 (mockup made; nothing built)
+## Plan, 2026-12-28
 
 Mockup with the questions: https://claude.ai/artifact/U9fJw4ZAbB5EeKQc8wGuFj (Rick's own page).
 
@@ -83,6 +83,11 @@ Decided (Rick, 2026-12-28: every pick below taken; 30 frames a second, 3 s count
 - View > WALKTHROUGH, beside CANVAS RECORDING, which stays as it is.
 - The recording is a file of its own: window parts that changed + timed input. The pointer is the system's own
   cursor, so it is not in the picture and is drawn from the input.
+
+Step 1 is built (`TOOLS/WALK`, `native/walk_rec.h`; test `walkthrough-record.sh`). DRAW has its finished window in
+ordinary memory (screen 0), so nothing is read back from the graphics card. In DRAW, window 1916 x 1032 [Linux]:
+1.5 ms a picture, the longest 6.6 ms; 12 seconds of work = 22 pictures, 40 KB. A 3840 x 2160 window in the unit
+test: 3.7 ms. BUBBLE on the status bar comes with step 4, SHOW LIVE with step 2.
 
 Steps: 1 recorder, 2 playback with overlays, 3 save video, 4 bubbles + pauses, 5 time line (trim, cut, speed),
 6 sound.
