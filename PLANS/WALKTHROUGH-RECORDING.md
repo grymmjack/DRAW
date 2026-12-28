@@ -1,4 +1,4 @@
-# Walkthrough recording (idea, not started)
+# Walkthrough recording (planned, waits for Rick's answers; not started)
 
 Record the whole DRAW window with the pointer, clicks, keys and pen shown on top, add speech
 bubbles, and save a small video to share. For tutorials (see `PLANS/TUTORIAL/`). Asked for by Rick
@@ -55,3 +55,44 @@ bubbles, and save a small video to share. For tutorials (see `PLANS/TUTORIAL/`).
 4. Typed text: names, paths and dialogs show up in the video. A way to hide them?
 5. Speed: what reading back the whole window each frame costs at 4K while painting. Measure this first.
 6. Cutting: trim, speed up dull parts, skip idle time?
+
+## Plan, 2026-12-28 (mockup made; nothing built)
+
+Mockup with the questions: https://claude.ai/artifact/U9fJw4ZAbB5EeKQc8wGuFj (Rick's own page).
+
+Measured [Linux], a small GL test program and ffmpeg, not DRAW itself; middle of 85 frames:
+
+| Per frame | 1920 x 1080 | 3840 x 2160 |
+|---|---|---|
+| Read the window back, straight (780M / RX 6600M) | 0.8 / 1.4 ms | 5.6 / 7.6 ms |
+| Read it back through three pixel buffers | 0.5 / 0.5 ms | 4.8 / 4.6 ms |
+| x264 `veryfast`, crf 20, 4 threads (a test pattern) | 8 ms | 27 ms |
+| x264 `ultrafast` | 3 ms | 9 ms |
+
+So 30 frames a second fit at 4K when encoding is not on the main loop. Not measured: the same in DRAW, Windows /
+macOS, and the size of the kept recording on disk. Those come first in step 1.
+
+Claude's picks (Rick has not answered yet):
+
+- Video: the user's `ffmpeg`; without one, Windows' and macOS' own H.264 encoder; nothing shipped (x264 is GPL).
+- Sound: a sound file laid under it first, microphone later.
+- Bubbles while recording and afterwards; a switch per bubble whether the picture holds while it types.
+- Privacy: the picture holds while a file window is open; only shortcuts are shown, never typed text.
+- Overlays drawn into the video; on the screen too with a switch (OBS), off at first.
+- Waits over 2 seconds become 1, unless a bubble shows.
+- View > WALKTHROUGH, beside CANVAS RECORDING, which stays as it is.
+- The recording is a file of its own: window parts that changed + timed input. The pointer is the system's own
+  cursor, so it is not in the picture and is drawn from the input.
+
+Steps: 1 recorder, 2 playback with overlays, 3 save video, 4 bubbles + pauses, 5 time line (trim, cut, speed),
+6 sound.
+
+## The smaller ones on the same page
+
+- **Big letters for PETSCII**: any 8 x 8 font as quarter blocks, 4 x 4 cells a letter (PETSCII has all sixteen
+  quarter patterns, with reverse); own sets drawn on a PETSCII page second.
+- **Text in vector layers**: a text object that keeps its words, font and outlines (outlines used where the
+  font is missing); TEXT TO OUTLINES stays.
+- **Teletext letters**: unclear what was meant. Read as teletext lettering as a font for text layers, and the
+  big letters above in 2 x 3 blocks on teletext pages. Asked.
+- **The rest of anti-aliasing**: `AA-EVERYWHERE.md` is finished; nothing known is left. Asked.
