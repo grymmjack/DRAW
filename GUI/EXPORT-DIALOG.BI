@@ -37,6 +37,7 @@ TYPE EXPD_OBJ
     pv      AS LONG    ' what the preview shows
     ok      AS INTEGER ' the conversion made a file
     clash   AS LONG
+    shaped  AS INTEGER ' src was stretched for the machine's pixels (its places are not the canvas's)
     bytes   AS LONG    ' a Netpbm file's length (EXPD_netpbm&)
     dirty   AS INTEGER
     dirtyT  AS DOUBLE
@@ -61,5 +62,6 @@ DIM SHARED EXPD_F_NAME(1 TO EXPD_FMAX) AS STRING, EXPD_F_EXT(1 TO EXPD_FMAX) AS 
 DIM SHARED EXPD_S_N AS INTEGER
 DIM SHARED EXPD_S_TAB(1 TO EXPD_SMAX) AS STRING, EXPD_S_NAME(1 TO EXPD_SMAX) AS STRING, EXPD_S_SHORT(1 TO EXPD_SMAX) AS STRING, EXPD_S_ICON(1 TO EXPD_SMAX) AS STRING, EXPD_S_NOTE(1 TO EXPD_SMAX) AS STRING
 DIM SHARED EXPD_S_W(1 TO EXPD_SMAX) AS INTEGER, EXPD_S_H(1 TO EXPD_SMAX) AS INTEGER ' its screen
+DIM SHARED EXPD_S_PX(1 TO EXPD_SMAX) AS STRING ' its pixel shape ("15:32")
 DIM SHARED EXPD_PR_N AS INTEGER, EXPD_PR(1 TO EXPD_PMAX) AS STRING
 DIM SHARED BATCH_QUIET AS INTEGER, BATCH_SAID AS STRING ' TRUE: BATCH_say keeps what it would print (the dialog asked)

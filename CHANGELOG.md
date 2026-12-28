@@ -6,6 +6,8 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 ## Unreleased
 
+- **EXPORT has CORRECT PIXEL SHAPE** (manual Ch. 27). Many old machines' pixels are not square, so a picture came out too thin on a C=128, or too tall on a VGA screen. Now it is stretched to look there as it does in DRAW. A picture drawn at the screen's own size is not touched.
+- **A document knows its machine's pixel shape**: the SYSTEMS and QB tiles of NEW IMAGE set it (**PX SHAPE**), opened machine files have it, the `.draw` keeps it. **MAKE ITS PIXELS SQUARE** exports a PNG that looks right on any screen.
 - **Netpbm pictures: `.ppm` `.pgm` `.pbm` `.pnm` `.pam`** (manual Ch. 10) open, save and export, as bytes or as plain text you can read. Made for programs you write yourself: the manual has a reader in a dozen lines of QB64.
 - **The Browser and the OPEN window show the old machines' files as pictures**: screens, tapes, cartridges and programs, everything DRAW can open. A folder whose files DRAW can't open says how many there are instead of looking empty.
 - **FILM, a live effect that looks like a projected print** (manual Ch. 26): grain in clumps, colored if you like, a faded and tinted print, flicker, jitter, jumps, warp, dust, hairs and scratches. Six looks to start from, SILENT 1910 to 35 MM. It replaces GRAIN; pictures and styles that use GRAIN still work.

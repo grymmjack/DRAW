@@ -23,6 +23,8 @@ A picture you made from a SYSTEMS preset remembers its machine, so EXPORT opens 
 | **DITHER**, **STRENGTH** | Mixes the machine's colors: ordered (BAYER) or spread (FLOYD-STEINBERG, ATKINSON). |
 | **SIZE** | ONE TO ONE takes the picture from its top left corner, FIT scales all of it into the machine's screen. |
 | **RESIZE TO FIT SYSTEM** | Lit from the start: a picture bigger than the machine's screen is made smaller until all of it fits, its shape kept. One that fits already stays pixel for pixel. The PC systems' BMP and GIF have it too. |
+| **CORRECT PIXEL SHAPE** | Lit from the start. On many machines a pixel is not square: on a C=128 it is about twice as tall as wide, so a normal picture came out thin. This stretches the picture first, so it looks there as it does in DRAW. A picture of exactly the screen's size (or 2, 3 ... times that) was drawn for it and is not touched; one that fits already is only ever made a whole number of times wider or taller, so its pixels stay crisp. On the command line: `--export-set SHAPE=1`. |
+| **MAKE ITS PIXELS SQUARE** | Only for the COMMON formats, when your document is for a machine whose pixels are not square: a PNG that looks on any screen as the picture does on the machine. |
 | **PAD** | The color around a smaller picture and under see-through pixels. |
 | **CLASHES** | What to do where the picture breaks the machine's color rules. FIX uses the nearest legal colors. STOP writes nothing until you have fixed them. |
 | **NAME** | `{name}` the document, `{frame}`, `{layer}`, `{system}`. |

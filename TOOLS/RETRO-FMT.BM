@@ -38,6 +38,31 @@ FUNCTION RFMT_ext$ (f AS STRING)
     IF _INSTRREV(f, ".") > _INSTRREV(f, "/") _ANDALSO _INSTRREV(f, ".") > _INSTRREV(f, "\") THEN RFMT_ext$ = LCASE$(MID$(f, _INSTRREV(f, ".")))
 END FUNCTION
 
+' Format i's pixel shape on DRAW's canvas: its system's (the preset's PIXEL_SHAPE=), or that of the same
+' screen in more or fewer pixels (the CPC's 640 across for its 320).
+SUB RFMT_shape (i AS LONG, w AS INTEGER, h AS INTEGER)
+    DIM nip AS STRING, dw AS LONG, dh AS LONG, nw AS LONG, nh AS LONG
+    w = 1: h = 1: IF i < 0 THEN EXIT SUB
+    nip = RFMT_nip$(RFMT_get$(i, "SYS")): IF LEN(nip) = 0 THEN EXIT SUB
+    PXS_parse NEWIMG_nip_text$(nip, PXS_KEY), w, h
+    dw = VAL(RFMT_get$(i, "W")): dh = VAL(RFMT_get$(i, "H"))
+    nw = VAL(NEWIMG_nip_text$(nip, "WIDTH")): nh = VAL(NEWIMG_nip_text$(nip, "HEIGHT"))
+    IF dw = nw * 2 _ANDALSO dh = nh THEN h = h * 2
+    IF dh = nh * 2 _ANDALSO dw = nw THEN w = w * 2
+END SUB
+
+' CORRECT PIXEL SHAPE: img, whose pixels have the document's shape, stretched for format i. fits: it is
+' made to fit the screen anyway. TRUE: img is a new picture.
+FUNCTION RFMT_shape_fix% (img AS LONG, i AS LONG, fits AS INTEGER)
+    DIM w AS INTEGER, h AS INTEGER, nw AS LONG, nh AS LONG, n AS LONG, sw AS LONG
+    IF img >= -1 _ORELSE i < 0 THEN EXIT FUNCTION
+    sw = VAL(RFMT_get$(i, "W")): IF sw < 1 THEN EXIT FUNCTION ' (sprites: any size)
+    RFMT_shape i, w, h
+    IF PXS_size%(_WIDTH(img), _HEIGHT(img), PXS_W, PXS_H, w, h, sw, VAL(RFMT_get$(i, "H")), fits, nw, nh) = 0 THEN EXIT FUNCTION
+    n = PXS_stretch&(img, nw, nh): IF n >= -1 THEN EXIT FUNCTION
+    _FREEIMAGE img: img = n: RFMT_shape_fix% = -1
+END FUNCTION
+
 ' Picture img as format id, with options o (KEY=VALUE + CHR$(10) each). TRUE: there is a file (RFMT_BYTES, RFMT_CLASHES).
 FUNCTION RFMT_convert% (img AS LONG, id AS STRING, o AS STRING)
     DIM m AS _MEM, ok AS LONG
@@ -142,6 +167,7 @@ FUNCTION RFMT_export% (path AS STRING)
     nm = RECENT_extract_filename$(path): IF INSTR(nm, ".") > 1 THEN nm = LEFT$(nm, INSTR(nm, ".") - 1)
     o = o + CHR$(10) + "NAME=" + nm + CHR$(10)
     img = RFMT_source&(QBGX_opt$("SOURCE"), CURRENT_LAYER%, _IIF(LEFT$(id, 6) = "C64-SP", 0, _IIF(ANIM_has_frames%, ANIM.current, 0)))
+    IF VAL(QBGX_opt$("SHAPE")) THEN IF RFMT_shape_fix%(img, i, UCASE$(QBGX_opt$("SIZE")) = "FIT" _ORELSE VAL(QBGX_opt$("SHRINK")) <> 0) THEN RFMT_ERR = ""
     IF RFMT_convert%(img, id, o) THEN
         RFMT_INFO = LCASE$(RFMT_words$)
         IF RFMT_CLASHES _ANDALSO UCASE$(QBGX_opt$("CLASH")) = "STOP" THEN
@@ -184,6 +210,7 @@ FUNCTION RFMT_open% (f AS STRING)
     NEWIMG_factory s
     IF LEN(nip) THEN IF NEWIMG_nip_read%(nip, s) = 0 THEN _LOGWARN "RFMT: could not read " + nip
     s.w = _WIDTH(img): s.h = _HEIGHT(img): s.nFrames = 1: s.nLayers = 1
+    IF i >= 0 THEN RFMT_shape i, s.parW, s.parH
     DRW_new_document s
     oldD = _DEST: _DEST LAYERS(1).imgHandle&
     _PUTIMAGE (LAYERS(1).apronW%, LAYERS(1).apronH%), img

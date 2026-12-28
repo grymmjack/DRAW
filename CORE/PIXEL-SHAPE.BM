@@ -1,0 +1,64 @@
+''
+' DRAW - CORE/PIXEL-SHAPE.BM - see CORE/PIXEL-SHAPE.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+' "5:12" -> 5, 12. Anything else is 1:1.
+SUB PXS_parse (t AS STRING, w AS INTEGER, h AS INTEGER)
+    DIM p AS LONG, a AS LONG, b AS LONG
+    w = 1: h = 1: p = INSTR(t, ":"): IF p = 0 THEN EXIT SUB
+    a = VAL(LEFT$(t, p - 1)): b = VAL(MID$(t, p + 1))
+    IF a >= 1 _ANDALSO a <= PXS_MAX _ANDALSO b >= 1 _ANDALSO b <= PXS_MAX THEN w = a: h = b
+END SUB
+
+FUNCTION PXS_text$ (w AS INTEGER, h AS INTEGER)
+    PXS_text$ = _TOSTR$(w) + ":" + _TOSTR$(h)
+END FUNCTION
+
+' The document's shape from here on.
+SUB PXS_set (w AS INTEGER, h AS INTEGER)
+    PXS_W = _MAX(1, _MIN(PXS_MAX, w)): PXS_H = _MAX(1, _MIN(PXS_MAX, h))
+END SUB
+
+' TRUE: the document's pixels are not square.
+FUNCTION PXS_odd% ()
+    PXS_odd% = (PXS_W <> PXS_H)
+END FUNCTION
+
+''
+' A picture w x h whose pixels are aw:ah, for a screen sw x sh whose pixels are bw:bh: the size (nw x nh)
+' it needs to keep its look. FALSE = as it is. Only ever stretched, so nothing of it is lost:
+' - the screen's own size, or that a whole number of times, was drawn for it: not touched
+' - one that fits is only made a whole number of times wider or taller (its pixels stay pixels)
+' - one that does not is stretched exactly when it is made to fit anyway (fits); left one to one, by whole numbers too
+' sw = 0: no screen, stretched exactly.
+FUNCTION PXS_size% (w AS LONG, h AS LONG, aw AS INTEGER, ah AS INTEGER, bw AS INTEGER, bh AS INTEGER, sw AS LONG, sh AS LONG, fits AS INTEGER, nw AS LONG, nh AS LONG)
+    DIM r AS DOUBLE, k AS LONG, k2 AS LONG
+    nw = w: nh = h
+    IF w < 1 _ORELSE h < 1 THEN EXIT FUNCTION
+    r = (aw / ah) / (bw / bh)
+    IF ABS(r - 1) < .02 THEN EXIT FUNCTION
+    IF r > 1 THEN k = INT(r + .5) ELSE k = INT(1 / r + .5)
+    IF sw > 0 _ANDALSO sh > 0 THEN
+        IF w * sh = h * sw _ANDALSO w >= sw THEN IF w MOD sw = 0 THEN EXIT FUNCTION
+        IF r > 1 THEN k2 = w * k ELSE k2 = h * k
+        IF fits = 0 _ORELSE (w <= sw _ANDALSO h <= sh _ANDALSO k2 <= _IIF(r > 1, sw, sh)) THEN
+            IF k = 1 THEN EXIT FUNCTION
+            r = _IIF(r > 1, k, 1 / k)
+        END IF
+    END IF
+    IF r > 1 THEN nw = CLNG(w * r) ELSE nh = CLNG(h / r)
+    PXS_size% = (nw <> w _ORELSE nh <> h)
+END FUNCTION
+
+' img stretched to nw x nh, no new colors. The caller frees both. 0 = no memory.
+FUNCTION PXS_stretch& (img AS LONG, nw AS LONG, nh AS LONG)
+    DIM r AS LONG
+    r = _NEWIMAGE(nw, nh, 32): IF r >= -1 THEN EXIT FUNCTION
+    _DONTBLEND r: _DONTBLEND img
+    _PUTIMAGE (0, 0)-(nw - 1, nh - 1), img, r
+    _BLEND r: _BLEND img
+    PXS_stretch& = r
+END FUNCTION
