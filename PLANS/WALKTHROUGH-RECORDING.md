@@ -1,4 +1,4 @@
-# Walkthrough recording (planned, waits for Rick's answers; not started)
+# Walkthrough recording (being built, branch `walkthrough`)
 
 Record the whole DRAW window with the pointer, clicks, keys and pen shown on top, add speech
 bubbles, and save a small video to share. For tutorials (see `PLANS/TUTORIAL/`). Asked for by Rick
@@ -72,7 +72,7 @@ Measured [Linux], a small GL test program and ffmpeg, not DRAW itself; middle of
 So 30 frames a second fit at 4K when encoding is not on the main loop. Not measured: the same in DRAW, Windows /
 macOS, and the size of the kept recording on disk. Those come first in step 1.
 
-Claude's picks (Rick has not answered yet):
+Decided (Rick, 2026-12-28: every pick below taken; 30 frames a second, 3 s count down, MP4 1080p GOOD to start with; the walkthrough comes before the text features):
 
 - Video: the user's `ffmpeg`; without one, Windows' and macOS' own H.264 encoder; nothing shipped (x264 is GPL).
 - Sound: a sound file laid under it first, microphone later.
@@ -90,9 +90,9 @@ Steps: 1 recorder, 2 playback with overlays, 3 save video, 4 bubbles + pauses, 5
 ## The smaller ones on the same page
 
 - **Big letters for PETSCII**: any 8 x 8 font as quarter blocks, 4 x 4 cells a letter (PETSCII has all sixteen
-  quarter patterns, with reverse); own sets drawn on a PETSCII page second.
+  quarter patterns, with reverse); own sets drawn on a PETSCII page second. One color, or a top and a bottom half.
 - **Text in vector layers**: a text object that keeps its words, font and outlines (outlines used where the
-  font is missing); TEXT TO OUTLINES stays.
-- **Teletext letters**: unclear what was meant. Read as teletext lettering as a font for text layers, and the
-  big letters above in 2 x 3 blocks on teletext pages. Asked.
-- **The rest of anti-aliasing**: `AA-EVERYWHERE.md` is finished; nothing known is left. Asked.
+  font is missing); TEXT TO OUTLINES stays. First round: text, font, size, style.
+- **Teletext letters**: (Rick: yes, both) teletext lettering as a font for text layers, and the
+  big letters above in 2 x 3 blocks on teletext pages.
+- **The rest of anti-aliasing**: `AA-EVERYWHERE.md` is finished; nothing known is left.
