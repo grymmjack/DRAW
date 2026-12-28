@@ -90,6 +90,7 @@ TYPE FLW_OBJ
     focus   AS STRING  ' a field that gets the keyboard once it is there
     sig     AS STRING  ' what the line was worked out from
     selN    AS LONG    ' how many are selected
+    other   AS LONG    ' files of this folder the type shown leaves out
     qa      AS STRING
     ox      AS INTEGER ' the overlay's left, dialog px (its top is the panes')
     ' ----- the panel only -----

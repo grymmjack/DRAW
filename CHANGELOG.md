@@ -7,7 +7,7 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 ## Unreleased
 
 - **Netpbm pictures: `.ppm` `.pgm` `.pbm` `.pnm` `.pam`** (manual Ch. 10) open, save and export, as bytes or as plain text you can read. Made for programs you write yourself: the manual has a reader in a dozen lines of QB64.
-- **The Browser and the OPEN window show the old machines' files as pictures**: screens, tapes, cartridges and programs, everything DRAW can open.
+- **The Browser and the OPEN window show the old machines' files as pictures**: screens, tapes, cartridges and programs, everything DRAW can open. A folder whose files DRAW can't open says how many there are instead of looking empty.
 - **FILM, a live effect that looks like a projected print** (manual Ch. 26): grain in clumps, colored if you like, a faded and tinted print, flicker, jitter, jumps, warp, dust, hairs and scratches. Six looks to start from, SILENT 1910 to 35 MM. It replaces GRAIN; pictures and styles that use GRAIN still work.
 - **EFFECTS > STYLIZE > FILM GRAIN has all of it too**, with the same looks as presets, and STAY IN PALETTE for pixel art.
 - **A live effect's settings can change over the frames.** Click the diamond beside a setting in LAYER PROPERTIES, go to another frame, move the slider. On the X-sheet each is a row under its layer, and + LANE lists them all. On the command line: `--effect-set MIX@1=0`.

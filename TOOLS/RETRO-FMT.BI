@@ -38,9 +38,11 @@ DECLARE LIBRARY "../native/retro_fmt"
     FUNCTION rfm_decoded$ ()
 END DECLARE
 
-' The machine formats a file dialog lists; .prg, .pic, .rom ... are often something else, so only under their own row.
+' The machine formats a file dialog lists. RFMT_FILTER_MAYBE: endings other programs use too - listed all the same (a
+' folder with only a .prg looked empty, 2026-12-28); one that is no picture of theirs keeps its icon.
 CONST RFMT_FILTER = "|*.hgr|*.dhgr|*.a2fc|*.lgr|*.dlgr|*.shr|*.3200|*.mac|*.pntg|*.macp|*.koa|*.kla|*.gg|*.ocp|*.ami|*.art|*.dd|*.hbm|*.hpi|*.pi1|*.pi2|*.pi3|*.pi4|*.pi7|*.pc1|*.pc2|*.pc3|*.neo|*.mic|*.gr8|*.scr|*.ss4|*.sc2|*.bb0|*.bb1|*.bb2|*.ff9|*.hir|*.vdt|*.bmx|*.mag|*.p8|*.tic|*.2bpp|*.4bpp|*.chr|*.agp|*.p56"
-CONST RFMT_FILTER_ROW = "|Old Machines" + RFMT_FILTER + "|*.pic|*.prg|*.tap|*.p|*.pc|*.map|*.cmd|*.xex|*.a26|*.rom|*.col|*.gb|*.nes|*.sfc|*.sms|*.gen"
+CONST RFMT_FILTER_MAYBE = "|*.pic|*.prg|*.tap|*.p|*.pc|*.map|*.cmd|*.xex|*.a26|*.rom|*.col|*.gb|*.nes|*.sfc|*.sms|*.gen"
+CONST RFMT_FILTER_ROW = "|Old Machines" + RFMT_FILTER + RFMT_FILTER_MAYBE
 
 DIM SHARED RFMT_INFO AS STRING, RFMT_ERR AS STRING
 DIM SHARED RFMT_OVER AS INTEGER ' TRUE: a file beside the new one may be written over
