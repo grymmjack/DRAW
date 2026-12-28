@@ -19,7 +19,7 @@ $INCLUDEONCE
 ' "#RRGGBB" and leaves FG / BG alone.
 ' =============================================================================
 
-CONST FXW_W = 540             ' the window (dialog px)
+CONST FXW_W = 540             ' the window at its smallest (dialog px); dragged bigger: FX_WINDOW_W / _H
 CONST FXW_H = 330             ' ... an effect's flags w= h= view= (the preview's width) may ask for more
 CONST FXW_N_FX = 42           ' effects here (FXW_index%)
 CONST FXW_P_MAX = 20          ' an effect's values, MIX and BLEND among them

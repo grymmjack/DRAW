@@ -698,17 +698,19 @@ END FUNCTION
 
 ''
 ' The window's markup: the preview, the effect's rows, MIX AND BLEND, the presets, the buttons.
+' A window dragged wider: three parts of it to the preview, one to the rows (22 = the frame, the
+' padding and the gap); REMAP TO PALETTE's rows are a picture of fixed width: all to the preview.
 FUNCTION FXW_html$ ()
     DIM h AS STRING, i AS INTEGER, q AS STRING
     q = CHR$(34)
     h = "<style>body { margin: 0; height: 100%; }" + _
         " form { display: flex; flex-direction: column; width: 100%; height: 100%; padding: 6px; }" + _
         " .main { display: flex; flex-direction: row; flex: 1 1 0; min-height: 0; }" + _
-        " .view { width: " + _TRIM$(STR$(FXW.vw)) + "px; flex: 0 0 auto; display: flex; flex-direction: column; margin-right: 8px; }" + _
+        " .view { width: 0; min-width: 0; flex: 3 1 " + _TOSTR$(FXW.vw) + "px; display: flex; flex-direction: column; margin-right: 8px; }" + _
         " .view .ux-canvas { flex: 1 1 0; min-height: 0; border: 0; padding: 0; margin: 0; }" + _
         " .tools { display: flex; flex-direction: row; align-items: center; flex: 0 0 auto; margin-top: 4px; }" + _
         " .tools button { margin-right: 3px; padding: 1px 7px; } .tools .zt { flex: 1 1 0; text-align: right; }" + _
-        " .rows { flex: 1 1 0; min-width: 0; overflow-y: auto; }" + _
+        " .rows { width: 0; flex: " + _IIF(FXW.kind = FXW_K_ALL, "0", "1") + " 1 " + _TOSTR$(FXW.w - FXW.vw - 22) + "px; min-width: 0; overflow-y: auto; }" + _
         " .row { display: flex; flex-direction: row; align-items: center; margin: 0 0 5px 0; min-height: 20px; }" + _
         " .nm { flex: 0 0 74px; white-space: nowrap; }" + _
         " .row > input[type=range] { flex: 1 1 0; min-width: 0; margin-right: 5px; }" + _
@@ -1150,6 +1152,7 @@ END SUB
 ' The window. TRUE = OK.
 FUNCTION FXW_run% ()
     DIM ctx AS DIALOG_CTX, th AS INTEGER, fw AS INTEGER, fh AS INTEGER, k AS LONG, first AS INTEGER, wait1 AS DOUBLE
+    DIM z AS UXW_SIZE_OBJ, sizing AS INTEGER, w0 AS INTEGER, h0 AS INTEGER
     PVG_begin CURRENT_LAYER%
     FXW.frm = 0: FXW.held = 0: FXW.oldB = 0: FXW.split = 0.5: FXW.before = 0: FXW.mixOpen = FALSE
     FXW.img = 0: FXW.half = 0: FXW.drawn = 0: FXW.secs = 0: FXW.qaWas = "": FXW.bw = 0
@@ -1159,14 +1162,28 @@ FUNCTION FXW_run% ()
     FXW_form_make
     IF FXW.frm <= 0 THEN STATUS_flash "THE EFFECT WINDOW COULD NOT BE MADE": EXIT FUNCTION
     DIALOG_init ctx, FXW.w, FXW.h
-    th = THEME.DIALOG_title_height%: fw = ctx.w - 2: fh = ctx.h - th - 1
+    ' the size it was dragged to (window px, one for all effects), never under this effect's own
+    z.minW = ctx.w: z.minH = ctx.h
+    IF CFG.FX_WINDOW_W% > 0 _ANDALSO CFG.FX_WINDOW_H% > 0 THEN
+        ctx.x = 0: ctx.y = 0
+        UXW_resize z, ctx, CLNG(CFG.FX_WINDOW_W% / ctx.fs), CLNG(CFG.FX_WINDOW_H% / ctx.fs)
+        ctx.x = _MAX(0, INT((_WIDTH(0) / ctx.fs - ctx.w) / 2)): ctx.y = _MAX(0, INT((_HEIGHT(0) / ctx.fs - ctx.h) / 2))
+    END IF
+    w0 = ctx.w: h0 = ctx.h
+    th = THEME.DIALOG_title_height%
     first = TRUE
     DO
         DIALOG_poll_mouse ctx
+        sizing = 0: IF FXW.held = 0 THEN sizing = UXW_sizing%(z, ctx)
+        fw = ctx.w - 2: fh = ctx.h - th - 1
         IF UXD_update%(FXW.frm, fw, fh) THEN _LOGTRACE "EFFECT WINDOW: form redrawn"
         FXW_box
         IF first THEN FXW_view_start: first = FALSE
-        IF ctx.done = 0 THEN FXW_mouse ctx, th, fw, fh
+        IF sizing THEN
+            FXW.oldB = 7: UXD_mouse FXW.frm, -1, -1, 0 ' (the press is the edge's, not the form's)
+        ELSEIF ctx.done = 0 THEN
+            FXW_mouse ctx, th, fw, fh
+        END IF
         DO
             k = _KEYHIT
             IF k = 0 _ORELSE ctx.done <> 0 THEN EXIT DO
@@ -1189,10 +1206,16 @@ FUNCTION FXW_run% ()
         DIALOG_draw_frame ctx, FXW.title
         UXD_put FXW.frm, 1, th
         IF FXW.kind = FXW_K_ALL THEN RMP_ghost ctx.mx, ctx.my
+        UXW_grip ctx
         IF LEN(DOCK_DUMP_PATH) THEN FXW_qa ctx, th
         DIALOG_blit ctx
     LOOP UNTIL ctx.done
     FXW_run% = ctx.result
+    IF ctx.w <> w0 _ORELSE ctx.h <> h0 THEN
+        CFG.FX_WINDOW_W% = CLNG(ctx.w * ctx.fs): CFG.FX_WINDOW_H% = CLNG(ctx.h * ctx.fs)
+        CONFIG_save
+    END IF
+    IF LEN(z.cur) _ANDALSO z.cur <> "DEFAULT" THEN _MOUSESHOW "DEFAULT"
     IF FXW.frm > 0 THEN UX_use FXW.frm: UX_free
     FXW.frm = 0: UX_host_status ""
     PVG_end
@@ -1426,7 +1449,7 @@ SUB FXW_qa (ctx AS DIALOG_CTX, th AS INTEGER)
     DIM t AS STRING, i AS INTEGER, k AS INTEGER, nl AS STRING, n AS STRING
     nl = CHR$(10)
     UX_use FXW.frm
-    t = "FXW 1 " + FXW.id + nl
+    t = "FXW 1 " + FXW.id + nl + "FXWW" + DOCK_n$(ctx.w) + DOCK_n$(ctx.h) + nl + FXW_qa_xy$(ctx, th, "WINDOW", -1, -th, ctx.w, ctx.h)
     FOR i = 1 TO FXW.n: t = t + "FXWV " + FXW_NM(i) + "=" + FXW_V(i) + nl: NEXT i
     t = t + "FXWP " + FXW.prCur + nl
     t = t + "FXWR" + DOCK_n$(FXW.drawn) + DOCK_n$(ABS(FXW.dirty)) + DOCK_n$(ABS(FXW.whole)) + DOCK_n$(CINT(FXW_zoom!(FXW.z) * 100)) + DOCK_n$(CINT(FXW.split * 100)) + DOCK_n$(ABS(FXW.before)) + nl
