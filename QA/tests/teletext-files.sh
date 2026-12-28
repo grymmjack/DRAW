@@ -27,6 +27,12 @@ for f in tti t42 bin txt; do
 done
 vx_run dr "$VX/a.draw" --export "$VX/dr.png" --export "$VX/dr.tti"; same "$VX/a.png" "$VX/dr.png" "the .draw"
 cmp -s "$VX/out.tti" "$VX/dr.tti" && pass "is a teletext layer still" || fail "its page out of the .draw differs"
+# opened as a file, not as a layer: the .bin is a page and not ANSI art; Softel's .ep1 = the same codes in a frame
+{ printf '\xfe\x01\x09\0\0\0'; cat "$VX/out.bin"; printf '\0\0'; } > "$VX/s.ep1"; head -c 960 "$VX/out.bin" > "$VX/ansi.bin"
+{ printf 'by #somebody\n'; cat "$VX/out.txt"; } > "$VX/link.txt"; printf 'see https://edit.tf/#0:abc\n' > "$VX/plain.txt"
+for f in out.bin s.ep1 out.txt link.txt; do vx_run "o$f" "$VX/$f" --export "$VX/o-$f.png"; same "$VX/a.png" "$VX/o-$f.png" "$f opens as the page"; done
+vx_run ansi "$VX/ansi.bin" --export "$VX/ansi.png"; is "$(identify -format '%w' "$VX/ansi.png")" 1280 "another size of .bin is ANSI art still"
+vx_run plain "$VX/plain.txt" --export "$VX/plain.png"; is "$(identify -format '%w' "$VX/plain.png")" 640 "a text with half a link is a text"
 info "--- several pages, flashing ---"
 vx_run two --teletext "$VX/in.tti" --export "$VX/two.tti"; is "$(vx_said two)" '*2 pages*' "two layers are two pages"
 is "$(tr -d '\r' < "$VX/two.tti" | grep -c '^PN')" 2 "two PN lines"

@@ -28,4 +28,8 @@ printf 'mine' > "$VX/z.pal"; vx_run z "$VX/in.png" --export "$VX/z.chr"; is "$(v
 vx_run d --export-set FORMAT=CPC1 "$VX/in.png" --export "$VX/d.dsk"; is "$(vx_rc d) $(qa_fsize "$VX/d.dsk")" "0 194816" "an Amstrad disk"
 vx_run e --export-set FORMAT=BBC-M2 "$VX/in.png" --export "$VX/e.ssd"; is "$(vx_rc e) $(qa_fsize "$VX/e.ssd")" "0 204800" "a BBC disk"
 printf 'x%.0s' {1..300} > "$VX/n.sms"; vx_run n "$VX/n.sms" --export "$VX/n.png"; [[ "$(vx_rc n)" != 0 || ! -s "$VX/n.png" ]] && pass "a .sms that is none of DRAW's" || fail "a broken .sms opened"
+# a format whose files end like text art
+vx_run t --export-set FORMAT=C64-SPR-BAS "$VX/in.png" --export "$VX/t.txt"; is "$(vx_rc t) $(grep -ci data "$VX/t.txt")" "0 [1-9]*" "sprites as a BASIC listing in a .txt"
+vx_run u --export-set FORMAT=C64-SPR-BAS "$VX/in.png" --export "$VX/u.png"; is "$(identify -format %m "$VX/u.png")" PNG "... and a .png stays a .png"
+head -c 9000 /dev/urandom > "$VX/w.pnt"; vx_run w "$VX/w.pnt" --export "$VX/w.png"; [[ "$(vx_rc w)" != 0 || ! -s "$VX/w.png" ]] && pass "a .pnt that is no MacPaint picture" || fail "noise opened as MacPaint"
 vx_done

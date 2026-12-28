@@ -444,7 +444,7 @@ inline void enhance(Page &p, const Raw &r) {
 }
 
 inline bool from_link(const std::string &t, std::vector<Raw> &v) { // ...#0:base64 of 25 x 40 x 7 bits
-    size_t i = t.find('#'); i = i == std::string::npos ? 0 : i + 1; size_t c = t.find(':', i); if (c == std::string::npos || c - i > 2) return false;
+    size_t i = t.find("edit.tf/#"); i = i == std::string::npos ? t.find('#') : i + 8; i = i == std::string::npos ? 0 : i + 1; size_t c = t.find(':', i); if (c == std::string::npos || c - i > 2) return false;
     Raw r; r.set = (int)strtol(t.substr(i, c - i).c_str(), nullptr, 16) & 7; int bit = 0, n = 0;
     for (size_t k = c + 1; k < t.size() && n < H * W * 7; k++) {
         const char *q = strchr(b64(), t[k]); if (!q || !t[k]) break;
@@ -496,8 +496,9 @@ inline bool from_t42(const std::string &t, std::vector<Raw> &v) {
     return !v.empty();
 }
 inline bool from_raw(const std::string &t, std::vector<Raw> &v) {
+    size_t at = t.size() >= 6 + 24 * W && !t.compare(0, 6, std::string("\xFE\x01\x09\0\0\0", 6)) ? 6 : 0; // Softel's .ep1: six bytes before the page, two after it
     if (t.size() < 24 * W || t.size() > 1100) return false;
-    Raw r; size_t n = std::min(t.size(), (size_t)(H * W)); for (size_t i = 0; i < n; i++) r.code[i / W][i % W] = (unsigned char)t[i] & 127;
+    Raw r; size_t n = std::min(t.size() - at, (size_t)(H * W)); for (size_t i = 0; i < n; i++) r.code[i / W][i % W] = (unsigned char)t[at + i] & 127;
     v.push_back(r); return true;
 }
 } // namespace ttx

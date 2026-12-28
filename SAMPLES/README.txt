@@ -14,6 +14,9 @@ TEXTMODE/BUTTERFLY.utf8ans  A picture in quadrant characters, 24-bit color. Open
                           UNICODE TEXTMODE layer.
 SYSTEMS/PETSCII/          WORMY-CHRISTMAS as a .DRAW, a C64 .seq and a .petmate file.
 
+SYSTEMS/README.md         One picture on 36 old machines: what each file is, and the command
+                          that shows it in an emulator.
+
 3D/HOUSE.obj, 3D/SHIP.obj Models for a 3D layer. Open one: a picture of it you can turn, light and
                           outline (LAYER PROPERTIES).
 

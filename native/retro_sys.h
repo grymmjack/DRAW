@@ -118,8 +118,10 @@ static rfm_s rfx_zx(const rfm_fmt &f, const std::vector<rfm_c3> &src, const rfm_
     auto head = [&](int type, int len, int p1, int p2) { rfm_s h(1, (char)type); h += nm; for (int v : {len, p1, p2}) { h += (char)v; h += (char)(v >> 8); } blk(0, h); };
     head(0, (int)bas.size(), 10, (int)bas.size()); blk(255, bas); head(3, 6912, 16384, 32768); blk(255, d); return t;
 }
-static void rfx_zx_show(const rfm_fmt &f, const uint8_t *d) {
-    bool tx = f.id[0] == 'T'; rfm_show(f, [&](int x, int y) { int at = rfx_zx_at(x, y), t = d[6144 + (tx ? at : y / 8 * 32 + x / 8)], k = d[at] >> (7 - (x & 7)) & 1; return RFX_PZX[(k ? t & 7 : t >> 3 & 7) | (t & 64 ? 8 : 0)]; });
+static void rfx_zx_show(const rfm_fmt &f, const uint8_t *d, const uint8_t *plus = 0) {
+    bool tx = f.id[0] == 'T';
+    if (plus) { rfm_show(f, [&](int x, int y) { int at = rfx_zx_at(x, y), t = d[6144 + (tx ? at : y / 8 * 32 + x / 8)], k = d[at] >> (7 - (x & 7)) & 1, c = plus[(t >> 6) * 16 + (k ? t & 7 : 8 + (t >> 3 & 7))], b = c & 3; return rfx_rgb(rfx_up(c >> 2 & 7, 3), rfx_up(c >> 5, 3), rfx_up(b << 1 | (b ? 1 : 0), 3)); }); return; } // ULAplus: 64 colors G3 R3 B2 behind the screen
+    rfm_show(f, [&](int x, int y) { int at = rfx_zx_at(x, y), t = d[6144 + (tx ? at : y / 8 * 32 + x / 8)], k = d[at] >> (7 - (x & 7)) & 1; return RFX_PZX[(k ? t & 7 : t >> 3 & 7) | (t & 64 ? 8 : 0)]; });
 }
 static const int RFX_P81 = 16393, RFX_D81 = 16509; // where a .p file begins; where the program does
 static rfm_s rfx_zx81(const rfm_fmt &f, const std::vector<rfm_c3> &src, const rfm_s &o) { // paper is white, blocks are black
@@ -198,7 +200,7 @@ static const char *rfx_which(const rfm_s &d, const rfm_s &e) { // the format of 
     if (e.size() == 4 && e[1] == 'p' && (e[2] == 'i' || e[2] == 'c') && e[3] >= '1' && e[3] <= '3') { // (what is in it counts, not the number in its name)
         int h = rfx_r16(p); static const char *I[3] = {"ST-PI1", "ST-PI2", "ST-PI3"}, *C[3] = {"ST-PC1", "ST-PC2", "ST-PC3"}; if ((h & 0x7FFF) > 2) return ""; if (h & 0x8000) return n < 40000 ? C[h & 3] : ""; return n == 32034 || n == 32066 || n == 32128 ? I[h] : ""; }
     if (e == ".neo") return n == 32128 && rfx_r16(p) == 0 && rfx_r16(p + 2) == 0 ? "ST-NEO" : "";
-    if (e == ".scr") return n == 6912 ? "ZX-SCR" : n == 12288 || n == 12289 ? "TX-SCR" : rfu_which(d, e);
+    if (e == ".scr") return n == 6912 || n == 6976 ? "ZX-SCR" : n == 12288 || n == 12289 || n == 12352 ? "TX-SCR" : rfu_which(d, e);
     if (e == ".tap") return rfx_tap(d) ? "ZX-TAP" : rfu_which(d, e);
     if (e == ".p") return n < 16384 ? "ZX81-P" : "";
     if (e == ".sc2") return p[0] == 0xFE && n >= 7 + 0x3800 ? "MSX-SC2" : "";
@@ -209,7 +211,7 @@ static bool rfx_decode(const rfm_fmt &f, const rfm_s &d) {
     rfm_s id = f.id, k = id.substr(0, id.find('-')); const uint8_t *p = (const uint8_t *)d.data();
     if (k == "ST") return rfx_st_show(f, d);
     if (id == "ZX-TAP") { rfx_zx_show(f, p + rfx_tap(d)); return true; }
-    if (k == "ZX" || k == "TX") { rfx_zx_show(f, p); return true; }
+    if (k == "ZX" || k == "TX") { rfx_zx_show(f, p, d.size() == 6976 ? p + 6912 : d.size() == 12352 ? p + 12288 : 0); return true; }
     if (k == "ZX81") return rfx_zx81_show(f, d);
     if (id == "MSX-SC2") { rfx_vdp_show(f, p + 7, p + 7 + 0x1800, p + 7 + 0x2000); return true; }
     if (id == "COL-RAW") { rfx_vdp_show(f, p, 0, p + 6144); return true; }

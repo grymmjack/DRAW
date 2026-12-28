@@ -261,7 +261,7 @@ FLASH turns the colors while the mouse button is down, and CLEAR SCREEN wipes th
 
 ## Teletext layers
 
-Teletext is the text and picture service televisions showed from the 1970s on: pages of 40 x 25 cells in 8 colors. A cell is a letter or a block of 2 x 3 dots, its sixels. A **teletext layer** is such a page. It needs a 480 x 500 document: File > New > SYSTEMS > TELETEXT, then **Layer > NEW LAYER OF KIND > NEW TELETEXT LAYER**. A `.tti` or `.t42` file opens as a document of its own, a layer a page.
+Teletext is the text and picture service televisions showed from the 1970s on: pages of 40 x 25 cells in 8 colors. A cell is a letter or a block of 2 x 3 dots, its sixels. A **teletext layer** is such a page. It needs a 480 x 500 document: File > New > SYSTEMS > TELETEXT, then **Layer > NEW LAYER OF KIND > NEW TELETEXT LAYER**. A `.tti`, `.t42` or `.ep1` file opens as a document of its own, a layer a page. So do a `.bin` of 1000 codes and a short `.txt` with an edit.tf link in it.
 
 Teletext has one rule that makes it hard to draw: a color change is a *control code*, and the code takes up a cell. You do not have to think about it. Paint with any of the drawing tools and DRAW puts the codes where they fit, hiding most of them.
 
