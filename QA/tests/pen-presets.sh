@@ -20,7 +20,8 @@ info "=== Pen Control presets ==="
 dk_begin
 # DRAW's own data folder (OS-native: ~/.local/share/DRAW, ~/Library/Application Support/DRAW,
 # %APPDATA%...) - the XDG path alone was Linux-only (Windows farm 2026-11-19: "0 of 11 copied")
-PDIR=$("$DRAW_BIN" --dir-data 2>/dev/null | tr -d '\r' | tail -1)
+# (the harness starts DRAW with a data folder of its own, XDG_DATA_HOME/DRAW: on Windows DRAW is told by DRAW_DATA_DIR)
+PDIR=$([[ -n "${XDG_DATA_HOME:-}" && -z "${DRAW_DATA_DIR:-}" ]] && export DRAW_DATA_DIR="$(dk_native "$XDG_DATA_HOME/DRAW")"; "$DRAW_BIN" --dir-data 2>/dev/null | tr -d '\r' | tail -1)
 [[ -n "$PDIR" ]] && command -v cygpath >/dev/null && PDIR=$(cygpath -u "$PDIR")
 PDIR="${PDIR:-${XDG_DATA_HOME:-$HOME/.local/share}/DRAW}/PEN-PRESETS"
 rm -f "$PDIR/QA Pen ZZ.pen" "$PDIR/QA Pen YY.pen"
