@@ -156,7 +156,7 @@ screenshot "textmode-panel-left"
 
 dk_move_expect textmode float
 dk_p textmode
-click $(( P_FX + P_FW - 6 )) $(( P_FY + 3 )); wait_for 0.8 "close"; dk_park; dk_settle
+click $(( P_FX + P_FW - 6 )) $(( P_FY + 11 )); wait_for 0.8 "close"; dk_park; dk_settle
 txp_read
 (( T_VIS == 0 )) && pass "its [x] closes it" || fail "the [x] did not close it (vis $T_VIS)"
 grep -q '^TEXTMODE_PANEL=FALSE' "$QA_CFG" && pass "TEXTMODE_PANEL=FALSE saved" || fail "saved '$(grep '^TEXTMODE_PANEL=' "$QA_CFG")'"

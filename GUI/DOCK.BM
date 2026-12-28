@@ -344,7 +344,7 @@ END FUNCTION
 SUB DOCK_tmhelp_place ()
     IF DPANEL(DP_TMHELP).slot <> 0 _ORELSE DPANEL(DP_TMHELP).fl <> 0 THEN EXIT SUB
     DPANEL(DP_TMHELP).fl = TRUE
-    IF DPANEL(DP_TMHELP).fw < 1 THEN TMH.unplaced = TRUE
+    IF DPANEL(DP_TMHELP).fw < 1 THEN TMH.unplaced = TRUE: CFG.TEXTMODE_HELP_PLACED% = FALSE
 END SUB
 
 ''
@@ -4713,6 +4713,16 @@ END SUB
 FUNCTION DOCK_float_close_rect% (id AS INTEGER, bx AS INTEGER, by AS INTEGER, bw AS INTEGER, bh AS INTEGER)
     IF DOCK_panel_closable%(id) = 0 _ORELSE id >= DP_PREVIEW THEN EXIT FUNCTION
     IF DOCK_floating%(id) = 0 THEN EXIT FUNCTION
+    ' a panel with its own header has it there, the size and the place it has docked (Rick 2026-12-28:
+    ' the one on the grip was "way too small and not even the right position, it needs to be uniform")
+    IF DOCK_own_header_u%(id) THEN
+        bh = PSURF_v%(id, DOCK_own_header_u%(id)): bw = bh
+        IF DPANEL(id).fw >= bw + 60 THEN
+            bx = DPANEL(id).fx + DPANEL(id).fw - 1 - bw: by = DPANEL(id).fy + DOCK_float_title_h%(id)
+            DOCK_float_close_rect% = TRUE
+            EXIT FUNCTION
+        END IF
+    END IF
     bw = DOCK_TITLE_H: bh = DOCK_float_title_h%(id)
     IF DPANEL(id).fw < bw + 20 THEN bw = 8 ' (a one-column bar, 22 px: a slimmer box, the grip dots beside it)
     IF DPANEL(id).fw < bw + 10 THEN EXIT FUNCTION
@@ -4748,11 +4758,14 @@ END FUNCTION
 
 
 ''
-' Does docked panel id show an [x] at the right end of its own header?
-' (Floating, it is on the grip; in a tabbed / collapsed slot, on the strip.)
+' Does panel id show an [x] at the right end of its own header?
+' (Floating and narrow, it is on the grip; in a tabbed / collapsed slot, on the strip.)
 FUNCTION DOCK_header_close% (id AS INTEGER)
     DIM s AS INTEGER, bx AS INTEGER, by AS INTEGER, bw AS INTEGER, bh AS INTEGER
-    IF DOCK_floating%(id) THEN EXIT FUNCTION
+    IF DOCK_floating%(id) THEN
+        IF DOCK_float_close_rect%(id, bx, by, bw, bh) THEN DOCK_header_close% = (by > DPANEL(id).fy)
+        EXIT FUNCTION
+    END IF
     s = DPANEL(id).slot
     IF s < 1 _ORELSE s > DOCK_MAX_SLOTS THEN EXIT FUNCTION
     IF DOCK_slot_panel%(s) <> id _ORELSE DOCK_slot_titled%(s) THEN EXIT FUNCTION
@@ -4920,6 +4933,7 @@ FUNCTION DOCK_handle_float_resize% (mx AS INTEGER, my AS INTEGER)
         DOCK_redraw
         IF MOUSE.B1% = 0 THEN
             DOCK_RZ.id = 0
+            IF id = DP_TMHELP THEN CFG.TEXTMODE_HELP_PLACED% = TRUE ' (its size is the user's now: TMH_auto)
             DOCK_change_begin
             DOCK_change_commit ""
         END IF
@@ -5066,7 +5080,7 @@ SUB DOCK_render_float_frame (id AS INTEGER)
         IF CFG.LAYOUT_LOCKED% = 0 THEN
             ' (centred in what the [x] leaves)
             gc = x + w \ 2: g0 = gc - 6: g1 = gc + 6
-            IF DOCK_float_close_rect%(id, bx, by, bw, bh) THEN
+            IF DOCK_float_close_rect%(id, bx, by, bw, bh) _ANDALSO by = y THEN
                 gc = x + (w - bw) \ 2: g0 = _MAX(x + 2, gc - 6): g1 = _MIN(bx - 2, gc + 6)
             END IF
             FOR gx = g0 TO g1 STEP 3
@@ -5094,7 +5108,8 @@ SUB DOCK_render_float_frame (id AS INTEGER)
     END IF
     ' the [x] close box at the right end of the title / grip (red on hover: DOCK_overlay_render)
     ' (on a grip strip: a small red x on the grip dots' rows - Rick 2026-11-17)
-    IF DOCK_float_close_rect%(id, bx, by, bw, bh) THEN DOCK_close_cross bx, by, bw, bh, THEME.PANEL_close_fg~&
+    ' (in the panel's own header: the panel draws it, DOCK_header_draw)
+    IF DOCK_float_close_rect%(id, bx, by, bw, bh) _ANDALSO by = y THEN DOCK_close_cross bx, by, bw, bh, THEME.PANEL_close_fg~&
     IF CFG.LAYOUT_LOCKED% = 0 THEN
         ' resize grip in the bottom-right corner
         PSET (x + w - 3, y + h - 3), THEME.PANEL_grip~&
@@ -5177,6 +5192,7 @@ SUB DOCK_float_moved (id AS INTEGER)
     rg = DOCK_panel_region%(id)
     IF rg THEN FPANEL_place rg, x, y, DPANEL(id).fw, DPANEL(id).fh, DOCK_UI.mvX0 - DOCK_UI.mvOffX, DOCK_UI.mvY0 - DOCK_UI.mvOffY
     DPANEL(id).fx = x: DPANEL(id).fy = y
+    IF id = DP_TMHELP THEN CFG.TEXTMODE_HELP_PLACED% = TRUE ' (its place is the user's now: TMH_auto)
     DOCK_change_begin
     DOCK_change_commit ""
 END SUB

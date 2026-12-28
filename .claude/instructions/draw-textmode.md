@@ -745,7 +745,7 @@ Scale), docks in a column or a top / bottom row, floats and resizes, workspace k
   goes to the control's tab first, `txp_pick CODE ROW`, `txp_num CODE VALUE`, `txp_tab`.
 - **HELP** `GUI/TEXTMODE-HELP` (`TMH_`, action 2836, dock panel `DP_TMHELP` 22, cfg `TEXTMODE_HELP` / `_SCALE`): one form with all
   sections below each other, its image cut into sections; `TMH_layout` takes the fewest columns that show them all, else tabs. Keys
-  live from `TM_key_name$(slot)`: **a new TEXTMODE key goes in `TMH_section$` too**. Dump `TMH` / `TMHT`, QA `textmode-help.sh`.
+  live from `TM_key_name$(slot)`: **a new TEXTMODE key goes in `TMH_section$` too**. Until the user moves or sizes it (`TEXTMODE_HELP_PLACED`), `TMH_auto` -> `TMH_place` fits it: the narrowest that breaks no line, as high as the longest tab, over the canvas' middle, again when its Scale or the window changed; too high for the view = long tabs in two columns (`TMH_cut&`). Its note = `TMH_top`. Dump `TMH` / `TMHT`, QA `textmode-help.sh`.
 - **FIND** (Rick 2026-12-25) over the sections: a one-field UX form (`TXP.ff`, `TXP_find_*`), its
   words in `TXP.find`; `TXP_build_found` then lists only what `TXP_find_in%` finds, on any tab,
   each under TAB > ITS HEADING (a click on it goes there). Hooks: `TXP_key%` (DRAW.BAS,

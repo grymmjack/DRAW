@@ -713,6 +713,7 @@ TYPE DRAW_CONFIG
     CODE_VIEW_PANEL                 AS INTEGER        ' TRUE = View > Inspector: CODE MODE's panel (GUI/CODE-VIEW)
     CODE_VIEW_PANEL_SCALE           AS SINGLE         ' its own Scale (0 = the UI Scale)
     TEXTMODE_HELP                   AS INTEGER        ' TRUE = TEXTMODE HELP is open (GUI/TEXTMODE-HELP)
+    TEXTMODE_HELP_PLACED            AS INTEGER        ' TRUE = the user moved / sized it: it opens there (FALSE: as large as it needs, over the canvas)
     TEXTMODE_HELP_SCALE             AS SINGLE         ' its own Scale (0 = the UI Scale)
     CODE_VIEW_EXACT                 AS INTEGER        ' TRUE = its statements are the pixels each step changed (EXACT), not QB64's shapes
     CODE_VIEW_FONT                  AS INTEGER        ' its font: 8 / 14 / 16 = QB64's built-in 8x8 / 8x14 / 8x16, 0 = CODE_VIEW_FONT_FILE
