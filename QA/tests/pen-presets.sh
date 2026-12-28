@@ -15,6 +15,7 @@
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE PEN_PANEL_VISIBLE=1
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
+source "$DRAW_ROOT/QA/box-lib.sh"
 info "=== Pen Control presets ==="
 dk_begin
 # DRAW's own data folder (OS-native: ~/.local/share/DRAW, ~/Library/Application Support/DRAW,
@@ -37,7 +38,8 @@ pmenu() { # open the presets menu: M_* + the DMENUR rows
 rowv() { awk -v t="$1" '$1=="DMENUR" && $3==t {print $6; exit}' "$DK_DUMP"; } # checked flag of the row with value t
 # a preset's menu value: 100 + its place in the list (A-Z, case-blind, as PENPR_scan sorts)
 pidx() { local i; i=$(command ls "$PDIR" 2>/dev/null | grep -i '\.pen$' | sed 's/\.[pP][eE][nN]$//' | awk '{print tolower($0) "\t" $0}' | LC_ALL=C sort | cut -f2 | grep -nxF "$1" | cut -d: -f1); [[ -n "$i" ]] && echo $(( 100 + i )); }
-answer() { wait_for 1.0 "dialog"; if [[ -n "$1" ]]; then type_text "$1"; wait_for 0.4 "typed"; key Return Return; else key Return; fi; wait_for 1.0 "answered"; dk_park; dk_settle; }
+answer() { # (the box is there before anything is typed: a slow machine opens it later)
+    bx_wait '*'; if [[ -n "$1" ]]; then key ctrl+a; type_text "$1"; wait_for 0.4 "typed"; is_v="$(bx_v BOXV)"; [[ "$is_v" == "$1" ]] && pass "the name is in the box: $1" || fail "the box holds '$is_v', not '$1' ($(bx_v BOXH))"; screenshot "pen-presets-name"; key Return Return; else key Return; fi; bx_gone; wait_for 1.0 "answered"; dk_park; dk_settle; }
 
 # --- the menu --------------------------------------------------------------------
 pmenu
