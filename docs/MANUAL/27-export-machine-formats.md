@@ -6,7 +6,7 @@
 
 ## The dialog
 
-- **COMMON**: PNG, GIF, JPEG, APNG, SVG, PDF and the rest.
+- **COMMON**: PNG, GIF, JPEG, APNG, PPM and its family, SVG, PDF and the rest.
 - **SYSTEMS**: the machines of the NEW IMAGE dialog, with the same pictures. Pick one and its formats are listed. Every machine has at least one.
 - **QB**: a tile for each QuickBASIC SCREEN; BSAVE, PUT arrays, palettes, programs.
 - **TEXT**: ANSI, XBIN, PETSCII, sixel, RIPscrip, teletext.
@@ -111,6 +111,6 @@ DRAW picture.png --export disk.d64 --export-set FORMAT=C64-MC-PRG
 - **A disk for the Amstrad or the BBC** has a program on it that shows the picture. BBC: SHIFT + BREAK.
 - **A disk for the C=64**: `LOAD"*",8` and, for the programs, `RUN`.
 
-DRAW opens these files as well: File > OPEN, the Browser (with thumbnails) and drag and drop. The document is then one of that machine, and exports back.
+DRAW opens these files as well: File > OPEN, the Browser and drag and drop. The Browser and the OPEN window show each as a small picture, and bigger in the preview. What DRAW cannot open (disk images, listings, the `.pal` beside a picture) has an icon. The document is then one of that machine, and exports back.
 Sprite files, disk images, assembler text and the double hi-res monochrome files are written only. A cartridge, ROM or program opens when DRAW made it; it does not take pictures out of games.
 The ending decides: a `.pic`, `.map`, `.scr` or `.prg` that is not a picture DRAW knows is left alone.

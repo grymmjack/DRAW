@@ -33,10 +33,11 @@ TYPE EXPD_OBJ
     sys     AS STRING  ' the system on the SYSTEMS / QB tab
     fmt     AS INTEGER ' the format (EXPD_F_*), 0 = none here
     src     AS LONG    ' the picture going in
-    res     AS LONG    ' what it becomes (RFM), else 0
+    res     AS LONG    ' what it becomes (RFM, Netpbm), else 0
     pv      AS LONG    ' what the preview shows
     ok      AS INTEGER ' the conversion made a file
     clash   AS LONG
+    bytes   AS LONG    ' a Netpbm file's length (EXPD_netpbm&)
     dirty   AS INTEGER
     dirtyT  AS DOUBLE
     flickT  AS DOUBLE
@@ -50,7 +51,7 @@ TYPE EXPD_OBJ
     prCur   AS STRING
 END TYPE
 DIM SHARED EXPD AS EXPD_OBJ
-DIM SHARED EXPD_VALS AS STRING
+DIM SHARED EXPD_VALS AS STRING, EXPD_BYTES AS STRING ' (a Netpbm file, made and not written yet)
 DIM SHARED EXPD_LAST AS STRING ' EXPORT AGAIN: the settings (the file: EXPORT_LAST_FILE)
 DIM SHARED EXPD_FIRST_STEM AS STRING ' the name offered (several files: a name typed instead of it leads theirs)
 DIM SHARED EXPD_HID AS INTEGER, EXPD_HID_WAS AS INTEGER ' the marks' layer while it is out of the way

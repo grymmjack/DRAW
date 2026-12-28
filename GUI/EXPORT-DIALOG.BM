@@ -32,6 +32,11 @@ SUB EXPD_formats ()
     EXPD_add "COMMON", "", "QOI", "IMG", ".qoi", "QOI", "", "", ""
     EXPD_add "COMMON", "", "ICO", "IMG", ".ico", "ICO", "", "", "AN ICON, UP TO 256 X 256"
     EXPD_add "COMMON", "", "HDR", "IMG", ".hdr", "HDR", "", "", ""
+    s = "PLAIN=CHECK:0:PLAIN TEXT, NOT BYTES;": l = "UNDER=LIST:WHITE:UNDER CLEAR:WHITE,BLACK,MAGENTA,BG~BG COLOR;"
+    EXPD_add "COMMON", "", "PPM", "IMG", ".ppm", "PPM (NETPBM)", "", s + l, "EVERY COLOR, NO TRANSPARENCY. ANY PROGRAM READS IT IN A FEW LINES"
+    EXPD_add "COMMON", "", "PGM", "IMG", ".pgm", "PGM (NETPBM)", "", s + l, "GRAYS"
+    EXPD_add "COMMON", "", "PBM", "IMG", ".pbm", "PBM (NETPBM)", "", s + "BW=LIST:LEVEL:BLACK + WHITE:LEVEL~BY BRIGHTNESS,FS~FLOYD-STEINBERG,BAYER4~BAYER 4 X 4;BW_LEVEL=NUM:50:WHITE FROM %:1:100;" + l, "BLACK AND WHITE, A BIT A PIXEL. AS PLAIN TEXT YOU SEE THE PICTURE IN IT"
+    EXPD_add "COMMON", "", "PAM", "IMG", ".pam", "PAM (NETPBM)", "", "", "EVERY COLOR AND ITS TRANSPARENCY"
     EXPD_add "COMMON", "", "LBM", "DOC", ".lbm", "LBM (DELUXE PAINT)", "", "", "ILBM: 256 COLORS AT MOST, CYCLING KEPT"
     EXPD_add "COMMON", "", "SVG", "DOC", ".svg", "SVG", "", "DRAW=CHECK:0:KEEP WHAT ONLY DRAW KNOWS;", "THE VECTOR LAYERS THAT SHOW"
     EXPD_add "COMMON", "", "PDF", "DOC", ".pdf", "PDF", "", "VECTOR=CHECK:0:ONLY VECTOR LAYERS;", "VECTOR LAYERS AS SHAPES, THE REST AS PICTURES"
@@ -457,11 +462,11 @@ SUB EXPD_read ()
 END SUB
 
 SUB EXPD_make ()
-    DIM oldD AS LONG, keep AS LONG, h AS STRING, i AS LONG
+    DIM oldD AS LONG, keep AS LONG, h AS STRING, i AS LONG, inList AS INTEGER
     STATIC atTab AS STRING, atY AS LONG
     keep = UX_CUR
     IF EXPD.frm > 0 THEN
-        UX_use EXPD.frm: atY = UX_scroll&("TILES", -1): UX_free: EXPD.frm = 0
+        UX_use EXPD.frm: atY = UX_scroll&("TILES", -1): inList = (UX_focused$ = "FMT"): UX_free: EXPD.frm = 0
     ELSE
         atTab = ""
     END IF
@@ -473,6 +478,7 @@ SUB EXPD_make ()
         FOR i = 1 TO EXPD_S_N: IF EXPD_S_TAB(i) = EXPD.tabb _ANDALSO EXPD_S_NAME(i) = EXPD.sys THEN IF UX_reveal%("SYS_" + _TOSTR$(i)) THEN EXIT FOR
         NEXT i
     END IF
+    IF inList THEN IF UX_focus%("[data-list=FMT]") = 0 THEN _LOGTRACE "EXPORT: the list did not take the keyboard back" ' (Up and Down go on through the formats)
     atTab = EXPD.tabb
     IF keep > 0 THEN UX_use keep
     EXPD.again = 0: EXPD.held = 0
@@ -537,6 +543,7 @@ SUB EXPD_convert ()
     EXPD_marks 1
     IF k = "IMG" THEN EXPD_shrink was
     EXPD.src = was
+    IF NPM_kind_of%(EXPD_F_EXT(EXPD.fmt)) >= 0 THEN EXPD.res = EXPD_netpbm&(EXPD_F_EXT(EXPD.fmt), was)
     IF was >= -1 THEN EXPD.src = 0: EXPD.said = "THIS LAYER HAS NO PICTURE": EXPD_say: EXPD_show: EXIT SUB
     IF k = "RFM" THEN
         EXPD.ok = RFMT_convert%(was, EXPD_F_ID(EXPD.fmt), EXPD_opts$(EXPD_doc$))
@@ -545,7 +552,7 @@ SUB EXPD_convert ()
         IF EXPD.ok _ANDALSO EXPD.clash > 0 _ANDALSO EXPD_v$("CLASH") = "STOP" THEN EXPD.ok = 0: EXPD.said = _TOSTR$(EXPD.clash) + " PLACES BREAK ITS COLOR RULES: FIX THEM FIRST, OR CLASHES = FIX"
     ELSE
         EXPD.ok = TRUE
-        IF k = "IMG" THEN EXPD.said = _TOSTR$(_WIDTH(EXPD.src)) + " X " + _TOSTR$(_HEIGHT(EXPD.src)) + _IIF(EXPD_F_EXT(EXPD.fmt) = ".jpg", ". NO TRANSPARENCY, NOT EXACT", "")
+        IF k = "IMG" THEN EXPD.said = _TOSTR$(_WIDTH(EXPD.src)) + " X " + _TOSTR$(_HEIGHT(EXPD.src)) + _IIF(EXPD.res < -1, ", " + RFMT_commas$(EXPD.bytes) + " BYTES", "") + _IIF(EXPD_F_EXT(EXPD.fmt) = ".jpg", ". NO TRANSPARENCY, NOT EXACT", "")
     END IF
     EXPD_say: EXPD_show
 END SUB
@@ -699,7 +706,7 @@ END FUNCTION
 ' Write everything the settings ask for; path is the first file. "" = done (EXPD.said tells), else what went wrong.
 FUNCTION EXPD_write_all$ (path0 AS STRING)
     DIM f AS INTEGER, k AS STRING, path AS STRING, dirr AS STRING, stem AS STRING, ext AS STRING, a AS INTEGER, b AS INTEGER, L AS INTEGER, z AS INTEGER, n AS INTEGER, fr AS INTEGER, img AS LONG, vw AS LONG, bad AS STRING
-    DIM each AS INTEGER, nm AS STRING, verified AS INTEGER, checked AS INTEGER, src AS STRING, many AS INTEGER, clash AS LONG, bytes AS LONG, oldO AS STRING
+    DIM each AS INTEGER, nm AS STRING, verified AS INTEGER, checked AS INTEGER, src AS STRING, many AS INTEGER, clash AS LONG, bytes AS LONG, oldO AS STRING, ok AS INTEGER
     f = EXPD_find%(EXPD_v$("SYSTEM"), EXPD_v$("FORMAT")): IF f = 0 THEN EXPD_write_all$ = "NO SUCH FORMAT": EXIT FUNCTION
     k = EXPD_F_KIND(f): path = path0: ext = EXPD_file_ext$(f): src = EXPD_v$("SOURCE")
     IF k = "DOC" _ORELSE k = "ANI" THEN
@@ -759,11 +766,18 @@ FUNCTION EXPD_write_all$ (path0 AS STRING)
             ELSE
                 EXPD_shrink img
                 IF _FILEEXISTS(path) THEN KILL path
-                _SAVEIMAGE path, img
+                IF NPM_kind_of%(ext) >= 0 THEN ' (what it can hold of the picture is what goes out)
+                    vw = EXPD_netpbm&(ext, img): ok = 0
+                    IF vw < -1 THEN _FREEIMAGE img: img = vw: bytes = bytes + EXPD.bytes: ok = CLAY_write_file%(path, EXPD_BYTES)
+                    EXPD_BYTES = "": vw = 0
+                    IF ok = 0 THEN bad = "COULD NOT WRITE " + path
+                ELSE
+                    _SAVEIMAGE path, img
+                END IF
                 IF _FILEEXISTS(path) = 0 THEN bad = "COULD NOT WRITE " + path
                 IF bad = "" _ANDALSO EXPD_F_ID(f) = "PNG-DRAW" THEN DRW_embed_chunk_in_png path
-                IF bad = "" _ANDALSO VAL(EXPD_v$("VERIFY")) _ANDALSO INSTR(" .png .bmp .tga .qoi ", " " + ext + " ") > 0 THEN
-                    checked = checked + 1: vw = _LOADIMAGE(path, 32)
+                IF bad = "" _ANDALSO VAL(EXPD_v$("VERIFY")) _ANDALSO INSTR(" .png .bmp .tga .qoi .ppm .pgm .pbm .pam ", " " + ext + " ") > 0 THEN
+                    checked = checked + 1: vw = SXL_load&(path)
                     IF vw < -1 THEN
                         IF EXPD_same%(img, vw) THEN verified = verified + 1
                         _FREEIMAGE vw
@@ -789,6 +803,20 @@ FUNCTION EXPD_write_all$ (path0 AS STRING)
         bad = bad + " (" + _TOSTR$(n) + " WRITTEN BEFORE IT)"
     END IF
     EXPD_write_all$ = bad
+END FUNCTION
+
+' Picture img as a Netpbm file of extension ext, with the form's options: what it shows (the caller's to free),
+' its bytes in EXPD_BYTES. 0 = not.
+FUNCTION EXPD_netpbm& (ext AS STRING, img AS LONG)
+    DIM oldO AS STRING, n AS LONG
+    EXPD_BYTES = "": EXPD.bytes = 0
+    oldO = QBGX_OPTS: QBGX_OPTS = EXPD_opts$("")
+    FOR n = 1 TO LEN(QBGX_OPTS): IF ASC(QBGX_OPTS, n) = 10 THEN ASC(QBGX_OPTS, n) = 0
+    NEXT n
+    n = NPM_convert&(ext, img): QBGX_OPTS = oldO
+    IF n < 1 THEN EXIT FUNCTION
+    EXPD.bytes = n: EXPD_BYTES = SPACE$(n): npm_data EXPD_BYTES
+    EXPD_netpbm& = NPM_view&
 END FUNCTION
 
 ' A layer with a file of its own: it shows, and is no group and not the marks.
@@ -1052,7 +1080,7 @@ SUB EXPD_qa (ctx AS DIALOG_CTX, th AS INTEGER)
     IF EXPD.frm > 0 THEN
         UX_use EXPD.frm
         DO
-            i = i + 1: id = CODEL_tok$("TAB_COMMON TAB_SYSTEMS TAB_QB TAB_TEXT TAB_USER OK CANCEL SAVE DEL RESET CLASHES FMT PICK PRESET SOURCE FRAMES LAYERS_AS MATCH DITHER SIZE SHRINK CLASH NAME INTO VERIFY VIEW MARKS PREVIEW BORDER BG SCREEN LOADER UX_GB UX_GW UX_GT", i)
+            i = i + 1: id = CODEL_tok$("TAB_COMMON TAB_SYSTEMS TAB_QB TAB_TEXT TAB_USER OK CANCEL SAVE DEL RESET CLASHES FMT PICK PRESET SOURCE FRAMES LAYERS_AS MATCH DITHER SIZE SHRINK CLASH NAME INTO VERIFY VIEW MARKS PREVIEW BORDER BG SCREEN LOADER PLAIN UNDER BW BW_LEVEL UX_GB UX_GW UX_GT", i)
             IF LEN(id) = 0 THEN EXIT DO
             t = t + EXPD_swap$(CFX_qa_box$(ctx, id, 1, th), "CFXB", "EXPDB") + nl
         LOOP

@@ -8,6 +8,8 @@ RIP/MENU.RIP              A BBS menu with four buttons (RIPscrip 1.54). Open it:
 TELETEXT/HELLO.tti        A teletext page: colors, a double height title, blocks, a hidden
                           answer (REVEAL). Any .tti editor or viewer reads it.
 SIXEL/SHIP.six            A picture for terminals with sixel graphics: cat SHIP.six
+NETPBM/SHIP.*             A small ship as .ppm .pgm .pbm (plain text: open them in an editor) and
+                          .pam (with its transparency).
 TEXTMODE/GJ-DEC11.ANS     ANSI art (CP437).
 TEXTMODE/GJ-DEC11.utf8ans The same for a terminal of today: cat GJ-DEC11.utf8ans
 TEXTMODE/BUTTERFLY.utf8ans  A picture in quadrant characters, 24-bit color. Open it: a
