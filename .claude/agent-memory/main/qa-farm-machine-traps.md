@@ -6,7 +6,7 @@ metadata:
 ---
 
 - [Windows] DRAW reads `%APPDATA%` / `%LOCALAPPDATA%`; a test that starts DRAW with only `XDG_*` / `HOME` moved used (and wrote) the account's real settings. daw's has `DEFAULT_LAYER_BG_COLOR=000000FF`, so exports were opaque. Set `APPDATA`, `LOCALAPPDATA`, `DRAW_DATA_DIR` as well; `qa-no-os-tools-in-tests.sh` guards it.
-- [Windows] windows.h / MinGW macros break a header with names `near`, `far`, `DOUBLE`, `POINT`, and `long` is 32 bits (`1L << 40`). `DEV/check-native-win.py` (run by make) catches them.
+- [Windows] windows.h / MinGW macros break a header with names `near`, `far`, `FAR`, `IN`, `OUT`, `DOUBLE`, `POINT`, and `long` is 32 bits (`1L << 40`). `DEV/check-native-win.py` (run by make) catches them.
 - [Windows] A `/tmp/...` path inside a FILE (a generated program) or compared with what DRAW shows needs `native_path`.
 - [Linux] titan (i7-3770, software GL): `QA_FARM_ENV='QA_JOBS=2 QA_VIDEO=0'`; 4 workers with video starved it (lost clicks, time-outs). Re-check its failures on gyromite.
 - [Linux] titan's compiler is `~/git/QB64pe` (capitals): farm-check passes `QB64PE=`; before, compiler tests passed in 0-1 s because they skipped.

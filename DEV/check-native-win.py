@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Names and types in native/*.h that compile on Linux / macOS and break on Windows.
 
-[Windows] windows.h #defines near, far, small, interface ... (a variable of that name vanishes), has
+[Windows] windows.h #defines near, far, FAR, IN, OUT, small, interface ... (a variable of that name vanishes), has
 global types DOUBLE, RECT ... (ambiguous after a "using namespace"),
 and long is 32 bits: 1L << 40 is not a big number there. make runs this: exit 1 on a hit.
 --fix-names renames near / far (code only, comments and strings kept)."""
@@ -12,7 +12,7 @@ NATIVE = Path(__file__).resolve().parent.parent / "native"
 VENDORED = {"stb_truetype.h"}
 # comments and literals are matched first, so a word inside one is never a hit
 TOKEN = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])+\'|'
-                   r'(?P<name>\b(?:near|far|small|hyper|interface|cdecl|pascal|DOUBLE|FLOAT|POINT|SIZE|RECT|ATOM)\b)|'
+                   r'(?P<name>\b(?:near|far|NEAR|FAR|small|hyper|interface|cdecl|pascal|PASCAL|CDECL|CONST|IN|OUT|OPTIONAL|DOUBLE|FLOAT|POINT|SIZE|RECT|ATOM)\b)|'
                    r'(?P<shift>\b1U?L\s*<<\s*(?:3[1-9]|[4-6]\d)\b)', re.S)
 
 bad = 0
