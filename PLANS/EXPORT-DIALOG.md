@@ -10,6 +10,9 @@ places so they can be fixed; Apple first, then C64. Manual: Ch. 27. QA: `export-
 | Where | Prefix | What |
 |-------|--------|------|
 | `native/retro_fmt.h` | `rfm_` | The core, no DRAW in it: a table of formats, picture -> the machine's bytes (match, dither, the machine's rules), bytes -> picture, clash boxes, C64 / Apple disk images. Written from the published layouts |
+| `native/retro_sys.h` | `rfx_` | Included by it: the shared engine (chosen palettes, two colors a cell), the table of the newer formats, Atari ST, Sinclair, MSX, Coleco |
+| `native/retro_tiles.h` | `rft_` | Consoles: palettes for cells, each tile once, merging to a maximum; Game Boy, NES, SNES, Master System, Genesis ROMs + tiles + `.asm` |
+| `native/retro_micros.h` | `rfu_` | The rest: Atari 8-bit / TT / Falcon / 2600, SAM, CPC, BBC, Archimedes, Oric, Thomson, TRS-80, VIC-20, C=128, Minitel, X16, PICO-8, TIC-80, MAG, AGI, SCI |
 | `TOOLS/RETRO-FMT` | `RFMT_` | Glue: formats by id / extension, `--export NAME.koa`, opening these files (the document gets the machine's system preset) |
 | `GUI/EXPORT-DIALOG` | `EXPD_` | File > EXPORT... (3980, Alt+Shift+E): the format list of every tab, the form, preview, presets, EXPORT AGAIN, VERIFY, CLASH LAYER |
 
@@ -29,7 +32,9 @@ PAD_COLOR NAME INTO VERIFY, and a format's own.
   the marks on a layer of the document (SIZE = CROP: canvas pixel = machine pixel).
 - DOC formats write the document as `--export` does: SOURCE, FRAMES and CONVERSION are off for them.
 - VERIFY reads the written file back through the core (or `_LOADIMAGE`) and compares every pixel.
-- Systems with no format yet are dimmed and say so.
+- No system is without a format (2026-12-27); one that had none would be dimmed and say so.
+- A file beside the main one (`.pal`, `.nam`, `.map` ...) is `rfm.more`; `RFMT_in_the_way$` finds one that is
+  somebody else's: the dialog asks, `--export` refuses.
 
 ## Menus
 
@@ -39,7 +44,14 @@ PAD_COLOR NAME INTO VERIFY, and a format's own.
 - Layer: the kinds of layer are one submenu, NEW LAYER OF KIND >; what belongs to one kind (DRAW STRING, RIP) is
   that kind's submenu.
 
+## Checked in emulators (2026-12-27, [Linux], `DEV/retro/emu-shot.sh`)
+
+Shown right: Spectrum tape, ZX81, MSX `.sc2` + cartridge, ColecoVision, Game Boy, NES, SNES, Master System,
+Genesis, 2600, PICO-8, TIC-80, CPC modes 0 + 1, Plus mode 0, BBC mode 1, Atari 8-bit programs, VIC-20, C=128
+(with 64K video memory). Read by another program (netpbm): ST `.pi1` `.pi3` `.neo`.
+Only written and read back by DRAW, from the documents: SAM, Oric, Thomson, TRS-80, Minitel, X16, TT, Falcon,
+Archimedes, MAG, AGI, SCI, Atari Koala, Timex, packed DEGAS, CPC mode 2, BBC modes 0 + 2, the tile files.
+
 ## Later
 
-Atari ST, Spectrum, Amiga and the rest of the tracker; tape images and disk writing beyond .d64 / .dsk;
-the emulator check; the loading video.
+C=64 tapes; sprites for the consoles; the loading video.

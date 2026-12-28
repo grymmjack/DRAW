@@ -268,6 +268,22 @@ SUB MVB_step (i AS INTEGER, n AS INTEGER, x AS LONG, y AS LONG, k AS INTEGER)
 END SUB
 
 ''
+' Where the selection is looked up for the cell at (x, y): one that lies in a single frame counts at
+' the same place of every frame (that frame's cell, as TOOLS/ANIM-BRUSH does), a bigger one as it is.
+SUB MVB_sel_at (x AS LONG, y AS LONG)
+    DIM f AS INTEGER, x1 AS LONG, y1 AS LONG, x2 AS LONG, y2 AS LONG, sx AS LONG, sy AS LONG, w AS LONG, h AS LONG
+    IF SELECTION_has_active% = 0 THEN EXIT SUB
+    IF MARQUEE.WAND_HAS_SELECTION THEN
+        x1 = MARQUEE.WAND_MIN_X: y1 = MARQUEE.WAND_MIN_Y: x2 = MARQUEE.WAND_MAX_X: y2 = MARQUEE.WAND_MAX_Y
+    ELSE
+        x1 = MARQUEE.BOX.x: y1 = MARQUEE.BOX.y: x2 = x1 + MARQUEE.BOX.w - 1: y2 = y1 + MARQUEE.BOX.h - 1
+    END IF
+    f = ANIM_frame_at%(x1, y1)
+    IF f = 0 _ORELSE f <> ANIM_frame_at%(x2, y2) THEN EXIT SUB
+    IF ANIM_cell_rect%(f, sx, sy, w, h) THEN x = sx: y = sy
+END SUB
+
+''
 ' No Z, turn, size, opacity or tint change: a stamp is the brush as it is.
 FUNCTION MVB_plain% ()
     MVB_plain% = (MVB_V(MVB_BOX_Z) = 0 _ANDALSO MVB_V(MVB_BOX_TX) = 0 _ANDALSO MVB_V(MVB_BOX_TY) = 0 _ANDALSO MVB_V(MVB_BOX_TZ) = 0 _ANDALSO MVB_V(MVB_BOX_S0) = 100 _ANDALSO MVB_V(MVB_BOX_S1) = 100 _ANDALSO MVB_V(MVB_BOX_O0) = 100 _ANDALSO MVB_V(MVB_BOX_O1) = 100 _ANDALSO MVB_V(MVB_BOX_T0) = 0 _ANDALSO MVB_V(MVB_BOX_T1) = 0)
@@ -454,6 +470,7 @@ SUB MVB_apply ()
     DIM n AS INTEGER, i AS INTEGER, f AS INTEGER, k AS INTEGER, keep AS INTEGER
     DIM fx AS LONG, fy AS LONG, fw AS LONG, fh AS LONG, x AS LONG, y AS LONG
     DIM img AS LONG, tmp AS LONG, before AS LONG, aw AS INTEGER, ah AS INTEGER, oldD AS LONG, done AS INTEGER
+    DIM kept AS INTEGER, cellX AS LONG, cellY AS LONG
     IF MVB.active = FALSE THEN EXIT SUB
     IF MVB.hasPath = FALSE THEN STATUS_flash "Move Brush: drag a path first (Esc cancels)": EXIT SUB
     IF CUSTOM_BRUSH.ACTIVE% = 0 THEN STATUS_flash "Move Brush: no brush": MVB_cancel: EXIT SUB
@@ -462,6 +479,7 @@ SUB MVB_apply ()
     IF img >= -1 _ORELSE CURRENT_LAYER% < 1 THEN STATUS_flash "Move Brush: no layer to draw on": EXIT SUB
     n = MVB_frames%
     IF n < 1 THEN MVB_cancel: EXIT SUB
+    kept = STAMP_is_kept%
     MVB.playing = FALSE
     ANIM_LB_clip_end ' a lightbox stroke clip would put the other cells back
     SELECTION_layer_apron img, aw, ah
@@ -478,9 +496,12 @@ SUB MVB_apply ()
                 _PUTIMAGE (0, 0), img, tmp, (fx + aw, fy + ah)-(fx + aw + fw - 1, fy + ah + fh - 1)
                 _BLEND tmp
                 IF k > 0 THEN AB_show k
+                cellX = fx: cellY = fy
+                IF kept THEN STAMP_keep tmp, 0, 0, fw, fh
                 MVB_stamp i, n, tmp, FALSE
+                IF kept THEN MVB_sel_at fx, fy: STAMP_clip tmp, fx, fy, TRUE
                 _DONTBLEND img
-                _PUTIMAGE (fx + aw, fy + ah), tmp, img
+                _PUTIMAGE (cellX + aw, cellY + ah), tmp, img
                 _BLEND img
                 _FREEIMAGE tmp
                 done = done + 1
@@ -617,7 +638,7 @@ SUB MVB_preview (shp AS LONG)
     DIM n AS INTEGER, i AS INTEGER, k AS INTEGER, keep AS INTEGER, j AS INTEGER, s0 AS INTEGER, s1 AS INTEGER
     DIM sx AS LONG, sy AS LONG, fw AS LONG, fh AS LONG, e AS SINGLE, cx AS SINGLE, cy AS SINGLE
     DIM gk AS STRING, oldD AS LONG, m AS _MEM, o AS _OFFSET, oEnd AS _OFFSET, a AS _UNSIGNED _BYTE
-    DIM c AS _UNSIGNED LONG
+    DIM c AS _UNSIGNED LONG, cx0 AS LONG, cy0 AS LONG
     IF MVB.active = FALSE _ORELSE (MVB.hasPath = FALSE _ANDALSO MVB.dragging = FALSE) THEN EXIT SUB
     IF ANIM_cell_rect%(MVB.fromF, sx, sy, fw, fh) = 0 THEN EXIT SUB
     n = MVB_frames%
@@ -629,16 +650,19 @@ SUB MVB_preview (shp AS LONG)
         gk = STR$(MVB.rx0) + STR$(MVB.ry0) + STR$(MVB.rx1) + STR$(MVB.ry1) + STR$(MVB_EASE) + STR$(MVB_EVERY) + STR$(n) + STR$(MVB_F(1)) + STR$(fw) + STR$(fh)
         gk = gk + STR$(AB.n) + STR$(AB_ORDER) + STR$(CUSTOM_BRUSH.WIDE%) + STR$(CUSTOM_BRUSH.HEIGHT%) + STR$(CUSTOM_BRUSH.FLIP_H%) + STR$(CUSTOM_BRUSH.FLIP_V%) + STR$(PAINT_COLOR~&)
         gk = gk + STR$(MVB_PATH) + STR$(MVB.nPts) + STR$(s0) + STR$(s1) + STR$(PAL_FG_IS_TRANSPARENT%) + STR$(MVB.dur)
+        IF SELECTION_has_active% THEN gk = gk + STR$(MARQUEE.BOX.x) + STR$(MARQUEE.BOX.y) + STR$(MARQUEE.BOX.w) + STR$(MARQUEE.BOX.h) + STR$(MARQUEE.WAND_MIN_X) + STR$(MARQUEE.WAND_MIN_Y) + STR$(MARQUEE.WAND_MAX_X) + STR$(MARQUEE.WAND_MAX_Y) + STR$(MARQUEE.SELECTION_MASK)
         FOR j = MVB_BOX_Z TO MVB_BOX_T1: gk = gk + STR$(MVB_V(j)): NEXT j
         IF gk <> MVB_GHOST_KEY _ORELSE MVB.ghost >= -1 THEN
             SAFE_FREEIMAGE MVB.ghost
             MVB.ghost = _NEWIMAGE(fw, fh, 32)
+            STAMP_keep MVB.ghost, 0, 0, fw, fh ' (outside a selection nothing is stamped: the ghost says so)
             keep = AB.cur
             FOR i = s0 TO s1
                 MVB_pose i, n, cx, cy, e, k
                 IF k > 0 THEN AB_show k
                 MVB_stamp i, n, MVB.ghost, TRUE
             NEXT i
+            IF SELECTION_has_active% THEN cx0 = sx: cy0 = sy: MVB_sel_at cx0, cy0: STAMP_clip MVB.ghost, cx0, cy0, FALSE
             IF AB_active% _ANDALSO keep > 0 THEN AB_show keep
             ' half see-through
             m = _MEMIMAGE(MVB.ghost)

@@ -8,8 +8,9 @@
 #      window itself opens with the bin picked now
 #   4. a recorded step plays the colors it holds, pixel for pixel: hard edges, a see-through
 #      part (the picture stays), swapped; one recorded before all this: DARK and LIGHT
-# QA-OPTIONS: DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE WORKSPACE=default
+# QA-OPTIONS: BUTTONS_UNIVERSAL=TRUE TOOLBOX_BUTTONS=brush,line,rect,fill DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE WORKSPACE=default
 # QA-LAUNCH: self   (a data folder and a picture of its own)
+# (a short toolbox: with all its buttons the drawer's lower bins are under the window's edge)
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 . "$DRAW_ROOT/QA/fx-window-lib.sh"

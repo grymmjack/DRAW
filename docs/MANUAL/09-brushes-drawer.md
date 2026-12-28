@@ -99,6 +99,9 @@ brush; with an AnimBrush the bird flaps as it flies.
    path, the last frame at its end, the frames between along the way - each in its own cell.
    `Ctrl+Z` takes the whole move away in one step.
 
+With a **selection**, the stamps stay inside it, as painting does. A selection inside one frame
+counts at the same place in every frame; a bigger one counts where it lies on the sheet.
+
 Which frames: the ones selected in the strip (Ctrl+click two or more), else the frame you drag
 in through the last frame. In the same menu:
 

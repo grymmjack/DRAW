@@ -12,6 +12,7 @@
 #   - A plain brush: the same picture in every frame
 #   - An AnimBrush: the next cel each frame, or every N frames
 #   - The range: from the path's frame to the last frame
+#   - A selection: the stamps stay in it, at the same place of every frame
 #
 # Dump: MVB active dragging hasPath fromF ease every rx0 ry0 rx1 ry1 frames undoPos;
 # MVBP f:x:y:cel (the planned top left in the cell); MVBB f:x:y:w:h (what is
@@ -224,6 +225,27 @@ else
         W=$(mv_want_b 3 0 4 4); K=$(mv_want_k 3 4 1)
         [[ "$M_B" == "$W" && "$M_K" == "$K" ]] && pass "frames 3-6 stamped, cels $K" || fail "range 3-6: [$M_B] [$M_K], wanted [$W] [$K]"
         mv_undo ctrl+z
+
+        # -- a selection keeps the stamps in (Rick 2026-12-27): cell px 0-7 of frame 3 = of every frame --
+        mv_key m; mv_read
+        mouse_down "$(mv_px 0)" "$(mv_py 0)"; hover "$(mv_px 4)" "$(mv_py 8)"; sleep 0.2; hover "$(mv_px 7)" "$(mv_py 15)"; sleep 0.3
+        mouse_up; wait_for 0.6 "marquee"
+        mv_cmd "move brush: start"; mv_drag 2 2 12 10; mv_key Return; mv_read
+        C=$(python3 -c "
+import sys
+o = []
+for t in sys.argv[1].split():
+    p = t.split(':')
+    if len(p) == 5:
+        x, w = int(p[1]), int(p[3]); w = min(8, x + w) - x
+        t = ':'.join([p[0], p[1], p[2], str(w), p[4]]) if w > 0 else p[0] + ':-'
+    o.append(t)
+print(' '.join(o))" "$W")
+        [[ "$M_B" == "$C" && "$C" != "$W" ]] && pass "a selection in one frame: the stamps stay in it, in every frame ($C)" || fail "in a selection: [$M_B], wanted [$C]"
+        mv_undo ctrl+z; mv_key ctrl+a
+        mv_cmd "move brush: start"; mv_drag 2 2 12 10; mv_key Return; mv_read
+        [[ "$M_B" == "$W" ]] && pass "the whole sheet selected: as without one" || fail "all selected: [$M_B], wanted [$W]"
+        mv_undo ctrl+z; mv_key ctrl+d
     fi
 fi
 

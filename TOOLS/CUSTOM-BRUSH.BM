@@ -436,24 +436,49 @@ END SUB
 ' 0, 0 for a layer; an animation's cell (TOOLS/ANIM-BRUSH) says which part of the selection it takes.
 '
 SUB CUSTOM_BRUSH_render_in (x AS INTEGER, y AS INTEGER, dest AS LONG, cx AS LONG, cy AS LONG)
+    DIM aw AS INTEGER, ah AS INTEGER
+    IF CUSTOM_BRUSH.ACTIVE% = 0 _ORELSE dest >= -1 _ORELSE STAMP_is_kept% = 0 THEN CUSTOM_BRUSH_render x, y, dest: EXIT SUB
+    SELECTION_layer_apron dest, aw, ah
+    STAMP_keep dest, x + aw - 1, y + ah - 1, CUSTOM_BRUSH.WIDE% + 2, CUSTOM_BRUSH.HEIGHT% + 2
+    CUSTOM_BRUSH_render x, y, dest
+    STAMP_clip dest, cx - aw, cy - ah, TRUE
+END SUB
+
+''
+' Must a stamp on the current layer be kept in (a selection, or its transparent pixels locked)?
+FUNCTION STAMP_is_kept% ()
+    DIM lk AS INTEGER
+    IF CURRENT_LAYER% >= 1 _ANDALSO CURRENT_LAYER% <= MAX_LAYERS THEN lk = LAYERS(CURRENT_LAYER%).opacityLock%
+    STAMP_is_kept% = (SELECTION_has_active% <> 0 _ORELSE lk <> 0)
+END FUNCTION
+
+''
+' Before anything is stamped on image dest: its pixels x, y, w x h put by for STAMP_clip.
+SUB STAMP_keep (dest AS LONG, x AS LONG, y AS LONG, w AS LONG, h AS LONG)
     DECLARE LIBRARY "../native/stamp_clip"
         SUB gj_stamp_keep (BYVAL img AS _OFFSET, BYVAL iw AS LONG, BYVAL ih AS LONG, BYVAL x AS LONG, BYVAL y AS LONG, BYVAL w AS LONG, BYVAL h AS LONG)
         SUB gj_stamp_clip (BYVAL img AS _OFFSET, BYVAL iw AS LONG, BYVAL ox AS LONG, BYVAL oy AS LONG, BYVAL sel AS LONG, BYVAL bx1 AS LONG, BYVAL by1 AS LONG, BYVAL bx2 AS LONG, BYVAL by2 AS LONG, BYVAL mask AS _OFFSET, BYVAL mw AS LONG, BYVAL mh AS LONG, BYVAL lock AS LONG)
     END DECLARE
-    DIM sel AS INTEGER, lk AS INTEGER, aw AS INTEGER, ah AS INTEGER, m AS _MEM, k AS _MEM
-    sel = SELECTION_has_active%
-    IF CURRENT_LAYER% >= 1 _ANDALSO CURRENT_LAYER% <= MAX_LAYERS THEN lk = LAYERS(CURRENT_LAYER%).opacityLock%
-    IF (sel = 0 _ANDALSO lk = 0) _ORELSE CUSTOM_BRUSH.ACTIVE% = 0 _ORELSE dest >= -1 THEN CUSTOM_BRUSH_render x, y, dest: EXIT SUB
-    SELECTION_layer_apron dest, aw, ah
+    DIM m AS _MEM
     m = _MEMIMAGE(dest)
-    gj_stamp_keep m.OFFSET, _WIDTH(dest), _HEIGHT(dest), x + aw - 1, y + ah - 1, CUSTOM_BRUSH.WIDE% + 2, CUSTOM_BRUSH.HEIGHT% + 2
-    CUSTOM_BRUSH_render x, y, dest
+    gj_stamp_keep m.OFFSET, _WIDTH(dest), _HEIGHT(dest), x, y, w, h
+    _MEMFREE m
+END SUB
+
+''
+' After it: those pixels get back what is not selected (locks: or was clear on a layer whose transparent
+' pixels are locked). dest's pixel (0, 0) is canvas pixel (ox, oy).
+SUB STAMP_clip (dest AS LONG, ox AS LONG, oy AS LONG, locks AS INTEGER)
+    DIM sel AS INTEGER, lk AS INTEGER, m AS _MEM, k AS _MEM
+    sel = SELECTION_has_active%
+    IF locks _ANDALSO CURRENT_LAYER% >= 1 _ANDALSO CURRENT_LAYER% <= MAX_LAYERS THEN lk = LAYERS(CURRENT_LAYER%).opacityLock%
+    m = _MEMIMAGE(dest)
     IF sel _ANDALSO MARQUEE.WAND_HAS_SELECTION <> 0 _ANDALSO MARQUEE.SELECTION_MASK < -1 THEN
         k = _MEMIMAGE(MARQUEE.SELECTION_MASK)
-        gj_stamp_clip m.OFFSET, _WIDTH(dest), cx - aw, cy - ah, 1, MARQUEE.WAND_MIN_X, MARQUEE.WAND_MIN_Y, MARQUEE.WAND_MAX_X, MARQUEE.WAND_MAX_Y, k.OFFSET, _WIDTH(MARQUEE.SELECTION_MASK), _HEIGHT(MARQUEE.SELECTION_MASK), lk
+        gj_stamp_clip m.OFFSET, _WIDTH(dest), ox, oy, 1, MARQUEE.WAND_MIN_X, MARQUEE.WAND_MIN_Y, MARQUEE.WAND_MAX_X, MARQUEE.WAND_MAX_Y, k.OFFSET, _WIDTH(MARQUEE.SELECTION_MASK), _HEIGHT(MARQUEE.SELECTION_MASK), lk
         _MEMFREE k
     ELSE
-        gj_stamp_clip m.OFFSET, _WIDTH(dest), cx - aw, cy - ah, sel, MARQUEE.BOX.x, MARQUEE.BOX.y, MARQUEE.BOX.x + MARQUEE.BOX.w - 1, MARQUEE.BOX.y + MARQUEE.BOX.h - 1, 0, 0, 0, lk
+        gj_stamp_clip m.OFFSET, _WIDTH(dest), ox, oy, sel, MARQUEE.BOX.x, MARQUEE.BOX.y, MARQUEE.BOX.x + MARQUEE.BOX.w - 1, MARQUEE.BOX.y + MARQUEE.BOX.h - 1, 0, 0, 0, lk
     END IF
     _MEMFREE m
 END SUB

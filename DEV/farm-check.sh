@@ -9,6 +9,8 @@
 #   DEV/farm-check.sh qa [HOST] [REF] [REGEX] # build, then the QA suite (detached); HOST = titan
 #                                            # (default, offscreen Xvfb), mac, thinkpad or daw (ONSCREEN -
 #                                            # they take over that machine's screen for ~2h)
+#                                            # refused unless REF is this checkout's HEAD, pushed, with all of
+#                                            # main in it (QA_OTHER_REF=1 = another one on purpose)
 #   DEV/farm-check.sh status                 # the recorded states
 #   DEV/farm-check.sh stats [HOST...]        # copy the hosts' QA results into the local qa-stats ledger
 #   QA_FARM_ENV='QA_TEST_TIMEOUT=1200' DEV/farm-check.sh qa ...   # extra env for the remote suite
@@ -143,6 +145,26 @@ EOF
 # a shell snippet that sets T to the tests matching REGEX
 qa_tests() { printf '%s' "T=\$(ls tests | grep -E '$1' | sed 's|^|tests/|' | tr '\n' ' ')"; }
 
+# right_branch REF REGEX - before a QA run: say what will be tested, and refuse what is not the
+# work in this checkout (Rick, 2026-12-28: runs of the wrong branch, more than once). It must be the
+# current branch's HEAD, pushed, with all of origin/main in it. Another one on purpose:
+# QA_OTHER_REF=1 DEV/farm-check.sh qa ...
+right_branch() {
+    local ref=$1 here head sha miss bad=""
+    git fetch -q origin || { echo "farm-check: git fetch failed - cannot tell what would be tested" >&2; return 1; }
+    here=$(git rev-parse --abbrev-ref HEAD); head=$(git rev-parse HEAD)
+    sha=$(git rev-parse -q --verify "$ref^{commit}") || { echo "farm-check: no such ref: $ref" >&2; return 1; }
+    miss=$(git rev-list --count "$sha..origin/main")
+    echo "farm-check: QA of $ref = $(git log -1 --format='%h %s' "$sha")"
+    [[ "$sha" == "$head" ]] || bad+="  - this checkout is on $here at ${head:0:8}, not ${sha:0:8} (another branch, or not pushed)"$'\n'
+    (( miss == 0 )) || bad+="  - $miss commits of origin/main are not in it"$'\n'
+    [[ -z "$(git status --porcelain -uno -- '*.BI' '*.BM' '*.BAS' native QA/tests)" ]] || bad+="  - changes here are not committed: they would not be tested"$'\n'
+    [[ -z "$bad" ]] && return 0
+    printf '%s' "$bad" >&2
+    [[ "${QA_OTHER_REF:-0}" == 1 ]] && { echo "  QA_OTHER_REF=1: going on" >&2; return 0; }
+    echo "farm-check: NOT started. Push / switch, or QA_OTHER_REF=1 when it is meant." >&2; return 1
+}
+
 do_qa() {
     local host=$QA_HOST
     if host_line "${1:-}" >/dev/null; then host=$1; shift; fi
@@ -154,6 +176,7 @@ do_qa() {
     if [[ "$re" != "." ]] && ! command ls "$(dirname "$0")/../QA/tests" | grep -qE "$re"; then
         echo "farm-check: no test file matches '$re' (names end in .sh: '^(a|b)\\.sh\$')" >&2; return 2
     fi
+    right_branch "$ref" || return 2
     do_stats "$host" >/dev/null 2>&1   # keep the run before (the start wipes its folder)
     # ... all but durations.tsv: the runner's per-test times, its ETA (without them every
     # test counts 20 s - the dashboard read 1:23 left on a 6 h remainder, 2026-12-16)

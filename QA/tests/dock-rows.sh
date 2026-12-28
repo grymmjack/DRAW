@@ -16,7 +16,8 @@
 #             restart: the rows span the window, the side columns between them
 #   back      Toolbox to the left edge again; a short fuzz with rows in it
 # (the edit bar without its snapping section: these rows are about the layout, in a small window)
-# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt BUTTONS_UNIVERSAL=TRUE EDIT_BAR_ORDER=cmd:301,cmd:302,|,cmd:304,cmd:303,cmd:322,cmd:305,cmd:312,|,cmd:323,cmd:321,|,cmd:308,|,cmd:313,cmd:314,cmd:324,|,cmd:315,cmd:316,cmd:317,cmd:318,cmd:319,cmd:320,|,cmd:910,cmd:911,|,cmd:959,|,cmd:1803,cmd:1804
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt BUTTONS_UNIVERSAL=TRUE EDIT_BAR_ORDER=cmd:301,cmd:302,|,cmd:304,cmd:303,cmd:322,cmd:305,cmd:312,|,cmd:323,cmd:321,|,cmd:308,|,cmd:313,cmd:314,cmd:324,|,cmd:315,cmd:316,cmd:317,cmd:318,cmd:319,cmd:320,|,cmd:910,cmd:911,|,cmd:959,|,cmd:1803,cmd:1804 TOOLBOX_BUTTONS=move,hand,zoom,crop,marquee,marquee-free,marquee-poly,marquee-ellipse,wand,picker,text,eraser,dot,brush,spray,fill,line,polygon,polygon-filled,save,bezier,rect,rect-filled,export-sel,smart-shapes,ellipse,ellipse-filled,open,direct-select,slice,transparency,warp
+# (the toolbox without the retouch tools: with them it leaves no room beside / below it in this small window)
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Dock: top / bottom rows Test ==="

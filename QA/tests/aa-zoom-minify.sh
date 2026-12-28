@@ -3,11 +3,11 @@
 # aa-zoom-minify.sh — QA test: zoomed-out canvas is area-averaged with
 # Antialias on (Rick 2026-11-17: "can we make zoom use bicubic too in anti
 # alias mode? like i zoom out and detail is lost").
-#   1px lines drawn at 100%, then Zoom Out: with Antialias on the shrunk lines
+#   1px lines drawn hard (anti-aliasing off: on, the brush itself makes grays), then Zoom Out: with Antialias on the shrunk lines
 #   stay as soft gray (RENDER_minify_put averages the canvas pixels each screen
 #   pixel covers); with it off, nearest-pixel shrinking drops whole rows /
 #   columns - no in-between grays.
-# QA-OPTIONS: WORKSPACE=default ANTIALIAS=TRUE DEFAULT_BRUSH_SIZE=1 DEFAULT_BRUSH_SHAPE=1 TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
+# QA-OPTIONS: WORKSPACE=default ANTIALIAS=FALSE DEFAULT_BRUSH_SIZE=1 DEFAULT_BRUSH_SHAPE=1 TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
 # =============================================================================
 info "=== Antialiased zoom-out (area average) ==="
 CX=$CANVAS_CX; CY=$CANVAS_CY
@@ -25,6 +25,7 @@ done
 park_mouse; wait_for 0.3 "park"
 screenshot "aa-zoom-100"
 
+palette_run "toggle anti-aliasing"   # on
 palette_run "zoom out"; palette_run "zoom out"; palette_run "zoom out"   # past ACTUAL PIXELS (1:1 at DISPLAY SCALE 2, nothing to average there)
 park_mouse; wait_for 0.6 "zoomed out"
 snap_region $(( CX - 60 )) $(( CY - 40 )) 120 80 "zoom-aa-on"; ON="$SNAP_RESULT"
@@ -43,7 +44,6 @@ if (( ${MON:-0} > ${MOFF:-0} + 100 )); then
 else
     fail "zoomed out with Antialias: no averaging ($MON in-between px, $MOFF without)"
 fi
-palette_run "toggle anti-aliasing"   # back ON
 palette_run "zoom in"; palette_run "zoom in"; palette_run "zoom in"
 
 assert_no_crash

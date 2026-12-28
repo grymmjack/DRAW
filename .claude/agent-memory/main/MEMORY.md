@@ -2,6 +2,7 @@
 - [Work on main](work-on-main.md) — since 2026-11-23 commit / push straight to main; theme-edit retired (PR #161)
 - **[NEVER an error dialog - PERMANENT](feedback-no-error-dialogs.md) — every program traps its errors (ON ERROR); untrappable runtime alerts are prevented by guarding first; never cause them (don't kill a display a run still uses) (2026-10-11)**
 - **[Test scope - HARD RULE, ENFORCED](feedback-test-scope.md) — run ONLY tests that materially touch the change (new test + seams, <= 5); QA/draw-qa.sh refuses Claude runs > 5 files without QA_BROAD_OK=1, set only after Rick says yes to count + ETA (6th reminder 2026-12-11)**
+- [Test the RIGHT branch](feedback-qa-right-branch.md) — before a full / farm run check branch + commit and say them; `farm-check.sh qa` refuses another one (`QA_OTHER_REF=1` = meant); build on Windows before a merge into main
 - **[Overnight / at-work QA lanes](feedback-overnight-qa-resources.md) — "going to bed" / "going to work" = his screen + farm: onscreen + offscreen + farm hosts at once; suites sharded 5-6 lanes when asked; queue in background, never idle-wait (2026-11-17)**
 - [zsh: test list is ONE arg](feedback-zsh-test-list-splitting.md) — unquoted `$FILES` in zsh = one arg; the full-suite fallback ran 5 times (11-09 … 11-17); qa-harness runner now aborts on "No such test file"; zsh arrays / `${=VAR}`; how to stop farm runs on mac / thinkpad
 - **[Test with Rick's own profile](feedback-test-with-user-profile.md) — also run bug tests with HIS cfg/workspace/scale: `QA_USER_PROFILE=1 QA_USER_SCREEN=1152x712@3 QA_XVFB_RES=3840x2400` (literal, not via `env $P` in zsh) before saying "can't reproduce" (2026-11-06)**
@@ -191,3 +192,4 @@
 - [HEAL outline, CLONE source, wheel sizes](retouch-heal-clone.md) — why HEAL copied objects in; WHEEL_sizes%; hover redraw; AA-everywhere wish
 - [ImageMagick AE gives fractions](imagemagick-ae-fraction.md) — [Linux] one px = 0.665: never cut at the dot; exact count = ae() in marquee-keeps-paint-in.sh
 - [ANSI interpreter rules](ansi-interpreter-rules.md) — wrap / clear / ansimation detection, both interpreters the same, checked against kaleidotron
+- [Machine formats of EXPORT](retro-machine-formats.md) — [Linux] emulator check script, gray dither, files beside; what is unconfirmed

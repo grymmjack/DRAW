@@ -793,6 +793,8 @@ TYPE DRAW_CONFIG
     CODE_TIMEOUT                    AS INTEGER        ' seconds a compile / a run may take before it is stopped
     CODE_EFFECT_W                   AS INTEGER        ' the CODE EFFECT window as it was dragged, window px (0 = its own size)
     CODE_EFFECT_H                   AS INTEGER
+    FX_WINDOW_W                     AS INTEGER        ' the built-in effects' window, the same
+    FX_WINDOW_H                     AS INTEGER
     ANSIMATION_FORMAT               AS STRING         ' ANIM > EXPORT > ANSIMATION...: ANS / CAST / BAS
     ANSIMATION_BAUD                 AS LONG           ' ... .ans padded to this modem speed (0 = no padding)
     ANSIMATION_HIDE_CURSOR          AS INTEGER        ' ... ESC[?25l while it plays (modern viewers)

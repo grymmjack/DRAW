@@ -42,7 +42,7 @@ exp() { # FILE: a document of that preset, EXPORT open
     park_mouse; key Escape; wait_for 0.5 "no typing"; key alt+shift+e; wait_real 1.4 "EXPORT"; }
 exp "$SYS/02D-SIXEL.nip"; is "$(fld 2) $(fld 3)" "SIXEL SIXEL" "a SIXEL document: EXPORT is on its format"; screenshot "export-sixel"; key Escape; wait_for 0.6 "cancel"
 exp "$SYS/02C-UTF8-ANSI.nip"; is "$(fld 2) $(fld 3)" "UTF-8 ANSI UTF8ANS" "a UTF-8 ANSI document"; key Escape; wait_for 0.6 "cancel"
-exp "$SYS/31C-X68000.nip"; is "$(fld 3)" PNG "X68000, no files of its own yet: EXPORT is on COMMON"
+exp "$SYS/31C-X68000.nip"; is "$(fld 2) $(fld 3)" "SHARP X68000 X68-MAG" "X68000: EXPORT is on its own format"
 read -r _ _ x y w h _ <<< "$(grep -m1 '^EXPDB TAB_SYSTEMS ' "$XD")"; click $((x + w / 2)) $((y + h / 2)); wait_real 0.6 "SYSTEMS"; is "$(grep '^EXPDT' "$XD" | grep -c '|SHARP X68000$')" 1 "X68000: a tile"; screenshot "export-x68000"; key Escape; wait_for 0.6 "cancel"
 assert_no_crash
 vx_done

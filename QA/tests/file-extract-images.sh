@@ -45,7 +45,7 @@ aw_click CANCEL; aw_read; is "$AW_ON" 0 "closed"
 
 info "--- two layers ---"
 key ctrl+shift+n; wait_for 0.8 "a layer"; canvas_focus b; click $CANVAS_CX $CANVAS_CY; wait_for 0.4 "a dot"; dk_settle
-ex_open; is "$(aw_v MODE) $(aw_v BASE) $(aw_v MINW) $(aw_v DIR)" "P bit- 4 $D/out" "it remembers"
+ex_open; is "$(aw_v MODE) $(aw_v BASE) $(aw_v MINW) $(aw_v DIR)" "P bit- 4 $(dk_native "$D/out")" "it remembers"
 aw_type MINW 1; aw_type MINH 1; is "$(aw_s 1)" "1 FILE" "PIECES HERE: the new layer's"; aw_click MODE_A; is "$(aw_s 1)" "4 FILES" "ALL PIECES"; aw_click NM_L; screenshot "extract-images-all"
 aw_click MODE_L; is "$(aw_s 1)" "2 FILES" "LAYERS"; aw_click DIMS; aw_type DIR "$D/layers"; aw_type BASE "l-"; aw_click OK; is "$(ls -1 "$D/layers" | wc -l)" 2 "a file a layer"
 is "$(for f in "$D"/layers/*; do size "$f"; done | sort | paste -sd' ')" "*39x19*" "the picture's layer is cut to what is on it"

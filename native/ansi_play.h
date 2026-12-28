@@ -14,7 +14,7 @@
 namespace apl {
 struct Cell { unsigned char ch; uint32_t fg, bg; int when; }; // when: how many characters had come before it
 struct Look { int fg, bg; bool bold, blink, rev, fgSet, bgSet; uint32_t fgRGB, bgRGB; };
-enum { MAX_ROWS = 10000, FAR = 8191 };
+enum { MAX_ROWS = 10000, FAR_OFF = 8191 };
 struct Play {
     std::string t; int wrap = 80, rowsAll = 0; bool ice = true; uint32_t pal[16] = {0};
     std::string font; int gw = 8, gh = 16, cw = 8;
@@ -72,12 +72,12 @@ inline void csi(Play &p, char c, const std::vector<int> &v) {
         case 'm': sgr(p, v); break;
         case 't': if (v.size() > 3 && v[0] == 0) { p.k.bgRGB = rgb(v, 1); p.k.bgSet = true; } else if (v.size() > 3 && v[0] == 1) { p.k.fgRGB = rgb(v, 1); p.k.fgSet = true; } break;
         case 'A': p.y = std::max(0, p.y - n); break;
-        case 'B': p.y = std::min<int>(FAR, p.y + n); break;
-        case 'C': p.x = std::min<int>(FAR, p.x + n); break;
+        case 'B': p.y = std::min<int>(FAR_OFF, p.y + n); break;
+        case 'C': p.x = std::min<int>(FAR_OFF, p.x + n); break;
         case 'D': p.x = std::max(0, p.x - n); break;
-        case 'G': p.x = std::min<int>(FAR, n - 1); break;
-        case 'd': p.y = std::min<int>(FAR, n - 1); break;
-        case 'H': case 'f': p.y = std::min<int>(FAR, n - 1); p.x = v.size() > 1 ? std::min<int>(FAR, std::max(1, v[1]) - 1) : 0; break;
+        case 'G': p.x = std::min<int>(FAR_OFF, n - 1); break;
+        case 'd': p.y = std::min<int>(FAR_OFF, n - 1); break;
+        case 'H': case 'f': p.y = std::min<int>(FAR_OFF, n - 1); p.x = v.size() > 1 ? std::min<int>(FAR_OFF, std::max(1, v[1]) - 1) : 0; break;
         case 's': p.sx = p.x; p.sy = p.y; break;
         case 'u': p.x = p.sx; p.y = p.sy; break;
         case 'K': {
@@ -108,8 +108,8 @@ inline void run(Play &p, size_t limit) {
                 if (q >= limit) return;
                 csi(p, p.t[q], v); q++;
             } else if (c == '7') { p.sx = p.x; p.sy = p.y; q++; } else if (c == '8') { p.x = p.sx; p.y = p.sy; q++; }
-        } else if (b == 10) { p.y = std::min<int>(FAR, p.y + 1); p.x = 0; } else if (b == 13) p.x = 0;
-        else if (b == 9) { if (p.x < FAR - 7) p.x = (p.x / 8 + 1) * 8; }
+        } else if (b == 10) { p.y = std::min<int>(FAR_OFF, p.y + 1); p.x = 0; } else if (b == 13) p.x = 0;
+        else if (b == 9) { if (p.x < FAR_OFF - 7) p.x = (p.x / 8 + 1) * 8; }
         else if (b == 26) { p.over = true; }
         else put(p, b);
         p.at = q; p.low = std::max(p.low, std::min<int>(p.y, MAX_ROWS - 1));

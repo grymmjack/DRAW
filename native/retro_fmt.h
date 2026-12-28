@@ -1,4 +1,5 @@
-// native/retro_fmt.h - pictures as old machines keep them (rfm_): Apple II, IIGS, Macintosh, C64.
+// native/retro_fmt.h - pictures as old machines keep them (rfm_): Apple II, IIGS, Macintosh, C64; the other
+// machines in native/retro_sys.h (engines, Atari ST, Sinclair, MSX), retro_micros.h (computers), retro_tiles.h (consoles).
 // Plan: PLANS/EXPORT-DIALOG.md. Glue: TOOLS/RETRO-FMT. Unit tests: DEV/retro/unit.cpp.
 //
 // rfm_convert: a picture (BGRA, straight alpha) + options (KEY=VALUE lines) -> what the machine can show
@@ -13,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <algorithm>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -47,7 +49,7 @@ static const rfm_fmt RFM_F[] = {
     {"C64-SPR-ASM", "C=64 SPRITES", "SPRITES FOR AN ASSEMBLER", ".asm", 0, 0, 0, 0, "TEXT", "MODE=LIST:AUTO:MODE:AUTO,HIRES,MULTICOLOR;MC1=PEN:AUTO:SHARED COLOR 1;MC2=PEN:AUTO:SHARED COLOR 2;", ".BYTE LINES, THE COLORS AS COMMENTS"},
     {"C64-SPR-BAS", "C=64 SPRITES", "SPRITES IN BASIC DATA", ".txt", 0, 0, 0, 0, "TEXT", "MODE=LIST:AUTO:MODE:AUTO,HIRES,MULTICOLOR;MC1=PEN:AUTO:SHARED COLOR 1;MC2=PEN:AUTO:SHARED COLOR 2;", "A LISTING FOR PETCAT OR AN EMULATOR'S PASTE, SHOWING UP TO 8"},
 };
-static const int RFM_N = sizeof RFM_F / sizeof *RFM_F;
+static const int RFM_N1 = sizeof RFM_F / sizeof *RFM_F; // the rest: RFX_F in native/retro_sys.h (rfm_at, RFM_N)
 
 // DRAW's palettes for them (ASSETS/PALETTES: C=64, APPLE2-LORES; HGR is black, purple, green, blue, orange, white)
 static const uint32_t RFM_P64[16] = {0x000000, 0xFFFFFF, 0x813338, 0x75CEC8, 0x8E3C97, 0x56AC4D, 0x2E2C9B, 0xEDF171, 0x8E5029, 0x553800, 0xC46C71, 0x4A4A4A, 0x7B7B7B, 0xA9FF9F, 0x706DEB, 0xB2B2B2};
@@ -60,6 +62,7 @@ struct rfm_box { int x, y, w, h; };
 static struct {
     int f, w, h;                 // the format, the preview's size
     rfm_px view; rfm_s data, err, said, opts;
+    std::vector<std::pair<rfm_s, rfm_s>> more; rfm_s side; // files that belong beside it (extension, bytes); where the one being read is, without its extension
     std::vector<rfm_box> clash; int lost; // colors of the picture that are not in what it became
 } rfm;
 
@@ -84,11 +87,25 @@ static rfm_c3 rfm_space(rfm_c3 c) {
 }
 static float rfm_d(rfm_c3 p, rfm_c3 q) { float a = p.a - q.a, b = p.b - q.b, c = p.c - q.c; return rfm_ok ? a * a + b * b + c * c : a * a * .9f + b * b * 1.4f + c * c * .7f; }
 
-struct rfm_pal { std::vector<rfm_c3> rgb, sp; std::vector<uint32_t> c; void add(uint32_t v) { v &= 0xFFFFFF; c.push_back(v); rgb.push_back(rfm_rgb(v)); sp.push_back(rfm_space(rgb.back())); } void set(const uint32_t *p, int n) { c.clear(); rgb.clear(); sp.clear(); for (int i = 0; i < n; i++) add(p[i]); } };
+struct rfm_pal { std::vector<rfm_c3> rgb, sp; std::vector<uint32_t> c; bool gray = true; void add(uint32_t v) { v &= 0xFFFFFF; gray = gray && (v >> 8 & 255) == (v & 255) && v >> 16 == (v & 255); c.push_back(v); rgb.push_back(rfm_rgb(v)); sp.push_back(rfm_space(rgb.back())); } void set(const uint32_t *p, int n) { gray = true; c.clear(); rgb.clear(); sp.clear(); for (int i = 0; i < n; i++) add(p[i]); } };
 static int rfm_near(const rfm_pal &p, rfm_c3 c, uint32_t mask = 0xFFFFFFFF) {
     rfm_c3 q = rfm_space(c); int b = -1; float bd = 1e30f;
-    for (size_t i = 0; i < p.sp.size(); i++) if (mask >> i & 1) { float d = rfm_d(p.sp[i], q); if (d < bd) bd = d, b = (int)i; }
+    for (size_t i = 0; i < p.sp.size(); i++) if (i > 31 || mask >> i & 1) { float d = rfm_d(p.sp[i], q); if (d < bd) bd = d, b = (int)i; }
     return b < 0 ? 0 : b;
+}
+
+// a color as bright as c, in gray: with only grays to mix, the color that no mix can give must not count
+static rfm_c3 rfm_gray(rfm_c3 c) {
+    if (c.a == c.b && c.b == c.c) return c;
+    float v = (c.a * .9f + c.b * 1.4f + c.c * .7f) / 3; if (rfm_ok) { v = rfm_space(c).a / 400; v = v * v * v; v = 255 * (v <= .0031308f ? v * 12.92f : 1.055f * powf(v, 1 / 2.4f) - .055f); }
+    return {v, v, v};
+}
+
+// a screen of one tint, its shades lightest first: black to white spread over them. A shade itself stays
+static rfm_c3 rfm_tint(const rfm_pal &p, rfm_c3 c) {
+    for (const rfm_c3 &q : p.rgb) if (q.a == c.a && q.b == c.b && q.c == c.c) return c;
+    float v = (rfm_ok ? rfm_space(c).a / rfm_space({255, 255, 255}).a : rfm_gray(c).a / 255) * (p.rgb.size() - 1); v = p.rgb.size() - 1 - v; int i = v < 0 ? 0 : (int)v; if (i > (int)p.rgb.size() - 2) i = (int)p.rgb.size() - 2;
+    rfm_c3 a = p.rgb[i], b = p.rgb[i + 1]; float t = v - i; return {a.a + (b.a - a.a) * t, a.b + (b.b - a.b) * t, a.c + (b.c - a.c) * t};
 }
 
 // ---- dithering: every pixel gets a color of the palette its place has ----
@@ -102,10 +119,13 @@ template <class P, class M> static std::vector<uint8_t> rfm_map(const std::vecto
     std::vector<uint8_t> out(w * h);
     if (d.kind < 10) {
         for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
-            const rfm_pal &p = palAt(x, y); uint32_t m = maskAt(x, y); rfm_c3 c = src[y * w + x]; int a = rfm_near(p, c, m);
-            if (d.kind) { // the color on the other side of c, mixed in by how far along c lies
-                rfm_c3 q = p.rgb[a], t = {c.a * 2 - q.a, c.b * 2 - q.b, c.c * 2 - q.c}; float e = fabsf(c.a - q.a) + fabsf(c.b - q.b) + fabsf(c.c - q.c);
-                if (e > 3) { int b = rfm_near(p, t, m); if (b != a) { rfm_c3 r = p.rgb[b]; float dx = r.a - q.a, dy = r.b - q.b, dz = r.c - q.c, f = ((c.a - q.a) * dx + (c.b - q.b) * dy + (c.c - q.c) * dz) / (dx * dx + dy * dy + dz * dz); if (rfm_bayer(d.kind, x, y) < f * d.k) a = b; } }
+            const rfm_pal &p = palAt(x, y); uint32_t m = maskAt(x, y); rfm_c3 c = src[y * w + x]; if (d.kind && p.gray) c = rfm_gray(c); int a = rfm_near(p, c, m);
+            if (d.kind && p.gray) { // the gray below and the one above, by where c lies between them
+                int lo = -1, hi = -1; for (size_t i = 0; i < p.rgb.size(); i++) if (i > 31 || m >> i & 1) { float g = p.rgb[i].a; if (g <= c.a && (lo < 0 || g > p.rgb[lo].a)) lo = (int)i; if (g >= c.a && (hi < 0 || g < p.rgb[hi].a)) hi = (int)i; }
+                if (lo >= 0 && hi >= 0 && p.rgb[hi].a > p.rgb[lo].a && fabsf(c.a - p.rgb[a].a) > 1) { float t = (c.a - p.rgb[lo].a) / (p.rgb[hi].a - p.rgb[lo].a); t = a == lo ? t * d.k : 1 - (1 - t) * d.k; a = rfm_bayer(d.kind, x, y) < t ? hi : lo; }
+            } else if (d.kind) { // the color on the other side of c, mixed in by how far along c lies
+                rfm_c3 q = p.rgb[a]; float e = fabsf(c.a - q.a) + fabsf(c.b - q.b) + fabsf(c.c - q.c);
+                if (e > 3) { int b = a; for (int k = 1; k < 8 && b == a; k = k * 2 + 1) b = rfm_near(p, {c.a + (c.a - q.a) * k, c.b + (c.b - q.b) * k, c.c + (c.c - q.c) * k}, m); if (b != a) { rfm_c3 r = p.rgb[b]; float dx = r.a - q.a, dy = r.b - q.b, dz = r.c - q.c, f = ((c.a - q.a) * dx + (c.b - q.b) * dy + (c.c - q.c) * dz) / (dx * dx + dy * dy + dz * dz); if (rfm_bayer(d.kind, x, y) < f * d.k) a = b; } }
             }
             out[y * w + x] = (uint8_t)a;
         }
@@ -114,9 +134,9 @@ template <class P, class M> static std::vector<uint8_t> rfm_map(const std::vecto
     std::vector<rfm_c3> e((size_t)(w + 4) * (h + 3), rfm_c3{0, 0, 0});
     auto put = [&](int x, int y, rfm_c3 v, float k) { rfm_c3 &q = e[(size_t)y * (w + 4) + x + 2]; q.a += v.a * k; q.b += v.b * k; q.c += v.c * k; };
     for (int y = 0; y < h; y++) for (int i = 0; i < w; i++) {
-        int s = y & 1 ? -1 : 1, x = s > 0 ? i : w - 1 - i; rfm_c3 c = src[y * w + x], q = e[(size_t)y * (w + 4) + x + 2];
+        int s = y & 1 ? -1 : 1, x = s > 0 ? i : w - 1 - i; rfm_c3 c = src[y * w + x], q = e[(size_t)y * (w + 4) + x + 2]; const rfm_pal &p = palAt(x, y); if (p.gray) c = rfm_gray(c);
         auto cl = [](float v) { return v < 0 ? 0.f : v > 255 ? 255.f : v; }; c = {cl(c.a + q.a), cl(c.b + q.b), cl(c.c + q.c)};
-        const rfm_pal &p = palAt(x, y); int a = rfm_near(p, c, maskAt(x, y)); out[y * w + x] = (uint8_t)a; rfm_c3 r = p.rgb[a], v = {(c.a - r.a) * d.k, (c.b - r.b) * d.k, (c.c - r.c) * d.k};
+        int a = rfm_near(p, c, maskAt(x, y)); out[y * w + x] = (uint8_t)a; rfm_c3 r = p.rgb[a], v = {(c.a - r.a) * d.k, (c.b - r.b) * d.k, (c.c - r.c) * d.k};
         if (d.kind == 10) { put(x + s, y, v, 7 / 16.f); put(x - s, y + 1, v, 3 / 16.f); put(x, y + 1, v, 5 / 16.f); put(x + s, y + 1, v, 1 / 16.f); }
         else { put(x + s, y, v, .125f); put(x + 2 * s, y, v, .125f); put(x - s, y + 1, v, .125f); put(x, y + 1, v, .125f); put(x + s, y + 1, v, .125f); put(x, y + 2, v, .125f); }
     }
@@ -134,7 +154,7 @@ static std::vector<rfm_c3> rfm_source(const uint32_t *px, int w, int h, const rf
     auto at = [&](int x, int y) -> rfm_c3 { if (x < 0 || y < 0 || x >= w || y >= h) return bg; uint32_t c = px[(size_t)y * w + x]; float a = (c >> 24) / 255.f; rfm_c3 q = rfm_rgb(c); return {q.a * a + bg.a * (1 - a), q.b * a + bg.b * (1 - a), q.c * a + bg.c * (1 - a)}; };
     for (int y = 0; y < f.h; y++) for (int x = 0; x < f.w; x++) {
         double x0 = ox + x * sx, y0 = oy + y * sy; int ax = (int)floor(x0 + 1e-6), ay = (int)floor(y0 + 1e-6), bx = (int)ceil(x0 + sx - 1e-6), by = (int)ceil(y0 + sy - 1e-6);
-        if (!avg || bx <= ax + 1 && by <= ay + 1) { out[(size_t)y * f.w + x] = at(ax, ay); continue; }
+        if (!avg || bx <= ax + 1 && by <= ay + 1) { out[(size_t)y * f.w + x] = at((int)floor(x0 + (sx - 1) / 2 + 1e-6), (int)floor(y0 + (sy - 1) / 2 + 1e-6)); continue; }
         rfm_c3 s = {0, 0, 0}; int n = 0; for (int j = ay; j < by; j++) for (int i = ax; i < bx; i++) { rfm_c3 c = at(i, j); s.a += c.a; s.b += c.b; s.c += c.c; n++; }
         out[(size_t)y * f.w + x] = {s.a / n, s.b / n, s.c / n};
     }
@@ -146,7 +166,7 @@ template <class C> static void rfm_show(const rfm_fmt &f, C colorAt) {
     rfm.w = f.dw; rfm.h = f.dh; rfm.view.resize((size_t)f.dw * f.dh);
     for (int y = 0; y < f.dh; y++) for (int x = 0; x < f.dw; x++) rfm.view[(size_t)y * f.dw + x] = 0xFF000000u | colorAt(x * f.w / f.dw, y * f.h / f.dh);
 }
-static void rfm_mark(const rfm_fmt &f, int x, int y, int w, int h) { int kx = f.dw / f.w, ky = f.dh / f.h; rfm.clash.push_back({x * kx, y * ky, w * kx, h * ky}); }
+static void rfm_mark(const rfm_fmt &f, int x, int y, int w, int h) { int x0 = x * f.dw / f.w, y0 = y * f.dh / f.h; rfm.clash.push_back({x0, y0, (x + w) * f.dw / f.w - x0, (y + h) * f.dh / f.h - y0}); }
 static int rfm_shared(const rfm_s &o, const char *k, int d) { rfm_s v = rfm_opt(o, k, ""); return v.empty() || v == "AUTO" ? d : atoi(v.c_str()) & 15; }
 
 // ==== Apple II ====
@@ -412,21 +432,26 @@ static rfm_s rfm_dsk(const rfm_s &name, const rfm_s &data, int addr, bool loader
 }
 static rfm_s rfm_disk_name(const rfm_s &o) { rfm_s n; for (char c : rfm_opt(o, "NAME", "PICTURE")) if (isalnum((unsigned char)c) || c == ' ' || c == '-' || c == '.') n += (char)toupper((unsigned char)c); while (n.size() && (n[0] == ' ' || !isalpha((unsigned char)n[0]))) n.erase(0, 1); return n.empty() ? "PICTURE" : n.substr(0, 16); }
 
+#include "retro_sys.h"
+static const int RFM_N = RFM_N1 + RFX_N;
+static const rfm_fmt &rfm_at(int i) { return i < RFM_N1 ? RFM_F[i] : RFX_F[i - RFM_N1]; }
+
 // ==== the calls ====
-static int rfm_find(const char *id) { for (int i = 0; i < RFM_N; i++) if (!strcmp(RFM_F[i].id, id)) return i; return -1; }
+static int rfm_find(const char *id) { for (int i = 0; i < RFM_N; i++) if (!strcmp(rfm_at(i).id, id)) return i; return -1; }
 static int32_t rfm_count() { return RFM_N; }
 static const char *rfm_info(int32_t i, const char *k) { // ID SYS NAME EXT SIZE OPTS NOTE DISK W H
-    static rfm_s s; if (i < 0 || i >= RFM_N) return ""; const rfm_fmt &f = RFM_F[i]; rfm_s q = k;
+    static rfm_s s; if (i < 0 || i >= RFM_N) return ""; const rfm_fmt &f = rfm_at(i); rfm_s q = k;
     s = q == "ID" ? f.id : q == "SYS" ? f.sys : q == "NAME" ? f.name : q == "EXT" ? f.ext : q == "SIZE" ? f.size : q == "OPTS" ? f.opts : q == "NOTE" ? f.note : q == "W" ? std::to_string(f.dw) : q == "H" ? std::to_string(f.dh) : q == "NW" ? std::to_string(f.w) : "";
-    if (q == "DISK") s = strstr(f.id, "PRG") || (!strncmp(f.id, "C64", 3) && f.w) ? ".d64" : !strncmp(f.id, "A2", 2) ? ".dsk" : ""; return s.c_str();
+    if (q == "DISK") s = !strncmp(f.id, "C64", 3) && f.w ? ".d64" : !strncmp(f.id, "A2-", 3) ? ".dsk" : i >= RFM_N1 ? rfu_disk(f) : ""; return s.c_str();
 }
 static int32_t rfm_convert(uintptr_t px, int32_t w, int32_t h, const char *id, const char *opts) { // TRUE when there is a file
-    int i = rfm_find(id); rfm.view.clear(); rfm.data.clear(); rfm.err.clear(); rfm.said.clear(); rfm.clash.clear(); rfm.lost = 0; rfm.f = i; rfm.w = rfm.h = 0; if (i < 0 || w < 1 || h < 1) { rfm.err = "NO SUCH FORMAT"; return 0; }
-    const rfm_fmt &f = RFM_F[i]; rfm_s o = opts, d; rfm.opts = o; rfm_ok = rfm_opt(o, "MATCH", "OKLAB") != "RGB"; const uint32_t *p = (const uint32_t *)px; rfm_s sys(id);
+    int i = rfm_find(id); rfm.view.clear(); rfm.data.clear(); rfm.err.clear(); rfm.said.clear(); rfm.more.clear(); rfm.clash.clear(); rfm.lost = 0; rfm.f = i; rfm.w = rfm.h = 0; if (i < 0 || w < 1 || h < 1) { rfm.err = "NO SUCH FORMAT"; return 0; }
+    const rfm_fmt &f = rfm_at(i); rfm_s o = opts, d; rfm.opts = o; rfm_ok = rfm_opt(o, "MATCH", "OKLAB") != "RGB"; const uint32_t *p = (const uint32_t *)px; rfm_s sys(id);
     if (!f.w) d = rfm_sprites(f, p, w, h, o);
     else {
         std::vector<rfm_c3> src = rfm_source(p, w, h, f, o, rfm_dither_of(o).kind != 0);
-        if (sys.compare(0, 2, "A2") == 0) d = rfm_apple2(f, src, o);
+        if (i >= RFM_N1) rfx_encode(f, src, o, d);
+        else if (sys.compare(0, 2, "A2") == 0) d = rfm_apple2(f, src, o);
         else if (sys.compare(0, 2, "GS") == 0) { d = rfm_iigs(f, src, o); rfm_iigs_show(f, (const uint8_t *)d.data()); }
         else if (sys == "MAC-PAINT") d = rfm_macpaint(f, src, o);
         else { rfm_c64 r = rfm_c64_make(f, src, o, sys == "C64-HBM"); if (sys == "C64-HBM") { int q = r.scr[0]; rfm_s t = "COLORS "; rfm.said = t + std::to_string(q >> 4) + " AND " + std::to_string(q & 15) + " (THE FILE DOES NOT KEEP THEM)"; } rfm_c64_show(f, r); d = rfm_c64_file(f, r); if (f.w == 160) rfm.said = "BACKGROUND " + std::to_string(r.bg); }
@@ -436,11 +461,16 @@ static int32_t rfm_convert(uintptr_t px, int32_t w, int32_t h, const char *id, c
     rfm_s into = rfm_opt(o, "INTO", "FILE");
     if (into == "DISK") {
         if (sys.compare(0, 3, "C64") == 0 && f.w) d = rfm_d64(rfm_disk_name(o), d);
-        else if (sys.compare(0, 2, "A2") == 0) { bool hd = rfm_opt(o, "HEADER", "NONE").compare(0, 3, "DOS") == 0; bool lo = strstr(id, "LGR") != 0; d = rfm_dsk(rfm_disk_name(o), hd ? d.substr(4) : d, lo ? 0x400 : 0x2000, rfm_int(o, "LOADER", 0) != 0 && (sys == "A2-HGR" || sys == "A2-LGR"), lo); }
+        else if (sys.compare(0, 3, "A2-") == 0) { bool hd = rfm_opt(o, "HEADER", "NONE").compare(0, 3, "DOS") == 0; bool lo = strstr(id, "LGR") != 0; d = rfm_dsk(rfm_disk_name(o), hd ? d.substr(4) : d, lo ? 0x400 : 0x2000, rfm_int(o, "LOADER", 0) != 0 && (sys == "A2-HGR" || sys == "A2-LGR"), lo); }
         if (d.empty()) rfm.err = "IT DOES NOT FIT ON A DISK";
     }
     rfm.data = d; return !d.empty();
 }
+static int32_t rfm_more() { return (int32_t)rfm.more.size(); }
+static const char *rfm_more_ext(int32_t i) { return i < 0 || i >= rfm_more() ? "" : rfm.more[i].first.c_str(); }
+static double rfm_more_size(int32_t i) { return i < 0 || i >= rfm_more() ? 0 : (double)rfm.more[i].second.size(); }
+static void rfm_more_data(int32_t i, void *p) { if (i >= 0 && i < rfm_more()) memcpy(p, rfm.more[i].second.data(), rfm.more[i].second.size()); }
+static void rfm_beside(const char *stem) { rfm.side = stem; }
 static int32_t rfm_w() { return rfm.w; }
 static int32_t rfm_h() { return rfm.h; }
 static void rfm_preview(uintptr_t px) { memcpy((void *)px, rfm.view.data(), rfm.view.size() * 4); }
@@ -457,11 +487,13 @@ static int32_t rfm_decode(const char *bytes, int32_t n, const char *ext) {
     rfm_s d(bytes, n), e, id; for (const char *p = ext; *p; p++) e += (char)tolower((unsigned char)*p); rfm.err.clear(); rfm.clash.clear(); rfm.said.clear(); rfm.f = -1;
     auto load = [&](int a) { return n > 2 && ((uint8_t)d[0] | (uint8_t)d[1] << 8) == a; }; auto is = [&](const char *l) { rfm_s t = rfm_s(" ") + l + " "; return t.find(" " + e + " ") != rfm_s::npos; };
     if (is(".hgr .dhgr .dhr .a2fc .lgr .dlgr .hbin") && n > 4) { int len = (uint8_t)d[2] | (uint8_t)d[3] << 8; if (len == n - 4 && (len == 8192 || len == 8184 || len == 16384 || len == 1024 || len == 2048)) { d.erase(0, 4); n = len; } }
+    id = rfx_which(d, e);
+    if (!id.empty()) { rfm.f = rfm_find(id.c_str()); if (rfx_decode(rfm_at(rfm.f), d)) return 1; rfm.f = -1; return 0; }
     if (is(".hgr .hbin") && (n == 8192 || n == 8184)) id = "A2-HGR"; else if (is(".dhgr .dhr .a2fc") && n == 16384) id = "A2-DHGR"; else if (is(".lgr") && n == 1024) id = "A2-LGR"; else if (is(".dlgr") && n == 2048) id = "A2-DLGR";
     else if (is(".shr .sh .pic") && n == 32768) id = "GS-SHR"; else if (is(".3200 .sh3") && n == 38400) id = "GS-3200"; else if (is(".mac .pntg .pnt .macp") && n > 512) id = "MAC-PAINT";
     else if (is(".koa .kla .koala") && n == 10003) id = "C64-KOALA"; else if (is(".gg") && load(0x6000)) id = "C64-KOALA-GG"; else if (is(".ocp .mpi .mpic") && n == 10018) id = "C64-OCP"; else if (is(".ami") && load(0x4000)) id = "C64-AMICA";
     else if (is(".art .aas") && n == 9009) id = "C64-ART"; else if (is(".dd .ddp") && n == 9218) id = "C64-DOODLE"; else if (is(".hbm .hpi .fgs") && n == 8002) id = "C64-HBM"; else if (is(".prg") && n == 16145 && !d.compare(2 + RFM_VIEW_END - 8, 7, "DRAWPIC")) id = d[2 + RFM_VIEW_END - 1] ? "C64-MC-PRG" : "C64-HI-PRG"; else return 0;
-    int i = rfm_find(id.c_str()); const rfm_fmt &f = RFM_F[i]; const uint8_t *p = (const uint8_t *)d.data(); rfm.f = i;
+    int i = rfm_find(id.c_str()); const rfm_fmt &f = rfm_at(i); const uint8_t *p = (const uint8_t *)d.data(); rfm.f = i;
     if (id == "A2-HGR") { d.resize(8192, 0); rfm_hgr_show(f, (const uint8_t *)d.data()); return 1; }
     if (id == "A2-DHGR") { rfm_dhgr_show(f, p); return 1; }
     if (id == "A2-LGR" || id == "A2-DLGR") { rfm_lgr_show(f, p); return 1; }
@@ -474,4 +506,5 @@ static int32_t rfm_decode(const char *bytes, int32_t n, const char *ext) {
     size_t c = 0; if (f.sys[5] == 'M') { if (id == "C64-OCP") { r.bg = u[9001] & 15; c = 9016; } else if (id == "C64-MC-PRG") { r.bg = u[RFM_VIEW_END] & 15; u.erase(0, 0x2000 - 0x0801); c = 9000; } else { if (u.size() < 10001) return 0; r.bg = u[10000] & 15; c = 9000; } memcpy(r.col, u.data() + c, 1000); } else u.erase(0, 0x2000 - 0x0801);
     memcpy(r.bmp, u.data(), 8000); memcpy(r.scr, u.data() + 8000, 1000); rfm_c64_show(f, r); return 1;
 }
-static const char *rfm_decoded() { return rfm.f < 0 ? "" : RFM_F[rfm.f].id; }
+static int32_t rfm_knows(const char *ext) { rfm_s e = " "; for (const char *p = ext; *p; p++) e += (char)tolower((unsigned char)*p); return e.size() > 2 && (" .hgr .dhgr .dhr .a2fc .lgr .dlgr .hbin .shr .sh .pic .3200 .sh3 .mac .pntg .pnt .macp .koa .kla .koala .gg .ocp .mpi .mpic .ami .art .aas .dd .ddp .hbm .hpi .fgs .prg " + rfm_s(RFX_EXTS) + " ").find(e + " ") != rfm_s::npos; } // may a file named so be one of these
+static const char *rfm_decoded() { return rfm.f < 0 ? "" : rfm_at(rfm.f).id; }

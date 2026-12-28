@@ -7,7 +7,8 @@
 #      dropped there it stays a floating window and the row is as it was
 #   2. with the bars away the same drop docks it; moving it along its own row still works
 # QA-TIMEOUT: 200
-# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt COLOR_MIXER_VISIBLE=1 TOOLTIPS_DISABLED=TRUE COLOR_MIXER_SCALE=2.5 COLOR_MIXER_MORE=FALSE EDIT_BAR_VISIBLE=1 ADV_BAR_VISIBLE=1
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt COLOR_MIXER_VISIBLE=1 TOOLTIPS_DISABLED=TRUE COLOR_MIXER_SCALE=2.5 COLOR_MIXER_MORE=FALSE EDIT_BAR_VISIBLE=1 ADV_BAR_VISIBLE=1 BUTTONS_UNIVERSAL=TRUE TOOLBOX_BUTTONS=move,hand,zoom,crop,marquee,marquee-free,marquee-poly,marquee-ellipse,wand,picker,text,eraser,dot,brush,spray,fill,line,polygon,polygon-filled,save,bezier,rect,rect-filled,export-sel,smart-shapes,ellipse,ellipse-filled,open,direct-select,slice,transparency,warp
+# (the toolbox without the retouch tools: with them it leaves no room beside / below it in this small window)
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Dock rows: no room, no drop ==="
