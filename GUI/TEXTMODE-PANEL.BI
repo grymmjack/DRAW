@@ -90,6 +90,7 @@ CONST TXPO_USEDLIST = 22 ' a click: the row kept lit
 CONST TXPO_FRAMEIT = 23
 CONST TXPO_EDGE = 24  ' arg: the dither's reach in cells, 0 = everywhere
 CONST TXPO_SQUARE = 25 ' arg: the square
+CONST TXPO_STDPAL = 27 ' the colors the layer's kind starts with
 CONST TXPO_ADDMAT = 26 ' + MATRIX: the marked block, without one a copy to change
 
 ' the lists
