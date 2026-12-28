@@ -32,7 +32,8 @@ save() { k ctrl+s; wait_for 1.0 "saved"; }
 
 vx_run mk --new vga --new-set WIDTH=160 --new-set HEIGHT=80 --vector-svg "$VX/a.svg" --export "$VX/a0.draw"
 [[ -s "$VX/a0.draw" ]] || { fail "no fixture: $(vx_said mk)"; vx_done; return 0 2>/dev/null || exit 0; }
-python3 "$DRAW_ROOT/QA/fixtures/png-chunk.py" put "$VX/a0.draw" "$VX/a.draw" drAn "$(python3 -c "import struct;print(struct.pack('<10h',1,40,40,0,0,4,1,12,0,0).hex())")"
+python3 "$DRAW_ROOT/QA/fixtures/png-chunk.py" put "$VX/a0.draw" "$VX/a1.draw" drAn "$(python3 -c "import struct;print(struct.pack('<10h',1,40,40,0,0,4,1,12,0,0).hex())")"
+python3 "$DRAW_ROOT/QA/fixtures/png-chunk.py" put "$VX/a1.draw" "$VX/a.draw" drVe "" # (its picture is from before it had frames: drawn again as it opens)
 vx_relaunch "$VX/a.draw"
 key v; wait_for 0.5 "the Move tool"; vx_settle
 w "$(frs)" "1 2 4" "each object in the frame its middle is in"

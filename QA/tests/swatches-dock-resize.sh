@@ -6,7 +6,8 @@
 #   - in a column of its own, the column's inner edge widens it
 # (dk_divider_extremes only checks the invariants afterwards, not that the
 # divider moved - so this measures the slot and column sizes.)
-# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt SWATCHES_VISIBLE=1 SWATCHES_X=-1 SWATCHES_Y=-1 SWATCHES_W=0 SWATCHES_H=0 SWATCHES_SCALE=0 SWATCHES_SET=QA/fixtures/swatches-ramps.gpl
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt SWATCHES_VISIBLE=1 SWATCHES_X=-1 SWATCHES_Y=-1 SWATCHES_W=0 SWATCHES_H=0 SWATCHES_SCALE=0 SWATCHES_SET=QA/fixtures/swatches-ramps.gpl BUTTONS_UNIVERSAL=TRUE TOOLBOX_BUTTONS=move,hand,zoom,crop,marquee,marquee-free,marquee-poly,marquee-ellipse,wand,picker,text,eraser,dot,brush,spray,fill,line,polygon,polygon-filled,save,bezier,rect,rect-filled,export-sel,smart-shapes,ellipse,ellipse-filled,open,direct-select,slice,transparency,warp
+# (the toolbox without the retouch tools: with them it leaves no room beside / below it in this small window)
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 slot_h() { dk_p "$1"; dk_slot "$P_SLOT"; echo "$S_H"; }
