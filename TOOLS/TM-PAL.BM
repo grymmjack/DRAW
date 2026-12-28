@@ -1,0 +1,270 @@
+''
+' DRAW - TOOLS/TM-PAL.BM
+' =============================================================================
+' A TEXTMODE layer's own colors changed after it is drawn (TOOLS/TM-PAL.BI).
+' =============================================================================
+$INCLUDEONCE
+
+''
+' The TEXTMODE slot layer li shows (0: it is another kind of layer).
+FUNCTION TPL_slot% (li AS INTEGER)
+    IF LAYERS(li).layerType% <> LAYER_TYPE_TEXT THEN EXIT FUNCTION
+    IF TM_ok%(LAYERS(li).textDataIdx%) THEN TPL_slot% = LAYERS(li).textDataIdx%
+END FUNCTION
+
+''
+' Color i of the 16 slot s's kind starts with (the PET: 2).
+FUNCTION TPL_std~& (s AS INTEGER, i AS INTEGER)
+    IF TM(s).kind <> TM_KIND_PETSCII THEN
+        TPL_std~& = TM_hex_rgb~&(TM_HEX_EGA, i)
+    ELSEIF TM(s).palN = 2 THEN
+        TPL_std~& = _IIF(i, _RGB32(65, 255, 0), _RGB32(0, 0, 0))
+    ELSE
+        TPL_std~& = TM_hex_rgb~&(TM_HEX_C64, i)
+    END IF
+END FUNCTION
+
+''
+' TRUE: number i of slot s is not the color its kind starts with (a file's 6-bit rounding is).
+FUNCTION TPL_own% (s AS INTEGER, i AS INTEGER)
+    DIM a AS _UNSIGNED LONG, b AS _UNSIGNED LONG
+    IF i >= TM_PAL_N THEN TPL_own% = TRUE: EXIT FUNCTION
+    a = TM_PAL(s, i): b = TPL_std~&(s, i)
+    TPL_own% = (ABS(_RED32(a) - _RED32(b)) > 4 _ORELSE ABS(_GREEN32(a) - _GREEN32(b)) > 4 _ORELSE ABS(_BLUE32(a) - _BLUE32(b)) > 4)
+END FUNCTION
+
+''
+' TRUE: one of slot s's first 16 was changed. (UNICODE has no 16 of its own.)
+FUNCTION TPL_changed% (s AS INTEGER)
+    DIM i AS INTEGER
+    IF TM(s).kind = TM_KIND_UNICODE THEN EXIT FUNCTION
+    FOR i = 0 TO _MIN(TM(s).palN, TM_PAL_N) - 1
+        IF TPL_own%(s, i) THEN TPL_changed% = TRUE: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+''
+' DRAW's FG (bg 0) or BG (1) as a number of slot s's colors.
+FUNCTION TPL_index% (s AS INTEGER, bg AS INTEGER)
+    DIM c AS _UNSIGNED LONG, p AS INTEGER
+    c = _IIF(bg, PAINT_BG_COLOR~&, PAINT_COLOR~&)
+    IF TPL_P(bg).s = s _ANDALSO TPL_P(bg).was = c _ANDALSO TPL_P(bg).kind = TM(s).kind _ANDALSO TPL_P(bg).idx < TM(s).palN THEN
+        TPL_index% = TPL_P(bg).idx
+        IF ((TM_PAL(s, TPL_P(bg).idx) XOR c) AND &HFFFFFF~&) = 0 THEN EXIT FUNCTION
+        ' the color under the number changed: DRAW's follows
+        c = TM_PAL(s, TPL_P(bg).idx) OR &HFF000000~&: TPL_P(bg).was = c
+        p = PAL_find_index%(c)
+        IF bg THEN
+            PAINT_BG_COLOR~& = c: IF p >= 0 THEN PAL_BG_IDX% = p
+        ELSE
+            PAINT_COLOR~& = c: IF p >= 0 THEN PAL_FG_IDX% = p
+        END IF
+        GUI_NEEDS_REDRAW% = TRUE
+        EXIT FUNCTION
+    END IF
+    IF bg <> 0 _ANDALSO PAL_BG_IS_TRANSPARENT% <> 0 THEN TPL_index% = TM_near%(s, c): EXIT FUNCTION ' (nothing is painted with it: no color of its own for it)
+    p = TM_color%(s, c)
+    TPL_index% = p
+    ' (a color the layer does not have: its nearest, but DRAW's stays as it is)
+    IF ((TM_PAL(s, p) XOR c) AND &HFFFFFF~&) = 0 THEN TPL_pick s, p, bg, c ELSE TPL_P(bg).s = 0
+END FUNCTION
+
+''
+' Number idx was picked as FG / BG, DRAW's color c with it.
+SUB TPL_pick (s AS INTEGER, idx AS INTEGER, bg AS INTEGER, c AS _UNSIGNED LONG)
+    DIM b AS INTEGER
+    b = _IIF(bg, 1, 0)
+    TPL_P(b).s = s: TPL_P(b).kind = TM(s).kind: TPL_P(b).idx = idx: TPL_P(b).was = c
+END SUB
+
+''
+' Number i of slot s is color c now; the layer is drawn again.
+SUB TPL_put (s AS INTEGER, i AS INTEGER, c AS _UNSIGNED LONG)
+    TM_PAL(s, i) = c OR &HFF000000~&
+    TPL_drawn s
+END SUB
+
+SUB TPL_drawn (s AS INTEGER)
+    DIM i AS INTEGER, b AS INTEGER
+    FOR b = 0 TO 1: IF TPL_P(b).s = s THEN i = TPL_index%(s, b) ' (DRAW's FG / BG follow at once, not a frame later)
+    NEXT b
+    IF i < 0 THEN EXIT SUB
+    TM_changed s, 0, 0, 0, 0, TRUE
+    TM_layer_dirty s
+    INVALIDATE_layers
+    SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+    TEXT_BAR.needsRedraw% = TRUE: CHARMAP_NEEDS_REDRAW% = TRUE
+END SUB
+
+''
+' The color window for number i of slot s: the canvas shows each color as it is tried, CANCEL
+' puts the old one back. One undo step.
+SUB TPL_edit (s AS INTEGER, i AS INTEGER)
+    DIM old AS _UNSIGNED LONG, c AS _UNSIGNED LONG, ok AS INTEGER, before AS STRING
+    IF TM_ok%(s) = FALSE _ORELSE i < 0 _ORELSE i >= TM(s).palN THEN EXIT SUB
+    old = TM_PAL(s, i) OR &HFF000000~&: c = old
+    before = TM_content$(s)
+    POINTER_hide_for_dialog
+    TPL_LIVE_S = s: TPL_LIVE_I = i
+    ok = CLW_run%("CHANGE " + TM_color_name$(s, i) + " EVERYWHERE", old, c)
+    TPL_LIVE_S = 0
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog FALSE
+    TPL_put s, i, old
+    IF ok = 0 _ORELSE c = old THEN EXIT SUB
+    TEXT_UNDO_push ' (edited: its own undo; else a step of the document's below)
+    TPL_put s, i, c
+    IF TM_edit_slot% <> s THEN TM_undo_step s, before, "TEXTMODE Color"
+    CANVAS_DIRTY% = TRUE
+END SUB
+
+''
+' The colors slot s's kind starts with, again. One undo step.
+SUB TPL_reset (s AS INTEGER)
+    DIM i AS INTEGER, before AS STRING
+    IF TM_ok%(s) = FALSE _ORELSE TPL_changed%(s) = FALSE THEN EXIT SUB
+    before = TM_content$(s)
+    TEXT_UNDO_push
+    FOR i = 0 TO _MIN(TM(s).palN, TM_PAL_N) - 1: TM_PAL(s, i) = TPL_std~&(s, i): NEXT i
+    TPL_drawn s
+    IF TM_edit_slot% <> s THEN TM_undo_step s, before, "TEXTMODE Standard Colors"
+    CANVAS_DIRTY% = TRUE
+END SUB
+
+''
+' What REMAP TO PALETTE does (REMAP_*: your pairs, POSTERIZE, the nearest), to slot s's colors:
+' each number gets one solid color, the cells stay as they are. TRUE: something changed.
+FUNCTION TPL_remap% (li AS INTEGER, label AS STRING)
+    DIM s AS INTEGER, n AS INTEGER, img AS LONG, i AS INTEGER, keep AS INTEGER, m AS _MEM, c AS _UNSIGNED LONG, k AS INTEGER
+    s = TPL_slot%(li): IF s = 0 THEN EXIT FUNCTION
+    n = TM(s).palN: IF n < 1 THEN EXIT FUNCTION
+    img = _NEWIMAGE(n, 1, 32): IF img >= -1 THEN EXIT FUNCTION
+    m = _MEMIMAGE(img)
+    FOR i = 0 TO n - 1: _MEMPUT m, m.OFFSET + i * 4, TM_PAL(s, i) OR &HFF000000~& AS _UNSIGNED LONG: NEXT i
+    keep = REMAP_POST_DITHER: REMAP_POST_DITHER = DITHER_NONE
+    k = PALETTE_LOADER_remap_image%(img, DITHER_NONE, 0)
+    REMAP_POST_DITHER = keep
+    IF k THEN
+        TPL_step_begin li
+        FOR i = 0 TO n - 1
+            _MEMGET m, m.OFFSET + i * 4, c
+            TM_PAL(s, i) = c OR &HFF000000~&
+        NEXT i
+        TPL_step_end li, label
+        TPL_remap% = TRUE
+    END IF
+    _MEMFREE m: _FREEIMAGE img
+END FUNCTION
+
+''
+' A color of the palette strip became another: so do layer li's numbers that had it.
+FUNCTION TPL_replace% (li AS INTEGER, oldC AS _UNSIGNED LONG, newC AS _UNSIGNED LONG, label AS STRING)
+    DIM s AS INTEGER, i AS INTEGER, hit AS INTEGER
+    s = TPL_slot%(li): IF s = 0 THEN EXIT FUNCTION
+    FOR i = 0 TO TM(s).palN - 1
+        IF ((TM_PAL(s, i) XOR oldC) AND &HFFFFFF~&) = 0 THEN
+            IF hit = 0 THEN TPL_step_begin li
+            hit = TRUE
+            TM_PAL(s, i) = newC OR &HFF000000~&
+        END IF
+    NEXT i
+    IF hit THEN TPL_step_end li, label
+    TPL_replace% = hit
+END FUNCTION
+
+''
+' One undo step on layer li: of the editing when it is being edited (Ctrl+Z goes through that
+' alone until Esc), else of the document.
+SUB TPL_step_begin (li AS INTEGER)
+    DIM s AS INTEGER
+    s = TPL_slot%(li): TPL_BEFORE = ""
+    IF TM_edit_slot% = s THEN TM_float_drop: TEXT_UNDO_push ELSE TPL_BEFORE = TM_content$(s)
+END SUB
+
+SUB TPL_step_end (li AS INTEGER, label AS STRING)
+    DIM s AS INTEGER
+    s = TPL_slot%(li)
+    IF LEN(TPL_BEFORE) THEN TM_undo_step s, TPL_BEFORE, label: TPL_BEFORE = ""
+    TPL_drawn s
+END SUB
+
+''
+' Where a TEXTMODE layer is what shows: a picture of the canvas, opaque there (0: nowhere). The
+' preview of REMAP TO PALETTE has no dither there.
+FUNCTION TPL_mask& ()
+    DIM m AS LONG, li AS INTEGER, best AS INTEGER, zk AS LONG, bk AS LONG, last AS LONG, seen AS INTEGER, a AS _MEM, b AS _MEM
+    DIM w AS LONG, h AS LONG, x AS LONG, y AS LONG, ax AS LONG, ay AS LONG, iw AS LONG, ih AS LONG, p AS _UNSIGNED LONG, isT AS INTEGER
+    FOR li = 1 TO MAX_LAYERS
+        IF LAYERS(li).imgHandle& < -1 _ANDALSO LAYERS(li).visible% <> 0 THEN IF TPL_slot%(li) THEN seen = TRUE: EXIT FOR
+    NEXT li
+    IF seen = 0 THEN EXIT FUNCTION
+    w = SCRN.canvasW&: h = SCRN.canvasH&
+    m = _NEWIMAGE(w, h, 32): IF m >= -1 THEN EXIT FUNCTION
+    a = _MEMIMAGE(m): last = -2147483647
+    DO ' from the lowest layer up
+        best = 0: bk = 2147483647
+        FOR li = 1 TO MAX_LAYERS
+            IF LAYERS(li).imgHandle& < -1 _ANDALSO LAYERS(li).visible% <> 0 _ANDALSO LAYERS(li).layerType% <> LAYER_TYPE_GROUP _ANDALSO LAYERS_groups_shown%(li) <> 0 THEN
+                zk = CLNG(LAYERS(li).zIndex%) * 1024 + li
+                IF zk > last _ANDALSO zk < bk THEN bk = zk: best = li
+            END IF
+        NEXT li
+        IF best = 0 THEN EXIT DO
+        last = bk: isT = TPL_slot%(best)
+        ax = LAYERS(best).apronW%: ay = LAYERS(best).apronH%
+        iw = _WIDTH(LAYERS(best).imgHandle&): ih = _HEIGHT(LAYERS(best).imgHandle&)
+        b = _MEMIMAGE(LAYERS(best).imgHandle&)
+        FOR y = 0 TO _MIN(h, ih - ay) - 1
+            FOR x = 0 TO _MIN(w, iw - ax) - 1
+                _MEMGET b, b.OFFSET + ((y + ay) * iw + x + ax) * 4, p
+                IF p > &HFFFFFF~& THEN _MEMPUT a, a.OFFSET + (y * w + x) * 4, _IIF(isT, &HFFFFFFFF~&, 0) AS _UNSIGNED LONG
+            NEXT x
+        NEXT y
+        _MEMFREE b
+    LOOP
+    _MEMFREE a
+    TPL_mask& = m
+END FUNCTION
+
+''
+' REMAP TO PALETTE's preview of src, whose top left is at (ox, oy) of the canvas: as OK leaves
+' it - pixels with the dither, a TEXTMODE layer's colors without.
+FUNCTION TPL_remap_preview& (src AS LONG, ox AS LONG, oy AS LONG, mask AS LONG, ditherMode AS INTEGER, amount AS SINGLE)
+    DIM r AS LONG, f AS LONG, keep AS INTEGER, a AS _MEM, b AS _MEM, m AS _MEM, x AS LONG, y AS LONG, w AS LONG, h AS LONG, mw AS LONG, mh AS LONG, p AS _UNSIGNED LONG
+    r = PALETTE_LOADER_remap_preview&(src, ditherMode, amount)
+    TPL_remap_preview& = r
+    IF r >= -1 _ORELSE mask >= -1 THEN EXIT FUNCTION
+    IF ditherMode = DITHER_NONE _ANDALSO (REMAP_POST = 0 _ORELSE REMAP_POST_DITHER = DITHER_NONE) THEN EXIT FUNCTION
+    keep = REMAP_POST_DITHER: REMAP_POST_DITHER = DITHER_NONE
+    f = PALETTE_LOADER_remap_preview&(src, DITHER_NONE, 0)
+    REMAP_POST_DITHER = keep
+    IF f >= -1 THEN EXIT FUNCTION
+    a = _MEMIMAGE(r): b = _MEMIMAGE(f): m = _MEMIMAGE(mask)
+    w = _WIDTH(r): h = _HEIGHT(r): mw = _WIDTH(mask): mh = _HEIGHT(mask)
+    FOR y = _MAX(0, -oy) TO _MIN(h, mh - oy) - 1
+        FOR x = _MAX(0, -ox) TO _MIN(w, mw - ox) - 1
+            _MEMGET m, m.OFFSET + ((y + oy) * mw + x + ox) * 4, p
+            IF p THEN _MEMGET b, b.OFFSET + (y * w + x) * 4, p: _MEMPUT a, a.OFFSET + (y * w + x) * 4, p
+        NEXT x
+    NEXT y
+    _MEMFREE a: _MEMFREE b: _MEMFREE m
+    _FREEIMAGE f
+END FUNCTION
+
+''
+' REMAP TO PALETTE's list: the first 16 colors of every TEXTMODE layer in sight that the picture
+' does not show, after those it does (0 px).
+SUB TPL_list ()
+    DIM li AS INTEGER, s AS INTEGER, i AS INTEGER, k AS INTEGER, c AS LONG
+    FOR li = 1 TO MAX_LAYERS
+        IF LAYERS(li).imgHandle& < -1 _ANDALSO LAYERS(li).visible% <> 0 THEN s = TPL_slot%(li) ELSE s = 0
+        IF s THEN
+            FOR i = 0 TO _MIN(TM(s).palN, TM_PAL_N) - 1
+                c = TM_PAL(s, i) AND &HFFFFFF~&
+                FOR k = 0 TO RMP.n - 1: IF RMP_C(k) = c THEN EXIT FOR
+                NEXT k
+                IF k = RMP.n _ANDALSO k < RMP_MAX _ANDALSO RMP.all = RMP.n THEN RMP_C(k) = c: RMP_CNT(k) = 0: RMP.n = k + 1: RMP.all = RMP.n
+            NEXT i
+        END IF
+    NEXT li
+END SUB

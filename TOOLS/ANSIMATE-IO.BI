@@ -51,4 +51,5 @@ DIM SHARED TRFX_WAY AS STRING   ' OPEN / CLOSE / BOTH (open, hold, close)
 DIM SHARED TRFX_FPS AS INTEGER
 DIM SHARED TRFX_HOLD AS INTEGER ' ticks the screen alone and the open window hold
 DIM SHARED TRFX_NOTE AS STRING  ' what the frames are made of (the dialog's summary)
+DIM SHARED ANSMI_ONE_PAGE AS INTEGER ' TRUE: ANSMI_offer% does not ask, one page (REVERT)
 DIM SHARED ANSMI_OPENED AS INTEGER ' the document is an ansimation's frames (ANSMI_offer%)

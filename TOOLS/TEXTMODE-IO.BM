@@ -73,7 +73,7 @@ FUNCTION TM_open_document% (fn AS STRING)
         END IF
         IF LEN(grid) _ANDALSO cols > 0 _ANDALSO rows > 0 THEN
             DRW_create_canvas_at_size CINT(_MIN(CLNG(cols) * 8, TM_CANVAS_MAX_PX)), CINT(_MIN(CLNG(rows) * 8, TM_CANVAS_MAX_PX))
-            IF TM_import_file%(fn) THEN TM_open_document% = TRUE: WS_DOC_OPENED = TRUE: EXIT FUNCTION
+            IF TM_import_file%(fn) THEN TM_open_document% = TRUE: WS_DOC_OPENED = TRUE: CANVAS_DIRTY% = FALSE: EXIT FUNCTION
         END IF
     ELSEIF LEN(raw) _ANDALSO ANS_parse_raw%(raw, fn) _ANDALSO ANS_GRID_COLS > 0 _ANDALSO ANS_GRID_ROWS > 0 THEN
         cellH = 16: IF ANS_IMPORT_FONT8X8 THEN cellH = 8
@@ -81,7 +81,7 @@ FUNCTION TM_open_document% (fn AS STRING)
         h = CLNG(_MIN(ANS_GRID_ROWS, _MIN(TM_MAX_ROWS, TM_CANVAS_MAX_PX \ cellH))) * cellH
         ' (TM_import_file fits the canvas again when the cells come out 9 px wide)
         DRW_create_canvas_at_size CINT(_MIN(w, TM_CANVAS_MAX_PX)), CINT(_MIN(h, TM_CANVAS_MAX_PX))
-        IF TM_import_file%(fn) THEN TM_open_document% = TRUE: WS_DOC_OPENED = TRUE: EXIT FUNCTION
+        IF TM_import_file%(fn) THEN TM_open_document% = TRUE: WS_DOC_OPENED = TRUE: CANVAS_DIRTY% = FALSE: EXIT FUNCTION
     END IF
     _LOGWARN "TM_open_document: could not read " + fn
     QBGX_OPEN_FAILED = "could not read it as text art" ' (a batch run stops on it)
@@ -588,12 +588,15 @@ END FUNCTION
 ''
 ' The grid as ANSI: SGR colour changes only where they change (the layer's VGA
 ' order mapped to SGR's; bright FG = 1, a bright BG = 5, read as bright with
-' iCE; a colour that is not one of the 16 as 38;5 / 38;2 - TM_sgr_color$), each row up to its last shown cell then CR LF - a full row ends on its
+' iCE; a colour that is not one of the 16, or one of them changed (TPL_own%), as 38;5 / 38;2 - TM_sgr_color$), each row up to its last shown cell then CR LF - a full row ends on its
 ' own (a viewer's auto-wrap; a CR LF too would skip a line). Characters ANSI
 ' would act on (7 8 9 10 13 26 27) go out as spaces.
 FUNCTION TM_ans_stream$ (s AS INTEGER)
     DIM o AS STRING, c AS INTEGER, r AS INTEGER, last AS INTEGER, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER
-    DIM curFg AS INTEGER, curBg AS INTEGER, sgr AS STRING, vga2sgr AS STRING
+    DIM curFg AS INTEGER, curBg AS INTEGER, sgr AS STRING, vga2sgr AS STRING, i AS INTEGER, own(0 TO TM_PAL_MAX - 1) AS INTEGER
+    FOR i = 0 TO TM_PAL_MAX - 1
+        IF i >= TM_PAL_N THEN own(i) = TRUE ELSE IF TM(s).kind = TM_KIND_ANSI THEN own(i) = TPL_own%(s, i)
+    NEXT i
     vga2sgr = "04261537"
     o = CHR$(27) + "[0m"
     FOR r = 0 TO TM(s).rows - 1
@@ -603,10 +606,10 @@ FUNCTION TM_ans_stream$ (s AS INTEGER)
             TM_io_cell s, c, r, ch, fg, bg
             IF fg <> curFg _ORELSE bg <> curBg THEN
                 sgr = CHR$(27) + "[0"
-                IF fg >= 8 _ANDALSO fg < TM_PAL_N THEN sgr = sgr + ";1"
-                IF bg >= 8 _ANDALSO bg < TM_PAL_N THEN sgr = sgr + ";5"
-                IF fg < TM_PAL_N THEN sgr = sgr + ";3" + MID$(vga2sgr, (fg AND 7) + 1, 1) ELSE sgr = sgr + ";38;" + TM_sgr_color$(TM_PAL(s, fg))
-                IF bg < TM_PAL_N THEN sgr = sgr + ";4" + MID$(vga2sgr, (bg AND 7) + 1, 1) ELSE sgr = sgr + ";48;" + TM_sgr_color$(TM_PAL(s, bg))
+                IF fg >= 8 _ANDALSO own(fg) = 0 THEN sgr = sgr + ";1"
+                IF bg >= 8 _ANDALSO own(bg) = 0 THEN sgr = sgr + ";5"
+                IF own(fg) = 0 THEN sgr = sgr + ";3" + MID$(vga2sgr, (fg AND 7) + 1, 1) ELSE sgr = sgr + ";38;" + TM_sgr_color$(TM_PAL(s, fg))
+                IF own(bg) = 0 THEN sgr = sgr + ";4" + MID$(vga2sgr, (bg AND 7) + 1, 1) ELSE sgr = sgr + ";48;" + TM_sgr_color$(TM_PAL(s, bg))
                 o = o + sgr + "m"
                 curFg = fg: curBg = bg
             END IF
