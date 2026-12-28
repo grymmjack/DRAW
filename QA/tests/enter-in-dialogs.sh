@@ -43,7 +43,7 @@ fx_open "blur..." BLUR && {
 info "--- a held Enter ---"
 vx_cmd "Resize Canvas"; bx_wait "RESIZE CANVAS"; S0="$(bx_v BOXV)"
 if [[ "$(uname -s)" == Linux ]]; then
-    key ctrl+a; type_text "160x2*60"; xdotool keydown Return; wait_real 1.2 "held"; xdotool keyup Return; wait_real 0.3 "let go"
+    key ctrl+a; type_text "160x2*60"; raw_key down Return; wait_real 1.2 "held"; raw_key up Return; wait_real 0.3 "let go"
 else
     key ctrl+a; type_text "160x2*60"; enter
 fi

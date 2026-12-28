@@ -27,7 +27,7 @@ PY
 DRAW_EXTRA_ARGS="$A"; draw_launch 15; DRAW_EXTRA_ARGS=""
 wait_for 1.5 "launched"; assert_no_crash
 bx_wait "THIS IS AN ANSIMATION"; screenshot "ansimation-offer"; bx_click B1; bx_gone; wait_for 1.0 "one page"; park_mouse; key Escape; wait_for 0.4 "not typing"
-key KP_Decimal; md_wait "" 2; is "$(md_n 17)" 1 "ANSI"; is "$(md_n 3)" "$(stat -c %s "$A" 2>/dev/null || stat -f %z "$A")" "the file's own bytes"
+key KP_Decimal; md_wait "" 2; is "$(md_n 17)" 1 "ANSI"; is "$(md_n 3)" "$(qa_fsize "$A")" "the file's own bytes"
 key space; md_settle; md_seek 40; screenshot "modem-ansimation-first"
 is "$(md_px 100 8) $(md_px 500 8)" "AA0000 00AA00" "the first row: red, green"
 is "$(md_px 100 56) $(md_px 500 56)" "AA0000 00AA00" "the fourth row: red, green"
