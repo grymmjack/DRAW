@@ -6,7 +6,8 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 ## Unreleased
 
-- **View > TRUE PIXEL SHAPE** (manual Ch. 11) shows a document with the pixels of its machine: C=128 pixels twice as tall, NES and C=64 ones a little wide, a VGA page as the monitor had it. Also in the Preview window, the full-screen preview and the lightbox. Click **PX 15:32** in the status bar to switch it. The picture itself is not changed, and `Shift` then draws circles and squares that are round and square on the screen.
+- Fixed: the boxes, arrows and layer pictures in the menus were a pixel higher than their text. Now they are level with it.
+- **View > TRUE PIXEL SHAPE** (manual Ch. 11) shows a document with the pixels of its machine: C=128 pixels twice as tall, NES and C=64 ones a little wide, a VGA page as the monitor had it. Also in the Preview window, the full-screen preview and the lightbox. Click **PX 15:32** in the status bar to switch it. The SYSTEMS tiles of NEW IMAGE turn it on. The picture itself is not changed, and `Shift` then draws circles and squares that are round and square on the screen.
 - **EXPORT has CORRECT PIXEL SHAPE** (manual Ch. 27). Many old machines' pixels are not square, so a picture came out too thin on a C=128, or too tall on a VGA screen. Now it is stretched to look there as it does in DRAW. A picture drawn at the screen's own size is not touched.
 - **A document knows its machine's pixel shape**: the SYSTEMS and QB tiles of NEW IMAGE set it (**PX SHAPE**), opened machine files have it, the `.draw` keeps it. **MAKE ITS PIXELS SQUARE** exports a PNG that looks right on any screen.
 - **Netpbm pictures: `.ppm` `.pgm` `.pbm` `.pnm` `.pam`** (manual Ch. 10) open, save and export, as bytes or as plain text you can read. Made for programs you write yourself: the manual has a reader in a dozen lines of QB64.

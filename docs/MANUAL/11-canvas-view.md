@@ -33,6 +33,7 @@ On many old machines a pixel is not square. **View → TRUE PIXEL SHAPE** shows 
 - Only what you see changes. The picture has the same pixels, you still paint one at a time, and saving and exporting are the same. (To export a stretched PNG: **MAKE ITS PIXELS SQUARE**, Ch. 27.)
 - The Preview window, the full-screen preview and the lightbox show the same shape.
 - While it is on, `Shift` makes circles and squares that are round and square **on the screen**. In pixels they are wider or taller.
+- A **SYSTEMS** tile of NEW IMAGE turns it on for the picture it makes (**SHOW**, beside **PX SHAPE**). With the next picture your own setting is back.
 - DRAW remembers the switch. A document with square pixels looks the same with it on or off, and its menu row is grey.
 
 The shape comes with the machine you pick in NEW IMAGE (**PX SHAPE**, Ch. 10) or with the machine file you open, and the `.draw` keeps it.

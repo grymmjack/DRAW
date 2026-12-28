@@ -4,6 +4,8 @@
 #   LMK_of_action%; Rick 2026-12-27: "add the layer type icons into the menu for the layer kinds")
 #   LAYER > NEW LAYER OF KIND: one at the left of each kind's row, none where no kind is made; the
 #   layer's right-click > TURN IT INTO: the same pictures; a dimmed row's is fainter
+#   VIEW: the box of an on / off row, and a second menu's arrow, have the middle of the row's capitals
+#   (Rick 2026-12-28: "why are all the checkboxes in the menus not centered vertically?")
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"; source "$DRAW_ROOT/QA/menu-lib.sh"
@@ -29,4 +31,16 @@ for a in 2830 2832 3614 730 713; do
     if [[ $a == 713 ]]; then (( g < 5 )) && pass "PIXELS: no picture" || fail "PIXELS has a picture ($g)"
     else (( g > 10 )) && pass "TURN IT INTO $a: a picture ($g)" || fail "TURN IT INTO $a: none ($g)"; fi
 done
+key Escape Escape; wait_for 0.3 "closed"; dk_settle
+
+# mid X Y W H NAME - the middle of what is drawn there, in half screen px from Y (empty: nothing)
+mid() { snap_region "$1" "$2" "$3" "$4" "$5" >&2; magick "$SNAP_RESULT" -alpha off -fuzz 12% -trim -format '%[fx:2*page.y+h]' info: 2>/dev/null; }
+mn_open view; screenshot "menu-boxes"; N=0; A=0; BAD=""; P=$(mid 0 0 1 1 one >/dev/null; magick identify -format '%h' "$SNAP_RESULT")
+while read -r x y w box sub label; do
+    t=$(mid $(( x + 16 )) $(( y + 1 )) 12 10 "text")
+    if (( box > 0 )); then g=$(mid $(( x + 4 )) $(( y + 1 )) 7 10 "box"); N=$((N + 1))
+    elif (( sub )); then g=$(mid $(( x + w - 12 )) $(( y + 1 )) 8 10 "arrow"); A=$((A + 1)); else continue; fi
+    [[ -n "$g" && -n "$t" ]] && (( g - t <= P && t - g <= P )) || BAD+="$label ($g, text $t); "
+done < <(awk '$1=="MROW" && $2==0 && $8==0 {s=$0; for (i=0;i<13;i++) sub(/^[^ ]+ /,"",s); print $5,$6,$7,$10,($13!=0),s}' "$DK_DUMP")
+(( N >= 8 && A >= 2 )) && [[ -z "$BAD" ]] && pass "VIEW: $N boxes and $A arrows level with their text" || fail "VIEW: $N boxes, $A arrows, not level: $BAD"
 key Escape Escape; assert_no_crash

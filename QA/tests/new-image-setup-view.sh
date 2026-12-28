@@ -106,8 +106,8 @@ NS_A="$(no_get TOOL)|$(no_get FONT)|$(no_get CHAR_MODE)|$(no_get CHARMAP)|$(no_g
 screenshot "new-image-setup-ansi"
 I=$(nt_idx "C=64 MULTICOLOR"); ni_click "LT${I:-0}"
 # C=64's own keys are only its text-mode offs (CHAR_MODE / CHAR_GRID / CHAR_SNAP / TEXTMODE = 0,
-# Rick 2026-12-07); anything else set is ANSI's riding along
-NS_KEPT=$(grep -m1 '^NEWIMGO ' "$NI_F" | tr '|' '\n' | grep '\*$' | grep -vxE '(CHAR_MODE|CHAR_GRID|CHAR_SNAP|TEXTMODE)=0\*' | tr '\n' ' ')
+# Rick 2026-12-07) and its pixel shape shown (2026-12-28); anything else set is ANSI's riding along
+NS_KEPT=$(grep -m1 '^NEWIMGO ' "$NI_F" | tr '|' '\n' | grep '\*$' | grep -vxE '(CHAR_MODE|CHAR_GRID|CHAR_SNAP|TEXTMODE)=0\*|TRUE_PIXEL_SHAPE=1\*' | tr '\n' ' ')
 [[ -z "$NS_KEPT" ]] && pass "C=64 after ANSI: none of ANSI's options ride along (only C=64's own text-mode offs)" || fail "C=64 after ANSI kept options: $NS_KEPT"
 I=$(nt_idx "ANSI 80X25"); ni_click "LT${I:-0}"; ni_click OK
 NS_A2="$(ns_get TOOL)|$(ns_get FONT)|$(ns_get CHAR_MODE)|$(ns_get CHARMAP)|$(ns_get CHAR_GRID)|$(ns_get CHAR_SNAP)"

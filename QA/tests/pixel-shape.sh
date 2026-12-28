@@ -36,6 +36,18 @@ wv() { local i; for i in {1..20}; do [[ "$(grep -m1 "^$1 " "$2" 2>/dev/null | cu
 ni_open; wv NEWIMGA "$NI_F" "1:1" "square at first"
 ni_type PARW 5; ni_type PARH 6; wv NEWIMGA "$NI_F" "5:6" "typed"; screenshot "pixel-shape-new"
 ni_click OK; wait_for 1.0 "the new document"; is "$(shape)" "5:6" "the document has it"
+info "--- a system turns TRUE PIXEL SHAPE on, for its picture ---"
+BAD=""; for f in "$SYS"/*.nip; do grep -q '^PIXEL_SHAPE=' "$f" || continue; grep -q '^TRUE_PIXEL_SHAPE=1' "$f" || BAD+=" ${f##*/}"; done; is "$BAD" "" "every system with a shape has it (without)"
+c128() { # NEW IMAGE, SYSTEMS, the C=128's tile
+    local i n k; ni_open; ni_click TAB1; n=$(grep -m1 '^NEWIMGT ' "$NI_F" | tr -d '\r' | sed 's/^[^|]*//' | tr '|' '\n' | sed 1d | grep -n -x -F "C=128 80 COLUMNS" | head -1 | cut -d: -f1)
+    for i in {1..12}; do grep -q "^NEWIMGC LT$((n + 1)) " "$NI_F" && break; k=$(grep -m1 '^NEWIMGC LT[0-9]* ' "$NI_F" | awk '{print $2}'); ni_xy "$k"; scroll_down "$NX" "$NY"; wait_for 0.3 "wheel"; ni_read; done
+    ni_click "LT$n"; }
+tps() { grep -m1 '^PXV ' "$VX_DUMP" | cut -d' ' -f2-4 | tr -d '\r'; }
+is "$(tps)" "0 1000 1000" "5:6 typed by hand: as it was, off"
+c128; wv NEWIMGA "$NI_F" "15:32" "the C=128 tile"; is "$(no_get TRUE_PIXEL_SHAPE)" "1" "SHOW is ticked"; screenshot "pixel-shape-new-system"
+ni_click OK; wait_for 1.0 "the new document"; vx_settle; is "$(tps)" "-1 1000 2133" "the new C=128 picture shows its shape"; screenshot "pixel-shape-new-shown"
+c128; ni_click OPT:TRUE_PIXEL_SHAPE; is "$(no_get TRUE_PIXEL_SHAPE)" "0" "SHOW unticked"
+ni_click OK; wait_for 1.0 "the new document"; vx_settle; is "$(tps)" "0 1000 1000" "square then"
 info "--- EXPORT ---"
 v() { grep -m1 "^EXPDV $1=" "$XD" | cut -d= -f2- | tr -d '\r'; }
 bx() { local x y w h; read -r _ _ x y w h _ <<< "$(grep -m1 -E "^EXPD[BT] $1 " "$XD")"; [[ -n "$w" && "$w" != 0 ]] || { fail "no $1 on the dialog"; return 1; }; click $((x + w / 2)) $((y + h / 2)); wait_real 0.6 "$1"; }
