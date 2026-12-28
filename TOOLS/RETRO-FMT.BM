@@ -62,21 +62,40 @@ FUNCTION RFMT_view& ()
     RFMT_view& = img
 END FUNCTION
 
-' Write the last conversion's bytes.
+' The first file beside f this export would write over though f itself is new ("" = none).
+FUNCTION RFMT_in_the_way$ (f AS STRING)
+    DIM i AS LONG
+    IF _FILEEXISTS(f) THEN EXIT FUNCTION
+    FOR i = 0 TO rfm_more& - 1
+        IF _FILEEXISTS(RFMT_stem$(f) + rfm_more_ext$(i)) THEN RFMT_in_the_way$ = RFMT_stem$(f) + rfm_more_ext$(i): EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+FUNCTION RFMT_stem$ (f AS STRING)
+    RFMT_stem$ = LEFT$(f, LEN(f) - LEN(RFMT_ext$(f)))
+END FUNCTION
+
+' Write the last conversion's bytes, and what belongs beside them (.pal, .map).
 FUNCTION RFMT_write% (f AS STRING)
-    DIM t AS STRING
+    DIM t AS STRING, i AS LONG, w AS STRING
+    IF RFMT_OVER = 0 THEN w = RFMT_in_the_way$(f): IF LEN(w) THEN RFMT_ERR = RECENT_extract_filename$(w) + " is there already and belongs to something else": EXIT FUNCTION
     t = SPACE$(RFMT_BYTES): IF LEN(t) THEN rfm_data t
     IF LEN(t) = 0 _ORELSE CLAY_write_file%(f, t) = 0 THEN RFMT_ERR = "cannot write " + f: EXIT FUNCTION
+    FOR i = 0 TO rfm_more& - 1
+        t = SPACE$(rfm_more_size#(i)): rfm_more_data i, t: w = RFMT_stem$(f) + rfm_more_ext$(i)
+        IF CLAY_write_file%(w, t) = 0 THEN RFMT_ERR = "cannot write " + w: EXIT FUNCTION
+    NEXT i
     RFMT_write% = -1
 END FUNCTION
 
 ' What it says of the last conversion: "10,003 BYTES, 12 CELLS CLASH, 3 COLORS DROPPED".
 FUNCTION RFMT_words$ ()
-    DIM t AS STRING
+    DIM t AS STRING, i AS LONG
     t = _TRIM$(RFMT_commas$(RFMT_BYTES)) + " BYTES"
     IF RFMT_CLASHES THEN t = t + ", " + _TOSTR$(RFMT_CLASHES) + _IIF(RFMT_CLASHES = 1, " PLACE LOSES COLORS", " PLACES LOSE COLORS")
     IF rfm_lost& THEN t = t + ", " + _TOSTR$(rfm_lost&) + _IIF(rfm_lost& = 1, " COLOR", " COLORS") + " REPLACED"
     IF LEN(rfm_said$) THEN t = t + ", " + rfm_said$
+    FOR i = 0 TO rfm_more& - 1: t = t + _IIF(i, " ", ", + ") + UCASE$(rfm_more_ext$(i)): NEXT i
     RFMT_words$ = t
 END FUNCTION
 
@@ -138,16 +157,21 @@ END FUNCTION
 ' Their files, opened
 ' =============================================================================
 
+' TRUE: files with extension ext (without its dot) may be one of them.
+FUNCTION RFMT_knows% (ext AS STRING)
+    RFMT_knows% = (rfm_knows&("." + ext + CHR$(0)) <> 0)
+END FUNCTION
+
 ' TRUE: file f's name and length are one of theirs (its picture is then decoded: RFMT_view&).
 FUNCTION RFMT_is_file% (f AS STRING)
     DIM e AS STRING, t AS STRING, n AS LONG, fh AS INTEGER
-    e = RFMT_ext$(f): IF LEN(e) < 3 THEN EXIT FUNCTION
-    IF INSTR(" .hgr .dhgr .dhr .a2fc .lgr .dlgr .hbin .shr .sh .pic .3200 .sh3 .mac .pntg .pnt .macp .koa .kla .koala .gg .ocp .mpi .mpic .ami .art .aas .dd .ddp .hbm .hpi .fgs .prg ", " " + e + " ") = 0 THEN EXIT FUNCTION
+    e = RFMT_ext$(f): IF LEN(e) < 2 _ORELSE RFMT_knows%(MID$(e, 2)) = 0 THEN EXIT FUNCTION
     IF _FILEEXISTS(f) = 0 THEN EXIT FUNCTION
     fh = FREEFILE
     OPEN f FOR BINARY ACCESS READ AS #fh
-    n = LOF(fh): IF n > 0 _ANDALSO n < 300000 THEN t = SPACE$(n): GET #fh, , t
+    n = LOF(fh): IF n > 0 _ANDALSO n < 2000000 THEN t = SPACE$(n): GET #fh, , t
     CLOSE #fh
+    rfm_beside RFMT_stem$(f) + CHR$(0)
     IF LEN(t) THEN RFMT_is_file% = (rfm_decode&(t, LEN(t), e + CHR$(0)) <> 0)
 END FUNCTION
 
