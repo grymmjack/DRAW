@@ -63,6 +63,6 @@ def film(d):
     d.say('`Ctrl+Z` takes the match back.', box=TOP, tail=False); d.key('ctrl+z'); d.wait(1)
     d.say('OK, and the ship flies on a Game Boy.', at=d.win('OK'), box=TOP); d.click(d.win('OK')); d.wait(2)
 
-    d.say('One `Ctrl+Z`, and it is as it was. So try the next: C=64 ...', box=SIDE, tail=False); d.key('ctrl+z'); d.wait(1); pick(d, 'c'); remap(d)
+    d.say('One `Ctrl+Z`, and it is as it was. So try the next: C=64 ...', box=SIDE, tail=False); d.key('ctrl+z'); d.wait(1); pick(d, 'c', 2); remap(d)
     d.say('... or PICO-8.', box=SIDE, tail=False); d.key('ctrl+z'); d.wait(.6); pick(d, 'p', 2); remap(d)
     d.say('One picture, many faces. The palette makes the mood.', box=SIDE, tail=False); d.move(p(90, 50)); d.wait(3)

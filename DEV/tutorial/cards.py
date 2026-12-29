@@ -31,7 +31,7 @@ def card(path, kind, title, items, art, colors, first=2.2, each=.75, last=3.5, h
     for y in range(4, H, 8):
         for x in range(4, W, 8): d.point((x, y), DOT)
     for i, c in enumerate(STRIP): d.rectangle((i * W // len(STRIP), H - 12, (i + 1) * W // len(STRIP) - 1, H - 1), '#' + c)
-    d.text((40, 30), 'DRAW TUTORIALS' + (f'   EPISODE {int(number)}' if number.isdigit() else ''), SOFT, font(8))
+    d.text((40, 30), 'DRAW TUTORIALS' + (f'   EPISODE {int(number) if number.isdigit() else number}' if number else ''), SOFT, font(8))  # (2.01: the second playlist's first)
     big = 24 if len(name) <= 23 else 16
     d.text((40, 48), name, INK, font(big)); d.rectangle((40, 84, W - 41, 85), LILAC)
     d.text((40, 106), heading or ('What you will learn' if learn else "What's next"), LILAC, font(16))

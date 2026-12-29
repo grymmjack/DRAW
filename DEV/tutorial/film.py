@@ -29,6 +29,7 @@ W, H = 2560, 1440
 OPTIONS = {  # what differs from a first start: only what is about filming, not about DRAW
     'WALK_COUNTDOWN': 0, 'WALK_FPS': 30, 'WALK_HOLD_FILES': 'FALSE',  # (OPEN and SAVE are shown: the profile is empty)
 }
+PRESS = float(os.environ.get('FILM_PRESS', .09))  # how long a click is held: longer on a slow machine, whose DRAW misses a short one
 REHEARSE = bool(os.environ.get('FILM_REHEARSE'))
 KEYS = {'[': 'bracketleft', ']': 'bracketright', '\\': 'backslash', '`': 'grave', ' ': 'space', '=': 'equal', '-': 'minus',
         ',': 'comma', ';': 'semicolon', '.': 'period', '/': 'slash', "'": 'apostrophe', 'enter': 'Return', 'esc': 'Escape'}
@@ -56,7 +57,7 @@ class Film:
     # ----- what DRAW says about itself -----
     def state(self, key):
         """The fields of the first line KEY ... in DRAW's own dump."""
-        for _ in range(60):
+        for _ in range(200):
             try:
                 for l in open(self.dump, encoding='latin-1'):
                     if l.startswith(key + ' '): return l.split()[1:]
@@ -163,10 +164,21 @@ class Film:
         if new: self.new_image(named[0])
         for i, (name, img) in enumerate(named[new:]):
             if i == 0 and not new: self.picture(img, name.lower())
-            else: self.clipboard(img); self.key('ctrl+shift+v'); time.sleep(1.5)
+            else:
+                n = self._layers()
+                for _ in range(4):  # (now and then the clipboard is not ready)
+                    self.clipboard(img); time.sleep(.5); self.key('ctrl+shift+v')
+                    for _ in range(20):
+                        time.sleep(.3)
+                        if self._layers() > n: break
+                    if self._layers() > n: time.sleep(.8); break
+                else: raise SystemExit(f'film: {name} was not pasted')
             self.rename('', name)
         if new: self.click(self.layer('BACKGROUND')); self.key('ctrl+shift+Delete'); time.sleep(.5); self.click(self.layer(named[-1][0]))
         self.key('b')
+
+    def _layers(self):
+        return sum(l.startswith('LAYERN ') for l in open(self.dump, encoding='latin-1'))
 
     def step(self, name, last=False):
         """A row of the History panel (the first, or the last one, with this name; 'NEW' = its top row)."""
@@ -368,13 +380,13 @@ class Film:
         self.glide(pts, secs or .25 + .16 * math.log2(1 + d / 30))
 
     def click(self, to, button=1):
-        self.move(to); time.sleep(.18); self._button(button, True); time.sleep(.09); self._button(button, False); time.sleep(.25)
+        self.move(to); time.sleep(.18); self._button(button, True); time.sleep(PRESS); self._button(button, False); time.sleep(.25)
 
     def right_click(self, to): self.click(to, 3)
 
     def double_click(self, to):
         self.move(to); time.sleep(.2)
-        for _ in range(2): self._button(1, True); time.sleep(.06); self._button(1, False); time.sleep(.07)
+        for _ in range(2): self._button(1, True); time.sleep(PRESS * .7); self._button(1, False); time.sleep(PRESS * .8)
         time.sleep(.3)
 
     def stroke(self, pts, secs=None, button=1, holding=(), carry=None, tap=()):
@@ -474,11 +486,17 @@ def bubbles_into(path, d):
             if v & ~held: downs.append(ms)
             held = v
     assert downs and len(downs) <= len(d.marks), f'{len(downs)} presses recorded, {len(d.marks)} made'
-    best = None
-    for k in range(len(d.marks) - len(downs) + 1):
-        off = sorted(m * 1000 - ms for m, ms in zip(d.marks[k:], downs)); mid = off[len(off) // 2]; miss = sum(abs(o - mid) for o in off) / len(off)
-        if best is None or miss < best[0]: best = (miss, mid)
-    print(f'film: the clocks agree within {best[0]:.0f} ms'); assert best[0] < 150
+    # (a slow machine's DRAW can miss one of two quick presses: each is held against the nearest, not against its number)
+    made = [m * 1000 for m in d.marks]; best = None
+    for m in made:
+        for first in downs[:3]:
+            off = sorted((min((q - ms - (m - first) for q in made), key=abs) for ms in downs)); mid = off[len(off) // 2]
+            miss = sum(abs(o - mid) for o in off) / len(off)
+            if best is None or miss < best[0]: best = (miss, m - first + mid)
+    lost = [q for q in made if min(abs(q - ms - best[1]) for ms in downs) > 400 and 0 <= q - best[1] <= length]
+    print(f'film: the clocks agree within {best[0]:.0f} ms; presses made {len(made)}, recorded {len(downs)}')
+    for q in lost: print(f'film: NOT RECORDED: the press at {(q - best[1]) / 1000:.1f} s')
+    assert best[0] < 150
     ms = lambda t: max(0, min(length, round(t * 1000 - best[1])))
     x = ['V 1']
     # how much shorter a to b is for the parts that play faster
@@ -536,7 +554,11 @@ def main():
             if win: break
         if not win: sys.exit('film: DRAW did not start')
         time.sleep(2.5); subprocess.run(['xdotool', 'windowmove', win[-1], '0', '0', 'windowsize', win[-1], str(W), str(H)], env=env, check=True); time.sleep(1.5)
-        d = Film(home, env); d.ep = ep; d.cards = 0; d.move((W // 2 + 80, H // 2)); d.key('Escape'); time.sleep(.5)  # (the NEW IMAGE window of a first start)
+        d = Film(home, env); d.ep = ep; d.cards = 0; d.move((W // 2 + 80, H // 2))
+        for _ in range(120):  # (the NEW IMAGE window of a first start: a slow machine takes a while)
+            if os.path.exists(d.dump + '.newimg'): break
+            time.sleep(.25)
+        time.sleep(.5); d.key('Escape'); time.sleep(.5)
         cards = {k: os.path.join(home, k, k + '.png') for k in ('learn', 'next') if hasattr(ep, k.upper())}
         for p in cards.values(): os.makedirs(os.path.dirname(p))
         secs = {k: card(p, k, ep.TITLE, getattr(ep, k.upper()), ep.ART, ep.COLORS) for k, p in cards.items()}

@@ -42,14 +42,14 @@ def film(d):
     for i, c in enumerate((RED, BROWN, GOLD, RED, GOLD, RED, BROWN, GOLD)):
         x, y = 16 + i % 4 * 16, 16 + i // 4 * 8; d.click(d.chip(c)); drag((x + 2, y + 1), (x + 13, y + 6), .6)
     d.wait(.6)
-    d.say('A brush snaps, too: a dot on every corner, and nothing between.', box=SIDE, tail=False); d.key('b'); d.click(d.chip(WHITE)); d.key(']', 2, .1); d.stroke([p(16, 46), p(60, 50), p(96, 46)], 1.6); d.wait(.6)
-    d.say('__Hold__ `Ctrl+Shift`, and you are free for a moment.', box=SIDE, tail=False); d.click(d.chip(BLUE)); d.move(p(16, 62)); d.hold('Control_L'); d.hold('Shift_L'); d.stroke([p(16 + i * 2, 66 + (i % 10 - 5 if i // 10 % 2 else 5 - i % 10)) for i in range(41)], 1.8); d.let_go('Shift_L'); d.let_go('Control_L'); d.wait(.8)
+    d.say('A brush snaps, too: its line stays on the grid.', box=SIDE, tail=False); d.key('b'); d.click(d.chip(WHITE)); d.key(']', 2, .1); d.stroke([p(16, 46), p(60, 50), p(96, 46)], 1.6); d.wait(.6)
+    d.say('`;` again, and you draw as you like.', box=SIDE, tail=False); d.key(';'); d.click(d.chip(BLUE)); d.stroke([p(16 + i * 2, 66 + (i % 10 - 5 if i // 10 % 2 else 5 - i % 10)) for i in range(41)], 1.8); d.key(';'); d.wait(.6)
     d.say('`/` changes where things snap: to the corners, or to the middle of the cells.', box=SIDE, tail=False); d.key('/'); d.wait(1); d.key('backslash'); d.key(']', 1, .1); d.click(d.chip(WHITE))
     for q in ((22, 91), (39, 93), (55, 90), (72, 92)): d.click(p(*q)); d.wait(.2)
     d.wait(.8)
 
     d.hush()
-    with d.cut(): d.new_image('32'); d.key('b')
+    with d.cut(): d.new_image('32'); d.key('b'); d.key('[', 3, .1)
     d.say('There is a second, finer grid: close enough, from 400 % on, every *pixel* has its line. `Shift+\'` takes them away, and brings them back.', box=TOP, tail=False); d.key("shift+'"); d.wait(1.6); d.key("shift+'"); d.wait(1.2)
 
     d.hush()
@@ -58,8 +58,10 @@ def film(d):
     d.say('... *isometric*, for games seen from above ...', box=TOP, tail=False); d.key("ctrl+'"); d.wait(1.6)
     d.say('... and *hexagons*.', box=TOP, tail=False); d.key("ctrl+'"); d.wait(1.4)
     d.say('EDIT > GRID CELL FILL: now a click of the bucket, `F`, fills a whole cell.', box=SIDE, tail=False); d.menu('edit', 'GRID CELL'); d.key('f'); d.wait(.4)
-    for c, spots in ((GREEN, ((40, 40), (56, 48), (56, 32), (72, 40))), (GOLD, ((40, 56), (72, 56))), (DARK, ((56, 64), (88, 48))), (BLUE, ((24, 48), (24, 32), (88, 32)))):
+    for c, spots in ((GREEN, ((60, 30), (60, 40), (60, 50), (45, 35), (45, 45), (76, 35), (30, 40))), (DARK, ((76, 45), (92, 40))), (GOLD, ((30, 50), (45, 55), (60, 60), (76, 55), (92, 50))),
+                     (BLUE, ((60, 20), (45, 25), (76, 25), (30, 30), (92, 30), (30, 60), (45, 65), (60, 70), (76, 65), (92, 60)))):
         d.click(d.chip(c))
-        for q in spots: d.click(p(*q))
+        with d.fast(2):
+            for q in spots: d.click(p(*q))
     d.wait(.8)
     d.say('An island! `\'` for the grid, `;` for snap: that is all you need to remember.', box=SIDE, tail=False); d.move(p(118, 110)); d.wait(3)

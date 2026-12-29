@@ -3,7 +3,7 @@ TITLE = '24 - Find any command'
 TOP = (380, 84)
 SIDE = (1880, 760)
 LEARN = ['Type instead of search', 'See the key for it', 'Menus by keyboard', 'Several switches at once']
-NEXT = ['Ten tips that save time', 'Your first game character']
+NEXT = ['Ten tips that save time', 'The next playlist: Drawing in detail']
 COLORS = dict(K='#000000', W='#ffffff', G='#a8a8a8', Y='#ffff55')
 ART = """
 ................

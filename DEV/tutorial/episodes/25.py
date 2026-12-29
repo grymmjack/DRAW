@@ -59,5 +59,5 @@ def film(d):
     d.move(pts[0]); d._button(1, True); d.glide([pts[0], pts[1]], .7); d.hold('space'); d.glide([pts[1], p(100, 24)], .9); d.let_go('space'); d.glide([p(100, 24), p(112, 30)], .7); d._button(1, False); d.wait(.6)
     d.say('**8.** Number boxes can count: `6*4+1`.', at=d.bar(1), box=(700, 300)); d.key('b'); d.double_click(d.bar(1, .5)); d.wait(.4); d.key('ctrl+a'); d.type('6*4+1', 200); d.wait(.5); d.key('Return'); d.wait(1)
     d.say('**9.** `Ctrl+Shift+C` copies what you *see*, all layers together. `Ctrl+V` puts it down as one.', box=SIDE, tail=False); d.key('ctrl+shift+c'); d.wait(.6); d.key('ctrl+v'); d.wait(1.8); d.key('ctrl+z'); d.wait(.4)
-    d.say('**10.** A `.draw` file is a PNG inside. Your file manager shows it as a picture.', box=SIDE, tail=False); d.wait(2.2)
+    d.say('**10.** A `.draw` file is a PNG inside. Name a copy `.png`, and every program shows it.', box=SIDE, tail=False); d.wait(2.2)
     d.say('That was the first playlist. Now draw something!', box=TOP, tail=False); d.move(p(70, 60)); d.wait(3)

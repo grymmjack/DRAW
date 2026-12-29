@@ -73,7 +73,7 @@ def film(d):
     d.say('Drag slowly: a line shows when the hero is in line with the picture, or with another layer.', box=SIDE, tail=False); d.stroke([p(38, 60), p(70, 60), p(78, 62)], 3.4); d.wait(.6)
     d.say('It can jump to these lines, too: EDIT > SNAPPING > SNAP SMART GUIDES.', box=SIDE, tail=False); d.menu('edit', 'SNAPPING', 'SNAP SMART'); d.wait(.6)
     d.say('Now `Shift`+click the button, and drag it below the hero. It holds on by itself.', box=SIDE, tail=False); d.key('v'); d.hold('Shift_L'); d.click(p(94, 80)); d.let_go('Shift_L'); d.wait(.4); d.stroke([p(114, 84), p(90, 86), p(80, 87)], 3); d.wait(.8)
-    d.say('The logo, as well.', box=SIDE, tail=False); d.hold('Shift_L'); d.click(d.logo); d.let_go('Shift_L'); d.wait(.3); d.stroke([d.logo, p(64, 24), p(61, 22)], 2.4); d.wait(.8); d.key('Return')
+    d.say('The logo, as well.', box=SIDE, tail=False); d.hold('Shift_L'); d.click(d.logo); d.let_go('Shift_L'); d.wait(.3); d.stroke([d.logo, p(31, 24), p(28, 22)], 2.4); d.wait(.8); d.key('Return')
 
     d.say('One post is no fence. Drag it, and __hold__ `Alt` when you let go: a copy stays there.', box=SIDE, tail=False); d.key('v'); d.hold('Shift_L'); d.click(p(5, 108)); d.let_go('Shift_L'); d.wait(.3)
     d.hold('Alt_L'); drag((5, 108), (17, 108), .9); d.let_go('Alt_L'); d.wait(.6)

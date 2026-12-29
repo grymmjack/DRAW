@@ -10,6 +10,7 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - Fixed: `Shift` while dragging the Line tool keeps the line level or upright, as the manual says. In handwriting and other fonts with long tails, a bubble cut the tails off its last line.
 - Fixed: `Shift`+click with the Move tool picked the wrong layer when the one you clicked had been moved or pasted.
 - Fixed: *Cut to New Layer* (`Ctrl+Alt+X`) is one step to undo. It was two, and the first `Ctrl+Z` left the hole.
+- Fixed: a picture you open (`.png`, `.draw`, Aseprite, PSD) is zoomed to fit between the bars, as a new one is. Its top and bottom used to lie under them, and a new animation's small sheet lay at 100% in the middle.
 - A layer's lock is called ALPHA LOCK everywhere. The manual and the theme editor said Opacity Lock.
 - **View > PICTURE FULL SCREEN** (manual Ch. 11): your picture alone over the whole window, `Num .` on a plain picture. `H` hides the bar too, also in the full-screen preview of frames, which makes a slide show of them.
 - **A walkthrough's SAVE VIDEO has FADES** (manual Ch. 17): out of black at the start, into black at the end, and at your cuts if you like.
