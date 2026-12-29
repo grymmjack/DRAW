@@ -6,6 +6,10 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 ## Unreleased
 
+- **Image > Resize Canvas and Resize Image with Content ask on a picture with frames**: every FRAME, or the SHEET ONLY (manual Ch. 11). FRAMES gives each one the new size, lays the sheet out again, and code layers draw every frame at that size, several at a time behind a progress bar.
+- **Every value of a code layer can have keys**: + LANE and the diamonds stopped at the first 64.
+- Fixed: with a code layer's LAYER PROPERTIES showing, a small window could open without its values (an empty box instead of the size now).
+- Fixed: a right-click menu taller than the screen could not be scrolled, and a click on its arrow closed it (the X-sheet's + LANE). The wheel, the arrow keys and the arrows at its ends scroll it now.
 - **Anti-aliasing reaches the rest**: a brush or pattern turned or scaled in the fill adjustment (`F8`), live effects, shader layers, patterns on vector objects, and the TERRAIN, STONE WALL and DIAMOND PLATE effects. The toolbox's AA button turns it on, PALETTE ONLY counts, and pictures you made before look as they did (manual Ch. 2 and 26).
 - **A `.walk` file opens in the player** from *File > Open*, the browser, dropped on DRAW, or named on the command line, and leaves your picture alone. The installers register the file type.
 - **Exports from the command line open no window** (manual Ch. 10): nothing pops up, and they run on a server without a display. Only shaders and live effects still show it for a moment.

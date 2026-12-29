@@ -279,6 +279,7 @@ SUB POPUP_begin ()
     POPUP_ROW = -1: POPUP_SUB_OPEN = -1: POPUP_SUB_HOVER = -1: POPUP_OVER = -1
     POPUP_KB = FALSE: POPUP_KEY_COL = 0: POPUP_PRESS = 0: POPUP_STAY = FALSE
     POPUP_PTR_X = -1: POPUP_PTR_Y = -1: POPUP_PTR_REST = 0
+    POPUP_WHEEL = 0: POPUP_FOLLOW = FALSE: POPUP_SLID_AT = 0
 END SUB
 
 ''
@@ -318,6 +319,37 @@ FUNCTION POPUP_MENU_slide% (popupY AS INTEGER, popupH AS INTEGER, dy AS INTEGER)
     POPUP_MENU_slide% = TRUE
 END FUNCTION
 
+''
+' Each frame of an open menu (POPUP_MENU_hover_row%, so every menu has it): one taller than
+' the screen slides by the wheel, to the row a key lit, or while the pointer rests on the
+' arrow strip at a cut edge. popupY is the owner's own field: it is changed.
+SUB POPUP_slide_frame (popupX AS INTEGER, popupY AS INTEGER, popupW AS INTEGER, itemCount AS INTEGER, itemHeight AS INTEGER, rawX AS INTEGER, rawY AS INTEGER)
+    STATIC rest AS INTEGER
+    DIM h AS INTEGER, dy AS INTEGER, y AS INTEGER, stripDir AS INTEGER
+    IF POPUP_COL THEN EXIT SUB ' (the column beside the Drawer's menu)
+    h = POPUP_MENU_total_height%(itemCount, itemHeight)
+    IF POPUP_WHEEL THEN
+        dy = -3 * itemHeight * POPUP_WHEEL
+        IF h + 2 > SCRN.h& THEN POPUP_KB = FALSE: POPUP_KEY_COL = 0 ' (the pointer's again)
+    ELSEIF POPUP_FOLLOW _ANDALSO POPUP_ROW >= 0 _ANDALSO POPUP_ROW < itemCount THEN
+        y = POPUP_row_y%(POPUP_ROW, popupY + 2, itemHeight)
+        IF y < POPUP_MENU_STRIP_H THEN
+            dy = POPUP_MENU_STRIP_H - y
+        ELSEIF y + itemHeight > SCRN.h& - POPUP_MENU_STRIP_H THEN
+            dy = SCRN.h& - POPUP_MENU_STRIP_H - itemHeight - y
+        END IF
+    ELSEIF POPUP_KB = 0 _ANDALSO rawX >= popupX _ANDALSO rawX < popupX + popupW THEN
+        stripDir = POPUP_MENU_strip%(popupY, h, rawY)
+        IF stripDir THEN ' (the longer it rests there, the faster: 4 px a frame, after 4 s 16)
+            IF ABS(TIMER(.001) - POPUP_SLID_AT) > 0.3 THEN rest = 0
+            rest = _MIN(rest + 1, 160)
+            dy = -(4 + rest \ 10) * stripDir: POPUP_SLID_AT = TIMER(.001)
+        END IF
+    END IF
+    POPUP_WHEEL = 0: POPUP_FOLLOW = FALSE
+    IF dy THEN IF POPUP_MENU_slide%(popupY, h, dy) THEN POPUP_changed
+END SUB
+
 
 ''
 ' Returns the action value of the menu item at the given screen coordinates.
@@ -353,8 +385,10 @@ FUNCTION POPUP_MENU_hit_value% (popupX AS INTEGER, popupY AS INTEGER, popupW AS 
             END IF
             IF POPUP_MENU_strip%(popupY%, POPUP_MENU_total_height%(itemCount%, itemHeight%), rawY%) <> 0 THEN
                 POPUP_MENU_hit_value% = -1
+                POPUP_STAY = TRUE ' (a press on the arrow: the menu stays open)
                 EXIT FUNCTION
             END IF
+            IF ABS(TIMER(.001) - POPUP_SLID_AT) < 0.35 THEN POPUP_MENU_hit_value% = -1: POPUP_STAY = TRUE: EXIT FUNCTION
             r = POPUP_row_at%(-1, popupY% + 2, itemCount%, itemHeight%, rawY%)
         END IF
     END IF
@@ -387,6 +421,7 @@ FUNCTION POPUP_MENU_hover_row% (popupX AS INTEGER, popupY AS INTEGER, popupW AS 
     DIM r AS INTEGER, inSub AS INTEGER, over AS INTEGER, headed AS INTEGER
 
     IF POPUP_COL = 0 THEN POPUP_N = itemCount%
+    POPUP_slide_frame popupX%, popupY%, popupW%, itemCount%, itemHeight%, rawX%, rawY%
     IF POPUP_KB THEN ' the keys' row, until the mouse moves
         IF rawX% = POPUP_KB_X _ANDALSO rawY% = POPUP_KB_Y THEN
             IF POPUP_COL = POPUP_KEY_COL THEN POPUP_MENU_hover_row% = POPUP_ROW ELSE POPUP_MENU_hover_row% = -1
@@ -686,7 +721,7 @@ FUNCTION POPUP_key% (k AS STRING)
     IF r = was THEN EXIT FUNCTION
     POPUP_KB = TRUE
     POPUP_OVER = r
-    IF inSub THEN POPUP_SUB_HOVER = r ELSE POPUP_ROW = r
+    IF inSub THEN POPUP_SUB_HOVER = r ELSE POPUP_ROW = r: POPUP_FOLLOW = TRUE
     SOUND_play SND_MENU_HOVER
     POPUP_changed
 END FUNCTION
