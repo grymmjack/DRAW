@@ -70,6 +70,22 @@ Independent zoom and pan inside the preview, plus **`Alt`+Click to color-pick** 
 
 <div class="page-break"></div>
 
+### Picture full screen
+
+**View > Picture Full Screen** shows your picture alone over the whole window, as large as it fits: for a look at the
+finished thing, or to show it to others. On a picture that is nothing for the modem preview (below) `Num .` does the
+same. In a document with animation frames the frames play, and `←` `→` step from one to the next: a row of frames is
+a slide show.
+
+| | |
+|---|---|
+| `H` | Hide the bar at the bottom too: nothing but the picture, and no mouse pointer. `H` shows it again |
+| `Wheel`, middle drag | Zoom, pan; middle double-click: 100% |
+| `Space` | Play / pause the frames |
+| `Esc` or `Num .` | Close |
+
+A walkthrough that is being recorded shows a picture without its bar as it is: no pointer and no key boxes over it.
+
 ### Modem preview
 
 **View > Modem Preview** (`Num .`, the numeric keypad's dot) shows your picture coming in over a
@@ -85,7 +101,7 @@ What it sends:
 - **RIP layers**: every RIPscrip command as it is drawn. An opened `.rip` is a RIP layer.
 - **Sixel pictures**: a `.six` / `.sixel` file you opened, one color of a six-row band after another.
 
-The menu row is grey for anything else. Turn a picture into one of these first: right-click its layer > CONVERT TO,
+The menu row is grey for anything else, and `Num .` shows the picture full screen. Turn a picture into one of these first: right-click its layer > CONVERT TO,
 Layer > NEW LAYER OF KIND, or File > EXPORT SIXEL and open the file.
 
 | In the preview | |

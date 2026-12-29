@@ -646,6 +646,10 @@ inherits it. The APNG keeps the alpha level itself.
 
 ## Full-screen Preview (`TOOLS/ANIM-FS`, 3.6)
 
+Also a picture without frames (`still`, 4013 `ANIM_FS_ACT_PICTURE`, and Num . through `MODEM_preview` when there is
+nothing to send). `H` = `ANIM_FS.bare`: no bar, no pointer, whole window px a dot; a walkthrough notes that as cursor
+`WALKO_ALONE` and shows no pointer or boxes over it. QA `anim-fullscreen.sh`.
+
 `ANIM_FS_show` (action 2539, Num ., ANIM menu, command palette) is a modal loop of its own,
 like the Pixel Analyzer: `_COPYIMAGE(0)` saved and put back, `POINTER_hide_for_dialog` /
 `MOUSE_cleanup_after_dialog`. It plays `LAYERS_flatten&` (what exports) in

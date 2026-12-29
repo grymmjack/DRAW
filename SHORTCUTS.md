@@ -922,7 +922,8 @@ Shows Frame, Onion Skin Tint, Clip Strokes...) show unchecked there and come bac
 | `Num *` | Lightbox panes: 3 → 5 → 7 |
 | `Num 8` | X-sheet on / off: the lightbox's top band shows frames × layers (opens the lightbox from sheet view) |
 | `Num /` | Onion skin on / off (in the lightbox) |
-| `Num .` | Full-screen Preview: the frames playing over the whole window. Inside: `Space` / `Num Enter` play · pause, `←` / `→` step, `Home` / `End` first / last, click / drag the seek bar to scrub, `Wheel` zoom, double `M-Click` 100%, `M-Drag` pan, `Esc` / `Num .` close on the frame shown, `M` the modem preview |
+| `Num .` | Full-screen Preview: the frames playing over the whole window. Inside: `Space` / `Num Enter` play · pause, `←` / `→` step, `Home` / `End` first / last, click / drag the seek bar to scrub, `Wheel` zoom, double `M-Click` 100%, `M-Drag` pan, `Esc` / `Num .` close on the frame shown, `M` the modem preview, `H` hide / show the bar (nothing but the picture) |
+| `Num .` (no frames, a plain picture) | The picture full screen (also View > PICTURE FULL SCREEN): `H` hide / show the bar, `Wheel` zoom, `M-Drag` pan, `Esc` / `Num .` close |
 | `Num .` (no frames) | Modem Preview: text art, RIP and teletext layers or a 640 x 350 picture coming in at a modem's speed. Inside: `Space` play · pause, `←` / `→` one command, `Home` / `End`, `↑` / `↓` speed, `Z` compression, `L` loop, `W` whole, `C` code, `E` stop here and edit, `X` export, `M` back to the frames, `Wheel` zoom, `M-Drag` pan, `Esc` / `Num .` close |
 | `Ctrl+Z` / `Ctrl+Y` | Every frame operation, frame size / gutter / margin and FPS / hold change is one undo step |
 

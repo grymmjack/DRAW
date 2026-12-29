@@ -6,6 +6,7 @@ CONST WALKO_HALO = "NONE|FFEC8B|40|36" ' CFG.WALK_HALO: a spot of color round th
 ' video, and on DRAW's own window while you work (SHOW LIVE, TOOLS/WALK).
 ' The lines of input (WALK.BI's list) go through WALKO_feed into a state, WALKO_paint draws a state.
 ' =============================================================================
+CONST WALKO_ALONE = -4 ' WALKO_OBJ.cur: the picture alone, full screen (TOOLS/ANIM-FS, H): nothing is shown over it
 CONST WALKO_POINTER = 1 ' CFG.WALK_SHOW, bits
 CONST WALKO_KEYS = 2
 CONST WALKO_MOUSE = 4

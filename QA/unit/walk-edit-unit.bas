@@ -45,6 +45,10 @@ n = WLE_add&(WLE_CUT, 5000, 1000)
 WLV_plan 0, 0, 0
 check "a cut after it", plan$, "0-3000 3000x2000 3000-5000 6000-10000"
 check "a moment that is cut out", STR$(WLV_of&(5500)), " 7000"
+check "no fades", dark$(0), " 0 0 0 0 0"
+check "fades at the start and the end (at 0, 250, 3000, 7000, the end)", dark$(1), " 255 128 0 0 255"
+check "... and at the cut", dark$(2), " 255 128 0 255 255"
+check "... half way into it", STR$(WLV_dark%(6750, 2)) + STR$(WLV_dark%(7250, 2)) + STR$(WLV_dark%(6400, 2)), " 128 128 0"
 n = WLE_add&(WLE_FAST, 6000, 2000): WLE(n).speed = 4
 WLV_plan 0, 0, 0
 check "a faster part", plan$, "0-3000 3000x2000 3000-5000 6000-8000/500 8000-10000"
@@ -189,6 +193,9 @@ SYSTEM _IIF(FAILS > 0, 1, 0)
 SUB check (what AS STRING, got AS STRING, want AS STRING)
     IF got = want THEN PASSES = PASSES + 1 ELSE FAILS = FAILS + 1: PRINT "FAILED: "; what; ": "; got; " not "; want
 END SUB
+FUNCTION dark$ (mode AS INTEGER)
+    dark$ = STR$(WLV_dark%(0, mode)) + STR$(WLV_dark%(250, mode)) + STR$(WLV_dark%(3000, mode)) + STR$(WLV_dark%(7000, mode)) + STR$(WLV_dark%(WLV_SPAN, mode))
+END FUNCTION
 FUNCTION plan$ ()
     DIM i AS LONG, r AS STRING
     FOR i = 1 TO WLV_SN

@@ -280,6 +280,7 @@ line color of KEYS + MOUSE. `Ctrl+Z` takes a change to a bubble back; RESET sets
 | SIZE | **SHARP**: every dot of DRAW's becomes 2 x 2 pixels, so small letters stay crisp, and the file is often the smallest. 720P or 1080P: it is made to fit, never enlarged; small letters get a little soft. AS RECORDED keeps every pixel of the window |
 | QUALITY | SMALL, GOOD or BEST (MP4 and WEBM) |
 | STILL TIME | where nothing happens for more than two seconds: KEEP it, SHORTEN it to one second, or CUT OUT. A bubble or a pause is never shortened |
+| FADES | **START + END**: the video comes out of black and goes into black, half a second each. **AT CUTS TOO**: also where you cut a part out |
 | PART | ALL, or only the MARKED PART of the time line |
 | SOUND | NONE, or a SOUND FILE under it: music, or a voice you recorded (`.wav`, `.mp3`, `.ogg`, `.flac`; MP4 and WEBM). It starts with the video and fades out where the video ends |
 

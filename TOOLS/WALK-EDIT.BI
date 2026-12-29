@@ -55,6 +55,7 @@ DIM SHARED WLE_FULL AS INTEGER ' TRUE: the picked bubble shows all its words (it
 DIM SHARED WLE_U(1 TO 50) AS STRING, WLE_UN AS INTEGER ' what Ctrl+Z goes back to
 
 CONST WLV_LONG = 2000 ' ms nothing happens = still time
+CONST WLV_FADE = 500 ' ms from the picture to black (WLV_dark%)
 TYPE WLV_SEG_OBJ ' a part of the play: a to b of the recording, from v on, d ms long (a = b: the picture is held)
     a AS LONG
     b AS LONG

@@ -6,6 +6,9 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 ## Unreleased
 
+- **View > PICTURE FULL SCREEN** (manual Ch. 11): your picture alone over the whole window, `Num .` on a plain picture. `H` hides the bar too, also in the full-screen preview of frames, which makes a slide show of them.
+- **A walkthrough's SAVE VIDEO has FADES** (manual Ch. 17): out of black at the start, into black at the end, and at your cuts if you like.
+- Fixed: on a 2560 x 1440 screen, resizing DRAW's window made it taller than the screen, with the palette and the status bar below its edge.
 - **Canvas recording: EXPORT VIDEO and a trim** (manual Ch. 17). Two markers over the bar set where the exports begin and end (drag them, or `I` / `O`), for APNG, GIF, PNGS and the new VIDEO (`.mp4`, `.webm`). On the command line: `--export-recording art.mp4 --recording-range 5-40`.
 - **A walkthrough becomes a video from the command line**: `DRAW lesson.walk --export-walkthrough lesson.mp4` (manual Ch. 10), also with `--walkthrough-sound music.ogg`.
 - **SHOW LIVE's keys on the screen** go away when a walkthrough's recording stops.

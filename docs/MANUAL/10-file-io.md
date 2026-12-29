@@ -383,6 +383,7 @@ DRAW art.draw --export-recording art-timelapse.gif             # ... as an anima
 DRAW art.draw --export-recording art-timelapse.png             # ... as a PNG sequence, one file per frame
 DRAW art.draw --export-recording art-timelapse.mp4 --recording-range 5-40   # ... as a video, only frames 5 to 40
 DRAW lesson.walk --export-walkthrough lesson.mp4 --walkthrough-sound music.ogg   # a walkthrough as a video, with music
+DRAW lesson.walk --option WALK_VIDEO_FADE=2 --export-walkthrough lesson.mp4   # out of black, into black, and at its cuts
 DRAW photo.png --action "Default Actions/Gray Negative" --export out.png   # an Actions palette action first, then the export
 DRAW --action "My Set/Thumbnail" --batch-in shots --batch-out thumbs        # the action on every image in shots/, saved to thumbs/
 DRAW --action "Thumbnail" --batch-in shots --batch-format draw             # ... as .draw files, in shots/batch-out/

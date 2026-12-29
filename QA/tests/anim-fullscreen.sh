@@ -139,6 +139,17 @@ else
 fi
 assert_no_crash
 
+info "--- a picture without frames: one still; H = nothing but the picture"
+draw_quit; draw_settle; DRAW_EXTRA_ARGS="$FS_DIR/plain.png"; draw_launch 15; wait_for 1.5 "launched"; park_mouse
+key KP_Decimal; wait_for 0.6 "Num ."; fs_read
+[[ "$FS_OPEN" == -1 && "$FS_N" == 1 && "$FS_PLAY" == 0 && $(( FS_W / FS_H )) == 4 ]] && pass "Num .: the whole picture ($(fs_s))" || fail "Num . on a plain picture: $(fs_s)"
+snap_region 0 $(( VP_H - 30 )) "$VP_W" 30 "fs-bar"; FS_A="$SNAP_RESULT"; FS_Y0=$FS_Y
+fs_key h; fs_read; snap_region 0 $(( VP_H - 30 )) "$VP_W" 30 "fs-no-bar"; assert_regions_differ "$FS_A" "$SNAP_RESULT" "H hides the bar"
+(( FS_Y > FS_Y0 )) && [[ "$(fs_line ANIMFS | awk '{print $NF}')" == -1 ]] && pass "the picture has all of the window ($(fs_s))" || fail "H: $(fs_line ANIMFS)"
+fs_key h; snap_region 0 $(( VP_H - 30 )) "$VP_W" 30 "fs-bar-again"; assert_regions_same "$FS_A" "$SNAP_RESULT" "H shows it again"
+fs_key h; fs_key Escape; fs_read; [[ -z "$FS_OPEN" ]] && pass "ESC closes it" || fail "ESC: $(fs_s)"
+assert_no_crash
+
 # leave a plain DRAW running for the next test
 draw_quit
 draw_settle
