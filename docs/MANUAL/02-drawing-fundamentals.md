@@ -242,7 +242,7 @@ The **Flood Fill** tool (`F`, ![fill](../../ASSETS/THEMES/DEFAULT/IMAGES/TOOLBOX
 
 DRAW's flood fill is unusual in two ways:
 
-1. It supports **custom brushes as a tiled fill** — with a captured brush in hand (Chapter 9) **STYLE** on Tool Options is on **BRUSH**, and the fill is tiled with that brush. With **Fill Adjust** (`F8`) on you can move, scale and turn the tiles before `Enter` keeps them.
+1. It supports **custom brushes as a tiled fill** — with a captured brush in hand (Chapter 9) **STYLE** on Tool Options is on **BRUSH**, and the fill is tiled with that brush (with **SAMPLE** on **LAYER** and symmetry off; otherwise it is the flat color). With **Fill Adjust** (`F8`) on you can move, scale and turn the tiles before `Enter` keeps them.
 2. It also honours the **paint mode** — set Pattern or Gradient mode (Chapter 9) and your fill becomes a dithered gradient or tiled pattern instead of a solid color.
 
 **STYLE** on the Fill tool's Tool Options bar switches from **SOLID** to **BANDS**: a gradient in flat bands, the look of hand-shaded pixel art. Press inside the area to fill and drag to where the gradient should end; a click lays it across the whole area. The left button starts from the FG colour, the right from the BG, and a transparent colour fades out. `Shift` keeps the drag level or upright, `Ctrl+Shift` snaps its angle as for lines, and `Esc` cancels it.
@@ -293,7 +293,7 @@ The eraser uses your current brush size, shape, and even custom-brush stamp. The
 
 > 🎯 **Goal:** Fix a photo or a painting by hand: copy over it, take spots out, lighten, darken, sharpen, blur.
 
-Eight brushes in the toolbox (also **Tools → RETOUCH** and the command palette). They work on picture layers.
+Eight brushes, in **Tools → RETOUCH** and the command palette. The **Photoshop** workspace has their buttons in its toolbox; **CUSTOMIZE TOOLBARS** puts them in any other. They work on picture layers.
 
 | Tool | Left button | Right button |
 |---|---|---|

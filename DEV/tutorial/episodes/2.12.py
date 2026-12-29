@@ -33,7 +33,7 @@ def scene():
     g.rectangle((72, 60, 116, 104), '#00000000', '#000000'); g.polygon([(68, 60), (94, 36), (120, 60)], '#aa0000', '#000000')
     for y in range(8):                                    # the brick, 8 x 8, inside the wall
         for x in range(8):
-            g.point((90 + x, 78 + y), '#ffaaaa' if y in (3, 7) or x == (7 if y < 4 else 3) else '#ff5555')
+            g.point((89 + x, 77 + y), '#ffaaaa' if y in (3, 7) or x == (7 if y < 4 else 3) else '#ff5555')
     return im
 
 
@@ -57,9 +57,8 @@ def film(d):
     d.say('A box lies on the tiles. Drag its __far corner__ for the size ...', box=SIDE, tail=False); x, y = d.adjust(4); d.stroke([(x, y), (x + 60, y + 60)], 1.4); d.wait(.8)
     d.say('... the __round handle__ turns it. `Ctrl` goes in steps of 15 degrees.', box=SIDE, tail=False); x, y = d.adjust(5); d.stroke([(x, y), (x + 40, y + 20), (x + 70, y + 60)], 1.4); d.wait(.8)
     d.say('`Enter` keeps it. And `F8` again, so that the next fill is a plain one.', box=SIDE, tail=False); d.key('Return'); d.wait(.8); d.key('F8'); d.wait(1.4)
-    d.say('A wall wants bricks. This one is 8 x 8 pixels: mark it with `M`, `Ctrl+B` makes it the *brush*.', at=p(98, 82), box=SIDE)
-    d.key('F1'); d.key('m'); S([(90, 78), (97, 85)], 1); d.wait(.4); d.key('ctrl+b'); d.wait(.8)
-    d.say('The original has done its work: `Delete`.', box=SIDE, tail=False); d.key('m'); d.key('Delete'); d.wait(.4); d.key('ctrl+d'); d.wait(.6)
+    d.say('A wall wants bricks. This one is 8 x 8 pixels: mark it with `M`, `Ctrl+B` makes it the *brush*.', at=p(97, 81), box=SIDE)
+    d.key('F1'); d.key('m'); S([(89, 77), (96, 84)], 1); d.wait(.4); d.key('ctrl+b'); d.wait(.8)
     d.say('With a brush in hand the bucket has STYLE on BRUSH: it lays it in *tiles*.', at=d.tool('fill'), box=SIDE); d.key('f'); d.wait(.6); d.click(p(80, 90)); d.wait(1.6)
     d.say('`Ctrl+B` once more puts the brush away.', box=SIDE, tail=False); d.key('b'); d.key('ctrl+b'); d.wait(1.6)
     d.say('Bands, patterns, bricks: big areas need *one click each*.', box=TOP, tail=False); d.move(p(60, 122)); d.wait(3)

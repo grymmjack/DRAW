@@ -14,6 +14,8 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - Fixed: the arrow keys change a shape while you drag it with `Shift` held, and no longer push the view away at the same time.
 - Fixed: a picture opened after a layer was turned, moved or scaled took over the margins of that layer: paint landed beside the pointer, and a PNG with frames ended DRAW ("Memory region out of range"). All openers and NEW clear the layers in one place now.
 - Fixed: `Enter` in an open list (EXPORT, SETTINGS, the CODE EFFECT window) takes the row; it was the window's OK. `Esc` closes the list only.
+- Fixed: the Fill tool's STYLE BRUSH lays your custom brush in tiles with every click, as its tooltip says. Without ADJUST (`F8`) it filled a flat color.
+- Fixed: a custom brush stays in your hand when you resize, scale or crop the canvas.
 - A layer's lock is called ALPHA LOCK everywhere. The manual and the theme editor said Opacity Lock.
 - **View > PICTURE FULL SCREEN** (manual Ch. 11): your picture alone over the whole window, `Num .` on a plain picture. `H` hides the bar too, also in the full-screen preview of frames, which makes a slide show of them.
 - **A walkthrough's SAVE VIDEO has FADES** (manual Ch. 17): out of black at the start, into black at the end, and at your cuts if you like.

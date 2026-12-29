@@ -28,7 +28,7 @@
 3. Draw your base pattern.
 4. Watch the seams in the preview. Fix them at the canvas edges by painting through the wrap.
 5. Capture the result as a custom brush (`Ctrl+A`, `Ctrl+B`).
-6. Make the canvas bigger with **Image → Resize Canvas...** (a new document would drop the brush). Turn **Fill Adjust** (`F8`) on and flood-fill a new layer: the tiles show any seam.
+6. Make the canvas bigger with **Image → Resize Canvas...** (a new document would drop the brush). Click a new layer with the Fill tool (`F`): with the brush in hand it lays tiles, and they show any seam. **Fill Adjust** (`F8`) lets you move and scale them.
 7. Export as a plain PNG tile.
 
 <div class="page-break"></div>

@@ -335,14 +335,40 @@ class Film:
 
     def win(self, name, fx=.5, fy=.5):
         """A control of an open window by its name in the window's dump (OK, TO, ROW0, DITHER ...): effect windows, EXPORT,
-        LOAD FROM LOSPEC, CREATE FROM IMAGE."""
-        for ext, key in (('.fxw', 'FXWB'), ('.artw', 'ARTWC'), ('.palimg', 'PFIB'), ('.export', 'EXPDB')):
+        LOAD FROM LOSPEC, CREATE FROM IMAGE, the color window."""
+        for ext, key in (('.fxw', 'FXWB'), ('.artw', 'ARTWC'), ('.palimg', 'PFIB'), ('.export', 'EXPDB'), ('.clw', 'CLWB')):
             try: rows = [l.split() for l in open(self.dump + ext, encoding='latin-1')]
             except OSError: continue
             if not rows or not rows[0] or rows[0][2 if ext == '.artw' else 1] == '0': continue
             for p in rows:
                 if p[:2] == [key, name]: return self._mid(tuple(map(int, p[2:6])), fx, fy)
         raise SystemExit(f'film: no {name} in the open window')
+
+    def panel(self, name, fx=.5, fy=.5):
+        """A control of the COLOR MIXER (T0 ... HEX MIX: the names of win()) or of 3D COLOR SPACE (SP0-SP3 SOLID CLOUD SLICE CUT)."""
+        for l in open(self.dump, encoding='latin-1'):
+            p = l.split()
+            if p and p[0] in ('CMXB', 'C3DUB') and p[1] == name: return self._mid(tuple(map(int, p[2:6])), fx, fy)
+        raise SystemExit(f'film: no {name} in a color panel')
+
+    def solid(self, fx, fy):
+        """A place on 3D COLOR SPACE's picture (parts of the whole panel)."""
+        return self._mid(tuple(map(int, self.state('C3DU')[5:9])), fx, fy)
+
+    def swatches(self, what):
+        """SWATCHES: a number = that swatch (1 ...), 'set' = the name over them, 'gear', 'menu', or the start of a row in its open menu
+        ('COLUMNS=16' = that chip of the row)."""
+        if isinstance(what, str) and what in ('grid', 'set', 'gear', 'menu'):
+            i = ('grid', 'set', 'gear', 'menu').index(what) * 4; return self._mid(tuple(map(int, self.state('SWATG')[i:i + 4])))
+        row, _, chip = str(what).partition('='); ids = {}
+        for l in open(self.dump, encoding='latin-1'):
+            p = l.rstrip('\n').split(' ', 9)
+            if p[0] == 'SWATC' and p[1] == str(what): return self._mid(tuple(map(int, p[2:6])))
+            if p[0] == 'SWATMI' and p[9].strip().upper().startswith(row):
+                if not chip: return self._mid(tuple(map(int, p[5:9])), fx=.3)
+                ids[p[3]] = 1
+            if p[0] == 'SWATMC' and p[1] in ids and l.split(' ', 7)[7].strip().upper() == chip: return self._mid(tuple(map(int, p[3:7])))
+        raise SystemExit(f'film: no {what} in SWATCHES')
 
     def _dont_save(self):
         if self._up('.box', 'BOX 1'): self.key('d'); time.sleep(.9)
