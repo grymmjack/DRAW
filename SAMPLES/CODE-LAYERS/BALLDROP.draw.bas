@@ -266,6 +266,7 @@ FOR i = 1 TO _COMMANDCOUNT ' NAME=value: as if the form said so
     IF INSTR(a$, "=") > 1 THEN GIVEN = GIVEN + UCASE$(LEFT$(a$, INSTR(a$, "=") - 1)) + "|": ENVIRON "DRAW_" + UCASE$(LEFT$(a$, INSTR(a$, "=") - 1)) + "=" + Unesc$(MID$(a$, INSTR(a$, "=") + 1))
 NEXT
 
+IF LEN(ENVIRON$("BALLDROP_GIVEN")) THEN GIVEN = ENVIRON$("BALLDROP_GIVEN") ' (the window's helper, see #12)
 IF COMMAND$(1) = "--wav" THEN
     ReadValues
     MakeShells 320, 200
@@ -479,7 +480,7 @@ SUB ReadValues
     V.wavOn = DRAW_NUM#("WAVON", 0)
     V.wavFile = FormText$("WAVFILE", "BALLDROP.wav")
     V.wavFrom = DRAW_NUM#("WAVFROM", -20)
-    V.wavLen = Clamp!(DRAW_NUM#("WAVLEN", 50), 1, 600)
+    V.wavLen = Clamp!(DRAW_NUM#("WAVLEN", 85), 1, 600)
     V.volume = Clamp!(DRAW_NUM#("VOLUME", 80), 0, 200) / 100
     V.vBoom = Clamp!(DRAW_NUM#("VBOOM", 100), 0, 200) / 100
     V.vWhistle = Clamp!(DRAW_NUM#("VWHISTLE", 60), 0, 200) / 100
@@ -1569,7 +1570,7 @@ SUB SvgRead (t1 AS STRING)
         ' what it looks like: its own attributes before its parents'
         st = SvgStyle$(t1, tag)
         FOR i = 0 TO 5: one(i) = m(deep, i): NEXT
-        IF LEN(Attr$(tag, "transform")) THEN SvgTransform Attr$(tag, "transform"), one()
+        IF LEN(SvgAttr$(tag, "transform")) THEN SvgTransform SvgAttr$(tag, "transform"), one()
         SELECT CASE nm
             CASE "g", "a"
                 IF closed = 0 _ANDALSO deep < 40 THEN
@@ -1597,7 +1598,7 @@ FUNCTION TagEnd& (t1 AS STRING, p AS LONG) ' the > of the tag at p (one in quote
     TagEnd& = i
 END FUNCTION
 
-FUNCTION Attr$ (tag AS STRING, nm AS STRING) ' name="value" of a tag
+FUNCTION SvgAttr$ (tag AS STRING, nm AS STRING) ' name="value" of a tag
     DIM p AS LONG, q AS LONG, c AS STRING
     p = 1
     DO
@@ -1605,7 +1606,7 @@ FUNCTION Attr$ (tag AS STRING, nm AS STRING) ' name="value" of a tag
         c = MID$(tag, p + LEN(nm) + 1, 1)
         IF p > 1 _ANDALSO ASC(tag, p - 1) <= 32 _ANDALSO (c = CHR$(34) OR c = "'") THEN
             p = p + LEN(nm) + 2: q = INSTR(p, tag, c)
-            IF q THEN Attr$ = MID$(tag, p, q - p)
+            IF q THEN SvgAttr$ = MID$(tag, p, q - p)
             EXIT FUNCTION
         END IF
         p = p + 1
@@ -1615,8 +1616,8 @@ END FUNCTION
 ' The looks of a tag as one text: "fill:red;stroke:none;", the strongest first
 FUNCTION SvgStyle$ (t1 AS STRING, tag AS STRING)
     DIM s AS STRING, p AS LONG, q AS LONG, i AS LONG, n AS STRING, c AS STRING
-    s = Attr$(tag, "style") + ";"
-    c = Attr$(tag, "class")
+    s = SvgAttr$(tag, "style") + ";"
+    c = SvgAttr$(tag, "class")
     IF LEN(c) THEN
         FOR i = 1 TO Pieces&(c, " ") ' .st0{fill:#FF0000;}   .a,.b{...}
             n = "." + Piece$(c, " ", i): p = 1
@@ -1632,7 +1633,7 @@ FUNCTION SvgStyle$ (t1 AS STRING, tag AS STRING)
     END IF
     FOR i = 1 TO 5
         n = Piece$("fill|stroke|stroke-width|display|visibility", "|", i)
-        IF LEN(Attr$(tag, n)) THEN s = s + n + ":" + Attr$(tag, n) + ";"
+        IF LEN(SvgAttr$(tag, n)) THEN s = s + n + ":" + SvgAttr$(tag, n) + ";"
     NEXT
     SvgStyle$ = s
 END FUNCTION
@@ -1739,19 +1740,19 @@ SUB SvgShape (t1 AS STRING, nm AS STRING, tag AS STRING, st AS STRING, m() AS DO
     IF fil = 0 _ANDALSO edge = 0 THEN EXIT SUB
     first1 = LPN + 1
     SELECT CASE nm
-        CASE "path": SvgPath Attr$(tag, "d"), m()
+        CASE "path": SvgPath SvgAttr$(tag, "d"), m()
         CASE "rect"
-            x = VAL(Attr$(tag, "x")): y = VAL(Attr$(tag, "y")): w1 = VAL(Attr$(tag, "width")): h1 = VAL(Attr$(tag, "height"))
-            IF RIGHT$(Attr$(tag, "width"), 1) = "%" THEN EXIT SUB ' (a background)
+            x = VAL(SvgAttr$(tag, "x")): y = VAL(SvgAttr$(tag, "y")): w1 = VAL(SvgAttr$(tag, "width")): h1 = VAL(SvgAttr$(tag, "height"))
+            IF RIGHT$(SvgAttr$(tag, "width"), 1) = "%" THEN EXIT SUB ' (a background)
             SvgPoint x, y, -1, m(): SvgPoint x + w1, y, 0, m(): SvgPoint x + w1, y + h1, 0, m(): SvgPoint x, y + h1, 0, m(): SvgPoint x, y, 0, m()
         CASE "circle", "ellipse"
-            x = VAL(Attr$(tag, "cx")): y = VAL(Attr$(tag, "cy")): w1 = VAL(Attr$(tag, "r")): h1 = w1
-            IF nm = "ellipse" THEN w1 = VAL(Attr$(tag, "rx")): h1 = VAL(Attr$(tag, "ry"))
+            x = VAL(SvgAttr$(tag, "cx")): y = VAL(SvgAttr$(tag, "cy")): w1 = VAL(SvgAttr$(tag, "r")): h1 = w1
+            IF nm = "ellipse" THEN w1 = VAL(SvgAttr$(tag, "rx")): h1 = VAL(SvgAttr$(tag, "ry"))
             FOR i = 0 TO 40: SvgPoint x + w1 * COS(i / 40 * TAU), y + h1 * SIN(i / 40 * TAU), i = 0, m(): NEXT
-        CASE "line": SvgPoint VAL(Attr$(tag, "x1")), VAL(Attr$(tag, "y1")), -1, m(): SvgPoint VAL(Attr$(tag, "x2")), VAL(Attr$(tag, "y2")), 0, m()
+        CASE "line": SvgPoint VAL(SvgAttr$(tag, "x1")), VAL(SvgAttr$(tag, "y1")), -1, m(): SvgPoint VAL(SvgAttr$(tag, "x2")), VAL(SvgAttr$(tag, "y2")), 0, m()
         CASE ELSE ' polyline, polygon: the same as a path from point to point
             q$ = "": IF nm = "polygon" THEN q$ = "Z"
-            SvgPath "M" + Attr$(tag, "points") + q$, m()
+            SvgPath "M" + SvgAttr$(tag, "points") + q$, m()
     END SELECT
     IF LPN <= first1 THEN LPN = first1 - 1: EXIT SUB
     LSN = LSN + 1: IF LSN > UBOUND(LS) THEN REDIM _PRESERVE LS(1 TO LSN * 2) AS LOGO_SHAPE
@@ -2373,15 +2374,15 @@ SUB SndDrones (at1 AS SINGLE, secs AS SINGLE, vol AS SINGLE)
     s0 = (at1 - WAV0) * RATE
     FOR n = 0 TO secs * RATE - 1
         tt = n / RATE: q = tt / secs
-        f = 110: IF q > .85 THEN f = 110 * 2 ^ ((q - .85) / .15 * 2) '        two octaves up at the end
+        f = 87.31: IF q > .85 THEN f = 87.31 * 2 ^ ((q - .85) / .15 * 2) '        two octaves up at the end
         p1 = p1 + f / RATE: p2 = p2 + f * 1.503 / RATE
         e = Clamp!(q * 6, 0, 1) * Clamp!((1 - q) * 60, 0, 1) * (.5 + q)
         SndAdd s0 + n, ((ABS(Frac!(p1) * 4 - 2) - 1) + (ABS(Frac!(p2) * 4 - 2) - 1) * .6) * e * vol * (.8 + .2 * SIN(tt * 31)), .5 + .4 * SIN(tt * .9)
     NEXT
-    DO WHILE i * .16 < secs * .97 ' A minor to F, round and round: 0 7 12 15 19 half-notes up
-        q = i * .16 / secs: k = VAL(MID$("0007121519151207", (i MOD 8) * 2 + 1, 2))
-        IF (i \ 16) AND 1 THEN k = k - 4: IF k MOD 12 = 11 THEN k = k + 1
-        SndTone at1 + i * .16, .4, 220 * 2 ^ (k / 12), .2 + .6 * (i AND 1), vol * (.15 + .9 * q), 7, 2
+    DO WHILE i * .16 < secs * .97 ' F major and D minor by turns: the same key as the tune
+        q = i * .16 / secs: k = VAL(MID$("0007121619161207", (i MOD 8) * 2 + 1, 2)) '     half-notes above F
+        IF (i \ 16) AND 1 THEN k = VAL(MID$("0007121519151207", (i MOD 8) * 2 + 1, 2)) - 3
+        SndTone at1 + i * .16, .4, 174.61 * 2 ^ (k / 12), .2 + .6 * (i AND 1), vol * (.15 + .9 * q), 7, 2
         i = i + 1
     LOOP
 END SUB
@@ -2438,13 +2439,15 @@ SUB SoundSave (f AS STRING)
     FOR i = 0 TO WN - 1
         MID$(d, i * 4 + 1, 4) = MKI$(WL(i) * 32000) + MKI$(WR(i) * 32000)
     NEXT
-    IF _FILEEXISTS(f) THEN KILL f
+    IF _FILEEXISTS(f + ".part") THEN KILL f + ".part" ' (its name comes last: nobody reads half a file)
     h1 = FREEFILE
-    OPEN f FOR BINARY AS #h1
+    OPEN f + ".part" FOR BINARY AS #h1
     n = RATE
     d = "RIFF" + MKL$(36 + bytes) + "WAVEfmt " + MKL$(16) + MKI$(1) + MKI$(2) + MKL$(n) + MKL$(n * 4) + MKI$(4) + MKI$(16) + "data" + MKL$(bytes) + d
     PUT #h1, , d
     CLOSE #h1
+    IF _FILEEXISTS(f) THEN KILL f
+    NAME f + ".part" AS f
 END SUB
 
 '''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''
@@ -2454,21 +2457,24 @@ END SUB
 '''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''
 $IF STANDALONE > 0 THEN
     SUB LiveWindow
-        DIM img AS LONG, demo AS LONG, demoFrom AS DOUBLE, start AS DOUBLE, k AS LONG, snd AS LONG, m AS _MEM, i AS LONG
-        DIM mute AS LONG, full AS LONG, playing AS LONG, want AS DOUBLE, fresh AS LONG, msg AS STRING, msgTill AS DOUBLE, z AS SINGLE, sw AS LONG, sh1 AS LONG
-        DIM w1 AS LONG, h2 AS LONG, shot AS STRING, frames AS LONG, done AS LONG, o AS _OFFSET, l AS SINGLE, r AS SINGLE
+        DIM img AS LONG, demo AS LONG, demoFrom AS DOUBLE, formClock AS DOUBLE, start AS DOUBLE, k AS LONG, snd AS LONG, i AS LONG, making AS LONG, nth AS LONG, moves AS LONG, from AS SINGLE, wav AS STRING, me1 AS STRING
+        DIM mute AS LONG, playing AS LONG, want AS DOUBLE, soundAt AS DOUBLE, fresh AS LONG, msg AS STRING, msgTill AS DOUBLE
+        DIM w1 AS LONG, h2 AS LONG, shot AS STRING, frames AS LONG, done AS LONG
         w1 = 320: h2 = 200
         demo = LEN(ENVIRON$("DRAW_CLOCK")) > 0: demoFrom = VAL(ENVIRON$("DRAW_CLOCK")) ' CLOCK=-20 on the command line: start there
-        shot = ENVIRON$("BALLDROP_SHOT") ' (a test: two seconds, the window saved to this file, done)
+        shot = ENVIRON$("BALLDROP_SHOT") ' (a test: BALLDROP_SHOT_AT seconds, the window saved to this file, done)
         $IF STANDALONE = 2 THEN
             IF DRAW_FORM_standalone%(w1, h2) = 0 THEN EXIT SUB
             GIVEN = "ALL"
         $ELSE
+            DIM full AS LONG, z AS SINGLE, sw AS LONG, sh1 AS LONG
             SCREEN _NEWIMAGE(960, 600, 32)
             _SCREENSHOW
             _TITLE "BALL DROP 2027 - QB64 PHOENIX EDITION"
         $END IF
         img = _NEWIMAGE(w1, h2, 32)
+        me1 = COMMAND$(0): IF _FILEEXISTS(me1) = 0 THEN me1 = _CWD$ + "/" + MID$(me1, _MAX(_INSTRREV(me1, "/"), _INSTRREV(me1, "\")) + 1)
+        wav = _DIR$("TEMP") + "balldrop-" + _TOSTR$(INT(TIMER(.001) * 1000)) + "-"
         start = NowSecs#: fresh = -1
         msg = "SPACE: REHEARSE FROM -20   L: LIVE   F: FULL SCREEN   M: MUTE   ESC: QUIT": msgTill = start + 8
         DO
@@ -2476,24 +2482,28 @@ $IF STANDALONE > 0 THEN
                 IF DRAW_FORM_frame%(img) THEN fresh = -1
                 done = DRAW_FORM_done%
             $END IF
-            IF fresh THEN ' the values changed: read them, make the shells and the sound again
+            IF fresh THEN ' the values changed: read them, make the shells again ...
                 fresh = 0
                 ReadValues
                 MakeShells w1, h2
-                IF snd THEN _SNDSTOP snd: _SNDCLOSE snd: snd = 0
-                playing = 0
-                SoundMake -65, 65 + _MAX(V.showLen, _MAX(V.musicAt + 66 * 60 / V.tempo, ShowOver!)) + 5
-                snd = _SNDNEW(WN, 2, 32)
-                m = _MEMSOUND(snd, 0)
-                IF _MEMEXISTS(m) THEN ' left, right, left, right ...
-                    o = m.OFFSET
-                    FOR i = 0 TO WN - 1
-                        l = WL(i): r = WR(i)
-                        _MEMPUT m, o, l: _MEMPUT m, o + 4, r
-                        o = o + 8
-                    NEXT
-                    _MEMFREE m
+                IF frames > 0 _ANDALSO V.clock <> formClock THEN ' only CLOCK moved: rehearse from there (RESET: live again)
+                    demo = V.clock <> 3: demoFrom = V.clock: start = NowSecs#
+                ELSE
+                    IF snd THEN _SNDSTOP snd: _SNDCLOSE snd: snd = 0
+                    playing = 0: making = 0: soundAt = NowSecs# + .7
+                    IF frames = 0 THEN soundAt = 0
                 END IF
+                formClock = V.clock
+            END IF
+            ' ... and, once they rest, the sound. It is some seconds' work, so this program starts
+            ' itself a second time, with --wav, and goes on drawing until that file is there.
+            IF making = 0 _ANDALSO snd = 0 _ANDALSO NowSecs# > soundAt THEN
+                making = -1: nth = nth + 1: from = -65
+                ENVIRON "BALLDROP_GIVEN=" + GIVEN
+                SHELL _HIDE _DONTWAIT CHR$(34) + me1 + CHR$(34) + " --wav " + CHR$(34) + wav + _TOSTR$(nth) + ".wav" + CHR$(34) + " " + _TOSTR$(from) + " " + _TOSTR$(CLNG(_MAX(V.showLen, _MAX(V.musicAt + 66 * 60 / V.tempo, ShowOver!)) + 5 - from))
+            END IF
+            IF making _ANDALSO _FILEEXISTS(wav + _TOSTR$(nth) + ".wav") THEN
+                snd = _SNDOPEN(wav + _TOSTR$(nth) + ".wav"): making = 0: soundAt = NowSecs# + 60
             END IF
 
             IF demo THEN V.clock = demoFrom + NowSecs# - start ELSE V.clock = -SecsToMidnight#
@@ -2501,9 +2511,10 @@ $IF STANDALONE > 0 THEN
             IF LEN(SCRIPTERR) THEN msg = SCRIPTERR: msgTill = NowSecs# + 1
 
             ' the sound follows the clock: started where the clock is, moved if they part
-            want = (V.clock - WAV0) * RATE / _SNDRATE
-            IF snd > 0 _ANDALSO want >= 0 _ANDALSO want < WN / _SNDRATE - .1 THEN
-                IF playing = 0 _ORELSE ABS(_SNDGETPOS(snd) - want) > .15 THEN
+            want = V.clock - from
+            IF snd > 0 _ANDALSO want >= 0 _ANDALSO want < _SNDLEN(snd) - .1 THEN
+                IF playing = 0 _ORELSE ABS(_SNDGETPOS(snd) - want) > .3 THEN
+                    moves = moves + 1
                     _SNDSETPOS snd, want
                     IF _SNDPLAYING(snd) = 0 THEN _SNDPLAY snd: _SNDSETPOS snd, want
                     playing = -1
@@ -2526,24 +2537,26 @@ $IF STANDALONE > 0 THEN
             _DEST 0
 
             k = _KEYHIT
-            SELECT CASE k
-                CASE 27: done = -1
-                    $IF STANDALONE = 1 THEN
+            IF k = 27 THEN done = -1
+            $IF STANDALONE = 1 THEN
+                SELECT CASE k
                     CASE 32: demo = -1: demoFrom = -20: start = NowSecs#
                     CASE 76, 108: demo = 0
                     CASE 77, 109: mute = NOT mute
                     CASE 70, 102: full = NOT full: IF full THEN _FULLSCREEN _SQUAREPIXELS ELSE _FULLSCREEN _OFF
-                    $END IF
-            END SELECT
+                END SELECT
+            $END IF
             IF _EXIT THEN done = -1
             frames = frames + 1
-            IF LEN(shot) _ANDALSO NowSecs# - start > 2 THEN
+            IF LEN(shot) _ANDALSO NowSecs# - start > VAL(ENVIRON$("BALLDROP_SHOT_AT")) THEN
                 _SAVEIMAGE shot, 0
-                _DEST _CONSOLE: PRINT "FRAMES"; frames; "PLAYING"; _SNDPLAYING(snd); "OFF BY"; _SNDGETPOS(snd) - want
+                _DEST _CONSOLE: PRINT "FRAMES"; frames; "PLAYING"; _SNDPLAYING(snd); "OFF BY"; _SNDGETPOS(snd) - want; "MOVES"; moves
                 done = -1
             END IF
         LOOP UNTIL done
         IF snd THEN _SNDSTOP snd: _SNDCLOSE snd
+        FOR i = 1 TO nth: IF _FILEEXISTS(wav + _TOSTR$(i) + ".wav") THEN KILL wav + _TOSTR$(i) + ".wav"
+        NEXT
     END SUB
 
     FUNCTION NowSecs#
