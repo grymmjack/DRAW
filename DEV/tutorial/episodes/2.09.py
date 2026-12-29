@@ -2,7 +2,7 @@
 from PIL import Image, ImageDraw
 TITLE = '2.09 - Snapping and clean angles'
 WHITE, BLACK, BLUE, RED, GOLD, GREY, NAVY = 31, 0, 2, 22, 21, 16, 1
-TOP = (700, 420)
+TOP = (1880, 300)
 SIDE = (1880, 760)
 LEARN = ['Lines that line up', 'Slopes without bumps', 'A crosshair', 'Snap to what is drawn', 'One switch for all']
 NEXT = ['Guides and rulers', 'Symmetry and mandalas']

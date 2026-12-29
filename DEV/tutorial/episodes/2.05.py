@@ -2,7 +2,7 @@
 from PIL import Image, ImageDraw
 TITLE = '2.05 - Spray and see-through paint'
 WHITE, BLACK, BLUE, NAVY, PALE, GREY, LGREY = 31, 0, 2, 1, 4, 16, 13
-TOP = (700, 420)
+TOP = (1880, 300)
 SIDE = (1880, 760)
 LEARN = ['The spray can', 'Spread and density', 'Paint at 10 to 100 percent', 'No build-up in a stroke', 'Spray inside a shape']
 NEXT = ['Smooth or crisp edges', 'Fill, picker and eraser']

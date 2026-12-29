@@ -35,7 +35,7 @@ def film(d):
         x, y = map(int, d.state('RULER')[:2]); k = d.k; d.stroke([((x + 5) * k, (y + 70) * k) if side == 'left' else ((x + 70) * k, (y + 5) * k), p(*to)], secs)
     def ask(row, words): G(row); d.wait(.8); d.key('ctrl+a'); d.type(words, 110); d.wait(.6); d.key('Return'); d.wait(1)
     d.move(p(64, 50))
-    d.say('A comic page: four boxes, all the same, all in line. By eye that takes an hour.', box=TOP, tail=False); d.wait(1.8)
+    d.say('A comic page: boxes, all in line, with the same gap between them. By eye that takes an hour.', box=TOP, tail=False); d.wait(1.8)
     d.say('VIEW > GUIDES + RULERS > RULERS: one at the top, one at the left. They count pixels.', box=TOP, tail=False); G('RULERS'); d.wait(1.6)
     d.say('Drag a [GUIDE]{gold} out of a ruler. It is a help line: nobody but you will ever see it.', box=SIDE, tail=False); pull('left', (40, 60)); d.wait(.6); pull('top', (60, 30)); d.wait(1)
     d.say('The *Move* tool takes a guide elsewhere ...', box=SIDE, tail=False); d.key('v'); d.stroke([p(39.5, 90), p(80, 90)], 1); d.wait(.8)

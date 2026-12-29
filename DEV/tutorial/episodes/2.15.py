@@ -1,7 +1,7 @@
 """EP2.15: HEAL (specks, a scratch, OUTLINE round a post) and CLONE (READS ALL LAYERS, FLIP H, SCALE, STAMP) on a photo (CC0, Bonnie Moreland)."""
 from PIL import Image, ImageDraw
 TITLE = '2.15 - Repair a photo'
-TOP = (700, 420)
+TOP = (1880, 300)
 SIDE = (1880, 760)
 LEARN = ['Take out specks', 'Heal a scratch', 'Remove a whole thing', 'Paint with the picture', 'Leave the photo as it is']
 NEXT = ['Lighten, darken, sharpen, blur', 'Layers, the basics']

@@ -1,7 +1,7 @@
 """EP2.03: Smart shapes: ten in one tool; arrow keys while dragging; a small game screen of a panel, a star, a pill, a donut and Pac-Man."""
 TITLE = '2.03 - Smart shapes'
 WHITE, BLACK, BLUE, RED, GOLD, GREEN, NAVY = 31, 0, 2, 22, 21, 11, 1
-TOP = (700, 420)
+TOP = (1880, 300)
 SIDE = (1880, 760)
 LEARN = ['Ten shapes in one tool', 'Stars', 'Rounded boxes and pills', 'Pies and donuts', 'Change while you drag']
 NEXT = ['Dice, arrows and solid letters', 'Spray and see-through paint']

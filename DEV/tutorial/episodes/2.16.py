@@ -1,7 +1,7 @@
 """EP2.16: DODGE / BURN on a flat ball (KEEPS GOING, PALETTE ONLY), BLUR, SHARPEN and PIXELATE on a photo (CC0, Jazze7)."""
 from PIL import Image, ImageDraw
 TITLE = '2.16 - Light, shade and blur'
-TOP = (700, 420)
+TOP = (1880, 300)
 SIDE = (1880, 760)
 LEARN = ['Brush in light and shade', 'How strong, how often', 'Stay in the palette', 'Sharp here, soft there', 'Hide what is private']
 NEXT = ['Trace a photo', 'Repair a photo']

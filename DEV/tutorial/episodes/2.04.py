@@ -1,7 +1,7 @@
 """EP2.04: the solid Smart shapes: dice from D4 to D30, turn and tilt, the light, a fat arrow, a bevelled box, letters with depth."""
 TITLE = '2.04 - Dice, arrows, solid letters'
 WHITE, BLACK, BLUE, RED, GOLD, GREEN = 31, 0, 2, 22, 21, 11
-TOP = (700, 420)
+TOP = (1880, 300)
 SIDE = (1880, 760)
 LEARN = ['Dice from D4 to D30', 'Turn and tilt', 'Move the light', 'Fat arrows', 'Letters with depth']
 NEXT = ['Spray and see-through paint', 'Smart shapes']

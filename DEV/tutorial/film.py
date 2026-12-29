@@ -335,8 +335,8 @@ class Film:
 
     def win(self, name, fx=.5, fy=.5):
         """A control of an open window by its name in the window's dump (OK, TO, ROW0, DITHER ...): effect windows, EXPORT,
-        LOAD FROM LOSPEC, CREATE FROM IMAGE, the color window."""
-        for ext, key in (('.fxw', 'FXWB'), ('.artw', 'ARTWC'), ('.palimg', 'PFIB'), ('.export', 'EXPDB'), ('.clw', 'CLWB')):
+        LOAD FROM LOSPEC, CREATE FROM IMAGE, the color window, RESIZE IMAGE WITH CONTENT, BLEND LAST EFFECT."""
+        for ext, key in (('.fxw', 'FXWB'), ('.artw', 'ARTWC'), ('.palimg', 'PFIB'), ('.export', 'EXPDB'), ('.clw', 'CLWB'), ('.cvw', 'CVWB')):
             try: rows = [l.split() for l in open(self.dump + ext, encoding='latin-1')]
             except OSError: continue
             if not rows or not rows[0] or rows[0][2 if ext == '.artw' else 1] == '0': continue
@@ -344,8 +344,17 @@ class Film:
                 if p[:2] == [key, name]: return self._mid(tuple(map(int, p[2:6])), fx, fy)
         raise SystemExit(f'film: no {name} in the open window')
 
+    def slide(self, name, a, b, secs=1.2):
+        """A slider of an open window, pulled from a to b (0 .. 1)."""
+        self.stroke([self.win(name, a), self.win(name, b)], secs); time.sleep(.5)
+
+    def number(self, name, v):
+        """A number typed into a window's box."""
+        self.click(self.win(name, .25)); self.key('ctrl+a'); self.type(str(v)); self.key('Tab'); time.sleep(.6)
+
     def panel(self, name, fx=.5, fy=.5):
         """A control of the COLOR MIXER (T0 ... HEX MIX: the names of win()) or of 3D COLOR SPACE (SP0-SP3 SOLID CLOUD SLICE CUT)."""
+        if name in ('SV', 'HUE'): i = 4 * (name == 'HUE'); return self._mid(tuple(map(int, self.state('CMIX')[i:i + 4])), fx, fy)
         for l in open(self.dump, encoding='latin-1'):
             p = l.split()
             if p and p[0] in ('CMXB', 'C3DUB') and p[1] == name: return self._mid(tuple(map(int, p[2:6])), fx, fy)
@@ -354,6 +363,13 @@ class Film:
     def solid(self, fx, fy):
         """A place on 3D COLOR SPACE's picture (parts of the whole panel)."""
         return self._mid(tuple(map(int, self.state('C3DU')[5:9])), fx, fy)
+
+    def props(self, name, fx=.5, fy=.5):
+        """A control of LAYER PROPERTIES (ADD, LANE_1, MIX_1, ON_1, I_SIZE, D_I_ANGLE ...: the names of its form)."""
+        for l in open(self.dump, encoding='latin-1'):
+            p = l.split()
+            if p[:2] == ['LPPB', name]: return self._mid(tuple(map(int, p[2:6])), fx, fy)
+        raise SystemExit(f'film: no {name} in LAYER PROPERTIES')
 
     def swatches(self, what):
         """SWATCHES: a number = that swatch (1 ...), 'set' = the name over them, 'gear', 'menu', or the start of a row in its open menu

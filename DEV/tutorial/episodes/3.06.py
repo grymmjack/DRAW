@@ -3,7 +3,7 @@ import math
 from PIL import Image, ImageDraw
 TITLE = '3.06 - Mix paint like paint'
 WHITE, BLACK, NAVY, BLUE, GREEN, DARK, RED, GOLD, YELLOW = 31, 0, 1, 2, 11, 10, 22, 21, 30
-TOP = (700, 420)
+TOP = (1880, 300)
 SIDE = (1880, 760)
 LEARN = ['Blue and yellow make green', 'The MIX brush', 'Only push the paint', 'A palette of mixtures', 'A hill, painted wet']
 NEXT = ['Color cycling', 'Spray and see-through paint']
