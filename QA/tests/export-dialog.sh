@@ -50,7 +50,15 @@ bx OK; wait_real 1.0 "save dialog"; key ctrl+a; type_text "$VX/out.koa"; key Ret
 cmp -s "$VX/out.koa" "$VX/a.koa" && pass "the file it came from, byte for byte" || is "$(qa_fsize "$VX/out.koa")" 10003 "written"
 is "$(cat "$XD")" "EXPD 0" "the dialog is gone"
 rm -f "$VX/out.koa"; park_mouse; key ctrl+shift+e; wait_real 1.0 "again"; is "$(qa_fsize "$VX/out.koa")" 10003 "EXPORT AGAIN"
-xopen; bx TAB_COMMON; is "$(fld 3)" PNG "COMMON"; bx TAB_TEXT; is "$(fld 3)" ANS "TEXT"
+xopen; bx TAB_COMMON; is "$(fld 3)" PNG "COMMON"
+# JPEG and GIF lose colors: the preview is the file read back, not the picture that goes in
+row() { local x y w h; read -r _ _ x y w h _ <<< "$(grep -m1 '^EXPDB FMT ' "$XD")"; click $((x + w / 6)) $((y + h * $1 / 1000)); wait_real 0.8 "format"; }
+read -r _ _ px py pw ph _ <<< "$(grep -m1 '^EXPDB PREVIEW ' "$XD")"; [[ -n "$pw" ]] || fail "no PREVIEW in the dump"
+park_mouse; snap_region $px $py $pw $ph export-look-png >/dev/null; A="$SNAP_RESULT"
+row 216; is "$(fld 3) $(grep -m1 '^EXPDS ' "$XD")" "JPG EXPDS 320 X 200, *BYTES. NO TRANSPARENCY, NOT EXACT" "JPEG: its size"
+park_mouse; snap_region $px $py $pw $ph export-look-jpg >/dev/null; B="$SNAP_RESULT"; assert_regions_differ "$A" "$B" "JPEG: the preview shows what it loses"
+row 101; is "$(fld 3) $(grep -m1 '^EXPDS ' "$XD")" "GIF EXPDS 320 X 200, *BYTES" "GIF: its size"
+ bx TAB_TEXT; is "$(fld 3)" ANS "TEXT"
 bx TAB_QB; is "$(fld 3) $(v SCREEN)" "QB-BSAVE 13" "QB"; screenshot "export-qb"
 bx SAVE; wait_real 0.8 "name"; key ctrl+a; type_text "QA ONE"; key Return Return; wait_real 0.8 "saved"; is "$(grep -m1 '^EXPDP ' "$XD")" "EXPDP QA ONE" "a preset"
 bx TAB_USER; is "$(grep -m1 '^EXPD 1 ' "$XD")" "EXPD 1 USER *" "USER"; screenshot "export-user"

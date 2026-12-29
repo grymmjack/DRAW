@@ -31,7 +31,7 @@ A picture you made from a SYSTEMS preset remembers its machine, so EXPORT opens 
 | **INTO** | A file, or a disk image with the file on it: `.d64` for the C=64, `.dsk` (DOS 3.3) for the Apple ][, `.dsk` for the Amstrad CPC, `.ssd` for the BBC Micro. |
 | **VERIFY** | Reads the file back and compares every pixel. |
 
-The line at the bottom gives the size, how many places lose colors and how many colors were replaced. **MARKS** outlines those places in the preview, which shows before and after split, side by side, flickering or one at a time. The wheel zooms, a middle drag pans. **B**, **W** and **T** show it on black, white or the transparency checks.
+The line at the bottom gives the size, how many places lose colors and how many colors were replaced. **MARKS** outlines those places in the preview, which shows before and after split, side by side, flickering or one at a time. For **JPEG** and **GIF** the after side is the file itself, written and read back, with its size in bytes. The wheel zooms, a middle drag pans. **B**, **W** and **T** show it on black, white or the transparency checks.
 
 **CLASH LAYER** closes the dialog and draws the marks on a layer named CLASHES over your picture, so you can go from one to the next and repaint. EXPORT leaves that layer out, and the button draws it afresh each time. Delete it when you are done.
 
