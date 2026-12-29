@@ -67,7 +67,8 @@ grep -q '^VECS 1 ' "$VX_DUMP" && pass "a second click: rotate + skew handles" ||
 screenshot "vector-arrow-turn"
 read -r HX HY <<< "$(hnd VECH 1)"; drag $HX $HY $(( HX + D )) $HY; wait_for 0.6 "skewed"; vx_settle; wbox 1 "20 40 80 60" "the top handle skews"
 undo; at 40 50; CX=$AX; CY=$AY; read -r HX HY <<< "$(hnd VECH 2)"
-with_mods shift drag $HX $HY $(( CX - (HY - CY) )) $(( CY + (HX - CX) )); wait_for 0.6 "turned"; vx_settle; wbox 1 "30 30 50 70" "a corner turns it (Shift: 15 degree steps)"
+at 140 150; ZX=$(( AX - CX )); ZY=$(( AY - CY )) # (100 canvas pixels each way: --new vga shows them taller than wide)
+with_mods shift drag $HX $HY $(( CX - (HY - CY) * ZX / ZY )) $(( CY + (HX - CX) * ZY / ZX )); wait_for 0.6 "turned"; vx_settle; wbox 1 "30 30 50 70" "a corner turns it (Shift: 15 degree steps)"
 undo
 key ctrl+c; wait_for 0.5 "copy"; at 100 120; hover $AX $AY; key ctrl+v; wait_for 0.8 "paste"; vx_settle
 [[ "$(vx_objs)" == 7 ]] && wbox 7 "80 110 120 130" "Ctrl+C, Ctrl+V: at the pointer" || fail "paste: $(vx_objs) objects"
