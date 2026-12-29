@@ -3,6 +3,7 @@
 # marquee-ants-look.sh - QA test: a selection's outline in your own two colors, 1 to 3 px wide
 #   (Rick 2026-12-27: "for marching ants - can we have custom colors ? ... and maybe a px width option")
 #   cfg ANTS_COLOR_1 / _2 / ANTS_WIDTH, Settings > GRID > SELECTION OUTLINE, always outside the selected px
+# QA-DISPLAY-SCALE: 2
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE DISPLAY_SCALE=2 GRID_SHOW=FALSE ANTS_COLOR_1=FF00FF ANTS_COLOR_2=00FFFF ANTS_WIDTH=3
 # QA-LAUNCH: self
 # =============================================================================

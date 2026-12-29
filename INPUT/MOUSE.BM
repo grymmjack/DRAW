@@ -20,6 +20,18 @@ END FUNCTION
 
 
 ''
+' Where the pointer is on the canvas for something drawn round it (a brush's ring, a line to the
+' pointer): MOUSE.X / .Y stop at the edge of the canvas (+ apron), these go on with the pointer.
+' A position somebody set after that (a snapped point) is kept.
+FUNCTION MOUSE_seen_x% ()
+    IF MOUSE.X% = MOUSE.HELD_X% THEN MOUSE_seen_x% = MOUSE.FREE_X% ELSE MOUSE_seen_x% = MOUSE.X%
+END FUNCTION
+FUNCTION MOUSE_seen_y% ()
+    IF MOUSE.Y% = MOUSE.HELD_Y% THEN MOUSE_seen_y% = MOUSE.FREE_Y% ELSE MOUSE_seen_y% = MOUSE.Y%
+END FUNCTION
+
+
+''
 ' Returns TRUE if the given tool is allowed to operate in the apron region
 ' (off-canvas extended buffer). When CFG.APRON_ENABLED is FALSE or the active
 ' tool is not in this whitelist, mouse coords are clamped to canvas bounds
@@ -263,6 +275,7 @@ SUB MOUSE_drain_update_state (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS I
             tilt_accum% = 0
         END IF
     $END IF
+    WALK_wheel wheel_delta% ' (a walkthrough being recorded, TOOLS/WALK: here, for the panels use it up)
     IF DEV_MODE% THEN
         IF wheel_delta% <> 0 THEN INPUTS_log "[WHEEL] v=" + _TRIM$(STR$(wheel_delta%)) + " at " + _TRIM$(STR$(MOUSE_px%(_MOUSEX) \ SCRN.displayScale%)) + "," + _TRIM$(STR$(MOUSE_px%(_MOUSEY) \ SCRN.displayScale%)) + _IIF(MODIFIERS.shift%, " shift", "")
         $IF MAC THEN
@@ -432,6 +445,7 @@ SUB MOUSE_drain_update_state (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS I
         END IF
     END IF
 
+    MOUSE.FREE_X% = MOUSE.X%: MOUSE.FREE_Y% = MOUSE.Y%
     ' Clamp to canvas bounds (bypass in crop mode to allow canvas-grow handles;
     ' extend into apron when current tool is apron-whitelisted).
     IF CROP.STATE = CROP_STATE_ACTIVE THEN
@@ -450,6 +464,8 @@ SUB MOUSE_drain_update_state (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS I
         IF MOUSE.X% >= SCRN.canvasW& THEN MOUSE.X% = SCRN.canvasW& - 1
         IF MOUSE.Y% >= SCRN.canvasH& THEN MOUSE.Y% = SCRN.canvasH& - 1
     END IF
+
+    MOUSE.HELD_X% = MOUSE.X%: MOUSE.HELD_Y% = MOUSE.Y%
 
     ' This frame's in-between pointer positions, as canvas points (the brush draws through them)
     MOUSE_smp_map dx%, dy%, rawX%, rawY%
@@ -724,6 +740,7 @@ FUNCTION MOUSE_handle_refimg_reposition% ()
         wheel_delta% = wheel_delta% + _MOUSEWHEEL
         IF _MOUSEBUTTON(1) THEN b1% = TRUE
     LOOP
+    WALK_wheel wheel_delta%
     rawX% = MOUSE_px%(_MOUSEX) \ SCRN.displayScale%
     rawY% = MOUSE_px%(_MOUSEY) \ SCRN.displayScale%
     
@@ -790,6 +807,7 @@ FUNCTION MOUSE_handle_image_import% ()
         IF _MOUSEBUTTON(2) THEN drainB2% = TRUE
         IF _MOUSEBUTTON(3) THEN drainB3% = TRUE
     LOOP
+    WALK_wheel wheel_delta%
 
     ' Get current mouse state directly (not buffered)
     DIM imp_rawX AS INTEGER, imp_rawY AS INTEGER
@@ -818,6 +836,7 @@ FUNCTION MOUSE_handle_image_import% ()
     MOUSE.X% = INT((imp_rawX% - imp_dx%) / SCRN.zoom! / PXV_X!)
     MOUSE.Y% = INT((imp_rawY% - imp_dy%) / SCRN.zoom! / PXV_Y!)
 
+    MOUSE.FREE_X% = MOUSE.X%: MOUSE.FREE_Y% = MOUSE.Y%
     ' Clamp to canvas bounds (bypass in crop mode for canvas-grow handles)
     IF CROP.STATE <> CROP_STATE_ACTIVE THEN
         IF MOUSE.X% < 0 THEN MOUSE.X% = 0
@@ -825,6 +844,7 @@ FUNCTION MOUSE_handle_image_import% ()
         IF MOUSE.X% >= SCRN.canvasW& THEN MOUSE.X% = SCRN.canvasW& - 1
         IF MOUSE.Y% >= SCRN.canvasH& THEN MOUSE.Y% = SCRN.canvasH& - 1
     END IF
+    MOUSE.HELD_X% = MOUSE.X%: MOUSE.HELD_Y% = MOUSE.Y%
 
     ' Get button states: pressed during the drain OR pressed now
     MOUSE.B1% = drainB1% OR _MOUSEBUTTON(1)
@@ -2222,6 +2242,7 @@ SUB MOUSE_tool_text ()
             END IF
         END IF
         IF NOT clickHandled% THEN
+            IF VTO_click%(MOUSE.X%, MOUSE.Y%) THEN mcClickCount% = 0: EXIT SUB ' (a vector layer: a text object, TOOLS/VECTOR-WORDS)
             TEXT_start MOUSE.X%, MOUSE.Y%
             TEXT_char_mode_sync_virtual
             mcClickCount% = 1 ' Reset on new empty text start
@@ -4738,9 +4759,9 @@ SUB WHEEL_dispatch_canvas (actionId AS INTEGER)
         CASE 0
             ' unbound — nothing
         CASE 406
-            WHEEL_zoom_at_cursor -1 ' Zoom In
+            WALK_did 406: WHEEL_zoom_at_cursor -1 ' Zoom In
         CASE 407
-            WHEEL_zoom_at_cursor 0  ' Zoom Out
+            WALK_did 407: WHEEL_zoom_at_cursor 0  ' Zoom Out
         CASE 601
             IF WHEEL_sizes% THEN CMD_execute_action 601
         CASE 602

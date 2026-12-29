@@ -36,6 +36,11 @@ k t; cl 126 306; is "$(st 7)" 1 "a click with the Text tool: typing"
 type_text "Hello"; wait_for 0.5 "typed"; vx_settle; is "$(art 15)" '..........Hello.........................' "text in cells"; screenshot "teletext-text"
 key Escape; wait_for 0.5 "Escape"; vx_settle; is "$(st 7)" 0 "Escape ends it"; is "$(codes 15)" '*48656C6C6F*' "its letters in the codes"
 k ctrl+z; is "$(art 15)" "$dots" "one step for the word"
+info "--- big letters ---"
+press BIG; is "$(v BIG)" 1 "BIG LETTERS"; k t; cl 126 306; type_text "ab"; wait_for 0.5 "typed"; vx_settle
+is "$(art 15)" '..........#######*' "two letters of sixels"; is "$(art 17)" '..........#######*' "three rows high"; is "$(art 18)" "$dots" "and no more"; screenshot "teletext-big"
+key BackSpace; wait_for 0.4 "Backspace"; vx_settle; is "$(art 16)" '..........####..........................' "Backspace: the b is gone"
+key Escape; wait_for 0.5 "Escape"; vx_settle; k ctrl+z; is "$(art 16)" "$dots" "one step"; press BIG; is "$(v BIG)" 0 "off again"
 info "--- by hand ---"
 press MODE; read -r _ _ X Y W H <<< "$(grep -m1 '^LPPB MODE ' "$VX_DUMP")"; click $((X + W / 2)) $((Y + H + 6 + H / 2 + H / 2)); wait_for 0.6 "CODES"; vx_settle
 is "$(v MODE)" CODES "EDIT: CODES"; is "$(st 4)" 1 "the codes are by hand"

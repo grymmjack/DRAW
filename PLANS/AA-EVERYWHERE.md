@@ -2,7 +2,7 @@
 
 Rick, 2026-12-27: "when that AA button is on in toolbox, EVERYTHING, i mean EVERYTHING gets AA if
 it's off nope ... like mesh warp, resize, scale, all the effects, etc. etc."
-Task AAEV, branch `aa-everywhere`. Rick 2026-12-27: "go with your picks, start on the switch". Status: **step 1 built** (`TOOLS/AA`).
+Task AAEV, branch `aa-everywhere`. Rick 2026-12-27: "go with your picks, start on the switch". Status: **all seven steps built and in main** (2026-12-27).
 
 ## Decided (Rick, 2026-12-27)
 

@@ -1,0 +1,328 @@
+''
+' DRAW - TOOLS/VECTOR-WORDS.BM
+' =============================================================================
+' Text objects on a vector layer (VTO_). See VECTOR-WORDS.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+' =============================================================================
+' WHAT IT SAYS
+' =============================================================================
+
+FUNCTION VTO_is% (i AS LONG)
+    IF i < 1 _ORELSE i > VEC_N THEN EXIT FUNCTION
+    IF VEC_O(i).kind = VEC_SMART THEN VTO_is% = (LEFT$(VEC_O(i).nm2, 5) = "text ")
+END FUNCTION
+
+''
+' Words as they stand in nm2, and back.
+FUNCTION VTO_pack$ (t AS STRING)
+    DIM i AS LONG, r AS STRING
+    FOR i = 1 TO LEN(t)
+        SELECT CASE ASC(t, i)
+            CASE 10: r = r + "\n"
+            CASE 92: r = r + "\\"
+            CASE IS >= 32: r = r + MID$(t, i, 1)
+        END SELECT
+    NEXT i
+    VTO_pack$ = r
+END FUNCTION
+
+FUNCTION VTO_unpack$ (t AS STRING)
+    DIM i AS LONG, r AS STRING, c AS STRING
+    FOR i = 1 TO LEN(t)
+        c = MID$(t, i, 1)
+        IF c = "\" THEN i = i + 1: c = MID$(t, i, 1): IF c = "n" THEN c = CHR$(10)
+        r = r + c
+    NEXT i
+    VTO_unpack$ = r
+END FUNCTION
+
+''
+' The parts of nm2: its five signs, font, words (UTF-8).
+SUB VTO_read (nm2 AS STRING, st AS STRING, fnt AS STRING, words AS STRING)
+    DIM p AS LONG, q AS LONG
+    st = "00000": fnt = "": words = ""
+    p = INSTR(nm2, "|"): IF p = 0 THEN EXIT SUB
+    st = LEFT$(MID$(nm2, 6, p - 6) + "00000", 5)
+    q = INSTR(p + 1, nm2, "|"): IF q = 0 THEN EXIT SUB
+    fnt = MID$(nm2, p + 1, q - p - 1): words = VTO_unpack$(MID$(nm2, q + 1))
+END SUB
+
+SUB VTO_write (i AS LONG, st AS STRING, fnt AS STRING, words AS STRING)
+    DIM p AS LONG
+    VEC_O(i).nm2 = "text " + st + "|" + fnt + "|" + VTO_pack$(words)
+    p = INSTR(words + CHR$(10), CHR$(10))
+    VEC_O(i).nm = LEFT$(_TRIM$(UXW_437$(LEFT$(words, p - 1))), 40)
+END SUB
+
+''
+' TRUE: font f can be a text object's (its letters are one color).
+FUNCTION VTO_font_ok% (f AS LONG)
+    IF f < 0 _ORELSE f >= FONT_LIST_COUNT% THEN EXIT FUNCTION
+    VTO_font_ok% = (FONT_LIST(f).isTdfFont = 0 _ANDALSO FONT_LIST(f).isColorBitmapFont = 0)
+END FUNCTION
+
+' =============================================================================
+' ITS OUTLINES
+' =============================================================================
+
+''
+' Object i's nodes from its words. FALSE = its font is not here, or nothing to see: it stays as it is.
+FUNCTION VTO_bake% (i AS LONG)
+    DIM st AS STRING, fnt AS STRING, w AS STRING, f AS INTEGER, t AS INTEGER, sz AS INTEGER, img AS LONG, p AS LONG, n AS INTEGER, k AS VTX_CELL, tap AS STRING, d AS STRING, th AS LONG, y AS LONG, c AS INTEGER, mw AS INTEGER, mh AS INTEGER, fh AS LONG
+    VTO_read VEC_O(i).nm2, st, fnt, w: w = UXW_437$(w)
+    FONT_LIST_scan
+    f = FONT_LIST_find_by_name%(fnt)
+    IF VTO_font_ok%(f) = 0 THEN STATUS_flash "THE FONT OF THIS TEXT IS NOT HERE: " + UCASE$(fnt): EXIT FUNCTION
+    IF LEN(_TRIM$(w)) = 0 THEN EXIT FUNCTION
+    t = TEXT_LAYER_alloc%: IF t = 0 THEN STATUS_flash "TOO MANY TEXT LAYERS": EXIT FUNCTION
+    sz = _MAX(4, _MIN(500, CINT(VEC_O(i).p5)))
+    TEXT_LAYER_DATA(t).startX = 0: TEXT_LAYER_DATA(t).startY = 0: TEXT_LAYER_DATA(t).fontIdx = f: TEXT_LAYER_DATA(t).fontSize = sz
+    TEXT_LAYER_DATA(t).monospace = 0: TEXT_LAYER_DATA(t).antialias = -1: TEXT_LAYER_DATA(t).alignment = VAL(MID$(st, 5, 1))
+    IF FONT_LIST(f).isBuiltIn THEN
+        mh = FONT_LIST(f).builtInHandle
+    ELSEIF FONT_LIST(f).isBitmapFont THEN
+        mh = _IIF(FONT_LIST(f).bitmapGlyphH < 1, 16, FONT_LIST(f).bitmapGlyphH)
+    ELSEIF TEXT_LAYER_measure_char%(f, sz, FONT_STYLE_REGULAR$, 0, -1, "M", mw, mh, fh) = 0 THEN
+        mh = sz
+    END IF
+    TEXT_LAYER_DATA(t).defaultLeading = mh
+    FOR p = 1 TO _MIN(LEN(w), VTO_MAX)
+        IF ASC(w, p) = 10 THEN IF TEXT_LAYER_DATA(t).lineCount >= TEXT_LAYER_MAX_LINES THEN EXIT FOR
+        TL_CHAR(t, n) = MID$(w, p, 1): TL_FG(t, n) = _RGB32(255, 255, 255): TL_FONT_IDX(t, n) = f: TL_FONT_SIZE(t, n) = sz
+        TL_BOLD(t, n) = -VAL(MID$(st, 1, 1)): TL_ITALIC(t, n) = -VAL(MID$(st, 2, 1))
+        n = n + 1
+        IF ASC(w, p) = 10 THEN TL_LINE_BREAK(t, TEXT_LAYER_DATA(t).lineCount) = n: TEXT_LAYER_DATA(t).lineCount = TEXT_LAYER_DATA(t).lineCount + 1
+    NEXT p
+    TEXT_LAYER_DATA(t).charCount = n
+    img = _NEWIMAGE(1, 1, 32)
+    IF img < -1 THEN
+        TL_TAP_ON = -1: TL_TAP = "": TEXT_LAYER_render t, img, 0, 0: TL_TAP_ON = 0
+        SAFE_FREEIMAGE img: tap = TL_TAP: TL_TAP = ""
+    END IF
+    FOR p = 1 TO LEN(tap) - 1 STEP VTX_CELL_SZ
+        VTX_get tap, p, k
+        d = d + VTX_glyph$(t, k)
+        th = _MAX(1, k.h \ 12)
+        FOR c = 3 TO 4 ' (the line under it, the one through it: where a text layer has them)
+            IF MID$(st, c, 1) = "1" THEN
+                y = _IIF(c = 4, k.y + k.h \ 2 - th \ 2, _MAX(k.y, k.y + k.h - 1 - th))
+                d = d + VTX_rect$(k.x, y, k.x + k.w + k.bold, y + th)
+            END IF
+        NEXT c
+    NEXT p
+    TEXT_LAYER_free t
+    IF LEN(d) = 0 THEN EXIT FUNCTION
+    VEC_d_read d: IF VEC_NC < 2 THEN EXIT FUNCTION
+    FOR p = 1 TO VEC_NC
+        VEC_ND(p).x = VEC_ND(p).x + VEC_O(i).p1: VEC_ND(p).ix = VEC_ND(p).ix + VEC_O(i).p1: VEC_ND(p).ox = VEC_ND(p).ox + VEC_O(i).p1
+        VEC_ND(p).y = VEC_ND(p).y + VEC_O(i).p2: VEC_ND(p).iy = VEC_ND(p).iy + VEC_O(i).p2: VEC_ND(p).oy = VEC_ND(p).oy + VEC_O(i).p2
+    NEXT p
+    VSH_place i
+    VTO_bake% = -1
+END FUNCTION
+
+' =============================================================================
+' MADE AND CHANGED
+' =============================================================================
+
+''
+' The Text tool's click at x, y (canvas) on a vector layer: the text object there, or a new one.
+' FALSE = not a vector layer, or the characters go on the grid (CHARACTER MODE): a text layer as ever.
+FUNCTION VTO_click% (x AS INTEGER, y AS INTEGER)
+    DIM h AS LONG, i AS LONG
+    IF VECX_is%(CURRENT_LAYER%) = 0 _ORELSE CHARMAP.useChars% <> 0 THEN EXIT FUNCTION
+    IF VECX_use%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    VTO_click% = -1
+    IF LAYERS(CURRENT_LAYER%).visible% = 0 THEN STATUS_flash "THE LAYER IS HIDDEN": EXIT FUNCTION
+    h = VECA_at&(x + .5, y + .5, 1): i = VEC_idx&(h)
+    IF VTO_is%(i) THEN VTO_ask h, x, y ELSE VTO_ask 0, x, y
+END FUNCTION
+
+''
+' The selected text object (0 = none), as its id.
+FUNCTION VTO_picked&
+    DIM i AS LONG
+    IF VECX_is%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    IF VECX_use%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    i = VECS_first&: IF VTO_is%(i) THEN VTO_picked& = VEC_O(i).id
+END FUNCTION
+
+''
+' VECT > TEXT OBJECT...
+SUB VTO_edit
+    IF VECX_is%(CURRENT_LAYER%) = 0 _ORELSE VECA.mode <> VECA_DO_NONE THEN EXIT SUB
+    VTO_ask VTO_picked&, SCRN.canvasW& \ 10, _MAX(0, SCRN.canvasH& \ 2 - TEXT_BAR.selectedSize%)
+END SUB
+
+''
+' A double-click on object i: TRUE = it is a text object, and it was asked about.
+FUNCTION VTO_dbl% (i AS LONG)
+    IF VTO_is%(i) = 0 THEN EXIT FUNCTION
+    VTO_dbl% = -1
+    VECA.mode = VECA_DO_DONE: VECA.lastT = 0
+    VTO_ask VEC_O(i).id, 0, 0
+END FUNCTION
+
+FUNCTION VTO_html$
+    DIM r AS STRING, q AS STRING
+    q = CHR$(34)
+    r = "<style>" + ARTW_css$ + " textarea { width: 100%; height: 62px; flex: 0 0 auto; margin-bottom: 6px; } .row { margin: 0 0 4px 0; } #LIST { flex: 1 1 0; min-height: 0; border: 0; padding: 0; margin: 0; } .row > .ux-number { flex: 0 0 52px; width: 52px; margin-right: 0; } .ck { margin-right: 10px; } #FIND { flex: 1 1 0; min-width: 0; }</style>"
+    r = r + "<form id='TEXT_OBJECT'><textarea name='WORDS' id='WORDS' maxlength='" + _TOSTR$(VTO_MAX) + "' placeholder='TYPE HERE' status='ENTER IS A NEW LINE, CTRL+ENTER IS OK'></textarea>"
+    r = r + ARTW_row$("SIZE", "<input type='range' id='S_SIZE' name='SIZE' min='4' max='200' step='1' value='32' status='THE LETTERS&apos; HEIGHT IN PIXELS'><input type='number' id='N_SIZE' name='SIZE' min='4' max='500' step='1' value='32'>", "", "")
+    r = r + ARTW_row$("STYLE", ARTW_check$("B", "BOLD", "FATTER LETTERS", "") + ARTW_check$("I", "ITALIC", "LEANING LETTERS", ""), "", "")
+    r = r + ARTW_row$("LINES", ARTW_check$("U", "UNDER", "A LINE UNDER IT", "") + ARTW_check$("S", "THROUGH", "A LINE THROUGH IT", ""), "", "")
+    r = r + ARTW_seg_row$("ALIGN", "ALIGN", "0|1|2", "LEFT|CENTER|RIGHT", "THE LINES START TOGETHER|EVERY LINE IN THE MIDDLE|THE LINES END TOGETHER", "", "")
+    r = r + ARTW_row$("FONT", "<input type='text' id='FIND' name='FIND' placeholder='FIND A FONT' status='ONLY THE FONTS WITH THIS IN THEIR NAME'>", "", "")
+    r = r + "<canvas id='LIST' name='LIST' width='286' height='120'></canvas>"
+    VTO_html$ = r + ARTW_foot$("OK", "KEEP IT", "THE WORDS AND STYLE AS THEY WERE", "IT KEEPS ITS WORDS: DOUBLE-CLICK CHANGES THEM") + "</form>"
+END FUNCTION
+
+''
+' The rows of the font list that have txt in their name; fnt is picked when it is among them.
+SUB VTO_fonts (txt AS STRING, fnt AS STRING)
+    DIM k AS LONG, n AS LONG, at AS LONG, t AS STRING, nm AS STRING
+    t = UCASE$(_TRIM$(txt)): at = -1
+    REDIM VTO_F(0 TO _MAX(1, FONT_LIST_COUNT%)) AS LONG
+    FOR k = 0 TO FONT_LIST_COUNT% - 1
+        IF VTO_font_ok%(k) THEN
+            nm = UCASE$(RTRIM$(FONT_LIST(k).displayName))
+            IF LEN(t) = 0 _ORELSE INSTR(nm, t) > 0 THEN
+                IF nm = UCASE$(fnt) _ANDALSO at < 0 THEN at = n
+                VTO_F(n) = k: n = n + 1
+            END IF
+        END IF
+    NEXT k
+    UXW_list_n VTO_L, n
+    IF at >= 0 THEN UXW_list_pick VTO_L, at, TRUE ELSE VTO_L.sel = -1: VTO_L.top = 0
+END SUB
+
+''
+' The form's signs: B I U S A.
+FUNCTION VTO_signs$
+    VTO_signs$ = _IIF(ARTW_on%("B"), "1", "0") + _IIF(ARTW_on%("I"), "1", "0") + _IIF(ARTW_on%("U"), "1", "0") + _IIF(ARTW_on%("S"), "1", "0") + LEFT$(UX_get$("ALIGN") + "0", 1)
+END FUNCTION
+
+SUB VTO_fill (st AS STRING, words AS STRING, sz AS INTEGER)
+    UX_set "WORDS", words: UX_set "SIZE", _TOSTR$(sz)
+    UX_set "B", _IIF(MID$(st, 1, 1) = "1", "-1", "0"): UX_set "I", _IIF(MID$(st, 2, 1) = "1", "-1", "0")
+    UX_set "U", _IIF(MID$(st, 3, 1) = "1", "-1", "0"): UX_set "S", _IIF(MID$(st, 4, 1) = "1", "-1", "0")
+    UX_set "ALIGN", MID$(st, 5, 1)
+END SUB
+
+''
+' The window: text object id of the current vector layer, or (0) a new one with its corner at x, y.
+' The canvas shows it as it is typed. One undo step.
+SUB VTO_ask (idIn AS LONG, xIn AS INTEGER, yIn AS INTEGER)
+    DIM id AS LONG, x AS INTEGER, y AS INTEGER, ctx AS DIALOG_CTX, i AS LONG, st AS STRING, fnt AS STRING, words AS STRING, sz AS INTEGER, hit AS STRING, now AS STRING, was AS STRING, d AS LONG, finding AS STRING, st0 AS STRING, f0 AS STRING, w0 AS STRING, sz0 AS INTEGER, shown AS INTEGER, k AS LONG, n AS STRING, late AS DOUBLE, secs AS DOUBLE, o0 AS VEC_OBJ, keep AS INTEGER
+    id = idIn: x = xIn: y = yIn ' (its own: they may stand in VEC_O, which moves)
+    FONT_LIST_scan
+    IF id THEN
+        i = VEC_idx&(id): IF VTO_is%(i) = 0 THEN EXIT SUB
+        VECX_begin CURRENT_LAYER%
+        VTO_read VEC_O(i).nm2, st, fnt, words: sz = VEC_O(i).p5: shown = -1
+    ELSE
+        IF VECT_start% = 0 THEN EXIT SUB
+        i = VEC_new&(VEC_SMART, 0)
+        VEC_O(i).p1 = x: VEC_O(i).p2 = y
+        IF VECT_look%(i, -1, 0, 0) = 0 THEN VECT_drop i: EXIT SUB
+        st = _IIF(TEXT_BAR.boldActive%, "1", "0") + _IIF(TEXT_BAR.italicActive%, "1", "0") + _IIF(TEXT_BAR.underlineActive%, "1", "0") + _IIF(TEXT_BAR.strikeActive%, "1", "0") + "0"
+        k = TEXT_BAR.selectedFontIdx%: IF VTO_font_ok%(k) = 0 THEN k = FONT_LIST_default_idx%("")
+        IF VTO_font_ok%(k) THEN fnt = RTRIM$(FONT_LIST(k).displayName)
+        sz = _MAX(4, TEXT_BAR.selectedSize%)
+    END IF
+    id = VEC_O(i).id: o0 = VEC_O(i): st0 = st: f0 = fnt: w0 = words: sz0 = sz
+    d = UXW_dest&
+    UXW_open ctx, VTO_html$, 304, 400, _IIF(shown, "EDIT TEXT", "NEW TEXT")
+    IF UXW.frm THEN
+        ARTW_start
+        CVW_beside ctx
+        UXW_list_init VTO_L, "LIST"
+        VTO_fill st, words, sz
+        was = STR$(sz) + st + fnt + "|" + words
+        UXW_show ctx: UXW_list_fit VTO_L: VTO_fonts "", fnt
+        UXW_focus "WORDS"
+        DO
+            DIALOG_poll_mouse ctx
+            UX_use UXW.frm: UXW.listq = (UX_box&("textarea:focus", 0) < 0) ' (in the words the arrows move the caret)
+            UXW_list_feed VTO_L, ctx
+            UXW_feed ctx
+            hit = ""
+            DO WHILE UX_poll%
+                IF UX_EVENT.kind = UX_EV_CLICK THEN hit = UCASE$(UX_EVENT.target)
+            LOOP
+            UX_use UXW.frm
+            k = UXW_list_key%(VTO_L, UXW.key) ' (Up / Down with the caret in FIND: the fonts)
+            IF UX_get$("FIND") <> finding THEN finding = UX_get$("FIND"): VTO_fonts finding, fnt
+            IF VTO_L.sel >= 0 THEN fnt = RTRIM$(FONT_LIST(VTO_F(VTO_L.sel)).displayName)
+            SELECT CASE hit
+                CASE "CANCEL": ctx.done = TRUE: ctx.result = FALSE
+                CASE "RESET": VTO_fill st0, w0, sz0: fnt = f0: UX_set "FIND", "": finding = "": VTO_fonts "", fnt
+                CASE "OK": UXW.ok = TRUE
+            END SELECT
+            words = UX_get$("WORDS"): st = VTO_signs$: sz = _MAX(4, _MIN(500, VAL(UX_get$("SIZE"))))
+            n = "": IF LEN(_TRIM$(words)) = 0 THEN n = "TYPE SOMETHING"
+            IF VTO_font_ok%(FONT_LIST_find_by_name%(fnt)) = 0 THEN n = "ITS FONT IS NOT HERE: PICK ANOTHER, OR CANCEL"
+            IF UX_get$("ERR") <> n THEN UX_set "ERR", n
+            now = STR$(sz) + st + fnt + "|" + words
+            IF now <> was THEN was = now: late = TIMER(.001)
+            IF UXW.ok _ANDALSO ctx.done = 0 THEN IF LEN(n) = 0 THEN ctx.done = TRUE: ctx.result = TRUE
+            ' (a text that takes long to draw waits until the hand stops for a moment)
+            IF late <> 0 _ANDALSO (secs < .08 _ORELSE ABS(TIMER(.001) - late) > .2 _ORELSE ctx.done <> 0) THEN
+                late = TIMER(.001)
+                IF LEN(n) = 0 THEN
+                    VEC_O(i).p5 = sz: VTO_write i, st, fnt, words
+                    IF VTO_bake%(i) THEN shown = -1
+                ELSEIF LEN(_TRIM$(words)) = 0 THEN
+                    VEC_O(i).d = "": shown = 0 ' (nothing typed: nothing there)
+                END IF
+                VTO_live i, shown
+                CVW_backdrop ctx
+                secs = ABS(TIMER(.001) - late): late = 0
+            END IF
+            UXW_draw ctx
+            _DEST ctx.imgHandle: _FONT ctx.fontH: _PRINTMODE _KEEPBACKGROUND
+            UXW_list_back VTO_L
+            FOR k = VTO_L.top TO _MIN(VTO_L.n, VTO_L.top + VTO_L.rows) - 1
+                UXW_list_text VTO_L, k, 4, RTRIM$(FONT_LIST(VTO_F(k)).displayName), UXW_list_w%(VTO_L) - 8, THEME.FILE_DIALOG_value_fg, 0
+            NEXT k
+            IF LEN(DOCK_DUMP_PATH) THEN
+                ARTW.qx = fnt + "|" + _TOSTR$(VTO_L.n) + DOCK_n$(VTO_L.sel) + DOCK_n$(VTO_L.top) + DOCK_n$(VTO_L.rowH)
+                ARTW_dump ctx, "TEXT_OBJECT", (ctx.done = 0), "WORDS|SIZE|B|I|U|S|ALIGN|FIND", "WORDS|S_SIZE|N_SIZE|B|I|U|S|ALIGN_0|ALIGN_1|ALIGN_2|FIND|LIST"
+            END IF
+            DIALOG_blit_over ctx, 0, 0, 0
+        LOOP UNTIL ctx.done
+        keep = (ctx.result <> 0 _ANDALSO shown <> 0)
+        ARTW_end
+        UXW_close ctx
+    END IF
+    UXW_dest_back d
+    IF keep _ANDALSO w0 <> "" THEN keep = (VEC_O(i).nm2 <> o0.nm2 _ORELSE VEC_O(i).p5 <> o0.p5 _ORELSE VEC_O(i).d <> o0.d)
+    IF keep THEN
+        VECA_none: i = VEC_idx&(id): VEC_O(i).sel = -1
+        IF LEN(w0) THEN
+            VECX_commit CURRENT_LAYER%, "Edit Text": HISTORY_saved_this_frame% = TRUE
+        ELSE
+            VECT_finish i, x, y, "Vector Text"
+        END IF
+        SOUND_play SND_LAYER_OP
+    ELSE
+        VECX_BEFORE = "": VECX_SRC = "" ' (read again from its text)
+        IF VECX_use%(CURRENT_LAYER%) THEN VECX_render CURRENT_LAYER%
+    END IF
+    VECD.src = VECX_SRC: VECD_NS = ""
+    BLEND_invalidate_cache: GUI_NEEDS_REDRAW% = TRUE: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' The model on the canvas as it is now; shown FALSE: without object i.
+SUB VTO_live (i AS LONG, shown AS INTEGER)
+    DIM img AS LONG, h AS INTEGER
+    h = VEC_O(i).hid: IF shown = 0 THEN VEC_O(i).hid = -1
+    img = VECX_picture&(0, SCRN.canvasW&, SCRN.canvasH&)
+    VEC_O(i).hid = h
+    IF img < -1 THEN CLAY_put_image CURRENT_LAYER%, CLAY_of%(CURRENT_LAYER%), img, 0: _FREEIMAGE img
+END SUB

@@ -53,6 +53,11 @@ sc 80 30; w "$(v COUNT)" "3 SLICES, 2 SELECTED" "two selected"; box X; (( BY < Y
 turn SCALE scroll_up; w "$(g 1 | cut -d' ' -f2) $(g 2 | cut -d' ' -f2)" "3 3" "SCALE: both"; screenshot "slice-props-two"
 press ALL; w "$(v PICKED)" "3" "ALL"; press DELETE; w "$(v COUNT)" "NO SLICES - DRAG A BOX" "DELETE"; undo; w "$(v PICKED | wc -l) $(v COUNT | cut -d, -f1)" "1 3 SLICES" "Ctrl+Z"
 k b; w "$(v COUNT)" "" "the Brush tool: the panel goes"
+# its toolbox button, right-clicked: the tool and the panel, then the panel away and back
+rc() { read -r BX BY BW BH <<< "$(awk '$1=="BTN" && $2=="toolbox" && $6=="slice" {print $7, $8, $9, $10}' "$VX_DUMP" | head -1)"; [[ -n "$BW" ]] || { fail "no Slice button"; return; }; right_click $(( BX + BW / 2 )) $(( BY + BH / 2 )); wait_for 0.6 "right-click"; vx_settle; }
+vis() { grep "^SLICE " "$VX_DUMP" | cut -d' ' -f2; dk_p layerprops; echo "$P_SHOWN" | tr -d -; }
+rc; w "$(v COUNT | cut -d, -f1) $(vis | tr '\n' ' ')" "3 SLICES 1 1 " "right-click on the Slice button: the tool, and its panel"
+rc; w "$(vis | tr '\n' ' ')" "1 0 " "again: the panel goes, the tool stays"; rc; w "$(vis | tr '\n' ' ')" "1 1 " "again: it is back"
 assert_no_crash
 
 # 4

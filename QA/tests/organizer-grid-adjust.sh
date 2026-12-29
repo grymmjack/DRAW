@@ -9,6 +9,7 @@
 #     16x12, its origin 20 mod 16, 12 mod 12 = (4,0). No tool acted (the
 #     history did not move), and the mode ends on the release.
 #  3. R-click again, drag part way, Esc: the grid is back as it was.
+#  4. M-click the button: the size is the default (10x10) again, origin and shown / hidden stay.
 # It used to do nothing on a R-click (the drag painted with the brush).
 #
 # Dump: GRID w h originX originY show adjusting | HIST cur count |
@@ -62,5 +63,11 @@ mouse_down "$(sx 40)" "$(sy 40)"; sleep 0.1; hover "$(sx 50)" "$(sy 47)"; sleep 
 key Escape; sleep 0.2; mouse_up; wait_for 0.4 "esc"
 dk_park; grid
 (( G_W == 16 && G_H == 12 && G_X == 4 && G_Y == 0 && G_ADJ == 0 )) && pass "Esc puts the grid back (16x12 at 4,0)" || fail "after Esc: ${G_W}x$G_H at $G_X,$G_Y adjusting $G_ADJ"
+
+# -- 4: M-click: the default size --
+S1=$G_SHOW; hist; C1=$H_CNT
+middle_click "$GBX" "$GBY"; wait_for 0.4 "default size"; dk_park; grid; hist
+(( G_W == 10 && G_H == 10 )) && pass "M-click: the default size, 10x10" || fail "M-click: ${G_W}x$G_H (want 10x10)"
+(( G_X == 4 && G_Y == 0 && G_SHOW == S1 && H_CNT == C1 )) && pass "... its origin and whether it shows stay" || fail "M-click: origin $G_X,$G_Y show $G_SHOW (was $S1) history $C1 -> $H_CNT"
 assert_no_crash
 rm -rf "$GA_DIR"

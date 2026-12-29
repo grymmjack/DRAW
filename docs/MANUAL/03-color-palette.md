@@ -15,6 +15,7 @@ The palette strip (along the bottom of the screen unless you move it) is the fas
 | Swap FG and BG | `X` |
 | Reset to white FG / black BG | *Palette menu → Default Colors* |
 | Set BG to transparent | `Shift+Delete` |
+| Transparency grid's colors back to default | Middle-click the **X** chip in the status bar |
 | Scroll the palette strip | Mouse wheel over strip |
 | Fast-scroll 32 colors at a time | `Shift` + Mouse wheel |
 | Strip size: max rows, max columns, chip height, chip width | Right-click a blank part of the strip (no color) |

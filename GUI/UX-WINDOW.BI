@@ -33,9 +33,12 @@ TYPE UXW_OBJ
     keysq  AS INTEGER ' TRUE: every key that types something is the owner's while no field has the keyboard
     listq  AS INTEGER ' TRUE: Up / Down / PgUp / PgDn are the owner's (a list), also while a text field has the keyboard
     scale  AS INTEGER ' set before UXW_open: the window's own scale (0 = the dialogs')
+    fit    AS INTEGER ' TRUE until it is drawn the first time: then it grows by what does not fit
+    over   AS INTEGER ' form px that did not fit even so (then it has a scrollbar)
     ok     AS INTEGER ' TRUE in the frame Enter / #OK said OK (the owner checks, then closes)
 END TYPE
 DIM SHARED UXW AS UXW_OBJ
+DIM SHARED UXW_TALL AS STRING ' QA: UXWT px-it-grew-by px-that-did-not-fit TITLE, a line for each window opened
 DIM SHARED UXW_ENTER_DOWN AS INTEGER ' not 0: the Enter that did something is still held, its repeats do nothing (1 = let go in this frame)
 DIM SHARED UXW_ENTER_T AS DOUBLE ' after a value box closed: -1, then TIMER at the first frame of the window under it (DIALOG_blit_over). Until 0.25 s later Enter is the tail of a double one, not OK there
 DIM SHARED UXW_MORE AS INTEGER ' TRUE round a UXW_enter% call: the window has a second form with fields

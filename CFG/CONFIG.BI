@@ -712,6 +712,8 @@ TYPE DRAW_CONFIG
     DRAW_STRING_PANEL_SCALE         AS SINGLE         ' its own Scale (0 = the UI Scale)
     CODE_VIEW_PANEL                 AS INTEGER        ' TRUE = View > Inspector: CODE MODE's panel (GUI/CODE-VIEW)
     CODE_VIEW_PANEL_SCALE           AS SINGLE         ' its own Scale (0 = the UI Scale)
+    TEXTMODE_BIG_FONT               AS STRING         ' big letters (TOOLS/TM-BIG): the 8 x 8 font they are, "" = the C=64's
+    TEXTMODE_BIG_TWO                AS INTEGER        ' TRUE = their top half in FG, the bottom half in BG
     TEXTMODE_HELP                   AS INTEGER        ' TRUE = TEXTMODE HELP is open (GUI/TEXTMODE-HELP)
     TEXTMODE_HELP_PLACED            AS INTEGER        ' TRUE = the user moved / sized it: it opens there (FALSE: as large as it needs, over the canvas)
     TEXTMODE_HELP_SCALE             AS SINGLE         ' its own Scale (0 = the UI Scale)
@@ -764,6 +766,26 @@ TYPE DRAW_CONFIG
     RETOUCH_REACH                   AS INTEGER        ' SCRAMBLE: 1-32 px
     RIP_FILL                        AS INTEGER        ' RIP layers: the fill pattern, 0 - 11 (1 = solid)
     RIP_LINE                        AS INTEGER        ' ... the line style, 0 - 3 (0 = solid)
+    WALK_AREA                       AS INTEGER        ' a walkthrough records 0 the whole window, 1 the canvas (TOOLS/WALK)
+    WALK_FPS                        AS INTEGER        ' ... at most this many pictures a second (15 30 60)
+    WALK_COUNTDOWN                  AS INTEGER        ' ... starts after 0, 3 or 5 seconds
+    WALK_HOLD_FILES                 AS INTEGER        ' ... TRUE: nothing is recorded while OPEN / SAVE is up
+    WALK_ALL_KEYS                   AS INTEGER        ' ... TRUE: the letters that are typed are kept too
+    WALK_SHOW                       AS INTEGER        ' what is shown on a walkthrough: 1 pointer + 2 keys + 4 mouse buttons + 8 pen (TOOLS/WALK-SHOW)
+    WALK_PLACE                      AS INTEGER        ' ... in which corner of the canvas: 1 right + 2 bottom
+    WALK_KEYS_LOOK                  AS STRING         ' ... how its boxes for keys, mouse and pen look (TOOLS/WALK-LOOK.BI)
+    WALK_BUBBLE_LOOK                AS STRING         ' ... how the next new speech bubble looks
+    WALK_HALO                       AS STRING         ' ... the spot of color round its pointer (TOOLS/WALK-SHOW.BI)
+    WALK_SNAP                       AS INTEGER        ' its time line: what is dragged sticks to its neighbours - 0 no, 1 in the same row, 2 in all
+    WALK_ZOOM                       AS STRING         ' ... moves in on what is drawn: new recordings by themselves or not | how near | glide | stays | together | at a bubble (TOOLS/WALK-ZOOM.BI)
+    WALK_LIVE                       AS INTEGER        ' ... on DRAW's own window too: 0 off, 1 keys, 2 keys + pen, 3 all
+    WALK_VIDEO_FORMAT               AS INTEGER        ' SAVE VIDEO: 0 = MP4, 1 = WEBM, 2 = GIF, 3 = PNG frames
+    WALK_VIDEO_SIZE                 AS INTEGER        ' SAVE VIDEO: 0 = fits 1280 x 720, 1 = fits 1920 x 1080, 2 = as recorded, 3 = sharp (a dot of DRAW's = 2 x 2 px)
+    WALK_VIDEO_QUALITY              AS INTEGER        ' SAVE VIDEO: 0 small, 1 good, 2 best
+    WALK_VIDEO_STILL                AS INTEGER        ' SAVE VIDEO: where nothing happens for 2 seconds: 0 = keep it, 1 = one second of it, 2 = cut it out
+    WALK_VIDEO_SHOW                 AS INTEGER        ' SAVE VIDEO: TRUE = its window shows the picture it is at (slower), FALSE = only the bar
+    WALK_VIDEO_BEEP                 AS INTEGER        ' SAVE VIDEO: TRUE = a beep when it is done
+    WALK_FFMPEG                     AS STRING         ' the ffmpeg SAVE VIDEO runs ("" = found on its own, NONE = as if there were none)
     MODEM_BAUD                      AS LONG           ' the modem preview's speed (0 = all at once; TOOLS/MODEM)
     MODEM_COMPRESSION               AS INTEGER        ' ... a compressing modem's, up to 4 times it
     MODEM_LOOP                      AS INTEGER        ' ... starts over at the end

@@ -72,7 +72,7 @@ FUNCTION ARTW_row$ (lb AS STRING, inner AS STRING, cond AS STRING, show AS STRIN
 END FUNCTION
 
 ''
-' Joined buttons: value n, vals / labels / hints "a|b|c", dis "01" = the second greyed. Ids n_VALUE.
+' Joined buttons: value n, vals / labels / hints "a|b|c", dis "01" = the second greyed (by an enable-if too: the row's own would light it again). Ids n_VALUE.
 FUNCTION ARTW_seg$ (n AS STRING, vals AS STRING, labels AS STRING, hints AS STRING, dis AS STRING)
     DIM r AS STRING, i AS INTEGER, v AS STRING, q AS STRING, t AS STRING
     q = CHR$(34)
@@ -81,7 +81,7 @@ FUNCTION ARTW_seg$ (n AS STRING, vals AS STRING, labels AS STRING, hints AS STRI
         i = i + 1: v = EXPL_item$(vals, i)
         IF LEN(v) = 0 THEN EXIT DO
         t = EXPL_item$(hints, i): IF LEN(t) = 0 THEN t = EXPL_item$(hints, 1)
-        r = r + "<button id='" + n + "_" + v + "' value='" + v + "'" + _IIF(MID$(dis, i, 1) = "1", " disabled", "") + " status=" + q + t + q + ">" + EXPL_item$(labels, i) + "</button>"
+        r = r + "<button id='" + n + "_" + v + "' value='" + v + "'" + _IIF(MID$(dis, i, 1) = "1", " disabled enable-if='0 = 1'", "") + " status=" + q + t + q + ">" + EXPL_item$(labels, i) + "</button>"
     LOOP
     ARTW_seg$ = r + "</div>"
 END FUNCTION
@@ -333,7 +333,7 @@ FUNCTION ARTW_player% ()
     IF ARTW.span > 0 THEN s = CLNG(ARTW.t / ARTW.span * 1000) ELSE s = 0
     IF s <> ARTW.seek THEN ARTW.seek = s: ARTW_put "SEEK", _TOSTR$(s)
     ARTW_put "PLAYING", _IIF(ARTW.playing, "1", "0")
-    ARTW_put "TIMETEXT", ARTW_secs$(ARTW.t) + " / " + ARTW_secs$(ARTW.span) + " S"
+    IF ARTW.clock THEN ARTW_put "TIMETEXT", ARTW_clock$(ARTW.t) + " / " + ARTW_clock$(ARTW.span) ELSE ARTW_put "TIMETEXT", ARTW_secs$(ARTW.t) + " / " + ARTW_secs$(ARTW.span) + " S"
     ARTW_player% = (was <> ARTW.t)
 END FUNCTION
 
@@ -357,6 +357,25 @@ FUNCTION ARTW_secs$ (ms AS DOUBLE)
     ARTW_secs$ = LEFT$(t, LEN(t) - 1) + "." + RIGHT$(t, 1)
 END FUNCTION
 
+FUNCTION ARTW_human$ (secs AS DOUBLE) ' "2 MINUTES, 30 SECONDS": in steps of 5 seconds from half a minute on, so it does not jitter
+    DIM s AS LONG, t AS STRING
+    s = _MAX(1, CLNG(secs)): IF s > 30 THEN s = CLNG(s / 5) * 5
+    IF s >= 3600 THEN
+        s = CLNG(s / 60): t = _TOSTR$(s \ 60) + _IIF(s \ 60 = 1, " HOUR", " HOURS")
+        IF s MOD 60 THEN t = t + ", " + _TOSTR$(s MOD 60) + _IIF(s MOD 60 = 1, " MINUTE", " MINUTES")
+    ELSE
+        IF s >= 60 THEN t = _TOSTR$(s \ 60) + _IIF(s \ 60 = 1, " MINUTE", " MINUTES")
+        IF s MOD 60 THEN t = t + _IIF(LEN(t), ", ", "") + _TOSTR$(s MOD 60) + _IIF(s MOD 60 = 1, " SECOND", " SECONDS")
+    END IF
+    ARTW_human$ = t
+END FUNCTION
+
+FUNCTION ARTW_clock$ (ms AS DOUBLE) ' hours:minutes:seconds.tenths
+    DIM t AS LONG
+    t = CLNG(ms / 100)
+    ARTW_clock$ = _TOSTR$(t \ 36000) + ":" + RIGHT$("0" + _TOSTR$((t \ 600) MOD 60), 2) + ":" + RIGHT$("0" + _TOSTR$((t \ 10) MOD 60), 2) + "." + _TOSTR$(t MOD 10)
+END FUNCTION
+
 SUB ARTW_show (ctx AS DIALOG_CTX)
     UXW_show ctx
     IF LEN(ARTW.focus) THEN UXW_focus ARTW.focus: ARTW.focus = ""
@@ -374,6 +393,7 @@ SUB ARTW_dump (ctx AS DIALOG_CTX, id AS STRING, isOpen AS INTEGER, names AS STRI
     IF isOpen THEN
         r = r + "ARTWE " + UX_get$("ERR") + lf
         FOR i = 1 TO 6: k = UX_get$("SUM" + _TOSTR$(i)): r = r + "ARTWS" + STR$(i) + " " + k + lf: NEXT i
+        r = r + "ARTWO" + STR$(UXW.over) + lf
         r = r + "ARTWX " + ARTW.qx + lf
         i = 1: k = EXPL_item$(names, i)
         DO WHILE LEN(k): r = r + "ARTWV " + k + "=" + UX_get$(k) + lf: i = i + 1: k = EXPL_item$(names, i): LOOP

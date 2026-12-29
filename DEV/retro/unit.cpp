@@ -41,5 +41,9 @@ int main(int c, char **v) {
     { rfm_s d = of("ORIC-TAP"); ok(rd(d, ".hrs") == "ORIC-TAP", "an Oric tape named .hrs"); size_t i = 0; while (d[i] == 22) i++; d[i + 7] = 5; ok(rd(d, ".tap") == "", "an Oric tape that is a program"); }
     { of("C64-HBM", "DITHER=FS\n"); int n = 0; for (char c : rfm.data.substr(2)) n += __builtin_popcount((uint8_t)c); ok(n > 9600 && n < 54400, "HIRES BITMAP: a photo is a mix of black and white, " + std::to_string(n) + " dots"); }
     { rfm_s d(77824, 0); d[4] = (char)0xFC; for (int i = 0; i < 320 * 30; i += 2) d[1024 + i * 8] = (char)0xFF; ok(rd(d, ".pi4") == "FALCON-PI7" && rfm.view.size() == 320u * 240 && rfm.view[0] == 0xFFFF0000u, "a Falcon picture of 320 x 240 named .pi4: " + std::to_string(rfm.view.size())); }
+    // the X16: what other programs' .bmx files are like, and the program that asks for the one beside it
+    { rfm_s d = of("X16-BMX"); ok(rd(d, ".bmx") == "X16-BMX", "BMX"); rfm_px v = rfm.view; d[12] = 32; d[13] = 0; ok(rd(d, ".bmx") == "X16-BMX" && rfm.view == v, "a BMX that says its dots begin where its colors do"); d[14] = 1; ok(rd(d, ".bmx") == "", "a packed BMX"); }
+    { rfm_s d = of("X16-PRG256", "NAME=my_pic v2\n"); ok(rfm.more.size() == 1 && rfm.more[0].first == ".bmx" && rfm.more[0].second.size() == 77344, "the .bmx beside the program"); ok(d[d.size() - 49] == 13 && !d.compare(d.size() - 48, 14, rfm_s("MY_PIC V2.BMX", 14)), "the program knows its name"); rfm.more.clear(); ok(rd(d, ".prg") == "", "the program alone: " + rfm.err); }
+    { rfm_s d = of("X16-PRG"); ok(d.size() - 2 + 0x801 <= 0x9F00, "the 16 color program ends below the X16's I/O"); }
     printf("%d passed, %d failed\n", good, bad); return bad > 0;
 }

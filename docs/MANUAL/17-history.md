@@ -128,4 +128,168 @@ The single biggest productivity unlock in DRAW is: **try things**. Symmetry, pal
 
 ---
 
+## Walkthroughs: recording the whole window
+
+Canvas recording keeps your *picture* as it grows. A walkthrough keeps *how you did it*: the
+whole DRAW window with its menus and panels, where the pointer was, what you pressed and how
+hard you pressed the pen.
+
+1. **View > WALKTHROUGH > RECORD...** (`Ctrl+Alt+W`), choose, press RECORD.
+2. Work. **REC**, the time, **PAUSE** and **STOP** are at the right end of the status bar. They are not in the recording.
+3. **STOP** (or `Ctrl+Alt+W` again). The recording opens and plays.
+
+| Row | What it does |
+|-----|--------------|
+| RECORD | WHOLE WINDOW, or CANVAS ONLY: what is between the panels |
+| FRAMES / S | the most pictures a second. Nothing is kept while nothing changes |
+| COUNT DOWN | time to get ready. `Esc` stops it |
+| SHOW LIVE | your keys (and pen, and mouse buttons) on your own screen too, for a live stream. Also **View > WALKTHROUGH > KEYS ON THE SCREEN**, without recording |
+| FILE WINDOWS | HOLD THE PICTURE: while OPEN or SAVE is up nothing is recorded, so your folders and file names stay yours |
+| TYPED TEXT | SHORTCUTS ONLY: letters you type into a text or a window are not kept as keys. What you see on the canvas is |
+
+Want to say something at this point? `Ctrl+Alt+B`, or **BUBBLE** beside PAUSE, drops a speech
+bubble where the pointer is. You write its words afterwards, in the player.
+
+The files (`.walk`) are in the folder **View > WALKTHROUGH > SHOW THE FOLDER** opens. Only the
+parts of the window that change are kept, so they stay small. If DRAW or the computer stops in
+the middle, the recording is there up to its last second.
+
+### Playing one
+
+**View > WALKTHROUGH > OPEN...** plays a recording. `Space` plays and pauses, `Left` / `Right` go one
+picture back or on, `Home` / `End` to its ends, and the bar can be dragged. Pull the window's corner
+to make it larger.
+
+The pointer looks as it did while you worked: the brush, the bucket, the hand ... (older recordings show an arrow).
+What you did is drawn on top of the picture, not into it, so you can change it whenever you like:
+
+| Row | What it does |
+|-----|--------------|
+| SHOW | POINTER with a ring at each click, KEYS with the command they ran (also `Ctrl`, `Shift` or `Alt` held by itself, and the tool you pick in the toolbox), mouse BUTTONS and wheel, PEN pressure (when one was used) |
+| PLACE | which corner of the canvas they are in |
+
+How they look is on the LOOK tab beside it: see *How it looks* below.
+
+### Bubbles, pauses and cuts
+
+Under the picture is the time line: your keys, the mouse, and what you add. Click in it to go
+there. The pictures themselves are never changed, so everything can be taken back (`Ctrl+Z`), also
+another day: it is kept in the recording.
+
+| Button | What it does |
+|--------|--------------|
+| + BUBBLE | a speech bubble here. Type its words; drag it on the picture, and its yellow point to what it is about |
+| + PAUSE | the picture stands still here. LASTS says how long |
+| CUT | takes the marked part out. A thin red line shows where; pick it and REMOVE brings the part back. This is also how to trim the start or the end |
+| FASTER | plays the marked part 2, 4, 8 or 16 times as fast |
+| REMOVE | the picked one goes (`Delete`) |
+
+**Marking a part:** drag in the TIME row. A click there takes the mark away. Drag a bubble or a
+pause along its row to move it, or its right end to make it last longer.
+
+**Zooming in:** turn the wheel over the time line and it grows where the mouse is; `Shift`+wheel, or the
+bar under the rows, moves along. `+`, `-` and `0` (all of it), or the buttons under it, do the same.
+
+**SNAP:** what you drag sticks to its neighbors when it comes near, and a yellow line shows where. SAME ROW looks only
+at its own row, ALL ROWS also at keys, clicks, cuts and the marked part, OFF at nothing.
+
+| Key, with a bubble or pause picked | Moves it by |
+|-----|--------------|
+| `Left` / `Right` | 1 frame |
+| `Shift` + `Left` / `Right` | 10 frames |
+| `Ctrl` + `Shift` + `Left` / `Right` | one second's frames |
+
+A zoom moves with them, too. With nothing picked the same keys move the play line.
+
+| Row of a bubble | What it does |
+|-----|--------------|
+| STAYS | how long it shows, its typing included |
+| TYPES | letter by letter: SLOW, NORMAL or FAST, or AT ONCE |
+| HOLD | does the picture wait? NO: it goes on. TYPING: it waits until the words are there. ALWAYS: as long as the bubble shows |
+
+A bubble without words shows only in the player, not in a video.
+
+### Zooms: nearer where you draw
+
+DRAW's window is large and what you draw is small. So the picture moves in while you draw, and out again
+afterwards. **New recordings do this by themselves**: every stroke gets a zoom, and so do three clicks or more in one
+place. Strokes soon after one another and near each other share one, and the picture stands still round all of
+them. What you do in a window, a menu or a panel never moves it. The bubbles, the pointer and the boxes for keys keep their size.
+
+They are blocks in the **ZOOM** row of the time line. Where two of them touch, the picture glides from one place to
+the other (a pan). Press one and the **ZOOM** tab opens, with **ALL OF IT**: the whole picture, and a frame round what the video shows.
+
+| To | Do this |
+|-----|--------------|
+| look at another place | drag the frame |
+| go nearer, or less near | drag a corner of the frame, or ITS ZOOM |
+| begin or end it at another time | drag the block, its start or its end; the arrow keys move it, too |
+| make one | **+ ZOOM**: here, round the pointer. Inside a zoom the picture goes on from there to a new place |
+| take one away | **REMOVE** (`Delete`) |
+
+A zoom you changed is yours: it stays as it is, and none is made by itself where you moved or removed one.
+
+| Row of the ZOOM tab | What it does |
+|-----|--------------|
+| VIEW | THE VIDEO, or ALL OF IT with the frame |
+| BY ITSELF | do new recordings get zooms? |
+| HERE | MAKE THEM HERE, for a recording that has none (all those you made before there were zooms), or TAKE THEM AWAY: your own stay |
+| NEAR | how near at most. A wide drawing is shown less near, so all of it is in view |
+| GLIDE | how long the way in, out or across takes |
+| STAYS | how long it stays near when the drawing is done |
+| TOGETHER | strokes not further apart than this share one zoom |
+| A BUBBLE | OUT IF NEEDED: all of the picture where the bubble, or what it points at, is not in view. OUT: for every bubble. STAY: a bubble changes nothing |
+
+The settings are for this recording and the next new ones. `Ctrl+Z` takes a change back, RESET brings DRAW's own.
+
+### How it looks
+
+The **LOOK** tab at the right of the player sets the font, colors and shape of the bubbles, and of the boxes for
+keys, mouse and pen. **FOR** says whose look it is: THIS BUBBLE (the picked one; with none picked, the next new
+one), ALL BUBBLES (only what you change goes to each of them) or KEYS + MOUSE.
+
+| Row | What it does |
+|-----|--------------|
+| STYLE | everything at once: DRAW, PAPER, C=64, COMIC (a cloud with dots, for a thought), NOTE (a sticky note), CAPTION, NO BOX (only letters with a line round them) |
+| SAVE AS A STYLE... | keeps this look under a name, for every recording. It then has a button of its own under OWN; DELETE... takes it away again, bubbles that have it keep it |
+| FONT | pixel letters: DRAW, 8 X 8, VGA, C=64. Normal ones: HAND, PLAIN, or FILE... for any .ttf or .otf font |
+| LETTERS | how large, in pixels of a picture 1080 high: a video looks the same at 720P and at 4K |
+| ALIGN | the lines of the words: LEFT, CENTER or RIGHT |
+| TEXT, FILL, LINE | their colors. The square opens the color window with your palette, the small ones are quick picks |
+| SOLID | how much of the picture shows through the fill |
+| WIDTH | how thick the line is; 0 = no line |
+| SHAPE | BOX, ROUND, PILL, CLOUD, NOTE or NONE |
+| TIP | how it points: a WEDGE, a LINE, DOTS, or NONE |
+| SHADOW | NONE, HARD or SOFT |
+| EDGES | SHARP is made of dots like DRAW's own window, SMOOTH is anti-aliased. A pixel font starts sharp, a normal one smooth |
+| POINTER | with KEYS + MOUSE: PLAIN, or a SPOT of color round the arrow so it is easy to find, with its own color, SOLID and SIZE |
+
+A new bubble looks like the last one you changed. The ring at a click and the bar for the pen's pressure take the
+line color of KEYS + MOUSE. `Ctrl+Z` takes a change to a bubble back; RESET sets the look that is shown back to DRAW's own.
+
+### Saving a video
+
+**SAVE VIDEO...** in the player makes a file to share. What you chose to show on top is in it.
+
+| Row | What it does |
+|-----|--------------|
+| FORMAT | **MP4** plays everywhere. **WEBM** is smaller yet, for web pages. **GIF** shows where no video does: 256 colors, 15 frames a second, a large file. **PNG FRAMES** makes a new folder with a file for every picture, for a video editor |
+| SIZE | **SHARP**: every dot of DRAW's becomes 2 x 2 pixels, so small letters stay crisp, and the file is often the smallest. 720P or 1080P: it is made to fit, never enlarged; small letters get a little soft. AS RECORDED keeps every pixel of the window |
+| QUALITY | SMALL, GOOD or BEST (MP4 and WEBM) |
+| STILL TIME | where nothing happens for more than two seconds: KEEP it, SHORTEN it to one second, or CUT OUT. A bubble or a pause is never shortened |
+| PART | ALL, or only the MARKED PART of the time line |
+| SOUND | NONE, or a SOUND FILE under it: music, or a voice you recorded (`.wav`, `.mp3`, `.ogg`, `.flac`; MP4 and WEBM). It starts with the video and fades out where the video ends |
+
+Under IT BECOMES stands about how large the file will be and how long it takes: DRAW tries it with short bits from ten
+places of the recording, a few seconds after each change.
+
+While it works a bar shows how far it is, how much is written and how long is left. **SHOW THE PICTURE WHILE IT IS MADE** puts the picture it is at into the window; off, it is done sooner. You can switch it while it works. **BEEP WHEN IT IS DONE** plays three notes at the end, so you can do something else meanwhile. **STOP** ends it and leaves nothing behind. The
+recording stays as it is, so you can save it again in another way.
+
+DRAW uses [ffmpeg](https://ffmpeg.org) when it is on your computer. Without it, Windows and macOS make the MP4
+with their own encoder; WEBM and GIF, and every video on Linux, need ffmpeg. DRAW looks for it in
+your PATH and the usual folders; `WALK_FFMPEG=` in the config names another one.
+
+---
+
 ➡️ Next: [Chapter 18 — Real-World Pixel Art Workflows](18-workflows.md)

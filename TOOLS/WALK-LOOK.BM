@@ -1,0 +1,297 @@
+$INCLUDEONCE
+' =============================================================================
+' TOOLS/WALK-LOOK.BM - the looks of a walkthrough's bubbles and boxes. See WALK-LOOK.BI.
+' =============================================================================
+
+' ----- a look as text -----
+
+FUNCTION WLL_at% (lst AS STRING, v AS STRING, dflt AS INTEGER) ' the place of v in "A|B|C", from 0
+    DIM i AS INTEGER
+    WLL_at% = dflt
+    FOR i = 1 TO 12
+        IF EXPL_item$(lst, i) = v _ANDALSO LEN(v) > 0 THEN WLL_at% = i - 1: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+FUNCTION WLL_rgb~& (h AS STRING)
+    DIM v AS _UNSIGNED LONG
+    v = VAL("&H" + h + "&"): WLL_rgb~& = _RGB32((v \ 65536) AND 255, (v \ 256) AND 255, v AND 255)
+END FUNCTION
+FUNCTION WLL_hex$ (c AS _UNSIGNED LONG)
+    WLL_hex$ = RIGHT$("00000" + HEX$(c AND &HFFFFFF), 6)
+END FUNCTION
+
+SUB WLL_parse (t AS STRING, z AS WLL_OBJ)
+    DIM s AS STRING
+    s = t: IF LEN(EXPL_item$(s, WLL_PARTS)) = 0 THEN s = WLL_BUBBLE
+    z.fontNm = EXPL_item$(s, 1): z.size = _MAX(14, _MIN(72, VAL(EXPL_item$(s, 2)))): z.align = WLL_at%(WLL_ALIGNS, EXPL_item$(s, 3), 0)
+    z.ink = WLL_rgb~&(EXPL_item$(s, 4)): z.fill = WLL_rgb~&(EXPL_item$(s, 5)): z.edge = WLL_rgb~&(EXPL_item$(s, 6))
+    z.wide = _MAX(0, _MIN(12, VAL(EXPL_item$(s, 7)))): z.solid = _MAX(20, _MIN(100, VAL(EXPL_item$(s, 8))))
+    z.shape = WLL_at%(WLL_SHAPES, EXPL_item$(s, 9), 0): z.tip = WLL_at%(WLL_TIPS, EXPL_item$(s, 10), 0)
+    z.shadow = WLL_at%(WLL_SHADOWS, EXPL_item$(s, 11), 0): z.smooth = WLL_at%(WLL_EDGES, EXPL_item$(s, 12), 0)
+END SUB
+FUNCTION WLL_text$ (z AS WLL_OBJ)
+    WLL_text$ = z.fontNm + "|" + _TOSTR$(z.size) + "|" + EXPL_item$(WLL_ALIGNS, z.align + 1) + "|" + WLL_hex$(z.ink) + "|" + WLL_hex$(z.fill) + "|" + WLL_hex$(z.edge) + "|" + _TOSTR$(z.wide) + "|" + _TOSTR$(z.solid) + _
+        "|" + EXPL_item$(WLL_SHAPES, z.shape + 1) + "|" + EXPL_item$(WLL_TIPS, z.tip + 1) + "|" + EXPL_item$(WLL_SHADOWS, z.shadow + 1) + "|" + EXPL_item$(WLL_EDGES, z.smooth + 1)
+END FUNCTION
+FUNCTION WLL_clean$ (t AS STRING, dflt AS STRING) ' from a file: what cannot be is put right
+    DIM z AS WLL_OBJ
+    IF LEN(EXPL_item$(t, WLL_PARTS)) = 0 THEN WLL_clean$ = dflt: EXIT FUNCTION
+    WLL_parse t, z: WLL_clean$ = WLL_text$(z)
+END FUNCTION
+''
+' look with what differs between a and b (looks) made as in b: one thing changed on many bubbles.
+FUNCTION WLL_change$ (look AS STRING, a AS STRING, b AS STRING)
+    DIM i AS INTEGER, r AS STRING
+    FOR i = 1 TO WLL_PARTS
+        r = r + _IIF(i > 1, "|", "") + _IIF(EXPL_item$(a, i) = EXPL_item$(b, i), EXPL_item$(look, i), EXPL_item$(b, i))
+    NEXT i
+    WLL_change$ = r
+END FUNCTION
+FUNCTION WLL_part$ (look AS STRING, n AS INTEGER, v AS STRING) ' look with its n-th thing = v
+    DIM i AS INTEGER, r AS STRING
+    FOR i = 1 TO WLL_PARTS: r = r + _IIF(i > 1, "|", "") + _IIF(i = n, v, EXPL_item$(look, i)): NEXT i
+    WLL_part$ = r
+END FUNCTION
+FUNCTION WLL_is_pixel% (nm AS STRING) ' a font made of dots
+    WLL_is_pixel% = (WLL_at%(WLL_FONTS, nm, 9) < 4)
+END FUNCTION
+
+' ----- styles -----
+
+FUNCTION WLL_style$ (nm AS STRING, forKeys AS INTEGER)
+    DIM i AS INTEGER
+    SELECT CASE nm
+        CASE "DRAW": WLL_style$ = _IIF(forKeys, WLL_KEYS, WLL_BUBBLE)
+        CASE "PAPER": WLL_style$ = "DRAW|24|LEFT|222222|FFF8DC|222222|3|100|ROUND|WEDGE|NONE|SMOOTH"
+        CASE "C=64": WLL_style$ = "C64|24|LEFT|A59AFF|40318D|A59AFF|3|100|BOX|WEDGE|NONE|SHARP"
+        CASE "COMIC": WLL_style$ = "HAND|42|CENTER|111111|FFFFFF|111111|5|100|CLOUD|DOTS|NONE|SMOOTH"
+        CASE "NOTE": WLL_style$ = "HAND|40|LEFT|3A2A00|FFE873|FFE873|0|100|NOTE|NONE|SOFT|SMOOTH"
+        CASE "CAPTION": WLL_style$ = "PLAIN|32|CENTER|FFFFFF|000000|000000|0|65|PILL|NONE|NONE|SMOOTH"
+        CASE "NO BOX": WLL_style$ = "PLAIN|40|LEFT|FFEC8B|000000|000000|6|100|NONE|LINE|NONE|SMOOTH"
+        CASE ELSE
+            FOR i = 1 TO WLL_OWN_N
+                IF WLL_OWN(i) = nm THEN WLL_style$ = WLL_OWN_LOOK(i)
+            NEXT i
+    END SELECT
+END FUNCTION
+FUNCTION WLL_dir$ ()
+    WLL_dir$ = PATHS_data$("WALKTHROUGH-STYLES")
+END FUNCTION
+FUNCTION WLL_path$ (nm AS STRING)
+    WLL_path$ = WLL_dir$ + PATHS_sep$ + nm + ".look"
+END FUNCTION
+FUNCTION WLL_read$ (f AS STRING)
+    DIM fh AS INTEGER, t AS STRING
+    IF _FILEEXISTS(f) = 0 THEN EXIT FUNCTION
+    fh = FREEFILE: OPEN f FOR BINARY ACCESS READ AS #fh
+    t = SPACE$(_MIN(2000, LOF(fh))): GET #fh, 1, t: CLOSE #fh
+    IF INSTR(t, CHR$(10)) THEN t = LEFT$(t, INSTR(t, CHR$(10)) - 1)
+    WLL_read$ = _TRIM$(t)
+END FUNCTION
+SUB WLL_own_list ()
+    DIM f AS STRING, i AS INTEGER, j AS INTEGER
+    WLL_OWN_N = 0: IF _DIREXISTS(WLL_dir$) = 0 THEN EXIT SUB
+    f = _FILES$(WLL_dir$ + PATHS_sep$ + "*.look")
+    DO WHILE LEN(f) > 0 _ANDALSO WLL_OWN_N < UBOUND(WLL_OWN)
+        IF LCASE$(RIGHT$(f, 5)) = ".look" THEN WLL_OWN_N = WLL_OWN_N + 1: WLL_OWN(WLL_OWN_N) = LEFT$(f, LEN(f) - 5)
+        f = _FILES$
+    LOOP
+    FOR i = 2 TO WLL_OWN_N: FOR j = i TO 2 STEP -1
+        IF UCASE$(WLL_OWN(j)) < UCASE$(WLL_OWN(j - 1)) THEN SWAP WLL_OWN(j), WLL_OWN(j - 1)
+    NEXT j: NEXT i
+    FOR i = 1 TO WLL_OWN_N: WLL_OWN_LOOK(i) = WLL_clean$(WLL_read$(WLL_path$(WLL_OWN(i))), WLL_BUBBLE): NEXT i
+END SUB
+FUNCTION WLL_keep% (nm AS STRING, look AS STRING) ' FALSE = it cannot be written
+    PATHS_ensure_dir WLL_dir$
+    WLL_keep% = CLAY_write_file%(WLL_path$(nm), look + CHR$(10))
+    WLL_own_list
+END FUNCTION
+''
+' Which style the look is: an own one's name (first: one saved from a built-in can be deleted), a built-in's, "" = none.
+FUNCTION WLL_which$ (look AS STRING, forKeys AS INTEGER)
+    DIM i AS INTEGER
+    FOR i = 1 TO WLL_OWN_N
+        IF WLL_OWN_LOOK(i) = look THEN WLL_which$ = WLL_OWN(i): EXIT FUNCTION
+    NEXT i
+    FOR i = 1 TO 7
+        IF WLL_style$(EXPL_item$(WLL_STYLES, i), forKeys) = look THEN WLL_which$ = EXPL_item$(WLL_STYLES, i): EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+' ----- in use -----
+
+''
+' look for a picture ph high: WLL what it says, WLL_NOW its font and measures, the native part set.
+SUB WLL_use (look AS STRING, ph AS LONG)
+    DIM k AS STRING, px AS LONG, m AS INTEGER, d AS LONG
+    k = look + STR$(ph)
+    IF WLL_NOW.was <> k THEN
+        WLL_NOW.was = k: WLL_parse look, WLL
+        m = _MAX(1, CINT(ph / 360)): px = _MAX(6, CINT(WLL.size * ph / 1080))
+        WLL_NOW.fk = 1
+        SELECT CASE WLL.fontNm
+            CASE "DRAW": WLL_NOW.fnt = 0
+            CASE "8X8": WLL_NOW.fnt = 8
+            CASE "VGA": WLL_NOW.fnt = 16
+            CASE "C64": WLL_NOW.fnt = WLL_font&("ASSETS/FONTS/COMPUTERS/C64_Pro_v1.0-STYLE.ttf", 8, TRUE)
+            CASE ELSE
+                IF WLL.smooth = 0 THEN WLL_NOW.fk = m: px = _MAX(6, px \ m)
+                WLL_NOW.fnt = WLL_font&(WLL_font_file$(WLL.fontNm), px, WLL.smooth = 0)
+        END SELECT
+        IF WLL_NOW.fnt = 0 THEN WLL_NOW.fnt = _IIF(STATUS_FONT& > 0, STATUS_FONT&, 8)
+        IF WLL_NOW.img >= -1 THEN WLL_NOW.img = _NEWIMAGE(64, 16, 32)
+        d = _DEST: _DEST WLL_NOW.img: _FONT WLL_NOW.fnt: WLL_NOW.fh = _MAX(1, _FONTHEIGHT): _FONT 8: _DEST d
+        IF WLL_is_pixel%(WLL.fontNm) _ORELSE WLL_NOW.fnt = STATUS_FONT& _ORELSE WLL_NOW.fnt = 8 THEN
+            WLL_NOW.fk = _MAX(1, CINT(px / WLL_NOW.fh)): WLL_NOW.dot = WLL_NOW.fk: WLL_NOW.lh = WLL_NOW.fh + 1
+        ELSE
+            WLL_NOW.dot = WLL_NOW.fk: WLL_NOW.lh = WLL_NOW.fh
+        END IF
+        IF WLL.smooth THEN WLL_NOW.dot = 1
+        WLL_NOW.u = _MAX(1, WLL_NOW.fh * WLL_NOW.fk / 8): IF WLL.smooth = 0 THEN WLL_NOW.u = WLL_dots&(WLL_NOW.u)
+        WLL_NOW.ln = WLL.wide * ph / 1080
+        IF WLL.smooth = 0 _ANDALSO WLL.wide > 0 THEN WLL_NOW.ln = WLL_dots&(WLL_NOW.ln)
+    END IF
+    wbx_look WLL.shape, WLL.tip, WLL.shadow, WLL.smooth, WLL_NOW.dot, WLL_NOW.u, WLL_NOW.ln, WLL.fill, WLL.edge, WLL.solid
+END SUB
+FUNCTION WLL_dots& (v AS SINGLE) ' the nearest whole dots, at least one
+    WLL_dots& = _MAX(1, CLNG(v / WLL_NOW.dot)) * WLL_NOW.dot
+END FUNCTION
+FUNCTION WLL_up& (v AS SINGLE) ' ... enough of them
+    WLL_up& = -INT(-v / WLL_NOW.dot) * WLL_NOW.dot
+END FUNCTION
+FUNCTION WLL_font_file$ (nm AS STRING)
+    SELECT CASE nm
+        CASE "HAND": WLL_font_file$ = "ASSETS/FONTS/PLAIN/Patrick Hand.ttf"
+        CASE "PLAIN": WLL_font_file$ = "ASSETS/FONTS/PLAIN/Atkinson Hyperlegible Bold.ttf"
+        CASE ELSE: WLL_font_file$ = nm
+    END SELECT
+END FUNCTION
+''
+' A font file px high, loaded once. 0 = it is not there or no font.
+FUNCTION WLL_font& (f AS STRING, px AS LONG, dots AS INTEGER)
+    DIM k AS STRING, i AS INTEGER, h AS LONG
+    k = f + STR$(px) + STR$(dots)
+    FOR i = 1 TO UBOUND(WLL_F)
+        IF WLL_F(i).k = k THEN WLL_font& = WLL_F(i).h: EXIT FUNCTION
+    NEXT i
+    IF _FILEEXISTS(f) THEN h = _LOADFONT(f, px, _IIF(dots, "DONTBLEND", "")): IF h < 1 THEN h = 0
+    WLL_FN = WLL_FN MOD UBOUND(WLL_F) + 1
+    IF WLL_F(WLL_FN).h > 0 THEN _FREEFONT WLL_F(WLL_FN).h ' (no picture keeps one set)
+    WLL_F(WLL_FN).k = k: WLL_F(WLL_FN).h = h: WLL_font& = h
+END FUNCTION
+
+' ----- letters -----
+
+FUNCTION WLL_width& (t AS STRING) ' px of the font; WLL_NOW.img is the _DEST, its font set
+    IF LEN(t) THEN WLL_width& = _UPRINTWIDTH(t, 8)
+END FUNCTION
+
+''
+' t in lines of at most m px of the font; w = the widest.
+SUB WLL_wrap (t AS STRING, m AS LONG, l() AS STRING, n AS INTEGER, w AS LONG)
+    DIM i AS LONG, e AS LONG, u AS STRING, wd AS STRING, c AS STRING, r AS STRING, d AS LONG
+    d = _DEST: _DEST WLL_NOW.img: _FONT WLL_NOW.fnt
+    u = t: IF LEN(u) = 0 THEN u = "..."
+    n = 0: w = 0: REDIM l(1 TO 40) AS STRING: u = u + CHR$(10): i = 1
+    DO WHILE i <= LEN(u)
+        e = i + 1 ' (a letter of UTF-8 stays in one piece)
+        DO WHILE e <= LEN(u): IF (ASC(u, e) AND 192) <> 128 THEN EXIT DO
+            e = e + 1
+        LOOP
+        c = MID$(u, i, e - i): i = e
+        IF c = " " _ORELSE c = CHR$(10) THEN
+            IF LEN(r) > 0 THEN IF WLL_width&(r + wd) > m THEN GOSUB full
+            r = r + wd + _IIF(c = " ", " ", ""): wd = ""
+            IF c = CHR$(10) THEN GOSUB full
+        ELSE
+            IF WLL_width&(wd + c) > m _ANDALSO LEN(wd) > 0 THEN
+                IF LEN(r) THEN GOSUB full
+                r = wd: wd = "": GOSUB full ' (one long word is broken)
+            END IF
+            wd = wd + c
+        END IF
+    LOOP
+    _FONT 8: _DEST d
+    EXIT SUB
+    full:
+    IF n < 40 THEN n = n + 1: l(n) = r: e = WLL_width&(RTRIM$(r)): IF e > w THEN w = e
+    r = ""
+    RETURN
+END SUB
+
+''
+' Lines of letters at x y of a picture, w px (the font's) wide; rest = how many letters of them show.
+SUB WLL_letters (m AS _MEM, pw AS LONG, ph AS LONG, x AS LONG, y AS LONG, l() AS STRING, n AS INTEGER, w AS LONG, align AS INTEGER, rest AS LONG)
+    DIM d AS LONG, i AS INTEGER, h AS LONG, left AS LONG, k AS LONG, t AS STRING, s AS _MEM, sw AS LONG
+    left = rest: h = (n - 1) * WLL_NOW.lh + WLL_NOW.fh + WLL_NOW.fh \ 4: sw = w + WLL_NOW.fh \ 2
+    IF _WIDTH(WLL_NOW.img) < sw _ORELSE _HEIGHT(WLL_NOW.img) < h THEN k = _MAX(sw, _WIDTH(WLL_NOW.img)): i = _MAX(h, _HEIGHT(WLL_NOW.img)): SAFE_FREEIMAGE WLL_NOW.img: WLL_NOW.img = _NEWIMAGE(k, i, 32)
+    IF WLL_NOW.img >= -1 THEN EXIT SUB
+    d = _DEST: _DEST WLL_NOW.img: CLS , _RGB32(0, 0, 0): _FONT WLL_NOW.fnt: _PRINTMODE _KEEPBACKGROUND: COLOR _RGB32(255, 255, 255)
+    FOR i = 1 TO n
+        IF left <= 0 THEN EXIT FOR
+        t = RTRIM$(l(i)): k = _MIN(LEN(t), left)
+        DO WHILE k < LEN(t): IF (ASC(t, k + 1) AND 192) <> 128 THEN EXIT DO
+            k = k + 1
+        LOOP
+        IF k > 0 THEN _UPRINTSTRING (_IIF(align = 0, 0, (w - WLL_width&(t)) \ _IIF(align = 1, 2, 1)), (i - 1) * WLL_NOW.lh), LEFT$(t, k), , 8
+        left = left - LEN(l(i)) - _IIF(RIGHT$(l(i), 1) = " ", 0, 1)
+    NEXT i
+    _FONT 8: _DEST d
+    s = _MEMIMAGE(WLL_NOW.img)
+    wbx_text m.OFFSET, pw, ph, x, y, s.OFFSET, _WIDTH(WLL_NOW.img), sw, h, WLL_NOW.fk, WLL.ink, _IIF(WLL.shape = 5, WLL_NOW.ln, 0)
+    _MEMFREE s
+END SUB
+
+''
+' The room between a shape's outside and its letters (px); h = how high the letters are.
+SUB WLL_room (h AS LONG, rx AS LONG, ry AS LONG)
+    DIM a AS SINGLE, b AS SINGLE
+    a = 6: b = 4
+    SELECT CASE WLL.shape
+        CASE 1: a = 7: b = 5
+        CASE 2: a = 8 + h / WLL_NOW.u / 8
+        CASE 3: a = 10: b = 9
+        CASE 4: a = 7: b = 6
+        CASE 5: a = 1: b = 1
+    END SELECT
+    rx = WLL_up&(a * WLL_NOW.u + WLL_NOW.ln): ry = WLL_up&(b * WLL_NOW.u + WLL_NOW.ln)
+END SUB
+
+' ----- the bubbles (WALK-EDIT's list) -----
+
+''
+' Bubble i in a picture ph high: its lines, their width (px of the font), its box and the room in it (px).
+SUB WLE_fit (i AS LONG, ph AS LONG, l() AS STRING, n AS INTEGER, tw AS LONG, w AS LONG, h AS LONG, rx AS LONG, ry AS LONG)
+    WLL_use WLE(i).look, ph
+    WLL_wrap WLE(i).txt, .4167 * ph / WLL_NOW.fk, l(), n, tw
+    h = ((n - 1) * WLL_NOW.lh + WLL_NOW.fh) * WLL_NOW.fk
+    WLL_room h, rx, ry
+    w = WLL_up&(_MAX(tw * WLL_NOW.fk, 16 * WLL_NOW.u) + 2 * rx): h = WLL_up&(h + 2 * ry)
+END SUB
+SUB WLE_box (i AS LONG, ph AS LONG, w AS LONG, h AS LONG)
+    DIM n AS INTEGER, tw AS LONG, rx AS LONG, ry AS LONG
+    REDIM l(1 TO 1) AS STRING
+    WLE_fit i, ph, l(), n, tw, w, h, rx, ry
+END SUB
+
+''
+' The bubbles at v onto a picture. all = the ones without words too (the player).
+SUB WLE_paint (dst AS LONG, v AS LONG, all AS INTEGER)
+    DIM i AS LONG, n AS LONG
+    FOR i = 1 TO WLE_N
+        n = WLE_letters&(i, v)
+        IF n >= 0 THEN IF all <> 0 _ORELSE LEN(WLE(i).txt) > 0 THEN WLE_draw_one dst, i, n
+    NEXT i
+END SUB
+SUB WLE_draw_one (dst AS LONG, i AS LONG, n AS LONG)
+    DIM m AS _MEM, ln AS INTEGER, tw AS LONG, w AS LONG, h AS LONG, rx AS LONG, ry AS LONG, x AS LONG, pw AS LONG, ph AS LONG, bx AS LONG, by AS LONG
+    REDIM l(1 TO 1) AS STRING
+    pw = _WIDTH(dst): ph = _HEIGHT(dst)
+    WLE_fit i, ph, l(), ln, tw, w, h, rx, ry
+    WLZ_bubble i, w, h, bx, by
+    m = _MEMIMAGE(dst)
+    wbx_box m.OFFSET, pw, ph, bx, by, w, h, WLZ_x&(WLE(i).px), WLZ_y&(WLE(i).py), 1
+    x = bx + rx: IF WLL.align THEN x = bx + _IIF(WLL.align = 1, (w - tw * WLL_NOW.fk) \ 2, w - rx - tw * WLL_NOW.fk)
+    WLL_letters m, pw, ph, x, by + ry, l(), ln, tw, WLL.align, _IIF(LEN(WLE(i).txt), n, 3)
+    _MEMFREE m
+END SUB

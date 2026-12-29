@@ -194,3 +194,6 @@
 - [ANSI interpreter rules](ansi-interpreter-rules.md) — wrap / clear / ansimation detection, both interpreters the same, checked against kaleidotron
 - [Machine formats of EXPORT](retro-machine-formats.md) — [Linux] emulator check script, gray dither, files beside; what is unconfirmed
 - [True pixel shape](true-pixel-shape.md) — two view scales PXV_X / PXV_Y; what stays in pixels on purpose; QA helpers
+- [QA on a Retina Mac](qa-mac-retina-focus.md) — [macOS] scale 1 pin, `QA-DISPLAY-SCALE: 2`, focus after a command-line DRAW
+- [Walkthrough zooms + cursors](walkthrough-zoom-cursors.md) — old recordings show an arrow; the brush cursor art is an arrow too, test with the bucket
+- [macOS: clicks in the window corner](macos-window-corner-clicks.md) — the bottom-right ~20 points are the resize zone, DRAW never gets the click

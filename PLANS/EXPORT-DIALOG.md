@@ -47,7 +47,7 @@ PAD_COLOR NAME INTO VERIFY, and a format's own.
 ## Checked in emulators (2026-12-27, [Linux], `DEV/retro/emu-shot.sh`)
 
 Shown right: Spectrum tape, ZX81, MSX `.sc2` + cartridge, ColecoVision, Game Boy, NES, SNES, Master System,
-Genesis, 2600, PICO-8, TIC-80, CPC modes 0 + 1, Plus mode 0, BBC mode 1, Atari 8-bit programs, VIC-20, C=128
+Genesis, 2600, PICO-8, TIC-80, CPC modes 0 + 1, Plus mode 0, BBC mode 1, Atari 8-bit programs, VIC-20, X16, C=128
 (with 64K video memory). Read by another program (netpbm): ST `.pi1` `.pi3` `.neo`.
 2026-12-28, with retro-lab: the raw files loaded by the machine and compared with its screen (`retro-loadvideo`):
 C=64 `.koa` `.ocp` `.art` `.dd` `.hbm`, Apple `.hgr` `.dhgr`, IIGS `.shr`, Spectrum + MSX, CPC modes 0 - 2, BBC modes
@@ -58,7 +58,7 @@ Readers checked with files other programs made (retro-lab's samples, 540 read): 
 SHR too), MacPaint, all DEGAS + NEOchrome, TT, Falcon, Atari `.gr8` `.mic` `.pic`, BBC, CPC (packed too), MSX, Timex,
 ULAplus, SAM, Oric, MAG. Not read: APF, `.3201`, 8 of 35 Atari `.pic`, a 240-line `.mic`, `.spd`, Amiga `.acbm`.
 
-Written but not seen on a machine yet: SAM, Oric, Thomson, TRS-80, Minitel, X16, TT, Falcon, Archimedes, MAG, AGI, SCI,
+Written but not seen on a machine yet: SAM, Oric, Thomson, TRS-80, Minitel, TT, Falcon, Archimedes, MAG, AGI, SCI,
 Atari Koala, Timex, `.3200`, MacPaint, `.ami` `.gg`, ST `.pi2` `.pc2` `.pc3`, `.lgr` `.dlgr`, the tile files.
 
 `SAMPLES/SYSTEMS/` has one picture in every format, its README the command that shows it.

@@ -49,6 +49,7 @@ TYPE ARTW_OBJ
     span    AS DOUBLE
     last    AS DOUBLE
     seek    AS LONG    ' the slider as set last
+    clock   AS INTEGER ' TRUE: the time as hours:minutes:seconds
     sx      AS INTEGER ' the strip's box; where on it the button is (0-1), TRUE in its first frame
     sy      AS INTEGER
     sw      AS INTEGER

@@ -194,6 +194,8 @@ Opens by itself when the `[SYSTEM]` chip turns the rules on for a picture that b
 
 **TEXTMODE panel** (View → Panels → TEXTMODE; shows while a TEXTMODE layer is current or edited, or the Text tool is in TEXTMODE - the Text bar then keeps only TEXTMODE + KIND): colors, F-keys and FIND at the top (`Enter` keeps what is found, `Esc` shows everything), tabs DRAW / BLOCK / FILL / PAGE / (i) (a marked block goes to BLOCK) · HELP (DRAW) = every TEXTMODE key on a sheet that stays open, with its own Scale · SAVED BLOCKS: `Click` a bin = its block as a stamp (`Click` the canvas stamps it, `Esc` ends) · CREATE: FROM BLOCK keeps the marked block, FROM FILE a text-art file · `R-Click` a bin: move / delete (UNDO DELETE) · SET picks one of the kind's sets, IMPORT / EXPORT share `.tmbk` files · STAMP OWN COLORS / CURRENT COLORS (`Alt+C`) · TAKE: REC TAKE records the layer's edits with their timing, EXPORT TAKE... / TO FRAMES... / DELETE · number box: type, `Wheel` a step · palette chip: `Click` FG, `R-Click` BG · F-key chip types its character · `Wheel` scroll (`Shift` a page) · docks in a column or along the top / bottom (its tab in columns), floats and resizes, Scale from its handle menu, its [x] or the View item turns it off.
 
+**Walkthrough** (View → WALKTHROUGH): `Ctrl+Alt+W` = RECORD..., again = stop · `Ctrl+Alt+B` = a speech bubble here (while it records) · `Click` PAUSE / BUBBLE / STOP at the right of the status bar while it records · in the player `Space` plays, `Left` / `Right` one picture back / on, `Home` / `End`, `Delete` removes the picked bubble / pause / cut, `Ctrl+Z` takes the last change back
+
 **Canvas recording** (time-lapse, Edit → Record Canvas): `Click` the REC badge in the status bar = pause / resume · `R-Click` it = the viewer. **View → Canvas Recording...**: `Space` play / pause · `←` / `→` step a frame · `Home` / `End` first / last frame · drag the bar to scrub · the FPS field: `Click` it and type a rate (1–240; `Enter` or a click elsewhere takes it, `Esc` keeps the old one), `Wheel` ±1, `Shift+Wheel` ±10, `M-Click` = 10 · EXPORT APNG / GIF / PNGS at 1–8x · OPEN AFTER EXPORT opens the file in your system's app for it (a PNG sequence: the first file; kept in DRAW.cfg) · LOOP [n] TIMES | FOREVER: tick LOOP and an exported APNG / GIF loops forever or plays n times (unticked: once); the count field types like FPS (1–999, `M-Click` = 3) and PLAY loops the same way, holding the last frame 2 s; kept in DRAW.cfg · START HERE drops the frames before the one shown (asks) · `Esc` closes. Edit → RESTART CANVAS RECORDING HERE... starts the recording over from the picture now (asks). Batch: `DRAW pic.draw --export-recording out.apng|out.gif|out.png [--recording-fps N] [--recording-scale 1|2|4|8] [--option CANVAS_RECORDING_LOOP=TRUE]`.
 
 **Paste workflow:** select (`M`/`W`) → `Ctrl+C`/`Ctrl+X` → `Ctrl+V` (a new layer, same spot, Move in hand) → drag to reposition. `Ctrl+Z` removes the layer. To paste into the current layer: `Ctrl+Alt+V`, drag (`Alt+drag` stamps copies), `Enter` apply / `Esc` cancel.
@@ -283,6 +285,7 @@ Press a letter to select a tool. `Shift+letter` picks the filled/variant form.
 | `Alt+K` | Slice | Named boxes, each exported as a picture |
 | `Z` | Zoom | Click in / `Alt`+click out / drag region |
 | `T` / `Shift+T` / `Ctrl+T` | Text (VGA / Tiny5 / custom font) | |
+| Text tool on a vector layer | `Click` = a text object: type, `Ctrl+Enter` OK, `Esc` cancel. `Double-click` it (Move, Direct Select) = change its words | |
 | `?` | Command Palette | |
 
 > **MyPaint Brush** (Tools > MyPaint Brush - no letter yet): MyPaint's natural-media brushes, picked from **View > Panels > MyPaint Brushes**. Right-click its toolbox button: show / hide them. With the tool, `[` / `]` change the brush size as for any brush: the MyPaint brush is DRAW's brush size (1-101 px, its diameter; MYPAINT_SIZE_FROM_BRUSH). The command *MyPaint Brush: Size From Brush Size (on / off)* gives each brush its own radius again, then `[` / `]` step that (MYPAINT_SIZE, about 22% a step); L-Click paints FG, R-Click BG; one undo step per stroke. The palette: click a brush, `<` / `>` or the wheel over its top rows for the group, the wheel over the grid scrolls, LOAD / SAVE `.myb` (saved into MY BRUSHES). See manual chapter 9.
@@ -475,6 +478,7 @@ The manual's [Ch. 25](docs/MANUAL/25-vector-layers.md) has the whole story. On a
 | Input | Action |
 |-------|--------|
 | `L-Drag` a node, handle or curve | Move it / bend the curve |
+| `R-Click` its toolbox button | FILL AND STROKE: show / hide |
 | `Alt+L-Click` / `Alt+L-Drag` a node | Make it a corner / pull its handles out |
 | `Alt+L-Click` · `Alt+Shift+L-Click` a piece of a smart shape (pill segment, pie slice, bevel) | Pick that piece · one more, or one less |
 | `Ins` / `Del`, `Backspace` | Insert / delete a node (the curve is refitted) |
@@ -549,6 +553,7 @@ The manual's [Ch. 25](docs/MANUAL/25-vector-layers.md) has the whole story. On a
 | `L-Drag` a slice / handle · `Arrows` · `Shift+Arrows` | Move / resize · nudge · nudge further |
 | `Dbl-Click` · `R-Click` · `Del` | Rename · menu · delete |
 | `R-Click` a slice | Its menu: rename, divide into columns / rows / a grid, a folder for each group, export |
+| `R-Click` its toolbox button | SLICES panel: show / hide (with another tool: take the Slice tool and show it) |
 | SLICES panel | Select in the list; name, X, Y, W, H, format, scale, folder, export folder |
 
 ### Guides + rulers (View → Guides + Rulers)
@@ -573,6 +578,7 @@ With the Move tool, `L-Drag` a keyed object on any frame sets a position key the
 |------|--------|
 | `X` | Swap FG/BG (including transparency state) |
 | `Shift+Delete` | Set BG to transparent (then `X` = FG transparent; or click the status bar's X chip). A transparent color erases in every tool, and the live preview shows the checkerboard where it will erase |
+| `M-Click` the status bar's X chip | The transparency grid's colors back to default (after a palette chip was dropped on it) |
 | `Ctrl+Alt+R` | Load a random palette |
 | `F1` / `F2` / `F3` | Drawer Brush / Gradient / Pattern mode |
 | `Shift+Tab` | Color cycling on/off (Palette → Cycle Colors; `[CYC]` in the status bar) |
@@ -613,6 +619,7 @@ A swatch *is* its pixels: changing a swatch recolors every pixel of that color.
 | `Hold G + Shift+R` | Reset grid size to theme default |
 | `Hold G + Ctrl+R` | Reset offset + size |
 | `R-Click` the organizer's grid button | **Visual grid adjust** (Deluxe Paint style): the grid shows, `L-Drag` one cell on the canvas → its size is the grid's width / height, its corner the grid's origin (live while dragging; the release keeps it). `Esc` puts the grid back |
+| `M-Click` the organizer's grid button | Reset grid size (width and height) to the default, as `G + Shift+R` |
 | `Ctrl+Shift` (hold) | Temporarily bypass grid snap |
 | `Ctrl+Alt+Shift+Wheel` | Grid, pixel grid, character grid **and** transparency checks opacity together (up = stronger, down = fainter; the checks fade toward one flat tone). This session only |
 | `Ctrl+Alt+Shift+M-Click` | Those three back to their configured opacity |

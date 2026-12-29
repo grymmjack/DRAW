@@ -90,7 +90,7 @@ DRAW picture.png --export disk.d64 --export-set FORMAT=C64-MC-PRG
 | VIC-20 | A program that shows it (8K more memory) | `.prg` | `VIC-PRG` |
 | C=128 80 COLUMNS | A program for the 80 column screen | `.prg` | `C128-PRG` |
 | MINITEL | A videotex page | `.vdt` | `MIN-VDT` |
-| COMMANDER X16 | BMX, 320 x 240 or 640 x 480 | `.bmx` | `X16-BMX` `X16-BMX4` |
+| COMMANDER X16 | A program that shows it (16 colors), the same with a `.bmx` beside it (256); BMX: 320 x 240 in 256 colors, 640 x 400 in 16, 640 x 480 in 4 | `.prg` `.bmx` | `X16-PRG` `X16-PRG256` `X16-BMX` `X16-BMX4` `X16-BMX2` |
 | GAME BOY | A ROM; tiles (`.tilemap` beside); assembler | `.gb` `.2bpp` `.asm` | `GB-ROM` `GB-TILES` `GB-ASM` |
 | NES | A ROM; tiles (`.nam` `.pal` beside); assembler | `.nes` `.chr` `.asm` | `NES-ROM` `NES-CHR` `NES-ASM` |
 | SNES | A ROM; tiles (`.map` `.pal` beside); assembler | `.sfc` `.4bpp` `.asm` | `SNES-ROM` `SNES-4BPP` `SNES-ASM` |

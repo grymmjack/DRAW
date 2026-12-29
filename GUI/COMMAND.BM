@@ -227,6 +227,9 @@ SUB CMD_init ()
     CMD_register "LAYER: Convert to Unicode...", "", CMD_CAT_LAYER, TC_ACT_UNICODE
     CMD_register "TEXTMODE: Character brush on / off (half blocks)", "", CMD_CAT_TOOL, 2833
     CMD_register "TEXTMODE: Unicode layer", "", CMD_CAT_TOOL, TMU_ACT_KIND
+    CMD_register "TEXTMODE: Big Letters (on / off)", "", CMD_CAT_TOOL, TBIG_ACT_ON
+    CMD_register "TEXTMODE: Big Letters: FG on Top, BG Below (on / off)", "", CMD_CAT_TOOL, TBIG_ACT_COLORS
+    CMD_register "TEXTMODE: Big Letters: Font...", "", CMD_CAT_TOOL, TBIG_ACT_FONT
     CMD_register "TEXTMODE: Used Characters and Colors", "", CMD_CAT_TOOL, TXU_ACT_SHOW
     CMD_register "TEXTMODE: Export List of Used Characters...", "", CMD_CAT_TOOL, TXU_ACT_EXPORT
     CMD_register "Unicode: Draw Half Blocks", "", CMD_CAT_TOOL, TMU_ACT_RES
@@ -488,6 +491,13 @@ SUB CMD_init ()
     CMD_register "Actions: Move Step / Action Down", "", CMD_CAT_EDIT, ACTP_ACT_DOWN
     CMD_register "Actions: Insert Stop...", "", CMD_CAT_EDIT, ACTP_ACT_INSSTOP
     CMD_register "View: Canvas Recording (play / export)", "", CMD_CAT_VIEW, CREC_ACT_VIEW
+    CMD_register "Walkthrough: Record (the whole window, pointer, keys and pen) / Stop", "Ctrl+Alt+W", CMD_CAT_VIEW, WALK_ACT_RECORD
+    CMD_register "Walkthrough: Pause / Resume", "", CMD_CAT_VIEW, WALK_ACT_PAUSE
+    CMD_register "Walkthrough: Stop", "", CMD_CAT_VIEW, WALK_ACT_STOP
+    CMD_register "Walkthrough: Speech Bubble Here (while it records; its words later)", "Ctrl+Alt+B", CMD_CAT_VIEW, WALK_ACT_BUBBLE
+    CMD_register "Walkthrough: Open (played in DRAW)", "", CMD_CAT_VIEW, WALK_ACT_OPEN
+    CMD_register "Walkthrough: Keys on the Screen On / Off", "", CMD_CAT_VIEW, WALK_ACT_LIVE
+    CMD_register "Walkthrough: Show the Folder", "", CMD_CAT_VIEW, WALK_ACT_FOLDER
     CMD_register "Canvas Recording: Pause / Resume", "", CMD_CAT_VIEW, CREC_ACT_PAUSE
     CMD_register "Canvas Recording: Restart Here (frame 1 = the picture now)", "", CMD_CAT_VIEW, CREC_ACT_RESTART
     CMD_register "Seasonal Music On / Off (the menu bar's holiday emoji)", "", CMD_CAT_VIEW, SEAS_ACT_TOGGLE
@@ -1227,6 +1237,7 @@ SUB CMD_execute_action (action_id AS INTEGER)
     act = action_id ' (by reference: a command could change the variable it was passed in)
     ACTS.depth = ACTS.depth + 1
     ACTS_will_run act
+    IF ACTS.depth = 1 THEN WALK_did act ' (a walkthrough being recorded: TOOLS/WALK)
     IF TTXL.tx _ORELSE TTXL.typedAt <> 0 THEN IF act <> 301 THEN TTXL_text_end
     IF LEN(L3D_BEFORE) THEN L3D_flush act ' (a change of a 3D scene is a step of its own first)
     IF RIPL.tx THEN IF act <> 301 THEN RIPL_text_end ' (text typed on a RIP layer goes on it first)
@@ -1773,6 +1784,9 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
         CASE 2800 TO 2829 ' TEXTMODE ART (TOOLS/TEXTMODE-EDIT.BM; the Text bar's controls GUI/TEXTMODE-BAR)
             TM_action action_id%
         CASE TXU_ACT_SHOW, TXU_ACT_EXPORT: TXU_action action_id%
+        CASE TBIG_ACT_ON, TBIG_ACT_COLORS, TBIG_ACT_FONT ' big letters (TOOLS/TM-BIG)
+            IF action_id% = TBIG_ACT_FONT _ANDALSO TBIG.menuX = 0 THEN TBIG.menuX = 200: TBIG.menuY = 60
+            TBIG_action action_id%
         CASE TMU_ACT_FIRST TO TMU_ACT_LAST ' UNICODE TEXTMODE layers (TOOLS/TEXTMODE-UNI)
             TMU_action action_id%
         CASE 2830 TO 2832 ' CONVERT TO > ANSI / ASCII / PETSCII (GUI/TEXTCONV.BM)
@@ -3466,7 +3480,7 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
                 GUI_NEEDS_REDRAW% = TRUE
                 SCENE_DIRTY%      = TRUE
                 SCREEN_render
-                _DISPLAY
+                WALK_flip
                 STROKE_SEL_show_dialog
                 FRAME_IDLE% = FALSE
             END IF
@@ -5233,6 +5247,8 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             HISTP_clear
         CASE ACTP_ACT_PANEL, ACTP_ACT_RECORD, ACTP_ACT_STOP, ACTP_ACT_PLAY, ACTP_ACT_NEWSET, ACTP_ACT_NEWACT, ACTP_ACT_DELETE, ACTP_ACT_INSSTOP, ACTP_ACT_UP, ACTP_ACT_DOWN, ACTP_ACT_KEY1 TO ACTP_ACT_KEY1 + ACTP_KEY_SLOTS - 1 ' the Actions palette (+ its action keys) (GUI/ACTIONS-PANEL)
             ACTP_command action_id%
+        CASE WALK_ACT_RECORD TO WALK_ACT_BUBBLE ' View > Walkthrough (TOOLS/WALK)
+            WALK_command action_id%
         CASE CREC_ACT_VIEW, CREC_ACT_PAUSE, CREC_ACT_DELETE, CREC_ACT_TOGGLE, CREC_ACT_RESTART ' canvas recording (TOOLS/CANVAS-REC)
             CREC_command action_id%
         CASE MYPAINT_ACT_SIZE_FROM_BRUSH
@@ -5352,7 +5368,7 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             GUI_NEEDS_REDRAW% = TRUE
             SCENE_DIRTY%      = TRUE
             SCREEN_render
-            _DISPLAY
+            WALK_flip
             DIM picker_color   AS _UNSIGNED LONG
             picker_color~& = PALETTE_PICKER_show~&("Choose Foreground Color", PAINT_COLOR~&)
             IF PALETTE_PICKER_CHOSE_TRANSPARENT% THEN
@@ -5376,7 +5392,7 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             GUI_NEEDS_REDRAW% = TRUE
             SCENE_DIRTY%      = TRUE
             SCREEN_render
-            _DISPLAY
+            WALK_flip
             DIM bg_picker_color AS _UNSIGNED LONG
             bg_picker_color~& = PALETTE_PICKER_show~&("Choose Background Color", PAINT_BG_COLOR~&)
             IF PALETTE_PICKER_CHOSE_TRANSPARENT% THEN
@@ -5414,7 +5430,7 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             GUI_NEEDS_REDRAW% = TRUE
             SCENE_DIRTY%      = TRUE
             SCREEN_render
-            _DISPLAY
+            WALK_flip
             DIM out_picker_color AS _UNSIGNED LONG
             PALETTE_PICKER_NO_CLEAR% = TRUE
             out_picker_color~& = PALETTE_PICKER_show~&("Choose Outline Color", TEXT_BAR.outlineColor~&)
@@ -5431,7 +5447,7 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             GUI_NEEDS_REDRAW% = TRUE
             SCENE_DIRTY%      = TRUE
             SCREEN_render
-            _DISPLAY
+            WALK_flip
             DIM shd_picker_color AS _UNSIGNED LONG
             PALETTE_PICKER_NO_CLEAR% = TRUE
             shd_picker_color~& = PALETTE_PICKER_show~&("Choose Shadow Color", TEXT_BAR.shadowColor~&)
@@ -5525,7 +5541,7 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             GUI_NEEDS_REDRAW% = TRUE
             SCENE_DIRTY%      = TRUE
             SCREEN_render
-            _DISPLAY
+            WALK_flip
             DIM importStylePath AS STRING
             importStylePath$ = DRAW_open_file$("Import Text Style", "", "DRAW Text Style|*.dstyle|*.DSTYLE", 0)
             IF LEN(importStylePath$) > 0 THEN
@@ -5539,7 +5555,7 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             GUI_NEEDS_REDRAW% = TRUE
             SCENE_DIRTY%      = TRUE
             SCREEN_render
-            _DISPLAY
+            WALK_flip
             IF TEXT_STYLE_SELECTED% >= 1 AND TEXT_STYLE_SELECTED% <= TEXT_STYLE_MAX THEN
                 IF TEXT_STYLES(TEXT_STYLE_SELECTED%).used THEN
                     DIM exportStylePath AS STRING
@@ -5556,7 +5572,7 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             GUI_NEEDS_REDRAW% = TRUE
             SCENE_DIRTY%      = TRUE
             SCREEN_render
-            _DISPLAY
+            WALK_flip
             DIM exportAllPath AS STRING
             exportAllPath$ = DRAW_save_file$("Export All Text Styles", "", "DRAW Text Style|*.dstyle", 0, "", ".dstyle")
             IF LEN(exportAllPath$) > 0 THEN
@@ -5569,7 +5585,7 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             GUI_NEEDS_REDRAW% = TRUE
             SCENE_DIRTY%      = TRUE
             SCREEN_render
-            _DISPLAY
+            WALK_flip
             LOSPEC_show_dialog
             MOUSE_reset_buttons
 
@@ -5577,7 +5593,7 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             GUI_NEEDS_REDRAW% = TRUE
             SCENE_DIRTY%      = TRUE
             SCREEN_render
-            _DISPLAY
+            WALK_flip
             PALETTE_LOADER_create_from_image_dialog
             MOUSE_reset_buttons
 
@@ -5777,7 +5793,7 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             MENUBAR_close_all
             SCENE_DIRTY% = TRUE
             SCREEN_render
-            _DISPLAY
+            WALK_flip
             PIXEL_ANALYZER_show
         CASE 1604 ' GitHub
             SHELL "xdg-open https://github.com/grymmjack/DRAW &"
@@ -5896,7 +5912,7 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             SCENE_DIRTY% = TRUE
             SCREEN_render
             _PUTIMAGE (0, 0)-(_WIDTH(0) - 1, _HEIGHT(0) - 1), SCRN.CANVAS&, 0
-            _DISPLAY
+            WALK_flip
             SELECT CASE action_id%
                 CASE 2350 : IMAGE_ADJ_redo_last
                 CASE 2351 : IMAGE_ADJ_recall_last

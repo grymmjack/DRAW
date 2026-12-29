@@ -3,6 +3,7 @@
 # menu-over-panels.sh - a menu open over a panel has the pointer: what is under it in the
 # panel is not lit and says no hint (CUSTOMIZE TOOLBARS did, 2026-12-26: its bottom line
 # told of the box under the menu; the BROWSER lit the file under it).
+# QA-DISPLAY-SCALE: 2
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt WORKSPACES_DIR=QA/.tbed-ws TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE BROWSER_VISIBLE=1 BROWSER_DEFAULT_VIEW_MODE=1
 # =============================================================================
 source "$DRAW_ROOT/QA/tbed-lib.sh"
