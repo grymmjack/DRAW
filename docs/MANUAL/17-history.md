@@ -228,6 +228,7 @@ one), ALL BUBBLES (only what you change goes to each of them) or KEYS + MOUSE.
 | TIP | how it points: a WEDGE, a LINE, DOTS, or NONE |
 | SHADOW | NONE, HARD or SOFT |
 | EDGES | SHARP is made of dots like DRAW's own window, SMOOTH is anti-aliased. A pixel font starts sharp, a normal one smooth |
+| POINTER | with KEYS + MOUSE: PLAIN, or a SPOT of color round the arrow so it is easy to find, with its own color, SOLID and SIZE |
 
 A new bubble looks like the last one you changed. The ring at a click and the bar for the pen's pressure take the
 line color of KEYS + MOUSE. `Ctrl+Z` takes a change to a bubble back; RESET sets the look that is shown back to DRAW's own.
@@ -245,7 +246,10 @@ line color of KEYS + MOUSE. `Ctrl+Z` takes a change to a bubble back; RESET sets
 | PART | ALL, or only the MARKED PART of the time line |
 | SOUND | NONE, or a SOUND FILE under it: music, or a voice you recorded (`.wav`, `.mp3`, `.ogg`, `.flac`; MP4 and WEBM). It starts with the video and fades out where the video ends |
 
-While it works a bar shows how far it is; **STOP** ends it and leaves nothing behind. The
+Under IT BECOMES stands about how large the file will be and how long it takes: DRAW tries it with short bits from ten
+places of the recording, a few seconds after each change.
+
+While it works a bar shows how far it is, how much is written and how long is left. **SHOW THE PICTURE WHILE IT IS MADE** puts the picture it is at into the window; off, it is done sooner. You can switch it while it works. **STOP** ends it and leaves nothing behind. The
 recording stays as it is, so you can save it again in another way.
 
 DRAW uses [ffmpeg](https://ffmpeg.org) when it is on your computer. Without it, Windows and macOS make the MP4

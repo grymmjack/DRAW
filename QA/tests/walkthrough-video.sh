@@ -5,6 +5,7 @@
 #   2. MP4: a file of that size and length, its picture is the recording's
 #   3. WEBM and GIF where there is an ffmpeg, greyed where there is none
 #   4. PNG FRAMES: a folder with a file a picture; STOP leaves nothing behind
+#      before: ABOUT how large and how long (WLV_try%), near what it becomes; nothing of the try is left
 #   5. the choices are remembered, RESET; CLOSE goes back to the player
 # Dump <dump>.artw: ARTWX state  ms of the video  parts of the plan  who makes it (1 ffmpeg, 2 the system, 3 DRAW)
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE ANTIALIAS=FALSE CANVAS_RECORDING=FALSE WALK_AREA=0 WALK_FPS=30 WALK_COUNTDOWN=0 WALK_LIVE=0 WALK_SHOW=15 WALK_VIDEO_FORMAT=0 WALK_VIDEO_SIZE=1 WALK_VIDEO_QUALITY=1 WALK_VIDEO_STILL=1
@@ -54,7 +55,12 @@ info "--- 2. MP4"
 if [[ "$(aw_s 2)" == *"NOT HERE"* ]]; then
     info "no ffmpeg and no encoder of the system's: MP4 is greyed"; aw_click FORMAT_0; is "MP4 can't be picked" "$(aw_v FORMAT)" 3
 else
+    for (( i = 0; i < 150; i++ )); do aw_read; [[ "$(aw_v SUM3)" == ABOUT* ]] && break; sleep 0.1; done; about="$(aw_v SUM3)"
+    [[ "$about" =~ ^ABOUT\ [0-9.]+\ (B|KB|MB)\.\ ABOUT\ .*SECONDS?\ TO\ MAKE$ ]] && pass "before: $about" || fail "no estimate: $about"
+    [[ -z "$(/usr/bin/find "$XDG_CACHE_HOME" -name 'walk-try*' 2>/dev/null)" ]] && pass "nothing of the try is left" || fail "left: $(/usr/bin/find "$XDG_CACHE_HOME" -name 'walk-try*')"
     aw_click OK; wait_for 0.8 "the save dialog"; aw_save_as "$WV/v.mp4"; wv_done && pass "$(aw_s 1), $(aw_s 2)"
+    est="$(awk '{print $2 * ($3 ~ /^MB/ ? 1048576 : $3 ~ /^KB/ ? 1024 : 1)}' <<< "$about")"; real="$(stat -c %s "$WV/v.mp4" 2>/dev/null || stat -f %z "$WV/v.mp4")"
+    awk -v e="$est" -v r="$real" 'BEGIN{exit !(e > r / 2 && e < r * 2)}' && pass "the estimate: $est of $real bytes" || fail "the estimate: $est, it became $real bytes"
     snap_region 0 0 "$VP_W" "$VP_H" "video-saved"
     [[ "$(head -c 8 "$WV/v.mp4" | tail -c 4)" == ftyp ]] && pass "an .mp4" || fail "no .mp4: $(/bin/ls -l "$WV")"
     [[ -e "$WV/v.part.mp4" ]] && fail "v.part.mp4 is left" || pass "nothing unfinished is left"
@@ -85,7 +91,11 @@ fi
 info "--- 4. PNG frames"
 aw_click FORMAT_3; aw_click STILL_2; wv_x; n=$(( V_MS * 30 / 1000 )); mkdir "$WV/p"
 pick_folder() { aw_click OK; wait_for 0.8 "the folder dialog"; key ctrl+l; wait_for 0.4 "the path field"; type_text "$1"; key Return; wait_for 0.8 "in it"; key Return; }
-pick_folder "$WV/p"; wait_for 0.3 "begun"; aw_read; is "it works" "$(aw_v WORKING)" 1; aw_click CANCEL; wait_for 0.4 "stopped"; aw_read
+is "only the bar, unless asked" "$(aw_v SHOWIT)" 0; aw_click SHOWIT
+pick_folder "$WV/p"; wait_for 0.3 "begun"; aw_read; is "it works" "$(aw_v WORKING)" 1; is "SHOW THE PICTURE is on" "$(aw_v SHOWIT)" -1
+aw_box PICT; px=$BX; py=$BY; pw=$BW; ph=$BH; (( pw > 100 && ph > 60 )) && pass "the picture has $pw x $ph" || fail "no picture: $px $py $pw $ph"
+screenshot "video-picture"; snap_region "$px" "$py" "$pw" "$ph" "video-with-picture"; a="$SNAP_RESULT"; aw_click SHOWIT; wait_for 0.6 "only the bar"; snap_region "$px" "$py" "$pw" "$ph" "video-bar-only"; assert_regions_differ "$a" "$SNAP_RESULT" "the picture goes, the choices are back"; aw_read
+is "it works on" "$(aw_v WORKING)" 1; aw_click CANCEL; wait_for 0.4 "stopped"; aw_read
 is "STOP: back to the choices" "$(aw_v WORKING) $AW_ID" "0 SAVE_VIDEO"; is "and nothing is left" "$(/bin/ls "$WV/p" | wc -l | tr -d ' ')" 0
 pick_folder "$WV/p"; wv_done; got="$(/bin/ls "$WV/p"/*/*.png 2>/dev/null | wc -l | tr -d ' ')"
 (( got >= n - 1 && got <= n + 1 )) && pass "$got files" || fail "$got files, not $n"
@@ -98,7 +108,7 @@ key Escape; aw_wait WALKTHROUGH && pass "Esc: the player again"; aw_click OK; aw
 info "--- 6. SHARP on a recording whose dots are 4 px: half as large, not a sixteenth"
 WF="$(/bin/ls "$XDG_DATA_HOME"/DRAW/WALKTHROUGHS/WALK-*.walk | tail -1)"
 LC_ALL=C sed 's/^SCALE=[0-9]*/SCALE=4/' "$WF" > "$WF.n"; if (( $(wc -c < "$WF.n") == $(wc -c < "$WF") )); then mv "$WF.n" "$WF"; else mv "$WF.n" "$WV/"; fail "the head has another length"; fi
-aw_cmd "Walkthrough: Open"; wait_for 0.8 "the file dialog"; hover 300 240; aw_open_file "$(dirname "$WF")"; wv_open; aw_click SIZE_2; full="$(size)"; aw_click SIZE_3; read -r w h <<< "$(size)"; read -r fw fh <<< "$full"
+aw_cmd "Walkthrough: Open"; wait_for 0.8 "the file dialog"; hover 300 240; aw_open_file "$(aw_one "$WF")"; wv_open; aw_click SIZE_2; full="$(size)"; aw_click SIZE_3; read -r w h <<< "$(size)"; read -r fw fh <<< "$full"
 is "SHARP of $full" "$w $h" "$(( fw / 4 * 2 )) $(( fh / 4 * 2 / 2 * 2 ))"
 aw_click FORMAT_3; aw_click STILL_2; mkdir "$WV/q"; pick_folder "$WV/q"; wv_done
 python3 -I - "$WV/q"/*/00001.png <<'E2' && pass "the whole window is in it" || fail "only a part of the window is in it"

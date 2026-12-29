@@ -48,7 +48,13 @@ TYPE WLV_OBJ
     ended AS INTEGER ' TRUE: all of them are handed over
     snd   AS STRING  ' its sound as a .wav (vdo_wav), "" = none
     t0    AS DOUBLE
+    trying AS INTEGER ' 1, 2: only WLV.n pictures from ten places, to see how large all of it will be (WLV_try%)
+    whole AS LONG    ' how many all of it has
+    bytes AS DOUBLE  ' PNG frames: written so far
 END TYPE
 DIM SHARED WLV AS WLV_OBJ
+CONST WLV_TRY_N = 250
+DIM SHARED WLV_TRY_WHOLE AS DOUBLE, WLV_TRY_SZ AS INTEGER ' what a whole picture costs, bytes
+DIM SHARED WLV_TRIED AS STRING ' what WLV_try% found: "key=bytes seconds" a line, emptied when the window opens
 DIM SHARED WLV_FOUND AS STRING ' the ffmpeg found
 DIM SHARED WLV_SND_FILE AS STRING, WLV_SND_MS AS LONG ' the sound file chosen (until DRAW ends: a path is nothing for the recording's file)

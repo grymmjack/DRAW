@@ -62,7 +62,7 @@ aw_click SNAP_0; grab; tl_drag "$LX" "$(LY 3)" $(( LX + 2 )); tl_i 2; info "OFF:
 info "--- 4. nothing picked; remembered"
 tl_at 600; click "$LX" "$(LY 1)"; wait_for 0.3 "there"; tl_x; t=$X_T; with_mods shift key Right; wait_for 0.3 "on"; tl_x; near "Shift+Right: the play 10 frames on" $(( X_T - t )) 333 34
 aw_click OK; wait_for 0.6 "closed"
-aw_cmd "Walkthrough: Open"; wait_for 0.8 "the file dialog"; hover 300 240; aw_open_file "$(dirname "$(/bin/ls "$XDG_DATA_HOME"/DRAW/WALKTHROUGHS/WALK-*.walk | tail -1)")"; aw_wait WALKTHROUGH
+aw_cmd "Walkthrough: Open"; wait_for 0.8 "the file dialog"; hover 300 240; aw_open_file "$(aw_one "$(/bin/ls "$XDG_DATA_HOME"/DRAW/WALKTHROUGHS/WALK-*.walk | tail -1)")"; aw_wait WALKTHROUGH
 is "SNAP is remembered" "$(aw_v SNAP)" 0; aw_click PLAY; tl_x; is "both are kept" "$X_N" 2
 aw_click OK
 assert_no_crash

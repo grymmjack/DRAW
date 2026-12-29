@@ -33,6 +33,12 @@ int main(int c, char **v) {
       pic p(W * H, BG), q = p; look(0, 0, 0, 1, 3); wbx_box((intptr_t)p.data(), W, H, 90, 60, 210, 90, 150, 100, 1); wbx_box((intptr_t)q.data(), W, H, 90, 60, 210, 90, 0, 0, 0); ok(p == q, "points into itself: no tip");
       for (int x = -300; x < 500; x += 97) for (int y = -200; y < 400; y += 61) { wbx_box((intptr_t)p.data(), W, H, x, y, 210, 90, y, x, 1); wbx_ring((intptr_t)p.data(), W, H, x, y, 40, 3, EDGE); }
       ok(true, "anywhere"); }
+    // the pointer's spot: half of each in the middle, nothing outside, a smooth edge also where the look has sharp ones
+    { pic p(W * H, BG); look(0, 3, 0, 0, 3); wbx_spot((intptr_t)p.data(), W, H, 200, 150, 40, 0xff2b2b2bu, 50); const uint32_t m = at(p, 205, 150); int part = 0;
+      for (auto q : p) part += q != BG && q != m;
+      ok(((m >> 16) & 255) == (0x20 + 0x2b + 1) / 2, "half of the spot", m >> 16 & 255); ok(at(p, 200 + 42, 150) == BG && at(p, 200, 150 - 43) == BG, "nothing outside"); ok(part > 100, "a smooth edge", part);
+      pic q(W * H, BG); wbx_spot((intptr_t)q.data(), W, H, 200, 150, 40, 0xff2b2b2bu, 0); ok(std::count(q.begin(), q.end(), BG) == W * H, "solid 0: nothing");
+      wbx_spot((intptr_t)q.data(), W, H, -30, -30, 60, EDGE, 100); wbx_spot((intptr_t)q.data(), W, H, W + 10, H, 60, EDGE, 100); ok(true, "at the corners"); }
     // letters: k x k, and a line of exactly so many px
     { std::vector<uint32_t> s(8 * 8, 0xff000000u); s[3 * 8 + 3] = 0xffffffffu; pic p(W * H, BG); look(5, 3, 0, 0, 6); wbx_text((intptr_t)p.data(), W, H, 100, 100, (intptr_t)s.data(), 8, 8, 8, 4, 0xffffffffu, 6);
       ok(std::count(p.begin(), p.end(), 0xffffffffu) == 16, "one dot, 4 x 4"); ok(at(p, 112 - 6, 113) == EDGE && at(p, 112 - 7, 113) == BG && at(p, 115 + 6, 113) == EDGE && at(p, 115 + 7, 113) == BG && at(p, 113, 112 - 6) == EDGE && at(p, 113, 115 + 7) == BG, "6 px round it");

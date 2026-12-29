@@ -67,24 +67,74 @@ END FUNCTION
 ' ----- the work -----
 
 ''
+' How large will it be, how long will it take? Nothing but the encoder knows: it gets a second from each of ten
+' places, into a file that goes again. The plan (WLV_plan) is made already. WLV_step does the work; WLV_try_end%.
+' Each jump to the next place costs a whole picture, which the video does not have: so first the ten pictures
+' alone, to know what they cost.
+FUNCTION WLV_try% (fmt AS INTEGER, sz AS INTEGER, q AS INTEGER)
+    WLV_TRY_WHOLE = 0
+    WLV_try% = WLV_try_go%(fmt, sz, q, _IIF(fmt = WLV_PNG _ORELSE INT(WLV_SPAN / 1000 * WLV_fps%(fmt)) <= WLV_TRY_N, 2, 1))
+END FUNCTION
+
+FUNCTION WLV_try_go% (fmt AS INTEGER, sz AS INTEGER, q AS INTEGER, stage AS INTEGER)
+    DIM p AS STRING
+    p = PATHS_cache$("walk-try." + WLV_ext$(fmt)): PATHS_ensure_dir PATHS_parent_dir$(p)
+    IF fmt = WLV_PNG THEN p = PATHS_parent_dir$(p)
+    WLV_TRY_SZ = sz: WLV_try_go% = WLV_go%(p, fmt, sz, q, stage)
+END FUNCTION
+
+''
+' It is through: bytes and seconds for all of it (without sound). FALSE = there is more to do.
+FUNCTION WLV_try_end% (bytes AS DOUBLE, secs AS DOUBLE)
+    DIM x AS DOUBLE, i AS INTEGER, f AS INTEGER, q AS INTEGER
+    x = WLV.whole / WLV.n: secs = TIMER(.001) - WLV.t0: IF secs < 0 THEN secs = secs + 86400
+    secs = secs * x: bytes = WLV.bytes
+    IF WLV.fmt = WLV_PNG THEN
+        IF _FILEEXISTS(WLV_png_name$(1)) THEN KILL WLV_png_name$(1)
+    ELSE
+        bytes = WLV_bytes#(WLV.path): IF _FILEEXISTS(WLV.path) THEN KILL WLV.path
+    END IF
+    f = WLV.fmt: q = WLV.q
+    IF WLV.trying = 1 THEN
+        WLV_free: WLV_TRY_WHOLE = bytes / 10
+        i = WLV_try_go%(f, WLV_TRY_SZ, q, 2)
+        IF i = 0 THEN WLV.state = -1
+        EXIT FUNCTION
+    END IF
+    IF WLV_TRY_WHOLE > 0 THEN ' (whole pictures: one in 250 with H.264, in 128 with VP9, the first of a GIF)
+        x = WLV.whole / (WLV.n - 10)
+        bytes = _MAX(0, bytes - 10 * WLV_TRY_WHOLE) * x + WLV_TRY_WHOLE * _IIF(f = WLV_GIF, 1, 1 + WLV.whole \ _IIF(f = WLV_WEBM, 128, 250))
+    ELSE
+        bytes = bytes * x
+    END IF
+    WLV_free: WLV_try_end% = TRUE
+END FUNCTION
+
+''
 ' Starts it: path = the file, or the folder for PNG frames. What went wrong is in WLV.bad.
 FUNCTION WLV_start% (path AS STRING, fmt AS INTEGER, sz AS INTEGER, q AS INTEGER, still AS INTEGER, marked AS INTEGER)
+    WLV_plan still, marked, 0
+    WLV_start% = WLV_go%(path, fmt, sz, q, FALSE)
+END FUNCTION
+
+FUNCTION WLV_go% (path AS STRING, fmt AS INTEGER, sz AS INTEGER, q AS INTEGER, trying AS INTEGER)
     WLV_free
+    WLV.trying = trying: WLV.bytes = 0
     WLV.path = path: WLV.fmt = fmt: WLV.q = q: WLV.bad = "": WLV.enc = 0
     WLV.how = WLV_maker%(fmt): IF WLV.how = 0 THEN WLV.bad = "Nothing here can write this format.": WLV.state = -1: EXIT FUNCTION
-    WLV_plan still, marked, 0
     WLV_size_of sz, WLV.w, WLV.h
-    WLV.fps = WLV_fps%(fmt): WLV.n = _MAX(1, INT(WLV_SPAN / 1000 * WLV.fps))
+    WLV.fps = WLV_fps%(fmt): WLV.n = _MAX(1, INT(WLV_SPAN / 1000 * WLV.fps)): WLV.whole = WLV.n
+    IF trying THEN WLV.n = _MIN(WLV.n, _IIF(fmt = WLV_PNG _ORELSE trying = 1, 10, WLV_TRY_N))
     WLV.img = _NEWIMAGE(WLV.w, WLV.h, 32)
     IF WLV.img >= -1 THEN WLV.bad = "There is not enough memory for the pictures.": WLV.state = -1: EXIT FUNCTION
     WLV.snd = ""
-    IF LEN(WLV_SND_FILE) > 0 _ANDALSO fmt < WLV_GIF THEN
+    IF LEN(WLV_SND_FILE) > 0 _ANDALSO fmt < WLV_GIF _ANDALSO trying = 0 THEN
         WLV.snd = PATHS_cache$("walk-video.wav"): PATHS_ensure_dir PATHS_parent_dir$(WLV.snd)
         IF WLV_sound&(WLV_SND_FILE, WLV.snd, WLV_SPAN) = 0 THEN WLV.bad = "This sound cannot be read: " + WLV_SND_FILE: WLV.state = -1: EXIT FUNCTION
     END IF
     WLV.part = path
     IF fmt <> WLV_PNG THEN WLV.part = LEFT$(path, LEN(path) - LEN(WLV_ext$(fmt)) - 1) + ".part." + WLV_ext$(fmt)
-    WLV_start% = WLV_begin%
+    WLV_go% = WLV_begin%
 END FUNCTION
 
 ''
@@ -140,8 +190,8 @@ FUNCTION WLV_args$ ()
     SELECT CASE WLV.fmt
         CASE WLV_MP4
             a = a + v + "-c:v" + lf
-            SELECT CASE WLV.enc
-                CASE 0: a = a + "libx264" + lf + "-preset" + lf + "medium" + lf + "-crf" + lf + EXPL_item$("28|22|16", WLV.q + 1)
+            SELECT CASE WLV.enc ' (veryfast: a window's flat pictures get no smaller with more work, and it beat a graphics card's encoder)
+                CASE 0: a = a + "libx264" + lf + "-preset" + lf + "veryfast" + lf + "-crf" + lf + EXPL_item$("27|21|15", WLV.q + 1)
                 CASE 1: a = a + "libopenh264" + lf + "-b:v" + lf + _TOSTR$(CLNG(_MIN(60000000, WLV.w * WLV.h * WLV.fps * VAL(EXPL_item$("0.035|0.08|0.18", WLV.q + 1)))))
                 CASE ELSE: a = a + "mpeg4" + lf + "-q:v" + lf + EXPL_item$("8|4|2", WLV.q + 1)
             END SELECT
@@ -190,8 +240,9 @@ END FUNCTION
 ''
 ' Picture k into WLV.img.
 SUB WLV_make (k AS LONG)
-    DIM ms AS LONG, t AS STRING
+    DIM ms AS LONG, j AS LONG, t AS STRING
     ms = INT(k * 1000# / WLV.fps): WLV.made = k
+    IF WLV.n < WLV.whole THEN j = WLV.n \ 10: ms = INT((k \ j + .5) / 10 * WLV_SPAN + (k MOD j - j / 2) * 1000# / WLV.fps) ' (WLV_try%)
     t = WLW_key$(ms): IF t = WLV.same THEN EXIT SUB
     WLV.same = t: WLV.copy = ""
     IF WLW_compose%(ms, FALSE) = 0 THEN EXIT SUB
@@ -224,7 +275,7 @@ SUB WLV_step (ms AS LONG)
         IF WLV.made <> WLV.k THEN WLV_make WLV.k
         IF WLV.how = WLV_BY_DRAW THEN
             IF WLV_png_put%(WLV_png_name$(WLV.k + 1)) = 0 THEN WLV.bad = "The pictures cannot be written (is the disk full?).": WLV.state = -1: EXIT SUB
-            WLV.k = WLV.k + 1
+            WLV.bytes = WLV.bytes + LEN(WLV.copy): WLV.k = WLV.k + 1
         ELSE
             m = _MEMIMAGE(WLV.img): r = vdo_frame&(m.OFFSET): _MEMFREE m
             IF r = 1 THEN WLV.k = WLV.k + 1
@@ -282,7 +333,7 @@ SUB WLV_free ()
     vdo_cancel
     IF WLV.state = 1 THEN WLV_tidy
     IF LEN(WLV.snd) THEN IF _FILEEXISTS(WLV.snd) THEN KILL WLV.snd
-    WLV.snd = ""
+    WLV.snd = "": WLV.trying = FALSE
     SAFE_FREEIMAGE WLV.img: WLV.img = 0: WLV.state = 0: WLV.copy = "": WLV.same = ""
 END SUB
 
@@ -300,5 +351,6 @@ SUB WLV_stopped ()
 END SUB
 
 FUNCTION WLV_png_name$ (i AS LONG)
+    IF WLV.trying THEN WLV_png_name$ = PATHS_cache$("walk-try.png"): EXIT FUNCTION
     WLV_png_name$ = WLV.path + PATHS_sep$ + RIGHT$("0000" + _TOSTR$(i), _MAX(5, LEN(_TOSTR$(WLV.n)))) + ".png"
 END FUNCTION

@@ -775,12 +775,14 @@ TYPE DRAW_CONFIG
     WALK_PLACE                      AS INTEGER        ' ... in which corner of the canvas: 1 right + 2 bottom
     WALK_KEYS_LOOK                  AS STRING         ' ... how its boxes for keys, mouse and pen look (TOOLS/WALK-LOOK.BI)
     WALK_BUBBLE_LOOK                AS STRING         ' ... how the next new speech bubble looks
+    WALK_HALO                       AS STRING         ' ... the spot of color round its pointer (TOOLS/WALK-SHOW.BI)
     WALK_SNAP                       AS INTEGER        ' its time line: what is dragged sticks to its neighbours - 0 no, 1 in the same row, 2 in all
     WALK_LIVE                       AS INTEGER        ' ... on DRAW's own window too: 0 off, 1 keys, 2 keys + pen, 3 all
     WALK_VIDEO_FORMAT               AS INTEGER        ' SAVE VIDEO: 0 = MP4, 1 = WEBM, 2 = GIF, 3 = PNG frames
     WALK_VIDEO_SIZE                 AS INTEGER        ' SAVE VIDEO: 0 = fits 1280 x 720, 1 = fits 1920 x 1080, 2 = as recorded, 3 = sharp (a dot of DRAW's = 2 x 2 px)
     WALK_VIDEO_QUALITY              AS INTEGER        ' SAVE VIDEO: 0 small, 1 good, 2 best
     WALK_VIDEO_STILL                AS INTEGER        ' SAVE VIDEO: where nothing happens for 2 seconds: 0 = keep it, 1 = one second of it, 2 = cut it out
+    WALK_VIDEO_SHOW                 AS INTEGER        ' SAVE VIDEO: TRUE = its window shows the picture it is at (slower), FALSE = only the bar
     WALK_FFMPEG                     AS STRING         ' the ffmpeg SAVE VIDEO runs ("" = found on its own, NONE = as if there were none)
     MODEM_BAUD                      AS LONG           ' the modem preview's speed (0 = all at once; TOOLS/MODEM)
     MODEM_COMPRESSION               AS INTEGER        ' ... a compressing modem's, up to 4 times it

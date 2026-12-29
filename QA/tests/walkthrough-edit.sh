@@ -98,7 +98,7 @@ aw_click SPEED_8; we_x; near "8 X" $(( l0 - X_LEN )) $(( md * 7 / 8 )) 30
 info "--- 6. it is in the file"
 we_lane 1500; x1=$LX; we_lane 2300; drag "$x1" "$(LY 0)" "$LX" "$(LY 0)"; wait_for 0.4 "marked"; we_x; was="$X_LEN ${X_I[*]:1}"; m="$X_M $X_MD"
 aw_click OK; wait_for 0.6 "closed"
-aw_cmd "Walkthrough: Open"; wait_for 0.8 "the file dialog"; aw_open_file "$(dirname "$F_PATH")"; aw_wait WALKTHROUGH; aw_click PLAY; we_x
+aw_cmd "Walkthrough: Open"; wait_for 0.8 "the file dialog"; aw_open_file "$(aw_one "$F_PATH")"; aw_wait WALKTHROUGH; aw_click PLAY; we_x
 is "opened again" "$X_LEN ${X_I[*]:1}" "$was"; is "the marked part too" "$X_M $X_MD" "$m"
 python3 -I "$DRAW_ROOT/QA/fixtures/walk-look.py" "$F_PATH" > "$WE_DIR/look2.txt"; is "its pictures are as they were" "$(grep -E '^(LEN|FRAMES|SIZE)' "$WE_DIR/look2.txt" | tr '\n' ' ')" "$(grep -E '^(LEN|FRAMES|SIZE)' "$WE_DIR/look.txt" | tr '\n' ' ')"
 

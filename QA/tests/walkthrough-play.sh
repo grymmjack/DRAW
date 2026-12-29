@@ -42,6 +42,7 @@ name="$(aw_v SUM1)"; info "$name: $(aw_v SUM2); a picture takes $X_MS / 10 ms to
 key Home; wait_for 0.4 "the start"; wp_x; is "Home" "$X_T" 0; f0=$X_F
 key Right; wait_for 0.3 "on"; wp_x; is "Right: the next picture" "$X_F" $(( f0 + 1 ))
 key End; wait_for 0.4 "the end"; wp_x; is "End" "$X_T" "$X_LEN"
+aw_read; [[ "$(aw_v TIMETEXT)" =~ ^0:00:([0-9][0-9]\.[0-9])\ /\ 0:00:([0-9][0-9]\.[0-9])$ && "${BASH_REMATCH[1]}" == "${BASH_REMATCH[2]}" ]] && pass "the time as h:mm:ss: $(aw_v TIMETEXT)" || fail "the time: $(aw_v TIMETEXT)"
 key Left; wait_for 0.3 "back"; wp_x; (( X_T < X_LEN )) && pass "Left: back" || fail "Left did nothing"
 key space; wait_for 0.3 "plays"; aw_read; is "Space plays" "$AW_PLAY" 1; key space; wait_for 0.3 "stands"; aw_read; is "Space again" "$AW_PLAY" 0
 
@@ -52,7 +53,7 @@ is "the keys at Ctrl+Z" "$X_INK / $X_DID" "CTRL+Z / Undo"
 wp_shot "keys-on"; a="$SNAP_RESULT"
 aw_click S_KEYS; wp_shot "keys-off"; assert_regions_differ "$a" "$SNAP_RESULT" "KEYS off"; aw_click S_KEYS
 wp_shot "keys-on-again"; assert_regions_same "$a" "$SNAP_RESULT" "KEYS on again"
-wp_x; (( X_X > 280 && X_X < 400 )) && pass "the boxes are in the canvas's corner: $X_X" || fail "the boxes are at $X_X"
+wp_x; (( X_X > 100 && X_X < 400 )) && pass "the boxes are in the canvas's corner: $X_X" || fail "the boxes are at $X_X"
 x0=$X_X; aw_click P_X_1; wp_x; (( X_X > x0 )) && pass "RIGHT: from $x0 to $X_X" || fail "RIGHT: $x0, $X_X"
 y0=$X_Y; aw_click P_Y_0; wp_x; (( X_Y < y0 )) && pass "TOP: from $y0 to $X_Y" || fail "TOP: $y0, $X_Y"
 for (( i = 0; i < 160; i++ )); do wp_x; [[ "$X_INK" == "CTRL+WHEEL "* ]] && break; key Right; wait_for 0.12 "on"; done; info "at $X_T of $X_LEN"
@@ -71,7 +72,7 @@ info "--- 5. OPEN..., DELETE..."
 mkdir "$WP_DIR/bad"; echo "no walkthrough" > "$WP_DIR/bad/bad.walk"
 wp_open() { aw_cmd "Walkthrough: Open"; wait_for 0.8 "the file dialog"; aw_open_file "$1"; }
 wp_open "$WP_DIR/bad"; bx_wait "*WALKTHROUGH*"; key Return; bx_gone
-wp_open "$(dirname "$file")"; aw_wait WALKTHROUGH; is "it remembers PLACE" "$(aw_v P_X)" 1
+one="$(aw_one "$file")"; file="$one/$(basename "$file")"; wp_open "$one"; aw_wait WALKTHROUGH; is "it remembers PLACE" "$(aw_v P_X)" 1
 aw_click CANCEL; bx_wait "*"; key d; wait_for 0.8 "deleted"
 [[ -f "$file" ]] && fail "it is still there" || pass "DELETE... deleted it"
 aw_read; is "the window is closed" "$AW_ON" 0

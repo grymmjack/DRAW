@@ -102,7 +102,7 @@ FUNCTION WALKO_sig$ (s AS WALKO_OBJ, ms AS LONG, mask AS INTEGER)
     IF mask AND WALKO_KEYS THEN WALKO_words s, ms, t, u: t = t + "|" + u
     IF mask AND WALKO_MOUSE THEN t = t + "|" + _TOSTR$(WALKO_buttons%(s, ms)) + "," + _TOSTR$(WALKO_wheel%(s, ms))
     IF (mask AND WALKO_PEN) <> 0 _ANDALSO s.hasPen THEN t = t + "|P" + _TOSTR$(s.pen \ 10)
-    WALKO_sig$ = t + "|" + _TOSTR$(CFG.WALK_PLACE%) + CFG.WALK_KEYS_LOOK$ + STR$(s.cx) + STR$(s.cy) + STR$(s.cw) + STR$(s.ch)
+    WALKO_sig$ = t + "|" + _TOSTR$(CFG.WALK_PLACE%) + CFG.WALK_KEYS_LOOK$ + CFG.WALK_HALO$ + STR$(s.cx) + STR$(s.cy) + STR$(s.cw) + STR$(s.ch)
 END FUNCTION
 
 ''
@@ -232,6 +232,7 @@ SUB WALKO_paint (dst AS LONG, s AS WALKO_OBJ, ms AS LONG, mask AS INTEGER)
     WALKO_put_boxes dst
     IF (mask AND WALKO_POINTER) <> 0 _ANDALSO s.onIt THEN
         WLL_use CFG.WALK_KEYS_LOOK$, _HEIGHT(dst)
+        WALKO_halo_put dst, s.x, s.y
         IF ms - s.ringT < WALKO_RING THEN WALKO_circle dst, s.rx, s.ry, 6 + (ms - s.ringT) / WALKO_RING * 14, k
         IF s.pen > 0 THEN WALKO_circle dst, s.x, s.y, 5 + s.pen / 90, k ELSE IF s.b THEN WALKO_circle dst, s.x, s.y, 6, k
         WALKO_arrow_make
@@ -242,9 +243,28 @@ END SUB
 
 SUB WALKO_circle (dst AS LONG, x AS LONG, y AS LONG, r AS SINGLE, k AS INTEGER)
     DIM m AS _MEM
-    wbx_look 0, 0, 0, WLL.smooth, k, k, 0, 0, 0, 100
+    wbx_look 0, 0, 0, 1, 1, k, 0, 0, 0, 100 ' (always smooth: a ring made of dots looked rough)
     m = _MEMIMAGE(dst): wbx_ring m.OFFSET, _WIDTH(dst), _HEIGHT(dst), x, y, r * k, 1.5 * k, WALKO_accent~&: _MEMFREE m
 END SUB
+
+''
+' The spot of color round the pointer, so it is easy to find.
+SUB WALKO_halo_put (dst AS LONG, x AS LONG, y AS LONG)
+    DIM m AS _MEM
+    IF EXPL_item$(CFG.WALK_HALO$, 1) <> "SPOT" THEN EXIT SUB
+    m = _MEMIMAGE(dst)
+    wbx_spot m.OFFSET, _WIDTH(dst), _HEIGHT(dst), x, y, VAL(EXPL_item$(CFG.WALK_HALO$, 4)) * _HEIGHT(dst) / 1080, VAL("&H" + EXPL_item$(CFG.WALK_HALO$, 2) + "&"), VAL(EXPL_item$(CFG.WALK_HALO$, 3))
+    _MEMFREE m
+END SUB
+
+FUNCTION WALKO_halo_clean$ (t AS STRING) ' (from the .cfg)
+    DIM c AS STRING, i AS INTEGER
+    IF INSTR(t, "|") = 0 THEN WALKO_halo_clean$ = WALKO_HALO: EXIT FUNCTION
+    c = UCASE$(EXPL_item$(t, 2)): IF LEN(c) <> 6 THEN c = "FFEC8B"
+    FOR i = 1 TO 6: IF INSTR("0123456789ABCDEF", MID$(c, i, 1)) = 0 THEN MID$(c, i, 1) = "0"
+    NEXT i
+    WALKO_halo_clean$ = _IIF(UCASE$(EXPL_item$(t, 1)) = "SPOT", "SPOT|", "NONE|") + c + "|" + _TOSTR$(_MAX(5, _MIN(100, VAL(EXPL_item$(t, 3))))) + "|" + _TOSTR$(_MAX(10, _MIN(120, VAL(EXPL_item$(t, 4)))))
+END FUNCTION
 
 SUB WALKO_arrow_make ()
     DIM y AS INTEGER, x AS INTEGER, t AS STRING, w AS STRING, d AS LONG

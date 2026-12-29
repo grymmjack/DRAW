@@ -151,6 +151,12 @@ inline void wbx_text(intptr_t to, int32_t pw, int32_t ph, int32_t x, int32_t y, 
     for (int j = 0; j < sh * k; j++) { const int Y = y + j; if (Y < 0 || Y >= ph) continue;
         for (int i = 0; i < sw * k; i++) { const int X = x + i; if (X < 0 || X >= pw) continue; over(p[(size_t)Y * pw + X], ink, (float)(s[(size_t)(j / k) * sp + i / k] & 255) / 255.f); } }
 }
+// A round spot of color c, solid 0 - 100 (what is under it shows through), always smooth.
+inline void wbx_spot(intptr_t to, int32_t pw, int32_t ph, int32_t cx, int32_t cy, float r, uint32_t c, int32_t solid) {
+    using namespace wbx; const float m = r + 2, k = std::max(0, std::min(100, solid)) / 100.f; const int32_t was = L.smooth, dot = L.dot; L.smooth = 1; L.dot = 1;
+    each((uint32_t *)to, pw, ph, cx - m, cy - m, cx + m, cy + m, (float)cx, (float)cy, [](float, float, float, auto) { return false; }, [&](float px, float py, auto put) { put(0xff000000u | c, cover(std::hypot(px - cx, py - cy) - r) * k); });
+    L.smooth = was; L.dot = dot;
+}
 // A ring w px wide of radius r round cx cy, a dark line each side of it so it shows on anything.
 inline void wbx_ring(intptr_t to, int32_t pw, int32_t ph, int32_t cx, int32_t cy, float r, float w, uint32_t c) {
     using namespace wbx; const float m = r + w * 1.5f + 2;

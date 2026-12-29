@@ -12,8 +12,7 @@ TYPE WLW_OBJ
     at    AS LONG    ' the line that comes next, the time the state is at
     t     AS LONG
     frame AS LONG    ' the picture shown
-    pict  AS LONG    ' images: that picture, with everything on it, as large as the window shows it
-    comp  AS LONG
+    comp  AS LONG    ' images: the picture with everything on it, as large as the window shows it
     ovl   AS LONG
     was   AS STRING  ' what ovl was made from
     took  AS DOUBLE  ' QA: ms the last one took
@@ -39,6 +38,7 @@ TYPE WLW_OBJ
     zt    AS DOUBLE  ' where the play stood when it was drawn last (it follows only when that moved)
     sx    AS LONG    ' where a dragged one sticks to a neighbour (ms of the play), -1 = nowhere
     lfor  AS INTEGER ' the LOOK tab is about: 0 the picked bubble (none: the next new one), 1 all bubbles, 2 keys + mouse
+    haloWas AS STRING ' the pointer's spot they show
     lwant AS STRING  ' the look its controls show
 END TYPE
 CONST WLW_G_SEEK = 1

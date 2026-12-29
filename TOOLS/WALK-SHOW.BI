@@ -1,4 +1,5 @@
 $INCLUDEONCE
+CONST WALKO_HALO = "NONE|FFEC8B|40|36" ' CFG.WALK_HALO: a spot of color round the pointer - NONE / SPOT, its color, how solid (%), its radius in a picture 1080 high
 ' =============================================================================
 ' TOOLS/WALK-SHOW.BI - what is shown on top of a walkthrough (WALKO_): the pointer, clicks, the keys
 ' with the command they ran, the mouse buttons, the pen. Played back (GUI/WALK-WINDOW), in the saved

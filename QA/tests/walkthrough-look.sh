@@ -44,7 +44,7 @@ info "--- 1. every style, every part"
 for s in ST1_PAPER:ROUND ST1_C=64:BOX ST2_COMIC:CLOUD ST2_NOTE:NOTE ST2_CAPTION:PILL ST2_NO_BOX:NONE ST1_DRAW:BOX; do lk "${s%:*}" 9 "${s#*:}" "style ${s%:*}"; done
 lk FO2_HAND 1 HAND "font HAND"; is "a normal font: smooth" "$(part 12)" SMOOTH
 lk FO1_VGA 1 VGA "font VGA"; is "a pixel font: sharp" "$(part 12)" SHARP
-a="$SNAP_RESULT"; slide LSIZE 60; (( $(part 2) > 40 )) && pass "LETTERS: $(part 2)" || fail "LETTERS: $(part 2)"; aw_shot "look-large"; assert_regions_differ "$a" "$SNAP_RESULT" "larger letters"
+a="$SNAP_RESULT"; slide LSIZE 95; (( $(part 2) > 60 )) && pass "LETTERS: $(part 2)" || fail "LETTERS: $(part 2)"; aw_shot "look-large"; assert_regions_differ "$a" "$SNAP_RESULT" "larger letters"
 lk ALIGN_CENTER 3 CENTER "ALIGN"
 lk INK_FF4D6D 4 FF4D6D "the letters' color"; lk FILL_FFFFFF 5 FFFFFF "the fill"; lk EDGE_FF4D6D 6 FF4D6D "the line's color"
 a="$SNAP_RESULT"; slide WIDE 90; (( $(part 7) > 8 )) && pass "WIDTH: $(part 7)" || fail "WIDTH: $(part 7)"; aw_shot "look-wide"; assert_regions_differ "$a" "$SNAP_RESULT" "a thicker line"
@@ -63,19 +63,24 @@ is "each has the changed parts, else its own" "$(cut -d'|' -f1,4,9,11 <<< "${it[
 aw_read; aw_box SHADOW_SOFT; y0=$BY; ac FOR_2; is "KEYS + MOUSE" "$(look)" "DRAW|24|CENTER|FFFFFF|2B2B2B|8D8DEC|3|75|BOX|WEDGE|NONE|SHARP"
 aw_box SHADOW_SOFT; (( BY < y0 )) && pass "no TIP and no ALIGN for them: the rows after them move up" || fail "TIP or ALIGN shows for the keys: $y0, $BY"
 for (( i = 0; i < 60; i++ )); do aw_read; grep -q '^ARTWX.*|CTRL+Z|' <<< "$AW" && break; key Right; wait_for 0.12 "on"; done
-aw_shot "keys-draw"; lk ST1_C=64 1 C64 "keys in the C=64 style"; lk ST2_CAPTION 9 PILL "keys in the CAPTION style"
+aw_shot "keys-draw"
+halo() { aw_read; echo "$(aw_v HALO) $(aw_v HALO_C) $(aw_v HALO_S) $(aw_v HALO_R)"; }
+a="$SNAP_RESULT"; is "the pointer is plain" "$(halo)" "NONE #ffec8b 40 36"; aw_scroll HALO_SPOT; ac HALO_SPOT; aw_shot "halo"; assert_regions_differ "$a" "$SNAP_RESULT" "POINTER: a spot under it"
+a="$SNAP_RESULT"; slide HALO_S 90; aw_shot "halo-solid"; assert_regions_differ "$a" "$SNAP_RESULT" "less shows through"; a="$SNAP_RESULT"; slide HALO_R 80; aw_shot "halo-large"; assert_regions_differ "$a" "$SNAP_RESULT" "larger"
+read -r _ _ s r <<< "$(halo)"; (( s > 70 && r > 70 )) && pass "SOLID $s, SIZE $r" || fail "SOLID $s, SIZE $r"; aw_scroll FOR_2; aw_scroll ST1_C=64
+lk ST1_C=64 1 C64 "keys in the C=64 style"; lk ST2_CAPTION 9 PILL "keys in the CAPTION style"
 mapfile -t i2 < <(looks); is "the bubbles stay" "${i2[*]}" "${it[*]}"
 
 info "--- 4. a style of your own"
-ac STYLE_SAVE; bx_wait "*"; type_text "Mine"; key Return; wait_for 0.6 "kept"; aw_read
+ac STYLE_SAVE; bx_wait "*"; type_text "0 Mine"; key Return; wait_for 0.6 "kept"; aw_read
 is "it is lit" "$(aw_v OWNED)" 1; is "still on KEYS + MOUSE" "$(aw_v TAB)$(aw_v FOR)" 12; aw_shot "look-own"
 ac FOR_0; ac SO1_O1; is "a bubble gets it" "$(part 9)$(aw_v OWNED)" PILL1
 ac STYLE_DELETE; bx_wait "*"; key d; wait_for 0.6 "deleted"; aw_read; is "deleted: no style of your own is lit" "$(aw_v OWNED) $(part 9)" "0 PILL"
 
 info "--- 5. RESET, and the file"
-ac FOR_2; ac RESET; is "the keys as they were" "$(look)" "DRAW|24|CENTER|FFFFFF|2B2B2B|8D8DEC|3|75|BOX|WEDGE|NONE|SHARP"
+ac FOR_2; ac RESET; is "the keys as they were" "$(look)" "DRAW|24|CENTER|FFFFFF|2B2B2B|8D8DEC|3|75|BOX|WEDGE|NONE|SHARP"; is "and the pointer" "$(halo)" "NONE #ffec8b 40 36"
 mapfile -t it < <(looks); f="$(aw_v SUM1)"; aw_click OK; wait_for 0.6 "closed"
 file="$(sed -n 's/^WALK .*|//p' "$DK_DUMP" | tr -d '\r')"
-aw_cmd "Walkthrough: Open"; wait_for 0.8 "the file dialog"; aw_open_file "$(dirname "$file")"; aw_wait WALKTHROUGH; aw_click PLAY
+aw_cmd "Walkthrough: Open"; wait_for 0.8 "the file dialog"; aw_open_file "$(aw_one "$file")"; aw_wait WALKTHROUGH; aw_click PLAY
 mapfile -t i2 < <(looks); is "opened again: $f" "${i2[*]}" "${it[*]}"
 assert_no_crash

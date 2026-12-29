@@ -35,7 +35,7 @@ info "--- 1. picking it"
 is "none at first" "$(aw_v SOUND) [$(aw_v SNDTEXT)]" "0 []"
 aw_click SOUND_1; wait_for 0.8 "the file dialog"; key Escape; wait_for 0.6 "closed"; aw_read; is "Esc: still none" "$(aw_v SOUND) [$(aw_v SNDTEXT)]" "0 []"
 pick() { aw_click SOUND_1; wait_for 0.8 "the file dialog"; aw_open_file "$1"; aw_read; }
-pick "$WS/long"; is "its name and length" "$(aw_v SOUND) [$(aw_v SNDTEXT)]" "1 [long.wav, 20.0 S]"
+pick "$WS/long"; is "its name and length" "$(aw_v SOUND) [$(aw_v SNDTEXT)]" "1 [long.wav, 0:00:20.0]"
 snap_region 0 0 "$VP_W" "$VP_H" "video-sound"
 aw_click SOUND_0; is "NONE" "$(aw_v SOUND) [$(aw_v SNDTEXT)]" "0 []"
 if [[ "$(aw_s 2)" != *"NEED FFMPEG"* ]]; then aw_click FORMAT_2; aw_click SOUND_1; is "a GIF has none" "$(aw_v SOUND) $AW_ID" "0 SAVE_VIDEO"; aw_click FORMAT_0; fi
@@ -52,8 +52,8 @@ if command -v ffprobe >/dev/null && command -v ffmpeg >/dev/null; then
 fi
 
 info "--- 3. no sound"
-aw_click CANCEL; aw_wait WALKTHROUGH; aw_click VIDEO; aw_wait SAVE_VIDEO; is "it is still chosen" "$(aw_v SNDTEXT)" "long.wav, 20.0 S"
-pick "$WS/bad"; bx_wait "*"; key Return; bx_gone; aw_read; is "refused: the one before stays" "$(aw_v SNDTEXT)" "long.wav, 20.0 S"
+aw_click CANCEL; aw_wait WALKTHROUGH; aw_click VIDEO; aw_wait SAVE_VIDEO; is "it is still chosen" "$(aw_v SNDTEXT)" "long.wav, 0:00:20.0"
+pick "$WS/bad"; bx_wait "*"; key Return; bx_gone; aw_read; is "refused: the one before stays" "$(aw_v SNDTEXT)" "long.wav, 0:00:20.0"
 
 info "--- 4. shorter than the video"
 pick "$WS/short"; aw_click OK; wait_for 0.8 "the save dialog"; aw_save_as "$WS/s.mp4"; ws_done && pass "$(aw_s 1), $(aw_s 2)"

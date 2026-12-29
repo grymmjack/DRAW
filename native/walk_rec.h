@@ -328,7 +328,7 @@ inline void wlk_shrink(intptr_t to, int32_t dw, int32_t dh, intptr_t from, int32
                 o[x] = 0xff000000u | (uint32_t)std::min(255.f, c[2]) << 16 | (uint32_t)std::min(255.f, c[1]) << 8 | (uint32_t)std::min(255.f, c[0]); }
         }
     };
-    const int32_t n = std::max(1, std::min(4, (int32_t)std::thread::hardware_concurrency() / 2)); std::vector<std::thread> t;
+    const int32_t n = std::max(1, std::min(8, (int32_t)std::thread::hardware_concurrency() / 2)); std::vector<std::thread> t;
     for (int32_t i = 1; i < n; i++) t.emplace_back(some, (int32_t)((int64_t)dh * i / n), (int32_t)((int64_t)dh * (i + 1) / n));
     some(0, dh / n); for (auto &q : t) q.join();
 }
