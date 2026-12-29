@@ -663,15 +663,17 @@ SUB TowerDraw
 END SUB
 
 SUB LogoDraw
-    DIM x AS LONG, y AS LONG, i AS LONG, s AS LONG
+    DIM x AS LONG, y AS LONG, i AS LONG, s AS LONG, cx AS LONG, half AS LONG
     IF V.logo = "NEVER" _ORELSE (V.logo = "MIDNIGHT" AND T < 0) THEN EXIT SUB
     IF V.ending = "DRONES" _ANDALSO V.show <> "NONE" _ANDALSO V.logo = "MIDNIGHT" _ANDALSO T > V.showLen _ANDALSO T < ShowOver! THEN EXIT SUB ' (the drones are being it)
     ' it is drawn as big as a whole number of pixels a dot allows, so the dots stay square
-    s = _MAX(1, INT(H * V.logoSize / V.detail + .5))
+    s = _MAX(1, INT(_MIN(H, W) * V.logoSize / V.detail + .5))
+    cx = W * V.logoX: half = V.detail * s \ 2 + 1
+    IF V.logoX > .5 _ANDALSO V.logoX <= 1 THEN cx = _MAX(half, _MIN(cx, W - half)) ' a narrow picture: not over the edge
     FOR i = 1 TO LDN
         ' it appears a row at a time, top to bottom, in the first second
         IF V.logo = "ALWAYS" _ORELSE T * 2 > LD(i).y + 1 THEN
-            x = W * V.logoX + INT(LD(i).x * V.detail / 2) * s: y = H * V.logoY + INT(LD(i).y * V.detail / 2) * s
+            x = cx + INT(LD(i).x * V.detail / 2) * s: y = H * V.logoY + INT(LD(i).y * V.detail / 2) * s
             LINE (x, y)-STEP(s - 1, s - 1), LD(i).ink, BF
         END IF
     NEXT
