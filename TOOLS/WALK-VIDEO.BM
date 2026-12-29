@@ -42,14 +42,16 @@ FUNCTION WLV_ext$ (fmt AS INTEGER)
 END FUNCTION
 
 ''
-' The video's size for CFG.WALK_VIDEO_SIZE (0 = fits 1280 x 720, 1 = 1920 x 1080, 2 = as recorded): never
-' enlarged, and even both ways, which H.264 wants.
+' The video's size for CFG.WALK_VIDEO_SIZE (0 = fits 1280 x 720, 1 = 1920 x 1080, 2 = as recorded, 3 = sharp):
+' never enlarged, and even both ways, which H.264 wants.
+' (the brackets matter: BASIC does * before \)
 SUB WLV_size_of (sz AS INTEGER, w AS LONG, h AS LONG)
-    DIM s AS DOUBLE
+    DIM s AS DOUBLE, k AS LONG
     w = wlk_info&(5): h = wlk_info&(6): s = 1
     IF w < 2 _ORELSE h < 2 THEN w = 2: h = 2: EXIT SUB
     IF sz = 0 THEN s = _MIN(1280 / w, 720 / h)
     IF sz = 1 THEN s = _MIN(1920 / w, 1080 / h)
+    IF sz = 3 THEN k = WLV_dot%: IF k > 2 THEN w = (w \ k) * 2: h = (h \ k) * 2
     IF s < 1 THEN w = CLNG(w * s): h = CLNG(h * s)
     w = _MAX(2, w - w MOD 2): h = _MAX(2, h - h MOD 2)
 END SUB
@@ -168,6 +170,24 @@ FUNCTION WLV_gif_colors$ ()
 END FUNCTION
 
 ''
+' src made smaller into dst (DRAW's anti-aliasing switch has no say: a video with px left out is unreadable).
+' dot = its dots are that many px: whole ones are used.
+SUB WLV_shrink (src AS LONG, dst AS LONG, dot AS INTEGER)
+    DIM m1 AS _MEM, m2 AS _MEM
+    m1 = _MEMIMAGE(src): m2 = _MEMIMAGE(dst)
+    wlk_shrink m2.OFFSET, _WIDTH(dst), _HEIGHT(dst), m1.OFFSET, _WIDTH(src), (_WIDTH(src) \ dot) * dot, (_HEIGHT(src) \ dot) * dot
+    _MEMFREE m1: _MEMFREE m2
+END SUB
+
+''
+' How many px of the recorded window one of DRAW's dots is (its display scale then).
+FUNCTION WLV_dot% ()
+    DIM t AS STRING, i AS LONG
+    t = wlk_text$(0): i = INSTR(t, "SCALE=")
+    IF i THEN WLV_dot% = _MAX(1, VAL(MID$(t, i + 6, 2))) ELSE WLV_dot% = 1
+END FUNCTION
+
+''
 ' Picture k into WLV.img.
 SUB WLV_make (k AS LONG)
     DIM ms AS LONG, t AS STRING
@@ -179,7 +199,7 @@ SUB WLV_make (k AS LONG)
     IF _WIDTH(WLW.comp) - WLV.w < 2 _ANDALSO _HEIGHT(WLW.comp) - WLV.h < 2 THEN
         _PUTIMAGE (0, 0), WLW.comp, WLV.img
     ELSE
-        IMG_scale_into WLW.comp, WLV.img
+        WLV_shrink WLW.comp, WLV.img, _IIF(CFG.WALK_VIDEO_SIZE% = 3, WLV_dot%, 1)
     END IF
     _BLEND WLW.comp ' (else the ring round the next click is a black square)
 END SUB

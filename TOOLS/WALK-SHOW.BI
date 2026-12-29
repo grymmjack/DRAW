@@ -10,6 +10,8 @@ CONST WALKO_KEYS = 2
 CONST WALKO_MOUSE = 4
 CONST WALKO_PEN = 8
 CONST WALKO_STAY = 1600 ' ms a key and its command stay
+CONST WALKO_TURN = 900 ' ms a turn of the wheel stays
+CONST WALKO_HELD = 120 ' ms Ctrl, Shift or Alt is held before it shows by itself (Ctrl+Z is one thing)
 CONST WALKO_RING = 450 ' ms the ring round a click grows
 
 TYPE WALKO_OBJ
@@ -24,6 +26,8 @@ TYPE WALKO_OBJ
     n      AS INTEGER
     held   AS INTEGER
     keyT   AS LONG
+    mods   AS INTEGER ' Ctrl 1, Shift 2, Alt 4, Cmd 16 held; since when the last of them is
+    modT   AS LONG
     didT   AS LONG
     ringT  AS LONG    ' the last click: when, where, which button
     rx     AS LONG

@@ -776,9 +776,10 @@ TYPE DRAW_CONFIG
     WALK_SIZE                       AS INTEGER        ' ... 0 small, 1 medium, 2 large
     WALK_SOLID                      AS INTEGER        ' ... how solid it is, percent (20 - 100)
     WALK_LOOK                       AS INTEGER        ' ... 0 DRAW, 1 PAPER, 2 C=64
+    WALK_SNAP                       AS INTEGER        ' its time line: what is dragged sticks to its neighbours - 0 no, 1 in the same row, 2 in all
     WALK_LIVE                       AS INTEGER        ' ... on DRAW's own window too: 0 off, 1 keys, 2 keys + pen, 3 all
     WALK_VIDEO_FORMAT               AS INTEGER        ' SAVE VIDEO: 0 = MP4, 1 = WEBM, 2 = GIF, 3 = PNG frames
-    WALK_VIDEO_SIZE                 AS INTEGER        ' SAVE VIDEO: 0 = fits 1280 x 720, 1 = fits 1920 x 1080, 2 = as recorded
+    WALK_VIDEO_SIZE                 AS INTEGER        ' SAVE VIDEO: 0 = fits 1280 x 720, 1 = fits 1920 x 1080, 2 = as recorded, 3 = sharp (a dot of DRAW's = 2 x 2 px)
     WALK_VIDEO_QUALITY              AS INTEGER        ' SAVE VIDEO: 0 small, 1 good, 2 best
     WALK_VIDEO_STILL                AS INTEGER        ' SAVE VIDEO: where nothing happens for 2 seconds: 0 = keep it, 1 = one second of it, 2 = cut it out
     WALK_FFMPEG                     AS STRING         ' the ffmpeg SAVE VIDEO runs ("" = found on its own, NONE = as if there were none)

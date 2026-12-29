@@ -50,9 +50,15 @@ int main(int c, char **v) {
     pic s2(100 * 50, 0xff111111), s3 = s2; wlk_uncover((intptr_t)s2.data(), 100, 50); ok(same(s2, s3), "a new picture is left alone");
     // only a part of the window
     { int W = 300, H = 200; pic z(W * H); for (auto &q : z) q = rnd(); wlk_open(f.c_str(), ""); wlk_frame((intptr_t)z.data(), W, 37, 21, 150, 90, 0); wlk_close(5); wlk_play_open(f.c_str()); wlk_seek(0); pic a(150 * 90), b; wlk_pic((intptr_t)a.data(), 150, 90); for (int y = 0; y < 90; y++) for (int x = 0; x < 150; x++) b.push_back(z[(21 + y) * W + 37 + x]); ok(same(a, b), "a part of the window"); }
+    // made smaller: 3 px dots become 2 px dots exactly, a field stays its color, a half covered px is the mean
+    { pic a(30 * 21), c(20 * 14), e; pic dots(10 * 7); for (auto &q : dots) q = rnd() | 0xff000000u; for (int y = 0; y < 21; y++) for (int x = 0; x < 30; x++) a[y * 30 + x] = dots[y / 3 * 10 + x / 3]; for (int y = 0; y < 14; y++) for (int x = 0; x < 20; x++) e.push_back(dots[y / 2 * 10 + x / 2]);
+      wlk_shrink((intptr_t)c.data(), 20, 14, (intptr_t)a.data(), 30, 30, 21); ok(same(c, e), "3 px dots into 2 px dots");
+      pic z(301 * 97, 0xff336699u), u(200 * 50); wlk_shrink((intptr_t)u.data(), 200, 50, (intptr_t)z.data(), 301, 299, 97); ok(same(u, pic(200 * 50, 0xff336699u)), "one color stays it");
+      pic t{0xff000000u, 0xffffffffu, 0xff000000u}, g(2); wlk_shrink((intptr_t)g.data(), 2, 1, (intptr_t)t.data(), 3, 3, 1); ok(g[0] == g[1] && (g[0] & 255) == 85, "a third of white"); }
     // how fast, how big: a 4K window with a picture in it, a 200 px brush moving
     w = 3840; h = 2160; p.assign((size_t)w * h, 0xff333333); for (int y = 300; y < 1800; y++) for (int x = 800; x < 2800; x++) p[y * w + x] = 0xff000000u | ((x / 2 * 7 ^ y / 2 * 13) & 255) << 8 | (x / 8 & 255);
     wlk_open(f.c_str(), ""); double worst = 0, sum = 0; for (int i = 0; i < 150; i++) { box(p, w, h, 900 + i * 11, 700 + i * 5, 60, 60, 0xffc825c8); double t = now(); wlk_frame((intptr_t)p.data(), w, 0, 0, w, h, i * 33); t = now() - t; if (i) { sum += t; worst = std::max(worst, t); } }
+    { pic d(1920 * 1080); double t = now(); for (int i = 0; i < 10; i++) wlk_shrink((intptr_t)d.data(), 1920, 1080, (intptr_t)p.data(), w, w, h); printf("4K to 1080p: %.1f ms\n", (now() - t) / 10); }
     double z = now(); wlk_close(5000); printf("4K, 150 frames: %.1f ms a frame (worst %.1f), the rest written in %.0f ms, %.2f MB\n", sum / 149, worst, now() - z, (double)(o = fopen(f.c_str(), "rb"), fseek(o, 0, SEEK_END), ftell(o)) / 1048576);
     printf("%d checks, %d failed\n", n, bad); return bad != 0;
 }

@@ -43,7 +43,9 @@ aw_click STILL_2; wv_x; (( V_MS < short )) && pass "CUT OUT: $V_MS" || fail "CUT
 aw_click STILL_0; wv_x; is "KEEP" "$V_MS" "$long"; aw_click STILL_1
 info "$(aw_s 1) / $(aw_s 2)"
 size() { awk '{print $1, $3 + 0}' <<< "$(aw_s 1)"; }
-aw_click SIZE_2; full="$(size)"; aw_click SIZE_0; small="$(size)"; read -r w h <<< "$small"
+aw_click SIZE_2; full="$(size)"; aw_click SIZE_3; sharp="$(size)"; info "SHARP: $sharp"; read -r w h <<< "$sharp"; read -r fw fh <<< "$full"
+(( w % 2 == 0 && w <= fw && h <= fh && (w == fw || w >= fw * 2 / 5) )) && pass "SHARP: $w x $h of $full" || fail "SHARP: $w x $h of $full"
+ aw_click SIZE_0; small="$(size)"; read -r w h <<< "$small"
 (( w <= 1280 && h <= 720 && w % 2 == 0 && h % 2 == 0 )) && pass "720P: $w x $h (recorded: $full)" || fail "720P: $w x $h"
 aw_click SIZE_2; read -r w h <<< "$full"
 walk="$(/bin/ls "$XDG_DATA_HOME"/DRAW/WALKTHROUGHS/WALK-*.walk 2>/dev/null | tail -1)"
@@ -90,6 +92,38 @@ pick_folder "$WV/p"; wv_done; got="$(/bin/ls "$WV/p"/*/*.png 2>/dev/null | wc -l
 [[ "$(/bin/ls "$WV/p"/*/ | head -1)" == 00001.png ]] && pass "the first is 00001.png" || fail "the first is not 00001.png"
 
 info "--- 5. back"
-aw_click OK; wv_open; is "remembered" "$(aw_v FORMAT)$(aw_v STILL)" 32; aw_click RESET; is "RESET: SIZE QUALITY STILL" "$(aw_v SIZE)$(aw_v QUALITY)$(aw_v STILL)" 111
+aw_click OK; wv_open; is "remembered" "$(aw_v FORMAT)$(aw_v STILL)" 32; aw_click RESET; is "RESET: SIZE QUALITY STILL" "$(aw_v SIZE)$(aw_v QUALITY)$(aw_v STILL)" 311
 key Escape; aw_wait WALKTHROUGH && pass "Esc: the player again"; aw_click OK; aw_read; is "closed" "$AW_ON" 0
+
+info "--- 6. SHARP on a recording whose dots are 4 px: half as large, not a sixteenth"
+WF="$(/bin/ls "$XDG_DATA_HOME"/DRAW/WALKTHROUGHS/WALK-*.walk | tail -1)"
+LC_ALL=C sed 's/^SCALE=[0-9]*/SCALE=4/' "$WF" > "$WF.n"; if (( $(wc -c < "$WF.n") == $(wc -c < "$WF") )); then mv "$WF.n" "$WF"; else mv "$WF.n" "$WV/"; fail "the head has another length"; fi
+aw_cmd "Walkthrough: Open"; wait_for 0.8 "the file dialog"; hover 300 240; aw_open_file "$(dirname "$WF")"; wv_open; aw_click SIZE_2; full="$(size)"; aw_click SIZE_3; read -r w h <<< "$(size)"; read -r fw fh <<< "$full"
+is "SHARP of $full" "$w $h" "$(( fw / 4 * 2 )) $(( fh / 4 * 2 / 2 * 2 ))"
+aw_click FORMAT_3; aw_click STILL_2; mkdir "$WV/q"; pick_folder "$WV/q"; wv_done
+python3 -I - "$WV/q"/*/00001.png <<'E2' && pass "the whole window is in it" || fail "only a part of the window is in it"
+import sys, zlib, struct
+b = open(sys.argv[1], 'rb').read(); w, h = struct.unpack('>II', b[16:24]); n = 3 if b[25] == 2 else 4; i = 8; z = b''
+while i < len(b):
+    l = struct.unpack('>I', b[i:i+4])[0]
+    if b[i+4:i+8] == b'IDAT': z += b[i+8:i+8+l]
+    i += 12 + l
+d = zlib.decompress(z); s = w * n + 1; p = bytearray(s); rows = []
+for y in range(h):
+    r = bytearray(d[y*s:y*s+s]); f = r[0]
+    for x in range(1, s):
+        a = r[x-n] if x > n else 0; u = p[x]; c = p[x-n] if x > n else 0
+        if f == 1: q = a
+        elif f == 2: q = u
+        elif f == 3: q = (a + u) // 2
+        elif f == 4: t = a + u - c; q = min((abs(t-a), 0, a), (abs(t-u), 1, u), (abs(t-c), 2, c))[2]
+        else: q = 0
+        r[x] = (r[x] + q) & 255
+    rows.append(bytes(r[1:])); p = r
+# the canvas stands in the middle (its checkers), the menu bar at the top is one light row
+top = rows[h // 90]; print(w, h, top[:3], rows[h // 2][w // 2 * n:w // 2 * n + 3])
+light = sum(1 for x in range(0, w) if top[x * n] > 90) / w
+sys.exit(0 if light > .5 else 1)
+E2
+aw_click OK; aw_wait WALKTHROUGH; aw_click OK
 assert_no_crash

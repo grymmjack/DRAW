@@ -97,6 +97,10 @@ Steps 2-6 are built: 2 `GUI/WALK-WINDOW` + `TOOLS/WALK-SHOW`, 3 `TOOLS/WALK-VIDE
 `walkthrough-play.sh`, `-video.sh`, `-video-none.sh`, `-edit.sh`, `-video-sound.sh`, `QA/unit/walk-edit-unit.bas`,
 `DEV/video/unit.cpp`. Later: the microphone.
 
+The time line zooms and snaps (`WLW_zoom` / `WLW_snap&` / `WLW_nudge`, cfg `WALK_SNAP`, `walkthrough-timeline.sh`). The video's
+size SHARP = 2 x 2 px a DRAW dot (`WLV_shrink`, `wlk_shrink`): 1080P of a 4K window is no whole number of px a dot, so small letters
+get soft there. Next: fonts, colors, lines and smooth edges of the bubbles and boxes (mockup first).
+
 ## The smaller ones on the same page (all built)
 
 - **Big letters for PETSCII** (`TOOLS/TM-BIG`): any 8 x 8 font as quarter blocks, 4 x 4 cells a letter (PETSCII has all sixteen

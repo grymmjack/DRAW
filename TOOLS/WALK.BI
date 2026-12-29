@@ -11,9 +11,10 @@ $INCLUDEONCE
 ' the picture was taken and taken off before the next one: they are never in it.
 ' Input goes in as lines "ms KIND ..." (WALK_note):
 '   P x y       the pointer, px of the recorded picture     B n       buttons held (1 left, 2 right, 4 middle)
-'   W n         the wheel                                    T n       pen pressure, 0 - 1000
+'   W n         the wheel, notches (-1 = up)                 T n       pen pressure, 0 - 1000
 '   K keys      a key went down (Ctrl+Z)                     U key     ... came up
-'   A id|name   a command ran                                H 1 / H 0 the picture is held (a file window is open)
+'   M n         Ctrl 1, Shift 2, Alt 4, Cmd 16 held          H 1 / H 0 the picture is held (a file window is open)
+'   A id|name   a command ran, or a tool was picked in the toolbox (id 0)
 '   Z x y w h   the part of the window that is recorded, when it changes
 '   C x y w h   the canvas between the panels, in the recorded picture
 '   N x y       a speech bubble was dropped here (its words: TOOLS/WALK-EDIT)
@@ -37,6 +38,7 @@ DECLARE LIBRARY "../native/walk_rec"
     FUNCTION wlk_frame_ms& (BYVAL i AS LONG)
     FUNCTION wlk_seek& (BYVAL ms AS LONG)
     SUB wlk_pic (BYVAL px AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG)
+    SUB wlk_shrink (BYVAL dst AS _OFFSET, BYVAL dw AS LONG, BYVAL dh AS LONG, BYVAL src AS _OFFSET, BYVAL sw AS LONG, BYVAL cw AS LONG, BYVAL ch AS LONG)
     FUNCTION wlk_keep& (path AS STRING, t AS STRING)
 END DECLARE
 
@@ -66,6 +68,7 @@ TYPE WALK_OBJ
     mx     AS LONG    ' what was noted last
     my     AS LONG
     mb     AS INTEGER
+    mods   AS INTEGER
     pen    AS INTEGER
     strip  AS LONG    ' image: the controls
     said   AS STRING  ' what is on them

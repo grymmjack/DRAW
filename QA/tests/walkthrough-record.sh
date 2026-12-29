@@ -2,7 +2,8 @@
 # =============================================================================
 # walkthrough-record.sh - QA test: View > WALKTHROUGH > RECORD (TOOLS/WALK, native/walk_rec.h)
 #   1. Ctrl+Alt+W: the window with its defaults; CANCEL records nothing
-#   2. RECORD: it runs, with PAUSE and STOP on the status bar; a stroke, a key and Ctrl+Z
+#   2. RECORD: it runs, with PAUSE and STOP on the status bar; a stroke, a key and Ctrl+Z, the wheel (alone, with Ctrl),
+#      Shift held for a straight line, a tool picked in the toolbox
 #   3. PAUSE: a dab adds no picture; RESUME: the next does
 #   4. OPEN is up: the picture is held; letters typed in the command palette are not kept
 #   5. STOP: a .walk file that ended well; its last picture = the canvas on the screen, without the
@@ -37,7 +38,11 @@ wk_is "it records" "$W_ON $W_PAU $W_HELD" "1 0 0"
 (( W_P2 > W_P1 && W_S1 > W_P2 && W_S2 > W_S1 )) && pass "PAUSE and STOP are on the status bar" || fail "PAUSE $W_P1 - $W_P2, STOP $W_S1 - $W_S2"
 key b; wait_for 0.3 "brush"
 drag $(( DX - 30 )) "$DY" $(( DX + 30 )) $(( DY + 10 )); wait_for 0.6 "a stroke"
-click "$DX" $(( DY + 30 )); wait_for 0.4 "a dab"; key ctrl+z; wait_for 0.4 "undone"; wk_read
+click "$DX" $(( DY + 30 )); wait_for 0.4 "a dab"; key ctrl+z; wait_for 0.4 "undone"
+with_mods shift drag $(( DX - 30 )) $(( DY + 40 )) $(( DX + 30 )) $(( DY + 40 )); wait_for 0.4 "a straight line"
+scroll_up "$DX" "$DY"; wait_for 0.4 "zoomed in"; scroll_down "$DX" "$DY"; wait_for 0.4 "and out"
+ctrl_scroll_up "$DX" "$DY"; wait_for 0.4 "a larger brush"; ctrl_scroll_down "$DX" "$DY"; wait_for 0.4 "a smaller one"
+read -r BX BY BW BH <<< "$(awk '$1=="BTN" && $2=="toolbox" && $6=="text" {print $7, $8, $9, $10}' "$DK_DUMP" | head -1)"; click $(( BX + BW / 2 )) $(( BY + BH / 2 )); wait_for 0.4 "a tool from the toolbox"; key b; wait_for 0.3 "the brush again"; wk_read
 snap_region 0 0 "$VP_W" "$VP_H" "walk-running"
 (( W_N > 4 )) && pass "$W_N pictures" || fail "only $W_N pictures"
 
@@ -65,7 +70,10 @@ info "$(grep -c '^IN' "$WK_DIR/look.txt") lines of input; $(grep -E '^(LEN|FRAME
 grep -qE '^LEN [1-9]' "$WK_DIR/look.txt" && pass "it ended well" || fail "it did not end well"
 wk_has() { grep -qE "^IN [0-9]+ $2" "$WK_DIR/look.txt" && pass "in it: $1" || fail "not in it: $1"; }
 wk_has "the pointer" 'P [0-9]+ [0-9]+$'; wk_has "the button down" 'B 1$'; wk_has "the button up" 'B 0$'
-wk_has "the key B" 'K B$'; wk_has "Ctrl+Z" 'K Ctrl\+Z$'; wk_has "the picture was held" 'H 1$'; wk_has "... and went on" 'H 0$'; (( $(grep -cE '^IN [0-9]+ K B$' "$WK_DIR/look.txt") == 1 )) && pass "a key is in it once" || fail "the key B is in it more than once"
+wk_has "the key B" 'K B$'; wk_has "Ctrl+Z" 'K Ctrl\+Z$'; wk_has "the picture was held" 'H 1$'; wk_has "... and went on" 'H 0$'; (( $(grep -cE '^IN [0-9]+ K B$' "$WK_DIR/look.txt") == 2 )) && pass "a key is in it once each time" || fail "the key B is in it more than once"
+wk_has "the wheel, up" 'W -1$'; wk_has "the wheel, down" 'W 1$'; wk_has "it zoomed" 'A 406\|'
+(( $(grep -cE '^IN [0-9]+ W ' "$WK_DIR/look.txt") == 4 )) && pass "each turn of the wheel once" || fail "the wheel: $(grep -E '^IN [0-9]+ W ' "$WK_DIR/look.txt" | tr '\n' ' ')"
+wk_has "Shift held" 'M 2$'; wk_has "Ctrl held" 'M 1$'; wk_has "... let go" 'M 0$'; wk_has "the tool picked in the toolbox" 'A 0\|Text'
 wk_has "a command" 'A [0-9]+\|.'
 grep -E '^IN [0-9]+ K (Z|Q|J)$' "$WK_DIR/look.txt" && fail "typed letters are in it" || pass "no typed letters in it"
 grep '^IN' "$WK_DIR/look.txt" | awk '{ if ($2 < t) bad = 1; t = $2 } END { exit bad }' && pass "the times only grow" || fail "times go back"

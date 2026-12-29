@@ -164,7 +164,7 @@ What you did is drawn on top of the picture, not into it, so you can change it w
 
 | Row | What it does |
 |-----|--------------|
-| SHOW | POINTER with a ring at each click, KEYS with the command they ran, mouse BUTTONS and wheel, PEN pressure (when one was used) |
+| SHOW | POINTER with a ring at each click, KEYS with the command they ran (also `Ctrl`, `Shift` or `Alt` held by itself, and the tool you pick in the toolbox), mouse BUTTONS and wheel, PEN pressure (when one was used) |
 | PLACE, SIZE | which corner of the canvas they are in, and how large |
 | SOLID | how much of the picture shows through |
 | LOOK | DRAW, PAPER or C=64 |
@@ -186,6 +186,20 @@ another day: it is kept in the recording.
 **Marking a part:** drag in the TIME row. A click there takes the mark away. Drag a bubble or a
 pause along its row to move it, or its right end to make it last longer.
 
+**Zooming in:** turn the wheel over the time line and it grows where the mouse is; `Shift`+wheel, or the
+bar under the rows, moves along. `+`, `-` and `0` (all of it), or the ZOOM row at the right, do the same.
+
+**SNAP:** what you drag sticks to its neighbors when it comes near, and a yellow line shows where. SAME ROW looks only
+at its own row, ALL ROWS also at keys, clicks, cuts and the marked part, OFF at nothing.
+
+| Key, with a bubble or pause picked | Moves it by |
+|-----|--------------|
+| `Left` / `Right` | 1 frame |
+| `Shift` + `Left` / `Right` | 10 frames |
+| `Ctrl` + `Shift` + `Left` / `Right` | one second's frames |
+
+With nothing picked the same keys move the play line.
+
 | Row of a bubble | What it does |
 |-----|--------------|
 | STAYS | how long it shows, its typing included |
@@ -202,7 +216,7 @@ A bubble without words shows only in the player, not in a video.
 | Row | What it does |
 |-----|--------------|
 | FORMAT | **MP4** plays everywhere. **WEBM** is smaller yet, for web pages. **GIF** shows where no video does: 256 colors, 15 frames a second, a large file. **PNG FRAMES** makes a new folder with a file for every picture, for a video editor |
-| SIZE | 720P or 1080P: it is made to fit, never enlarged. AS RECORDED keeps every pixel of the window |
+| SIZE | **SHARP**: every dot of DRAW's becomes 2 x 2 pixels, so small letters stay crisp, and the file is often the smallest. 720P or 1080P: it is made to fit, never enlarged; small letters get a little soft. AS RECORDED keeps every pixel of the window |
 | QUALITY | SMALL, GOOD or BEST (MP4 and WEBM) |
 | STILL TIME | where nothing happens for more than two seconds: KEEP it, SHORTEN it to one second, or CUT OUT. A bubble or a pause is never shortened |
 | PART | ALL, or only the MARKED PART of the time line |

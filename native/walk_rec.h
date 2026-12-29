@@ -305,6 +305,33 @@ inline int32_t wlk_frame_ms(int32_t i) { return wlk::P && i >= 0 && i < (int)wlk
 // The picture at a time: = its number, -1 none. Then wlk_pic copies it (an image of info 5 x 6).
 inline int32_t wlk_seek(int32_t ms) { return wlk::P && wlk::P->show(wlk::P->find(ms)) ? wlk::P->cur : -1; }
 inline void wlk_pic(intptr_t px, int32_t w, int32_t h) { using namespace wlk; if (P && w == P->w && h == P->h) memcpy((void *)px, P->pic.data(), P->pic.size() * 4); }
+// A picture made smaller: each new px = the mean of what it covers (dw <= cw, dh <= ch; cw x ch = the part of
+// the source, sw px wide, that is used). Where a dot of DRAW's becomes whole px its edges stay exact.
+inline void wlk_shrink(intptr_t to, int32_t dw, int32_t dh, intptr_t from, int32_t sw, int32_t cw, int32_t ch) {
+    if (dw < 1 || dh < 1 || cw < dw || ch < dh || cw > sw) return;
+    struct part { int32_t a, n; std::vector<float> w; };
+    auto parts = [](int32_t d, int32_t s) { std::vector<part> v(d); double f = (double)s / d;
+        for (int32_t i = 0; i < d; i++) { double p = i * f, q = std::min((double)s, (i + 1) * f); part &t = v[i]; t.a = (int32_t)p; t.n = 0;
+            for (int32_t j = t.a; j < s && j < q - 1e-6; j++) { t.w.push_back((float)((std::min(q, j + 1.0) - std::max(p, (double)j)) / (q - p))); t.n++; } }
+        return v; };
+    const std::vector<part> X = parts(dw, cw), Y = parts(dh, ch);
+    const uint32_t *s = (const uint32_t *)from; uint32_t *d = (uint32_t *)to;
+    auto some = [&](int32_t y0, int32_t y1) {
+        std::vector<float> r((size_t)cw * 3);
+        for (int32_t y = y0; y < y1; y++) {
+            std::fill(r.begin(), r.end(), .0f);
+            for (int32_t j = 0; j < Y[y].n; j++) { const uint8_t *p = (const uint8_t *)(s + (int64_t)(Y[y].a + j) * sw); const float k = Y[y].w[j]; float *q = r.data();
+                for (int32_t x = 0; x < cw; x++, p += 4, q += 3) { q[0] += p[0] * k; q[1] += p[1] * k; q[2] += p[2] * k; } }
+            uint32_t *o = d + (int64_t)y * dw;
+            for (int32_t x = 0; x < dw; x++) { float c[3] = {.5f, .5f, .5f}; const float *q = r.data() + (size_t)X[x].a * 3;
+                for (int32_t i = 0; i < X[x].n; i++, q += 3) { const float k = X[x].w[i]; c[0] += q[0] * k; c[1] += q[1] * k; c[2] += q[2] * k; }
+                o[x] = 0xff000000u | (uint32_t)std::min(255.f, c[2]) << 16 | (uint32_t)std::min(255.f, c[1]) << 8 | (uint32_t)std::min(255.f, c[0]); }
+        }
+    };
+    const int32_t n = std::max(1, std::min(4, (int32_t)std::thread::hardware_concurrency() / 2)); std::vector<std::thread> t;
+    for (int32_t i = 1; i < n; i++) t.emplace_back(some, (int32_t)((int64_t)dh * i / n), (int32_t)((int64_t)dh * (i + 1) / n));
+    some(0, dh / n); for (auto &q : t) q.join();
+}
 inline const char *wlk_text(int32_t what) { using namespace wlk; back = !P ? "" : what == 0 ? P->head : what == 1 ? P->in : P->edit; return back.c_str(); }
 // Keeps what was edited in the open file (a new X block at its end). 1 = done.
 inline int32_t wlk_keep(const char *path, const char *t) {

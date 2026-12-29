@@ -5,17 +5,17 @@ $INCLUDEONCE
 
 SUB WALKO_new (s AS WALKO_OBJ)
     DIM z AS WALKO_OBJ
-    z.keyT = -99999: z.didT = -99999: z.ringT = -99999: z.wheelT = -99999
+    z.keyT = -99999: z.didT = -99999: z.ringT = -99999: z.wheelT = -99999: z.modT = -99999
     s = z
 END SUB
 
 ''
 ' "P 120 40" -> kind (ASC of its letter), two numbers, the text after them.
 SUB WALKO_parse (t AS STRING, kind AS INTEGER, a AS LONG, b AS LONG, txt AS STRING)
-    kind = ASC(t): a = 0: b = 0: txt = MID$(t, 3)
+    kind = ASC(t): a = 0: b = 0: txt = LTRIM$(MID$(t, 2)) ' ("P-4 20": the first recordings have no blank before a minus)
     SELECT CASE CHR$(kind)
         CASE "P", "N": a = WALKO_word&(txt, 1): b = WALKO_word&(txt, 2): txt = ""
-        CASE "B", "W", "T", "H": a = VAL(txt): txt = ""
+        CASE "B", "W", "T", "H", "M": a = VAL(txt): txt = ""
         CASE "A": a = VAL(txt): txt = MID$(txt, INSTR(txt, "|") + 1)
     END SELECT
 END SUB
@@ -35,12 +35,22 @@ END FUNCTION
 ''
 ' One line of input at ms.
 SUB WALKO_feed (s AS WALKO_OBJ, ms AS LONG, kind AS INTEGER, a AS LONG, b AS LONG, txt AS STRING)
+    DIM t AS STRING
     SELECT CASE CHR$(kind)
         CASE "P": s.x = a: s.y = b: s.onIt = TRUE
         CASE "B"
             IF (a AND NOT s.b) THEN s.ringT = ms: s.rb = (a AND NOT s.b): s.rx = s.x: s.ry = s.y
             s.b = a
-        CASE "W": s.wheelT = ms: s.wheelD = SGN(a)
+        CASE "W"
+            s.wheelT = ms: s.wheelD = SGN(a)
+            IF s.held = 0 THEN ' (with Ctrl, Shift or Alt it is a shortcut like any; alone the mouse's box says it)
+                IF s.mods THEN t = WALKO_mods$(s.mods) + "+Wheel " + _IIF(a < 0, "Up", "Down")
+                IF LEN(t) > 0 _ANDALSO t = s.ink _ANDALSO ms - s.keyT < WALKO_STAY THEN s.n = s.n + ABS(a) ELSE s.n = ABS(a): s.did = "": s.didT = -99999
+                s.ink = t: s.keyT = _IIF(LEN(t), ms, -99999)
+            END IF
+        CASE "M"
+            IF a AND NOT s.mods THEN s.modT = ms
+            s.mods = a
         CASE "T": s.pen = a: IF a > 0 THEN s.hasPen = TRUE
         CASE "K"
             IF txt = s.ink _ANDALSO ms - s.keyT < WALKO_STAY THEN s.n = s.n + 1 ELSE s.n = 1
@@ -54,21 +64,42 @@ SUB WALKO_feed (s AS WALKO_OBJ, ms AS LONG, kind AS INTEGER, a AS LONG, b AS LON
     END SELECT
 END SUB
 
-FUNCTION WALKO_keys_on% (s AS WALKO_OBJ, ms AS LONG)
-    WALKO_keys_on% = (LEN(s.ink) > 0 _ANDALSO (s.held > 0 _ORELSE ms - s.keyT < WALKO_STAY)) _ORELSE (LEN(s.did) > 0 _ANDALSO ms - s.didT < WALKO_STAY)
+''
+' What the keys' box says at ms: the keys, what they did ("" and "" = no box). Keys held alone (Shift for
+' a straight line) take over from a shortcut that only stays to be read.
+SUB WALKO_words (s AS WALKO_OBJ, ms AS LONG, keysV AS STRING, didV AS STRING)
+    DIM shows AS INTEGER
+    keysV = "": didV = ""
+    shows = (LEN(s.ink) > 0 _ANDALSO (s.held > 0 _ORELSE ms - s.keyT < WALKO_STAY))
+    IF LEN(s.did) > 0 _ANDALSO (ms - s.didT < WALKO_STAY _ORELSE (shows <> 0 _ANDALSO s.held > 0)) THEN didV = s.did
+    IF s.mods <> 0 _ANDALSO s.held = 0 _ANDALSO ms - s.modT >= WALKO_HELD THEN
+        IF shows = 0 _ORELSE s.modT > s.keyT THEN
+            keysV = WALKO_mods$(s.mods): IF s.modT > s.didT THEN didV = ""
+            EXIT SUB
+        END IF
+    END IF
+    IF shows THEN keysV = s.ink: IF s.n > 1 THEN keysV = keysV + "  x" + _TOSTR$(s.n)
+END SUB
+FUNCTION WALKO_mods$ (m AS INTEGER) ' "Ctrl+Shift"
+    DIM t AS STRING
+    IF m AND 16 THEN t = "Cmd+"
+    IF m AND 1 THEN t = t + "Ctrl+"
+    IF m AND 4 THEN t = t + "Alt+"
+    IF m AND 2 THEN t = t + "Shift+"
+    WALKO_mods$ = LEFT$(t, _MAX(0, LEN(t) - 1))
 END FUNCTION
 FUNCTION WALKO_buttons% (s AS WALKO_OBJ, ms AS LONG) ' (a quick click shows a moment longer than it took)
     WALKO_buttons% = s.b OR _IIF(ms - s.ringT < 300, s.rb, 0)
 END FUNCTION
 FUNCTION WALKO_wheel% (s AS WALKO_OBJ, ms AS LONG)
-    IF ms - s.wheelT < 400 THEN WALKO_wheel% = s.wheelD
+    IF ms - s.wheelT < WALKO_TURN THEN WALKO_wheel% = s.wheelD
 END FUNCTION
 
 ''
 ' Everything the boxes show, as text: another one = they are drawn again.
 FUNCTION WALKO_sig$ (s AS WALKO_OBJ, ms AS LONG, mask AS INTEGER)
-    DIM t AS STRING
-    IF mask AND WALKO_KEYS THEN IF WALKO_keys_on%(s, ms) THEN t = s.ink + "|" + s.did + "|" + _TOSTR$(s.n)
+    DIM t AS STRING, u AS STRING
+    IF mask AND WALKO_KEYS THEN WALKO_words s, ms, t, u: t = t + "|" + u
     IF mask AND WALKO_MOUSE THEN t = t + "|" + _TOSTR$(WALKO_buttons%(s, ms)) + "," + _TOSTR$(WALKO_wheel%(s, ms))
     IF (mask AND WALKO_PEN) <> 0 _ANDALSO s.hasPen THEN t = t + "|P" + _TOSTR$(s.pen \ 10)
     WALKO_sig$ = t + "|" + _TOSTR$(CFG.WALK_PLACE%) + _TOSTR$(CFG.WALK_SIZE%) + _TOSTR$(CFG.WALK_LOOK%) + "," + _TOSTR$(CFG.WALK_SOLID%) + STR$(s.cx) + STR$(s.cy) + STR$(s.cw) + STR$(s.ch)
@@ -123,13 +154,18 @@ SUB WALKO_boxes (s AS WALKO_OBJ, ms AS LONG, mask AS INTEGER, pw AS LONG, ph AS 
             CASE 0
                 IF mask AND WALKO_MOUSE THEN
                     b = WALKO_buttons%(s, ms): t = "MOUSE": m = WALKO_wheel%(s, ms)
-                    IF b AND 1 THEN t = "LEFT" ELSE IF b AND 2 THEN t = "RIGHT" ELSE IF b AND 4 THEN t = "MIDDLE" ELSE IF m THEN t = "WHEEL"
-                    w = _MAX(_PRINTWIDTH("MIDDLE"), _PRINTWIDTH("MOUSE")) + 10
+                    IF b AND 1 THEN t = "LEFT" ELSE IF b AND 2 THEN t = "RIGHT" ELSE IF b AND 4 THEN t = "MIDDLE" ELSE IF m THEN t = _IIF(m < 0, "WHEEL UP", "WHEEL DOWN")
+                    w = _PRINTWIDTH("WHEEL DOWN") + 10 ' (the longest: the box never changes its width)
                     WALKO_panel x, w, h, bg, edge
                     at = x + (w - 21) \ 2
                     WALKO_button at, 4, 7, fh - 2, b AND 1, ink: WALKO_button at + 7, 4, 7, fh - 2, b AND 4, ink: WALKO_button at + 14, 4, 7, fh - 2, b AND 2, ink
-                    IF m < 0 THEN LINE (at + 10, 5)-(at + 10, 5 + (fh - 2) \ 2 - 1), ink
-                    IF m > 0 THEN LINE (at + 10, 4 + (fh - 2) \ 2)-(at + 10, 2 + fh - 2), ink
+                    IF m THEN ' an arrow each side, the wheel lit
+                        LINE (at + 9, 5)-(at + 11, 4 + fh - 4), ink, BF
+                        FOR ay = 0 TO 3
+                            ax = _IIF(m < 0, 5 + ay, 4 + fh - 4 - ay)
+                            LINE (at - 8 - ay, ax)-(at - 8 + ay, ax), ink: LINE (at + 28 - ay, ax)-(at + 28 + ay, ax), ink
+                        NEXT ay
+                    END IF
                     COLOR ink: _UPRINTSTRING (x + (w - _PRINTWIDTH(t)) \ 2, fh + 4), t
                 END IF
             CASE 1
@@ -141,9 +177,9 @@ SUB WALKO_boxes (s AS WALKO_OBJ, ms AS LONG, mask AS INTEGER, pw AS LONG, ph AS 
                     IF s.pen > 0 THEN LINE (x + 5, fh + 6)-(x + 5 + CINT((w - 11) * s.pen / 1000), fh + 9), _RGB32(255, 77, 109), BF
                 END IF
             CASE 2
-                IF (mask AND WALKO_KEYS) <> 0 _ANDALSO WALKO_keys_on%(s, ms) THEN
-                    t = UCASE$(WALKO_key_text$(s.ink)): IF s.n > 1 THEN t = t + "  X" + _TOSTR$(s.n)
-                    u = UCASE$(s.did)
+                t = "": u = "": IF mask AND WALKO_KEYS THEN WALKO_words s, ms, t, u
+                IF LEN(t + u) THEN
+                    t = UCASE$(WALKO_key_text$(t)): u = UCASE$(u)
                     IF INSTR(u, " (") THEN u = LEFT$(u, INSTR(u, " (") - 1)
                     w = _MIN(260, _MAX(_PRINTWIDTH(t), _PRINTWIDTH(u))) + 12
                     WALKO_panel x, w, h, bg, edge

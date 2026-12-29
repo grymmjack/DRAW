@@ -59,7 +59,7 @@ SUB WALK_take ()
     IF WALK.paused THEN WALK.due = FALSE: EXIT SUB
     h = (FLW.isOpen <> 0 _ANDALSO CFG.WALK_HOLD_FILES% <> 0)
     IF h <> WALK.held THEN
-        IF h THEN WALK_note "H 1": WALK.held = TRUE ELSE WALK.held = FALSE: WALK_note "H 0": WALK.mx = -9999
+        IF h THEN WALK_buttons_up: WALK_note "H 1": WALK.held = TRUE ELSE WALK.held = FALSE: WALK_note "H 0": WALK.mx = -9999: WALK.mb = -1: WALK.mods = -1
     END IF
     IF h THEN WALK.due = FALSE: EXIT SUB ' (what shows now is not for the recording)
     IF _PIXELSIZE(0) <> 4 THEN EXIT SUB
@@ -199,28 +199,81 @@ SUB WALK_input ()
     IF WALK_KN = 0 THEN WALK_keys_init: WALKO_new WALK_INP
     x = MOUSE_px%(_MOUSEX) - WALK.ax: y = MOUSE_px%(_MOUSEY) - WALK.ay
     IF MOUSE_px%(_MOUSEY) < (SCRN.h& - THEME.STATUS_height%) * _MAX(1, SCRN.displayScale%) THEN WALK.bubX = x: WALK.bubY = y
-    IF x <> WALK.mx _ORELSE y <> WALK.my THEN WALK.mx = x: WALK.my = y: WALK_note "P" + STR$(x) + STR$(y)
+    IF x <> WALK.mx _ORELSE y <> WALK.my THEN WALK.mx = x: WALK.my = y: WALK_note "P " + _TOSTR$(x) + " " + _TOSTR$(y)
     IF PEN_tablet_active% THEN p = _MAX(0, _MIN(1000, PD_pressure! * 1000)) ELSE p = 0
     IF p <> WALK.pen THEN WALK.pen = p: WALK_note "T" + STR$(p)
+    WALK_mods
     WALK_keys
 END SUB
 
 ''
 ' The buttons and the wheel of this pass, from who read them (the main loop, a dialog).
-SUB WALK_mouse (b1 AS INTEGER, b2 AS INTEGER, b3 AS INTEGER, wheel AS INTEGER)
+SUB WALK_mouse (b1 AS INTEGER, b2 AS INTEGER, b3 AS INTEGER)
     DIM b AS INTEGER
     IF WALK.live = 0 _ANDALSO CFG.WALK_LIVE% = 0 THEN EXIT SUB
     WALK_input
     b = _IIF(b1 <> 0, 1, 0) + _IIF(b2 <> 0, 2, 0) + _IIF(b3 <> 0, 4, 0)
     IF b <> WALK.mb THEN WALK.mb = b: WALK_note "B" + STR$(b)
-    IF wheel THEN WALK_note "W" + STR$(wheel)
+END SUB
+
+''
+' The wheel turned n notches: where it is read, for who uses it sets MOUSE.SW% to 0 (-1 = up).
+SUB WALK_wheel (n AS INTEGER)
+    IF n = 0 _ORELSE (WALK.live = 0 _ANDALSO CFG.WALK_LIVE% = 0) THEN EXIT SUB
+    WALK_input ' (where, and with which keys held)
+    WALK_note "W " + _TOSTR$(n)
+END SUB
+
+''
+' Button btn of the toolbox was clicked: a tool picked there runs no command.
+SUB WALK_tool (btn AS INTEGER)
+    DIM t AS STRING, act AS INTEGER
+    IF WALK.live = 0 _ANDALSO CFG.WALK_LIVE% = 0 THEN EXIT SUB
+    t = BL_tool_name$(btn): IF LEN(t) = 0 THEN EXIT SUB
+    act = WS_tool_action%(t)
+    IF act THEN t = ACTS_cmd_name$(act) ELSE t = t + " tool"
+    WALK_note "A 0|" + t
 END SUB
 
 ''
 ' A command runs (CMD_execute_action, not one inside another).
 SUB WALK_did (act AS INTEGER)
     IF (WALK.live = 0 _ANDALSO CFG.WALK_LIVE% = 0) _ORELSE (act >= WALK_ACT_RECORD _ANDALSO act <= WALK_ACT_BUBBLE) THEN EXIT SUB
-    WALK_note "A" + STR$(act) + "|" + ACTS_cmd_name$(act)
+    DIM t AS STRING, i AS INTEGER
+    t = ACTS_cmd_name$(act)
+    IF ACTS_cmd_idx%(act) < 0 THEN ' (not in the command palette: what its key says, "' Toggle grid visibility")
+        FOR i = 1 TO INPUT_BIND_COUNT
+            IF INPUT_BINDS(i).actionId = act THEN t = _TRIM$(INPUT_BINDS(i).label): EXIT FOR
+        NEXT i
+        IF MID$(t, 2, 1) = " " THEN t = MID$(t, 3)
+    END IF
+    WALK_note "A" + STR$(act) + "|" + t
+END SUB
+
+''
+' The modifiers held now: MOD_CTRL 1, MOD_SHIFT 2, MOD_ALT 4, KEY_TAP_CMD 16. From the keys, for in a
+' window MODIFIERS stands still.
+FUNCTION WALK_mods_now% ()
+    DIM m AS INTEGER
+    IF _KEYDOWN(KEY_LCTRL&) _ORELSE _KEYDOWN(KEY_RCTRL&) THEN m = MOD_CTRL
+    IF _KEYDOWN(KEY_LSHIFT&) _ORELSE _KEYDOWN(KEY_RSHIFT&) THEN m = m OR MOD_SHIFT
+    $IF MAC THEN
+        IF MODIFIERS.alt% THEN m = m OR MOD_ALT
+        IF _KEYDOWN(KEY_LSUPER&) _ORELSE _KEYDOWN(KEY_RSUPER&) THEN m = m OR KEY_TAP_CMD
+    $ELSE
+        IF _KEYDOWN(KEY_LALT&) _ORELSE _KEYDOWN(KEY_RALT&) THEN m = m OR MOD_ALT
+    $END IF
+    WALK_mods_now% = m
+END FUNCTION
+
+''
+' Ctrl, Shift, Alt held (a line kept straight, the wheel with Ctrl): seen without another key too. Not
+' the Shift of typed letters.
+SUB WALK_mods ()
+    DIM m AS INTEGER
+    m = WALK_mods_now%
+    IF CFG.WALK_ALL_KEYS% = 0 _ANDALSO m <> 0 THEN IF WALK_typing% THEN m = m AND (MOD_CTRL OR KEY_TAP_CMD)
+    IF m <> WALK.mods THEN WALK.mods = m: WALK_note "M" + STR$(m)
 END SUB
 
 SUB WALK_keys_init ()
@@ -248,21 +301,22 @@ END FUNCTION
 
 ''
 ' Shortcuts and keys that type nothing always show; letters only where nothing is being typed.
-FUNCTION WALK_key_shows% (kc AS LONG)
+FUNCTION WALK_key_shows% (kc AS LONG, m AS INTEGER)
     IF CFG.WALK_ALL_KEYS% _ORELSE kc < 32 _ORELSE kc > 126 THEN WALK_key_shows% = TRUE: EXIT FUNCTION
-    IF WALK_typing% THEN WALK_key_shows% = (MODIFIERS.ctrl% <> 0 _ANDALSO MODIFIERS.alt% = 0): EXIT FUNCTION ' (Ctrl+Alt = AltGr: it types)
+    IF WALK_typing% THEN WALK_key_shows% = ((m AND (MOD_CTRL OR KEY_TAP_CMD)) <> 0 _ANDALSO (m AND MOD_ALT) = 0): EXIT FUNCTION ' (Ctrl+Alt = AltGr: it types)
     WALK_key_shows% = TRUE
 END FUNCTION
 
 SUB WALK_keys ()
-    DIM i AS INTEGER, d AS INTEGER, t AS STRING
+    DIM i AS INTEGER, d AS INTEGER, t AS STRING, m AS INTEGER
+    m = WALK_mods_now%
     FOR i = 1 TO WALK_KN
         d = _KEYDOWN(WALK_KC(i))
         IF d = 0 _ANDALSO WALK_KC(i) >= 97 _ANDALSO WALK_KC(i) <= 122 THEN d = _KEYDOWN(WALK_KC(i) - 32)
         IF d <> 0 _ANDALSO WALK_KD(i) = 0 THEN
             WALK_KD(i) = 1
             ' (Ctrl+Alt+W and Ctrl+Alt+B, the recording's own keys, are not part of it)
-            IF WALK_key_shows%(WALK_KC(i)) _ANDALSO ((WALK_KC(i) <> 119 _ANDALSO WALK_KC(i) <> 98) _ORELSE MODIFIERS.ctrl% = 0 _ORELSE MODIFIERS.alt% = 0) THEN WALK_KD(i) = 2: WALK_note "K " + WALK_key$(WALK_KC(i))
+            IF WALK_key_shows%(WALK_KC(i), m) _ANDALSO ((WALK_KC(i) <> 119 _ANDALSO WALK_KC(i) <> 98) _ORELSE (m AND (MOD_CTRL OR MOD_ALT)) <> (MOD_CTRL OR MOD_ALT)) THEN WALK_KD(i) = 2: WALK_note "K " + WALK_key$(WALK_KC(i), m)
         ELSEIF d = 0 _ANDALSO WALK_KD(i) <> 0 THEN
             IF WALK_KD(i) = 2 THEN t = WS_key_name$(WALK_KC(i)): WALK_note "U " + t
             WALK_KD(i) = 0
@@ -272,22 +326,23 @@ END SUB
 
 ''
 ' A key that came and went inside one slow pass (INPUT_keyhit_note): WALK_keys never saw it down.
-SUB WALK_tap (kc AS LONG)
+SUB WALK_tap (kc AS LONG, m AS INTEGER)
     DIM i AS INTEGER
     IF WALK.live = 0 _ANDALSO CFG.WALK_LIVE% = 0 THEN EXIT SUB
     FOR i = 1 TO WALK_KN
         IF WALK_KC(i) = kc THEN
-            IF WALK_KD(i) = 0 _ANDALSO _KEYDOWN(kc) = 0 _ANDALSO WALK_key_shows%(kc) THEN WALK_note "K " + WALK_key$(kc): WALK_note "U " + WS_key_name$(kc)
+            IF WALK_KD(i) = 0 _ANDALSO _KEYDOWN(kc) = 0 _ANDALSO WALK_key_shows%(kc, m) THEN WALK_note "K " + WALK_key$(kc, m): WALK_note "U " + WS_key_name$(kc)
             EXIT SUB
         END IF
     NEXT i
 END SUB
 
-FUNCTION WALK_key$ (kc AS LONG)
+FUNCTION WALK_key$ (kc AS LONG, m AS INTEGER)
     DIM t AS STRING
-    IF MODIFIERS.ctrl% THEN t = "Ctrl+"
-    IF MODIFIERS.alt% THEN t = t + "Alt+"
-    IF MODIFIERS.shift% _ANDALSO (kc < 33 _ORELSE kc > 126 _ORELSE (kc >= 97 _ANDALSO kc <= 122)) THEN t = t + "Shift+" ' (a symbol is what Shift makes of its key)
+    IF m AND KEY_TAP_CMD THEN t = "Cmd+"
+    IF m AND MOD_CTRL THEN t = t + "Ctrl+"
+    IF m AND MOD_ALT THEN t = t + "Alt+"
+    IF (m AND MOD_SHIFT) <> 0 _ANDALSO (kc < 33 _ORELSE kc > 126 _ORELSE (kc >= 97 _ANDALSO kc <= 122)) THEN t = t + "Shift+" ' (a symbol is what Shift makes of its key)
     WALK_key$ = t + WS_key_name$(kc)
 END FUNCTION
 
@@ -308,7 +363,7 @@ SUB WALK_command (act AS INTEGER)
         CASE WALK_ACT_PAUSE
             IF WALK.live = 0 THEN STATUS_flash "NO WALKTHROUGH IS BEING RECORDED": EXIT SUB
             IF WALK.paused THEN
-                WALK.t0 = WALK.t0 + wlk_ms& - WALK.pauseT: WALK.paused = FALSE: WALK.due = TRUE: WALK.mx = -9999
+                WALK.t0 = WALK.t0 + wlk_ms& - WALK.pauseT: WALK.paused = FALSE: WALK.due = TRUE: WALK.mx = -9999: WALK.mb = -1: WALK.mods = -1 ' (held or let go while it was paused)
             ELSE
                 WALK_buttons_up
                 WALK.pauseT = wlk_ms&: WALK.paused = TRUE
@@ -338,13 +393,14 @@ SUB WALK_start ()
     IF wlk_open&(WALK.path + CHR$(0), h) = 0 THEN CRASH_notice "WALKTHROUGH", "The recording could not start: " + WALK.path + " cannot be written.", 10, CRASH_NOTE_ERROR: EXIT SUB
     WALK_keys_init
     FOR i = 1 TO WALK_KN: WALK_KD(i) = 1: NEXT i ' (what is held as it starts is not part of it)
-    WALK.t0 = wlk_ms&: WALK.lastT = -1: WALK.live = TRUE: WALK.mx = -9999
+    WALK.t0 = wlk_ms&: WALK.lastT = -1: WALK.live = TRUE: WALK.mx = -9999: WALK.mods = -1
     SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
 END SUB
 
 SUB WALK_buttons_up () ' what is still held is let go, for who looks at it later
     DIM i AS INTEGER
     IF WALK.mb THEN WALK.mb = 0: WALK_note "B 0"
+    IF WALK.mods THEN WALK.mods = 0: WALK_note "M 0"
     FOR i = 1 TO WALK_KN
         IF WALK_KD(i) = 2 THEN WALK_note "U " + WS_key_name$(WALK_KC(i)): WALK_KD(i) = 1
     NEXT i

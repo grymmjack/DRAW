@@ -4,7 +4,7 @@
 #   1. KEYS ON THE SCREEN: a key shows in the canvas's corner and goes again; recorded with it on, it is
 #      not in the recording
 #   2. STOP opens the recording: it plays; the arrows step, Home / End jump
-#   3. at Ctrl+Z the keys box shows it; KEYS off, PLACE, LOOK, SIZE and SOLID each change the picture
+#   3. at Ctrl+Z the keys box shows it, at Ctrl + wheel that; KEYS off, PLACE, LOOK, SIZE and SOLID each change the picture
 #   4. RESET; DONE keeps the settings for the next time
 #   5. OPEN... by its path; a file that is none is refused; DELETE... asks and deletes
 # Dump <dump>.artw: ARTWX frame ms length  boxes w x y scale  tenths-of-a-ms |keys|command (only while it stands still)
@@ -28,9 +28,12 @@ corner "live-none"; none="$SNAP_RESULT"
 key b; wait_for 0.4 "shown"; corner "live-key"; assert_regions_differ "$none" "$SNAP_RESULT" "B shows in the corner"
 snap_region 0 0 "$VP_W" "$VP_H" "live-window"
 wait_real 2.2 "the key is gone"; corner "live-gone"; assert_regions_same "$none" "$SNAP_RESULT" "and goes by itself"
+with_mods shift corner "live-shift"; assert_regions_differ "$none" "$SNAP_RESULT" "Shift held shows"
+wait_real 0.5 "let go"; corner "live-shift-gone"; assert_regions_same "$none" "$SNAP_RESULT" "and goes when it is let go"
+ctrl_scroll_up "$DX" "$DY"; corner "live-wheel"; assert_regions_differ "$none" "$SNAP_RESULT" "Ctrl + the wheel shows"; ctrl_scroll_down "$DX" "$DY"; wait_real 2.2 "gone"
 key ctrl+alt+w; aw_wait WALK_RECORD; is "SHOW LIVE = ALL" "$(aw_v LIVE)" 3; aw_click OK; wait_for 0.6 "it records"
 key b; wait_for 0.4 "B"; drag $(( DX - 40 )) $(( DY - 10 )) $(( DX + 40 )) "$DY"; wait_for 0.5 "a stroke"
-key ctrl+z; wait_for 0.6 "undone"; click "$DX" "$DY"; wait_for 0.5 "a dab"; wait_real 1.8 "nothing shows"
+key ctrl+z; wait_for 0.6 "undone"; wait_real 1.8 "read"; ctrl_scroll_up "$DX" "$DY"; wait_for 0.4 "a larger brush"; ctrl_scroll_down "$DX" "$DY"; wait_for 0.4 "a smaller one"; click "$DX" "$DY"; wait_for 0.5 "a dab"; wait_real 1.8 "nothing shows"
 
 info "--- 2. STOP opens it"
 key ctrl+alt+w; aw_wait WALKTHROUGH; snap_region 0 0 "$VP_W" "$VP_H" "walk-playing"
@@ -57,6 +60,9 @@ wp_shot "large"; a="$SNAP_RESULT"; aw_click LOOK_2; wp_shot "c64"; assert_region
 a="$SNAP_RESULT"; aw_box SOLID; click $(( BX + 8 )) $(( BY + BH / 2 )); wait_for 0.4 "thin"; aw_read
 (( $(aw_v SOLID) < 40 )) && pass "SOLID $(aw_v SOLID)" || fail "SOLID $(aw_v SOLID)"
 wp_shot "thin"; assert_regions_differ "$a" "$SNAP_RESULT" "less solid"
+
+for (( i = 0; i < 60; i++ )); do wp_x; [[ "$X_INK" == "CTRL+WHEEL "* ]] && break; key Right; wait_for 0.12 "on"; done
+is "the wheel with Ctrl" "$X_INK / $X_DID" "CTRL+WHEEL UP / Increase Brush Size"; wp_shot "wheel"
 
 info "--- 4. RESET, and it is remembered"
 aw_click RESET; is "RESET" "$(aw_v S_KEYS)$(aw_v S_PEN) $(aw_v P_X)$(aw_v P_Y) $(aw_v SIZE) $(aw_v SOLID) $(aw_v LOOK)" "11 01 1 75 0"

@@ -34,6 +34,10 @@ TYPE WLW_OBJ
     shownAt AS LONG  ' where the player was when its window closed
     gone  AS INTEGER ' TRUE: the file was deleted
     editT AS DOUBLE  ' when a value was changed last
+    z0    AS DOUBLE  ' the time line shows zms of the play (0 = all of it), from z0 on
+    zms   AS DOUBLE
+    zt    AS DOUBLE  ' where the play stood when it was drawn last (it follows only when that moved)
+    sx    AS LONG    ' where a dragged one sticks to a neighbour (ms of the play), -1 = nowhere
 END TYPE
 CONST WLW_G_SEEK = 1
 CONST WLW_G_MARK = 2
@@ -43,6 +47,10 @@ CONST WLW_G_BUBBLE = 5 ' on the picture: the bubble, the point it shows at
 CONST WLW_G_POINT = 6
 CONST WLW_LABEL = 46 ' px of the time line for the words at its left
 CONST WLW_LANE_H = 11
+CONST WLW_BAR_Y = 69 ' the bar under the rows, for the part shown
+CONST WLW_G_BAR = 8
+CONST WLW_ZMIN = 500 ' ms, as near as it gets
+CONST WLW_STICK = 6 ' px near a neighbour that catch
 DIM SHARED WLW AS WLW_OBJ
 DIM SHARED WLW_S AS WALKO_OBJ
 REDIM SHARED WLW_MS(0) AS LONG, WLW_K(0) AS INTEGER, WLW_A(0) AS LONG, WLW_B(0) AS LONG, WLW_T(0) AS STRING
