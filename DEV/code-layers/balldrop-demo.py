@@ -3,13 +3,14 @@
 Used by balldrop-demo.sh:  balldrop-demo.py IN.draw OUT.draw   (prints nothing)
            balldrop-demo.py --shrink FILE.draw   its picture packed again
            balldrop-demo.py --args        the form values as NAME=value, for BALLDROP --wav
-The show: 24 seconds, CLOCK -5 to 19, at 10 frames a second."""
+The show: 30 seconds, CLOCK -5 to 25, at 8 frames a second: a sheet holds 240 frames of this
+size, and the last volley (to 19.5), HAPPY NEW YEAR again and the end of the tune must fit."""
 import struct, sys, zlib
-FPS, SECS, FROM, W, H, COLS = 10, 24, -5, 320, 200, 12
+FPS, SECS, FROM, W, H, COLS = 8, 30, -5, 320, 200, 12
 N = FPS * SECS
 # what is not the form's default (the whole show squeezed into half a minute)
 VALUES = dict(CLOCK=str(FROM), FINAL='5', DROPLEN='5', PRELEN='5', SHOWLEN='4.5', FINALE='2.5', RATE='2.5', MSGFOR='2.2',
-              DRONELEN='10', ROUTINE='OUTLINE LOGO GALAXY LOGO', WORDSEVERY='0', MUSICAT='1', TEMPO='140', LIGHTS='SPIRAL',
+              DRONELEN='10', ROUTINE='OUTLINE LOGO GALAXY LOGO', WORDSEVERY='0', MUSICAT='.5', TEMPO='160', LIGHTS='SPIRAL',
               WAVFROM=str(FROM), WAVLEN=str(SECS))
 LINEAR, IN, OUT, INOUT, HOLD = 0, 1, 2, 3, 4
 f = lambda clock: round((clock - FROM) * FPS)          # the clock -> frame - 1
