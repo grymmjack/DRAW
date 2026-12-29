@@ -145,5 +145,11 @@ The ring, triangle and markers are drawn with edge coverage, always (UI chrome):
 `ACP_build_triangle` - fill alpha = inside distance to the nearest edge + 0.5
 (`ACP_edge_in!`), with the 1px black outline built in (1 - distance to the nearest edge
 segment, `ACP_seg_dist!`) - the old `LINE` outline in `ACP_render_all` is gone; both written
-straight-alpha with `_DONTBLEND` onto their clear images. Markers are `ACP_aa_band` rings
-(source-over via `POINT`) at the exact float spot. Hit tests are unchanged.
+straight-alpha with `_DONTBLEND` onto their clear images. Hit tests are unchanged.
+
+**Markers** (Rick 2026-12-29: "circle indicators look bad"): the wrapper sets `ACP_STATE.hostMarks%`, so
+`ACP_render_all` leaves them out, and calls `ACP_draw_markers` on screen 0 AFTER `HSC_put`: in the native
+picture their soft edges were scaled up to blocks. `ACP_marker n` = place, radius, color (0 hue, 1 / 2 its
+neighbors, 3 the triangle's); `ACP_dot` draws one (dark line, white ring, dark line, the color itself inside)
+on a whole pixel, so it is symmetric. It sets `_SOURCE` for its `POINT` (the old bands forgot to and blended
+with another picture). Dump `ACPM n x y r` (window px), test `adv-picker-markers.sh`.

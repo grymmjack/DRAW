@@ -108,7 +108,15 @@ class Film:
     def bin(self, n):
         """Bin n (1 ...) of the Drawer."""
         f = list(map(int, self.state('DRAWERL')[:12])); cols = f[0]; x, y, w, h, gx, gy = f[6:12]; n -= 1
-        return round((x + n % cols * (w + gx) + w / 2) * self.k), round((y + n // cols * (h + gy) + h / 2) * self.k)
+        u = next((float(p[3]) / self.k for p in map(str.split, open(self.dump, encoding='latin-1')) if p[:2] == ['PSURF', '3']), 1)  # (a bin's size is in the panel's own units)
+        return round((x + (n % cols * (w + gx) + w / 2) * u) * self.k), round((y + (n // cols * (h + gy) + h / 2) * u) * self.k)
+
+    def bin_menu(self, row):
+        """A row of the Drawer's open right-click menu, or a set in the column beside it (the start of its name)."""
+        for l in open(self.dump, encoding='latin-1'):
+            p = l.rstrip('\n').split(' ', 3)
+            if p[0] == 'DRAWERMI' and p[3].upper().startswith(row): return round(int(p[1]) * self.k), round(int(p[2]) * self.k)
+        raise SystemExit(f'film: no {row} in the Drawer menu')
 
     def adjust(self, handle):
         """A handle of FILL ADJUST's box: 1 the middle, 2 / 3 its sides, 4 the far corner, 5 the round one."""
@@ -219,8 +227,8 @@ class Film:
         else: raise SystemExit(f'film: no menu {names[0]}')
         row = None
         for level, n in enumerate(names[1:]):
-            time.sleep(.5)
-            for _ in range(30):
+            time.sleep(.5); seen = None
+            for _ in range(60):
                 at = None
                 for l in open(self.dump, encoding='latin-1'):
                     p = l.rstrip('\n').split(' ', 13)
@@ -228,9 +236,11 @@ class Film:
                 if not at and _ < 20:
                     if _ % 6 == 5 and row: self.move((row[0] + _, row[1]))
                     time.sleep(.1); continue  # (a flyout on a busy machine)
+                if at and seen != at and _ and level == 0: seen = at; time.sleep(.2); continue  # (it scrolled: until the row stands still)
                 if not at or 12 * self.k < at[1] < 1440 - (6 if level else 46) * self.k: break
                 self.move((at[0], 720)); self.wheel(at[1] < 720, 1, .12); time.sleep(.12)  # (a menu longer than the screen)
             if not at: print(''.join(l for l in open(self.dump, encoding='latin-1') if l[:4] == 'MROW')); raise SystemExit(f'film: no {n} in the menu {names[0]}')
+            if row: self.move((at[0], row[1]))  # (sideways into the second menu first: a slanted way over the rows closes it)
             self.move(at) if level < len(names) - 2 else self.click(at)
             row = at
         time.sleep(.4)
@@ -343,10 +353,11 @@ class Film:
             if r[:1] == ['DMENUR'] and r[2] == str(101 + names.index(name)): self.click(((int(r[6]) + 30) * self.k, (int(r[3]) + 5) * self.k)); return
         raise SystemExit(f'film: no preset {name}')
 
-    def win(self, name, fx=.5, fy=.5):
+    def win(self, name, fx=.5, fy=.5, of=None):
         """A control of an open window by its name in the window's dump (OK, TO, ROW0, DITHER ...): effect windows, EXPORT,
         LOAD FROM LOSPEC, CREATE FROM IMAGE, the color window, RESIZE IMAGE WITH CONTENT, BLEND LAST EFFECT."""
         for ext, key in (('.fxw', 'FXWB'), ('.artw', 'ARTWC'), ('.palimg', 'PFIB'), ('.export', 'EXPDB'), ('.clw', 'CLWB'), ('.cvw', 'CVWB')):
+            if of and ext != of: continue  # (the color window over another one)
             try: rows = [l.split() for l in open(self.dump + ext, encoding='latin-1')]
             except OSError: continue
             if not rows or not rows[0] or rows[0][2 if ext == '.artw' else 1] == '0': continue
@@ -389,11 +400,16 @@ class Film:
         styles = 'FILM-SUPER-8 GAME-TITLE NEON-SIGN OLD-TELEVISION PALETTE-GLOW STICKER'.split(); n = name.upper().replace(' ', '-')  # (the last ones of the list, by name)
         self.click(self.props('ADD')); time.sleep(.8); x, y = self.props('ADD')
         if n in fx:
-            i = fx.index(n); at = 15.5 + 12.8 * i + (5 if i == 33 else 10 if i > 33 else 0); turns = max(0, math.ceil((at - 150) / 80)); at -= 80 * turns
+            i = fx.index(n); narrow = self._narrow()
+            at = 15.5 + 12.8 * i + (5 if i == 33 else 10 if i > 33 else 0) + (11 * ((i > 14) + (i > 23)) if narrow else 0); turns = max(0, math.ceil((at - 150) / 80)); at -= 80 * turns
         else: turns = 16; at = 188 - 12.8 * (len(styles) - 1 - styles.index(n))
         self.move((x, y + 60 * self.k)); time.sleep(.3)
         if turns: self.wheel(False, turns, .12); time.sleep(.4)
         self.click((x - 10 * self.k, y + round(at * self.k))); time.sleep(.8)
+
+    def _narrow(self):
+        """LAYER PROPERTIES has a scroll bar beside it: HUE SATURATION and SNAP TO PALETTE take two lines in ADD's list then."""
+        return any(p[:2] == ['LPPB', 'ADD'] and int(p[4]) < 90 for p in map(str.split, open(self.dump, encoding='latin-1')))
 
     def diamond(self, name):
         """The diamond beside a setting of LAYER PROPERTIES (its key on this frame), and its state: 0 one value, 1 changes, 2 a key here."""

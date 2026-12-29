@@ -3907,6 +3907,7 @@ END FUNCTION
 ' QA: the context menu's geometry - "DRAWERFM menuX menuW yAny yFgBg setsX setsW ySet2
 ' menuY setsY setsTop setsRows yMoreUp yMoreDown yEdit yDone yCancel" (the SHOW ANY COLORS / SHOW FG + BG
 ' rows, the SETS column's second set - -1 while it is scrolled out -, its MORE rows).
+' Then a line for each row of both columns: "DRAWERMI <x> <y> <label>", its middle.
 FUNCTION DRAWER_menu_dump$ ()
     DIM yA AS INTEGER, yB AS INTEGER, yS AS INTEGER, n AS INTEGER, yU AS INTEGER, yD AS INTEGER
     DIM yE AS INTEGER, yDo AS INTEGER, yCa AS INTEGER
@@ -3918,8 +3919,11 @@ FUNCTION DRAWER_menu_dump$ ()
     yA = DRAWER_menu_value_y%(DRAWER.contextMenuY%, n, DRAWER_CONTEXT_FILTER)
     yB = DRAWER_menu_value_y%(DRAWER.contextMenuY%, n, DRAWER_CONTEXT_FILTER + 3)
     yS = -1: yU = -1: yD = -1
+    DIM rows AS STRING
+    rows = DRAWER_menu_rows$(DRAWER.contextMenuX% + DRAWER.contextMenuW% \ 2, DRAWER.contextMenuY%, n)
     IF DRAWER_SETS_N > 0 THEN
         DRAWER_sets_menu_build n
+        rows = rows + DRAWER_menu_rows$(DRAWER_SETS_X + DRAWER_SETS_W \ 2, DRAWER_SETS_Y, n)
         yS = DRAWER_menu_value_y%(DRAWER_SETS_Y, n, DRAWER_CONTEXT_SET + 2)
         yU = DRAWER_menu_value_y%(DRAWER_SETS_Y, n, DRAWER_CONTEXT_SETS_UP)
         yD = DRAWER_menu_value_y%(DRAWER_SETS_Y, n, DRAWER_CONTEXT_SETS_DOWN)
@@ -3927,7 +3931,22 @@ FUNCTION DRAWER_menu_dump$ ()
     END IF
     DRAWER_menu_dump$ = "DRAWERFM" + DOCK_n$(DRAWER.contextMenuX%) + DOCK_n$(DRAWER.contextMenuW%) + DOCK_n$(yA) + DOCK_n$(yB) + DOCK_n$(DRAWER_SETS_X) + DOCK_n$(DRAWER_SETS_W) + DOCK_n$(yS) _
         + DOCK_n$(DRAWER.contextMenuY%) + DOCK_n$(DRAWER_SETS_Y) + DOCK_n$(DRAWER_SETS_TOP) + DOCK_n$(DRAWER_SETS_ROWS) + DOCK_n$(yU) + DOCK_n$(yD) _
-        + DOCK_n$(yE) + DOCK_n$(yDo) + DOCK_n$(yCa) + CHR$(10)
+        + DOCK_n$(yE) + DOCK_n$(yDo) + DOCK_n$(yCa) + CHR$(10) + rows
+END FUNCTION
+
+' (the rows of the menu just built, its top at popupY)
+FUNCTION DRAWER_menu_rows$ (cx AS INTEGER, popupY AS INTEGER, n AS INTEGER)
+    DIM r AS INTEGER, y AS INTEGER, d AS STRING
+    y = popupY + 2
+    FOR r = 0 TO n - 1
+        IF POPUP_MENU_FLAGS(r) AND POPUP_MENU_FLAG_DIVIDER THEN
+            y = y + MENU_DIVIDER_HEIGHT
+        ELSE
+            d = d + "DRAWERMI" + DOCK_n$(cx) + DOCK_n$(y + DRAWER_CONTEXT_ITEM_H \ 2) + " " + _TRIM$(POPUP_MENU_LABELS(r)) + CHR$(10)
+            y = y + DRAWER_CONTEXT_ITEM_H
+        END IF
+    NEXT r
+    DRAWER_menu_rows$ = d
 END FUNCTION
 
 ''
@@ -4936,28 +4955,20 @@ SUB DRAWER_export_set_dialog ()
 
     DRAWER_ensure_samples
     modeName$ = DRAWER_set_mode_name$(DRAWER.mode%)
-    DIM dsetDir AS STRING, dsetFile AS STRING
-    IF CFG.LAST_DIR_EXPORT_BRUSH$ <> "" THEN
-        dsetDir$  = CFG.LAST_DIR_EXPORT_BRUSH$
-        dsetFile$ = LCASE$(modeName$) + "-set.dset"
-    ELSEIF LAST_DIRECTORY$ <> "" THEN
-        dsetDir$  = LAST_DIRECTORY$
-        dsetFile$ = LCASE$(modeName$) + "-set.dset"
-    ELSE
-        DRAWER_ensure_sets_dir
-        dsetDir$  = DRAWER_sets_dir$
-        dsetFile$ = LCASE$(modeName$) + "-set.dset"
-    END IF
+    ' Into the sets folder, whose files the right-click menu and the wheel list (2026-12-29: a set saved where
+    ' the last picture came from was in neither); another folder picked here counts until DRAW ends.
+    DIM dsetFile AS STRING
+    STATIC setsAt AS STRING
+    IF setsAt = "" _ORELSE _DIREXISTS(setsAt) = 0 THEN DRAWER_ensure_sets_dir: setsAt = DRAWER_sets_dir$
+    dsetFile$ = LCASE$(modeName$) + "-set.dset"
 
     POINTER_hide_for_dialog
-    filename$ = DRAW_save_file$("Export " + modeName$ + " Set", dsetDir$, "DRAW Drawer Set|*.dset", 0, dsetFile$, ".dset")
+    filename$ = DRAW_save_file$("Export " + modeName$ + " Set", setsAt, "DRAW Drawer Set|*.dset", 0, dsetFile$, ".dset")
     POINTER_show_after_dialog
     MOUSE_cleanup_after_dialog TRUE
     IF filename$ = "" THEN EXIT SUB
 
-    CFG.LAST_DIR_EXPORT_BRUSH$ = CONFIG_extract_dir$(filename$)
-    LAST_DIRECTORY$            = CFG.LAST_DIR_EXPORT_BRUSH$
-    CONFIG_save
+    setsAt = CONFIG_extract_dir$(filename$)
 
     DRAWER_save_set_to_file filename$
 END SUB

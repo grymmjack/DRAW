@@ -181,7 +181,7 @@ in `.draw` files; an older DRAW opens those with the bin's first cel only.
 
 ### `.dset` import / export
 
-The drawer state can be saved as a `.dset` file and reloaded later — a clean way to share brush packs and pattern libraries between projects or with other artists. The sets that come with DRAW are in `ASSETS/DSETS` (`BRUSHES`, `GRADIENTS` and `PATTERNS`).
+The drawer state can be saved as a `.dset` file and reloaded later — a clean way to share brush packs and pattern libraries between projects or with other artists. **Right-click a bin → Save Drawer Set** suggests your own sets folder (`DRAWER-SETS`): a set saved there is in the right-click menu's list and on the wheel from then on. The sets that come with DRAW are in `ASSETS/DSETS` (`BRUSHES`, `GRADIENTS` and `PATTERNS`).
 
 DRAW 2.8 has **96 slots** per mode (earlier versions had 30). Sets and `.draw` files keep working both ways: an older DRAW opens a new file with its first 30 slots, and a new DRAW opens an old file with the slots after 30 empty.
 

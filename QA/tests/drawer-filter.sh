@@ -31,6 +31,7 @@ expect "every bin shows" "$DF_N" 96
 dl_read
 right_click $(( DL_CX + DL_BW / 2 )) $(( DL_CY + DL_BH / 2 )); dk_settle; df_read
 expect "context menu open" "$DF_OPEN" 1
+expect "a line for each row (DRAWERMI): EDIT PATTERN..., its y" "$(awk '$1 == "DRAWERMI" && /EDIT PATTERN/ { print $3 }' "$DK_DUMP")" "$(awk '$1 == "DRAWERFM" { print $15 }' "$DK_DUMP")"
 if [[ -n "$DF_SETS" ]] && (( DF_SETS > 3 )); then pass "SETS column: $DF_SETS rows ($DF_COUNT sets)"; else fail "SETS column rows '$DF_SETS'"; fi
 if [[ -n "$FM_SX" ]] && (( FM_SX >= FM_X + FM_W - 2 || FM_SX + FM_SW <= FM_X + 2 )); then pass "SETS column beside the menu"; else fail "SETS column at x '$FM_SX' (menu $FM_X + $FM_W)"; fi
 expect "SETS column top = the menu's top" "$FM_SY" "$FM_Y"

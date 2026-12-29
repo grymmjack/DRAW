@@ -59,5 +59,5 @@ def film(d):
     d.say('Now the title. Only *one* layer picked: then it lines up with the [canvas]{gold}.', at=d.layer('TITLE'), box=ROW); d.click(d.layer('TITLE')); d.wait(1); d.menu('layer', 'ALIGN CENTER H'); d.wait(2)
     d.say('All five again. The opacity of one is the opacity of all, and so are eye and lock.', at=d.layer_bar('opacity', .5), box=ROW); d.click(d.layer('SWORD')); d.hold('Control_L')
     for n in NAMES[1:]: d.click(d.layer(n))
-    d.let_go('Control_L'); d.wait(.4); d.stroke([d.layer_bar('opacity', .97), d.layer_bar('opacity', .4)], 1.4); d.wait(1.4); d.key('ctrl+z'); d.wait(1.2)
+    d.let_go('Control_L'); d.wait(.4); d.stroke([d.layer_bar('opacity', .97), d.layer_bar('opacity', .4)], 1.4); d.wait(1.4); d.stroke([d.layer_bar('opacity', .4), d.layer_bar('opacity', .995)], 1); d.wait(1)
     d.say('Two clicks, and it looks as if you had *measured* it.', box=TOP, tail=False); d.key('b'); d.move(p(110, 118)); d.wait(3)
