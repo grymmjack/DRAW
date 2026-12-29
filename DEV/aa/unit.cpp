@@ -2,6 +2,7 @@
 #include "../../native/aa_palette.h"
 #include "../../native/aa_resample.h"
 #include "../../native/xf_soft.h"
+#include "../../native/tile_soft.h"
 #include <cstdio>
 #include <set>
 int bad = 0, n = 0;
@@ -56,6 +57,30 @@ int main() {
         q.assign(N * N, 0u); draw(turn(0, 0.3), 1, 0, 0); ck(fabs(sum() - 9) < 0.7, "made small: its area");
         for (int y = 0; y < 10; y++) for (int x = 0; x < 10; x++) s[y * 10 + x] = (x + y) & 1 ? W : 0u;
         q.assign(N * N, 0u); draw(turn(20, 1), 1, 0, 0); bool ok = true; for (uint32_t c : q) if (c && (c & 0xFFFFFFu) != 0xFFFFFFu) ok = false; ck(ok, "no dark rim from clear pixels");
+    }
+    // tile_soft.h: a tile read smoothly
+    {
+        std::vector<uint32_t> t(64, 0u); for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) t[y * 8 + x] = x < 4 ? R : W;
+        ck(!tls_need(8, 8, 16, 24, 0) && !tls_need(8, 8, 8, 8, 270) && !tls_need(8, 8, 16, 16, -90) && tls_need(8, 8, 12, 8, 0) && tls_need(8, 8, 8, 8, 30) && tls_need(8, 8, 4, 8, 0), "when a tile needs it");
+        tls_set((intptr_t)t.data(), 8, 8, 8, 16, 16, 0, 0, 0, 0); bool ok = true;
+        for (int y = -20; y < 40; y++) for (int x = -20; x < 40; x++) ok &= tls_px(x, y) == (((x + 160) % 16) < 8 ? R : W) && tls_cover() == 1;
+        ck(ok, "twice as large: the same pixels, before the origin too");
+        tls_set((intptr_t)t.data(), 8, 8, 8, 8, 8, 0, 1, 0, 0); ck(tls_px(0, 0) == W && tls_px(7, 0) == R, "flipped");
+        tls_set((intptr_t)t.data(), 8, 8, 8, 8, 8, 90, 0, 0, 0); ck(tls_px(0, 0) == W && tls_px(0, -1) == R && tls_px(0, -7) == W, "a quarter turn");
+        tls_set((intptr_t)t.data(), 8, 8, 8, 8, 8, 30, 0, 0, 0); int mix = 0; double r = 0;
+        for (int y = 0; y < 80; y++) for (int x = 0; x < 80; x++) { uint32_t p = tls_px(x, y); mix += p != R && p != W; r += 1 - ((p >> 8) & 255) / 255.0; }
+        ck(mix > 800 && fabs(r / 6400 - 0.5) < 0.02, "turned 30: mixed along the edges, half of it each color");
+        for (int i = 0; i < 64; i++) t[i] = i % 8 < 4 ? R : 0u;
+        tls_set((intptr_t)t.data(), 8, 8, 8, 8, 8, 30, 0, 0, 0); ok = true; double c = 0;
+        for (int y = 0; y < 80; y++) for (int x = 0; x < 80; x++) { uint32_t p = tls_px(x, y); c += tls_cover(); if (p && p != R) ok = false; }
+        ck(ok && fabs(c / 6400 - 0.5) < 0.02, "clear parts: the color stays, the cover says how much");
+        for (int i = 0; i < 64; i++) t[i] = i % 8 < 4 ? R : W;
+        std::vector<int32_t> pl{255, 0, 0, 255, 255, 255}; aap_set((intptr_t)pl.data(), 2); tls_set((intptr_t)t.data(), 8, 8, 8, 11, 11, 30, 0, 0, 1); ok = true;
+        for (int y = 0; y < 60; y++) for (int x = 0; x < 60; x++) { uint32_t p = tls_px(x, y); ok &= p == R || p == W; }
+        ck(ok, "PALETTE ONLY: its colors");
+        tls_set((intptr_t)t.data(), 8, 8, 8, 8, 8, 0, 0, 0, 0); tls_ink(B); ck(tls_px(1, 1) == B && tls_px(6, 1) == B, "one ink");
+        const int16_t px[] = {0, 20, 0}, py[] = {0, 0, 20}; tls_poly((intptr_t)px, (intptr_t)py, 3);
+        ck(tls_poly_cover(5, 5) == 1 && tls_poly_cover(10, 0) == 1 && tls_poly_cover(15, 15) == 0 && fabs(tls_poly_cover(10.5f, 10) - (1 - 0.3536)) < 0.01, "a polygon, soft outside its line");
     }
     printf("%d checks, %d failed\n", n, bad); return bad != 0;
 }

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Every shipped shader through DRAW, off-screen: does it compile, and what does it look like?
     DEV/shaders-check.py [OUT_DIR] [GROUP or NAME ...]      a sheet per group: OUT_DIR/GENERATE.png ...
-GENERATE shaders are drawn as layers, the others as live effects on a test picture. Needs Pillow."""
+GENERATE shaders are drawn as layers, the others as live effects on a test picture. Needs Pillow.
+DRAW_RUN: another DRAW; DRAW_ARGS="--option ANTIALIAS=TRUE": more arguments."""
 import glob, os, subprocess, sys, concurrent.futures as cf
 from PIL import Image, ImageDraw
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); os.chdir(root)
@@ -14,7 +15,7 @@ im.save(test)
 def one(f):
     g, n = f.split("/")[-2], os.path.basename(f)[:-5]; p = os.path.join(out, f"{g}-{n}.png".replace(" ", "_"))
     if os.path.exists(p): os.remove(p)
-    a = ["DEV/offdraw.sh", "./DRAW.run"] + (["--new", "vga", "--new-set", "WIDTH=160", "--new-set", "HEIGHT=100", "--shader", n, "--shader-set", "TIME=2.5"] if g == "GENERATE" else [test, "--effect", n]) + ["--export", p]
+    a = ["DEV/offdraw.sh", os.environ.get("DRAW_RUN", "./DRAW.run"), *os.environ.get("DRAW_ARGS", "").split()] + (["--new", "vga", "--new-set", "WIDTH=160", "--new-set", "HEIGHT=100", "--shader", n, "--shader-set", "TIME=2.5"] if g == "GENERATE" else [test, "--effect", n]) + ["--export", p]
     if g == "GENERATE" and "uTime" not in open(f).read(): del a[-4:-2]
     r = subprocess.run(a, capture_output=True, text=True, timeout=90, stdin=subprocess.DEVNULL)
     bad = [l for l in (r.stdout + r.stderr).splitlines() if "error" in l.lower() or "no such" in l.lower() or "LINE" in l]

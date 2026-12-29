@@ -1,5 +1,6 @@
 // BLUR - soft
 // DRAW starter shader. (c) 2026 grymmjack - MIT License
+//$ANTIALIAS OFF
 uniform float SIZE;     //$INPUT min=0 max=16 step=0.5 value=2 label="SIZE" title="HOW MUCH"
 uniform int KIND;       //$INPUT choices="ROUND,ACROSS,UP AND DOWN" value=0 label="KIND" title="EVERY WAY OR ONE WAY"
 void main() {

@@ -256,6 +256,8 @@ SHAPE, RULE and COLORS are shared with GRADIENT on the TEXTMODE panel's FILL tab
 
 Press `F8` to enable **Fill Adjustment overlay**. Now when you fill using pattern mode or gradient mode, or with custom brushes in color mode (loaded from the bins), a box lies around some of the tiles, the same box patterns on vector layers have: drag its far corner to size the tiles, the ends of its sides to stretch them one way, and its round handle to turn them (hold `Ctrl` for 15° steps). Drag anywhere else to move the tiles; the mouse wheel scales them. `Enter` applies, `Esc` cancels. Tap `D` to dither the fill (any gradient: a pixel dither between its stop colors; a pattern or brush fill is thinned), `D`+wheel sets the amount (for a gradient, how wide the dithered band between two stops is), `D`+drag moves the pattern, `D`+`Shift`+`1`–`9` saves a preset and `D`+`1`–`9` recalls it. While you adjust, the pointer is a plain crosshair: a custom brush comes back to it when you are done.
 
+With the toolbox's **AA** button on, tiles that are turned or scaled get soft edges, and so does the outline of a filled ellipse or polygon. Tiles at their own size, exactly 2, 3 ... times as large or turned by 90° keep their pixels as they are. With **PALETTE ONLY** the in-between pixels take colors of your palette. Press the button while the box is up to compare.
+
 <div class="page-break"></div>
 
 > 🎨 **Try it — tileable pattern fill**

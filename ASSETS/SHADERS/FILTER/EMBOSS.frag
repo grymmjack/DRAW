@@ -1,5 +1,6 @@
 // EMBOSS - pressed in metal
 // DRAW starter shader. (c) 2026 grymmjack - MIT License
+//$ANTIALIAS OFF
 uniform float ANGLE;    //$INPUT min=0 max=360 step=5 value=135 label="ANGLE" title="WHERE THE LIGHT COMES FROM"
 uniform float DEPTH;    //$INPUT min=0 max=500 step=10 value=150 label="DEPTH" title="HOW DEEP"
 uniform vec3 METAL;     //$INPUT value=#808080 label="METAL" title="ITS COLOR"

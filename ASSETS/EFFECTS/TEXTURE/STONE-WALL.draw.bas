@@ -18,12 +18,13 @@
 '$UX:INPUT MCOLOR COLOR #9A948A "MORTAR COLOUR"
 '$UX:INPUT MODE SELECT REPLACE|INSIDE|OVER|BEHIND|MULTIPLY|OVERLAY|SOFT LIGHT REPLACE "MODE"
 '$UX:INPUT AMOUNT RANGE 0 100 100 1 "AMOUNT"
+'$UX:INPUT ANTIALIAS CHECK TRUE "ANTI-ALIAS"
 '$INCLUDE:'../FX-KIT.BI'
 
 DIM SHARED SW_ID&, SW_CX!, SW_CY!
 DIM kind$, sz!, mort!, rnd0!, rough!, relief!, lang!, ang!, cols$, mcol~&, mode$, amt!, ramp$
 DIM n&, x&, y&, i&, k&, ca!, sa!, cx!, cy!, u!, v!, e!, h!, t!, bev!, jit!, sty!, mossy%, usePic%
-DIM c~&, sc~&, lx!, ly!, lz!, gx!, gy!, nx!, ny!, nz!, l!, dif!, spec!, ao!, mot!, isM%, dc!
+DIM c~&, sc~&, lx!, ly!, lz!, gx!, gy!, nx!, ny!, nz!, l!, dif!, spec!, ao!, mot!, cov!, dc!, mc~&, mh!, aa%
 
 kind$ = UCASE$(FX_In$("KIND", "RUBBLE"))
 sz! = _MAX(6, FX_Num!("SIZE", 40))
@@ -33,6 +34,7 @@ rough! = FX_Num!("ROUGH", 40) / 100
 relief! = FX_Num!("RELIEF", 60) / 100
 lang! = FX_Num!("LIGHT", 135) * 3.14159265 / 180
 ang! = FX_Num!("ANGLE", 0) * 3.14159265 / 180
+aa% = FX_On%("ANTIALIAS", 0) ' (not said: an older picture, as it was)
 FX_SetSeed FX_Num!("SEED", 1)
 cols$ = UCASE$(FX_In$("COLORS", "FIELDSTONE"))
 mcol~& = FX_Color~&("MCOLOR", "#9A948A")
@@ -64,7 +66,7 @@ IF kind$ = "COBBLES" THEN bev! = bev! * 1.8
 IF kind$ = "FLAGSTONE" THEN bev! = bev! * 0.5
 
 n& = W& * H&
-DIM hm(0 TO n& - 1) AS SINGLE, col(0 TO n& - 1) AS _UNSIGNED LONG, isMortar(0 TO n& - 1) AS _BYTE
+DIM hm(0 TO n& - 1) AS SINGLE, col(0 TO n& - 1) AS _UNSIGNED LONG, stone(0 TO n& - 1) AS SINGLE
 ca! = COS(ang!): sa! = SIN(ang!): cx! = W& / 2: cy! = H& / 2
 FOR y& = 0 TO H& - 1
     FOR x& = 0 TO W& - 1
@@ -79,23 +81,27 @@ FOR y& = 0 TO H& - 1
         END SELECT
         e! = e! + (FX_Noise!(u! / 7, v! / 7) - 0.5) * (1 + rough! * 3) ' ragged edges
         ' the stone: rounded over near its edge, rough on top
-        IF e! < mort! / 2 THEN
-            isM% = -1
-            h! = -0.1 + (FX_Hash!(x&, y&, 7) - 0.5) * 0.08
-        ELSE
-            isM% = 0
+        ' cov: how much of the pixel is stone, the rest is mortar
+        IF e! < mort! / 2 THEN cov! = 0 ELSE cov! = 1
+        IF aa% THEN cov! = FX_Clamp!(0.5 + e! - mort! / 2, 0, 1)
+        IF cov! < 1 THEN mh! = -0.1 + (FX_Hash!(x&, y&, 7) - 0.5) * 0.08
+        h! = mh!
+        IF cov! > 0 THEN
             t! = FX_Clamp!((e! - mort! / 2) / bev!, 0, 1)
             h! = SQR(t!) * (2 - t!) * 0.8 + 0.2
             h! = h! + (FX_Noise!(u! / (sz! * 0.3) + 77, v! / (sz! * 0.3)) * 0.65 + FX_Noise!(u! / (sz! * 0.1) + 31, v! / (sz! * 0.1)) * 0.35 - 0.5) * rough! * 0.7
             h! = h! + (FX_Hash!(SW_ID& AND 1023, SW_ID& \ 1024, 9) - 0.5) * 0.15 ' some stand proud
+            IF cov! < 1 THEN h! = mh! + (h! - mh!) * cov!
         END IF
         hm(i&) = h!
-        isMortar(i&) = isM%
+        stone(i&) = cov!
         ' its colour: one per stone, mottled; darker toward its edge
-        IF isM% THEN
+        IF cov! < 1 THEN
             c~& = FX_Shade~&(mcol~&, 0.72 + FX_Hash!(x&, y&, 8) * 0.22) ' set back, in the stones' shade
             IF kind$ = "DRY STONE" THEN c~& = FX_Shade~&(mcol~&, 0.25)
-        ELSE
+            mc~& = c~&
+        END IF
+        IF cov! > 0 THEN
             IF usePic% THEN
                 ' the picture at the stone's middle (back from the wall's own turned coordinates)
                 sc~& = FX_At~&(INT(cx! + (SW_CX! - 5000) * ca! - (SW_CY! - 5000) * sa!), INT(cy! + (SW_CX! - 5000) * sa! + (SW_CY! - 5000) * ca!))
@@ -111,6 +117,7 @@ FOR y& = 0 TO H& - 1
                 dc! = FX_Smooth!(0.55, 0.75, FX_Fbm!(u! / (sz! * 0.6), v! / (sz! * 0.6), 3, 0.5)) * (1 - FX_Smooth!(0, bev! * 2, e!))
                 c~& = FX_Mix~&(c~&, _RGB32(70, 96, 40), dc! * 0.9)
             END IF
+            IF cov! < 1 THEN c~& = FX_Mix~&(mc~&, c~&, cov!)
         END IF
         col(i&) = c~&
     NEXT x&
@@ -128,7 +135,7 @@ FOR y& = 0 TO H& - 1
         dif! = (nx! * lx! + ny! * ly! + nz! * lz!) / l!
         spec! = FX_Clamp!((dif! - 0.9) * 4, 0, 1) * 0.25
         c~& = FX_Shade~&(col(i&), 0.3 + dif! * 0.95)
-        IF isMortar(i&) = 0 THEN c~& = FX_Light~&(c~&, spec!)
+        IF stone(i&) > 0 THEN c~& = FX_Light~&(c~&, spec! * stone(i&))
         PX(i&) = FX_Blend~&(PX(i&), c~&, mode$, amt!)
     NEXT x&
 NEXT y&

@@ -1,5 +1,6 @@
 // SHARPEN - crisper
 // DRAW starter shader. (c) 2026 grymmjack - MIT License
+//$ANTIALIAS OFF
 uniform float AMOUNT;   //$INPUT min=0 max=300 step=5 value=80 label="AMOUNT" title="HOW MUCH"
 vec4 at(vec2 p) { // the pixel at p (in pixels), clear outside
     if (p.x < 0.0 || p.y < 0.0 || p.x >= uResolution.x || p.y >= uResolution.y) return vec4(0.0);

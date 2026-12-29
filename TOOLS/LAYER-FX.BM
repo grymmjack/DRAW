@@ -356,6 +356,7 @@ FUNCTION LFX_make_sig$ (slot AS INTEGER, src AS LONG, below AS LONG)
     IF ANIM_has_frames% THEN s = s + CLIP_layout_sig$ + MKI$(ANIM_XL_in%(slot))
     FOR i = 1 TO LFX_N
         IF LFX_ID(i) <> id _ORELSE LFX_ON(i) = 0 _ORELSE LFX_KIND(i) <> LFX_SHADER THEN _CONTINUE
+        IF AA_PALQ THEN IF SHD_soft%(LFX_SRC(i), LFX_VALS(i)) THEN s = s + "P" + CODEL_hash$(DSTRX_palette$)
         IF INSTR(LFX_SRC(i), "uPalette") THEN s = s + CODEL_hash$(DSTRX_palette$)
         IF SHD_uses_canvas%(LFX_SRC(i), 0) THEN IF below = 0 THEN below = SHD_below&(slot): s = s + MKD$(SHD_hash#(below))
         IF LFX_live%(i) THEN s = s + MKD$(SHD_live_time#)
@@ -374,14 +375,14 @@ FUNCTION LFX_shaders% (slot AS INTEGER, cur AS LONG, who() AS INTEGER, n AS INTE
     DIM f AS INTEGER, nf AS INTEGER, j AS INTEGER, cx AS LONG, cy AS LONG, cw AS LONG, ch AS LONG, ax AS LONG, ay AS LONG, m AS _MEM, t AS DOUBLE, ok AS INTEGER, fr AS INTEGER, e AS INTEGER, v AS STRING, inF AS INTEGER
     ax = LAYERS(slot).apronW%: ay = LAYERS(slot).apronH%: IF LAYERS(slot).layerType% = LAYER_TYPE_GROUP THEN ax = 0: ay = 0
     nf = 1: fr = ANIM_has_frames%: IF fr THEN nf = ANIM.count: inF = ANIM_XL_in%(slot)
-    shp_begin: m = _MEMIMAGE(cur)
+    AA_tick: shp_begin: m = _MEMIMAGE(cur)
     FOR f = 1 TO nf
         cx = 0: cy = 0: cw = SCRN.canvasW&: ch = SCRN.canvasH&: t = 0
         IF fr THEN IF ANIM_cell_rect%(f, cx, cy, cw, ch) = 0 THEN EXIT FOR
         IF fr THEN t = SHD_frame_time#(f)
         shp_chain m.OFFSET, _WIDTH(cur), ax + cx, ay + cy, cw, ch
         FOR j = 1 TO n
-            e = who(j): v = LFX_vals_at$(e, _IIF(fr, f, 0), inF): shp_pass LFX_SRC(e), LEN(LFX_SRC(e)), _IIF(full, 1, LFX_mix_at%(e, _IIF(fr, f, 0), inF) / 100)
+            e = who(j): v = LFX_vals_at$(e, _IIF(fr, f, 0), inF): shp_pass LFX_SRC(e), LEN(LFX_SRC(e)), _IIF(full, 1, LFX_mix_at%(e, _IIF(fr, f, 0), inF) / 100): shp_soft SHD_soft%(LFX_SRC(e), v), AA_PALQ
             SHD_set_inputs LFX_SRC(e), v, "", _IIF(fr, f, 0), t + _IIF(LFX_live%(e), SHD_live_time#, 0) + VAL(CLAY_val_of$(v, "TIME", ok)), below, cx, cy, cw, ch
         NEXT j
     NEXT f
@@ -679,6 +680,25 @@ END FUNCTION
 ''
 ' Effect nm (a shader's name or file, an effect program's, a style's) onto layer slot, on top of its
 ' stack. The entry's number in it; 0: SHD_ERR says why.
+FUNCTION LFX_aa_has% (kind AS INTEGER, path AS STRING, src AS STRING) ' does this effect have an ANTI-ALIAS box?
+    IF kind = LFX_SHADER THEN LFX_aa_has% = SHD_aa_can%(src): EXIT FUNCTION
+    IF kind = LFX_CODE THEN IF _FILEEXISTS(path) THEN LFX_aa_has% = (INSTR(CLAY_read_file$(path), "INPUT ANTIALIAS") > 0)
+END FUNCTION
+
+FUNCTION LFX_aa_new$ (kind AS INTEGER, path AS STRING, src AS STRING, v AS STRING) ' ... in a new entry's values: as the AA button
+    LFX_aa_new$ = v: IF LFX_aa_has%(kind, path, src) THEN LFX_aa_new$ = CLAY_val_put$(v, "ANTIALIAS", _IIF(CFG.ANTIALIAS%, "1", "0"))
+END FUNCTION
+
+SUB LFX_aa_put (slot AS INTEGER, v AS INTEGER) ' the AA button (AA_set): all of the layer's effects
+    DIM i AS INTEGER, id AS LONG, before AS STRING
+    IF LFX_any%(slot) = 0 THEN EXIT SUB
+    id = LAYERS(slot).historyId&: before = LFX_state$(id)
+    FOR i = 1 TO LFX_N
+        IF LFX_ID(i) = id THEN IF LFX_aa_has%(LFX_KIND(i), LFX_PATH(i), LFX_SRC(i)) THEN LFX_VALS(i) = CLAY_val_put$(LFX_VALS(i), "ANTIALIAS", _IIF(v, "1", "0"))
+    NEXT i
+    IF LFX_state$(id) <> before THEN LFX_changed: LFX_record slot, before, "Anti-Aliasing"
+END SUB
+
 FUNCTION LFX_add% (slot AS INTEGER, nm AS STRING)
     DIM i AS INTEGER, id AS LONG, before AS STRING, p AS STRING, src AS STRING, kind AS INTEGER, s AS STRING
     SHD_ERR = "": SHD_ERR_LINE = 0
@@ -706,6 +726,7 @@ FUNCTION LFX_add% (slot AS INTEGER, nm AS STRING)
     LFX_N = LFX_N + 1: i = LFX_N
     LFX_ID(i) = id: LFX_KIND(i) = kind: LFX_ON(i) = -1: LFX_MIX(i) = 100: LFX_BLEND(i) = BLEND_NORMAL: LFX_PATH(i) = p: LFX_SRC(i) = src: LFX_ERR(i) = ""
     LFX_VALS(i) = "": IF kind = LFX_SHADER THEN LFX_VALS(i) = LFX_first$(src)
+    LFX_VALS(i) = LFX_aa_new$(kind, p, src, LFX_VALS(i))
     LFX_changed: LFX_SEL = LFX_count%(id): LFX_record slot, before, "Live Effect: " + LFX_name$(i)
     LFX_add% = LFX_SEL
 END FUNCTION
@@ -982,6 +1003,7 @@ FUNCTION LFX_style_read$ (t AS STRING) ' as a state (effects that are not here a
         l = _TRIM$(MID$(t, p, e - p)): IF RIGHT$(l, 1) = CHR$(13) THEN l = LEFT$(l, LEN(l) - 1)
         IF LEFT$(l, 1) = "[" _ORELSE p > LEN(t) THEN
             IF old THEN v = LFX_old_grain$(v)
+            IF INSTR(v, "ANTIALIAS=") = 0 THEN v = LFX_aa_new$(kind, path, src, v)
             IF kind THEN s = s + CLAY_lp$(MKI$(kind) + MKI$(on1) + MKI$(mix) + MKI$(bl) + CLAY_lp$(path) + CLAY_lp$(src) + CLAY_lp$(v))
             IF p > LEN(t) THEN EXIT DO
             kind = 0: on1 = -1: mix = 100: bl = BLEND_NORMAL: v = "": src = "": n = UCASE$(MID$(l, 2, LEN(l) - 2))

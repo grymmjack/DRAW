@@ -163,7 +163,7 @@ In the FILL AND STROKE panel, **PAINT: BRUSH** paints with your custom brush. Th
 - **LAID** (stroke): **TILE** cuts the stroke out of brushes in tiles. **ALONG** sets one brush after the other along the line, with one on every corner and on both ends of an open line.
 - Along the line, **SCALE** is the brush's size (WIDTH and the dashes do not count), **GAP** the pixels between two brushes (less than 0: they overlap), and **FACING** turns each brush with the line (FOLLOW) or leaves it as it is (UPRIGHT). The gaps stretch a little so the brushes come out even.
 - **ALIGN** OUTSIDE or INSIDE sets the brushes beside a closed shape's outline.
-- A turned brush has soft edges when ANTI-ALIASING is on. When it is off it keeps to hard pixels in the brush's own colours.
+- A pattern or brush that is turned or scaled has soft edges when ANTI-ALIASING is on. When it is off it keeps to hard pixels in its own colours.
 - The object keeps a copy of the brush: changing the Drawer bin later does not change the object. Moving, scaling or turning the object leaves the brushes along its line as big as they are.
 
 Plain SVG and PDF files, and OUTLINE STROKE, turn brushes along a line into one picture.

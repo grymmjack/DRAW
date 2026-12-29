@@ -1,5 +1,6 @@
 // STARFIELD - stars that come at you
 // DRAW starter shader. (c) 2026 grymmjack - MIT License
+//$ANTIALIAS OFF
 uniform vec2 CENTER;    //$INPUT value=0.5,0.5 label="CENTER" title="ITS MIDDLE"
 uniform float SPEED;    //$INPUT min=-5 max=5 step=0.1 value=1 label="SPEED" title="WITH LIVE OR FRAMES"
 uniform int AMOUNT;     //$INPUT min=1 max=12 value=6 label="AMOUNT" title="HOW MANY"

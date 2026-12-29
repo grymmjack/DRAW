@@ -24,12 +24,13 @@ FUNCTION AA_now%
     IF L3D_is%(CURRENT_LAYER%) THEN AA_now% = L3D_soft%(CURRENT_LAYER%): EXIT FUNCTION
     IF CLIP_current% THEN AA_now% = (CLIP_INST(CLIP_current%).aa <> 0): EXIT FUNCTION
     IF AA_text_td% THEN AA_now% = (TEXT_LAYER_DATA(AA_text_td%).antialias <> 0): EXIT FUNCTION
+    IF SHD_is%(CURRENT_LAYER%) THEN IF SHD_aa_can%(CLAY_SRC(CLAY_of%(CURRENT_LAYER%))) THEN AA_now% = (VAL(SHD_val$(CLAY_of%(CURRENT_LAYER%), "ANTIALIAS")) <> 0): EXIT FUNCTION
     AA_now% = (CFG.ANTIALIAS% <> 0)
 END FUNCTION
 
 ''
 ' Every anti-aliasing setting on or off. layerToo: the current layer's own as well (vector,
-' text, 3D, clip, and how keyframe lanes turn and scale it).
+' text, 3D, clip, shader, its live effects, and how keyframe lanes turn and scale it).
 SUB AA_set (isOn AS INTEGER, layerToo AS INTEGER)
     DIM v AS INTEGER, r AS INTEGER
     v = _IIF(isOn, TRUE, FALSE)
@@ -39,7 +40,7 @@ SUB AA_set (isOn AS INTEGER, layerToo AS INTEGER)
     CFG.RETOUCH_CLONE_SMOOTH% = v
     CFG.WAND_ANTIALIAS% = v
     CFG.VECTOR_ANTIALIAS% = v ' (new vector layers; each that is there keeps its own)
-    IF layerToo THEN r = VECX_aa_put%(CURRENT_LAYER%, v): L3D_aa_put CURRENT_LAYER%, v: CLIP_aa_put v: LL_aa_put CURRENT_LAYER%, v
+    IF layerToo THEN r = VECX_aa_put%(CURRENT_LAYER%, v): L3D_aa_put CURRENT_LAYER%, v: CLIP_aa_put v: LL_aa_put CURRENT_LAYER%, v: SHD_aa_put CURRENT_LAYER%, v: LFX_aa_put CURRENT_LAYER%, v
     AA_TEXT_NEW = v
     TEXT_BAR.aaActive% = v: TEXT_BAR.needsRedraw% = TRUE
     IF layerToo _ANDALSO AA_text_td% <> 0 THEN TEXT_BAR_apply_aa: CANVAS_DIRTY% = TRUE
@@ -61,13 +62,14 @@ END SUB
 SUB AA_palette_toggle
     CFG.AA_PALETTE% = _IIF(CFG.AA_PALETTE%, FALSE, TRUE)
     STATUS_flash _IIF(CFG.AA_PALETTE%, "PALETTE ONLY: SOFT EDGES USE THE PALETTE'S COLORS" + _IIF(CFG.ANTIALIAS%, "", " (ANTI-ALIASING IS OFF)"), "PALETTE ONLY OFF: ANY IN-BETWEEN COLOR")
-    AA_redraw
+    AA_redraw: SHD_aa_again
     CONFIG_save
 END SUB
 
 SUB AA_redraw
     IF TRANSFORM.ACTIVE THEN TRANSFORM_PREVIEW_DIRTY = TRUE
     AA_tick
+    IF FILL_ADJ.ACTIVE% THEN FILL_ADJ_update ' (a fill being adjusted: as it will be)
     SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
 END SUB
 
@@ -140,6 +142,8 @@ FUNCTION AA_dump$
             s = s + DOCK_n$(i) + ":V" + _TOSTR$(-VECX_aa%(i))
         ELSEIF L3D_is%(i) THEN
             s = s + DOCK_n$(i) + ":D" + _TOSTR$(-L3D_soft%(i))
+        ELSEIF SHD_is%(i) THEN
+            s = s + DOCK_n$(i) + ":S" + _TOSTR$(-(VAL(SHD_val$(CLAY_of%(i), "ANTIALIAS")) <> 0))
         ELSEIF CLIP_inst_of%(i) THEN
             s = s + DOCK_n$(i) + ":C" + _TOSTR$(-(CLIP_INST(CLIP_inst_of%(i)).aa <> 0))
         ELSEIF LL_has%(LL_of%(i)) THEN

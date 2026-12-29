@@ -48,6 +48,8 @@ Merging a layer applies its effects first.
 
 [Code effects](23-code-layers.md) can be used the same way. They are in the ADD list, and **SETTINGS...** opens their window.
 
+**ANTI-ALIAS.** Effects that move or cut edges (SWIRL, WAVE, RIPPLE, STROKE, the shadows ...) have this checkbox. A new effect starts as the AA button in the toolbox, and the button also sets the effects of the layer you are on. With **PALETTE ONLY** the soft pixels take colors of your palette. Pictures saved before the checkbox existed look as they did.
+
 ## The effects that come with DRAW
 
 | | |
@@ -133,6 +135,13 @@ void main() {
 | `vec3`, `vec4` | a color: `value=#RRGGBB` |
 | `vec2` | a point on the canvas, 0 to 1 across and up |
 | `sampler2D` | another layer. For `MAP`, `uniform int MAPSet;` is 1 when one is picked |
+
+**Soft edges.** Every shader gets a checkbox **ANTI-ALIAS**, which starts as the toolbox's AA button: DRAW then works each pixel out at 16 places in it and takes the mean. A line of its own in the file changes that:
+
+| Line | |
+|---|---|
+| `//$ANTIALIAS OFF` | no checkbox: for a shader about colors only, or one that is meant to be made of pixels |
+| `//$ANTIALIAS OWN` | the checkbox, but the shader does the work: `DRAW_AA` is 1 or 0 (`#if DRAW_AA == 1`) |
 
 What DRAW gives every shader:
 

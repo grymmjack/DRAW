@@ -11,18 +11,26 @@
 // What DRAW gives a shader is declared for it when its source does not: SHP_GIVEN. GLSL 1.20, unless the
 // source has a #version. A ShaderToy (mainImage, iTime, iResolution, iChannel0, iMouse) runs as it is.
 //
+// Anti-aliasing (shp_soft on a pass): the source's main() runs for 4 x 4 places in every pixel, vUv and
+// gl_FragCoord a little further each time, and the pixel is their mean, each as much as it covers. A place
+// that is not moved reads the same source pixel all 16 times, so what stays put stays as it was. The source
+// sees DRAW_AA 1 (0 otherwise). Kind 2: it runs once and softens its edges itself. With PALETTE ONLY it
+// runs both ways, and a pixel the soft way changed takes a palette color (native/aa_palette.h).
+//
 // QB64-PE includes glad's OpenGL before this file. (c) 2026 grymmjack - MIT License
 #pragma once
 #include <math.h>
 #include <stdint.h>
 #include <string.h>
 #include <map>
+#include <regex>
 #include <string>
 #include <vector>
+#include "aa_palette.h"
 
 struct shp_uni { std::string n; int kind; float v[4]; }; // kind: 1 float, 2 int / bool, 3 - 5 vec2 - vec4
 struct shp_img { std::string n; int w, h; std::vector<uint32_t> px; };
-struct shp_one { std::string src; std::vector<shp_uni> u; std::vector<shp_img> im; float mix; };
+struct shp_one { std::string src; std::vector<shp_uni> u; std::vector<shp_img> im; float mix; int soft, pal; }; // soft: 0 no, 1 sixteen places, 2 the source does it
 struct shp_run { int w, h; std::vector<uint32_t> px; std::vector<shp_one> pass; };
 struct shp_prog { GLuint id; std::string err; int line; int used; };
 
@@ -50,13 +58,19 @@ static bool shp_declared(const std::string &s, const char *w) {
     return false;
 }
 
+static void shp_reword(std::string &s, const char *w, const char *to) { // the word w becomes to, everywhere
+    size_t n = strlen(w), m = strlen(to);
+    for (size_t p = s.find(w); p != std::string::npos; p = s.find(w, p))
+        if ((p == 0 || !shp_is_word(s[p - 1])) && (p + n >= s.size() || !shp_is_word(s[p + n]))) { s.replace(p, n, to); p += m; } else p += n;
+}
+
 static const struct { const char *type, *name; } SHP_GIVEN[] = {
     {"vec2", "uResolution"}, {"float", "uTime"}, {"int", "uFrame"}, {"vec4", "uMouse"}, {"sampler2D", "uLayer"},
     {"sampler2D", "uCanvas"}, {"sampler2D", "uPalette"}, {"int", "uPaletteSize"}};
 
 // The source as it is compiled: the version line first, what DRAW gives, then the source with its own
-// line numbers. ver: the version.
-static std::string shp_full(const std::string &src, int &ver) {
+// line numbers. ver: the version. soft: as in shp_one.
+static std::string shp_full(const std::string &src, int &ver, int soft) {
     std::string body = src, head; ver = 120; bool es = false;
     size_t p = body.find("#version");
     if (p != std::string::npos) {
@@ -69,7 +83,7 @@ static std::string shp_full(const std::string &src, int &ver) {
     head = "#version " + std::to_string(ver) + (ver >= 330 ? " compatibility\n" : "\n");
     if (ver < 130 || es) head += "#define lowp\n#define mediump\n#define highp\n";
     for (auto &g : SHP_GIVEN) if (!shp_declared(src, g.name)) head += std::string("uniform ") + g.type + " " + g.name + ";\n";
-    if (ver < 130) head += "varying vec2 vUv;\n"; else head += "in vec2 vUv;\n";
+    head += std::string(ver < 130 ? "varying" : "in") + " vec2 " + (soft == 1 ? "shpUv;\nvec2 vUv;\n" : "vUv;\n") + "#define DRAW_AA " + (soft ? "1\n" : "0\n");
     if (ver < 130 && src.find("texture(") != std::string::npos) head += "#define texture texture2D\n";
     if (shp_word(src, "mainImage") && src.find("void main(") == std::string::npos) {
         head += "#define iResolution vec3(uResolution, 1.0)\n#define iTime uTime\n#define iGlobalTime uTime\n#define iTimeDelta 0.0166667\n#define iFrame uFrame\n#define iMouse uMouse\n#define iChannel0 uLayer\n#define iChannel1 uCanvas\n#define iChannel2 uPalette\n";
@@ -83,6 +97,16 @@ static std::string shp_full(const std::string &src, int &ver) {
         size_t b = body.find_last_of('\n', q); b = b == std::string::npos ? 0 : b + 1;
         if (body.find_first_not_of(" \t", b) != q) continue;
         size_t e = body.find(';', q); if (e != std::string::npos) body.replace(q, e - q + 1, "");
+    }
+    if (soft == 1) {
+        std::string out = "gl_FragColor"; std::smatch m;
+        if (!shp_word(body, "gl_FragColor") && std::regex_search(body, m, std::regex("\\bout\\s+vec4\\s+(\\w+)\\s*;"))) out = m[1];
+        shp_reword(head, "gl_FragCoord", "shpCoord"); shp_reword(body, "gl_FragCoord", "shpCoord"); shp_reword(body, "main", "shpMain");
+        size_t l = head.rfind("#line"); head.insert(l, "#define shpCoord vec4(vUv * uResolution, gl_FragCoord.zw)\n");
+        body += "\nvoid main() {\n vec4 shpS = vec4(0.0);\n for (int shpJ = 0; shpJ < 4; shpJ++) for (int shpI = 0; shpI < 4; shpI++) {\n"
+            "  vUv = shpUv + (vec2(float(shpI), float(shpJ)) * 0.25 - 0.375) / uResolution; " + out + " = vec4(0.0); shpMain();\n"
+            "  vec4 shpC = clamp(" + out + ", 0.0, 1.0); shpS += vec4(shpC.rgb * shpC.a, shpC.a);\n }\n"
+            " " + out + " = shpS.a > 0.0 ? vec4(shpS.rgb / shpS.a, shpS.a / 16.0) : vec4(0.0);\n}\n";
     }
     return head + body;
 }
@@ -105,17 +129,18 @@ static GLuint shp_compile(GLenum kind, const std::string &s, std::string &err) {
     glDeleteShader(h); return 0;
 }
 
-static shp_prog &shp_program(const std::string &src) {
-    auto it = shp_programs.find(src);
+static shp_prog &shp_program(const std::string &src, int soft) {
+    const std::string key = std::to_string(soft) + src;
+    auto it = shp_programs.find(key);
     if (it != shp_programs.end()) { it->second.used = ++shp_clock; return it->second; }
     if (shp_programs.size() >= 48) { // the one not used longest goes
         auto o = shp_programs.begin(); for (auto i = shp_programs.begin(); i != shp_programs.end(); ++i) if (i->second.used < o->second.used) o = i;
         if (o->second.id) glDeleteProgram(o->second.id);
         shp_programs.erase(o);
     }
-    shp_prog p = {0, "", 0, ++shp_clock}; int ver; std::string fs = shp_full(src, ver), v = std::to_string(ver);
+    shp_prog p = {0, "", 0, ++shp_clock}; int ver; std::string fs = shp_full(src, ver, soft), v = std::to_string(ver);
     std::string vs = "#version " + v + (ver >= 330 ? " compatibility\n" : "\n") + (ver < 130 ? "varying" : "out") +
-        " vec2 vUv;\nvoid main() { vUv = gl_Vertex.xy * 0.5 + 0.5; gl_Position = vec4(gl_Vertex.xy, 0.0, 1.0); }\n";
+        " vec2 " + (soft == 1 ? "shpUv;\nvoid main() { shpUv" : "vUv;\nvoid main() { vUv") + " = gl_Vertex.xy * 0.5 + 0.5; gl_Position = vec4(gl_Vertex.xy, 0.0, 1.0); }\n";
     GLuint f = shp_compile(GL_FRAGMENT_SHADER, fs, p.err), t = f ? shp_compile(GL_VERTEX_SHADER, vs, p.err) : 0;
     if (f && t) {
         GLint ok = 0; p.id = glCreateProgram(); glAttachShader(p.id, t); glAttachShader(p.id, f); glLinkProgram(p.id); glGetProgramiv(p.id, GL_LINK_STATUS, &ok);
@@ -124,7 +149,7 @@ static shp_prog &shp_program(const std::string &src) {
     if (f) glDeleteShader(f);
     if (t) glDeleteShader(t);
     if (!p.id) p.line = shp_msg_line(p.err);
-    return shp_programs[src] = p;
+    return shp_programs[key] = p;
 }
 
 static GLuint shp_texture(const uint32_t *px, int w, int h) { // the rows turned: OpenGL's first row is the bottom one
@@ -144,52 +169,66 @@ static uint32_t shp_lerp(uint32_t a, uint32_t b, float m) {
     return r;
 }
 
+// Pass p of picture r drawn (soft as in shp_one) and read back into t, the bottom row first
+static bool shp_draw(shp_run &r, shp_one &p, int soft, std::vector<uint32_t> &t) {
+    int w = r.w, h = r.h; shp_prog &g = shp_program(p.src, soft);
+    if (!g.id) { shp_err = g.err; shp_err_line = g.line; return false; }
+    GLuint fbo, tex = shp_texture(NULL, w, h); std::vector<GLuint> in;
+    glGenFramebuffers(1, &fbo); glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+    bool ok = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    if (ok) {
+        glUseProgram(g.id); glViewport(0, 0, w, h);
+        auto at = [&](const char *n) { return glGetUniformLocation(g.id, n); };
+        glUniform2f(at("uResolution"), (float)w, (float)h);
+        for (auto &u : p.u) {
+            GLint l = at(u.n.c_str()); if (l < 0) continue;
+            switch (u.kind) {
+                case 1: glUniform1f(l, u.v[0]); break;
+                case 2: glUniform1i(l, (int)floorf(u.v[0] + 0.5f)); break;
+                case 3: glUniform2f(l, u.v[0], u.v[1]); break;
+                case 4: glUniform3f(l, u.v[0], u.v[1], u.v[2]); break;
+                default: glUniform4f(l, u.v[0], u.v[1], u.v[2], u.v[3]);
+            }
+        }
+        auto put = [&](const char *n, const uint32_t *px, int iw, int ih) {
+            GLint l = at(n); if (l < 0 || iw < 1 || ih < 1 || in.size() > 7) return;
+            glActiveTexture(GL_TEXTURE0 + (GLenum)in.size()); in.push_back(shp_texture(px, iw, ih)); glUniform1i(l, (GLint)in.size() - 1);
+        };
+        put("uLayer", r.px.data(), w, h);
+        for (auto &i : p.im) put(i.n.c_str(), i.px.data(), i.w, i.h);
+        glDisable(GL_BLEND); glDisable(GL_DEPTH_TEST); glDisable(GL_SCISSOR_TEST); glDisable(GL_CULL_FACE); glDisable(GL_ALPHA_TEST); glDisable(GL_STENCIL_TEST);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE); glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+        glBegin(GL_TRIANGLES); glVertex2f(-1, -1); glVertex2f(3, -1); glVertex2f(-1, 3); glEnd();
+        t.resize((size_t)w * h); glReadPixels(0, 0, w, h, GL_BGRA, GL_UNSIGNED_BYTE, t.data());
+        glUseProgram(0);
+    } else shp_err = "the graphics card cannot draw off the screen";
+    glBindFramebuffer(GL_FRAMEBUFFER, 0); glDeleteFramebuffers(1, &fbo); glDeleteTextures(1, &tex);
+    if (!in.empty()) glDeleteTextures((GLsizei)in.size(), in.data());
+    glActiveTexture(GL_TEXTURE0);
+    return ok;
+}
+
+// PALETTE ONLY: v the soft way, o the hard way. A small difference is a smooth color, no edge: it stays.
+static uint32_t shp_pal(uint32_t v, uint32_t o) {
+    int d = 0; for (int s = 0; s < 32; s += 8) { int e = abs((int)((v >> s) & 255) - (int)((o >> s) & 255)); if (e > d) d = e; }
+    if (d <= 6 || ((v >> 24) <= 6 && (o >> 24) <= 6)) return o;
+    return aap_fit(v, o);
+}
+
 static bool shp_do(shp_run &r) {
     int w = r.w, h = r.h; GLint most = 0; glGetIntegerv(GL_MAX_TEXTURE_SIZE, &most);
     if (w > most || h > most) { shp_err = "the graphics card has no pictures that big"; return false; }
+    std::vector<uint32_t> t, hard;
     for (auto &p : r.pass) {
-        shp_prog &g = shp_program(p.src);
-        if (!g.id) { shp_err = g.err; shp_err_line = g.line; return false; }
-        GLuint fbo, tex = shp_texture(NULL, w, h); std::vector<GLuint> in;
-        glGenFramebuffers(1, &fbo); glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
-        bool ok = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
-        if (ok) {
-            glUseProgram(g.id); glViewport(0, 0, w, h);
-            auto at = [&](const char *n) { return glGetUniformLocation(g.id, n); };
-            glUniform2f(at("uResolution"), (float)w, (float)h);
-            for (auto &u : p.u) {
-                GLint l = at(u.n.c_str()); if (l < 0) continue;
-                switch (u.kind) {
-                    case 1: glUniform1f(l, u.v[0]); break;
-                    case 2: glUniform1i(l, (int)floorf(u.v[0] + 0.5f)); break;
-                    case 3: glUniform2f(l, u.v[0], u.v[1]); break;
-                    case 4: glUniform3f(l, u.v[0], u.v[1], u.v[2]); break;
-                    default: glUniform4f(l, u.v[0], u.v[1], u.v[2], u.v[3]);
-                }
-            }
-            auto put = [&](const char *n, const uint32_t *px, int iw, int ih) {
-                GLint l = at(n); if (l < 0 || iw < 1 || ih < 1 || in.size() > 7) return;
-                glActiveTexture(GL_TEXTURE0 + (GLenum)in.size()); in.push_back(shp_texture(px, iw, ih)); glUniform1i(l, (GLint)in.size() - 1);
-            };
-            put("uLayer", r.px.data(), w, h);
-            for (auto &i : p.im) put(i.n.c_str(), i.px.data(), i.w, i.h);
-            glDisable(GL_BLEND); glDisable(GL_DEPTH_TEST); glDisable(GL_SCISSOR_TEST); glDisable(GL_CULL_FACE); glDisable(GL_ALPHA_TEST); glDisable(GL_STENCIL_TEST);
-            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE); glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
-            glBegin(GL_TRIANGLES); glVertex2f(-1, -1); glVertex2f(3, -1); glVertex2f(-1, 3); glEnd();
-            std::vector<uint32_t> t((size_t)w * h);
-            glReadPixels(0, 0, w, h, GL_BGRA, GL_UNSIGNED_BYTE, t.data());
-            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
-                uint32_t v = t[(size_t)(h - 1 - y) * w + x], &o = r.px[(size_t)y * w + x];
-                if (p.mix < 1) v = shp_lerp(o, v, p.mix);
-                o = (v >> 24) ? v : 0;
-            }
-            glUseProgram(0);
-        } else shp_err = "the graphics card cannot draw off the screen";
-        glBindFramebuffer(GL_FRAMEBUFFER, 0); glDeleteFramebuffers(1, &fbo); glDeleteTextures(1, &tex);
-        if (!in.empty()) glDeleteTextures((GLsizei)in.size(), in.data());
-        glActiveTexture(GL_TEXTURE0);
-        if (!ok) return false;
+        const bool pal = p.soft && p.pal;
+        if (!shp_draw(r, p, p.soft, t) || (pal && !shp_draw(r, p, 0, hard))) return false;
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            size_t q = (size_t)(h - 1 - y) * w + x; uint32_t v = t[q], &o = r.px[(size_t)y * w + x];
+            if (pal) v = shp_pal(v, hard[q]);
+            if (p.mix < 1) v = shp_lerp(o, v, p.mix);
+            o = (v >> 24) ? v : 0;
+        }
     }
     return true;
 }
@@ -218,7 +257,9 @@ static void shp_chain(uintptr_t px, int32_t stride, int32_t x, int32_t y, int32_
     for (int i = 0; i < h; i++) memcpy(&r.px[(size_t)i * w], p + (size_t)(y + i) * stride + x, (size_t)w * 4);
     shp_q.push_back(r);
 }
-static void shp_pass(const char *s, int32_t n, float mix) { if (!shp_q.empty()) shp_q.back().pass.push_back({std::string(s, n), {}, {}, mix}); }
+static void shp_pass(const char *s, int32_t n, float mix) { if (!shp_q.empty()) shp_q.back().pass.push_back({std::string(s, n), {}, {}, mix, 0, 0}); }
+// anti-aliasing of the pass added last: soft as in shp_one, pal: PALETTE ONLY
+static void shp_soft(int32_t soft, int32_t pal) { if (!shp_q.empty() && !shp_q.back().pass.empty()) { shp_q.back().pass.back().soft = soft; shp_q.back().pass.back().pal = pal; } }
 static void shp_num(const char *n, int32_t nn, int32_t kind, float a, float b, float c, float d) {
     if (!shp_q.empty() && !shp_q.back().pass.empty()) shp_q.back().pass.back().u.push_back({std::string(n, nn), kind, {a, b, c, d}});
 }

@@ -1,5 +1,6 @@
 // MASK - another layer says where it shows
 // DRAW starter shader. (c) 2026 grymmjack - MIT License
+//$ANTIALIAS OFF
 uniform sampler2D MAP;  //$INPUT label="BY" title="THE LAYER THAT IS THE MASK"
 uniform int BY;         //$INPUT choices="ITS SHAPE,ITS LIGHT" value=0 label="USE" title="WHERE IT IS OPAQUE, OR WHERE IT IS LIGHT"
 uniform bool TURNED;    //$INPUT value=0 label="INVERT" title="WHERE IT IS NOT"

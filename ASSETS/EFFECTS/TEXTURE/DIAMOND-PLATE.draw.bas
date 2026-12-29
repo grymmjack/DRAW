@@ -20,12 +20,13 @@
 '$UX:INPUT METAL SELECT STEEL|ALUMINIUM|CHROME|BRASS|COPPER|GOLD|BLACK|RUSTY|FG/BG STEEL "METAL"
 '$UX:INPUT MODE SELECT REPLACE|INSIDE|OVER|BEHIND|MULTIPLY|OVERLAY|SOFT LIGHT REPLACE "MODE"
 '$UX:INPUT AMOUNT RANGE 0 100 100 1 "AMOUNT"
+'$UX:INPUT ANTIALIAS CHECK TRUE "ANTI-ALIAS"
 '$INCLUDE:'../FX-KIT.BI'
 
 DIM sz!, blen!, bwid!, sharp!, rnd0!, depth!, bumps!, brushed!, grime!, lang!, ang!, metal$, mode$, amt!
 DIM dk~&, md~&, lt~&, rust%, shiny!
 DIM n&, x&, y&, i&, ca!, sa!, cx!, cy!, u!, v!, ci&, cj&, fu!, fv!, a!, b!, hl!, hw!, d!, dc!, dp!, qa!, bev!, t!, h!
-DIM gx!, gy!, nx!, ny!, nz!, l!, lx!, ly!, lz!, dif!, spec!, env!, c~&, g!, r!, gr!
+DIM gx!, gy!, nx!, ny!, nz!, l!, lx!, ly!, lz!, dif!, spec!, env!, c~&, g!, r!, gr!, aa%, k%, x0!, y0!, hs!, ds!, ts!
 
 sz! = _MAX(6, FX_Num!("SIZE", 24))
 blen! = FX_Num!("LENGTH", 62) / 100
@@ -38,6 +39,7 @@ brushed! = FX_Num!("BRUSHED", 40) / 100
 grime! = FX_Num!("GRIME", 20) / 100
 lang! = FX_Num!("LIGHT", 135) * 3.14159265 / 180
 ang! = FX_Num!("ANGLE", 0) * 3.14159265 / 180
+aa% = FX_On%("ANTIALIAS", 0) ' (not said: an older picture, as it was)
 FX_SetSeed FX_Num!("SEED", 1)
 metal$ = UCASE$(FX_In$("METAL", "STEEL"))
 mode$ = UCASE$(FX_In$("MODE", "REPLACE"))
@@ -66,23 +68,30 @@ ca! = COS(ang!): sa! = SIN(ang!): cx! = W& / 2: cy! = H& / 2
 FOR y& = 0 TO H& - 1
     FOR x& = 0 TO W& - 1
         i& = y& * W& + x&
-        u! = (x& - cx!) * ca! + (y& - cy!) * sa! + sz! * 500
-        v! = -(x& - cx!) * sa! + (y& - cy!) * ca! + sz! * 500
-        ci& = INT(u! / sz!): cj& = INT(v! / sz!)
-        fu! = u! - (ci& + 0.5) * sz!: fv! = v! - (cj& + 0.5) * sz!
-        ' each cell's bar lies one diagonal or the other, by turns
-        IF (ci& + cj&) AND 1 THEN
-            a! = (fu! + fv!) * 0.70711: b! = (fv! - fu!) * 0.70711
-        ELSE
-            a! = (fu! - fv!) * 0.70711: b! = (fu! + fv!) * 0.70711
-        END IF
-        ' the bar's distance (pixels, - inside): pointed ends mixed with round ones
-        qa! = _MAX(ABS(a!) - (hl! - hw!), 0)
-        dc! = SQR(qa! * qa! + b! * b!) - hw!
-        dp! = (ABS(a!) * hw! / hl! + ABS(b!) - hw!) / SQR(1 + (hw! / hl!) * (hw! / hl!))
-        d! = dp! + (dc! - dp!) * rnd0!
-        t! = FX_Clamp!(-d! / bev!, 0, 1)
-        h! = t! * (2 - t!) * hw! * 0.9 * depth! ' raised, rounded over at the edge
+        ' the bars: at the pixel's middle, or the mean of 4 x 4 places in it
+        hs! = 0: ds! = 0: ts! = 0
+        FOR k% = 0 TO _IIF(aa%, 15, 0)
+            IF aa% THEN x0! = x& + (k% AND 3) / 4 - 0.375: y0! = y& + (k% \ 4) / 4 - 0.375 ELSE x0! = x&: y0! = y&
+            u! = (x0! - cx!) * ca! + (y0! - cy!) * sa! + sz! * 500
+            v! = -(x0! - cx!) * sa! + (y0! - cy!) * ca! + sz! * 500
+            ci& = INT(u! / sz!): cj& = INT(v! / sz!)
+            fu! = u! - (ci& + 0.5) * sz!: fv! = v! - (cj& + 0.5) * sz!
+            ' each cell's bar lies one diagonal or the other, by turns
+            IF (ci& + cj&) AND 1 THEN
+                a! = (fu! + fv!) * 0.70711: b! = (fv! - fu!) * 0.70711
+            ELSE
+                a! = (fu! - fv!) * 0.70711: b! = (fu! + fv!) * 0.70711
+            END IF
+            ' the bar's distance (pixels, - inside): pointed ends mixed with round ones
+            qa! = _MAX(ABS(a!) - (hl! - hw!), 0)
+            dc! = SQR(qa! * qa! + b! * b!) - hw!
+            dp! = (ABS(a!) * hw! / hl! + ABS(b!) - hw!) / SQR(1 + (hw! / hl!) * (hw! / hl!))
+            d! = dp! + (dc! - dp!) * rnd0!
+            t! = FX_Clamp!(-d! / bev!, 0, 1)
+            h! = t! * (2 - t!) * hw! * 0.9 * depth! ' raised, rounded over at the edge
+            hs! = hs! + h!: ds! = ds! + d!: ts! = ts! + t!
+        NEXT k%
+        h! = hs! / k%: d! = ds! / k%: t! = ts! / k% ' (k% = how many)
         ' the sheet: dented, and brushed (streaks along the plate)
         IF bumps! > 0 THEN h! = h! + (FX_Noise!(x& / (sz! * 0.6), y& / (sz! * 0.6)) - 0.5) * bumps! * sz! * 0.12
         hm(i&) = h!

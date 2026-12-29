@@ -90,6 +90,14 @@ for n in GRID HALFTONE; do
     on=$("$MAGICK" identify -format '%k' "$FS_DIR/aa-on.png"); off=$("$MAGICK" identify -format '%k' "$FS_DIR/aa-off.png"); same=$("$MAGICK" compare -metric AE "$FS_DIR/aa-on.png" "$FS_DIR/aa-none.png" null: 2>&1 | cut -d' ' -f1)
     (( on > off )) && [[ "$same" == 0 ]] && pass "$n: ANTI-ALIAS on $on colors, off $off; not said = on" || fail "$n: ANTI-ALIAS on $on colors, off $off, not said differs in $same"
 done
+# ... and three that got the box later (2026-12-29): not said = off, as older pictures were
+for n in TERRAIN STONE-WALL DIAMOND-PLATE; do
+    [[ -x "$FS_DIR/bin/$n" ]] || continue
+    for a in 1 0; do env -u DISPLAY DRAW_INPUT="$FS_IN" DRAW_ANTIALIAS=$a timeout -k 5 30 "$FS_DIR/bin/$n" "$FS_DIR/aa-$a.png" </dev/null >/dev/null 2>&1; done
+    env -u DISPLAY DRAW_INPUT="$FS_IN" timeout -k 5 30 "$FS_DIR/bin/$n" "$FS_DIR/aa-none.png" </dev/null >/dev/null 2>&1
+    on=$("$MAGICK" compare -metric AE "$FS_DIR/aa-1.png" "$FS_DIR/aa-none.png" null: 2>&1 | cut -d' ' -f1); off=$("$MAGICK" compare -metric AE "$FS_DIR/aa-0.png" "$FS_DIR/aa-none.png" null: 2>&1 | cut -d' ' -f1)
+    [[ "$off" == 0 && "$on" != 0 ]] && pass "$n: ANTI-ALIAS changes the edges; not said = off" || fail "$n: ANTI-ALIAS on differs in [$on], off in [$off]"
+done
 FS_SHEET="$FS_DIR/sheet.png"
 ( cd "$FS_DIR/out" && ls *.png >/dev/null 2>&1 && "$MAGICK" montage -background '#404040' -label '%t' *.png -geometry +2+2 -tile 6x "$FS_SHEET" 2>/dev/null ) || true; [[ -n "${FS_SHEET_COPY:-}" && -f "$FS_SHEET" ]] && cp "$FS_SHEET" "$FS_SHEET_COPY"
 

@@ -18,13 +18,14 @@
 '$UX:INPUT SEED RANGE 1 999 1 1 "SEED"
 '$UX:INPUT MODE SELECT REPLACE|OVER|BEHIND|INSIDE|MULTIPLY|SCREEN|OVERLAY|SOFT LIGHT REPLACE "MODE"
 '$UX:INPUT AMOUNT RANGE 0 100 100 1 "AMOUNT"
+'$UX:INPUT ANTIALIAS CHECK TRUE "ANTI-ALIAS"
 '$INCLUDE:'../FX-KIT.BI'
 
 DIM SHARED TR_GX(0 TO 1023) AS SINGLE, TR_GY(0 TO 1023) AS SINGLE ' gradients (TR_Perlin)
 DIM sc!, oct%, gain!, mount!, sea!, island%, relief!, lang!, ncont%, style$, mode$, amt!
 DIM land$, water$, x&, y&, i&, k%, f!, amp!, tot!, fb!, rg!, p!, hh!, ex!, ey!, e!
 DIM gx!, gy!, nl!, lx!, ly!, lz!, sh!, t!, c~&, slope!, rock~&, snow~&, d!, cf!, cl!, gm!, flat%
-DIM wt!
+DIM wt!, aa%, cov!, wc~&
 DIM lutL(0 TO 255) AS _UNSIGNED LONG, lutW(0 TO 255) AS _UNSIGNED LONG
 REDIM hm(0 TO W& * H& - 1) AS SINGLE
 sc! = _MAX(4, FX_Num!("SCALE", 220))
@@ -36,6 +37,7 @@ island% = FX_On%("ISLAND", 0)
 relief! = FX_Num!("RELIEF", 60) / 100
 lang! = FX_Num!("LIGHT", 315) * _PI / 180
 ncont% = FX_Num!("CONTOURS", 0)
+aa% = FX_On%("ANTIALIAS", 0) ' (not said: an older picture, as it was)
 FX_SetSeed FX_Num!("SEED", 1)
 TR_Init
 style$ = UCASE$(FX_In$("STYLE", "EARTH"))
@@ -85,23 +87,31 @@ FOR y& = 0 TO H& - 1
         hh! = hm(i&)
         gx! = (TR_At!(hm(), x& + 1, y&) - TR_At!(hm(), x& - 1, y&)) * sc! * 0.5
         gy! = (TR_At!(hm(), x&, y& + 1) - TR_At!(hm(), x&, y& - 1)) * sc! * 0.5
-        gm! = SQR(gx! * gx! + gy! * gy!) / sc! * 2 ' height change per pixel
+        gm! = SQR(gx! * gx! + gy! * gy!) / sc! * 2 ' height change over two pixels
+        ' how much of the pixel is land: at the shore of a soft picture both
+        IF hh! < sea! THEN cov! = 0 ELSE cov! = 1
+        IF aa% _ANDALSO gm! > 0 THEN cov! = FX_Clamp!(0.5 + (hh! - sea!) / (gm! * 0.5), 0, 1)
         IF flat% THEN
             c~& = lutL(CINT(FX_Clamp!(hh!, 0, 1) * 255))
-        ELSEIF hh! < sea! THEN ' water: deeper is darker, flat
-            d! = FX_Clamp!((sea! - hh!) / (sea! * 0.55), 0, 1)
-            c~& = lutW(CINT(d! * 255))
-            c~& = FX_Mix~&(c~&, FX_Light~&(c~&, 0.35), FX_Smooth!(0.06, 0, d!) * 0.6) ' the shallows by the shore
         ELSE
-            t! = FX_Clamp!((hh! - sea!) / (1 - sea!) * 1.25, 0, 1)
-            c~& = lutL(CINT(t! * 255))
-            slope! = FX_Smooth!(1.2, 3.5, SQR(gx! * gx! + gy! * gy!) / (1 + relief!))
-            c~& = FX_Mix~&(c~&, rock~&, slope! * 0.7 * FX_Smooth!(0.12, 0.35, t!))
-            c~& = FX_Mix~&(c~&, snow~&, FX_Smooth!(0.8, 0.9, t! + (1 - slope!) * 0.05) * (1 - slope! * 0.6))
-            nl! = SQR(gx! * gx! * relief! * relief! + gy! * gy! * relief! * relief! + 1)
-            sh! = (-gx! * relief! * lx! - gy! * relief! * ly! + lz!) / nl!
-            sh! = 0.35 + 0.95 * FX_Clamp!(sh!, 0, 1.2)
-            c~& = FX_Shade~&(c~&, 1 + (sh! - 1) * _MIN(1, relief! * 1.4))
+            IF cov! < 1 THEN ' water: deeper is darker, flat
+                d! = FX_Clamp!((sea! - hh!) / (sea! * 0.55), 0, 1)
+                c~& = lutW(CINT(d! * 255))
+                c~& = FX_Mix~&(c~&, FX_Light~&(c~&, 0.35), FX_Smooth!(0.06, 0, d!) * 0.6) ' the shallows by the shore
+                wc~& = c~&
+            END IF
+            IF cov! > 0 THEN
+                t! = FX_Clamp!((hh! - sea!) / (1 - sea!) * 1.25, 0, 1)
+                c~& = lutL(CINT(t! * 255))
+                slope! = FX_Smooth!(1.2, 3.5, SQR(gx! * gx! + gy! * gy!) / (1 + relief!))
+                c~& = FX_Mix~&(c~&, rock~&, slope! * 0.7 * FX_Smooth!(0.12, 0.35, t!))
+                c~& = FX_Mix~&(c~&, snow~&, FX_Smooth!(0.8, 0.9, t! + (1 - slope!) * 0.05) * (1 - slope! * 0.6))
+                nl! = SQR(gx! * gx! * relief! * relief! + gy! * gy! * relief! * relief! + 1)
+                sh! = (-gx! * relief! * lx! - gy! * relief! * ly! + lz!) / nl!
+                sh! = 0.35 + 0.95 * FX_Clamp!(sh!, 0, 1.2)
+                c~& = FX_Shade~&(c~&, 1 + (sh! - 1) * _MIN(1, relief! * 1.4))
+                IF cov! < 1 THEN c~& = FX_Mix~&(wc~&, c~&, cov!)
+            END IF
         END IF
         IF ncont% > 0 _ANDALSO flat% = 0 THEN ' lines of equal height, a pixel wide at any slope
             cf! = hh! * ncont% * 1.4: cl! = ABS(cf! - CINT(cf!)) / _MAX(0.0001, gm! * ncont% * 1.4)

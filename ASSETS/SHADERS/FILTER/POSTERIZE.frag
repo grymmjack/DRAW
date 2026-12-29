@@ -1,5 +1,6 @@
 // POSTERIZE - fewer steps a channel
 // DRAW starter shader. (c) 2026 grymmjack - MIT License
+//$ANTIALIAS OFF
 uniform int LEVELS;     //$INPUT min=2 max=32 value=4 label="LEVELS" title="STEPS IN RED, GREEN AND BLUE"
 uniform float DITHER;   //$INPUT min=0 max=100 step=1 value=0 label="DITHER" title="HOW MUCH THE STEPS MIX"
 float bayer(vec2 p) { // 4 x 4 ordered dither, 0 - 1

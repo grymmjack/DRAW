@@ -12,5 +12,5 @@ vec4 at(vec2 p) { // the pixel at p (in pixels), clear outside
 void main() {
     vec2 p = gl_FragCoord.xy, o = vec2(sin(p.y * 6.2832 / LENGTH + uTime * SPEED), sin(p.x * 6.2832 / LENGTH + uTime * SPEED)) * SIZE;
     if (WAY == 0) o.y = 0.0; if (WAY == 1) o.x = 0.0;
-    gl_FragColor = at(p + floor(o + 0.5));
+    gl_FragColor = at(p + (DRAW_AA == 1 ? o : floor(o + 0.5)));
 }

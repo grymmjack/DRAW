@@ -151,6 +151,50 @@ FUNCTION SHD_uses_canvas% (src AS STRING, isLayer AS INTEGER) ' isLayer: a shade
     IF isLayer THEN IF INSTR(src, "uLayer") _ORELSE INSTR(src, "iChannel0") THEN SHD_uses_canvas% = -1
 END FUNCTION
 
+''
+' Anti-aliasing. Can src have soft edges? 0 no (it says //$ANTIALIAS OFF, or throws pixels away), 1 yes, 2 it makes
+' them itself (//$ANTIALIAS OWN, asking DRAW_AA). SHD_soft%: the same when its values v have the box on.
+FUNCTION SHD_aa_can% (src AS STRING)
+    DIM p AS LONG
+    IF INSTR(src, "discard") THEN EXIT FUNCTION
+    p = INSTR(src, "//$ANTIALIAS"): SHD_aa_can% = 1: IF p = 0 THEN EXIT FUNCTION
+    SELECT CASE UCASE$(MID$(src, p + 13, 3))
+        CASE "OFF": SHD_aa_can% = 0
+        CASE "OWN": SHD_aa_can% = 2
+    END SELECT
+END FUNCTION
+
+FUNCTION SHD_soft% (src AS STRING, v AS STRING)
+    DIM ok AS INTEGER
+    IF VAL(CLAY_val_of$(v, "ANTIALIAS", ok)) THEN SHD_soft% = SHD_aa_can%(src)
+END FUNCTION
+
+FUNCTION SHD_aa_new$ (src AS STRING, v AS STRING) ' the values of a new one: its box as the AA button
+    SHD_aa_new$ = v: IF SHD_aa_can%(src) THEN SHD_aa_new$ = CLAY_val_put$(v, "ANTIALIAS", _IIF(CFG.ANTIALIAS%, "1", "0"))
+END FUNCTION
+
+FUNCTION SHD_aa_row$ (src AS STRING, pre AS STRING)
+    IF SHD_aa_can%(src) THEN SHD_aa_row$ = "<div class='ux-row' title='ANTI-ALIASING: SOFT EDGES. A NEW ONE STARTS AS THE AA BUTTON'><label>AA</label><input type='checkbox' name='" + pre + "ANTIALIAS' value='1' random='off'></div>" + CHR$(10)
+END FUNCTION
+
+''
+' The AA button (AA_set) on a shader layer; PALETTE ONLY switched: the soft ones are drawn again.
+SUB SHD_aa_put (slot AS INTEGER, v AS INTEGER)
+    DIM k AS INTEGER, b AS STRING, t AS STRING
+    IF SHD_is%(slot) = 0 THEN EXIT SUB
+    k = CLAY_of%(slot): t = _IIF(v, "1", "0"): IF SHD_aa_can%(CLAY_SRC(k)) = 0 _ORELSE VAL(SHD_val$(k, "ANTIALIAS")) = VAL(t) THEN EXIT SUB
+    b = CLAY_state$(slot): CLAY_VALS(k) = CLAY_val_put$(CLAY_VALS(k), "ANTIALIAS", t)
+    SHD_render slot: CLAY_record slot, b, "Anti-Aliasing"
+    CANVAS_DIRTY% = TRUE: SCENE_DIRTY% = TRUE
+END SUB
+
+SUB SHD_aa_again
+    DIM i AS INTEGER
+    FOR i = 1 TO CLAY_N
+        IF CLAY(i).layerId <> 0 _ANDALSO CLAY(i).kind = CLAY_KIND_SHADER THEN IF SHD_soft%(CLAY_SRC(i), CLAY_VALS(i)) THEN CLAY(i).queued = -1
+    NEXT i
+END SUB
+
 FUNCTION SHD_layer_options$ (cur AS LONG)
     DIM i AS INTEGER, s AS STRING
     FOR i = 1 TO MAX_LAYERS
@@ -209,7 +253,7 @@ FUNCTION SHD_form_file$ (k AS INTEGER)
     d = INSTANCE_own$("CODE" + PATHS_sep$ + "FORMS") + PATHS_sep$ + "SHADER" + _TOSTR$(CLAY(k).layerId) + PATHS_sep$: PATHS_ensure_dir d
     h = "<!DOCTYPE html><html><head><meta charset=" + q + "utf-8" + q + "><title>SHADER</title><style>" + SHD_css$ + "</style></head><body><form id=" + q + "SHADER-" + nm + q + ">" + CHR$(10)
     h = h + "<div class='ux-row' title='WHICH SHADER IT IS. YOUR OWN: .FRAG FILES IN THE SHADERS FOLDER'><label>SHADER</label><select name='SHADER' random='off'>" + _IIF(SHD_find%(nm) = 0, "<option value='" + nm + "' selected>" + nm + "</option>", "") + SHD_options$("GENERATE MINE FILTER", nm) + "</select></div>" + CHR$(10)
-    h = h + SHD_rows$(src, "")
+    h = h + SHD_rows$(src, "") + SHD_aa_row$(src, "")
     IF SHD_uses_time%(src) THEN
         h = h + "<div class='ux-row' title='SECONDS. FRAMES ADD THEIR OWN'><label>TIME</label><input type='number' name='TIME' min='-9999' max='9999' step='0.1' value='0' random='off'></div>" + CHR$(10)
         h = h + "<div class='ux-row' title='IT RUNS WHILE YOU WORK. NOT IN A DOCUMENT WITH FRAMES: THERE EACH FRAME HAS ITS TIME'><label>LIVE</label><input type='checkbox' name='LIVE' value='1' random='off'></div>" + CHR$(10)
@@ -349,7 +393,7 @@ SUB SHD_render (slot AS INTEGER)
     CLAY(k).queued = 0: CLAY(k).force = 0: CLAY(k).lastRun = TIMER
     nm = UCASE$(SHD_val$(k, "SHADER"))
     IF LEN(nm) > 0 _ANDALSO nm <> SHD_name_of$(CLAY_PATH(k)) THEN ' (another one picked in its form)
-        i = SHD_find%(nm): IF i THEN CLAY_PATH(k) = CLAY_abs$(SHD_PATH(i)): CLAY_SRC(k) = "": CLAY_VALS(k) = "SHADER=" + nm + CHR$(10): GUI_NEEDS_REDRAW% = TRUE
+        i = SHD_find%(nm): IF i THEN CLAY_PATH(k) = CLAY_abs$(SHD_PATH(i)): CLAY_SRC(k) = "": CLAY_VALS(k) = "SHADER=" + nm + CHR$(10) + "ANTIALIAS=" + _IIF(LEN(SHD_val$(k, "ANTIALIAS")), SHD_val$(k, "ANTIALIAS"), _IIF(CFG.ANTIALIAS%, "1", "0")) + CHR$(10): GUI_NEEDS_REDRAW% = TRUE
     END IF
     src = SHD_source$(k)
     IF LEN(src) = 0 THEN SHD_ERR = "source not found: " + CLAY_PATH(k): SHD_ERR_LINE = 0: SHD_failed slot, k: EXIT SUB
@@ -357,13 +401,13 @@ SUB SHD_render (slot AS INTEGER)
     IF SHD_uses_canvas%(src, -1) THEN below = SHD_below&(slot)
     img = _NEWIMAGE(SCRN.canvasW&, SCRN.canvasH&, 32): IF img >= -1 THEN EXIT SUB
     n = 1: IF ANIM_has_frames% THEN n = ANIM.count
-    shp_begin
+    AA_tick: shp_begin ' (a command line's layer is drawn before the first frame)
     FOR i = 1 TO n
         f = 0: cx = 0: cy = 0: cw = SCRN.canvasW&: ch = SCRN.canvasH&: v = CLAY_VALS(k): t = 0
         IF ANIM_has_frames% THEN f = i: IF ANIM_cell_rect%(f, cx, cy, cw, ch) = 0 THEN EXIT FOR
         IF f THEN t = SHD_frame_time#(f): IF CLAY_LN_N(k) THEN v = CLAY_vals_at$(k, f)
         m = _MEMIMAGE(_IIF(below < -1, below, img)): shp_chain m.OFFSET, SCRN.canvasW&, cx, cy, cw, ch: _MEMFREE m
-        shp_pass src, LEN(src), 1
+        shp_pass src, LEN(src), 1: shp_soft SHD_soft%(src, v), AA_PALQ
         IF SHD_is_live%(k) THEN t = SHD_live_time#
         SHD_set_inputs src, v, "", f, t + VAL(CLAY_val_of$(v, "TIME", dirty)), below, cx, cy, cw, ch
     NEXT i
@@ -431,7 +475,7 @@ FUNCTION SHD_add_layer% (nm AS STRING) ' a new layer of shader nm (a name or a f
     LAYERS(li).label = LEFT$(SHD_name_of$(p), 40)
     before = CLAY_state$(li): k = CLAY_make%(li, p, src)
     IF k = 0 THEN HISTORY_end_group: SHD_ERR = "too many code layers (" + _TOSTR$(CLAY_MAX) + ")": EXIT FUNCTION
-    CLAY(k).kind = CLAY_KIND_SHADER: CLAY_VALS(k) = LPP_first_values$(k)
+    CLAY(k).kind = CLAY_KIND_SHADER: CLAY_VALS(k) = SHD_aa_new$(src, LPP_first_values$(k))
     CLAY_record li, before, "New Shader Layer": HISTORY_end_group
     CURRENT_LAYER% = li: SHD_render li
     CANVAS_DIRTY% = TRUE: SHD_add_layer% = li

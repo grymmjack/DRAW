@@ -633,6 +633,13 @@ SUB FILL_ADJ_render_mask_brush ()
     IF bw% < 1 THEN bw% = 1
     IF bh% < 1 THEN bh% = 1
 
+    IF CFG.ANTIALIAS% THEN
+        IF tls_need&(CUSTOM_BRUSH.ORIG_WIDTH%, CUSTOM_BRUSH.ORIG_HEIGHT%, bw%, bh%, FILL_ADJ.ROTATION!) THEN
+            FILL_ADJ_soft_brush FILL_ADJ_SHAPE_FLOOD, FILL_ADJ.FLOOD_X1%, FILL_ADJ.FLOOD_Y1%, FILL_ADJ.FLOOD_X2%, FILL_ADJ.FLOOD_Y2%, 0, 0, 0, 0, bw%, bh%
+            EXIT SUB
+        END IF
+    END IF
+
     old_dest&   = _DEST
     old_source& = _SOURCE
 
@@ -814,16 +821,53 @@ SUB FILL_ADJ_render_paint_mode ()
         END IF
     END IF
 
-    FOR py% = minY% TO maxY%
-        FOR px% = minX% TO maxX%
+    ' Anti-aliasing: the pattern's tile with its inks in it, read smoothly (tls_px), and soft
+    ' ellipse / polygon edges (edge!). The fringe is up to a pixel outside the shape's box.
+    DIM soft AS INTEGER, more AS INTEGER, edge AS SINGLE, cov AS SINGLE
+    DIM elX AS SINGLE, elY AS SINGLE, elRx AS SINGLE, elRy AS SINGLE, eb1 AS INTEGER, eb2 AS INTEGER, eb3 AS INTEGER, eb4 AS INTEGER
+    more = (CFG.ANTIALIAS% <> 0 _ANDALSO (FILL_ADJ.SHAPE_TYPE% = FILL_ADJ_SHAPE_ELLIPSE _ORELSE FILL_ADJ.SHAPE_TYPE% = FILL_ADJ_SHAPE_POLYGON))
+    IF more THEN
+        IF FILL_ADJ.SHAPE_TYPE% = FILL_ADJ_SHAPE_POLYGON THEN
+            tls_poly _OFFSET(FILL_ADJ_POLY_X%(0)), _OFFSET(FILL_ADJ_POLY_Y%(0)), FILL_ADJ.POLY_COUNT%
+        ELSE
+            ELLIPSE_get_box FILL_ADJ.ELL_CX%, FILL_ADJ.ELL_CY%, FILL_ADJ.ELL_RX!, FILL_ADJ.ELL_RY!, eb1, eb2, eb3, eb4
+            elX = eb1 + (eb3 - 1) / 2: elY = eb2 + (eb4 - 1) / 2: elRx = eb3 / 2: elRy = eb4 / 2
+        END IF
+    END IF
+    IF FILL_ADJ.PAINT_MODE% = FILL_ADJ_PAINT_PATTERN _ANDALSO CFG.ANTIALIAS% <> 0 THEN
+        IF tls_need&(imgW%, imgH%, bw%, bh%, FILL_ADJ.ROTATION!) THEN
+            DIM tileM AS _MEM, tileC(0 TO imgW% * imgH% - 1) AS _UNSIGNED LONG
+            _SOURCE sampleImg&
+            FOR srcY% = 0 TO imgH% - 1: FOR srcX% = 0 TO imgW% - 1
+                    tileC(srcY% * imgW% + srcX%) = FILL_ADJ_pattern_color~&(srcX%, srcY%, POINT(srcX%, srcY%), fill_color~&)
+            NEXT srcX%: NEXT srcY%
+            tileM = _MEM(tileC())
+            tls_set tileM.OFFSET, imgW%, imgH%, imgW%, bw%, bh%, FILL_ADJ.ROTATION!, 0, 0, AA_PAL
+            _MEMFREE tileM: soft = TRUE
+        END IF
+    END IF
+    edge! = 1
+
+    FOR py% = minY% + more TO maxY% - more
+        FOR px% = minX% + more TO maxX% - more
             ' Shape masking
             SELECT CASE FILL_ADJ.SHAPE_TYPE%
                 CASE FILL_ADJ_SHAPE_ELLIPSE
+                    IF more THEN
+                        edge! = ELLIPSE_coverage!(px% - elX, py% - elY, elRx, elRy, FALSE)
+                        IF edge! <= 0 THEN _CONTINUE
+                        EXIT SELECT
+                    END IF
                     DIM edx AS SINGLE, edy AS SINGLE
                     edx! = (px% - FILL_ADJ.ELL_CX%) / FILL_ADJ.ELL_RX!
                     edy! = (py% - FILL_ADJ.ELL_CY%) / FILL_ADJ.ELL_RY!
                     IF (edx! * edx! + edy! * edy!) > 1.0 THEN _CONTINUE
                 CASE FILL_ADJ_SHAPE_POLYGON
+                    IF more THEN
+                        edge! = tls_poly_cover!(px%, py%)
+                        IF edge! <= 0 THEN _CONTINUE
+                        EXIT SELECT
+                    END IF
                     IF NOT FILL_ADJ_point_in_polygon%(px%, py%) THEN _CONTINUE
                 CASE FILL_ADJ_SHAPE_FLOOD
                     _SOURCE FILL_ADJ.FILL_MASK&
@@ -834,7 +878,11 @@ SUB FILL_ADJ_render_paint_mode ()
             IF NOT OPACITY_LOCK_allows_draw%(px%, py%) THEN _CONTINUE
 
             ' Resolve paint color based on mode
-            IF FILL_ADJ.PAINT_MODE% = FILL_ADJ_PAINT_PATTERN THEN
+            cov! = edge!
+            IF soft THEN
+                resolved_color~& = tls_px~&(px% - minX% - FILL_ADJ_org!(FILL_ADJ.ORIGIN_X!, TRUE), py% - minY% - FILL_ADJ_org!(FILL_ADJ.ORIGIN_Y!, TRUE))
+                cov! = edge! * tls_cover!
+            ELSEIF FILL_ADJ.PAINT_MODE% = FILL_ADJ_PAINT_PATTERN THEN
                 ' Tiled pattern with adjustable origin, scale, and rotation
                 DIM bx      AS INTEGER, by AS INTEGER
                 DIM tileInX AS SINGLE, tileInY AS SINGLE
@@ -855,22 +903,7 @@ SUB FILL_ADJ_render_paint_mode ()
                 _SOURCE sampleImg&
                 DIM patSample AS _UNSIGNED LONG
                 patSample~& = POINT(srcX%, srcY%)
-                ' A pattern with inks: FG ink -> paint color, BG ink -> BG color (DRAWER_pattern_ink~&)
-                IF DRAWER.patternSelected% >= 1 AND DRAWER.patternSelected% <= DRAWER_SLOT_COUNT THEN
-                    IF DRAWER_pattern_inks%(DRAWER.patternSelected%) THEN
-                        resolved_color~& = DRAWER_pattern_ink~&(DRAWER.patternSelected%, srcX%, srcY%, patSample~&, fill_color~&)
-                    ELSEIF CUSTOM_BRUSH.RECOLOR_MODE% THEN
-                        IF _ALPHA32(patSample~&) > 0 THEN
-                            resolved_color~& = PAINT_apply_opacity~&(fill_color~&)
-                        ELSE
-                            resolved_color~& = patSample~&
-                        END IF
-                    ELSE
-                        resolved_color~& = PAINT_apply_opacity~&(patSample~&)
-                    END IF
-                ELSE
-                    resolved_color~& = PAINT_apply_opacity~&(patSample~&)
-                END IF
+                resolved_color~& = FILL_ADJ_pattern_color~&(srcX%, srcY%, patSample~&, fill_color~&)
             ELSE
                 ' Gradient — use context-aware resolver with rotation support
                 IF FILL_ADJ.ROTATION! <> 0 THEN
@@ -938,6 +971,11 @@ SUB FILL_ADJ_render_paint_mode ()
             END IF
 
             IF _ALPHA32(resolved_color~&) = 0 THEN _CONTINUE
+            IF cov! < 1 THEN
+                FILL_ADJ_soft_put px%, py%, resolved_color~&, cov!, LAYERS(FILL_ADJ.LAYER_IDX%).imgHandle&, pmAW%, pmAH%, FILL_ADJ_SOFT_PSET
+                _DONTBLEND LAYERS(FILL_ADJ.LAYER_IDX%).imgHandle&
+                _CONTINUE
+            END IF
             PSET (px% + pmAW%, py% + pmAH%), resolved_color~&
         NEXT px%
         IF edOn THEN ' this row is done: its ring slot becomes the row 4 below
@@ -951,6 +989,96 @@ SUB FILL_ADJ_render_paint_mode ()
 
     IF FILL_ADJ.PAINT_MODE% = FILL_ADJ_PAINT_GRADIENT THEN GRAD_CTX_clear
     FILL_DITHER.ovr = FALSE
+END SUB
+
+
+''
+' A pattern pixel's paint color: its ink's (FG ink -> paint color fg, BG ink -> BG color:
+' DRAWER_pattern_ink~&), RECOLOR's or its own, at the paint opacity.
+FUNCTION FILL_ADJ_pattern_color~& (sx AS INTEGER, sy AS INTEGER, c AS _UNSIGNED LONG, fg AS _UNSIGNED LONG)
+    IF DRAWER_pattern_inks%(DRAWER.patternSelected%) THEN
+        FILL_ADJ_pattern_color~& = DRAWER_pattern_ink~&(DRAWER.patternSelected%, sx, sy, c, fg)
+    ELSEIF CUSTOM_BRUSH.RECOLOR_MODE% _ANDALSO _ALPHA32(c) > 0 THEN
+        FILL_ADJ_pattern_color~& = PAINT_apply_opacity~&(fg)
+    ELSEIF CUSTOM_BRUSH.RECOLOR_MODE% THEN
+        FILL_ADJ_pattern_color~& = c
+    ELSE
+        FILL_ADJ_pattern_color~& = PAINT_apply_opacity~&(c)
+    END IF
+END FUNCTION
+
+''
+' A tile origin for tls_px: turned it counts in fractions, straight in whole pixels (up: as a
+' pattern's plain lookup rounds it, else as a brush's).
+FUNCTION FILL_ADJ_org! (v AS SINGLE, up AS INTEGER)
+    IF FILL_ADJ.ROTATION! <> 0 THEN
+        FILL_ADJ_org! = v
+    ELSEIF up THEN
+        FILL_ADJ_org! = -INT(-v)
+    ELSE
+        FILL_ADJ_org! = INT(v)
+    END IF
+END FUNCTION
+
+''
+' Color c at coverage cov on canvas pixel (px, py) of img (the current _DEST; aw, ah its apron).
+' mode FILL_ADJ_SOFT_PSET: a whole pixel replaces what is there. Leaves img in _BLEND.
+SUB FILL_ADJ_soft_put (px AS INTEGER, py AS INTEGER, c AS _UNSIGNED LONG, cov AS SINGLE, img AS LONG, aw AS INTEGER, ah AS INTEGER, mode AS INTEGER)
+    IF cov <= 0 _ORELSE _ALPHA32(c) = 0 THEN EXIT SUB
+    IF cov >= 1 THEN
+        IF mode = FILL_ADJ_SOFT_PSET THEN
+            _DONTBLEND img: PSET (px + aw, py + ah), c: _BLEND img
+        ELSE
+            PAINT_put_px px + aw, py + ah, c, img
+        END IF
+    ELSEIF AA_PAL THEN
+        AA_pal_over px + aw, py + ah, c, cov, img
+    ELSE
+        PAINT_cover_over px + aw, py + ah, c, cov, img
+    END IF
+END SUB
+
+''
+' The custom brush in tiles of bw x bh over a shape (x1, y1)-(x2, y2) of the current layer, with
+' anti-aliasing: the tile scaled and turned smoothly (FILL_ADJ's numbers while it is active),
+' an ellipse (its centre and radii) or polygon (tls_poly set by the caller) with soft edges.
+SUB FILL_ADJ_soft_brush (shape AS INTEGER, x1 AS INTEGER, y1 AS INTEGER, x2 AS INTEGER, y2 AS INTEGER, cx AS INTEGER, cy AS INTEGER, rx AS SINGLE, ry AS SINGLE, bw AS INTEGER, bh AS INTEGER)
+    DIM px AS INTEGER, py AS INTEGER, m AS _MEM, img AS LONG, oldDest AS LONG, oldSrc AS LONG, aw AS INTEGER, ah AS INTEGER, deg AS SINGLE, ox AS SINGLE, oy AS SINGLE
+    DIM edge AS SINGLE, more AS INTEGER, bx AS INTEGER, by AS INTEGER, w AS INTEGER, h AS INTEGER, fcx AS SINGLE, fcy AS SINGLE, c AS _UNSIGNED LONG, white AS _UNSIGNED LONG
+    IF FILL_ADJ.ACTIVE% THEN deg = FILL_ADJ.ROTATION!: ox = FILL_ADJ_org!(FILL_ADJ.ORIGIN_X!, shape = FILL_ADJ_SHAPE_FLOOD): oy = FILL_ADJ_org!(FILL_ADJ.ORIGIN_Y!, shape = FILL_ADJ_SHAPE_FLOOD)
+    img = LAYER_current_image&: IF shape = FILL_ADJ_SHAPE_FLOOD THEN img = LAYERS(FILL_ADJ.LAYER_IDX%).imgHandle&
+    SELECTION_layer_apron img, aw, ah
+    white = _RGB32(255, 255, 255)
+    m = _MEMIMAGE(CUSTOM_BRUSH.IMAGE&)
+    tls_set m.OFFSET, CUSTOM_BRUSH.ORIG_WIDTH%, CUSTOM_BRUSH.ORIG_HEIGHT%, _WIDTH(CUSTOM_BRUSH.IMAGE&), bw, bh, deg, CUSTOM_BRUSH.FLIP_H%, CUSTOM_BRUSH.FLIP_V%, AA_PAL
+    _MEMFREE m
+    IF PAL_FG_IS_TRANSPARENT% THEN
+        tls_ink white
+    ELSEIF CUSTOM_BRUSH.RECOLOR_MODE% THEN
+        tls_ink _RGB32(_RED32(PAINT_COLOR~&), _GREEN32(PAINT_COLOR~&), _BLUE32(PAINT_COLOR~&))
+    END IF
+    IF shape = FILL_ADJ_SHAPE_ELLIPSE THEN ELLIPSE_get_box cx, cy, rx, ry, bx, by, w, h: fcx = bx + (w - 1) / 2: fcy = by + (h - 1) / 2: more = 1
+    IF shape = FILL_ADJ_SHAPE_POLYGON THEN more = 1
+    oldDest = _DEST: oldSrc = _SOURCE: _DEST img: edge = 1
+    FOR py = y1 - more TO y2 + more
+        FOR px = x1 - more TO x2 + more
+            SELECT CASE shape
+                CASE FILL_ADJ_SHAPE_ELLIPSE: edge = ELLIPSE_coverage!(px - fcx, py - fcy, w / 2, h / 2, FALSE)
+                CASE FILL_ADJ_SHAPE_POLYGON: edge = tls_poly_cover!(px, py)
+                CASE FILL_ADJ_SHAPE_FLOOD: _SOURCE FILL_ADJ.FILL_MASK&: IF POINT(px, py) <> white THEN _CONTINUE
+            END SELECT
+            IF edge <= 0 THEN _CONTINUE
+            IF SELECTION_is_point_inside%(px, py) = 0 THEN _CONTINUE
+            IF OPACITY_LOCK_allows_draw%(px, py) = 0 THEN _CONTINUE
+            c = tls_px~&(px - x1 - ox, py - y1 - oy)
+            IF PAL_FG_IS_TRANSPARENT% = 0 THEN
+                FILL_ADJ_soft_put px, py, c, edge * tls_cover!, img, aw, ah, 0
+            ELSEIF _ALPHA32(c) > 0 THEN
+                PAINT_erase_pixel px, py, edge * tls_cover!: _DEST img
+            END IF
+        NEXT px
+    NEXT py
+    _SOURCE oldSrc: _DEST oldDest
 END SUB
 
 
