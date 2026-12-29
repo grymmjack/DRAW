@@ -36,6 +36,11 @@ def same(a, b):
 off = [f'{k}: form {form.get(k)} program {prog.get(k)}' for k in sorted(set(form) | set(prog)) if not same(form.get(k), prog.get(k))]
 say(not off, f'the form and the program agree on {len(form)} values' + ''.join('; ' + x for x in off))
 
+# DRAW hands a program CLAY_VAR_MAX values at most, some 60 of them its own (128 once lost a third of this form's)
+R = D.parents[1]; room = int(re.search(r'CLAY_VAR_MAX = (\d+)', (R / 'TOOLS/CODE-LAYER-RUN.BI').read_text())[1]) - 60
+big = max((len(set(re.findall(r'\bname="(\w+)"', f.read_text(errors='replace')))), f.name) for d in ('SAMPLES/CODE-LAYERS', 'ASSETS/EFFECTS') for f in (R / d).rglob('*.html'))
+say(big[0] <= room, f'the largest form ({big[1]}, {big[0]} values) fits in what DRAW hands over ({room})')
+
 # 2. every control at its ends, every choice: a picture and no error
 ends += [(n, '') for n in ('MESSAGE', 'YEAR', 'WORDS', 'ROUTINE')]
 def one(j):

@@ -31,7 +31,8 @@ worked out in about 2,900 lines of BASIC, in the VGA palette, at 320 x 200.
 ## Five minutes to a New Year
 
 You need DRAW and [QB64-PE](https://github.com/QB64-Phoenix-Edition/QB64pe/releases) (DRAW
-finds it, or asks: Settings > CODE).
+finds it, or asks: Settings > CODE). Use the DRAW this file came with: older ones hand a
+program 128 values at most, and this form has 138.
 
 1. In DRAW, **File > Open** `SAMPLES/CODE-LAYERS/BALLDROP.draw.bas`. DRAW compiles it once
    (some seconds) and the picture appears.
@@ -218,7 +219,9 @@ it. For a video with sound, export PNG frames and join them with the WAV:
 ffmpeg -framerate 10 -i frame%04d.png -i BALLDROP.wav -vf scale=1280:-1:flags=neighbor -pix_fmt yuv420p show.mp4
 ```
 
-`BALLDROP-DEMO.draw` is this tutorial taken a little further. Open its lanes and look.
+`BALLDROP-DEMO.draw` is this tutorial taken a little further. Open its lanes and look:
+
+![The demo's lanes on the X-sheet](BALLDROP-PICTURES/xsheet.png)
 
 ---
 
@@ -548,9 +551,9 @@ the program call it. ◆ = can be keyed.
 Three ideas carry it.
 
 **A spark without a simulation.** A game would add speed to position sixty times a second.
-Here frame 200 has never heard of frame 199. So a spark's place comes from a formula: air
-slows it down as `(1 - EXP(-drag * age)) / drag`, gravity pulls it down as `age ^ 2`. Put in the age,
-get the place (`SparkAt`). A trail is the same formula, asked a little earlier.
+Here frame 200 has never heard of frame 199. So a spark's place comes from two formulas. `Reach!` is how
+far it got, with the air slowing it down: `1 - EXP(-drag * age)`. `Fall!` is how far gravity pulled
+it: `(age - Reach / drag) / drag`. Put in the age, get the place (`SparkAt`). A trail is the same formula, asked a little earlier.
 
 **Chance that repeats.** `RND` gives other numbers in another order. `Rn!(n, k)` is a function:
 the same `n` and `k`, the same answer, on every run. Spark 17 of shell 5 always flies the same way.
@@ -566,9 +569,10 @@ picture. `ToPalette` then finds the VGA colors, dithered.
 1. **A new dance.** In #8, `DronePlace`, add a `CASE "LEMNISCATE"` with
    `x = COS(k * TAU + a): y = SIN((k * TAU + a) * 2) * .4: tone = k`. Add its name to the list in
    `DronesPlan`. Now `ROUTINE` knows it. (`k` runs 0 to 1 through the drones, `a` is time.)
-2. **A new shell.** In #7, `KindOf` gives a kind its sparks, life, fall and trail. In #8,
-   `SparkWay` says which way spark `n` sets off. Copy `RING`, call it `CROSS`, send the sparks
-   in four directions. Add it to the list in `KindOk%`, and to `SHELLS` in the form.
+2. **A new shell.** In #7, add `CASE "CROSS": sparks = 48: life = 1.8: trail = .5` to `KindOf`: how many
+   sparks, for how long. In #8, `SparkWay` says which way spark `n` sets off, so add
+   `CASE "CROSS": a = (n MOD 4) * TAU / 4: k = n / many: dx = COS(a) * k: dy = SIN(a) * k`. Add
+   `CROSS` to the list in `KindOk%`, and to `SHELLS` in the form. Now a script can say `AT 0 CROSS`.
 3. **A color scheme.** One line in `SchemeInk~&`, one `<option>` in the form.
 4. **A control.** One line in `ReadValues`, a field in `TYPE VALUES`, a row in `BALLDROP.html`.
    It can be keyed at once; DRAW does that part.
@@ -598,6 +602,7 @@ Give output files with their whole path: a QB64 program works from its own folde
 | The code button is red | Hover it: the message says which line of your script, or which file |
 | Nothing changes when I edit the script | FIRE > SHOW is on AUTOMATIC. Pick MY SCRIPT or BOTH |
 | The message is missing | It steps aside after STAYS seconds, for the show, and comes back at the end. STAYS `0` keeps it |
+| No year, no message, no shells, whatever I set | An older DRAW, see above |
 | The sound is off | CLOCK is not in real time (step 2), FROM is not CLOCK's first key, or the show changed since |
 | Every change takes long | You key many frames. Settings > CODE > REFRESH: MANUAL, and click the code button when ready |
 | Text of my SVG is gone | Turn it into paths |
