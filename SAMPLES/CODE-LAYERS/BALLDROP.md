@@ -56,6 +56,8 @@ from the ANIMATION panel: 24 seconds, already keyed, with its soundtrack.
 | `./BALLDROP-LIVE.sh` | The same as a program, `BALLDROP-LIVE` (Linux, macOS, Git Bash) |
 | `./BALLDROP-LIVE.sh form` | `BALLDROP-LIVE-FORM`: the show with its form beside it. This one needs DRAW's source around it, for the UX library |
 
+`BALLDROP-LIVE.sh` is in DRAW's source, not in the downloads: with a download, use the first row.
+
 It reads your computer's clock and counts down to the next January 1st. On January 1st it
 counts up from midnight, so a window left open plays the whole show.
 
