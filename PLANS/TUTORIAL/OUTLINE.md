@@ -153,7 +153,7 @@ Film order: playlist 1 first, then the others in any order. Needed by an episode
 
 ## 10 Files and old computers
 
-01. **The file window and Browser**: Look before you open, Type to find, Pictures or a list, Your own places, The Browser panel, Load many at once
+01. **The file window and Browser**: Look before you open, Type to find, Pictures or a list, Your own places, The Browser panel
 02. **Every layer its own file**: A file for each layer, Trimmed to the drawing, Names by a template, 2x and 3x sizes, One packed sheet, Data for a game
 03. **Many sprites on one sheet**: A layer for each sprite, Names become file names, Pack them on a sheet, Data for your game, Sheet or animation
 04. **Cut a sheet into sprites**: Find every sprite, Leave out the crumbs, Name the files, A regular grid, Cut into layers
@@ -369,7 +369,7 @@ Shows:
 - SHOW ON STARTUP at the top: whether this window greets you
 Result: A Game Boy canvas with its grid and four greens, and a preset of your own
 Needs: nothing (film with a clean list of presets)
-Next: Save, open, never lose it|Paint by the rules of a machine|Your first animation
+Next: Save, open, never lose it | Paint by the rules of a machine | Your first animation
 
 ### 1.11 Save, open, never lose it
 
@@ -387,7 +387,7 @@ Shows:
 - Drop one on the Layers panel: a new layer; on the menu bar: a second DRAW window
 Result: The knight, closed and opened again with all its layers, wearing a dropped-in hat
 Needs: a four-layer knight picture with a name in a text layer, hero.png, a small .gif, hat.png
-Next: The file window and Browser|EXPORT, one window for all|Undo and the history
+Next: The file window and Browser | EXPORT, one window for all | Undo and the history
 
 ### 1.12 Selecting, boxes and lassos
 
@@ -477,7 +477,7 @@ Shows:
 - With a custom brush in hand the same keys turn the brush.
 Result: a whole butterfly from one wing, and a page of four in different directions
 Needs: nothing (a drawn wing, 24 x 32)
-Next: Transform, five ways to bend | Symmetry drawing | Custom brushes
+Next: Transform, five ways to bend | Symmetry and mandalas | Make a brush from your art
 
 ### 1.17 Move tool and smart guides
 
@@ -529,7 +529,7 @@ Shows:
 - `Edit > GRID CELL FILL`, then `F` and clicks: whole cells of the hexagonal grid
 Result: a small map of colored hexagon tiles
 Needs: nothing
-Next: An isometric cube | Snapping and clean angles | Tiles without seams
+Next: Isometric blocks, six clicks each | Snapping and clean angles | A tile that repeats without seams
 
 ### 1.20 Write on your picture
 
@@ -548,7 +548,7 @@ Shows:
 - Say it: text stays text in a .draw file, so a typing mistake is never for good
 Result: A game title card: STAR RAIDER in a big font, PRESS FIRE in tiny letters
 Needs: a 160 x 120 .draw with a night sky and a ship, no words
-Next: Letters with style|The font collection|Letters made of blocks
+Next: Letters with style | The font collection | ANSI art, your first screen
 
 ### 1.21 Your first game character, start to end
 
@@ -566,7 +566,7 @@ Shows:
 - Ctrl+S, hero.draw: the picture with its layers. For a large one to show: IMAGE > RESIZE IMAGE WITH CONTENT..., X2 three times (128 x 128), OK; Alt+Shift+E, PNG, EXPORT; then Ctrl+Z, and it is small again
 Result: a finished 16 x 16 hero with outline, shade and light, and the same picture as a large PNG
 Needs: a pixel plan of the figure (as in episode 4's slime), with one stray pixel for the analyzer to find
-Next: Layers | Animate the hero | Put many sprites on one sheet
+Next: Layers, the basics | Your first animation | Many sprites on one sheet
 
 ### 1.22 Your first animation
 
@@ -585,7 +585,7 @@ Shows:
 - Ctrl+S, ball.draw: the frames are kept in the file
 Result: A ball that bounces for ever
 Needs: nothing
-Next: See the frame before|One drawing that moves|Save it as a GIF
+Next: See the frame before | One drawing that moves | Save it as a GIF
 
 ### 1.23 EXPORT, one window for all
 
@@ -605,7 +605,7 @@ Shows:
 - SAVE a preset: WEB PNG
 Result: One picture as a PNG and each layer as a file of its own, seen in the file window
 Needs: a 64 x 64 .draw with three named layers
-Next: Art for old computers|Every layer its own file|Save it as a GIF
+Next: Art for old computers | Every layer its own file | Save it as a GIF
 
 ### 1.24 Find any command
 
@@ -642,7 +642,7 @@ Shows:
 - A .draw is a PNG: the file manager shows it as a picture
 Result: one small scene, changed by each tip in turn
 Needs: a small scene with a sprite on a layer of its own
-Next: The command palette | Change the keys | Layers
+Next: Find any command | Make the keys your own | Layers, the basics
 
 ## 2 Drawing in detail
 
@@ -652,7 +652,7 @@ Old: new   Manual: Ch. 2 "Tool Options"
 You will learn: Where a tool's knobs are | Sliders and numbers | Four brush tips | Arrows with every line | Put the bar elsewhere
 Shows:
 - `B`: the row above the canvas; SIZE dragged, then the wheel over it, `Shift` + wheel for tens
-- Double-click the value and type `12*2`: numbers can be sums. Middle-click: back to the default
+- Double-click the value and type `12*2+1`: numbers can be sums (25; sizes are odd). Middle-click: back to the default
 - SHAPE: round, square and the two slants; a pen-like stroke with the slant
 - SOFT at 60: an airbrushed ball
 - `L`: END caps on arrow, then three lines: every one gets its arrow; SPOKES makes a star of lines
@@ -668,18 +668,18 @@ Next: Smart shapes | Patterns, bands and tile fills | Steady lines
 Old: EP06 (polygon) and new (bezier)   Manual: Ch. 2 "Polygons & the Fill Tool", "Bezier Curve Tool"; Ch. 16 "Bezier Tool"
 You will learn: Click out a shape | Filled polygons | Smooth curves | Change a curve | Close a shape
 Shows:
-- `P`: click corner after corner, a line follows; `Enter` closes the shape (right-click does too)
+- `P`: click corner after corner, a line follows; click the first corner again to close the shape, then `Enter` ends it (right-click does too)
 - `Shift+P`: the same, filled: a mountain in five clicks
 - `Ctrl+Shift` held: the next side snaps to an angle
 - `Q`, the bezier tool: a click makes a corner, press and drag makes a round point with two handles
-- A wave in four points; `Backspace` takes the last point back
+- A wave in four points; a point in the wrong place is not taken back, it is dragged
 - A point and then a handle are dragged: the curve changes before it is final
 - The backtick key hides the handles so that a point can be placed beside them
 - `Enter` finishes; `Esc` would drop it
 - A click on the first point closes a shape: a leaf, then `F` fills it
 Result: two mountains, a river of two curves and a leaf-shaped cloud
 Needs: nothing
-Next: Smart shapes | Fill, picker and eraser | an episode about vector layers
+Next: Smart shapes | Fill, picker and eraser | Vector layers, shapes that stay shapes
 
 ### 2.03 Smart shapes
 
@@ -705,17 +705,17 @@ Next: Dice, arrows and solid letters | Lines, rectangles, ellipses | Tool Option
 Old: new   Manual: Ch. 2 "3D Cube / 3D Polygon (Dice)", "Arrow", "Bevel Rect"; Ch. 16 "Smart Shapes & 3D Tool Modifiers"
 You will learn: Dice from D4 to D30 | Turn and tilt | Move the light | Fat arrows | Letters with depth
 Shows:
-- `S`, KIND > the die; drag: a wire cube. Right-drag: a solid one, faces in the background color
+- A blue as the background color (right-click its chip). `S`, KIND > the die; drag: a wire cube. Right-drag: a solid one, faces in the background color
 - During the drag `4`, `6`, `8`, `0`, `1`, `2`, `3`: D4, D6, D8, D10, D12, D20, D30
 - Left / right turns it, the wheel tilts it, up / down changes its depth
-- `A` / `D` and `W` / `S` move the light; `L` + `5` its power: the faces change shade
-- Bevel rectangle: up for a wider bevel, `I` and `O` for pressed in and raised: a button in both states
-- Arrow: up / down the stem, left / right the head, the wheel makes the head swept
+- LIGHT in Tool Options, its sliders ANGLE, HEIGHT and POWER, are changed, then a solid die is dragged again: the faces have another shade
+- Bevel rectangle: up for wider cut corners, right for a border line, `I` and `O` put that line inside or outside
+- Arrow: up / down the stem, left / right the length of the head, the wheel its width
 - 3D text: press on the canvas, type the word in the box, then drag; up for more depth, left / right to turn
 - Three dice and the word are arranged as a title picture
 Result: a title picture: "DICE" in solid letters, a D6, a D12 and a D20 under it
 Needs: nothing (3D text: the press asks for the word in a box, its font is the Text tool's)
-Next: Smart shapes | an episode about 3D layers
+Next: Smart shapes | A 3D model as pixel art
 
 ### 2.05 Spray and see-through paint
 
@@ -729,10 +729,10 @@ Shows:
 - One stroke that crosses itself stays even; a second stroke over it gets denser
 - Water in front of the sky with a 40 percent blue stroke
 - A rock drawn, its layer's opacity lock on, then sprayed: the paint stays on the rock
-- Back to `0`: a red mark on the opacity slider warned that it was low
+- `1`: at 10 percent the opacity slider warns in red that it is low; `0` brings back full paint
 Result: a night lake with stars, haze, a see-through shore and a speckled rock
 Needs: nothing
-Next: Fill, picker and eraser | an episode about layers | Mix paint like paint
+Next: Fill, picker and eraser | Layers, the basics | Mix paint like paint
 
 ### 2.06 Smooth or crisp edges
 
@@ -749,7 +749,7 @@ Shows:
 - A small sprite scaled to 200 percent stays crisp even with AA on, 150 percent is smoothed
 Result: one badge drawn three ways, side by side
 Needs: a round brush (`\`)
-Next: Brush, Dot and Freehand | Warp and transform (other part)
+Next: Brush, Dot and Freehand | Transform, five ways to bend
 
 ### 2.07 Steady lines
 
@@ -797,12 +797,12 @@ Shows:
 - `Edit > SNAPPING > SNAP ANGLES`: angles snap without holding a key
 - `Shift` held with no button pressed: a crosshair across the window, to line things up
 - `Edit > SNAPPING > SNAP TO OBJECTS`: a mark shows on the corner of a box; the line lands on it when let go
-- SMART GUIDES and SNAP SMART GUIDES on, two layers: lines appear when middles and edges agree
+- SMART GUIDES and SNAP SMART GUIDES on, `V`, a layer is dragged over the other, two layers: lines appear when middles and edges agree
 - The buttons at the bottom of the edit bar are the same switches
 - ALL SNAPPING off and on: one switch for everything, the others are remembered
 Result: a neat rocket ship: clean slopes, fins that meet the body, windows in one line
 Needs: the ship's body and window on layers of their own
-Next: Grid and snap | Lines, rectangles, ellipses | the Move tool (other part)
+Next: Grid and snap | Lines, rectangles, ellipses | Move tool and smart guides
 
 ### 2.10 Guides and rulers
 
@@ -810,7 +810,7 @@ Old: new   Manual: Ch. 6 "Guides + Rulers", "The snapping buttons"
 You will learn: Show the rulers|Pull out a guide|Equal parts|Shapes that snap|Guides from a selection
 Shows:
 - VIEW, GUIDES + RULERS, RULERS: a ruler on top and at the left.
-- Drag down from the top ruler: a guide. The number beside it is its place.
+- Drag down from the top ruler: a guide. While it is dragged the status bar says its place.
 - With the Move tool drag it elsewhere; drop it on the ruler: it is gone.
 - AT EQUAL PARTS..., 4 x 4: the canvas is divided. (NEW GUIDE... takes places: x 50%, y 20.)
 - R: rectangles land on the guides by themselves. Four panels of a comic page in a few drags.
@@ -820,7 +820,7 @@ Shows:
 - SHOW GUIDES off: the finished page. They are saved in the .draw and are never in an exported picture.
 Result: a comic page of even panels with even gaps
 Needs: nothing
-Next: Move tool and smart guides | The grid | Slices and exporting parts
+Next: Move tool and smart guides | Grid and snap | Slices, many files from one picture
 
 ### 2.11 Symmetry and mandalas
 
@@ -832,7 +832,7 @@ Shows:
 - `F7` again: four copies; again: eight
 - `Ctrl` + click: the middle goes there; back to the center of the canvas
 - A curve from the middle outward: eight petals
-- Ellipses, lines and filled polygons are mirrored too; each ring in another color
+- Lines, rectangles and ellipses are mirrored too, filled polygons are not; each ring in another color
 - `F` fills one petal at a time: a plain fill is not mirrored
 - `F8` or `F7` turns it off
 Result: an eight-armed mandala in five colors, and a mirrored mask
@@ -844,16 +844,16 @@ Next: Lines, rectangles, ellipses | Colors and the palette strip | Preview and f
 Old: EP06 (fill adjustment)   Manual: Ch. 2 "Polygons & the Fill Tool"; Ch. 9 for the Drawer
 You will learn: Banded skies | Dithered bands | Fill with a pattern | Size and turn it | Tiles from your brush
 Shows:
-- A landscape outline. `F`, STYLE > BANDS, BANDS 8: press at the top of the sky, drag down: flat bands from foreground to background
+- A landscape outline. Dark blue as foreground, light orange as background. `F`, STYLE > BANDS, BANDS 8: press at the top of the sky, drag down: flat bands from foreground to background
 - RULE > BAYER 4: the bands are dithered; SHAPE > RADIAL: a glow round the sun
 - STYLE back to SOLID. `F3`: the Drawer shows patterns; a bin is clicked, `F`, click the field
 - `F8` first, then fill: a box lies on the tiles
 - Drag its far corner for the size, its round handle to turn it (`Ctrl` = steps of 15 degrees), drag elsewhere to move, wheel to scale, `Enter`
-- An 8 x 8 brick is marked with `M`, `Ctrl+B` makes it the brush, `F1`, `F` and a click: the wall is tiled with it
-- `Ctrl+B` drops the brush, `F8` off again
+- An 8 x 8 brick is marked with `M`, `Ctrl+B` makes it the brush, `F1`, `F` and a click: the wall is tiled with it; `Enter`, because the box of `F8` is still on
+- `F8` off again, then `Ctrl+B` drops the brush
 Result: a landscape: banded sky, glowing sun, patterned field and a brick wall
 Needs: the outlined landscape and the 8 x 8 brick as a `.draw`
-Next: Fill, picker and eraser | Tiles without seams | an episode about custom brushes
+Next: Fill, picker and eraser | A tile that repeats without seams | Make a brush from your art
 
 ### 2.13 A tile that repeats without seams
 
@@ -866,12 +866,12 @@ Shows:
 - Draw a stone over the right edge: the rest of it comes in at the left. That is the whole trick
 - A straight path that does not meet: the seam shows at once; repaint the edge until it does
 - VIEW > PATTERN TILE MODE again: back to one tile
-- Ctrl+A, take it as a custom brush (the Organizer's button)
-- Ctrl+N, 256 x 256; F; click: the brush is laid in tiles over the whole canvas
-- F8, then click once more: the tiles can be moved, scaled and turned before Enter keeps them
+- `Ctrl+A`, `Ctrl+B`: the tile is now the brush
+- `IMAGE > RESIZE CANVAS...`, 256 x 256: the brush stays in the hand. A new empty layer, `F`, click: the brush is laid in tiles over the whole canvas
+- `Ctrl+Z`, `F8`, then the same click: now the tiles can be moved, scaled and turned before Enter keeps them; `F8` off again
 Result: a 256 x 256 meadow from one 32 x 32 tile
 Needs: a pixel plan of the tile
-Next: The Drawer and its patterns | Fill in detail | Export
+Next: Patterns that repeat | Patterns, bands and tile fills | EXPORT, one window for all
 
 ### 2.14 Isometric blocks, six clicks each
 
@@ -890,7 +890,7 @@ Shows:
 - ' hides the grid
 Result: a small tower of cubes with a door, light from the left
 Needs: nothing
-Next: 3D layers (ISO 2 to 1 view) | Layer groups | Grids and snapping
+Next: A 3D model as pixel art | Layer groups | Grid and snap
 
 ### 2.15 Copy over and take spots out
 
@@ -899,16 +899,16 @@ You will learn: Paint with the picture | Pick the source | Heal a scratch | Remo
 Shows:
 - An old photo with scratches, specks and a lamp post
 - HEAL (toolbox, or `Tools > RETOUCH`): the pointer rests on a speck, it turns red; click and it is gone
-- FINDS lower for a faint scratch; a drag along a long one
+- FINDS higher for a faint scratch; a drag along a long one
 - MODE > OUTLINE: a line round the lamp post, let go: it is healed away
 - CLONE: `Alt` + click on the grass, then paint: grass goes over a bare spot
-- SOURCE > FLIP H: the same tree again, mirrored, beside the first
+- `Alt` + click on the tree, SOURCE > FLIP H, paint: the same tree again, mirrored, beside the first
 - COPIES > STAMP: one press, one whole copy
 - A new empty layer and READS > ALL LAYERS: the repair is on its own layer, its eye off and on shows before and after
 - `Esc` during a stroke takes it back
 Result: the photo without scratches and lamp post, and with a second tree
 Needs: a photo we may show (free license), about 320 x 240, with added scratches
-Next: Lighten, darken, sharpen, blur | an episode about layers
+Next: Lighten, darken, sharpen, blur | Layers, the basics
 
 ### 2.16 Lighten, darken, sharpen, blur
 
@@ -943,7 +943,7 @@ Shows:
 - It is saved in the .draw with its place, and it is never in an export.
 Result: a 64 x 64 fruit bowl in eight colors, drawn over a photo
 Needs: a photo with free rights
-Next: Place a picture | Reduce a picture to a palette | Lines and rectangles
+Next: Place a picture | Turn a photo into pixel art | Lines, rectangles, ellipses
 
 ### 2.18 Pixel art analyzer
 
@@ -961,7 +961,7 @@ Shows:
 - Before and after, side by side.
 Result: a cleaned-up 32 x 32 sprite beside its rough first version
 Needs: a .draw, 32 x 32: a sprite with 3 islands, 2 jagged curves, one fat line and a glint
-Next: Brush, dot and freehand | Undo and the history
+Next: Brush, Dot and Freehand | Undo and the history
 
 ## 3 Color and effects in detail
 
@@ -975,7 +975,7 @@ Shows:
 - The sliders; the button above them switches between HSL and HSV
 - HEX: type `ff8800`, `Enter`; `Ctrl+V` pastes one
 - LEVELS on 4: only the 64 colors of an EGA card are left
-- USE THE NEAREST: the closest color of the palette. FG TO BG: the steps between the two colors, a double-click takes one
+- USE THE NEAREST: the closest color of the palette. FG TO BG: the steps between the two colors, a click takes one
 - `Enter` = USE IT
 - `View > PANELS > COLOR MIXER`: the same as a panel; paint, move a slider, paint again without closing anything
 - `Ctrl+Shift+M`: the Advanced Color Picker with its wheel and shade rows, for a look
@@ -994,7 +994,7 @@ Shows:
 - Another color; `PALETTE > GENERATE GOLDEN RATIO COLORS FROM FG`: main, accent, a soft tint, a deep shade
 - A small flag is painted with just those four
 - Two gradients red to green side by side: SRGB muddy in the middle, OKLAB clean (BLEND in the Fill tool's options)
-- `PALETTE > SHOW CREATED PALETTES`: both stand in the palette list
+- A click on the palette's name at the strip: both stand in the list, `Ramp ...` and `Golden ...` with their color in the name
 Result: a shaded ball and a four-color flag
 Needs: nothing
 Next: Palette Ops | Colors in 3D | Mix paint like paint
@@ -1024,7 +1024,7 @@ You will learn: A second set of colors | Your own set | Ramps in a set | Move th
 Shows:
 - `View > PANELS > SWATCHES`: a grid of colors; click = foreground, right-click = background
 - Click the set's name: shipped sets, all palettes, My Swatches; one is chosen
-- The cog: columns, cell size, recent colors on
+- The cog: COLUMNS, CELL; RECENT COLORS ROW is on: the last colors you used stand there
 - The menu button > NEW SET FROM IMAGE: every color of the open picture as a set
 - `Ins` with the pointer on the panel: the foreground color goes in; `Del` takes the selected out
 - Select two swatches, menu > RAMP FIRST > LAST: the ones between blend
@@ -1040,14 +1040,14 @@ Next: Choose a palette | Palette Ops
 Old: new   Manual: Ch. 3 "3D Color Space"
 You will learn: Every color as one solid | Turn it and pick | Cut it open | Neighbors that match
 Shows:
-- `View > PANELS > 3D COLOR SPACE`: a tilted drop, black at the bottom, white at the top
+- `View > PANELS > 3D COLOR SPACE`; click OKLAB and take the tick off SLICE: a tilted drop, black at the bottom, white at the top
 - Right-drag turns it, the wheel zooms
 - Click its surface: that is the foreground color; the numbers stand under it
 - OKLAB, LAB, XYZ, RGB: the same colors, sorted differently; RGB is the cube
 - CLOUD: dots all through it; SOLID again
-- SLICE and its slider: the colors of one lightness, cut open; four are picked from the same cut
+- OKLAB again, SLICE and its slider at 75: the colors of one lightness, cut open; four rather pale ones are picked from the same cut
 - Four flowers are painted with them: different hues, equally light
-- `Ctrl+Alt+Shift+G`, the gray view: all four are the same gray; once more to end it
+- `Ctrl+Alt+Shift+G`, the gray view: all four are nearly the same gray; once more to end it
 Result: a row of four flowers in four hues of the same lightness
 Needs: a flower outline as a `.draw`
 Next: Ramps and color schemes | Any color you want
@@ -1067,7 +1067,7 @@ Shows:
 - MIX off again
 Result: a small landscape painted with three colors
 Needs: AA on, brush about 13 px
-Next: Spray and see-through paint | Thick and thin lines | an episode about MyPaint brushes
+Next: Spray and see-through paint | Thick and thin lines | Paint with MyPaint brushes
 
 ### 3.07 Color cycling
 
@@ -1083,10 +1083,10 @@ Shows:
 - `Ctrl` + wheel over the band: faster and slower. `Ctrl` + click: forward, reverse, back and forth. `Ctrl` + right-click: pause
 - A bubble: paint at 100 percent, a mixed color does not cycle
 - `File > COLOR CYCLING`: the animated GIF
-- For the end: fire, fireworks and the snake from the samples
+- For the end: `fire.draw`, `new-year.draw` (rockets) and `snake.draw` from the samples
 Result: a small waterfall of the viewer's own, running
 Needs: a palette with the eight blues in a row (`.gpl`); Palette Ops known from its own episode
-Next: Palette Ops | an episode about animation | an episode about export
+Next: Palette Ops | Your first animation | EXPORT, one window for all
 
 ### 3.08 Color and light adjustments
 
@@ -1104,7 +1104,7 @@ Shows:
 - Every OK is one Ctrl+Z.
 Result: one forest in four seasons side by side
 Needs: a .draw, 4 x 80 x 100: the same small forest four times, each on its layer
-Next: The effect window | Blend modes, shadow and light | Reduce a picture to a palette
+Next: The effect window | Blend modes, shadow and light | Turn a photo into pixel art
 
 ### 3.09 The effect window
 
@@ -1122,7 +1122,7 @@ Shows:
 - Ctrl+Shift+F: BLEND LAST EFFECT: less of it, afterwards; ISOLATE ONTO NEW LAYER puts it on a layer of its own.
 Result: a set of six icons, all with the same soft blue shadow
 Needs: a .draw, 160 x 64: six icons, a layer each, with room round them
-Next: Shadow, glow and other effects | Color and light adjustments | Live effects
+Next: Shadow, glow and other effects | Color and light adjustments | Live effects, shadow and glow
 
 ### 3.10 Shadow, glow and other effects
 
@@ -1134,13 +1134,13 @@ Shows:
 - LAYER FX, OUTER GLOW with a color from the palette.
 - LAYER FX, LONG SHADOW: a flat shadow that runs off to one side.
 - ADJUST, GRADIENT MAP on a gray metal texture: dark to light becomes brown to gold.
-- DISTORT, WAVE / RIPPLE on a copy of the word: its reflection in water. TWIRL and KALEIDOSCOPE in a few seconds each.
+- A copy of the word is flipped top to bottom and put under it; DISTORT, WAVE / RIPPLE: its reflection in water. TWIRL and KALEIDOSCOPE in a few seconds each.
 - PIXELATE, STAINED GLASS on the background.
 - NOISE, MEDIAN / DESPECKLE cleans a photo of dots.
 - Effects that draw outside the shape need room round it: use a see-through layer.
 Result: a golden game logo with outline, glow and a reflection in water
 Needs: a .draw, 200 x 120: a word as pixels, a gray metal texture, a background
-Next: The effect window | Live effects | Soft edges and outlines
+Next: The effect window | Live effects, shadow and glow | Soft edges and outlines
 
 ### 3.11 Live effects, shadow and glow
 
@@ -1153,13 +1153,13 @@ Shows:
 - Drag the three lines at the left of a lane: the shadow over the stroke, under it
 - The eye of a lane; MIX for how much
 - The FX mark on the layer's row: Shift+click, all off and on again
-- CLEAR, then ADD, SAVED STYLES: GAME TITLE, NEON SIGN, STICKER
-- SNAP TO PALETTE as the last: a soft glow in 16 colors
+- CLEAR, then ADD, SAVED STYLES: GAME TITLE; CLEAR, NEON SIGN; CLEAR, STICKER: each time CLEAR first, a style goes on top of what is there
+- NEON SIGN again, a palette of 16 colors, SNAP TO PALETTE as the last with DITHER 100: the glow in dots of 16 colors
 - SAVE STYLE... under a name; on another layer it is in the list
 - APPLY makes pixels of it, one undo
 Result: a game title with gradient, line and shadow, and a neon sign beside it
 Needs: a dark street picture as background; the fonts used
-Next: An effect that grows | Shader layers | Effects in the EFFECTS menu
+Next: An effect that grows over the frames | Shader layers, backgrounds that move | The effect window
 
 ### 3.12 An effect that grows over the frames
 
@@ -1171,13 +1171,13 @@ Shows:
 - Click the diamond beside POWER: a key on this frame
 - Num 9 (Alt+End), POWER 250: a second key by itself
 - Num Enter: the lamp comes on
-- A second layer, ADD: DISSOLVE, keyed the same way: a ghost disappears
+- Num 1, back to frame 1. A second layer with a ghost, it too ANIM > SET UP > LAYER SAME ON EVERY FRAME; ADD: DISSOLVE, DONE keyed the same way, 0 to 100: the ghost disappears
 - Num 8: the X-sheet has a row for each; drag a key, right-click it for its curve
 - ADD: FILM or GLITCH: these move without any key
 - ANIM > EXPORT > ANIMATED GIF...
 Result: a lamp that comes on while a ghost dissolves, as a GIF
 Needs: the lamp and the ghost as brushes or layers
-Next: Live effects | A code layer that moves | The X-sheet
+Next: Live effects, shadow and glow | A code layer that moves | The X-sheet
 
 ### 3.13 Turn a photo into pixel art
 
@@ -1196,7 +1196,7 @@ Shows:
 - One line: to draw a small sprite from a photo, use it as a reference image instead (Ctrl+R)
 Result: a 160 pixel wide balloon picture in 32 colors
 Needs: SAMPLES/COLOR-TEST/PHOTOS/LANDSCAPE-BALLOON.jpg (credits in CREDITS.md there); the pairs to change, found beforehand
-Next: Reference image | Palettes | Trace a picture into shapes
+Next: Trace a photo | Choose a palette | Trace a picture into shapes
 
 ## 4 Layers and selections in detail
 
@@ -1213,7 +1213,7 @@ Shows:
 - SAMPLE MERGED: the wand looks at all visible layers, not only the current one.
 - Ctrl+D. Hold E and click the plain background: it is gone, see-through. No selection in between.
 - Hold F and click: the same, filled with the FG color. Both work on the current layer.
-- Hold M and press = or -: the selection grows or shrinks by a pixel.
+- Click the shirt again, then hold M and press = or -: the selection grows or shrinks by a pixel.
 Result: three players in three team colors on a see-through background
 Needs: a .draw, 96 x 48: three equal players in red on a plain background, a shirt with three shades
 Next: Selecting, boxes and lassos | Fill, picker and eraser | Soft edges and outlines
@@ -1226,7 +1226,7 @@ Shows:
 - A fruit without an outline on a see-through layer. SELECT, FROM CURRENT LAYER: exactly its pixels are selected.
 - EDIT, STROKE SELECTION: WIDTH 1, WHERE OUTSIDE, COLOR black. The canvas shows it while the window is open. OK.
 - ON and INSIDE for comparison; ERASE takes a rim away.
-- Tool Options: AMOUNT 3, GROW, and STROKE SELECTION again in white: a sticker edge.
+- Tool Options: AMOUNT 4, GROW: the selection reaches 3 pixels past the line. Ctrl+Shift+N, Ctrl+PgDn (a new layer under the fruit), white as FG, Backspace: a sticker edge.
 - INVERT and SHRINK do what they say.
 - FEATHER 12, then drag an ellipse on a new layer under it and fill it: a soft round shadow.
 - FEATHER back to 0: hard edges, as pixel art wants them.
@@ -1322,7 +1322,7 @@ Shows:
 - Alt+drag their rows in the Layers panel: copies (yellow line with a +)
 Result: the scene from night to evening, with an even row of lamps
 Needs: a night scene .draw with two groups and lamps on their own layers
-Next: Live effects | Symbol layers | Blend modes
+Next: Live effects, shadow and glow | Symbols, draw once, use often | Blend modes, shadow and light
 
 ### 4.08 Transform, five ways to bend
 
@@ -1331,16 +1331,16 @@ You will learn: Scale with handles|Turn to any angle|Lean and distort|Perspectiv
 Shows:
 - A plain sign on its own layer. EDIT, TRANSFORM and its five kinds: SCALE, ROTATE, SHEAR, DISTORT, PERSPECTIVE.
 - SCALE: drag a corner; with Shift it keeps its shape.
-- Switch to ROTATE: drag outside the box; Shift stops every 15 degrees.
+- Switch to ROTATE: drag a corner, or inside the box; Shift stops every 15 degrees.
 - Esc: nothing happened. That is why trying costs nothing.
-- SHEAR: drag an edge, the letters lean.
+- SHEAR: drag a corner: its whole edge comes along and the letters lean.
 - DISTORT: each corner on its own; lay the sign on the side wall of a street.
-- PERSPECTIVE: drag a corner; with Shift the other corner of that edge goes the opposite way.
+- Enter; another sign, PERSPECTIVE: drag a corner; with Shift the other corner of that edge goes the opposite way.
 - Hold Ctrl while dragging: the edge falls on a clean angle, so walls and floors look right.
 - Enter applies. One Ctrl+Z takes it all back.
 Result: a street in perspective with signs that sit on its walls
 Needs: a .draw, 160 x 100: an empty street in perspective, a flat sign on its own layer
-Next: Flip, turn and double | Isometric pixel art | Move tool and smart guides
+Next: Flip, turn and double | Isometric blocks, six clicks each | Move tool and smart guides
 
 ### 4.09 Push pixels about with Warp
 
@@ -1357,7 +1357,7 @@ Shows:
 - A selection round the face: only that bends
 Result: the same face, before and after, side by side
 Needs: a pixel portrait of about 96 x 96
-Next: Retouch tools | Transform | Bend shapes with nodes
+Next: Copy over and take spots out | Transform, five ways to bend | Bend shapes with nodes
 
 ### 4.10 Fade things out
 
@@ -1365,31 +1365,31 @@ Old: new   Manual: Ch. 25 "Transparency"
 You will learn: Fade along a line | On pictures and shapes | Change it later | Fill or stroke only | Make it final
 Shows:
 - A picture layer with a tower, its mirrored copy below: Alt+T, drag from the shore downward. The reflection fades out
-- The diamonds are opacities: the wheel over one, in steps of 5
+- The marks at the ends of the line are opacities: the wheel over one, in steps of 5. Double-click the line for one more, a diamond
 - Drag the line's end: a longer fade. The pixels are all still there
-- Tool Options, RADIAL: a round soft light in the sky
+- A layer with a plain yellow patch in the sky: Tool Options, RADIAL, drag from its middle outward: a round soft light
 - A vector layer: start the drag on the fill and the fill fades, on the line and the line fades; the small mark at the pointer says which. BOTH takes the whole thing
 - LAYER > TRANSPARENCY GRADIENT > REMOVE TRANSPARENCY GRADIENT: all back
-- APPLY TRANSPARENCY GRADIENT: now it is made of pixels. Flipping or scaling the layer does that as well
+- The reflection's layer again, Ctrl+Z brings the fade back; APPLY TRANSPARENCY GRADIENT: now it is made of pixels. Flipping or scaling the layer does that as well
 Result: a tower by the water with a reflection that fades
 Needs: a .draw with the tower and the mirrored layer
-Next: Colors that flow | Layers | Live effects
+Next: Colors that flow, gradients on shapes | Layers, the basics | Live effects, shadow and glow
 
 ### 4.11 Crop and resize
 
 Old: EP35 (canvas)   Manual: Ch. 11 "Canvas crop & resize", "Canvas fill & clear"
 You will learn: Cut the edges off | Add room on one side | A larger page | A larger picture | Fill or clear at once
 Shows:
-- The Crop tool in the toolbox: a box with handles; drag them in, `Enter`: the picture is smaller
+- `Image > CROP...`: a box with handles round the whole picture; drag them in, `Enter`: the picture is smaller
 - Again, a handle dragged out past the edge: new empty room on that side
-- TRIM in Tool Options: the box goes to the artwork itself. Arrow keys move it by 1, with `Shift` by 10
-- `Image > RESIZE CANVAS...`: a larger page, the picture in the corner that was chosen
+- Once more: the arrow keys move the box by 1, with `Shift` by 10. TRIM in Tool Options cuts to the artwork itself, at once
+- `Image > RESIZE CANVAS...`: type a larger size: the picture stays at the top left, the new room is at the right and below
 - `Image > RESIZE IMAGE WITH CONTENT...`, X2: the pixels themselves are twice as large, hard-edged; the yellow frame shows the old size
 - On the empty background layer: `Backspace` fills with the foreground color, `Shift+Backspace` with the background color, `Delete` clears
 - `Ctrl+Z` for each
 Result: a sprite trimmed, given a frame of room, a colored background, and twice its size
 Needs: a sprite off-center on a page that is too large, with an empty layer under it
-Next: Zoom and move around | an episode about export
+Next: Zoom and move around | EXPORT, one window for all
 
 ### 4.12 Place a picture
 
@@ -1397,9 +1397,9 @@ Old: EP42   Manual: Ch. 15 "Image Import"
 You will learn: Open or import|Place and size it|Show only a part|Turn and flip it|Drop files on DRAW
 Shows:
 - FILE, OPEN replaces the picture. FILE, IMPORT IMAGE puts one into it.
-- Import a large landscape: drag a box where it should go (Enter instead: the whole canvas).
+- Import a large landscape: drag a box where it should go (a click instead: the whole canvas; Enter: as large as it fits).
 - Drag the handles; with Shift on a corner it keeps its shape.
-- The wheel zooms inside the box, right-drag moves what is seen in it.
+- The wheel zooms inside the box, a drag inside it moves what is seen.
 - > and < turn it, Home and End flip it.
 - Enter: it is there as a layer. Esc would have left everything alone.
 - Drop a small picture from a folder on the canvas: it floats, drag it, Enter.
@@ -1407,7 +1407,7 @@ Shows:
 - Aseprite and Photoshop files open with FILE, OPEN and keep their layers.
 Result: a picture frame drawn in DRAW with a landscape fitted into it
 Needs: a landscape larger than the canvas, a small sprite, a .draw with an empty picture frame; the drop needs a file manager on the hidden screen, or stays a sentence
-Next: Trace a photo | Reduce a picture to a palette | Opening and saving
+Next: Trace a photo | Turn a photo into pixel art | Save, open, never lose it
 
 ## 5 Brushes in detail
 
@@ -1423,12 +1423,12 @@ Shows:
 - F9, then pick a red, an orange, a yellow: the same leaf in each color; F9 again for its own colors
 - Shift+O with a dark background color: an outline round the leaf
 - Take the Spray tool (K) and spray the crown of the tree; the Ellipse (C) draws a wreath of leaves
-- F (Fill) in the empty ground: the leaf repeats as a pattern
+- F8, then F (Fill) and a click in the empty ground: the leaf repeats as a pattern, with a box to size and turn it; Enter keeps it, F8 again turns that off
 - F12 saves the brush as a PNG; Ctrl+B puts it away
-- Quicker: hold B while you drag the selection box, let go, and it is your brush
+- Quicker: M, then hold B while you drag the selection box, let go, and it is your brush
 Result: A tree in autumn colors with a floor of leaves, painted with one 8 x 8 leaf
 Needs: a 128 x 128 .draw with a bare tree and one small leaf
-Next: Your brush drawer|Patterns that repeat|A brush that moves
+Next: Your brush drawer | Patterns that repeat | A brush that moves
 
 ### 5.02 Your brush drawer
 
@@ -1439,23 +1439,23 @@ Shows:
 - With a leaf as your brush, Shift+click an empty bin: it is kept; make a second one from a mushroom
 - Click a bin: that brush is in your hand
 - Drag a bin onto another place to sort them
-- The wheel over the bins goes to the next set: the Mario Paint style brushes that come with DRAW
+- The wheel over the bins goes to the next set. Yours has changes, so DRAW asks: SAVE, name it GARDEN. Then come the Mario Paint style brushes that come with DRAW
 - Ctrl+wheel: fewer and bigger bins, or more and smaller; Shift+wheel scrolls
-- Right-click a bin: the list at the right has every set by name; click one
+- Right-click a bin: the list at the right has every set by name; click GARDEN
 - Drop a PNG file from your files onto a bin: a new brush
 - Right-click > SAVE DRAWER SET (.dset): your set as one file for a friend; LOAD DRAWER SET brings one in
 - Build a little garden with four bins
 Result: A garden scene stamped from the bins, and a set of your own saved
 Needs: a 160 x 120 .draw with grass and sky, one leaf and one mushroom drawn on a spare layer
-Next: Patterns that repeat|Gradients for painting|A brush that moves
+Next: Patterns that repeat | Gradients for painting | A brush that moves
 
 ### 5.03 Patterns that repeat
 
 Old: EP29 (patterns), EP47   Manual: Ch. 9 "Editing a pattern", "1-bit patterns", "Paint modes"
 You will learn: Paint with a pattern|Fill with a pattern|Patterns in your colors|Draw your own tile|Only one kind of bin
 Shows:
-- F3: the Drawer shows patterns; click a brick pattern
-- F for Fill, click in the wall of a small house: bricks, in your foreground color
+- F3: the Drawer shows patterns; right-click a bin and pick the set FG-BG Patterns 2 in the list; click the brick pattern
+- F for Fill, click in the wall of a small house: bricks in your background color, the joints in your foreground color
 - Pick another foreground and background color, fill the roof with a second pattern: it takes the new colors
 - B: the brush paints the pattern too, always in line with the rest
 - Right-click a bin: SHOW FG + BG and the others choose which kinds of pattern are shown
@@ -1466,7 +1466,7 @@ Shows:
 - F1: back to brushes, painting is plain again
 Result: A house with a brick wall, a tiled roof and a pond of your own waves
 Needs: a 128 x 96 .draw with the outlines of a house and a pond
-Next: Gradients for painting|Your brush drawer|A seamless tile
+Next: Gradients for painting | Your brush drawer | A tile that repeats without seams
 
 ### 5.04 Gradients for painting
 
@@ -1479,12 +1479,12 @@ Shows:
 - Click the bar: one more color; drag it; click the box to make it orange; DELETE takes one away
 - IS: FG for one of them: it always takes the color you paint with
 - DITHER: OFF, then BAYER 4 X 4, then BLUE NOISE, with STRENGTH at 60: pixel art steps instead of a smooth run
-- SHAPE: a round one with the light in the middle, for the sun
-- OK keeps it in the bin; fill the sky, then the sun
+- OK keeps it in the bin; fill the sky
+- Right-click another bin > EDIT GRADIENT..., SHAPE: the round one, light in the middle, OK; fill the sun
 - F1 at the end, or everything you paint is a gradient
 Result: A dithered sunset sky with a glowing sun, in a dozen colors
 Needs: a 160 x 100 .draw with hills in front of an empty sky and an empty sun
-Next: Patterns that repeat|Color ramps|Shade like an ANSI artist
+Next: Patterns that repeat | Ramps and color schemes | Shade like an ANSI artist
 
 ### 5.05 Paint with MyPaint brushes
 
@@ -1502,7 +1502,7 @@ Shows:
 - Say it: with a pen, pressure works by itself; with the mouse, PRESSURE sets it
 Result: A pear in pencil and watercolor
 Needs: nothing (film on a canvas of 640 x 480, not a tiny one)
-Next: Smooth strokes with a pen|Make a brush from your art|Layers
+Next: Steady lines | Make a brush from your art | Layers, the basics
 
 ### 5.06 Share your brushes in a kit
 
@@ -1518,7 +1518,7 @@ Shows:
 - The new brushes in the Drawer; stamp three of them
 Result: A kit of your own to give away, and a friend's brushes on your canvas
 Needs: a saved brush set, a palette of your own, a second kit .zip with one palette of the same name
-Next: Your brush drawer|Palettes|Your own preset
+Next: Your brush drawer | Choose a palette | The effect window
 
 ## 6 Text and text art in detail
 
@@ -1539,7 +1539,7 @@ Shows:
 - Move the cursor through the word: the bar always shows the style of the letter it stands on
 Result: SUNSET in a run from red to yellow with an outline and a shadow, and a second word in the same style
 Needs: a small sunset background with the word SUNSET on a text layer
-Next: The font collection|Write on your picture|Color ramps
+Next: The font collection | Write on your picture | Ramps and color schemes
 
 ### 6.02 The font collection
 
@@ -1557,7 +1557,7 @@ Shows:
 - Layer > RASTERIZE TEXT: now the letters are pixels, and the brush can paint a crack into one
 Result: One word three times: a color font, a TheDraw font and a TrueType font, the last one with a painted crack
 Needs: nothing
-Next: Letters with style|ANSI art, your first screen|Make a brush from your art
+Next: Letters with style | ANSI art, your first screen | Make a brush from your art
 
 ### 6.03 The Character Map
 
@@ -1567,15 +1567,15 @@ Shows:
 - Press T, choose the font QB64 8x16, press Ctrl+M: all 256 characters of the font
 - Rest the pointer on one: the status bar shows its number and its size
 - Ctrl+wheel over the map makes the characters bigger; the wheel scrolls
-- Click the canvas, then click a heart, a note and an arrow in the map: they are typed at the cursor
-- Click CHAR in the map: Character Mode; the canvas is now a grid of cells and the arrow keys go anywhere
+- Click CHAR on the Text bar: Character Mode; the canvas is now a grid of cells, click it, and the arrow keys go anywhere
+- Click a heart, a note and an arrow in the map: they are typed at the cursor
 - Type a frame: a corner, a line, a corner; F1 to F4 type the shades from light to solid
 - Alt+U on a cell picks up its two colors
 - Take the Rectangle tool and drag: the frame is laid in characters, cell by cell
 - Esc; say it: for a whole picture made of characters there is something better, TEXTMODE
 Result: A small HIGH SCORES box with a frame, shades and a heart, made only of characters
 Needs: nothing
-Next: ANSI art, your first screen|Write on your picture|Commodore 64 screens with PETSCII
+Next: ANSI art, your first screen | Write on your picture | Commodore 64 screens with PETSCII
 
 ### 6.04 ANSI art, your first screen
 
@@ -1594,7 +1594,7 @@ Shows:
 - File > SAVE AS..., a name ending in .ans: a real ANSI file, letters and colors
 Result: A BBS welcome screen with a moon over a skyline, saved as welcome.ans
 Needs: nothing (the ANSI TEXT tile switches to the TEXTMODE workspace; film with that layout)
-Next: Blocks, stamps and windows|Shade like an ANSI artist|A picture becomes text art
+Next: Blocks, stamps and windows | Shade like an ANSI artist | A picture becomes text art
 
 ### 6.05 Blocks, stamps and windows
 
@@ -1603,34 +1603,34 @@ You will learn: Mark a block|Copy, flip, rotate|Stamp it again and again|Frames 
 Shows:
 - Open the ANSI screen of a small DOS program: a blue page with a menu line
 - Click a cell of it, then drag: a block is marked and the BLOCK tab of the panel comes up
-- Ctrl+C, move the cursor, Ctrl+V: a copy that floats; the arrows move it, Enter puts it down
+- Ctrl+C, click another cell, Ctrl+V: a copy that floats; the arrows move it, Enter puts it down
 - Mark a small tree, press S: it hangs on the pointer as a stamp; click four times, X flips it, click again, Enter ends it
 - Mark an empty rectangle: pick DOUBLE and press DRAW FRAME; W gives it a drop shadow
+- Ctrl+A, then D: the whole page goes dim, and the window that comes now stands out
 - SAVED BLOCKS, set UI KIT: click a window, click on the page: a whole DOS window with its shadow; put a button and a check box on it
-- Mark the page behind it and press D: it goes dim, the window stands out
-- CREATE: FROM BLOCK keeps your own tree in a bin for the next screen
+- Mark the tree again; CREATE: FROM BLOCK keeps your own tree in a bin for the next screen
 - HELP on the DRAW tab: every TEXTMODE key on one sheet
 Result: A DOS program screen with a menu, a window with a shadow and two buttons
 Needs: a 80 x 25 ANSI .draw: blue page, menu line, one small tree of characters
-Next: Shade like an ANSI artist|ANSI that moves|Shortcuts of your own
+Next: Shade like an ANSI artist | ANSI that moves | Make the keys your own
 
 ### 6.06 Shade like an ANSI artist
 
 Old: new   Manual: Ch. 7 "Gradients in characters", "Fill on a TEXTMODE layer", "Patterns in characters"
 You will learn: Gradients of characters|Shapes and curves|Dither the steps|Fill with a gradient|Tile a pattern
 Shows:
-- Open an ANSI page with the outline of a planet over an empty sky; click into it with the Text tool
+- Open an ANSI page with two TEXTMODE layers, an empty sky and, over it, the outline of a planet; click the sky's row in the Layers panel, then click into the page with the Text tool
 - Foreground bright blue, background dark blue; Alt+G: the gradient is on
 - Drag from the top to the horizon: space, light, medium, dark and solid shades step one color into the other
 - Hold Shift while dragging: straight down; Ctrl+Z and try again as often as you like
-- On the FILL tab change SHAPE to RADIAL and drag from the middle of a marked block: a round glow
+- Esc (the gradient is off), drag to mark a block, G: the gradient on it; SHAPE: RADIAL on the FILL tab, drag from the block's middle: a round glow
 - DITHER: STAGGER, then EDGE at 2: the steps mix only where they meet
-- Esc, press F for Fill: in Tool Options set STYLE to GRADIENT, press inside the planet and drag: only the planet is shaded
-- DOES: RECOLOR over a piece of text: the letters stay, only their colors run
-- Mark two brick cells, + MARKED under PATTERN, STAGGER: BRICK, TILE over the ground: a brick wall
+- Esc until the cursor is gone, click the planet's layer, F for Fill: in Tool Options set STYLE to GRADIENT, press inside the planet and drag: only the planet is shaded
+- T and a click, mark a piece of text, G, DOES: RECOLOR, drag across: the letters stay, only their colors run
+- T and a click, mark two brick cells, + MARKED under PATTERN, STAGGER: BRICK; now mark the ground and press TILE: a brick wall
 Result: A shaded planet in a glowing sky over a brick wall, all in text characters
-Needs: a 80 x 25 ANSI .draw with the outline of a planet and a line for the ground
-Next: Blocks, stamps and windows|Commodore 64 screens with PETSCII|Gradients for painting
+Needs: an 80 x 25 ANSI .draw with two TEXTMODE layers (an empty sky; the outline of a planet), two brick cells and a line for the ground
+Next: Blocks, stamps and windows | Commodore 64 screens with PETSCII | Gradients for painting
 
 ### 6.07 Commodore 64 screens with PETSCII
 
@@ -1640,15 +1640,15 @@ Shows:
 - Ctrl+N, tab SYSTEMS, double-click C=64 PETSCII: 40 x 25 cells, light blue on blue
 - Type READY. in the C=64 font; Ctrl+1 is white here: the colors have the C=64's own numbers
 - The Character Map shows all 256 characters in the colors you have; right-click the ball: picked for painting only
-- B, drag: a row of balls; then a diagonal character and a line of them for a roof
-- T, on the DRAW tab tick BIG LETTERS, type GAME: every letter 4 cells wide, made of quarter blocks
-- COLORS: FG + BG gives the big letters two colors
+- Esc, then B for the Brush, drag: a row of balls; then right-click a diagonal character and drag a line of them for a roof
+- T and a click, on the DRAW tab tick BIG LETTERS, type GAME: every letter 4 cells wide, made of quarter blocks
+- Right-click yellow for the background color, COLORS: FG + BG, and type OVER: the top half of each letter has one color, the bottom half the other
 - Click CHARSET in the map: the whole page changes to lower case letters and back
 - Mark a block and flip it with X: the characters turn into their mirror pictures
 - File > SAVE AS..., a name ending in .petmate for the Petmate editor, or .seq for a real C=64
 Result: A C=64 title screen: big two-color letters over a little house of PETSCII characters
 Needs: nothing
-Next: ANSI art, your first screen|Art for old computers|A picture becomes text art
+Next: ANSI art, your first screen | Art for old computers | A picture becomes text art
 
 ### 6.08 Unicode art for your terminal
 
@@ -1656,17 +1656,17 @@ Old: new   Manual: Ch. 7 "UNICODE layers", "Files"
 You will learn: Any color in a cell|Finer parts of a cell|Thousands of symbols|Show it in a terminal
 Shows:
 - Ctrl+N, tab SYSTEMS, double-click UNICODE: 80 x 25 cells, and any color you like
-- B, drag a curve: with DRAW BY on HALF the steps are two to a cell
+- Esc, B, drag a curve: with DRAW BY on HALF the steps are two to a cell
 - DRAW BY: QUAD, SEXTANT, OCTANT: the same curve gets finer each time; BRAILLE makes it of dots
 - Say it: HALF, QUAD and BRAILLE show everywhere, OCTANT only in the newest fonts
 - Paint a small sunset in colors that ANSI does not have
-- KEYS on the panel: > turns the page, a click on the page's name lists all of them; click a snowflake: it takes two cells
-- Type 2603 in the U+ box: straight to the snowman
+- T and a click on the page. PAGE on the panel: > turns the page, a click on the page's name lists all of them; on DINGBATS click a snowflake: it is typed and takes two cells
+- U+... asks for a number: 2603 goes straight to the snowman's page; click him and he is typed
 - File > SAVE AS..., a name ending in .utf8ans
 - In a terminal: cat sunset.utf8ans, and there is the picture (a still of the terminal, made before)
 Result: A small sunset with a snowman, shown in DRAW and in a terminal
 Needs: a screenshot of the .utf8ans in a terminal
-Next: A picture becomes text art|ANSI art, your first screen|Shade like an ANSI artist
+Next: A picture becomes text art | ANSI art, your first screen | Shade like an ANSI artist
 
 ### 6.09 A picture becomes text art
 
@@ -1684,7 +1684,7 @@ Shows:
 - Click it with the Text tool and sign it; every character can be changed
 Result: The portrait as ANSI art, signed, with the photo hidden under it
 Needs: a colorful portrait picture, about 640 x 400
-Next: ANSI art, your first screen|ANSI that moves|Photo to pixel art
+Next: ANSI art, your first screen | ANSI that moves | Turn a photo into pixel art
 
 ### 6.10 ANSI that moves
 
@@ -1702,7 +1702,7 @@ Shows:
 - Open somebody's moving .ans: DRAW asks, FRAMES turns it into frames
 Result: train.ans, an animated ANSI file, playing in the window
 Needs: a 40 x 12 cell ANSI animation .draw (1 frame, a train), an ANSI page with a window on a second TEXTMODE layer
-Next: Your first animation|Blocks, stamps and windows|The X-sheet
+Next: Your first animation | Blocks, stamps and windows | The X-sheet
 
 ### 6.11 A teletext page
 
@@ -1720,7 +1720,7 @@ Shows:
 - EXPORT...: .tti for a teletext program, or a GIF that flashes. COPY LINK opens it in edit.tf
 Result: a weather page with a big title and a flashing warning
 Needs: a sketch of the map to follow
-Next: A welcome screen in ANSI | Draw a RIP screen | Machine formats
+Next: ANSI art, your first screen | Draw a RIP screen | Art for old computers
 
 ### 6.12 Draw a RIP screen
 
@@ -1738,7 +1738,7 @@ Shows:
 - EXPORT...: a .rip file
 Result: a skyline with the BBS name, drawing itself
 Needs: SAMPLES/RIP/MENU.RIP
-Next: Buttons on a RIP screen | A welcome screen in ANSI | A teletext page
+Next: Buttons on a RIP screen | ANSI art, your first screen | A teletext page
 
 ### 6.13 Buttons on a RIP screen
 
@@ -1766,13 +1766,13 @@ Shows:
 - `Num .` (or `View > MODEM PREVIEW`): it comes in line by line over the whole screen
 - Up and down: 300, 2400, 14400 baud
 - `Space` pauses, `Right` goes one command on; the code and what it does show below
-- A RIP picture from `SAMPLES/RIP`: line, circle, fill, one after the other
+- A RIP picture, `SAMPLES/RIP/MENU.RIP`: line after line, then the words and the buttons
 - A teletext page
 - `X`: the loading as an animated GIF
 - `Esc`
 Result: a finished ANSI page that has just come in at 2400 baud
 Needs: nothing (samples are there)
-Next: the text art episodes (other part) | Preview and full screen
+Next: ANSI art, your first screen | Preview and full screen
 
 ## 7 Animation in detail
 
@@ -1784,90 +1784,90 @@ Shows:
 - Open a walk with frames 1, 3, 5 and 7 drawn and the others empty; Num 0
 - Go to frame 2: frame 1 shines through in red, frame 3 in blue; draw the legs in between
 - Num / turns the onion skin off and on
-- Animation panel: BEFORE 2, AFTER 1, OPACITY 60: more of them, stronger
-- Num * changes the panes: 5, 7, 1, 3; draw in any pane, the one under the pointer has a pink ring
+- ANIM > ANIMATION PANEL: BEFORE 2, AFTER 1, OPACITY 60: more of them, stronger
+- Num * changes the panes: 3, 5, 7, then 1 again; draw in any pane, the one under the pointer has a pink ring
 - Finish frames 4, 6 and 8 and play it
 - Select the layer SKY, ANIM > SET UP > LAYER SAME ON EVERY FRAME: draw a cloud once, it is on all eight
-- In the strip click frame 2, Shift+click frame 5, and flip them with Home: only those four
+- Num 8 puts the X-sheet away and the strip shows: click frame 2, Shift+click frame 5, and flip them with Home: only those four
 - Drag a frame in the strip to another place; Ctrl+Z
 Result: A walking figure under a sky that was drawn once
 Needs: a 48 x 48, 8 frame walk .draw: odd frames drawn, even frames empty, a layer SKY
-Next: The X-sheet|A brush that moves|Save it as a GIF
+Next: The X-sheet | A brush that moves | Save it as a GIF
 
 ### 7.02 The X-sheet
 
 Old: new   Manual: Ch. 28 "Holds and lanes on any layer"; SHORTCUTS "X-sheet"
 You will learn: Frames and layers|Hold a drawing|Move and copy cells|Name parts with tags|Notes for yourself
 Shows:
-- Open a small robot animation (3 layers, 12 frames); Num 0, then Num 8: frames across, layers down
+- Open a small robot animation (3 layers, 12 frames); Num 0: the big frame, and under it the X-sheet: frames across, layers down
 - Click a cell: that frame and that layer; Num Enter plays, the marked column runs along
 - The HOLD row at the bottom: drag a frame's hold two columns wide; the whole frame stays longer
 - Drag the right end of one cell of the layer EYES over four frames: only the eyes hold, the body goes on
 - Drag a cell to another frame moves the drawing; let go with Ctrl held copies it
-- Shift+drag a cell onto another links them: paint one, both change
+- Drag a cell onto another in the same row and let go with Shift held: they are linked; paint one, both change
 - Select frames 1 to 6, ANIM > SET UP > TAG FRAMES..., type WALK; 7 to 12: JUMP
 - Click the tag WALK and play: only the walk runs
 - ANIM > SET UP > FRAME NOTE...: FOOT DOWN on frame 4; it stands in the NOTES row
 - Ctrl+wheel over the grid: more frames, or bigger ones; drag its bottom edge for more room
 Result: A robot that walks, blinks slowly and jumps, with two named parts
 Needs: a 48 x 48, 12 frame robot .draw with the layers BODY, LEGS and EYES
-Next: One drawing that moves|See the frame before|Sound for your animation
+Next: One drawing that moves | See the frame before | Sound for your animation
 
 ### 7.03 One drawing that moves
 
 Old: new   Manual: Ch. 28 "Holds and lanes on any layer"; docs/XSHEET-HOLDS-AND-LANES.md
 You will learn: What a key is|Move without redrawing|Squash and stretch|Slow in, slow out|Fade a layer
 Shows:
-- File > NEW ANIMATION..., 64x64 12 @12; Num 0, Num 8; a red ball on frame 1 on a new layer
+- File > NEW ANIMATION..., 64x64 12 @12; Num 0; a red ball on frame 1 on a new layer
 - Drag the ball cell's right end to frame 12: one drawing, held for all frames
 - Click the small arrow before the layer's name, + LANE > Y: a key on frame 1; its row shows a line
 - Double-click the Y row on frame 7, double-click the new key, type 40; the same on frame 12 with 0
 - Play: the ball falls and rises, and it was drawn once
 - Right-click the key on frame 1 > EASE IN, on frame 7 > EASE OUT: the line bends, the ball has weight
-- + LANE > SCALE Y: 100 on frame 6, 70 on 7, 100 on 8, each set to HOLD (A STEP): it squashes on the floor
+- Go to frame 6. + LANE > PIVOT Y: type the ball's lower edge as it was drawn, in pixels from the top. + LANE > SCALE Y: 100 on frame 6, 70 on 7, 100 on 8, each set to HOLD (A STEP): it squashes on the floor
 - Drag a key sideways: later; up or down: another value; the picture follows
 - + LANE > OPACITY on a shadow layer: strong when the ball is low, weak when it is high
 - Say it: the pixels of the layer never change; REMOVE LANE and it stands still again
 Result: A bouncing ball with squash and a shadow, from two drawings
 Needs: nothing (SAMPLES/XSHEET/bounce.draw shows the finished thing)
-Next: Wobble without keys|Record with your tools|Keys on a code layer
+Next: Wobble without keys | Record with your tools | Keys on a code layer
 
 ### 7.04 Wobble without keys
 
 Old: new   Manual: Ch. 28 "Moving a clip" (MOD); docs/XSHEET-HOLDS-AND-LANES.md "Modulators"
 You will learn: Let a layer sway|Flicker like fire|How far, how fast|Groups move together|Blur and noise lanes
 Shows:
-- Open a night scene with three still layers: a hanging sign, a torch flame, a firefly; 24 frames; Num 0, Num 8
+- Open a night scene with three still layers: a hanging sign, a torch flame, a firefly; 24 frames; Num 0
 - SIGN: + LANE > ROTATE; right-click the row > LFO SINE; MODULATOR AMOUNT 10, PERIOD 24: it swings
-- It turns about its middle: + LANE > PIVOT Y, 0: now it hangs from the top
+- It turns about the middle of the frame: + LANE > PIVOT X and PIVOT Y, double-click each key and type where the sign hangs: now it swings from its nail
 - FLAME: + LANE > OPACITY, right-click > NOISE, amount 20, period 2: it flickers
-- FIREFLY: X and Y lanes, each with NOISE, period 6: it wanders
+- FIREFLY: X and Y lanes, each with NOISE, period 6 for X and 8 for Y: it wanders
 - A period that divides the number of frames makes a loop without a jump
 - Group the hills (Ctrl+Shift+G), + LANE > X on the group: 0 to -6; all of them drift
 - + LANE > BLUR on the sign: 6 on frame 1, 0 on frame 8: it comes into focus
 - Play it full screen with Num .
 Result: A night scene that moves everywhere, without one new drawing
 Needs: a 96 x 64, 24 frame .draw with the layers SIGN, FLAME, FIREFLY, HILLS 1, HILLS 2 and each drawing held over all frames
-Next: One drawing that moves|Record with your tools|Clips that keep playing
+Next: One drawing that moves | Record with your tools | Clips that keep playing
 
 ### 7.05 Record with your tools
 
 Old: new   Manual: Ch. 28 "Recording: arm a layer", "The LANES page"
 You will learn: The red dot|Move is recorded|Turn and resize handles|Tint and opacity|Copy a move
 Shows:
-- Open a 24 frame scene with a small rocket held on every frame; Num 0, Num 8
+- Open a 24 frame scene with a small rocket held on every frame; Num 0
 - Click the ring on the rocket's row: it turns red, the layer is armed
 - Frame 1: drag the rocket with the Move tool (V) to the ground; frame 12: drag it to the top right; two keys appear by themselves
-- In the big frame it has a box with handles: the knob above turns it, a corner makes it smaller (Shift keeps its shape)
+- Frame 1: + LANE > ROTATE, SCALE X and SCALE Y, so the start is kept. Frame 12: the box in the big frame has handles: the knob above turns it, a corner makes it smaller (Shift keeps its shape)
 - The crosshair is the point it turns about
-- Under the box: OPACITY down to 0 on frame 24, TINT toward the foreground color
+- On frame 12 + LANE > OPACITY (100) and TINT (0). Frame 24, under the box: OPACITY down to 0, TINT up; Shift+click its small color chip: it goes toward the foreground color
 - Play: it lifts off, turns, shrinks and is gone; not one pixel was changed
-- LANES in the Animation panel: every value on this frame as a number; KEY> goes to the next key
-- Drag a box over the keys on the X-sheet, Ctrl+C; click a second rocket's layer, go to frame 6, Ctrl+V: it flies the same way, later
+- ANIM > ANIMATION PANEL, LANES: every value on this frame as a number; KEY> goes to the next key
+- Open the rocket's lanes (the small arrow), drag a box over all its keys from empty space on frame 1, Ctrl+C; click a second rocket's layer, go to frame 6, Ctrl+V: it flies the same way, later (keys past frame 24 fall away)
 - Click the red dot again when you are done: now Move moves pixels again
 Result: Two rockets that take off one after the other
 Needs: a 96 x 96, 24 frame .draw: a sky, two rocket layers, each held over all frames
-Next: Keys on a code layer|A brush that moves|Sound for your animation
+Next: Keys on a code layer | A brush that moves | Sound for your animation
 
 ### 7.06 Direct a scene on the X-sheet
 
@@ -1880,16 +1880,16 @@ Shows:
 - Click + LANE: the list has every setting that can have keys and has none yet, under its short name; go to frame 1 and pick RISE: a key on frame 1
 - Double-click that key and type 0; double-click the RISE row on frame 14, double-click the new key, type 100; the same: frame 24 = 100, frame 36 = 0
 - Right-click the key on frame 1 > EASE OUT, the one on 24 > EASE IN: the line bends, the sun rises fast and settles, then sinks slowly at first
-- + LANE > STARS: 300 on frame 1, 40 on 12, 40 on 26, 300 on 36: they fade as the sun comes; drag the key on 12 up and down and watch the picture
-- + LANE > SKY: a row with names; right-click it on frame 5 > DUSK, 9 > SUNSET, 28 > DUSK, 33 > NIGHT, and NIGHT on frame 1
-- + LANE > TEXTSIZE: 1 on frame 9, 3 on frame 12, 3 on 28, 1 on 33: the title comes toward you and goes back
-- The beat: + LANE > HILLH: 30 on frame 14, 45 on 15, 30 on 17; drag a box over those keys, starting on empty lane space, Ctrl+C, go to frame 18, Ctrl+V; frame 22, Ctrl+V: three jumps from one
+- Go to frame 1, + LANE > STARS: 300 there, 40 on 12, 40 on 26, 300 on 36: they fade as the sun comes; drag the key on 12 up and down and watch the picture
+- Go to frame 1, + LANE > SKY: a row with names; NIGHT there; right-click it on frame 5 > DUSK, 9 > SUNSET, 28 > DUSK, 33 > NIGHT
+- Go to frame 9, + LANE > TEXTSIZE: 1 there, 3 on frame 12, 3 on 28, 1 on 33: the title comes toward you and goes back
+- The beat: go to frame 14, + LANE > HILLH: 30 there, 45 on 15, 30 on 17; drag a box over those keys, from empty lane space at frame 18 back to frame 14, Ctrl+C, go to frame 18, Ctrl+V; frame 22, Ctrl+V: three jumps from one
 - Take one key and drag it a frame to the left: another rhythm; Ctrl+Z puts it back
 - Play with Num Enter; Num . shows it over the whole window; the arrow before the name closes all the lanes again
 - The last card: the same way for any code layer with many settings; key only what should change, leave the rest at one value
 Result: A three-second loop: stars, sunrise, a title and dancing mountains, sunset, and again; six lanes on one layer, no pixel drawn by hand
 Needs: the file from "Keys on a code layer" (160 x 100, 36 frames @12, VAPORWAVE, CELL 18, SCROLL 0 on frame 1 and 35 on frame 36, SKY without keys, TEXT empty), all 36 frames drawn; the X-sheet made about half the height of the window; a second .draw with the scene finished, in case the film needs to jump
-Next: Keys on a code layer|Record with your tools|Save it as a GIF
+Next: Keys on a code layer | Record with your tools | Save it as a GIF
 
 Notes for "Direct a scene on the X-sheet" (for the maker, not for the film):
 - Two episodes on purpose: the first is one value and what a key is, this one is many values and time. Together they are too much for four minutes. If this one runs long, drop the STARS lane first, then TEXTSIZE.
@@ -1913,12 +1913,12 @@ Shows:
 - New layer (Ctrl+Shift+N); Alt+] twice, click again: the second torch is out of step with the first
 - Bats and stars the same way, one layer each; Num Enter
 - Your own: open a sheet with a flag in 4 frames, drag a selection round it in one frame, ANIM > ANIMBRUSH > PICK UP: the flag from every frame at that place
-- Quicker: hold B while you drag the selection
+- Quicker: M for the selection again, then hold B while you drag it
 - Shift+click an empty bin keeps it, with a film strip on the bin
-- STEP: NEXT CEL EACH CLICK on an ordinary picture: each click a different leaf
+- On an ordinary picture, one without frames: the butterfly from the pack, a few clicks: each click is its next cel
 Result: A castle at night with two torches, stars and a bat, alive on all frames
 Needs: a 96 x 64, 24 frame .draw with the castle wall; a small sheet with a 4 frame flag
-Next: Send it along a path|Clips that keep playing|Your brush drawer
+Next: Send it along a path | Clips that keep playing | Your brush drawer
 
 ### 7.08 Send it along a path
 
@@ -1930,49 +1930,49 @@ Shows:
 - Drag from left to right in a frame: a ghost of every step, a dot for each frame; drag again for another path
 - EASE: BOTH: slow at both ends, the dots are closer there
 - Enter: one stamp in every frame, the wings beat as it flies; Ctrl+Z takes the whole flight away
-- PATH: DRAWN, drag a wave: it follows your hand
+- START again, PATH: DRAWN, drag a wave: it follows your hand
 - SIZE 20 to 100 and OPACITY 0 to 100: it comes from far away
-- A coin as the brush, START, type 360 in TURN Y, Enter: it flips
-- ANIM > ANIMPAINT: press, draw a slow wiggle, let go: a firefly goes where the pointer was at each moment; Esc ends it
+- A coin as the brush: START, PATH: LINE, RESET, type 360 in the second TURN box (Y), Enter: it flips
+- Click the firefly in the Drawer, RESET; ANIM > ANIMPAINT: press, draw a slow wiggle, let go: it goes where the pointer was at each moment; Esc ends it
 Result: A bird crosses the castle and a firefly wanders below it
 Needs: the castle .draw of "A brush that moves"; a small coin
-Next: Clips that keep playing|One drawing that moves|Save it as a GIF
+Next: Clips that keep playing | One drawing that moves | Save it as a GIF
 
 ### 7.09 Clips that keep playing
 
 Old: new   Manual: Ch. 28 "Clip layers", "Sharing cels", "Editing a clip's cels"
 You will learn: Place a clip|Loop, bounce or once|When it starts and ends|Change it at any time|Many from one source|Back to pixels
 Shows:
-- A pond scene, 24 frames; Num 0, Num 8; the fish AnimBrush in hand
+- A pond scene, 24 frames; Num 0; the fish AnimBrush in hand
 - ANIM > CLIP LAYER > PLACE ANIMBRUSH AS CLIP, click in the water: a new layer with a [C]; it plays to the end by itself
 - The Animation panel has its settings: PING, ONCE, HOLD, REV, back to LOOP
 - EVERY 2: half as fast; X and Y: drag the numbers, or drag the fish with the Move tool (V), all frames follow
 - On the X-sheet it is a bar: drag its left end to start later, its middle to slide it
 - Duplicate the layer (Ctrl+Shift+D): a second fish; FLIP X, another CEL to start on, another place
 - LANE X: a value on frame 1, another on 24: it swims across while its tail beats
-- ANIM > CLIP LAYER > EDIT CLIP CELS: give the fish a stripe, APPLY CEL EDITS: both have it
+- ANIM > CLIP LAYER > EDIT CLIP CELS: its four cels lie on frames 1 to 4; paint the stripe on each, APPLY CEL EDITS: both fish have it
 - Painting on a clip is refused; BAKE turns one into a normal layer
 Result: A pond with two striped fish swimming both ways
 Needs: a 96 x 64, 24 frame .draw of a pond; a 4 cel fish AnimBrush in a bin (SAMPLES/ANIMPROJECTS/reef/brushes/fish.png)
-Next: One drawing that moves|Sound for your animation|A brush that moves
+Next: One drawing that moves | Sound for your animation | A brush that moves
 
 ### 7.10 Sound for your animation
 
 Old: new   Manual: Ch. 28 "Sounds on a clip"; SHORTCUTS "Soundtrack", "Sound clips and tracks"
 You will learn: Add a sound|Put it on its frame|Several tracks|A sound on a clip|Fade and pan|What goes into a file
 Shows:
-- Open SAMPLES/ANIMATION/bounce-ball.png (8 frames, 10 a second); Num 0, Num 8
+- Open SAMPLES/ANIMATION/bounce-ball.png (8 frames, 10 a second); Num 0
 - ANIM > SOUNDTRACK..., bounce-tick.wav: a SOUND row with the wave; it ticks as the ball lands on frame 5
 - Drag the sound to another frame: too early, it feels wrong; Ctrl+Z
 - Drop a second sound file on the X-sheet: a track of its own, mixed as it plays
 - Right-click the SOUND row: SPLIT HERE, DELETE, ADD EMPTY TRACK
 - Open SAMPLES/ANIMPROJECTS/reef/reef.draw, Num Enter: sounds that belong to clips
-- Click the jelly fish's layer: SOUND, CEL START LOOP in the Animation panel; its bubble plays each time it starts over
+- Click the jelly fish's layer, ANIM > ANIMATION PANEL: SOUND, CEL START LOOP; its bubble plays each time it starts over
 - The shark: lanes VOLUME and PAN; it comes from the left and leaves at the right
 - Say it: a GIF has no sound; ANIM > EXPORT > BAS PLAYER (DATA)... makes a program that plays picture and sound
 Result: A bouncing ball that ticks on the floor, and a reef full of sounds (the film itself is silent: show the waves and the playing column, and say what is heard)
 Needs: the two samples; one more short .wav
-Next: The X-sheet|Clips that keep playing|Save it as a GIF
+Next: The X-sheet | Clips that keep playing | Save it as a GIF
 
 ### 7.11 Save it as a GIF
 
@@ -1981,15 +1981,15 @@ You will learn: An animated GIF|Bigger pixels|Only one part of it|Sharper colors
 Shows:
 - Open the robot with the tags WALK and JUMP; Num Enter
 - ANIM > EXPORT > EXPORT SCALE until it says 4X: small art gets big, sharp pixels
-- ANIMATED GIF..., a name, SAVE; the finished GIF in the preview of the file window
-- Click the tag JUMP on the X-sheet, export again: only the jump
+- ANIMATED GIF..., a name, SAVE; then FILE > OPEN..., one click on the new file: it plays in the preview. CANCEL
+- Num 8, the X-sheet: click the tag JUMP, export again: only the jump
 - ANIMATED PNG (APNG)...: soft see-through edges and every color
 - SPRITE SHEET + FRAME DATA...: one PNG with all frames and a .json that game engines read
 - The other way: File > OPEN... a GIF: its frames, its speed
 - A sheet from somewhere else: open it, ANIM > SET UP > DETECT FRAMES finds the frames by the gaps
 Result: walk.gif and jump.gif at four times the size, playing in the preview
 Needs: the robot .draw of "The X-sheet"; SAMPLES/ANIMATION/sheet-for-detect-frames.png and bounce.gif
-Next: EXPORT, one window for all|Your first animation|Cut a sheet into sprites
+Next: EXPORT, one window for all | Your first animation | Cut a sheet into sprites
 
 ### 7.12 Keys on a code layer
 
@@ -2009,7 +2009,7 @@ Shows:
 - Say it: numbers glide from key to key, lists and check boxes switch; colors and words have no diamond
 Result: The sunset with a floor that rolls for ever
 Needs: QB64-PE installed and found (Settings > CODE); the layer drawn once before filming so that nobody waits for the compiler; LAYER PROPERTIES docked at the right, wide enough for the FLOOR tab
-Next: Direct a scene on the X-sheet|One drawing that moves|What a code layer is
+Next: Direct a scene on the X-sheet | One drawing that moves | Code layers, a first look
 
 ## 8 Vector in detail
 
@@ -2019,12 +2019,12 @@ Old: new   Manual: Ch. 25 "Making a vector layer", "Drawing on it", "Picking and
 You will learn: Make a vector layer | Stroke and fill colors | Pick, move, scale, turn | Shapes with numbers | Order and copies | Hard pixels or soft
 Shows:
 - LAYER > NEW LAYER OF KIND > NEW VECTOR LAYER (or right-click the + of the Layers panel). The VECT menu wakes up
-- R, drag: a rectangle. FG is its line, BG its fill
+- BG is none at the start: right-click a palette color first. R, drag: a rectangle. FG is its line, BG its fill
 - C and a drag: a wheel. Draw a small car from five shapes
 - V: click the roof, drag it. Handles scale; click the selection again and they turn and skew
 - Pick a color while it is selected: it changes, nothing is painted over
 - Alt+drag the wheel: a copy
-- A star from the Smart Shapes: V, then its sliders in Tool Options: more points, a deeper inside, hours later still
+- A star from the Smart Shapes: POLYGON, a drag; V, then in Tool Options SIDES (how many points) and POINTS (away from 100: a star); both can be changed hours later still
 - Ctrl+PgUp and Ctrl+PgDn: in front, behind. Ctrl+G: the car is one thing
 - Scale the car to double and back: always clean. Beside it a painted car done the same way: mush
 - VECT > ANTI-ALIASING: soft edges or hard pixels, for this layer
@@ -2037,36 +2037,36 @@ Next: Bend shapes with nodes | Strokes, arrows and dashes | Combine and cut shap
 Old: new   Manual: Ch. 25 "Editing nodes"
 You will learn: The white arrow | Bend a line | Add and take nodes | Corner or curve | Round a corner
 Shows:
-- On a vector layer: P, a rough fish from straight lines, closed
-- A is Direct Select, the white arrow: every corner is a node
+- On a vector layer: P, a rough fish, closed with a click on its first point from straight lines, closed
+- A is Direct Select, the white arrow. Click the fish: every corner is a node
 - Drag a node; drag a line: it moves
 - Shift+U makes a line a curve. Drag the curve itself: it bends
 - Shift+S smooth, Shift+C cusp: the belly round, the tail pointed
 - Ins puts a node in, Del takes one out, and the shape stays close to what it was
 - The small ring inside a corner: drag it and the corner gets round. Drag back: sharp again
 - Brush B: one stroke as a fin; it is a smooth path with few nodes
-- Hold Ctrl: the black arrow for a moment, to move the whole fin
+- A again and hold Ctrl: the black arrow for a moment, to move the whole fin
 Result: a smooth fish that began as a rough polygon
 Needs: nothing
-Next: Strokes, arrows and dashes | Colors that flow | Combine and cut shapes
+Next: Strokes, arrows and dashes | Colors that flow, gradients on shapes | Combine and cut shapes
 
 ### 8.03 Strokes, arrows and dashes
 
 Old: new   Manual: Ch. 25 "Colours, strokes and styles", stroke-fill cheat sheet
 You will learn: Arrow heads | Width with the wheel | Dashes and ends | Line inside or outside | Copy a style | A brush along a line
 Shows:
-- L on a vector layer; while dragging press E: arrow, diamond, circle, square at the end; S does the start
+- L on a vector layer; while dragging press E: arrow, square, dot, none at the end; S does the start
 - Ctrl+Shift+wheel over the line: thicker, thinner, pixel by pixel
-- VECT > FILL AND STROKE: the panel with everything
+- V, click the line: LAYER PROPERTIES shows FILL AND STROKE with everything (VECT > FILL AND STROKE hides and shows it)
 - DASHES: DOTS, LONG DASHES. ENDS: ROUND
 - A closed shape: ALIGN ON, OUTSIDE, INSIDE: where the line lies
 - JOINS: MITER, ROUND, BEVEL on a star's points
-- Ctrl+Shift+C on the finished arrow, Ctrl+Shift+V on three others: the same look
+- Ctrl+Shift+C on the finished dashed line (one without a head), Ctrl+Shift+V on three others: the same look
 - PAINT: BRUSH, LAID: ALONG: footprints along the path of a treasure map
 - VECT > STYLE > SET DEFAULT FROM SELECTION: what you draw next looks like this
 Result: a treasure map: dashed route, arrow, footprints, an X
 Needs: a map background layer; a footprint brush in the Drawer
-Next: Colors that flow | Bend shapes with nodes | Move a shape over the frames
+Next: Colors that flow, gradients on shapes | Bend shapes with nodes | Move a shape over the frames
 
 ### 8.04 Colors that flow, gradients on shapes
 
@@ -2074,7 +2074,7 @@ Old: new   Manual: Ch. 25 "Gradients", "Text"
 You will learn: Lay a gradient | Change its colors | Round like a ball | Patterns as paint | Letters with a gradient
 Shows:
 - Select a rectangle, Alt+G, drag from top to bottom: a sky
-- Click a diamond: FG goes into it; right-click: BG. Drag a palette color onto one
+- Click a diamond: FG goes into it; right-click: BG (pick one first: right-click a palette color). Or drag a palette color onto one
 - Double-click the line: another stop, a sunset band
 - The dot between two diamonds: where the blend is half way
 - A circle with RADIAL in Tool Options; Shift+drag moves the bright spot: a ball, a planet
@@ -2083,7 +2083,7 @@ Shows:
 - Double-click the words with V: still text, change it
 Result: a sunset poster: sky, sun, patterned sea, golden word
 Needs: nothing
-Next: Fade things out | Combine and cut shapes | Gradient editor
+Next: Fade things out | Combine and cut shapes | Gradients for painting
 
 ### 8.05 Combine and cut shapes
 
@@ -2097,10 +2097,10 @@ Shows:
 - M, a box over half the key, drag it: the shape is cut along the edge
 - E over a line: two lines
 - OUTLINE STROKE: a line becomes a shape you can bend
-- Ctrl+Z all the way back: every step was one undo
+- Ctrl+Z all the way back: every step was one undo; Ctrl+Y brings it all back
 Result: a set of four icons: cloud, moon, leaf, key
 Needs: nothing
-Next: Bend shapes with nodes | SVG files, in and out | Slices
+Next: Bend shapes with nodes | SVG files, in and out | Slices, many files from one picture
 
 ### 8.06 Trace a picture into shapes
 
@@ -2112,7 +2112,7 @@ Shows:
 - OK: a vector layer. A shows how few nodes it has; pull one
 - A 16 x 16 sprite, mode PIXEL ART: smooth shapes in place of stairs
 - Scale it up five times: a poster
-- The balloon photo with POSTER 6 COLORS: flat areas; pick the sky and give it another color
+- The balloon photo with POSTER 6 COLORS: flat areas; pick the sky and right-click a palette color: a new sky
 - PIXELS: exactly what was there, as shapes
 - VECT > CONVERT > RASTERIZE TO PIXEL LAYER: pixels again, to paint on
 Result: one sprite three ways: as it was, smooth and huge, as a poster
@@ -2129,8 +2129,8 @@ Shows:
 - VECT > ANIMATE > KEY POSITION: the rocket shows on every frame
 - Num 9 (or Alt+End), the last frame; V, drag it to the other side. That is a key; DRAW fills in what lies between
 - Num Enter: it flies
-- KEY ROTATION: it tips over on the way
-- Num 8, the X-sheet: the keys as lanes. Right-click one for its curve: a soft start
+- Num 1, VECT > ANIMATE > KEY ROTATION; Num 9, KEY ROTATION again; Num 8, the X-sheet: double-click the ROTATE key on frame 16, type 90: it tips over on the way
+- On the X-sheet the keys are lanes. Right-click one for its curve: a soft start
 - The frames under one pixel layer of stars, marked as the same on every frame (ANIM > SET UP)
 - ANIM > EXPORT > ANIMATED GIF...
 Result: a rocket that lifts off, tips and leaves, as a GIF
@@ -2142,16 +2142,16 @@ Next: The X-sheet | A code layer that moves | Your first animation
 Old: new   Manual: Ch. 25 "Files", Ch. 17 (INSPECTOR)
 You will learn: Open an SVG | Change it like a drawing | Look at its text | Write an SVG or a PDF
 Shows:
-- Ctrl+O, SAMPLES/SVG/GJ 2024 Logo.svg: its shapes are objects
-- V, pick one, another color; A, move a node
-- VIEW > PANELS > INSPECTOR: the same picture as text. Click a row, its shape is selected
+- Ctrl+O, SAMPLES/SVG/GJ 2024 Logo.svg: the logo is an object, one path with many nodes
+- V, click it, right-click a palette color: a new fill; A, click it, move a node
+- Draw a circle beside it. VIEW > PANELS > INSPECTOR: the same picture as text. Click a row, its shape is selected
 - Ctrl+C: the shapes are on the clipboard as SVG, for a text editor or a drawing program
 - FILE > EXPORT SVG...: the visible vector layers. VECT > SVG > KEEP DRAW DATA IN SVG FILES first, if you want to open it in DRAW again with everything
 - FILE > EXPORT PDF...: the whole picture; vector layers stay shapes
 - Open the SVG in a browser and zoom in: no pixels anywhere
 Result: the logo in new colors, in DRAW and sharp in a browser
 Needs: the sample logo; a browser window that may be shown
-Next: Trace a picture into shapes | Vector layers | Slices
+Next: Trace a picture into shapes | Vector layers, shapes that stay shapes | Slices, many files from one picture
 
 ## 9 Code, shaders and 3D in detail
 
@@ -2164,7 +2164,7 @@ Shows:
 - What it is: a small QB64-PE program draws this layer. You need no line of code to use it (QB64-PE must be installed)
 - LAYER PROPERTIES: SKY, LAND, FLOOR, FX. Drag SIZE of the sun, PALMS to 6
 - PRESET: OUTRUN, MIAMI, MIDNIGHT with the wheel
-- RANDOM, AMOUNT 20 %, GO, GO, GO; Ctrl+Z when it was better before
+- The slider beside RANDOM to 20%, GO, GO, GO; Ctrl+Z when it was better before
 - FX, TEXT: your name in chrome letters
 - Paint on it: refused, the status bar says why. Ctrl+Shift+N: paint a car on a layer above
 - Drag SAMPLES/CODE-LAYERS/STARFIELD.draw.bas onto the canvas: a second one, with see-through sky
@@ -2172,7 +2172,7 @@ Shows:
 - Somebody else's picture with a code layer asks first, RUN or NOT NOW: it is a program
 Result: a title picture: sunset, your name, a painted car
 Needs: QB64-PE found by DRAW, both samples run once before so nothing has to compile; a pixel plan of the car
-Next: A code layer that moves | Write your own code layer | Shader layers
+Next: A code layer that moves | Write your own code layer | Shader layers, backgrounds that move
 
 ### 9.02 A code layer that moves
 
@@ -2190,7 +2190,7 @@ Shows:
 - ANIM > EXPORT > ANIMATED GIF...
 Result: a drive into the sunset as a GIF that loops
 Needs: VAPORWAVE run once before; the car. With RISE keyed the loop jumps at the end: key it back, or leave it out of the exported one
-Next: Code layers, a first look | The X-sheet | An effect that grows
+Next: Code layers, a first look | The X-sheet | An effect that grows over the frames
 
 ### 9.03 Write your own code layer
 
@@ -2201,13 +2201,13 @@ Shows:
 - The three things in it: the size it gets, an empty picture, the picture saved at the end
 - Paste the star's lines of the tutorial; save. The layer draws again by itself
 - A line '$UX:INPUT POINTS RANGE 3 24 5 1 "POINTS": a slider appears in LAYER PROPERTIES
-- Read it with ENVIRON$("DRAW_POINTS"); save; drag the slider: 5, 8, 24 points. Nothing is compiled for that
+- Read it: points = VAL(ENVIRON$("DRAW_POINTS")); save; drag the slider: 5, 8, 24 points. Nothing is compiled for that
 - A COLOR input the same way
 - A typing mistake on purpose: the button turns red; hover it: the line and what is wrong. Right-click > SHOW COMPILE LOG
-- Mend it, save, green again. RANDOM, GO, and keep the best with SAVE
+- Mend it, save: the button is white again. RANDOM, GO, and keep the best with SAVE
 Result: a star with sliders for points and color, on a painted sky
 Needs: for people who know a little BASIC. Editor and DRAW side by side on the film; the lines ready to paste (SAMPLES/CODE-LAYERS/TUTORIAL/STEP1 and STEP2)
-Next: A code layer that moves | The samples in LEARN | Forms in HTML (manual, ch. 24)
+Next: A code layer that moves | Shader layers, backgrounds that move
 
 ### 9.04 Draw with letters, the DRAW string
 
@@ -2217,11 +2217,11 @@ Shows:
 - LAYER > NEW LAYER OF KIND > NEW DRAW STRING LAYER: a star, and its string in a panel under the canvas
 - Clear it, type R40 D40 L40 U40: a square grows with every key
 - C before it for the color, E20 F20 for the roof: a house
-- A letter it does not know: a red zigzag under it and a line that says why
+- A letter it does not know: a red zigzag under it and a line that says why. Backspace takes it out
 - The start button, then F10 a few times: a small arrow on the canvas shows the pen; F5 plays it
 - Pull a line's end on the canvas: the number in the string changes with it
 - REC, draw a tree with the Brush: the string writes itself
-- PRESET: VAR - PINWHEEL, VAR - ROSETTE: strings with sliders of their own; drag one
+- A second DRAW STRING layer, so the house stays. PRESET: VAR - ROSETTE: change a number in PETAL and all eight petals change; VAR - SUNBURST (RGB): RAY is a number, make it bigger
 Result: a house with a tree, and a rosette, all made of letters
 Needs: nothing (no QB64-PE needed: DRAW draws it itself)
 Next: A picture that draws itself | Write your own code layer
@@ -2233,14 +2233,14 @@ You will learn: Sprite to DRAW string | Reveal it over frames | A GIF of it | Ta
 Shows:
 - Open a small sprite. LAYER > DRAW STRING > CONVERT TO DRAW STRING: a new layer above, the same pixels, now one long string
 - Hide the old layer: nothing is missing
-- F5 in the panel: it is drawn stroke by stroke
+- PLAY under the string: it is drawn stroke by stroke; the + beside it makes it faster
 - Convert it in a document with frames; REVEAL: EVEN in LAYER PROPERTIES: each frame shows a little more
 - Num Enter: it draws itself
 - ANIM > EXPORT > ANIMATED GIF...
 - LAYER > DRAW STRING > COPY DRAW STRING AS QB64: paste it into QB64-PE, run it: the same sprite in a program of yours
 Result: a GIF of a sprite that draws itself, and the same sprite in a QB64-PE window
 Needs: a sprite in few colors on the first cell of a 24 frame document; QB64-PE for the last step
-Next: Draw with letters | Export as QB64 code | Animated GIF
+Next: Draw with letters, the DRAW string | Your art as a QB64 program | Save it as a GIF
 
 ### 9.06 Fire, snow and other code effects
 
@@ -2251,14 +2251,14 @@ Shows:
 - EFFECTS > SHAPE > FIRE...: the preview; HEIGHT, wind, the presets. The first time takes a few seconds, then it is quick
 - M under the preview: seen with the layers below
 - OK: one undo
-- EFFECTS > CODE EFFECT...: all of them in one list. SNOW, ICICLES, DRIP, ELECTRIFY on the same word
-- TEXTURE > BRICK-WALL on an empty layer behind it: a wall
-- RENDER > SKY on a third: evening
-- Ctrl+F on another layer: the last code effect again, with the same values
-- EDIT opens the program: it is all there to read and change
+- EFFECTS > CODE EFFECT...: all of them in one list. Click SNOW, ICICLES, DRIP, ELECTRIFY and look at each in the preview; CANCEL
+- An empty layer behind it, M, a box over its lower two thirds; EFFECTS > TEXTURE > BRICK-WALL...: a wall. Ctrl+D
+- EFFECTS > RENDER > SKY... on a third layer under the wall, SKY: SUNSET: evening
+- Another empty layer on top, Ctrl+F: the last code effect again, with the same values, no window. Ctrl+Z
+- EFFECTS > CODE EFFECT..., EDIT: a copy of the program opens in your editor; it is all there to read and change
 Result: a burning word on a brick wall under an evening sky
 Needs: QB64-PE found by DRAW, the effects used run once before
-Next: Live effects | Effects in the EFFECTS menu | Write your own code layer
+Next: Live effects, shadow and glow | The effect window | Write your own code layer
 
 ### 9.07 Shader layers, backgrounds that move
 
@@ -2269,14 +2269,14 @@ Shows:
 - The panel: STARFIELD. LIVE on: it flies
 - PLASMA, FIRE, TUNNEL, SYNTH GRID, one after another
 - FIRE: HEIGHT, BANDS 6, its three colors: flames that look drawn
-- A place setting has a cross on the canvas: drag the tunnel's center
-- A filter as a shader layer on top: OLD SCREEN bends everything under it
-- SNAP TO PALETTE as a live effect: the background in the ship's colors
+- Back to TUNNEL: its CENTER has a cross on the canvas; drag it. Then SYNTH GRID, which stays
+- A filter as a shader layer on top: CRT bends everything under it like an old tube (OLD SCREEN makes it all one green)
+- Hide all but the ship, PALETTE > CREATE FROM IMAGE..., OK; show them again. On the background layer EFFECTS > LIVE EFFECTS..., ADD: SNAP TO PALETTE: the background in the ship's colors
 - With frames each frame has its own time, so a GIF moves
-- LAYER > RASTERIZE CODE LAYER: ordinary pixels
+- On the background layer LAYER > RASTERIZE CODE LAYER: ordinary pixels
 Result: the ship over a synth grid on an old screen
 Needs: a small ship on a clear layer (SAMPLES/Ship.png)
-Next: Live effects | Code layers, a first look | Write your own shader (manual)
+Next: Live effects, shadow and glow | Code layers, a first look | A code layer that moves
 
 ### 9.08 A 3D model as pixel art
 
@@ -2287,13 +2287,13 @@ Shows:
 - Drag with the middle button: the camera goes round. The wheel: nearer
 - ISO 2:1 under CAMERA: the view of old strategy games
 - Click the light, G and drag: the shade moves
-- R Y 45 Enter: the ship turns exactly 45 degrees
-- PIXELS: BANDS 3, PALETTE on, OUTLINE OUTSIDE, CLEAN LINES. From a model to a sprite in four clicks
-- SHEET...: SIDES 8: eight views side by side
+- Click the ship; R Y 45 Enter: it turns exactly 45 degrees
+- PIXELS: BANDS 3, PALETTE on, OUTLINE: OUTSIDE (CLEAN LINES is on already). From a model to a sprite in three clicks
+- SIDES 8, SHEET..., a name, SAVE: a PNG with eight views, two rows of four
 - RASTERIZE: a picture layer; B, paint a window by hand
 Result: a sprite sheet with eight views of the ship
 Needs: SAMPLES/3D/SHIP.obj with its .mtl; a palette picked beforehand
-Next: Your logo in 3D | Isometric blocks | Many sprites on one sheet
+Next: Your logo in 3D, turning | Isometric blocks, six clicks each | Many sprites on one sheet
 
 ### 9.09 Your logo in 3D, turning
 
@@ -2301,24 +2301,24 @@ Old: new   Manual: Ch. 25 "3D layers" (BOARD, TURNTABLE)
 You will learn: Make a layer thick | Add shapes | Your picture on a model | Once around | Save the GIF
 Shows:
 - FILE > NEW ANIMATION..., 128x96 24 @12; a logo of a few flat colors on a layer
-- LAYER > NEW LAYER OF KIND > NEW 3D LAYER above it
+- LAYER > NEW LAYER OF KIND > NEW 3D LAYER above it: it starts with a cube; Delete takes it out
 - BOARD: the layer under it becomes a thick board. THICK: thinner, thicker. Hide the flat one
 - Middle drag: it has sides
-- Paint a stripe on the logo layer: the board has it too
-- BALL: a ball; PICTURE: LAYER, another layer wraps round it
+- Show the logo layer and click it, paint a stripe, hide it again: the board has it too. Back to the 3D layer
+- BALL, then G and move it beside the logo; PICTURE: LAYER, and in the list under it the layer that wraps round it
 - TURNTABLE: the camera goes round once over all frames. Num Enter
 - BANDS 3, OUTLINE: it stays pixel art
 - ANIM > EXPORT > ANIMATED GIF...
 Result: a turning logo as a GIF
 Needs: a small logo with clear background
-Next: A 3D model as pixel art | Move a shape over the frames | Vector layers
+Next: A 3D model as pixel art | Move a shape over the frames | Vector layers, shapes that stay shapes
 
 ## 10 Files and old computers in detail
 
 ### 10.01 The file window and Browser
 
 Old: new   Manual: Ch. 10 "The file window", "The Browser panel"
-You will learn: Look before you open|Type to find|Pictures or a list|Your own places|The Browser panel|Load many at once
+You will learn: Look before you open|Type to find|Pictures or a list|Your own places|The Browser panel
 Shows:
 - Alt+O (or Ctrl+O): the OPEN window; one click on a file shows it at the right, an animation plays
 - PICTURES shows them all small; Ctrl+wheel makes them bigger
@@ -2331,7 +2331,7 @@ Shows:
 - PREVIEW turns the big picture off, drag the lines between the parts
 Result: Three pictures from the Browser put together on one canvas
 Needs: a folder with about 30 pictures: PNG, GIF, .draw
-Next: Save, open, never lose it|Layers|Arrange your panels
+Next: Save, open, never lose it | Layers, the basics | Move and dock the panels
 
 ### 10.02 Every layer its own file
 
@@ -2340,16 +2340,16 @@ You will learn: A file for each layer|Trimmed to the drawing|Names by a template
 Shows:
 - A picture with six layers: sword, shield, potion, key, coin, background; each has its name
 - File > EXPORT PART > EXPORT LAYERS...: options at the left, every file it will write at the right
-- VISIBLE and TRIM TO CONTENT: each file is only as big as its drawing; untick the background
-- FILE NAMING: CUSTOM, click @DOC_NAME@ and @LAYER@: items-sword.png ...
+- Hide the background with its eye before the window opens. VISIBLE and TRIM TO CONTENT: only the five items, each file only as big as its drawing
+- FILE NAMING: CUSTOM: @DOC_NAME@-@LAYER@ is there already: items-sword.png ... The words between @ are filled in for every file
 - MAGNIFICATION: tick 100 % and 200 %: two sets
-- SPRITE SHEET: PACKED: now one sheet with all of them
+- EXPORT once for the single files. Open the window again, SPRITE SHEET: PACKED: now one sheet a size, in place of the files
 - DATA FILES: JSON: where each one sits, for a game engine
+- PRESET, SAVE...: GAME ITEMS, for the next time
 - DESTINATION, EXPORT; the folder in the file window
-- PRESET > SAVE...: GAME ITEMS, for the next time
 Result: Five item sprites as files, and the same five on one packed sheet
 Needs: an inventory .draw, 64 x 64, six named layers
-Next: Cut a sheet into sprites|EXPORT, one window for all|Layer groups
+Next: Cut a sheet into sprites | EXPORT, one window for all | Layer groups
 
 ### 10.03 Many sprites on one sheet
 
@@ -2367,24 +2367,24 @@ Shows:
 - One line for walk cycles: frames of a movement belong in an animation instead, and ANIM > EXPORT > SPRITE SHEET + FRAME DATA... writes them
 Result: a packed sheet with six sprites, open in DRAW
 Needs: a .draw with six named or unnamed sprite layers
-Next: Cut a sheet apart | Slices | Your first animation
+Next: Cut a sheet into sprites | Slices, many files from one picture | Your first animation
 
 ### 10.04 Cut a sheet into sprites
 
 Old: EP33   Manual: Ch. 10 "Extract Images"
 You will learn: Find every sprite|Leave out the crumbs|Name the files|A regular grid|Cut into layers
 Shows:
-- Open a sheet with a dozen loose sprites; File > EXTRACT IMAGES...: a box round every sprite it found
+- Open a sheet with a dozen sprites on green; File > EXTRACT IMAGES...: one box round everything, as the green counts as drawing
 - FROM: PIECES HERE is this layer; ALL PIECES the whole picture; LAYERS a file for each layer
-- The sheet has a green background: BEHIND: BG COLOR, and the green no longer counts
+- CANCEL, pick the green as BG color with the Picker (right-click), open the window again, BEHIND: BG COLOR: a box round every sprite. The green stays behind each one in its file
 - AT LEAST: raise it until the stray dots have gray boxes: left out
 - NAME: monster, THEN: A NUMBER from 1; the lines at the bottom say how many files and the first name
 - EXTRACT; the same button then opens the folder
-- A tile set in a regular grid: File > EXTRACT FROM GRID..., 16 x 16: every tile a file
-- Layer > EXTRACT TO LAYERS FROM GRID...: every tile a layer in a new picture
+- A tile set in a regular grid: set the grid to 16 x 16 first (Settings, GRID & GUIDES), then File > EXTRACT FROM GRID...: every tile a file
+- Layer > EXTRACT TO LAYERS FROM GRID...: every tile a layer of its own, in the same picture
 Result: Twelve sprite files from one sheet
 Needs: a sheet with 12 sprites on green and a few stray dots; a 16 x 16 tile set
-Next: Every layer its own file|Save it as a GIF|Make a brush from your art
+Next: Every layer its own file | Save it as a GIF | Make a brush from your art
 
 ### 10.05 Slices, many files from one picture
 
@@ -2393,15 +2393,15 @@ You will learn: Mark a part | Name it | Cut into even pieces | Its own format an
 Shows:
 - A mock-up of a game menu. Alt+K, drag a box round the PLAY button
 - Double-click it: name PLAY. Its name is the file's name
-- Right-click the Slice button in the toolbox: the SLICES panel, with place, size, FORMAT and SCALE
+- The SLICES panel is there with the tool: place, size, FORMAT and SCALE. (Gone? Right-click the Slice button in the toolbox)
 - The icon row: one slice over all of it, right-click > DIVIDE INTO COLUMNS..., 4
 - Ctrl+click them in the panel, SCALE 2: a change for all
 - FILE > EXPORT PART > EXPORT SLICES...: a file for each
 - Change a color in the mock-up, export again: all files are new. The slices are kept in the .draw
-- TOOLS > SLICES > FROM GRID: a tile sheet in one step
+- Another picture, a tile sheet: set the grid to the size of a tile, TOOLS > SLICES > FROM GRID: a slice for every tile in one step. It replaces the slices that were there
 Result: the folder with PLAY and four icons beside the mock-up
 Needs: a menu mock-up with a button and a row of four icons
-Next: Many sprites on one sheet | Export | Combine and cut shapes
+Next: Many sprites on one sheet | EXPORT, one window for all | Combine and cut shapes
 
 ### 10.06 True pixels and an old screen
 
@@ -2414,28 +2414,28 @@ Shows:
 - A picture for the VGA (5:6): a small difference, faces look right again
 - `Ctrl+Alt+O`: lines, dark corners and glow of an old monitor; `View > CRT EFFECT SETTINGS...`: TV, AMBER, GREEN SCREEN
 - None of it is in the saved file
-- A large picture zoomed out: with AA on it is smooth. `Ctrl+Alt+0`, ACTUAL PIXELS: one pixel of the picture is one of the screen, 1:1 in the status bar
+- `Ctrl+Alt+O` again: the old screen is off. A large picture zoomed out: switch AA on and it is smooth. `Ctrl+Alt+0`, ACTUAL PIXELS: one pixel of the picture is one of the screen; at a display scale of 2 or more the status bar says 1:1
 Result: a C128 picture in its true shape on a green screen
 Needs: a finished 640-wide C128 picture and a VGA picture
-Next: Preview and full screen | the NEW IMAGE dialog and machine export (other parts)
+Next: Preview and full screen | Start a new picture
 
 ### 10.07 Art for old computers
 
 Old: new   Manual: Ch. 27 "The dialog", "The formats"
 You will learn: Pick the machine|What it can show|Clashes and marks|Dither or not|A disk that starts|Open such files
 Shows:
-- A colorful 320 x 200 landscape; Alt+Shift+E, tab SYSTEMS, click C=64 MULTI: before and after side by side
+- A colorful 320 x 200 landscape; Alt+Shift+E, tab SYSTEMS, click C=64 MULTI: before and after in one picture, a line between them; VIEW: SIDE BY SIDE shows both whole
 - The machine has 16 colors and only a few in each small cell; MARKS outlines where the picture had more
 - DITHER: BAYER, STRENGTH 50: the sky gets its steps back; NONE again: calmer
 - MATCH: OKLAB: the nearest color to the eye
-- CLASHES: FIX uses the nearest legal colors; CLASH LAYER puts the marks on a layer over your picture, to repaint those places
+- CLASHES: FIX uses the nearest legal colors; CLASH LAYER closes the window and puts the marks on a layer over your picture, to repaint those places. Alt+Shift+E again: your choices are still there
 - FORMAT: a program that shows it, INTO: a disk image; EXPORT: waterfall.d64
 - A still of it running in an emulator: LOAD"*",8 and RUN
 - The same picture for the ZX SPECTRUM, the APPLE ][ and the GAME BOY: three clicks, three looks
 - File > OPEN... SAMPLES/SYSTEMS/C64/WATERFALL.koa: DRAW opens such files too
 Result: One landscape on four machines, side by side
 Needs: a 320 x 200 landscape; a still of the C=64 program in an emulator; SAMPLES/SYSTEMS
-Next: Paint by the rules of a machine|Commodore 64 screens with PETSCII|EXPORT, one window for all
+Next: Paint by the rules of a machine | Commodore 64 screens with PETSCII | EXPORT, one window for all
 
 ### 10.08 Paint by the rules of a machine
 
@@ -2443,16 +2443,16 @@ Old: new   Manual: Ch. 10 "System rules and MAKE LEGAL"
 You will learn: A canvas with rules|Two colors in a cell|See the clashes|Make a picture legal|Turn the rules off
 Shows:
 - Ctrl+N, tab SYSTEMS, double-click ZX SPECTRUM: 256 x 192, its colors, an 8 x 8 grid; [SYSTEM] chip at the right of the menu bar
-- Draw a yellow sun, then a red line through it: in every cell only two colors are allowed, so the red takes over whole cells
+- Fill the canvas blue, draw a yellow sun, then a red line across its edge: a cell holds only two colors, so where blue, yellow and red would meet, whole cells change
 - That is the look of a Spectrum game; draw a hill with the edge along the cells and it stays clean
 - Click the chip: rules off; paint a messy patch of three colors
-- View > SYSTEM CLASHES: the cells that break the rules are outlined
-- Image > MAKE LEGAL FOR ...: before and after, the cells marked in both; DITHER: ORDERED for soft parts; OK
+- The cells that break the rules are outlined at once; View > SYSTEM CLASHES hides and shows the outlines
+- Image > MAKE LEGAL FOR ZX SPECTRUM...: before with the cells marked, after without any; DITHER: ORDERED for soft parts; OK
 - Turn the rules on again: DRAW watches from now on
 - A tile for the GAME BOY has other rules: four shades for the whole picture
 Result: A small Spectrum loading screen that the real machine could show
 Needs: nothing
-Next: Art for old computers|Start a new picture|Remap to a palette
+Next: Art for old computers | Start a new picture | Palette Ops
 
 ### 10.09 Your art as a QB64 program
 
@@ -2461,14 +2461,14 @@ You will learn: Export a program|A layer is a SUB|All in one file|Sprites for a 
 Shows:
 - A small picture: a house drawn with lines and rectangles, a tree with the brush, a title in text
 - File > EXPORT QB64 PROJECT..., house.bas: a program and a folder with its pictures and fonts
-- The program in an editor: every layer is a SUB; the house is LINE statements with your colors, the brush layer a PNG it loads
+- The program in an editor: every layer is a SUB; the house is LINE statements with your colors; the brush layer is a PNG it loads
 - Build it with QB64-PE and run it: the window shows the picture
-- Change the door in DRAW, Ctrl+Shift+Q: the same project again, no questions
+- Change the door in DRAW, Ctrl+Shift+Q: the same project again, no name asked, only OK
 - One file and nothing beside it: EXPORT (Alt+Shift+E), tab QB, QB64 PROGRAM
 - A sprite: select the tree, tab QB, GET / PUT ARRAY AS DATA: DATA lines to paste into your own game
 Result: The house in a window of its own, drawn by BASIC
-Needs: the house .draw drawn with the plain Line, Rectangle and Fill tools (no custom brush, no symmetry, so they stay LINE statements); QB64-PE; a screenshot of the running program
-Next: EXPORT, one window for all|What a code layer is|Save it as a GIF
+Needs: the house, the tree and the title drawn in the filmed run, a layer each, the house with the plain Line, Rectangle and Fill tools (a .draw opened from disk has no history, its layers come out as PNGs); QB64-PE; a screenshot of the running program
+Next: EXPORT, one window for all | Code layers, a first look | Save it as a GIF
 
 ## 11 Make DRAW yours in detail
 
@@ -2500,7 +2500,7 @@ Shows:
 - Settings, PANELS, PANEL SCALE, SET ALL: every panel in one go. SET ALL, AUTO repairs a wrong mix.
 - The Preview window (F4) at its own size beside them.
 - A theme is a folder: colors in THEME.CFG, pictures, sounds, music. Copy one, change a color in a text editor.
-- Ctrl+Shift+F5 loads it again: the new color is there.
+- Pick the copy in Settings, APPEARANCE, THEME. Change the color once more in the editor, Ctrl+Shift+F5: the new color is there
 Result: the same picture in DRAW light, dark, and with one color changed by hand
 Needs: a copied theme folder with one changed line; a filmed run that may write there
 Next: Settings that matter first | Workspaces | Customize the toolbars
@@ -2513,12 +2513,12 @@ Shows:
 - VIEW, PANELS lists every panel. Open SWATCHES.
 - Drag it by its title: a blue box shows where it will land. Drop it on the lower third of Layers: under it.
 - Drop it on the middle instead: a tab. Click the tabs.
-- Drop it in the open: it floats. Double-click its title: it goes back.
+- Drop it in the open: it floats. Drag it back onto Layers: a tab again
 - The grip of the toolbox shows when the mouse rests on its top edge. Drag its inner edge: two columns instead of four.
-- Double-click a title: folded to a strip. Again: open.
+- Double-click the strip with the tabs LAYERS and SWATCHES: folded. Again: open
 - F11: only the picture. F11 again: all as it was. Tab hides the toolbox, Ctrl+L the layers.
 - Ctrl+Shift+L locks it all, good with a pen.
-- Moving a panel made a workspace called CURRENT. VIEW, WORKSPACE, DEFAULT: DRAW as it came.
+- DRAW remembers all this in the workspace you are in. To get DEFAULT back as it came: VIEW, WORKSPACE, CONFIGURE WORKSPACES..., click DEFAULT, AS SHIPPED
 Result: a picture with Layers and Swatches as tabs, a narrow toolbox and a floating Preview
 Needs: any finished small picture
 Next: Workspaces | Customize the toolbars | Themes and sizes
@@ -2532,8 +2532,7 @@ Shows:
 - Ctrl+Shift+W: type SIM, Enter: SIMPLE, for a quiet start.
 - VIEW, WORKSPACE has all of them: PHOTOSHOP, DPAINT, SPRITE, TABLET. A look at three.
 - Shift+F11 shows what a workspace hides. Hidden commands keep their keys.
-- Go to DEFAULT, move two panels, open the Preview: DRAW is now in CURRENT.
-- VIEW, WORKSPACE, SAVE CURRENT LAYOUT AS...: MY DESK.
+- Go to DEFAULT. VIEW, WORKSPACE, SAVE CURRENT LAYOUT AS...: MY DESK. Now move two panels and open the Preview: only MY DESK changes, DEFAULT stays as it was
 - From now on it keeps itself: change a panel, go to DEFAULT, come back: it is still so.
 - Right-click a workflow button, pick MY DESK: one click away.
 - The badge at the right end of the status bar says where you are. A click opens the switcher.
@@ -2553,8 +2552,8 @@ Shows:
 - Drop one on the canvas: it is off.
 - + DIVIDER, SHOW DIVIDERS: groups with a line between them. COLUMNS 2.
 - A command without a picture shows letters of its name; the tooltip says the rest.
-- DONE. It is saved in your workspace, DEFAULT stays as it came. RESET brings the bar's own buttons back.
-- EDIT, CUSTOMIZE CONTROLS...: look for the same command and give it a key.
+- DONE. It is saved in the workspace you are in, so make one of your own first (VIEW, WORKSPACE, SAVE CURRENT LAYOUT AS...). RESET brings the bar's own buttons back
+- EDIT, CUSTOMIZE CONTROLS...: type FLIP HORIZONTAL and give it another key. Only commands that are in this list can have one
 Result: an edit bar with only the eight commands you use, in two neat groups
 Needs: nothing
 Next: Workspaces | Find any command | Move and dock the panels
@@ -2566,13 +2565,13 @@ You will learn: Ten keys for every day | One key, two uses | Change any key | Ke
 Shows:
 - The ten keys as a drawing goes along, each in a bubble: `B`, `F`, `E`, `X`, `[` `]`, `Ctrl+Z`, `Space`, `Tab`, `M`, `Ctrl+S`
 - A tap of `E` takes the Eraser, a held `E` lends it
-- `Edit > CUSTOMIZE CONTROLS...`: type `crop` in FIND; SET, press a free key, OK
-- That key now takes the Crop tool, and the tooltip shows it
+- `Edit > CUSTOMIZE CONTROLS...`: type `flip horizontal` in FIND; SET, press a free key, OK
+- That key now flips the picture, and the menu shows it
 - The window again: a key that is taken; SWAP, TAKE IT or ANOTHER KEY
-- SET also takes a mouse button or the wheel
+- The rows for the mouse: SET there waits for a mouse button, or for a turn of the wheel
 - LOAD PRESET: Aseprite, Photoshop, GIMP, Krita, DeluxePaint ...; CANCEL leaves all as it was
 - EXPORT AS...: the whole list as a PDF or web page
-Result: a small tree drawn with the ten keys, and a key of one's own for the Crop tool
+Result: a small tree drawn with the ten keys, and a key of one's own for Flip Horizontal
 Needs: nothing
 Next: Find any command | Brush, Dot and Freehand
 
@@ -2585,14 +2584,14 @@ Shows:
 - The red box in it is the part on the canvas; drag it to go elsewhere
 - Its wheel zooms by itself; right-click: zoom, background, FOLLOW POINTER as a magnifier
 - `Alt` + click in it takes a color
-- `View > PREVIEW WINDOW`: a picture from a file as a model to draw after
+- `View > PREVIEW WINDOW > FLOATING IMAGE MODE`, then `LOAD IMAGE...` in the same menu: a picture from a file as a model to draw after. `FOLLOW MODE` shows your own picture again
 - The Preview is dragged under the layers and docks
 - `View > PICTURE FULL SCREEN` (or `Num .`): nothing but the picture
 - `H` hides the bar too; the wheel zooms; `Esc` closes
 - A picture with frames plays there, `Left` and `Right` step: a slide show
 Result: the finished picture alone on the whole screen
 Needs: a 128 x 128 picture with one unfinished spot, a reference picture, a small animation
-Next: Zoom and move around | Tiles without seams | the reference image (other part)
+Next: Zoom and move around | A tile that repeats without seams | Trace a photo
 
 ### 11.08 Music and sounds
 
@@ -2604,7 +2603,7 @@ Shows:
 - RANDOM TRACK: only .MOD, only .MID and so on. LOOP TRACK repeats this one.
 - MUSIC VOL UP and DOWN. It starts at 10 %.
 - Tick SOUND FX: tools, fills and menus make a small sound, with a volume of their own.
-- EXPLORE MUSIC... opens the folder: put a tracker module or MIDI file in, it plays with the rest.
+- EXPLORE MUSIC... opens the folder: put a tracker module or MIDI file in, with a name that sorts first (`00 my tune.mod`); it plays with the rest
 - Settings, AUDIO, MIDI SOUNDFONT: a .sf2 file makes MIDI sound like instruments.
 - Draw on to the music: a small cassette.
 Result: a drawn cassette, with a real tune from DRAW's own collection under the film
@@ -2619,7 +2618,7 @@ Shows:
 - VIEW, PANELS, ACTIONS. NEW ACTION: name it STICKER. It is recording now.
 - EFFECTS, STYLIZE, OUTLINE / STROKE, white, THICKNESS 2, OK. Then LAYER FX, DROP SHADOW, OK. STOP.
 - Two steps are in the list, with their values under them.
-- Pick another layer, PLAY: outline and shadow at once. One Ctrl+Z takes both back.
+- Pick another layer, click the row STICKER, PLAY: outline and shadow at once. One Ctrl+Z takes both back
 - Turn a step's box off: only the outline. Turn it on.
 - Turn on a step's dialog box: PLAY stops there with the window and your values in it.
 - Strokes, lines, boxes and fills are recorded too: a border drawn once, played on the next picture.
@@ -2635,7 +2634,7 @@ Old: new   Manual: Ch. 17 "The INSPECTOR", "The HISTORY tab"
 You will learn: Open the inspector|Draw and read along|A row and its shape|Save it as a program
 Shows:
 - The INSPECTOR button in the status bar (or VIEW, PANELS, INSPECTOR): a panel under the canvas. Tab HISTORY.
-- Draw a line: a LINE statement appears. A box: LINE with BF. A circle: CIRCLE. A fill: PAINT.
+- Draw a line: a LINE statement appears. A box: LINE with B, a filled box: BF. A circle: CIRCLE. A fill: PAINT.
 - Point at a row: the canvas shows what it drew. Click it: the picture as it was at that step.
 - Ctrl+Z dims the last row, Ctrl+Y lights it.
 - Build a small house from ten shapes and watch the program grow.
@@ -2644,7 +2643,7 @@ Shows:
 - On other kinds of layers the inspector shows what they are made of: SVG, codes, a shader. One look each.
 Result: a house on the canvas and the same house drawn by its own little program
 Needs: QB64-PE for the last picture (a ready screenshot will do)
-Next: Export as QB64 code | Undo and the history | Code layers
+Next: Your art as a QB64 program | Undo and the history | Code layers, a first look
 
 ### 11.11 Time-lapse of your picture
 
@@ -2663,7 +2662,7 @@ Shows:
 - It is saved in the .draw. SAVE AS asks if the copy keeps it.
 Result: the bird growing from the first stroke, as an endless GIF
 Needs: a .draw of a nearly finished bird, drawn with the recording on (about 80 steps)
-Next: Record a walkthrough | Undo and the history | Animated GIF export
+Next: Record a walkthrough | Undo and the history | Save it as a GIF
 
 ### 11.12 Record a walkthrough
 
@@ -2675,7 +2674,7 @@ Shows:
 - Draw a mushroom. REC, the time, PAUSE and STOP are in the status bar and never in the film.
 - Ctrl+Alt+B: a place for a speech bubble; its words come later.
 - Ctrl+Alt+W again: it stops, and the player opens.
-- Space plays, Left and Right go picture by picture.
+- It plays at once. Space stops it and goes on, Left and Right go picture by picture
 - SHOW: POINTER, KEYS, BUTTONS, PEN: drawn on top, so you can still change them.
 - The picture moves in by itself where you draw, and out again.
 - VIEW, WALKTHROUGH, OPEN... plays an older one; SHOW THE FOLDER shows the files.
@@ -2718,19 +2717,19 @@ Shows:
 - DRAW --capture on a key of your desktop does the same without opening DRAW first.
 Result: a clear three-step picture guide with one name hidden
 Needs: a prepared desktop picture without private things and CAPTURE_COMMAND that copies it to {file}; the walkthrough does not show the moment DRAW is hidden. The TOOLS menu still marks these tools (WIP): decide first if they are ready for a film
-Next: Workspaces | Copy, cut and paste | Text on a picture
+Next: Workspaces | Copy, cut and paste | Write on your picture
 
 ### 11.15 AI pictures, only if you want them
 
 Old: new   Manual: Ch. 21
 You will learn: It is off until you ask|What runs, and where|A picture from words|Fit it to a selection|Paint something out
 Shows:
-- DRAW comes without a word about AI. Settings, GENERAL, ENABLE AI FEATURES brings one menu. Off again: it is all gone.
+- AI is off when DRAW is new: only a dim button in the toolbox. Settings, GENERAL, ENABLE AI FEATURES brings the AI menu and lights the button. Off again: the menu is gone
 - DRAW has no AI of its own: it starts a program you choose, on your computer or not. AI, TOOLS... names it.
 - Select a box in the scene. AI, NEW AI LAYER...: PROMPT, TOOL, STYLE; the size comes from the selection.
 - GENERATE: it works in the background, keep drawing. Ctrl+Alt+K stops it.
 - The result is an ordinary layer with an [AI] mark. Paint over it, shade it, erase in it.
-- Right-click it, REGENERATE: another seed, another picture.
+- Right-click it, REGENERATE: the window with its prompt. RANDOM beside SEED, GENERATE: another picture
 - Lasso a stray thing, AI, PAINT OUT SELECTION: the hole is filled on a new layer.
 - The same prompt and seed give the same picture; they are saved in the .draw.
 Result: a hand-drawn scene with one generated tree, painted over to fit
@@ -2750,4 +2749,4 @@ Shows:
 - HELP > GITHUB and HELP > ISSUE TRACKER: ask, report, help
 Result: a wall of the pictures made in the playlist
 Needs: the result picture of every episode; film it last, and name no number of episodes
-Next: Any episode of the playlist
+Next: A tour of the window
