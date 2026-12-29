@@ -329,6 +329,8 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **BALLDROP, a New Year's ball drop as a code layer** (`SAMPLES/CODE-LAYERS/BALLDROP.md`): countdown, ball, fireworks with a show script, drones that build any SVG logo, a soundtrack. Key CLOCK and it plays; `BALLDROP-DEMO.draw` is keyed already. It also runs on its own and counts down to the real midnight.
 - Fixed: a code layer with a large form lost its last values: DRAW hands over up to 255 now (was 128).
 - Fixed: a code layer running on its own with its form: buttons that set a value did nothing.
+- Fixed: a `.draw` with a code layer, opened away from its source, stopped at *File DRAW-LAYER.BM not found*: DRAW brings that library itself.
+- **The `.draw` samples are in the downloads** (`SAMPLES/`): X-sheet, animation, color cycling, the ball drop demo.
 
 ## 3.0.0
 
