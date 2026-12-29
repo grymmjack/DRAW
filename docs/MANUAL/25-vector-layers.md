@@ -121,7 +121,7 @@ On one page, to print: [Stroke, fill and style](../stroke-fill-cheatsheet.pdf).
 - With objects selected, any colour you pick goes to them: FG to the strokes, BG to the fills.
 - **Fill** (`F`): a click fills an object with BG, a right-click with FG, `Shift`+click colours the stroke. It lays [gradients and patterns from the Drawer](#gradient-and-pattern-bins) too. **Picker** (`I`) takes both colours from an object.
 - **`Ctrl+Shift+Wheel` over a stroke** changes its width, a pixel a tick, with any tool. Down to 0 it is NONE; up again it comes back. Over the outline of an object without a stroke it starts one, in FG. Over one of several selected objects, all of them change. Everywhere else the keys do what they always did.
-- **VECT → FILL AND STROKE**, or a right-click on the Direct Select button (the white arrow) in the toolbox, opens the panel with everything: colours, gradient stops, width, ends, joins, dashes, corners, opacity. Only the value you change goes to the selected objects; the rest of their styles stay.
+- **VECT → FILL AND STROKE**, or a right-click on the Direct Select button (the white arrow) in the toolbox, shows or hides the panel with everything (it is there from the start, in LAYER PROPERTIES): colours, gradient stops, width, ends, joins, dashes, corners, opacity. Only the value you change goes to the selected objects; the rest of their styles stay.
 - `Ctrl+Shift+C` / `Ctrl+Shift+V` **copy and paste a style**. It is CSS text, so it can also come from or go to a web page.
 - A closed shape's stroke lies **on the outline, outside or inside** it: ALIGN in the panel, or **VECT → STROKE**. An open line keeps the setting until you close it. With hard pixels every side is equally thick: WIDTH 1 OUTSIDE is the ring of pixels just around the shape, INSIDE the shape's own edge pixels.
 - **VECT → STYLE → SET DEFAULT FROM SELECTION** makes new objects in this document look like the selected one. **SAVE DEFAULT AS GLOBAL** does it for all documents.
@@ -348,7 +348,7 @@ In a document with frames the panel has keys. **KEY HERE** remembers the selecte
 
 ### What comes out
 
-- **SHEET...** draws the scene from 4, 8 or 16 sides side by side into a sprite sheet.
+- **SHEET...** draws the scene from 4, 8 or 16 sides and saves a sprite sheet as a PNG, four pictures to a row.
 - **RASTERIZE** makes a plain picture layer, **TEXTMODE...** opens the converter for ANSI, ASCII and PETSCII.
 - Any export shows the layer as you see it. On the command line: `./DRAW.run --model ship.obj --3d-set VIEW=iso --3d-set BANDS=3 --export ship.png`.
 

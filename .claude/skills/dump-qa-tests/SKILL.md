@@ -6,6 +6,11 @@ DRAW QA suite: every test grouped by category, with how many times it actually
 ran, how many passed / failed, when it last ran, its last result, and when it
 last passed / failed.
 
+**Out of date since 2026-08-12:** the harness moved out of this repo and writes its logs to
+`~/git/qa-harness/results/`, so this parser sees nothing newer and calls ~1000 tests "never run".
+For where things stand use `./DEV/qa-stats.sh` (runs, `new`, `test NAME`, `flaky`, `trend`) and
+`./DEV/qa-dash.sh --once`. What follows is for the history before that day.
+
 ## What it does
 
 Runs the bundled parser, which cross-references `QA/tests/*.sh` (the current test

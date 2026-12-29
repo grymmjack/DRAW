@@ -118,7 +118,7 @@ The pointer turns into a ↔ arrow over the edge. The panel snaps as you drag:
 
 When you let go, the new size is saved:
 - **In a workspace:** into that workspace. A built-in gets your own copy, which **RESET** in the configurator removes.
-- **In Default:** DRAW switches to the **Current** workspace and keeps it there (see [The Current workspace](#the-current-workspace)). Default itself keeps the stock layout.
+  That goes for **Default** too: it is a workspace like the others (see [Getting the stock layout back](#getting-the-stock-layout-back)).
 
 Everything in the toolbox column follows its width:
 - **Toolbox buttons:** more columns are added when the buttons don't fit the window height. A 1-column toolbox of 28 tools in a short window becomes 2 columns.
@@ -152,7 +152,7 @@ Pressure and Browser windows.
 | **Drag a tab strip past its tabs** | Moves the whole group (every tab) |
 | **Click the chevron**, or **double-click a title** | Collapses the slot to its title strip; its height goes to the others |
 | **Click a collapsed title** | Opens it again (click one of its tabs to open on that tab) |
-| **Double-click a floating panel's title** | Docks it back where it was |
+| **Double-click a floating panel's title** | Docks it back where it was (the panels of the dock; Swatches and other plain floating windows stay) |
 | **Drag a floating panel's right or bottom edge, or its corner** | Resizes it; a bar adds icon columns as it gets wider |
 | **Right-click a handle** | Move to Left Edge / Move to Right Edge, Dock Along the Top / Bottom, Collapse to Title / Expand, Float / Dock Back, Reset Arrangement, and Scale (Auto or 1×–8×) on the Animation, Color Mixer, color picker, 3D Color Space, Pen Control, Swatches and Text Bar panels; **Close** on every panel but the Text Bar |
 | **Click a panel's [x]** | Closes it: a floating panel has one at the right end of its title bar or grip, a tabbed or collapsed slot at the end of its title strip (it closes the tab showing). It turns red under the pointer, like the Color Mixer's. **View → Panels** brings any panel back (Organizer and Drawer are there for that too) |
@@ -232,39 +232,25 @@ your arrangement; widen the window and they come back.
 with each panel docked on its own usual side.
 
 Arrangements save like widths: into the active workspace (a built-in gets your
-copy). **Default always keeps the stock layout**: the first time you move, dock,
-float or resize a panel there, DRAW keeps the layout in the **Current** workspace
-and switches to it - nothing to name (see
-[The Current workspace](#the-current-workspace)). Switching tabs or collapsing a
-slot in Default is not saved.
-Set `STOCK_DEFAULT_LAYOUT=0` in `DRAW.cfg` to have Default keep your changes
-(`DOCK_*` keys) instead. In a workspace file arrangements are the `[DOCK]` and
-`[FLOAT]` sections (see [Workspace files](#workspace-files)).
+copy). In a workspace file they are the `[DOCK]` and `[FLOAT]` sections (see
+[Workspace files](#workspace-files)).
 
-### The Current workspace
+### Getting the stock layout back
 
-**Current** is always listed right under **Default** in **View → Workspace ▸**
-and the switcher. It is where changes made in Default go: move, dock, float or
-resize a panel, change a column count or customize the toolbars while in Default,
-and DRAW switches to Current with the change in it. Default itself never changes,
-so you can always go back to the stock layout and return to Current later. Once
-you are in Current, every change is saved into it straight away
-(`current.workspace` in your workspaces folder).
+**Default** is a workspace too: move, dock, float or resize a panel in it, or
+customize its toolbars, and your own copy of Default keeps the change. To go
+back to how DRAW came: **View → Workspace → Configure Workspaces…**, pick
+**DEFAULT**, press **AS SHIPPED**.
 
-**On exit**, if Current is the workspace you are in and it changed during the
-session, DRAW offers to keep it under a name (SAVE YOUR WORKSPACE):
+To keep Default as it is, make a workspace of your own first: **View → Workspace →
+Save Current Layout As…**. Your changes then go into that one.
 
-- **SAVE** keeps it under the **NAME** you type, then DRAW quits. If the name is
-  taken by one of yours, SAVE asks you to press it again to replace it.
-- **DON'T SAVE** quits. Current is kept either way.
-- **BACK TO DRAW** (or `Esc`): DRAW does not quit.
-- **DRAW STARTS IN IT FROM NOW ON** (ticked): the saved workspace is the one DRAW
-  opens with. Without it, DRAW starts in Current, as you left it.
-- **DON'T ASK ME AGAIN** turns the question off (`WORKSPACE_SAVE_PROMPT=0` in
-  `DRAW.cfg`).
-
-You can switch to any workspace and come back to yours later. "Current" and
-"Default" are reserved names.
+**Current** in the workspace list is for the plain Default
+(`WORKSPACE_HOME=default` in `DRAW.cfg`). That one always keeps the stock layout:
+a change made in it goes into Current, DRAW switches there, and on exit it offers
+to keep Current under a name (`WORKSPACE_SAVE_PROMPT=0` turns the question off,
+`STOCK_DEFAULT_LAYOUT=0` lets the plain Default keep your changes itself).
+"Current" and "Default" are reserved names.
 
 **A workspace remembers its whole layout.** Inside a workspace, everything you
 change about the panels is saved into that workspace straight away, whether
@@ -325,8 +311,8 @@ buttons and menus exist, the keys, and the starting options.
   are changes: SAVE, DON'T SAVE or STAY HERE.
 
 Editing a built-in and saving makes **your own copy** in your workspaces
-folder. It wins over the built-in until you press AS SHIPPED. Default is not editable,
-since it means "no overlay": DUPLICATE it to start one of your own.
+folder. It wins over the built-in until you press AS SHIPPED. The plain Default
+is not editable, since it means "no overlay": DUPLICATE it to start one of your own.
 
 ### Customizing toolbars
 
@@ -385,12 +371,11 @@ Toolbars is showing, the toolbox and bars don't run anything when clicked:
 Close the window and the buttons work normally again.
 
 **Changes are saved into a workspace**, never into `DRAW.cfg`:
-- In a workspace, every change is saved into it at once. A built-in workspace
-  gets your own copy. The window shows **SAVES TO:** and the workspace name.
-- In Default, the first change goes into the **Current** workspace (Default plus
-  your layout and the change), which DRAW switches to - nothing to name.
+- Every change is saved at once into the workspace you are in, **Default** too. A
+  built-in workspace gets your own copy. The window shows **SAVES TO:** and the workspace name.
 
-Switching back to Default puts the stock toolbox and bars back.
+**AS SHIPPED** in **Configure Workspaces…** puts a built-in workspace's own
+toolbox and bars back.
 
 **The same buttons in every workspace.** View → Workspace → **Same Buttons in
 Every Workspace** (also in the command palette) takes the toolbox, edit bar,

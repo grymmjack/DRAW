@@ -1,6 +1,6 @@
 # 3D layers
 
-Spec: Rick's Claude Doc "3D layer" (2026-12-22), read 2026-12-23. Branch `layer-3d`.
+Spec: Rick's Claude Doc "3D layer" (2026-12-22), read 2026-12-23. Status: **built**, branch `layer-3d` is in main.
 A staging tool, not a modeler: models come in, are placed, lit and seen by a camera, and come out as pixel art.
 
 ## What it is

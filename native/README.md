@@ -1,51 +1,43 @@
-# native/ — C++ hot kernels (compiled at -O3)
+# native/: the C++ parts
 
-DRAW's whole QB64→C++ program is one translation unit compiled at **`-O0`** (QB64-PE's
-default; see the ~5-min build discussion). Pixel-hot inner loops pay for that on every
-run. This directory holds small, header-only C++ kernels pulled out of the `-O0` TU so
-they can be compiled at `-O3` independently, via `DECLARE LIBRARY`.
+QB64-PE compiles DRAW's program without C++ optimisation unless its `OptimizeCppProgram` setting
+is on (off by default), so a loop over every pixel is slow in BASIC. This folder holds the C++
+that BASIC calls through `DECLARE LIBRARY`:
 
-## How it works
+- **Kernels**: blur, blend, scaling, effects, dithers. `COVERAGE.md` lists the ones moved over
+  from BASIC and what each gained.
+- **Whole parts of DRAW**: retro formats (`retro_*.h`), teletext, sixel, RIP, vectors
+  (`vector_*.h`), 3D (`r3d.h`), shaders, walkthroughs, video, text art conversion ...
+- **The system**: files, processes, the display, the console.
+- `mypaint/`: libmypaint, vendored. Change it only through its patch script
+  ([DEV/UPSTREAM.md](../DEV/UPSTREAM.md)).
+- `build_info_gen.h` is written by `DEV/build-info.sh` and not in git.
 
-- Each kernel is a **header-only** `.h` with an `extern "C"` entry point wrapped in
-  `#pragma GCC push_options` / `optimize("O3")` / `pop_options`.
-- The BASIC side declares it inside the calling FUNCTION:
+Everything but libmypaint is header-only, and a file's first lines say what it is and which BASIC
+module uses it. Most larger parts have a test without DRAW: `DEV/*/unit.cpp`, with its compile
+line at the top.
+
+## Writing one
+
+- For `-O3` in an unoptimised program, wrap the code in `#pragma GCC push_options`,
+  `#pragma GCC optimize ("O3")`, `#pragma GCC pop_options`, with an `extern "C"` function as the
+  entry.
+- The BASIC side:
   ```qb64
-  DECLARE LIBRARY "../native/blur_kernel"   ' path is relative to the .BM file, not repo root
+  DECLARE LIBRARY "../native/blur_kernel"
       SUB gj_box_blur (BYVAL dst AS _OFFSET, BYVAL src AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG, BYVAL radius AS LONG)
   END DECLARE
   ```
-- **Path resolution gotcha (verified empirically):** QB64-PE resolves the `DECLARE
-  LIBRARY` path relative to the **directory of the file containing the DECLARE**, NOT the
-  main .BAS or the build CWD. `GJ_IMGADJ_Blur` lives in `GUI/IMGADJ.BM`, so the path is
-  `../native/blur_kernel` (`GUI/` → repo root → `native/`). A path relative to repo root
-  (`./native/...`) fails with "LIBRARY not found" from an included .BM.
-- **`_OFFSET` arrives as `intptr_t`** (QB64's `ptrszint`). C++ won't implicitly convert
-  that to `uint32_t*`, so the kernel signature takes `intptr_t` and casts inside:
-  `uint32_t *dst = reinterpret_cast<uint32_t*>(dst_);`
-- QB64 32-bit pixels are **ARGB**: `_RED32=(p>>16)&0xFF`, `_GREEN32=(p>>8)&0xFF`,
-  `_BLUE32=p&0xFF`, and `_RGB32(r,g,b)` = `0xFF000000 | (r<<16) | (g<<8) | b`.
+- **The path is relative to the file with the DECLARE**, not to DRAW.BAS or the folder you
+  compile in: `GUI/IMGADJ.BM` needs `../native/...`. `./native/...` there fails with "LIBRARY not
+  found".
+- **`_OFFSET` arrives as `intptr_t`.** C++ won't turn that into a pointer by itself: take
+  `intptr_t` and cast inside, `reinterpret_cast<uint32_t*>(dst_)`.
+- **Pixels are ARGB**: `0xFF000000 | (r << 16) | (g << 8) | b` is `_RGB32(r, g, b)`.
+- **[macOS]** clang ignores the GCC optimise pragma. The kernel is still right, and still faster
+  than BASIC (no `_MEMGET` call a pixel), but not vectorised.
 
-## Cross-platform note
+## What it is worth
 
-- **Linux / Windows (MinGW):** g++ honors `#pragma GCC optimize("O3")` → full win.
-- **macOS (clang):** clang ignores the GCC optimize pragma, so the kernel compiles at the
-  program's `-O0`. It is **still correct and still faster** than the BASIC path (no
-  `_MEMGET` per-pixel call overhead, raw pointer deref), just not vectorized. For a
-  guaranteed `-O3` on macOS too, the kernel would need to be precompiled to a `.o`/`.a`
-  and linked via `DECLARE STATIC LIBRARY` (heavier build integration; not needed yet).
-
-## Measured — blur_kernel.h (box blur)
-
-Benchmark `bench_blur.bas` (repo root), 1280×720, radius 6, Linux/g++:
-
-| | time |
-|---|---|
-| BASIC `-O0` (former inline loop) | 828 ms |
-| C++ `-O3` (`gj_box_blur`) | 45 ms |
-| **Speedup** | **18.4×** |
-| Pixel diff vs BASIC reference | **0 mismatches (bit-identical)** |
-
-Compile-time cost: +38 lines / 1.7 KB in the `-O0` TU — negligible.
-
-To re-run: `qb64pe -w -x -o bench_blur bench_blur.bas && ./bench_blur`
+The box blur (`blur_kernel.h`), 1280 x 720, radius 6, [Linux] g++: 828 ms in BASIC, 45 ms in C++,
+18 times as fast and the same to the pixel. The benchmarks are `DEV/bench_*.bas`.

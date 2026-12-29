@@ -1,45 +1,21 @@
 # DRAW — Shortcuts (Keyboard + Mouse)
 
-> The single, canonical reference for every keyboard and mouse input in DRAW.
-> This supersedes the old `CHEATSHEET.md`.
->
-> **Visual version:** <https://grymmjack.github.io/DRAW/cheatsheet.html> — an interactive
-> full-keyboard cheatsheet of the default bindings (hold Shift / Ctrl / Alt to switch layers,
-> hover a key for everything it does, mouse diagram, searchable list). Source:
-> [`docs/cheatsheet.html`](docs/cheatsheet.html), published by GitHub Pages from `main`.
->
-> **Status:** hand-authored and **reconciled against a source-level extraction** of the
-> input tables (`INPUT/KEYBOARD.BM`, `INPUT/MOUSE.BM`, `INPUTS_register_all`, `CMD_init`,
-> `MENUBAR`). Once the input registry is complete (Phase 1), this file becomes generated
-> via `--dump-shortcuts`, so it can never drift. Full audit of registry coverage & gaps:
-> `PLANS/SHORTCUTS-INVENTORY.md`. Plan: `PLANS/CUSTOMIZABLE-SHORTCUTS.md`.
-
----
+Every key and mouse action in DRAW. On a picture of a keyboard: the
+[interactive cheatsheet](https://grymmjack.github.io/DRAW/cheatsheet.html). In DRAW, press `?` to find a command and its
+key. To change keys: **Edit → Customize Controls**.
 
 ## How to read this
 
-**Modifier notation**
-
-| Token | Meaning |
+| Written | Means |
 |-------|---------|
-| **`Primary`** | The platform command modifier. **Ctrl** on Windows/Linux; **⌘ Cmd** on macOS *(planned — see note)*. Written as `Ctrl` throughout today because QB64-PE does not yet expose ⌘ on macOS, so DRAW uses Ctrl on all platforms. |
-| `Ctrl` `Shift` `Alt` | Standard modifiers, held while pressing/clicking. |
-| `Hold X + …` | A **hold-key chord**: hold a *non-modifier* key (e.g. `F`, `E`, `W`, `G`, `L`, `R`, `Space`) and then click/press/drag. Easy to miss — see [Hold-Key Chords](#hold-key-chords). |
-| `A + B` | Press A and B together. |
-| `A, B` | Press A, then B (sequence). |
+| `Ctrl` `Shift` `Alt` | Held while you press or click. The same on every system: on macOS it is `Ctrl` too, not ⌘, and `Alt` is ⌥ Option (more: [notes for Mac users](INSTALL/MAC-USERS-README.md)) |
+| `Hold X + …` | Hold a letter key, then click, press or drag: see [Hold-Key Chords](#hold-key-chords) |
+| `A + B` · `A, B` | Together · one after the other |
+| `L-Click` `R-Click` `M-Click` | Left, right, middle button |
+| `Dbl-Click` `Drag` `Wheel` | Double-click, press and move, scroll |
 
-> **macOS note.** QB64-PE does not detect the ⌘ Command key on macOS, so DRAW maps
-> the `Primary` modifier to **Ctrl** on every platform today. `Ctrl+Click` is also
-> converted to right-click by macOS — DRAW compensates (e.g. it still sets the symmetry
-> center). See `MAC-USERS-README.md`. A future logical-`Primary` mapping (⌘ on macOS) is
-> tracked in the customizable-shortcuts plan and depends on toolchain support.
-
-**Mouse notation:** `L-Click` (left), `R-Click` (right), `M-Click` (middle),
-`Wheel` (scroll), `Drag`, `Dbl-Click`. Region matters — the same button does different
-things over the canvas vs. a panel; see [Mouse Reference](#mouse-reference).
-
-**Context:** some bindings only fire in a context (text editing, a transform overlay,
-Palette-Ops mode, over a specific panel). Context is noted in the row or section.
+The same button does different things over the canvas and over a panel, and some keys only work in one place: the
+section or the row says so.
 
 ---
 
@@ -59,15 +35,18 @@ Palette-Ops mode, over a specific panel). Context is noted in the row or section
 12. [Brush · Custom Brush · Spray](#brush--custom-brush--spray)
 13. [Transform · Move](#transform--move)
 14. [Image · Adjustments · Effects · CRT · AA](#image--adjustments--effects--crt--aa)
-15. [Panels · Docking](#panels--docking) · [Workspaces · Capture · Annotate](#workspaces--capture--annotate)
+15. [Panels · Docking](#panels--docking)
 16. [Animation](#animation)
 17. [Audio · Music](#audio--music)
 18. [Drag & Drop · Image Import](#drag--drop--image-import)
 19. [Menu Bar · Command Palette](#menu-bar--command-palette)
 20. [Mouse Reference](#mouse-reference)
 21. [Hold-Key Chords](#hold-key-chords)
-22. [Command Line](#command-line)
-23. [Appendix: internal behaviors](#appendix-internal-behaviors)
+22. [Workspaces · Capture · Annotate](#workspaces--capture--annotate)
+23. [Command Line](#command-line)
+24. [Pixel Art Analyzer](#pixel-art-analyzer)
+25. [Panels that hide by themselves](#panels-that-hide-by-themselves)
+26. [Generated binding index](#generated-binding-index)
 
 ---
 
@@ -79,8 +58,6 @@ Palette-Ops mode, over a specific panel). Context is noted in the row or section
 | `Ctrl+,` | Open Settings dialog |
 | `Alt` (tap & release) | Open/close the menu bar |
 | `Alt+X` | Exit DRAW (prompts if unsaved) |
-| `Ctrl+Z` | Undo |
-| `Ctrl+Y` | Redo |
 | `Ctrl+Alt+N` | New Window — another isolated DRAW instance *(Settings → General → Allow Multiple Instances)* |
 | `Ctrl+Alt+K` | Cancel the running AI generation (aborts the batch) *(AI enabled)* |
 
@@ -802,7 +779,7 @@ L-Click spray FG · R-Click spray BG · `Shift` constrain axis · brush size set
 ## Panels · Docking
 
 ### Docking
-Panels move by dragging their title / handle into the dock tree (left, right, stacks, tabs, floating). The old `Ctrl+Shift+Click` side swap and View → Layout menu were removed in favor of docking.
+Panels move by dragging their title / handle into the dock tree (left, right, stacks, tabs, floating).
 
 **Arranging panels** — the *handle* is a panel's title strip, the layers header, or the thin grip that appears when you hover the top edge of the toolbox, organizer, drawer or a bar (the text tool's bar too).
 
@@ -835,7 +812,7 @@ Panels move by dragging their title / handle into the dock tree (left, right, st
 Arrangements save to the active workspace (or `DRAW.cfg` in Default); a workspace keeps them in `[DOCK]` / `[FLOAT]`.
 
 ### Customize Toolbars (View → Customize Toolbars…)
-Edits the toolbox, edit bar, advanced bar, PANELS bar and I/O bar: any tool or command, in any order, on any of them. Changes save into the active workspace (Default switches to Current).
+Edits the toolbox, edit bar, advanced bar, PANELS bar and I/O bar: any tool or command, in any order, on any of them. Changes save into the active workspace (Default too: its own copy).
 
 | Input | Action |
 | --- | --- |
@@ -876,7 +853,7 @@ One way to set a number in every panel, bar and Settings tab that has a slider o
 | `Dbl-Click` | Reset to the default | Type a value (`Enter` sets, `Esc` cancels) |
 | `L-Click` / `L-Drag` | Set it where you click / drag | — |
 
-Not yet on: the text bar (its wheel steps its dropdowns), the Color Mixer and 3D Color Space (middle-drag spins the solid), the Advanced Color Picker's quantize bar, the animation widget bar, the Resize and image-adjust dialogs.
+Not on: the text bar (its wheel steps its dropdowns), the Color Mixer and 3D Color Space (middle-drag spins the solid), the Advanced Color Picker's quantize bar, the animation widget bar, the Resize and image-adjust dialogs.
 
 ### MyPaint Brush Settings (View → Panels → MyPaint Brush Settings)
 A dock panel like Pen Control for the MyPaint brush in use: **SIZE** (the brush size; on top of the brush's own radius when Size From Brush Size is off), **OPAQUE**, **SHARP** (hardness), **GAIN** (pressure gain), **PIGMENT** (spectral paint mixing), **SMOOTH** (slow tracking), **PRESSURE** (what the mouse paints with; a pen uses its own) and **TWIST** (barrel rotation, for brushes that read it). OPAQUE…SMOOTH change the loaded brush until another is picked; **RESET** puts every setting back to the brush as made, **SAVE** writes the brush with them as a `.myb` in My Brushes. A sample stroke shows the brush as set. A yellow name = changed: `Dbl L-Click` it for the brush's own value. `Click` a number to type, `Enter` when done. **SHOW IT ALONG THE BOTTOM** / **IN A COLUMN** moves it.
@@ -928,10 +905,9 @@ Shows Frame, Onion Skin Tint, Clip Strokes...) show unchecked there and come bac
 | `Num .` (no frames) | Modem Preview: text art, RIP and teletext layers or a 640 x 350 picture coming in at a modem's speed. Inside: `Space` play · pause, `←` / `→` one command, `Home` / `End`, `↑` / `↓` speed, `Z` compression, `L` loop, `W` whole, `C` code, `E` stop here and edit, `X` export, `M` back to the frames, `Wheel` zoom, `M-Drag` pan, `Esc` / `Num .` close |
 | `Ctrl+Z` / `Ctrl+Y` | Every frame operation, frame size / gutter / margin and FPS / hold change is one undo step |
 
-Main-row digits keep setting opacity; `Alt+Home` / `Alt+End` no longer flip.
+The digits above the letters still set the paint opacity.
 
-**ANIM menu** (since the personas work it fits on one screen: the everyday items on top, the
-rest in flyouts):
+**ANIM menu:**
 
 - **Top level:** Animation Panel · First / Previous / Next / Last Frame · Play · AnimPaint ·
   Soundtrack... (a WAV / OGG / MP3 / FLAC / MIDI that plays with the frames; see Soundtrack
@@ -1354,16 +1330,7 @@ Type to filter (subsequence/fuzzy) · `↑`/`↓` navigate · `Enter` execute ·
 
 ## Mouse Reference
 
-### Canvas (general)
-| Trigger | Action |
-|---------|--------|
-| `L-Click`/`Drag` | Draw/select with FG (tool-dependent) |
-| `R-Click` | Draw with BG (Brush/Dot/Line/Rect/Ellipse/Fill/Spray) |
-| `M-Click + Drag` | Pan |
-| `Dbl M-Click` | Reset zoom & pan |
-| `Wheel` | Zoom |
-| `Space + L-Drag` | Pan |
-| `Ctrl+L-Click` | Set symmetry center |
+Drawing with the two buttons: [Tools](#tools). Zoom and pan: [Zoom & pan](#zoom--pan). Panels: [Panels · Docking](#panels--docking).
 
 ### Rebindable mouse controls (Customize Controls)
 Open **Customize Controls** (command palette → "customize controls") and look under
@@ -1389,8 +1356,7 @@ every default.
 brush size by default, and is fully rebindable — **SET** on a tilt row, then *tilt the
 wheel* to capture the direction. DRAW reads the tilt from `_WHEEL(4)` on a typical mouse;
 if yours differs, set `MOUSE_TILT_WHEEL` (see `--options-list`) to the right wheel index
-(`0` disables tilt). *(Vertical-wheel zoom / brush-size and Alt-pick / Ctrl-symmetry
-rebinding are not yet exposed.)*
+(`0` disables tilt). The up / down wheel can be changed the same way; `Alt` to pick and `Ctrl` for the symmetry center can not.
 
 ### Per-tool (canvas)
 | Tool | Mouse |
@@ -1398,11 +1364,8 @@ rebinding are not yet exposed.)*
 | Zoom | L-Click in · **R-Click out** · `Alt`+L-Click out (if your WM doesn't grab Alt+click) · L-Drag zoom-to-region |
 | Picker | L/R-Click pick FG/BG · `Alt`+L/R-Click temporary pick (returns tool on Alt release) |
 | Dot | `Shift`+R-Click line from last point |
-| Marquee | drag handles resize · drag inside move · `Shift`/`Alt`/`Shift+Alt`+Drag add/subtract/intersect |
 | Move | drag handles scale · drag inside move · `Shift`+Click pick topmost layer |
 | Bezier | Click corner anchor · Click+Drag smooth anchor · `Backspace` remove last · `Enter` commit · `Esc` cancel · `` ` `` handles |
-
-*(Layer panel, palette, drawer, preview, browser, toolbar mouse: see their sections above.)*
 
 ### Toolbar button extras
 Text: L=VGA, R=Tiny5, M=load custom font. Open: L=open project, R=import image. Pan: M/Dbl-Click resets zoom+pan. Dot: Dbl-L-Click clears custom brush.
@@ -1418,7 +1381,7 @@ Hold a **non-modifier** key, then click/press/drag. Easy to miss:
 | `F` | L/R-Click | Global fill (contiguous) with FG / BG across all visible layers |
 | `Shift+F` | L/R-Click | Replace-all global fill (FG / BG) |
 | `W` or `G` (Fill tool) | L/R-Click | The same global fill (`Shift` = replace-all); a `W` tap with the Fill tool still picks the Magic Wand, on release |
-| `E` | Click | Flood-erase contiguous pixels to transparent |
+| `E` (Magic Wand) | Click | Flood-erase contiguous pixels to transparent |
 | `E` | (as a tool) | Hold to erase, release to restore previous tool |
 | `W` | Click | Magic-wand: that color everywhere on the layer (`Shift+W`: on all visible layers) |
 | `G` | Arrow | Resize grid width/height independently |
@@ -1481,23 +1444,8 @@ Frame + X-sheet, Animation panel + Drawer, Move tool, every menu.
 
 ## Command Line
 
-```bash
-./DRAW.run project.draw            # open a project
-./DRAW.run image.png               # load an image (import flow if larger than canvas)
-./DRAW.run --config DRAW.linux.cfg # specific config (-c)
-./DRAW.run --config-upgrade        # reconcile cfg with new defaults
-./DRAW.run --reset-defaults        # restore factory cfg
-./DRAW.run --options-list          # print every config option + default, then exit
-./DRAW.run --option KEY=VALUE      # override any config key for this run (repeatable; never saved)
-./DRAW.run --workspace annotate    # start in a workspace for this run
-./DRAW.run --workspaces            # list workspaces, then exit
-./DRAW.run logo.svg --export x.png # open vector art (.svg .rip), write .svg .pdf .eps .rip too
-./DRAW.run --export-slices DIR     # every slice of the document, in its own format
-./DRAW.run --thumbnail IN OUT.png  # one small picture, no window (--size N, default 256)
-./DRAW.run --capture               # capture the screen (hands off to a running DRAW)
-```
-
-Config priority: `--config` > OS-specific (`DRAW.macOS/linux/windows.cfg`) > `DRAW.cfg`.
+`DRAW --help` lists every option, `DRAW --options-list` every setting. The common ones are in the
+[README](README.MD#command-line).
 
 ---
 
@@ -1519,27 +1467,22 @@ In the Pixel Art Analyzer's window (Help → Pixel Art Analyzer):
 
 ---
 
-## Appendix: internal behaviors
+## Panels that hide by themselves
 
-These are behaviors rather than user shortcuts, kept out of the tables above:
-
-- **Auto-hide:** UI panels hide while a tool is actively dragged over them; `Tab`/`F10`/`F11` manual toggles stay hidden until manually shown.
-- **Drag thresholds:** zoom-to-region needs an 8px drag; layer-panel drag shows a blue drop indicator; browser drag-to-canvas starts image import.
-- **Toolbar clicks** change the tool but do not draw on the canvas.
-- **macOS:** `Ctrl+Click` → right-click (DRAW compensates for symmetry center); ⌘ not detected by QB64-PE (see `MAC-USERS-README.md`).
+A panel hides while you draw over it and comes back after. One you hid with `Tab`, `F10` or `F11` stays hidden until
+you show it. A click in the toolbox never draws on the canvas under it.
 
 ---
 
 ## Generated binding index
 
-> **Auto-generated** from the live input registry by `DRAW --dump-shortcuts`
-> (regenerate with `DEV/tools/gen-shortcuts.sh`). Everything between the `BINDINGS` markers
-> is machine-written — to change it, edit the registry (`INPUT/INPUT.BM` → `INPUTS_register_all`),
-> not this file. The curated sections above stay hand-authored (the "augment" model).
+> What the program itself has registered, written by `DEV/tools/gen-shortcuts.sh` (from `DRAW --dump-shortcuts`).
+> Don't edit between the `BINDINGS` markers: change `INPUTS_register_all` in `INPUT/INPUT.BM` and run the script.
+> The sections above are written by hand.
 >
-> **Dispatch:** `central` = fired by the input dispatcher; `queried` = read live by its owner
-> (TEXTMODE's keys: `TM_hot%`) - both rebind in Customize Controls; `legacy` = a hard-wired
-> handler still owns the key (shown for reference).
+> **Dispatch** is for developers: `central` = the input dispatcher runs it; `queried` = its owner reads it live
+> (TEXTMODE's keys: `TM_hot%`); both can be changed in Customize Controls. `legacy` = other code runs it, and most of
+> those are only listed.
 
 <!-- BINDINGS:START -->
 <!-- GENERATED by `DRAW --dump-shortcuts` from the input registry (420 bindings).
@@ -2045,10 +1988,3 @@ These are behaviors rather than user shortcuts, kept out of the tables above:
 
 
 <!-- BINDINGS:END -->
-
----
-
-<!-- Reconciled against source extraction (agents over KEYBOARD.BM / MOUSE.BM / INPUTS_register_all /
-     CMD_init / MENUBAR). Registry coverage + gap audit: PLANS/SHORTCUTS-INVENTORY.md.
-     A handful of UNCERTAIN keycode/collision items are listed there for manual confirm in Phase 1.
-     The "Generated binding index" section below is spliced by DEV/tools/gen-shortcuts.sh from --dump-shortcuts. -->

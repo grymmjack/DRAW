@@ -1,5 +1,7 @@
 # DRAW — Keyboard Input Inventory (code-derived)
 
+> **Snapshot of August 2026.** Line numbers and counts are out of date. What still holds is in `.claude/instructions/input-system.md` and `draw-zorder.md`.
+
 Exhaustive inventory of every keyboard behavior in DRAW, derived from source logic
 (not comments-as-spec). Two dispatch paths coexist during the input re-architecture:
 

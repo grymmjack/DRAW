@@ -189,7 +189,7 @@ SUCCESS: /home/grymmjack/git/DRAW/PLANS/diagrams/DRAW-feature-mindmap.xmind
 Optionally verify the internal structure:
 
 ```bash
-cd /tmp && rm -rf xmind-verify && mkdir xmind-verify && cd xmind-verify && \
+cd "$(mktemp -d <scratchpad>/xmind-XXXX)" && \
 unzip -q /path/to/output.xmind && \
 python3 -c "
 import json

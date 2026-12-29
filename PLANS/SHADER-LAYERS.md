@@ -1,6 +1,6 @@
 # Shader layers + live effects
 
-Spec: Rick's Claude Doc "Shader layers + live effects" (2026-12-22), read 2026-12-23. Branch `shader-layers`.
+Spec: Rick's Claude Doc "Shader layers + live effects" (2026-12-22), read 2026-12-23. Status: **built**, branch `shader-layers` is in main.
 Shaders for things that move or react to what is under them; code layers for programs. Both also work as effects
 that stay changeable on any layer.
 

@@ -33,7 +33,7 @@ The overlay supports five modes; switch between them with the menu bar items and
 
 1. **Scale** — drag handles. `Shift` locks aspect ratio.
 2. **Rotate** — drag *outside* the bounding box. `Shift` snaps to 15° increments; `Ctrl` snaps by the angle snap setup (Settings: **Snap Degrees**, or **Pixel Art Angles** - the same angles `Ctrl+Shift` lines use).
-3. **Shear** — drag the box edges to skew.
+3. **Shear** — drag a corner: the whole top or bottom edge slides along.
 4. **Distort** — drag each corner independently.
 5. **Perspective** — drag a corner. `Shift` moves the other corner of the same top / bottom edge the opposite way.
 

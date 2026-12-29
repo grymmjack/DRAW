@@ -1,6 +1,6 @@
 # Clip layers - design note
 
-Status: **agreed, phase 1 in progress** (2026-11-12). Item 3 of the Round 3 handoff
+Status: **built**, keyframe lanes too (`PLANS/KEYFRAME-LANES.md`); agreed 2026-11-12. Item 3 of the Round 3 handoff
 (PLANS/ANIMATION.md, "Round 3"). Rick picked "clip layer" over the other options and answered the
 five questions (see "Decisions" at the end); this note is the build plan.
 

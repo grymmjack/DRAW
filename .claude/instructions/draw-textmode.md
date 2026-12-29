@@ -1,8 +1,8 @@
 # TEXTMODE ART — cell-grid text layers (implementation guide)
 
-Spec: `TEXTMODE ART.md` (Rick). Plan + decisions: `PLANS/TEXTMODE-ART.md`. States:
-`PLANS/diagrams/TOOLS/TEXTMODE-STATES.DOT`. QA: `QA/tests/textmode-art.sh`, unit
-`QA/unit/textmode-unit.bas`.
+Plan + decisions: `PLANS/TEXTMODE-ART.md`. States: `PLANS/diagrams/TOOLS/TEXTMODE-STATES.DOT`. QA:
+`QA/tests/textmode-art.sh`, unit `QA/unit/textmode-unit.bas`. UNICODE layers: `PLANS/RETRO-LAYERS.md`.
+
 
 A TEXTMODE layer works like PabloDraw / Moebius editing inside DRAW's Text tool. It is a grid of
 character cells with a free cursor; typing overwrites. You can insert and delete rows and columns,
@@ -17,7 +17,7 @@ built in. ANSI / ASCII / BIN / PETSCII files come in and go out, with SAUCE.
   slot as TEXTMODE.
 - `TM(slot)` (`TOOLS/TEXTMODE.BI`) holds:
   - the grid size: `cols`, `rows`, `cellW`, `cellH`
-  - `nineCol` (9 px cells; never on PETSCII: `TM_img_ensure` clears it), `kind` (`TM_KIND_ASCII` / `_ANSI` / `_PETSCII`), `ice`
+  - `nineCol` (9 px cells; never on PETSCII: `TM_img_ensure` clears it), `kind` (`TM_KIND_ASCII` / `_ANSI` / `_PETSCII` / `_UNICODE`), `ice`
   - `palN`, `fontIdx`, and the cursor `curCol` / `curRow`
 - Per-slot strings sit next to it:
   - `TM_FONT(slot)`: the FONT_LIST display name, e.g. `QB64 8x16`, `PETSCII unshifted 8x8`.
@@ -28,8 +28,10 @@ built in. ANSI / ASCII / BIN / PETSCII files come in and go out, with SAUCE.
   screen code), FG index, BG index, flags.
   - `TM_F_CLEARBG` = 1: the BG shows through.
   - `TM_F_EMPTY` = 2: a cell never written; nothing is drawn.
+  - `TM_F_SHADE` = 4: a shadow cell (see "Text UI kit"). On a UNICODE layer the byte is the character's page.
   - Colours are **palette indices**, so iCE / bright / 16-colour export are lossless. A FG / BG
-    picked anywhere else maps to the nearest layer colour (`TM_nearest%`).
+    picked anywhere else maps to the nearest layer colour (`TM_nearest%`), or is added on an ANSI /
+    UNICODE layer (see "Colors past the 16").
 - **The palette follows the kind** (`TM_pal_kind`). ASCII / ANSI use EGA in **VGA order** (0 black,
   1 blue, 2 green, 3 cyan, 4 red, 5 magenta, 6 brown, 7 grey, +8 bright). PETSCII uses the
   **C=64's 16 in its own order** (0 black, 1 white, 2 red, 3 cyan, 4 purple, 5 green, 6 blue,
@@ -48,7 +50,7 @@ built in. ANSI / ASCII / BIN / PETSCII files come in and go out, with SAUCE.
 | `TOOLS/TEXTMODE-EDIT.BI/BM` | glue: font atlas (`TM_atlas%`, 1 byte per pixel, 6 fonts kept), the grid image `TM_IMG(slot)` + partial redraw (`TM_changed`, `TM_draw_cells`), cursor, the bar's settings `TMS`, actions 2800-2829 (`TM_action`), start / re-edit (`TM_start%`, `TM_begin_edit`), canvas fit, keys (`TM_owns_key%`, `TM_keyboard%`, `TM_key`), colour keys, blocks / float / stamp (`TMSEL`, `TMFLT`), F-key sets, typing (`TM_type`: TDF face, PETSCII screen codes, `TM_put_char`), session undo |
 | `TOOLS/TEXTMODE-IO.BI/BM` | files: `TM_import_file%` (ANSI importer `ANS_parse_raw%` → cells, SAUCE `TM_sauce_read`), `TM_export_file%` (`.ans` / `.asc` / `.bin` + `TM_sauce_build$`), PETSCII `.seq` in / out (`TM_import_seq%`, `TM_seq_stream$`), `.bas` (`TM_bas_stream$`) |
 | `GUI/TEXTMODE-BAR.BI/BM` | the Text bar's controls `[TEXTMODE] [kind v] CANVAS FONT [IMPORT] [EXPORT] [ICE COLOR] [9PX] [EDIT SAUCE]`, its dropdown (`TMB.dd`), tooltips (39000+), QA dump lines (`TMB_dump$`) |
-| `GUI/TEXTMODE-PANEL.BI/BM` | the TEXTMODE dock panel (`TXP_`, `DP_TEXTMODE`): every TEXTMODE control in collapsible sections; see "The TEXTMODE panel" below |
+| `GUI/TEXTMODE-PANEL.BI/BM` | the TEXTMODE dock panel (`TXP_`, `DP_TEXTMODE`): every TEXTMODE control on tabs; see "The TEXTMODE panel" below |
 | `GUI/TEXTMODE-SAUCE.BI/BM` | the EDIT SAUCE window (`TM_sauce_dialog`, a UX form on `GUI/UX-WINDOW`) |
 
 Hooks elsewhere:
@@ -61,8 +63,8 @@ Hooks elsewhere:
   dispatched bindings off keys TEXTMODE uses.
 - `INPUT/MOUSE.BM`: `TM_mouse_press%` / drag / release.
 - `GUI/CHARMAP.BM`: `TM_charmap_pick`. A click types the glyph and makes its row the F-key set.
-- `GUI/TEXTMODE-FKEYS.BI/BM` (R4-48, Rick 2026-12-08): the FKEYS dialog (`TM_fkeys_dialog`, action
-  `TM_ACT_FKEYS` 2822, the Text bar's `TMB_FKEYS`): Icy Draw's "F-Key Character Set", a UX form in `UXW_` since 2026-12-25 - SET 1-12 joined
+- `GUI/TEXTMODE-FKEYS.BI/BM` the FKEYS dialog (`TM_fkeys_dialog`, action
+  `TM_ACT_FKEYS` 2822, the Text bar's `TMB_FKEYS`): Icy Draw's "F-Key Character Set", a UX form in `UXW_` - SET 1-12 joined
   buttons, the canvases KEYS and GRID (32 x 8 of the layer's glyphs, `TMFK_sheet&` from the atlas), CODE
   (typed; a refused number gives the key back `TMFK_KEPT`), EMPTY THE KEY, DEFAULTS THIS SET / ALL 12 SETS, RESET (all sets to
   `TM_FKEYS_DEF`), OK = `TM_FKEYS` + `CFG.TEXTMODE_FKEYS` (`TM_fkeys_str$`: 12 x 24 hex, comma split;
@@ -71,8 +73,8 @@ Hooks elsewhere:
   now (PabloDraw's 0-11 = Icy Draw's 1-12; a saved set 12-15 loads as 5). `TM_fkey_set_keys`:
   Alt+F1-F12 or Ctrl+F1-F12 (exactly one of them held) pick 0-11 (edge slots 32-43); with `CFG.TEXTMODE_ALT_FKEYS` (Settings > TEXTMODE > ALTERNATE FKEYS, R4-68) Ctrl+Alt+Shift+F1-F12 instead (`TM_fkey_set_name$` = the keys, for hints).
 - **Rebindable keys** (R4-67, Rick 2026-12-08): every TEXTMODE hotkey is key SLOT n = action
-  `TM_KEY_BASE` (2840) + n (`TM_KEYS` 66; the slot list in TEXTMODE-EDIT.BI - 0-51 are the old
-  edge / repeat ids, 52-53 undo / redo, 54-65 typing F1-F12). `TM_register_keys` (from
+  `TM_KEY_BASE` (2840) + n (`TM_KEYS` 70; the slot list in TEXTMODE-EDIT.BI - 52-53 undo / redo, 54-65 typing F1-F12, 66 stamp
+  colours, 67 / 68 shadow / dim, 69 gradient). `TM_register_keys` (from
   `INPUTS_register_all`) registers each as a QUERIED keyboard bind: `dispatched` FALSE (the
   dispatcher never fires it) + `INPUT_BINDS.queried` TRUE, `requireCtx CTX_TEXTMODE_EDIT` (bit 18,
   set while `TM_edit_slot%`), category `CAT_TEXTMODE` ("TEXTMODE" in Customize Controls). The
@@ -115,8 +117,8 @@ grid (at most `TM_CANVAS_MAX_PX` = 16384) and asks first when that would cut pic
 ## Editing
 
 States EDIT → BLOCK (marking / marked, `TMSEL`) → FLOAT (lifted block, `TMFLT`; stamp mode). Keys:
-SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
-- **Ctrl / Alt combos use `_KEYDOWN` edges** (`TM_edge%` / `TM_rep%` with ids 0-47), never
+SHORTCUTS.md "TEXTMODE ART". Rules:
+- **Ctrl / Alt combos use `_KEYDOWN` edges** (`TM_edge%` / `TM_rep%` over `TM_hot%(slot)`), never
   `_KEYHIT`. Plain typing drains `INKEY$`, like the Text tool, so fast typing and OS auto-repeat
   are kept.
 - **Alt+X** flips a selected block or float, else swaps FG / BG (action 517). It is DRAW's EXIT
@@ -129,8 +131,7 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
   typed key goes to `TM_block_key` (from `TM_key`) instead of the grid: B / E / F / R / S / X / Y /
   U do what Alt+ does (a float's T / O / U blend comes first), Backspace erases a marked block,
   anything else flashes the keys that work. F-keys type nothing either. Esc / Enter / arrows /
-  Home ... are unchanged. Before, a key dropped the float and typed - so a stamp float was lost to
-  a plain X, and the next Space typed a space. QA `textmode-block-keys.sh`.
+  Home ... are unchanged. QA `textmode-block-keys.sh`.
 - **Stamp with the mouse (R4-34, Rick 2026-12-07: "let the mouse paint with the stamp like a
   custom brush").** The keyboard stamp still works, and the mouse can paint with a stamp float
   (Alt+S, Ctrl+Alt+V) too:
@@ -224,9 +225,7 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
   first (`ANS_parse_raw%`), makes a canvas of the grid's size (`DRW_create_canvas_at_size`,
   capped by `TM_MAX_COLS` / `TM_MAX_ROWS` / `TM_CANVAS_MAX_PX`), then `TM_import_file%` - so the
   file is editable cells, not pixels. File > IMPORT ANSI still renders pixels. The Open filter
-  has a TEXTMODE category, and ALL SUPPORTED lists the text-art types (FILE_DIALOG's
-  `FD_FILTER_ENTRY.pattern` is 512 long since: at 128 the list was cut and `.nfo .diz .txt`
-  vanished). A 300,000-line `.txt` opens capped (an alert says so).
+  has a TEXTMODE category, and ALL SUPPORTED lists the text-art types. A 300,000-line `.txt` opens capped (an alert says so).
   - `.seq` / `.petmate` (R4-62, Rick: "add .seq and .petmate (check ~/git/kaleidotron) to open
     too"): `TM_open_document%` sizes the canvas cols x 8 by rows x 8 first (`TM_seq_grid$` /
     `TM_petmate_grid$`), then `TM_import_file%` (.petmate → `TM_import_petmate%`). `.petmate` =
@@ -238,172 +237,92 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
     other than the screen colour goes out reversed: code XOR 128, FG = its BG) - Save / Ctrl+S /
     EXPORT. Browser thumbnails: `TM_petscii_file_image&` (via `gj_tc_render`). QA
     `textmode-open.sh` (`k-petscii.seq`, `l-work.petmate` two screens + write-back).
-- **ASCII's characters** (2026-12-25): the grid `TC_MASK(, TC_ASCII)` is the one truth; the four set switches put
-  characters in / out of it (`TC_in_set%` / `TC_set_on%`), USE ONLY overrides it until a grid click takes it over
-  (`TC_only_to_grid`). `gj_tc_ascii` uses exactly those. DETAIL 0 = `ink_grid()`, kaleidotron's matcher by ink. Presets:
-  `MAP=` 64 hex. `TCP_seed_fix` replaces an untouched old shipped preset, keeps a saved-over one and writes the new one
-  beside it as "<name> KALEIDOTRON". QA `textmode-convert-ascii.sh`.
-- **CONVERT TO > ANSI / ASCII / PETSCII** (R4-49, Rick 2026-12-08: "right click on the AI layer,
-  convert to > ASCII, ANSI, PETSCII", like kaleidotron): `GUI/TEXTCONV.BI/BM` (`TC_`) + the matchers
-  in `native/textconv.h` (-O3). `gj_tc_petscii` = kaleidotron's `petscii_grid` (`src/thumb.rs`) - one
-  global bg (least block-only error, or forced), per cell every glyph x nearest fg, non-block
-  penalty from purity. ANSI + ASCII were rewritten 2026-12-08 (Rick: "the ANSI conversion sucks
-  ... the petscii is AWESOME, the ASCII and ANSI is not good"; Icy Draw / Moebius / PabloDraw have
-  no picture converter to borrow from - Icy Draw pastes a picture as a Sixel layer) as one shape
-  matcher, `match_grid`: per glyph (its real bitmap, from the atlas) the cell is scored on
-  sub-block coverage (shades read as the mix they show) + pixel-exact (`pixW` = 0.15 x DETAIL) +
-  the cell's tone (`toneW`), the least-squares F*, B* solved per glyph and the 3 nearest allowed
-  palette colours of each tried exactly, a chroma penalty for two-hue shades (SMOOTH), glyph
-  penalties, cell Floyd-Steinberg error diffusion (DITHER, clamped +-96), all in OKLab x 255 with
-  the a / b tint weighed x2 (dark browns stay brown). `gj_tc_ansi(..., glyphs, pal, palN, prm[9])`:
-  space / 219 / the chosen shades (each + 30 x np: flat areas stay flat) / halves / 254; ALL GLYPHS
-  > 0 adds the rest of the font at (1 - all) x a penalty; bg 0-7 unless iCE; fg = bg cells come out
-  as 219 (black: a space). `gj_tc_ascii(..., prm[2] = dither, detail)`: lightness only (white ink
-  on black, inverted for INVERT), 1st..99th percentile stretch mixed 30% with histogram
-  equalisation, gamma 1.2, scaled to the set's densest glyph; coarse sub-blocks (gw/2 x gh/4: a
-  letter is picked by its ink, not its outline), toneW 3, a bonus for repeating the left / upper
-  cell's glyph (runs, not a jumble of look-alikes); then COLOUR = the palette entry (not paper)
-  nearest in OKLab to the cell's mean, brightened ^0.75, else the ink. Tuned by eye on Rick's AI
-  turkeys against chafa; `gj_tc_adjust` (kaleidotron's adjustment chain, below) first;
-  `gj_tc_render` + `gj_tc_shrink` the preview). Each box-shrinks the layer (alpha weighted) to the
-  grid's pixels (cols * cellW x rows * cellH), so the glyph masks are the TEXTMODE atlas
-  (`TM_ATLAS_BITS`, copied into a `_MEMNEW` block). Out: int32 per cell `ch | fg << 8 | bg << 16`,
-  bit 24 = see-through (-> `TM_F_EMPTY`). Actions 2830-2832 (`TC_ACT_ANSI` + `TC_*`; command
-  palette "LAYER: Convert to ..."), the layer right-click menu (`TC_can_convert%`: pixels, not a
-  group / symbol child / TEXTMODE layer) and Layer > CONVERT TO flyout. `TC_dialog%` (EXPL_
-  controls; options in `TC` for the session, `TC_defaults`: ANSI dither 0.3, smooth 0.5, detail 1,
-  all glyphs 0; ASCII dither 0, detail 1, printable + colour; PETSCII purity 1), `TC_make_layer`: `LAYERS_new_text%` above the
-  source (`CURRENT_LAYER%` = it first), `TM_on` + font + `TM_pal_kind`, cells, iCE when a bright
-  bg, PETSCII `TM_BG_ONE` + scrBg 0, `TM_fit_canvas` only when the grid is bigger than the canvas,
-  `HISTORY_record_layer_add` (one undo), `TM_begin_edit`. Grid: FIT = canvas \ cell (the picture
-  stretched by under a cell to fill it); COLUMNS n = rows from the picture's shape. QA dump
-  `<dump>.tconv`: `TCD open result kind cols rows gw gh bg ms sat con` (SATURATION / CONTRAST x 100),
-  `TCS cells glyphs clear`, `TCV zoom aa panx pany pvw pvh fullw fullh split wB wA`, `TCN nine cellW`, `TCM view allowed hex`, `TCG x y cw ch`, `TCO |only`, `TCLK locks`, `TCK key value` (x 100),
-  `TCP mod |name`, `TCW x y w h screenw screenh`, `TCL open x y w rowh top n`, `TCC name x y w h dis`
-  (true = 1). Tests: `DEV/textconv/unit.cpp`, `QA/tests/textmode-convert.sh`,
-  `QA/tests/textmode-convert-presets.sh` (scratch `XDG_DATA_HOME`).
-- **The CONVERT dialog, round 4r** (Rick 2026-12-08: the buttons fell off the bottom; "zoom in to
-  see the actual rendered ansi at 50% and 100% ... pan ... sliders with ... shift+wheel, wheel, and
-  click to edit ... presets ... saved, overwritten, and deleted"):
-  - **The window is a UX form since 2026-12-25** (`GUI/UX-WINDOW`; `TC_html$` builds it, one options
-    column `OPTS` that scrolls, tabs ADJUST | BLOCKS | CHARACTERS, preview `TCPV` and the grid
-    `TCGRID` as canvases). Ids are the QA names with `_` for `:` (`V:COLUMNS` = `V_COLUMNS`).
-    `TC_pull%` takes the form's changes, `TC_push` shows DRAW's: a frame in which a button changed
-    something pushes, it never pulls (else the old value comes straight back). `TC_place` finds the
-    canvases each frame, `TC_spot$` says what the mouse is on, `TC_mouse%` drags. `UXW.tabq`: Tab
-    with no field being typed in = the next kind. `TC_free_images` comes BEFORE `UXW_close`: the
-    preview image holds the dialog's font.
-  - Views (`TC_VIEW`, `VW:0-3`): YELLOW LINE (source | text, `TC_SPLIT` = the text's share, starts
-    0.5; the line drags anywhere, middle-click = the middle), BOTH, TEXT, SOURCE.
-  - Presets in the dropdown: `(CHANGED)`, DEFAULT, LAST USED (`.last.tcp`, written at CONVERT), then
-    the saved ones; RESET at the foot = the kind's defaults.
-  - Sliders: one table `TC_SL*` (`TC_sl_setup`: key, label, range, step, default, `TC_F_*`
-    format, `TC_K_*` kinds mask, column). One row per key AND kind (DITHER is ANSI's and ASCII's,
-    each its own field). Every option is read / written by key: `TC_get!` / `TC_put` (also the
-    switches: FONT8 LOWER HALVES LIGHT MEDIUM DARK ICE AUTOSCREEN COLOUR INVERTCH UPPER BLOCKS BOX
-    CONTROL); sliders, presets and QA all go through them. A slider and its number
-    box share a name in the form; the wheel, Shift+wheel, middle-click and a double-click on the
-    slider or the name are the library's value keys. COLUMNS shows `TC_COLS` (FIT = `TC.cols`
-    0), SCREEN shows the auto colour and setting it turns AUTOSCREEN off.
-  - ADJUST: `gj_tc_adjust(img, w, h, prm[11])` = kaleidotron's default op order (brightness,
-    contrast, gamma, shadows, highlights, posterize, invert, hue, saturation, vibrance, sharpen;
-    see-through pixels skipped), ranges = kaleidotron's. `TC_adjusted&` caches the adjusted
-    source in `TC_ADJ` keyed by `TC_adj_sig$` ("" = none: `TC_SRC` itself).
-  - Preview: `TC_run` renders the cells 1:1 into `TC_FULL`; `TC_preview_draw` shows it at
-    `TC_ZOOM` (`TC_Z_FIT/50/100/200`; FIT = whole times when >= 1) panned by `TC_PANX/Y` (zoomed
-    px; `TC_view_size` / `TC_view_area` / `TC_pan_clamp`; `TC_set_zoom` keeps the middle). Under
-    100% with `TC_AA` it uses `TC_PREV` = `gj_tc_shrink` at that size (`TC_PREV_KEY`), else a
-    nearest `_PUTIMAGE` of the source rectangle. Scrollbars `HBAR` / `VBAR` (`TC_SB` thick,
-    `TC_thumb`, `TC_bar_jump`), drags in `TC_DRAG` (`TC_DR_PAN` / `HBAR` / `VBAR` /
-    `TC_DR_SLIDER` + row), ended when `mb1raw` lifts. `TC_free_images` at close.
-  - 9PX (Rick 2026-12-08: "a [x] 9px font width in this too above preview"): the `NINE` check after
-    SMOOTH, `TC.nine` (starts as `CFG.TEXTMODE_9PX`; dialog state, not in presets). `TC_nine_on%` =
-    ANSI / ASCII with it on (a stamp: the layer's `nineCol`, the box greyed; PETSCII never);
-    `TC_cw%` = the font's width + 1. The matchers still work on 8 px glyphs; FIT counts `TC_cw%`
-    cells and the rows keep the shape with it (`TC_grid`), `gj_tc_render(..., nine)` draws the
-    ninth column (192-223 repeat the eighth, else BG - as `TM_draw_cells`), `TC_make_layer` sets
-    `nineCol`. QA dump `TCN nine cellW`.
-  - kaleidotron's controls, ADDED (R4-64 / R4-65, Rick 2026-12-08: "i love what you have,
-    already, i just want to have more control. don't lose what we have but suplement it") - every
-    new option's default gives the old result exactly:
-    - ROWS (`TC.rows`, 0 = the picture's shape; slider "ROWS" beside COLUMNS, handled like it in
-      `TC_sl_set%` / `_type%` / `_reset%`): `TC_grid` - ROWS alone = the columns keep the shape,
-      both = that grid (stretched), FIT clears both. Size chips (`G:WxH`) set both.
-    - Column B's views (`TC_PICK`: 0 ADJUST, 1 BLOCKS, 2 CHARS; tabs `W:n`, RESET per view).
-      BLOCKS (ANSI): `TC_block$` = checkbox `BK:<key>` (LIGHT / MEDIUM / DARK / SQUARE /
-      HB_UP / HB_DN / HB_LT / HB_RT, + `BK:HALVES`: the same options as column A's) + the glyph
-      (`TC_glyph` from the atlas) + a USE slider (`USE_*`, table column 3, drawn with lw 0).
-      Native `gj_tc_ansi` prm 9-16 = the uses: bias (0.5 - u) x 2400 x cell px on the candidate's
-      error (0.5 = none), 17 square on, 18-21 the halves, 22 swap (INVERT: FG / BG swapped; no
-      iCE → BG & 7). CHARS: `TC_MASK(code, kind)` (1 = allowed), passed to all three matchers as
-      `allowed` - only when < 256 allowed, so ALL is byte-for-byte the old path. The 16 x 16
-      grid (`TC_grid_paint`, sheet `TC_pick_sheet` via `gj_tc_render`, 8 x 8 fonts at 2x, cells
-      `TC_PK_CW` x `TC_PK_CH`), click / drag paints (`TC_DR_CHARS`, `TC_PICK_PAINT`), ALL / NONE
-      / INVERT. Empty sets are safe: ANSI falls back to 32, ASCII always has 32, PETSCII 32.
-    - ASCII USE ONLY (`TC_ONLY`, a text field) → `gj_tc_ascii` onlyP / onlyN
-      (the four set switches greyed while set). PETSCII PALETTE (`TC.c64pal`, chips `PL:n`:
-      COLODORE = `TM_HEX_C64`, `TC_HEX_PEPTO` / `_PETMATE` / `_VICE` - kaleidotron's, VIC order);
-      `TC_make_layer` copies `TC_PAL` into the layer's `TM_PAL` when it is not Colodore.
-    - Presets: keys ROWS, SQUARE, HB_*, USE_*, SWAP, PALETTE; `CHARS=` 64 hex digits (bit 3 of a
-      digit = its first code) when not all, `ONLY=` hex; `TC_kind_defaults` resets them (mask all,
-      ONLY ""). `kaleidotron-presets.py` maps shade_half_on / _use (F5-F8), shade_invert,
-      shade_fit_rows / petscii_rows, petscii_palette (k 0-3 petmate / colodore / pepto / vice →
-      2 / 0 / 1 / 3), ascii_chars → ONLY; shade_f1-f3 are kaleidotron's tone levels, not uses.
-    - QA dump `TCM view allowed hex`, `TCG x y cw ch` (CHARS open), `TCO |hex`; test
-      `textmode-convert.sh` section 7.
-  - Round 4s (R4-66, Rick 2026-12-08 evening):
-    - Split preview (Photoshop's save-for-web): `TC_panes` gives `wB` / `wA`; one pan / zoom for
-      both: the view is measured on the narrower pane (`TC_pane_w%`), the hbar spans the box
-      (`TC_hbar_len&`). The source = `TC_SFULL` (ADJUSTED, at `TC_FULL`'s size, cached by
-      `TC_SFULL_KEY`), its AA cache `TC_SPREV`; `TC_pane_draw which`. Moving the line never
-      reconverts.
-    - Presets: `[<] combo [>]` (`P:PREV` / `P:NEXT`) + the wheel over any of the three →
-      `TC_preset_step%(d)` (round the list; none loaded = first / last).
-    - Image menu (parent 8): `---` + 2830-2832, enabled by `TC_can_convert%(CURRENT_LAYER%)` in
-      `CASE 2830 TO 2832` (greys Layer > CONVERT TO too). QA dump `MENUX ids` = the open menu's
-      greyed rows (GUI/DOCK).
-    - Per kind: `TC_kind_to k` saves the old kind's `TC_KOPT` / `TC_KPRESET` / `TC_KMOD` /
-      `TC_KSEEN` and brings k's back (or its defaults); `nine` / `autoH` cross over. Every kind
-      switch (K:*, Tab, `TC_action`) goes through it, so a preset never shows under another kind.
-    - AUTO HEIGHT (`TC.autoH`, start TRUE, `AUTOH`): FIT with both cols and rows set → rows 0 (keeps
-      the columns); otherwise FIT → both 0 (the canvas fit).
-    - Slider text: `TC_dec$(v, places)` formats by integers (STR$ gave `-7.000000000000001D-02`);
-      `TC_num$` 2 places, `TCP_num$` 4.
-    - SQUARE (254) off by default (Rick: "not authentic"): `TC_kind_defaults`, BRESET, the python
-      DEFAULTS (shipped presets regenerated with `SQUARE=0`).
-    - BLOCKS locks: `TC_BLOCK_LOCK(0 TO TC_LOCKS)` (0 LIGHT 1 MEDIUM 2 DARK 3 SQUARE 4 HALVES
-      5-8 HB_UP DN LT RT; keys `TC_lock_key$(i, 0 on / 1 use)`), `TC_lock` draws the layer panel's
-      lock icons 2x (`LK:n`, `TC_LOCK_W` column); `LK:NONE` = UNLOCK ALL on the view's top row.
-      `TCP_load%` reads the locked values first and puts them back after the file (ANSI); not in
-      presets, kept for the session. QA dump `TCLK` 9 x 0/1. Test section 8.
-  - Presets: `TCP_*`, `<data>/CONVERT-PRESETS/<KIND>/<name>.tcp`, `KIND=` then `KEY=VALUE`
-    (`TCP_keys$(kind)`: the kind's keys + the 11 ADJUST; COLUMNS raw `TC.cols`, 0 = FIT; SCREEN raw
-    `TC.bg`). `TCP_load%` starts from the kind's defaults + `TC_adjust_reset`, applies the keys it
-    knows, then `TC_stamp_fix` (a stamp keeps its layer's iCE / screen colour). Shipped presets
-    `ASSETS/PRESETS/CONVERT/<KIND>/`, copied by `TCP_seed` once per name ever (`.examples-copied`
-    there, as the Pen presets). They are made by `DEV/textconv/kaleidotron-presets.py` from Rick's
-    kaleidotron `app.ron` (`pixelfx`, convert_method 7 / 8 / 9) + DRAW's own (`DRAW_PRESETS`); the
-    adjustments transfer exactly, the ANSI / ASCII options by a mapping (DITHER 0.3 x shade_amount,
-    DETAIL 0.7 + shade_detail ...), palettes / post FX / pixelate not at all. `TC_PRESET` +
-    `TC_PRESET_MOD` (`TC_mod` on any hand change; cleared when the kind changes), the list
-    `TC_list_box` / `TC_list_draw` under `P:LIST`, `TC_preset_save%` / `TC_preset_delete` ask via
-    `DRAW_message_box%` / `DRAW_input_box_ex$`. The dialog registers ~100 controls (BLOCKS view): `EXPL_MAXC` 192.
-  - **MAINTAIN ASPECT** (`TC.aspect`, preset key ASPECT, on by default; 2026-12-25): COLUMNS and ROWS both set = `TC_framed&`
-    centres the source in whole cells of that grid, see-through around it (matcher and SOURCE pane both use it). A preset
-    saved before it has no key, so it keeps the shape too.
-  - **Wide symbols** (2026-12-25): nothing in the format says "wide". A character Unifont draws 16 px wide (`uc_wide`,
-    the DUF2 page file's wide bits + 32-byte glyphs) is OPEN when the cell right of it is a gap (`TM_gap%`: empty or a blank,
-    any BG): `TM_wide%(s,c,r)` = the head, `TM_tail%` = its right cell; else its squashed 8 px glyph is drawn. **Anything
-    that writes into a cell calls `TM_part` first** (a head whose right half it is goes), a character goes in through
-    `TM_put_wide%` (head + blank tail, FALSE in the last column). `TM_draw_cells` redraws one column more each side.
-    `TMU_wink%` = the ink over two cells. Files: a blank after it is written, not after `uc_two` ones (East Asian Width
-    W / F: emoji), and `INPUT/ANS-PARSE` steps two columns for those. QA `textmode-wide.sh`.
-  - **CONVERT TO UNICODE** (2026-12-25, action 2834, `TC_UNICODE` 3): `native/unicode_conv.h` (`uv_convert`) writes the
-    layer's 4-byte cells + palette in one go: DRAW WITH `TC.uway` 0-5 HALF / QUADRANT / SEXTANT / OCTANT (start) / BRAILLE /
-    LETTERS, COLORS `TC.ucol` 0 24-BIT / 1 xterm 256 / 2 the strip's. A layer's colors 0-15 stay the standard ones, so
-    24-BIT has 240 of the picture's own. LETTERS uses the pages ticked in the PAGES tab (`TC.upages`, start 1 + 13 = Latin,
-    box drawing) by ink. Preset keys FONT8 WAY COLORS PAGES. Preset key BEHIND (LETTERS: 0 BLACK, 1 COLOR). Dump `TCY way colors used letters pages...`, `TCYB behind wide` (wide = the ticked pages' characters that take two cells). Unit test
-    `DEV/textconv/unicode.cpp` (g++ from the repo root), QA `textmode-convert-unicode.sh`.
+- **CONVERT TO > ANSI / ASCII / PETSCII / UNICODE** (actions 2830-2832, 2834; the layer right-click menu,
+  Image menu, Layer > CONVERT TO, command palette): `GUI/TEXTCONV.BI/BM` (`TC_`) + the matchers in
+  `native/textconv.h` (-O3) and `native/unicode_conv.h`. `TC_can_convert%`: pixels, not a group / symbol
+  child / TEXTMODE layer.
+  - **The matchers.** Each box-shrinks the layer (alpha weighted) to the grid's pixels (cols * cellW x rows *
+    cellH), so the glyph masks are the TEXTMODE atlas (`TM_ATLAS_BITS`). Out: int32 per cell
+    `ch | fg << 8 | bg << 16`, bit 24 = see-through (-> `TM_F_EMPTY`).
+    - `gj_tc_petscii` = kaleidotron's `petscii_grid` (`src/thumb.rs`): one global bg (least block-only error,
+      or forced), per cell every glyph x nearest fg, a non-block penalty from PURITY.
+    - `gj_tc_ansi` = one shape matcher, `match_grid` (Icy Draw / Moebius / PabloDraw have no picture converter
+      to borrow from): per glyph the cell is scored on sub-block coverage (shades read as the mix they show) +
+      pixel-exact (`pixW` = 0.15 x DETAIL) + the cell's tone (`toneW`), the least-squares F*, B* solved per
+      glyph and the 3 nearest allowed palette colours of each tried exactly, a chroma penalty for two-hue shades
+      (SMOOTH), glyph penalties, cell Floyd-Steinberg (DITHER, clamped +-96), all in OKLab x 255 with the a / b
+      tint weighed x2 (dark browns stay brown). Space / 219 / the chosen shades (each + 30 x px: flat areas stay
+      flat) / halves / 254; ALL GLYPHS > 0 adds the rest of the font at (1 - all) x a penalty; bg 0-7 unless
+      iCE; fg = bg cells come out as 219 (black: a space). `prm` 0-22 is listed above the function: 9-16 the
+      blocks' USE (bias (0.5 - u) x 2400 x cell px on the error, 0.5 = none), 17-21 which blocks, 22 swap.
+    - `gj_tc_ascii`: lightness only (white ink on black, inverted for INVERT), 1st..99th percentile stretch
+      mixed 30% with histogram equalisation, gamma 1.2, scaled to the set's densest glyph; coarse sub-blocks
+      (a letter is picked by its ink, not its outline), a bonus for repeating the left / upper cell's glyph
+      (runs, not a jumble of look-alikes); then COLOUR = the palette entry (not paper) nearest in OKLab to the
+      cell's mean, brightened ^0.75, else the ink. DETAIL 0 = `ink_grid()`, kaleidotron's matcher by ink.
+    - `uv_convert` (UNICODE) writes the layer's 4-byte cells + palette in one go: DRAW WITH `TC.uway` 0-5 HALF /
+      QUADRANT / SEXTANT / OCTANT (start) / BRAILLE / LETTERS, COLORS `TC.ucol` 0 24-BIT / 1 xterm 256 / 2 the
+      strip's. A layer's colors 0-15 stay the standard ones, so 24-BIT has 240 of the picture's own. LETTERS uses
+      the pages ticked in the PAGES tab (`TC.upages`, start 1 + 13 = Latin, box drawing) by ink.
+    - `gj_tc_adjust` before all of them = kaleidotron's adjustments in its order (brightness, contrast, gamma,
+      shadows, highlights, posterize, invert, hue, saturation, vibrance, sharpen; see-through pixels skipped).
+      `TC_adjusted&` caches the result by `TC_adj_sig$` ("" = none: `TC_SRC` itself).
+  - **Which characters.** `TC_MASK(code, kind)` (1 = allowed) is passed to every matcher, only when fewer than
+    256 are, so ALL is byte for byte the plain path. Empty sets are safe: a space is always there. For ASCII the
+    grid is the one truth: the four set switches put characters in / out of it (`TC_in_set%` / `TC_set_on%`),
+    USE ONLY (`TC_ONLY`) overrides it until a grid click takes it over (`TC_only_to_grid`). PETSCII and UNICODE
+    have a USE per picked character, `TC_PU(key)` 0-100 = its share of the cells (`native/use_share.h`).
+    SQUARE (254) is off by default (Rick: "not authentic").
+  - **The window** is a UX form (`GUI/UX-WINDOW`; `TC_html$` builds it: one options column `OPTS` that scrolls,
+    tabs ADJUST | BLOCKS | CHARACTERS = `TC_PICK` 0-2, the preview `TCPV` and the grid `TCGRID` as canvases).
+    Ids are the QA names with `_` for `:` (`V:COLUMNS` = `V_COLUMNS`). `TC_pull%` takes the form's changes,
+    `TC_push` shows DRAW's: a frame in which a button changed something pushes, it never pulls (else the old
+    value comes straight back). `TC_place` finds the canvases each frame, `TC_spot$` says what the mouse is on,
+    `TC_mouse%` drags. `UXW.tabq`: Tab with no field being typed in = the next kind. `TC_free_images` comes
+    BEFORE `UXW_close`: the preview image holds the dialog's font.
+  - **Options go by key**: `TC_get!` / `TC_put` read / write every one of them; sliders, presets and QA all use
+    them. The sliders are one table `TC_SL*` (`TC_sl_setup`: key, label, range, step, default, `TC_F_*` format,
+    `TC_K_*` kinds mask); one row per key AND kind. `TC_dec$(v, places)` formats by integers (STR$ gave
+    `-7.000000000000001D-02`). Defaults: `TC_kind_defaults`.
+  - **The grid** (`TC_grid`): FIT = canvas \ cell (the picture stretched by under a cell to fill it), `TC.cols` and
+    `TC.rows` 0; one of COLUMNS / ROWS set = the other keeps the picture's shape; both = that grid, with MAINTAIN
+    ASPECT (`TC.aspect`, on by default) centred in it by `TC_framed&`, else stretched. AUTO HEIGHT
+    (`TC.autoH`): FIT with both set only lets the rows go.
+  - **Preview**: `TC_run` renders the cells 1:1 into `TC_FULL`; `TC_preview_draw` shows it at `TC_ZOOM`
+    (`TC_Z_FIT/50/100/200`; FIT = whole times when >= 1) panned by `TC_PANX/Y`. Views `TC_VIEW` 0-3 YELLOW LINE
+    (source | text, `TC_SPLIT`) / BOTH / TEXT / SOURCE; both panes share one pan and zoom, measured on the
+    narrower one (`TC_pane_w%`); moving the line never reconverts. Under 100% with `TC_AA` it uses
+    `gj_tc_shrink`, cached by key.
+  - **9PX** (`TC.nine`, starts as `CFG.TEXTMODE_9PX`; not in presets; ANSI / ASCII only): the matchers still work
+    on 8 px glyphs, `TC_cw%` = the font's width + 1 counts in the grid, `gj_tc_render(..., nine)` draws the ninth
+    column as `TM_draw_cells` does.
+  - **Per kind**: `TC_kind_to k` saves the old kind's options and preset and brings k's back; `nine` / `autoH`
+    cross over. Every kind switch goes through it, so a preset never shows under another kind.
+  - **Presets**: `TCP_*`, `<data>/CONVERT-PRESETS/<KIND>/<name>.tcp`, `KIND=` then `KEY=VALUE`
+    (`TCP_keys$(kind)` + the 11 ADJUST; `CHARS=` 64 hex digits (bit 3 of a digit = its first code) when not all,
+    `ONLY=` hex, UNICODE's `CHARS<page>`, `USES`). The dropdown: `(CHANGED)`, DEFAULT, LAST USED (`.last.tcp`,
+    written at CONVERT), the saved ones. `TCP_load%` starts from the kind's defaults, applies the keys it knows,
+    then `TC_stamp_fix` (a stamp keeps its layer's iCE / screen colour); blocks with a lock (`TC_BLOCK_LOCK`,
+    0-8 in `TC_lock_key$`; session only) keep their values. Shipped ones `ASSETS/PRESETS/CONVERT/<KIND>/`, copied
+    by `TCP_seed` once per name ever (`.examples-copied`); `TCP_seed_fix` replaces an untouched old one and
+    writes the new one beside a saved-over one as "<name> KALEIDOTRON". They are made by
+    `DEV/textconv/kaleidotron-presets.py` from Rick's kaleidotron `app.ron` + DRAW's own (`DRAW_PRESETS`): the
+    adjustments transfer exactly, the ANSI / ASCII options by a mapping, palettes / post FX / pixelate not at all.
+  - **CONVERT** (`TC_make_layer`): `LAYERS_new_text%` above the source, `TM_on` + font + `TM_pal_kind`, cells, iCE
+    when a bright bg, PETSCII `TM_BG_ONE` + scrBg 0 (and `TC_PAL` into `TM_PAL` when the palette is not
+    Colodore), `TM_fit_canvas` only when the grid is bigger than the canvas, `HISTORY_record_layer_add` (one
+    undo), `TM_begin_edit`.
+  - QA dump `<dump>.tconv`: the lines are listed above `TC_qa_lines$`. Unit `DEV/textconv/unit.cpp`,
+    `DEV/textconv/unicode.cpp` (g++ from the repo root); tests `textmode-convert*.sh` (presets: a scratch
+    `XDG_DATA_HOME`), helpers `QA/convert-lib.sh`.
+- **Wide symbols** (UNICODE): nothing in the format says "wide". A character Unifont draws 16 px wide (`uc_wide`,
+  the DUF2 page file's wide bits + 32-byte glyphs) is OPEN when the cell right of it is a gap (`TM_gap%`: empty or a blank,
+  any BG): `TM_wide%(s,c,r)` = the head, `TM_tail%` = its right cell; else its squashed 8 px glyph is drawn. **Anything
+  that writes into a cell calls `TM_part` first** (a head whose right half it is goes), a character goes in through
+  `TM_put_wide%` (head + blank tail, FALSE in the last column). `TM_draw_cells` redraws one column more each side.
+  `TMU_wink%` = the ink over two cells. Files: a blank after it is written, not after `uc_two` ones (East Asian Width
+  W / F: emoji), and `INPUT/ANS-PARSE` steps two columns for those. QA `textmode-wide.sh`.
+
 - **Command line** (2026-12-17): `DRAW art.seq --export o.seq --export o.ans --export o.png` - `BATCH_export%` sends `.ans .asc .bin .xb .xbin .seq .petmate .txt .nfo .diz` to `TM_export_slot%` on `TM_save_slot%` (none: "the document has no TEXTMODE layer", exit 1). `BATCH_run%` first calls `BATCH_render_text_layers`: text layers draw in `SCREEN_render`, and a batch export runs before any frame, so the PNG of a text document was fully transparent. QA `textmode-cli-export.sh`; retro-lab's `retro-roundtrip c64-seq` prints the exported `.seq` on a VICE C64 and matches DRAW's render pixel for pixel.
 - **Save** (R4-47, Rick 2026-12-08): `SAVE_image` (Ctrl+S) on a document whose file is text art
   (`TM_is_text_save_ext%`: `.ans .asc .bin .xb .xbin .seq .txt .nfo .diz`) with a TEXTMODE layer
@@ -441,7 +360,7 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
   / `FD_HOST_load_image&` (GUI/BROWSER.BM) parse at most the **top 100 rows**
   (`ANS_PARSE_ROW_CAP`, honoured by the stream / BIN / Tundra parsers via `ANS_row_limit%`) and
   render them with `ANS_render_cells_image&`. The library then shrinks them **smooth** (area
-  average, `native/box_shrink.h` `gj_box_shrink` via `FD_shrink_smooth&`): a thumbnail is the
+  average, `includes/QB64_GJ_LIB/native/box_shrink.h` `gj_box_shrink` via `FD_shrink_smooth&`): a thumbnail is the
   top square, and the preview pane keeps a shrunk copy at the size shown (`FD_PV_SMALL`).
   QA: `textmode-open.sh` (every format by CLI, File > Open, the Browser's thumbnails, the
   preview's 100-row cap + an antialiasing colour count).
@@ -575,35 +494,29 @@ both empty the entry is written `NAME|PATH` exactly as before). `TM_ed_launch pt
 file last, the old command), `TM_ed_env_prefix$` turns `NAME=VALUE` tokens (spaces apart, `""`
 around a value with spaces; a bad NAME is logged and left out) into `env 'N=V' ` (Linux / macOS),
 `--env 'N=V' ` after macOS `open` (an `.app`: the file via `open`, or in `--args` when ARGS place it)
-or `set "N=V"&& ` (Windows `start`). The command is `_LOGINFO`ged. Settings shows them as each
-editor's second row, ARGS / ENV boxes (`SETTINGS_tm_editor_more`, QA boxes `ED<k>ARGS` / `ED<k>ENV`;
-OK on an emptied box clears it, Cancel keeps it - `MB_STATE.result`). `textmode-editors.sh` 4.
+or `set "N=V"&& ` (Windows `start`). The command is `_LOGINFO`ged. Settings > TEXTMODE has them as
+each editor's ARGS / ENV fields. `textmode-editors.sh` 4.
 
-## Settings > TEXTMODE tab (Rick 2026-12-07)
+## Settings > TEXTMODE
 
-`SETTINGS_TAB_TEXTMODE` = 11 (`SETTINGS_render_textmode`, end of `GUI/SETTINGS-TABS.BM`; action
-2816 `TM_ACT_SETTINGS` "TEXTMODE: Settings..." opens it). It edits the shadow `SETTINGS_CFG`:
+`SETTINGS_TAB_TEXTMODE` = 11, action 2816 `TM_ACT_SETTINGS`. The page is markup, `ASSETS/UI/settings-textmode.html`
+(`GUI/SETTINGS-UX`), over the shadow `SETTINGS_CFG`:
 - DEFAULT SAUCE: `TEXTMODE_SAUCE_AUTHOR` / `_GROUP` (20 chars) - `TM_new_defaults` writes them into a
   new layer's SAUCE (`TM_start%`).
-- TEXTMODE EDITORS: two rows per `TEXTMODE_EDITORS` entry (`SETTINGS_tm_editor_row`: NAME / PATH boxes
-  ask with input boxes, `...` a file dialog, `X` deletes - `TM_edl_put$` on the shadow string; the
-  `TM_edl_*` helpers take the list as an argument so the tab and the button share them), `[ADD]`.
+- TEXTMODE EDITORS: up to eight, NAME / PATH / ARGS / ENV (pseudo-keys `ED<k>NAME` ...); the `TM_edl_*` helpers take
+  the list as an argument, so the page and the bar's button share them.
 - TEXTMODE DEFAULTS: what `[TEXTMODE]` on applies (`TM_on_defaults`, only from the toggle - New
-  Image sets `TMS.want` itself): `TEXTMODE_SHOW_CHARMAP`, `_CHARMAP_PAGES`, `_CHAR_GRID`,
-  `_CHAR_SNAP` only turn things ON (FALSE leaves them); `_9PX` sets the next ASCII / ANSI layer's
-  cells either way.
-- DEFAULT COLORS: `TEXTMODE_ANSI_FG/BG`, `_PETSCII_FG/BG` - KEEP (-1: DRAW's FG / BG stay) or a
-  palette index, swatches from `TM_HEX_EGA` / `TM_HEX_C64` (`TM_hex_rgb~&`).
-- CHARACTER MAP (R4-30, moved here from Panels / Fonts + Text): `CHARMAP_VISIBLE`,
-  `_CELLS_PER_ROW` (where a docked map starts; it then flows into its column's width - R4-29),
-  `_CELL_W/H`, `_CELL_PADDING`, `_TAB_CHARS`, `_MIN/MAX_FONT_SIZE`. Its Panel Scale stays with the
-  other panel scales (Panels). Dump `SETTMCM visible cellsPerRow`, boxes `CMVIS` / `CMCOLS`.
-`QA/DRAW.qa.cfg` is rebuilt from DRAW.cfg.default by the harness every launch, so the TEXTMODE
-tests pin `TEXTMODE_9PX=FALSE TEXTMODE_SHOW_CHARMAP=FALSE` and the four colours `-1` in their own
-`QA-OPTIONS`. Dump: `<dump>.settings`
-`SETTM author|group|charmap pages grid snap nine bgMode|aFg aBg pFg pBg|editors` and `SETTMB key x y w h`
-per box (viewport px; keys AUTHOR GROUP EDnNAME/PATH/BROWSE/DEL ADD CHARMAP PAGES CHARGRID
-CHARSNAP NINE AFGK AFG0..15 ...). QA `textmode-settings.sh`.
+  Image sets `TMS.want` itself): `TEXTMODE_SHOW_CHARMAP`, `TEXTMODE_CHARMAP_PAGES`, `TEXTMODE_CHAR_GRID`,
+  `TEXTMODE_CHAR_SNAP` only turn things ON (FALSE leaves them); `TEXTMODE_9PX` sets the next ASCII / ANSI
+  layer's cells either way.
+- DEFAULT COLORS: `TEXTMODE_ANSI_FG` / `_BG`, `TEXTMODE_PETSCII_FG` / `_BG` - KEEP (-1: DRAW's FG / BG stay) or a
+  palette index.
+- CHARACTER MAP: the `CHARMAP_*` keys. `CHARMAP_CELLS_PER_ROW` is where a docked map starts; it then flows into its
+  column's width. Its Panel Scale is on Panels with the others.
+The harness rebuilds the QA config from DRAW.cfg.default for every launch, so the TEXTMODE tests pin
+`TEXTMODE_9PX=FALSE TEXTMODE_SHOW_CHARMAP=FALSE` and the four colours `-1` in their `QA-OPTIONS`. QA
+`textmode-settings.sh`.
+
 
 ## Delete / INSERT / OVERTYPE (Rick 2026-12-07)
 
@@ -661,22 +574,22 @@ unit cases in `textmode-unit.bas`.
 - **Live look (R4-32d).** The stroke shows as half-blocks while the button is down:
   - **Freehand tools (brush, eraser, dot, spray, MyPaint):** `TM_hb_live_tick` runs after `MOUSE_dispatch_tool_hold` on every frame B1 is held. It hands the tool's own press snapshot (`BRUSH_HISTORY_BEFORE_IMG` with `BRUSH_HISTORY_LAYER%`, `DOT.` / `SPRAY.HISTORY_BEFORE_IMG`, MyPaint's `MYPAINT.beforeImg` + `layerSlot` while `MYPAINT.active`; R4-32f) to `TM_hb_live`. That runs the same diff as the commit, `TM_hb_convert%` (the commit's diff, split out), writes the cells, and marks the layer dirty, so the frame shows the grid instead of the pixels. The tool keeps painting onto the redrawn grid, and later frames convert the same halves to the same cells. The cells as the stroke began are kept in `TM_HB_LIVE_BEFORE`, keyed by layer slot, history id and snapshot handle, and reset on the press frame. `TM_hb_commit%` uses them as the undo step's "before", so a live stroke is still one step.
   - **Shapes, lines, polygons, bezier and smart shapes:** these draw their preview into `SCREEN_render`'s canvas-sized `shpImg`. `TM_hb_quantize` (called before `TRANSPARENCY_paint_marked`, not for Move Brush) redraws that overlay as the cells will draw. It uses the same half rule, the layer's nearest palette colour, whole cells for one colour, and the font's own ▀ / ▄ ink rows (`TM_hb_ink_rows%`), because a VGA font's half blocks are not exactly half the cell. Nothing off the grid stays. The held preview and the landed shape are pixel-identical (QA).
-  - **Not live:** MyPaint (its own surface), fill (one click).
+  - **Not live:** fill (one click).
 
 ## The char map's PETSCII view, PETSCII F-keys, the character brush (Rick 2026-12-13)
 
 - **PETSCII view** (`GUI/CHARMAP` `CHARMAP_pet_*`, state `CMP_*` in CHARMAP.BI; Petmate's character palette). `CHARMAP_pet_view%` = the current layer (`TM_io_slot%`: edited with the Text tool *or* drawn on with any tool) is a PETSCII TEXTMODE layer; then `CHARMAP_render` / `_handle_click` / `_update_hover` / `_scroll` hand off to it. Layout (`CHARMAP_pet_layout`): the layer's palette in rows of 8 swatches, the 256 screen codes 16 x 16 with a 1 px gutter (the panel BG), a footer C:$xx/nnn + CHARSET (screen codes 1-3 as the set draws them: ABC / abc) and a BRUSH row; the cell = the largest that fits, snapped to a whole multiple of the glyph when that wastes little. Glyphs = `CMP_SHEET`, the font's 256 drawn in the FG on the BG (`CHARMAP_pet_bg%`: the screen colour in ONE mode), rebuilt on a key change. FG swatch framed white, BG a white corner mark, picked code a 2 px frame in `THEME.CHARMAP_CURRENT_FG` (Rick 2026-12-13: a colour of its own, "find things easier"; the inner px stays the flash colour when the code is on an F-key too - the ANSI view frames `CHARMAP.selectedIdx%` the same way), F-key codes the flash colour's frame. Clicks: code left = type it (Text tool) + brush / brush only (other tools), right = brush only; swatch left FG / right BG (`TM_set_color`); CHARSET = `TM_charset_toggle` (unshifted <-> shifted, the whole layer); BRUSH = `TM_cb_toggle`. Outside a Text session `TEXT_UNDO_push` is a no-op, so the click records a main undo step itself (`TM_undo_step`: `TM_content$` before / after -> `HISTORY_record_textmode`). Dump `CMPET gx gy cw ch sx sy sw sh n footY csX1 csX2 sel hov brushX2 brush`. **Zoom** (Rick 2026-12-13): the character hovered, else picked, drawn big - the PETSCII view in the room under its footer (a scaled `CMP_SHEET` glyph), the ANSI / ASCII view in a strip above the page bar (`CHARMAP_zoom_h%`, at most `CHARMAP_ZOOM_MAX_H` = 128 tall, taken off `CHARMAP_view` and added to `CHARMAP_full_h%`; `CHARMAP_zoom_draw` from the TM atlas in the layer's FG / BG); dump `CMZ code x y scale`; tests `textmode-charmap-zoom.sh`, `charmap-petscii.sh`.
 - **PETSCII F-key sets** (TOOLS/TEXTMODE-EDIT): screen codes are not CP437, so a PETSCII layer has its own twelve sets - cfg `TEXTMODE_PETSCII_FKEYS` / `TEXTMODE_PETSCII_FKEY_SET`. One table is live at a time (`TM_FKEYS`, `TM_FKEYS_DEF`, `CFG.TEXTMODE_FKEY_SET`); `TM_fkeys_follow` swaps it when the layer's kind changes (called from `TM_fkey_code%`, `TM_fkey_set`, the FKEYS dialog, the bar dump), keeping the other table's set in `TM_FKEY_SET_OTHER`; `CONFIG_save` writes each key from the right side; the dialog's OK = `TM_fkeys_store`. An F-key that just picked a set (`TM_fkey_set_keys`) types nothing until it is let go (`TM_FK_EAT`): Alt often comes up a frame before the F-key, and that frame saw a bare F<n> (QA's Alt+F6 typed set 6's F6, 2026-12-13; test `textmode-petscii-flip.sh`). Defaults (`TM_fkeys_defaults`, Rick 2026-12-13): the ANSI sets key for key, each CP437 glyph swapped for the nearest PETSCII screen code (picked from a CP437.F08 / PETSCII unshifted.F08 pixel match plus same-meaning overrides): sets 1-4 = single-line box `70 6E 6D 7D 40 5D 6B 73 71 72` (no double lines on the C=64), set 6 = shades + blocks `5C 66 DC A0 E2 62 61 E1`, the rest nearest shapes; F11 / F12 = space.
 - **Character brush** (TOOLS/TEXTMODE-HB, Rick: "when i pick a character from the character map, i should be able to paint with it if i drag around"): `TM_CHAR_BRUSH` (-1 = half-blocks) is set by `TM_charmap_pick` (any char map pick while editing) and the PETSCII view; action 2833 (`TM_ACT_CHAR_BRUSH`, `TM_cb_toggle`) turns it off / back on. While on, `TM_hb_convert%` / `TM_hb_quantize` look at whole cells (`nH = 1`, `TM_CB_AREA_DIV`) instead of halves and write `TM_cb_set%` - the code in the stroke's colour on the BG, as typing it (`TM_put_char`), erased = an empty cell; the shape preview draws the glyph (`TM_cb_glyph`); `TM_hb_snap%` snaps to cell middles. QA `charmap-petscii.sh`.
-- **The Fill tool on a TEXTMODE layer** (`TM_fill%`, TOOLS/TEXTMODE-HB, hooked first in `MOUSE_tool_fill`; Rick 2026-12-13: "fill with character boundary or color boundary in textmode, or both", "fills only color or only char or both", "pixel adjacents visible adjacents", "if opacity lock is on, it would fill with color and not character"). The Tool Options bar (GUI/SEL-BAR) adds STOP AT (`SBC_L_TMSTOP`, chips `SBC_FL_T0` 175-177, cfg `FILL_TEXTMODE_STOP` CHARACTER / COLOR / BOTH) and FILL WITH (`SBC_L_TMPUT`, chips `SBC_FL_P0` 179-181, cfg `FILL_TEXTMODE_PUT`) while the current layer is TEXTMODE. FILL WITH BOTH / CHARACTER: a BFS over cells (`TM_fill_key`: char -1 for a blank / empty cell, FG -1 if no ink, BG -1 clear / -2 hidden by a full glyph / -3 PETSCII ONE) - the brush character in the FG colour (no brush: a full block), CHARACTER keeps each cell's colours (`TM_fill_put%`); with no character brush and a half-block cell clicked, BOTH floods half-blocks (`TM_hb_set%`). FILL WITH COLOR (and any fill with the layer's opacity lock on) = `TM_fill_color`: a BFS over the layer's pixels as they show (`TM_fill_px_key%`: FG / BG index, -1 clear, through `TM_look_cell$(TM_legal_cell$)` and the 9th column), the clicked colour's pixels joined 4-way; STOP AT CHARACTER / BOTH also keeps to cells of the clicked one's character (half-block glyphs and blanks one class). Painting, every reached cell takes DRAW's FG and BG through `TM_paint_part%` 4 then 3, the same as PAINT WITH COLOR (Rick 2026-12-13: "yes"); erasing, a reached BG pixel clears its cell's BG (not PETSCII ONE / ECM); opacity lock: clear stays clear, nothing is cleared. FILL WITH COLOR: FG / COLOR: BG (Rick 2026-12-13: "we need COLOR: FG COLOR:BG buttons too"; chips `SBC_FL_FG` 190 / `SBC_FL_BG` 191 between COLOR and BOTH, cfg values 3 / 4 = `COLOR_FG` / `COLOR_BG`) = the same flood with `part` 1 / 2: every reached cell takes the FG swatch as its FG (empty cells skipped) / the BG swatch as its BG (an empty cell becomes a blank, transparent BG = CLEARBG; PETSCII ONE / ECM refused with a status flash). CONTIGUOUS off = every match; a selection keeps what it covers; one main undo step (`TM_undo_step`). Gradient / pattern fills are flat colour here. QA `textmode-fill.sh` (dump `TMCR row |cells`: code FG BG hex a cell, `....` never written).
+- **The Fill tool on a TEXTMODE layer** (`TM_fill%`, TOOLS/TEXTMODE-HB, hooked first in `MOUSE_tool_fill`; Rick 2026-12-13: "fill with character boundary or color boundary in textmode, or both", "fills only color or only char or both", "pixel adjacents visible adjacents", "if opacity lock is on, it would fill with color and not character"). The Tool Options bar (GUI/SEL-BAR) adds STOP AT (`SBC_L_TMSTOP`, chips `SBC_FL_T0` 175-177, cfg `FILL_TEXTMODE_STOP` CHARACTER / COLOR / BOTH) and FILL WITH (`SBC_L_TMPUT`, chips `SBC_FL_P0` 179-181, cfg `FILL_TEXTMODE_PUT`) while the current layer is TEXTMODE. FILL WITH BOTH / CHARACTER: a BFS over cells (`TM_fill_key`: char -1 for a blank / empty cell, FG -1 if no ink, BG -1 clear / -2 hidden by a full glyph / -3 PETSCII ONE) - the brush character in the FG colour (no brush: a full block), CHARACTER keeps each cell's colours (`TM_fill_put%`); with no character brush and a half-block cell clicked, BOTH floods half-blocks (`TM_hb_set%`). FILL WITH COLOR (and any fill with the layer's opacity lock on) = `TM_fill_color`: a BFS over the layer's pixels as they show (`TM_fill_px_key%`: FG / BG index, -1 clear, through `TM_look_cell$(TM_legal_cell$)` and the 9th column), the clicked colour's pixels joined 4-way; STOP AT CHARACTER / BOTH also keeps to cells of the clicked one's character (half-block glyphs and blanks one class). Painting, every reached cell takes DRAW's FG and BG through `TM_paint_part%` 4 then 3, the same as PAINT WITH COLOR; erasing, a reached BG pixel clears its cell's BG (not PETSCII ONE / ECM); opacity lock: clear stays clear, nothing is cleared. FILL WITH COLOR: FG / COLOR: BG (Rick 2026-12-13: "we need COLOR: FG COLOR:BG buttons too"; chips `SBC_FL_FG` 190 / `SBC_FL_BG` 191 between COLOR and BOTH, cfg values 3 / 4 = `COLOR_FG` / `COLOR_BG`) = the same flood with `part` 1 / 2: every reached cell takes the FG swatch as its FG (empty cells skipped) / the BG swatch as its BG (an empty cell becomes a blank, transparent BG = CLEARBG; PETSCII ONE / ECM refused with a status flash). CONTIGUOUS off = every match; a selection keeps what it covers; one main undo step (`TM_undo_step`). Gradient / pattern fills are flat colour here. QA `textmode-fill.sh` (dump `TMCR row |cells`: code FG BG hex a cell, `....` never written).
 - **PETSCII colour ORDER** (Rick 2026-12-13: "an option for the PETSCII colors to use this EGA-ish setup ... it's just the way they are applied/arranged for an ANSI artist"): cfg `TEXTMODE_PETSCII_ORDER` C64 / EGA (Settings > TEXTMODE `ORD0/1`, the panel's ORDER chips `ORDC64` / `ORDEGA`, actions `TM_ACT_ORDER` 2825-2826). `TM_ord_*` (TOOLS/TEXTMODE-EDIT): on a 16-colour PETSCII layer in EGA order (Rick's pick, option C of a side-by-side comparison: 0 black 1 blue 2 green 3 cyan 4 red 5 purple 6 orange 7 lt grey 8 dk grey 9 lt blue 10 lt green 11 grey 12 lt red 13 brown 14 yellow 15 white), else the palette's own: `TM_ord_n%`, `TM_ord_idx%(s, slot)`, `TM_ord_slot%`, `TM_ord_step%`, `TM_ord_key%` (Ctrl / Alt + n, again n + 8). The Character Map's swatches and the TEXTMODE panel's are slots; the colour keys and FG / BG < > step slots. Cells, files and TM_PAL stay C=64 numbers. QA `textmode-petscii-order.sh`.
-- **PAINT WITH / SELECT BY** (Rick 2026-12-13: "add PAINT WITH in textmodes for all the other drawing tools ... and for magic wand SELECT BY CHARACTER, COLOR, BOTH"). PAINT WITH: Tool Options `SBC_L_TMPAINT` + chips `SBC_PT_P0` 183-185 (`SELBAR_list_paint%` and the MyPaint list, on a TEXTMODE layer), cfg `PAINT_TEXTMODE_PUT` (default BOTH). `TM_paint_mode%(li)` = 1 (COLOR) when the layer's opacity lock is on, else the cfg. `TM_hb_convert%` (the commit) and `TM_hb_quantize` (the preview - it writes into the cells, draws, then puts `TM_CELLS` back) both go through `TM_paint_put%`: 0 CHARACTER = `TM_fill_put% ..0` (erase: char 32, colours kept), 1 COLOR = whole cells: `TM_paint_part%` BG then FG - the character kept, the cell takes DRAW's FG and BG (Rick 2026-12-13: "this section here won't adopt my background and foreground color"; the old per-half `TM_paint_color%` painted only the crossed part in the stroke colour, so a cell never took the BG) - not the BG on PETSCII ONE / ECM; an empty cell becomes a blank; erase = clear BG; lock: nothing cleared, a clear BG stays clear, 2 BOTH = the old path (`TM_cb_set%` / `TM_hb_set%`), 3 / 4 COLOR: FG / COLOR: BG (chips `SBC_PT_FG` 192 / `SBC_PT_BG` 193 between COLOR and BOTH, `SELBAR_list_paint_with%`; Rick 2026-12-13) = `TM_paint_part%`: the FG swatch into the FG (empty skipped, erase nothing) / the BG swatch into the BG (empty -> blank, erase / transparent = CLEARBG, PETSCII ONE / ECM nothing - `TM_hb_convert%` flashes it once; lock: nothing cleared, clear stays clear); the opacity lock keeps 3 / 4. Modes 0 / 2 with a character brush, and modes 0 / 3 / 4 always, go one sample per cell (nH = 1). SELECT BY: `SBC_L_TMWAND` + chips `SBC_WD_B0` 187-189 in the wand's list, cfg `WAND_TEXTMODE_BY`; `TM_wand%` (hooked first in `MAGIC_WAND_select_with_mode` / `MAGIC_WAND_select_all_color`) builds a cell mask (`TM_wand_mask&`, matching like the fill's STOP AT: char, FG + BG, both) and `SELECTION_merge_new`s it. Dump: SELBARF adds the two keys (fields 15, 16). QA `textmode-paint-with.sh`.
+- **PAINT WITH / SELECT BY** (Rick 2026-12-13: "add PAINT WITH in textmodes for all the other drawing tools ... and for magic wand SELECT BY CHARACTER, COLOR, BOTH"). PAINT WITH: Tool Options `SBC_L_TMPAINT` + chips `SBC_PT_P0` 183-185 (`SELBAR_list_paint%` and the MyPaint list, on a TEXTMODE layer), cfg `PAINT_TEXTMODE_PUT` (default BOTH). `TM_paint_mode%(li)` = 1 (COLOR) when the layer's opacity lock is on, else the cfg. `TM_hb_convert%` (the commit) and `TM_hb_quantize` (the preview - it writes into the cells, draws, then puts `TM_CELLS` back) both go through `TM_paint_put%`: 0 CHARACTER = `TM_fill_put% ..0` (erase: char 32, colours kept), 1 COLOR = whole cells: `TM_paint_part%` BG then FG - the character kept, the cell takes DRAW's FG and BG - not the BG on PETSCII ONE / ECM; an empty cell becomes a blank; erase = clear BG; lock: nothing cleared, a clear BG stays clear, 2 BOTH = the old path (`TM_cb_set%` / `TM_hb_set%`), 3 / 4 COLOR: FG / COLOR: BG (chips `SBC_PT_FG` 192 / `SBC_PT_BG` 193 between COLOR and BOTH, `SELBAR_list_paint_with%`; Rick 2026-12-13) = `TM_paint_part%`: the FG swatch into the FG (empty skipped, erase nothing) / the BG swatch into the BG (empty -> blank, erase / transparent = CLEARBG, PETSCII ONE / ECM nothing - `TM_hb_convert%` flashes it once; lock: nothing cleared, clear stays clear); the opacity lock keeps 3 / 4. Modes 0 / 2 with a character brush, and modes 0 / 3 / 4 always, go one sample per cell (nH = 1). SELECT BY: `SBC_L_TMWAND` + chips `SBC_WD_B0` 187-189 in the wand's list, cfg `WAND_TEXTMODE_BY`; `TM_wand%` (hooked first in `MAGIC_WAND_select_with_mode` / `MAGIC_WAND_select_all_color`) builds a cell mask (`TM_wand_mask&`, matching like the fill's STOP AT: char, FG + BG, both) and `SELECTION_merge_new`s it. Dump: SELBARF adds the two keys (fields 15, 16). QA `textmode-paint-with.sh`.
 
 ## A TEXTMODE layer stays TEXTMODE (R4-100 / R4-101, Rick 2026-12-09)
 
 - **Empty is fine:** `TEXT_commit` / `TEXT_cancel` delete an empty text layer (BUG-29) - not a TEXTMODE one (`TM_ok%`): an empty grid is a canvas to draw on.
-- **Never baked behind the user's back:** `TEXT_apply` (Esc with the Text tool) ends a TEXTMODE edit as `TEXT_commit` does. Commands that need pixels - effects, Ctrl+T (`TRANSFORM_activate`), Image > Scale -50% / 2x - are refused on a TEXTMODE layer with a status word (`TM_keeps_cells%` in `TOOLS/TEXTMODE-EDIT`); Layer > RASTERIZE TEXT / RASTERIZE ALL TEXT still bake it when asked. Delete with no selection empties the cells (the half-block commit) instead of deleting the layer. Duplicate Layer copies the grid: `TEXT_LAYER_copy_data` calls `TM_copy_slot` (it was written for that and never called - a copy was a plain, empty text layer).
-- **The effect pre-step** in `CMD_execute_action_run` bakes a live text layer before an effect only for `CMD_is_effect%` ids. It was every id 2001-2281, which took in the Character Map (Ctrl+M) / Char Grid / Color Mixer / Pen Control / Preview toggles - showing a panel on any text layer rasterized it.
+- **Never baked behind the user's back:** `TEXT_apply` (Esc with the Text tool) ends a TEXTMODE edit as `TEXT_commit` does. Commands that need pixels - effects, Ctrl+T (`TRANSFORM_activate`), Image > Scale -50% / 2x - are refused on a TEXTMODE layer with a status word (`TM_keeps_cells%` in `TOOLS/TEXTMODE-EDIT`); Layer > RASTERIZE TEXT / RASTERIZE ALL TEXT still bake it when asked. Delete with no selection empties the cells (the half-block commit) instead of deleting the layer. Duplicate Layer copies the grid: `TEXT_LAYER_copy_data` calls `TM_copy_slot`.
+- **The effect pre-step** in `CMD_execute_action_run` bakes a live text layer before an effect only for `CMD_is_effect%` ids. (a range of ids there once took in panel toggles: showing a panel rasterized the layer)
 - QA: `textmode-stays.sh`.
 
 ## Layer composite export (PLANS/ANSIMATION.md part 1, Rick 2026-12-09)
@@ -692,7 +605,7 @@ unit cases in `textmode-unit.bas`.
 
 ## More than one TEXTMODE layer (TX-1 / TX-2, Rick 2026-12-10)
 
-- **NEW TEXTMODE LAYER** (`TM_ACT_NEW_LAYER` 2823 → `TM_add_layer%`; Layer menu, command palette, the Text bar's `[+ LAYER]` = `TMB_NEWLAYER` 16 - the last control, so the older `TMBC` numbers stay; Layer > NEW TEXT LAYER (712) while `TMS.want`): an empty TEXTMODE layer above the current layer on the grid of `TM_target_layer%` (edited, else current, else topmost TEXTMODE layer): kind, cols / rows / cell, place, font, 9PX, iCE, palette, `TM_HB_G`, PETSCII BG mode + screen colours, SAUCE, cursor; named TEXTMODE n; being edited. None yet: `TM_start%`. (Not `TM_new_layer%`: QB64 names ignore case and `TM_NEW_LAYER` is a variable.) Before this only Duplicate Layer made a second one: every click inside a grid re-edited the topmost.
+- **NEW TEXTMODE LAYER** (`TM_ACT_NEW_LAYER` 2823 → `TM_add_layer%`; Layer menu, command palette, the Text bar's `[+ LAYER]` = `TMB_NEWLAYER` 16 - the last control, so the older `TMBC` numbers stay; Layer > NEW TEXT LAYER (712) while `TMS.want`): an empty TEXTMODE layer above the current layer on the grid of `TM_target_layer%` (edited, else current, else topmost TEXTMODE layer): kind, cols / rows / cell, place, font, 9PX, iCE, palette, `TM_HB_G`, PETSCII BG mode + screen colours, SAUCE, cursor; named TEXTMODE n; being edited. None yet: `TM_start%`. (Not `TM_new_layer%`: QB64 names ignore case and `TM_NEW_LAYER` is a variable.)
 - **The click rule** (`TM_mouse_press%`): the cursor's layer while editing; else `TM_current_at%` (the current layer, if it is a visible TEXTMODE layer under the point - picked in the Layers panel), else `TM_layer_at%` (the topmost), else with TEXTMODE on a new one (`TM_start%`).
 - **Text systems open ready to type** (`DRW_new_document`, after `NIO_apply`): a preset with `TEXTMODE=1` (SYSTEMS: ANSI 80X25 / 80X50, C=64 / PET PETSCII) gets `TM_start%` over the BG layer, then `HISTORY_clear` - the document starts with it, being edited. QA `new-image-text-systems.sh` checks 2 layers + an edited grid of the preset's size.
 - An empty TEXTMODE layer is never deleted on commit (only plain text layers are: `TEXT_commit` / `TEXT_cancel` skip `TM_ok%` slots).
@@ -732,7 +645,7 @@ Scale), docks in a column or a top / bottom row, floats and resizes, workspace k
   Placed above the char map in its column (`DOCK_textmode_place`), else under Layers.
 - **While it shows, the Text bar keeps only TEXTMODE + KIND** (`TXP_slims_bar%`; `TMB_render`
   stops after them, `TMB_key$` includes it). With the panel off the bar is as before.
-- **On our UX, tabs since 2026-12-25** (mockup approved by Rick; answers in the header of `TEXTMODE-PANEL.BI`): three UX forms -
+- **On our UX, with tabs** (the decisions are in the header of `TEXTMODE-PANEL.BI`): three UX forms -
   PIN (kind, FIND, colors, F-keys: on every tab), TABS, BODY (the tab: `TXPT_DRAW / BLOCK / FILL / PAGE / INFO`) - plus
   controls drawn by DRAW into slots of them (swatches, F-key glyphs, pictures, bins, the sheet, the curve, the USED list).
   `TXP_build_tab` lists rows (`TXP_buttons` / `TXP_pills` / `TXP_checks` / `TXP_slot` / `TXP_list` / `TXP_num` / `TXP_head` /
@@ -872,3 +785,24 @@ There is no stored mode: `TM_depth%` reads 16 / 256 / 24 from the colors the cel
 are saved in the TMXP block (none used: the block as it always was). A BG of 16 and up has no blink bit:
 never `AND 7` / `AND 15` it. Whatever holds 16 only (.bin, XBIN, .bas, ANSIMATION, QB programs) goes
 through `TM_plain16$` / `TM_16%`. A cell from another layer's stack is renumbered in `TM_comp_cells$`.
+
+`TM_rich%` = the layer has colors past the 16; `TM_sgr_color$` writes one as 38;5 / 38;2. Test `textmode-ansi-color.sh`.
+
+## A layer's own colors changed after drawing (`TOOLS/TM-PAL`, `TPL_`)
+
+- Double-click a color of the TEXTMODE panel = `TPL_edit` (the color window with `TPL_LIVE_S` set: the canvas follows
+  live). STANDARD COLORS `TPL_reset`. REMAP TO PALETTE `TPL_remap%` / `TPL_list` / `TPL_remap_preview&` (no dither on
+  those layers). The palette strip's replace `TPL_replace%`.
+- FG / BG are remembered as numbers (`TPL_index%`), so they follow a color changed under them. `TPL_own%` = not the
+  kind's standard color (`.ans` writes it as 38;5 / 38;2).
+- **A new op that recolors layers asks `TPL_slot%(li)` first and changes `TM_PAL`, not the pixels.**
+- `DRW_load` opens text art itself and sets `DRW_NOT_OPENED`.
+- QA `textmode-palette.sh`, `textmode-reopen.sh`.
+
+## CONVERT TO: a character's share of the cells
+
+The BLOCKS rows of PETSCII and UNICODE: `TC_PU(key)` 0-100, a character picked = its share of the cells
+(`native/use_share.h`). Keys and picks `TC_in%` / `TC_in_set`, UNICODE's grid is a page at a time (`TC_UPG`). Preset
+keys `CHARS` / `CHARS<page>` / `USES`. QA `textmode-convert-petscii-use.sh`, `textmode-convert-unicode-use.sh`.
+
+BIG LETTERS (`TOOLS/TM-BIG`) and UNICODE layers: `draw-retro-layers.md`.

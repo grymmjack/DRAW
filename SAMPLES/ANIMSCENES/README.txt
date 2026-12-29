@@ -5,18 +5,19 @@ DRAW itself: every moving thing is a Move Brush with typed values (position on s
 and drawn paths, SIZE, MOVE Z, TURN X / Y / Z, OPACITY, TINT) on its own layer.
 
 PLAY ONE
-  File > Open NAME/NAME.draw, then Num 0 (the lightbox) and Num Enter (play).
+  FILE > OPEN... NAME/NAME.draw, then Num 0 (the lightbox) and Num Enter (play).
   The two sound tracks (music + effects) are in the X-sheet; the WAVs sit beside the .draw.
-  ANIM > Big Frame + X-Sheet shows the frame big, under the X-sheet.
+  ANIM > VIEW > BIG FRAME + X-SHEET shows the frame big, under the X-sheet.
 
 IN EACH FOLDER
   NAME.draw          the scene: layers, frames, soundtrack
   NAME.gif           the same, exported (no sound)
-  NAME-pack.dset     its AnimBrush pack: Drawer > Load Set. Hover a bin to play it.
+  NAME-pack.dset     its AnimBrush pack: right-click the Drawer, LOAD DRAWER SET (.dset). Hover a
+                     bin to play it.
   NAME-pack.txt      what each bin is and how the scene uses it
-  brushes/*.png      each brush as a strip with frame data: ANIM > AnimBrush > Load...
+  brushes/*.png      each brush as a strip with frame data: ANIM > ANIMBRUSH > LOAD...
   brushes/*.gif      the same brushes as animated GIFs (1:1, transparent, at the brush's
-                     fps): view them anywhere, or load one as an AnimBrush (Load from GIF)
+                     fps): view them anywhere, or load one as an AnimBrush (LOAD... too)
   NAME-music.wav     the music track       NAME-sfx.wav   the effects track
   NAME-moves.txt     every Move Brush in the scene, one per line:
                      label | path | from>to | from F count C every E ease E |
@@ -46,8 +47,8 @@ THE SCENES  (160x120, 12 fps)
                             (its pack also has snow, sun, a bird and a fish)
 
 REBUILD AN ELEMENT
-  Pick its bin, ANIM > Move Brush > Start, drag its path in the lightbox (Path: Line or
-  Drawn), type the numbers from NAME-moves.txt into the Move boxes, Enter. For a tint, set
+  Pick its bin, ANIM > MOVE BRUSH > START, drag its path in the lightbox (PATH: STRAIGHT
+  LINE or DRAWN), type the numbers from NAME-moves.txt into the Move boxes, Enter. For a tint, set
   the FG colour first.
 
 The arcade and platformer scenes are original designs in those genres: no characters,

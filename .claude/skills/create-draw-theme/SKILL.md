@@ -12,18 +12,20 @@ A theme is a folder `ASSETS/THEMES/<NAME>/` containing:
 
 - **`THEME.CFG`** — the colors + visual settings (INI-style: `[SECTION]` headers,
   `KEY = value`; comments start with `#`/`;`, keys case-insensitive). Values are:
-  - **Color**: `R,G,B,A` (each 0-255). ~300 of these drive every panel/bar/dialog/cursor.
+  - **Color**: `R,G,B,A` (each 0-255). Over 600 of these drive every panel/bar/dialog/cursor.
   - **Scalar**: a plain int / float (heights, widths, opacities), or a palette **index**
     (a bare int like `STATUS_BG = 8`), or a bit pattern (e.g. `-21846`), or a string.
 - **`IMAGES/`** — toolbar/panel/dialog PNG assets (`TOOLBOX/`, `DRAWER/`, `LAYERS/`,
-  `EDITBAR/`, `ADVANCEDBAR/`, `MSGBOX/`, `FILEDIALOG/`, `TEXTBAR/`, `PATTERNS/`, …).
+  `EDITBAR/`, `ADVANCEDBAR/`, `MSGBOX/`, `FILEDIALOG/`, `TEXTBAR/`, `PATTERNS/`, `COMMANDS/`, `NEW-IMAGE/`,
+  `STATUS/`, …).
 - **`CURSORS/`, `FONTS/`, `SOUNDS/`, `MUSIC/`**, `splash.png`, `THEME.BI`.
 
 DRAW loads assets from the **active** theme dir (`ASSETS/THEMES/<CFG.THEME>/…`) —
-notably the toolbar (`GUI/TOOLBAR.BM`) reads icons straight from there with **no
-DEFAULT fallback**, so a theme MUST ship its own `IMAGES/` (and cursors/fonts).
+the toolbox (`GUI/TOOLBAR.BM`) reads its own icons straight from there with **no
+DEFAULT fallback** (other places, such as command icons, have one), so a theme ships its own
+`IMAGES/`, cursors and fonts.
 `THEME.CFG` overrides the compiled-in defaults at runtime (loaded by
-`CFG/CONFIG-THEME.BM` → `THEME_load`). The DEFAULT theme is already dark-grey.
+`CFG/CONFIG-THEME.BM` → `THEME_load`, which loads DEFAULT's first, so a key your file leaves out has DEFAULT's value). The DEFAULT theme is already dark-grey.
 
 ---
 
@@ -39,7 +41,7 @@ cp -r ASSETS/THEMES/DEFAULT ASSETS/THEMES/<NAME>
 
 Git note: the copied PNGs are byte-identical to DEFAULT, so git content-dedups
 them — committing a new theme costs ~the size of its edited `THEME.CFG`, not the
-6.4 MB working tree. Fix the header comment: `sed -i '1,3 s/DEFAULT/<NAME>/g' ASSETS/THEMES/<NAME>/THEME.CFG`.
+12 MB working tree. Fix the header comment: `sed -i '1,3 s/DEFAULT/<NAME>/g' ASSETS/THEMES/<NAME>/THEME.CFG`.
 
 ## The background/foreground model
 
@@ -117,10 +119,12 @@ Themes have no compile step (runtime assets). Verify the theme loads and looks r
   `KIT_enumerate(KIT_TYPE_THEME)` scans `ASSETS/THEMES/`).
 - To preview it, set `THEME=<NAME>` in the config DRAW runs with, or switch in
   Settings. **Do not run the QA/smoke harness** — Rick tests the running app himself
-  (memory `feedback_user_tests_qa`). A headless render to PNG is fine:
+  (memory `feedback_user_tests_qa`). Offscreen, never on his desktop:
   ```bash
-  xvfb-run -a ./DRAW.run --config <throwaway.cfg-with THEME=<NAME>>   # offscreen, no desktop window
+  DEV/offdraw.sh ./DRAW.run --option THEME=<NAME> art.png --export <scratchpad>/x.png   # loads without errors
   ```
+- To tune it by eye there is Theme Edit (`./DRAW.run --theme-edit`, `.claude/instructions/draw-theme-edit.md`):
+  point at a part of DRAW, change its color, see it at once.
 
 ## Step 5 — Report
 
@@ -133,7 +137,7 @@ DEFAULT unless recolored.
 ## Notes
 
 - **Never** edit `ASSETS/THEMES/DEFAULT/` — it's the reference base. Always copy first.
-- A theme is self-contained: DRAW does not merge two themes, so every asset the UI
-  needs must exist in the theme dir. Copying DEFAULT guarantees completeness.
+- Only `THEME.CFG` falls back to DEFAULT as a whole; images do so in some places only. Copying DEFAULT
+  guarantees completeness.
 - The darken/​invert transform is a fast first pass; hand-tune the high-signal keys
   in Step 2 for a polished result.

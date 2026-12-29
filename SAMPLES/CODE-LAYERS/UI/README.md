@@ -24,7 +24,7 @@ Change the form and the layer is drawn again.
 
 ## Using them
 
-Open a `UI-*.draw.bas` in DRAW (File > Open, drag it onto the canvas, or double-click it in
+Open a `UI-*.draw.bas` in DRAW (FILE > OPEN..., drag it onto the canvas, or double-click it in
 the browser). DRAW compiles it and runs it, and the layer shows the widget. Its form is in the
 LAYER PROPERTIES panel under Layers:
 
@@ -34,7 +34,7 @@ LAYER PROPERTIES panel under Layers:
 - **MORE** is also the same in every sample. It sets the drop shadow, the font and where the
   widget sits on the layer (ANCHOR, MARGIN).
 
-The presets menu (the button at the top of LAYER PROPERTIES) has 8 to 17 ready-made settings
+The presets list (the bar at the top of LAYER PROPERTIES) has 8 to 17 ready-made settings
 for each widget, in the themes below.
 
 ### LOOK

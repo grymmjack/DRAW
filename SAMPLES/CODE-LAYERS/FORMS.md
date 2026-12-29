@@ -456,7 +456,7 @@ Style these like any class:
 | `progress.ux-meter.ux-good` / `.ux-fair` / `.ux-poor` | a meter, by how good it is (style its `fill`) |
 | `.ux-menu`, `.ux-item` | a menu and its items |
 
-**Inspect Form** ([Finding mistakes](#finding-mistakes)) shows the classes and the
+**INSPECT FORM...** ([Finding mistakes](#finding-mistakes)) shows the classes and the
 styles each element ends up with.
 
 ### Pictures and fonts
@@ -567,7 +567,7 @@ A program can also use `DRAW_FRAME` / `DRAW_FRAMES` itself to move with no keys 
 
 ## Finding mistakes
 
-- **Inspect Form** (the command palette, or right-click the LAYER PROPERTIES panel):
+- **INSPECT FORM...** (the command palette, or right-click the LAYER PROPERTIES panel):
   the UX INSPECTOR on the form - every element, its classes, its styles, and a place to
   try a style live ([Inspecting a form](README.md#inspecting-a-form)).
 - **What the converter did not understand** - an element, an attribute, a CSS property -
@@ -590,7 +590,7 @@ A program can also use `DRAW_FRAME` / `DRAW_FRAMES` itself to move with no keys 
 ## Tutorial: a star, from scratch
 
 Six steps, each a working code layer in `TUTORIAL/` beside this page. Open any one
-(File > Open, or drag it onto the canvas) to see where that step ends.
+(FILE > OPEN..., or drag it onto the canvas) to see where that step ends.
 
 ![The tutorial's forms: STEP2 to STEP6](../../docs/MANUAL/images/ch24-tutorial-forms.png)
 

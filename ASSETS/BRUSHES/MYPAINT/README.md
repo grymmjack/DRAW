@@ -15,5 +15,5 @@ here is released under **CC0 1.0** (public domain) - see `COPYING-CC0` and the u
 | tanda | Marcelo "Tanda" Cerviño |
 
 `order.conf` is MyPaint's grouping and order, which DRAW's brush palette follows.
-Your own brushes (saved from DRAW, or copied from MyPaint / Krita) go in DRAW's data folder,
-`MYPAINT-BRUSHES/` (`DRAW.run --dirs`).
+Your own brushes (saved from DRAW, or copied from MyPaint / Krita) go in `MYPAINT-BRUSHES/` in
+DRAW's data folder (`./DRAW.run --dir-data` prints it).

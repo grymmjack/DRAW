@@ -102,8 +102,8 @@ Never `PEN_PANEL_*`. Current = the preset whose file equals `CONFIG_pen_lines$` 
 `CONFIG_apply_key%` per line, `PENC_sync`, `CONFIG_save`. Names go through `PENPR_clean$`.
 While any dock menu is open `PENP_mouse_input` ignores the mouse. Test `pen-presets`.
 
-**Example presets** (2026-11-17): `ASSETS/PRESETS/PEN/*.pen` (ten, all 24 keys in
-`CONFIG_pen_lines$` order - a key missing or out of order means the tick never matches).
+**Example presets** (2026-11-17): `ASSETS/PRESETS/PEN/*.pen` (every key, in
+`CONFIG_pen_lines$` order).
 `PENPR_seed_examples` (first `PENPR_scan` of a session) copies any shipped name not yet
 listed in `<presets>/.examples-copied` and not already present, then appends it there -
 so a deleted / renamed example stays gone and a newly shipped one still arrives. [Linux]
@@ -126,12 +126,11 @@ Test `pen-control-tooltips` (TIP dump line: -1 14 idx).
 
 ## Pen Control panel: `GUI/PEN-PANEL.BI/BM` (`PENP`), action 2028
 
-Was "Pen Pressure" until 2026-11-17, when it took on the stroke filters. View →
-Pen Control (also in the command palette). The cfg keys, dock id `pen` and
-action 2028 kept their names. It is a floating panel built on the same frame
+View > Panels > PEN CONTROL (also in the command palette), dock id `DP_PEN`. It was
+called "Pen Pressure", so its cfg keys are `PEN_PANEL_*`. Built on the same frame
 model as `CS3D`, with these hooks:
 - `REGION_PEN_PANEL = 30`;
-- the three render sites in `SCREEN.BM`;
+- the docked and floating render sites in `SCREEN.BM`;
 - `MOUSE_handle_gui_panels`;
 - auto-hide while drawing over it, plus restore;
 - F11 toggle-all;
@@ -206,7 +205,7 @@ QA dumps (DOCK_DUMP):
 The tests are `pen-control-panel.sh` (its section 6 is the MOUSE tab, 7-9 numbers, dots, RESET), `dock-row-pen.sh` and
 `dock-native-pen.sh`. The tab strip has 4 segments: tests click `seg 24 I 4`.
 
-Command palette actions 2030-2035 (`PENP_ACT_*`, handled by `PENP_command`):
+Command palette actions 2030-2036 (`PENP_ACT_*`, handled by `PENP_command`):
 - Toggle Smoothing;
 - Next Smoothing Mode (it also turns smoothing on);
 - More / Less Smoothing (±5);
@@ -219,7 +218,7 @@ They save the cfg and `STATUS_flash` the new state.
 ## Stroke filters: `INPUT/STABILIZER.BI/BM` (Lazy Nezumi-style, 2026-11-17)
 
 This is pure math with no DRAW globals: `QA/unit/stab-unit.bas` runs it
-headless (39 checks). It is time-based (`TIMER(.001)`), so it behaves the same
+headless. It is time-based (`TIMER(.001)`), so it behaves the same
 at any frame rate.
 
 **`STAB_` position smoothing.** The input is float canvas coords. `MOUSE.FX/FY`
@@ -282,8 +281,7 @@ last pressure and skips the tip threshold.
   `PEN_SPEED_FAST_AT`, `PEN_SPEED_SMOOTH`;
 - `PEN_PANEL_TAB`.
 
-All of them are workspace keys (`WS_panel_keys$`, which raised `WS_MAX_OPTS`
-to 384), and all are on Settings → Pen Control (tab 10, `SETTINGS_render_pen` in GUI/SETTINGS-TABS.BM; moved out of General 2026-11-17): sections Pen Tablet, Position Smoothing, Pressure Processing, Speed Scaling. `SETTINGS_jump_mark "Pen Control"` sits at the top of the tab, so `SETTINGS_open_at SETTINGS_TAB_PEN, "Pen Control"` (or `"Position Smoothing"`) opens it there.
+All of them are workspace keys (`WS_panel_keys$`), and all are on Settings → PEN CONTROL (`SETTINGS_TAB_PEN`): sections Pen Tablet, Position Smoothing, Pressure Processing, Speed Scaling. `SETTINGS_jump_mark "Pen Control"` sits at the top of the tab, so `SETTINGS_open_at SETTINGS_TAB_PEN, "Pen Control"` (or `"Position Smoothing"`) opens it there.
 
 **Tests:**
 - `pen-smoothing.sh`: Xvfb's pointer drives smoothing, since it works for the
@@ -312,8 +310,7 @@ starts the per-pixel mask stroke when `CFG.ANTIALIAS%` and a round brush (not th
 `PEN_size_frac!` (any size >= 1; coverage = r + 0.5 - dist) and the mask keeps max coverage, so
 soft dabs never compound. This also routes a 1px AA pen stroke through `PAINT_on_pressure`
 (the `TABLET.opStroke` branch), which is what makes it soft. AA off keeps the old crisp
-odd-size circles. (Mouse strokes too since "AA quality" below.)
-
+odd-size circles. (Mouse strokes too: "AA quality" below.)
 
 ## Every pointer event is a stroke point (2026-11-17)
 
@@ -419,7 +416,7 @@ pen uses, so Size / Opacity / Mix by pressure, the curve, PPROC and MyPaint all
 respond. A pen keeps its own pressure.
 
 **Library** (`includes/QB64_GJ_LIB/MOUSE_PRESSURE/`, pure math, own README, unit
-test `MOUSE_PRESSURE-TEST.BAS` 27/27, example): modes `MEXP_OFF / FIXED / SPEED /
+test `MOUSE_PRESSURE-TEST.BAS`, example): modes `MEXP_OFF / FIXED / SPEED /
 WHEEL`; `MEXP_begin x, y, t` → `MEXP_step!(x, y, t)` per frame → `MEXP_end`;
 SPEED = an EMA speed (tau 0.5·smooth s, midnight wrap) through a smoothstep from 1
 down to `light` at `fastAt` (inverted on request); WHEEL = `MEXP_scroll notches,

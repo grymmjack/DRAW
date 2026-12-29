@@ -70,15 +70,15 @@ Each glyph in the block: `u8 width, u8 height`, then a byte stream terminated by
 
    `TDF_FACE().dupIndex` / `.dupTotal` carry that ordinal, assigned in two linear
    passes at registration (the repacker sorts each bundle by name, so duplicates
-   are adjacent — counting matches per face would be O(n²) over 3560 faces).
+   are adjacent — counting matches per face would be O(n²) over `COLOR.TDF`'s 3560).
    `TDF_face_display$` appends ` #n` in the picker so a human can tell them
    apart; parse the ordinal back off with `_INSTRREV` on `#`, since a face name
    may itself contain one.
 
-3. **Faces are registered on demand.** 3757 faces against `FONT_LIST_MAX` of
-   512 — they cannot all live in the font list, which is the whole reason the
-   browser exists. `FONT_LIST_add_tdf_font%` adds one face and dedupes by
-   pseudo-path.
+3. **Faces are registered on demand.** 3757 faces ship; putting them all in the font list would
+   bury every other font, which is why the browser exists. `FONT_LIST_add_tdf_font%` adds one face
+   and dedupes by pseudo-path. It may use `FONT_LIST_TDF_RESERVE` slots past `FONT_LIST_MAX`, so a
+   full system-font list cannot make a pick do nothing.
 
 4. **Index stability is load-bearing.** `.draw` stores a text layer's font as a
    raw `fontIdx` INTEGER, so registration order matters. Used faces are recorded

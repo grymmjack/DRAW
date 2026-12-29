@@ -148,7 +148,7 @@ View menu shows the modem, and `M` there goes back to the frames.
   - Drag handles **inward** to trim the canvas to the selected region.
   - Drag handles **outward past a canvas edge** to **grow** the canvas in that direction — new pixels are transparent on all layers. This is a quick alternative to the canvas resize dialog when you just need to add space on one side.
   - Arrow keys nudge the crop box 1px; `Shift+Arrow` nudges 10px.
-- **Image → Resize Canvas...** — dialog with anchor selection and pixel/percent toggle.
+- **Image → Resize Canvas...** asks for the new size. The picture stays at the top left; to add room on another side, use the crop handles above.
 - **Image → Resize Image with Content** scales the picture itself, every layer, with hard pixels. Type the size in **PIXELS** or **PERCENT** (sums like `320*2` work), or press **X2** and **/2**. **KEEP SHAPE** changes width and height together. The new size shows beside the window, with a yellow frame for the size now.
 
 ---

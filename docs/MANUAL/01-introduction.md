@@ -32,7 +32,7 @@ Visit the [DRAW Releases page](https://github.com/grymmjack/DRAW/releases) and g
 
 ### Option B — Build from source
 
-You will need the QB64-PE compiler (from [github.com/QB64-Phoenix-Edition/QB64pe](https://github.com/QB64-Phoenix-Edition/QB64pe)). You need v4.7.0 or newer. Once it is installed and on your `PATH`:
+You will need the QB64-PE compiler (from [github.com/QB64-Phoenix-Edition/QB64pe](https://github.com/QB64-Phoenix-Edition/QB64pe)). You need v4.8.0 or newer. Once it is installed and on your `PATH`:
 
 ```bash
 git clone --recursive https://github.com/grymmjack/DRAW.git
@@ -44,8 +44,8 @@ The `Makefile` also has `make clean` and `make run`. To call the compiler yourse
 
 ### Platform-specific setup
 
-- **Linux** — the `INSTALL/` folder contains a `.desktop` file and MIME-type registration for the `.draw` format so you can double-click `.draw` files in your file manager and have them open in DRAW.
-- **Windows** — an installer registers the application in the Start Menu and associates `.draw` with the executable in the Registry.
+- **Linux** — run `INSTALL/install-linux.sh` once: DRAW gets a place in your menu, and `.draw` files open with it. `--uninstall` takes it away.
+- **Windows** — double-click `INSTALL\install-windows.cmd` once: a Start Menu entry, and `.draw` files open with DRAW. It needs no administrator rights; `/uninstall` takes it away.
 - **macOS** — run `INSTALL/install-mac.command` once; it downloads the latest release and puts it into `~/Applications/DRAW/`.
 
 ### First launch
@@ -73,7 +73,7 @@ When DRAW launches you'll see seven regions. From top to bottom and outside in:
 A second tier of panels can be shown and hidden. The Organizer, Drawer, Edit Bar and Advanced Bar are there from the start; the others can be summoned on demand:
 
 - **Organizer Widget** — brush presets and toggles.
-- **Drawer Panel** — 30 reusable brush / pattern / gradient slots.
+- **Drawer Panel** — 96 bins each for brushes, patterns and gradients.
 - **Edit Bar** (`F5`) — quick edit actions.
 - **Advanced Bar** (`Shift+F5`) — 26+ toggles.
 - **PANELS Bar** (View → Panels → PANELS Bar) — a button for every panel View shows or hides, lit while that panel is showing.

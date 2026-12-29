@@ -13,7 +13,7 @@ dialog `GUI/CODE-EFFECT` - see "Effects" below. Keep the runner generic: source 
 
 | Piece | What |
 |---|---|
-| `TOOLS/CODE-LAYER.BI/BM` | `CODEL_` - pure, reads no DRAW global: the `'$DRAW:` directives (`CODEL_parse` into `CODEL_DIRECTIVES`), the validity check (`CODEL_problems%`: `'$DRAW:LAYER`, an `OUTPUT$` assignment), ADD TO SOURCE (`CODEL_add_to_source$`: the template's header after leading comments / `$` metas / `OPTION`s, its footer before the first SUB / FUNCTION or the closing `END` / `SYSTEM`), `CODEL_hash$` (MD5), `CODEL_first_error$` (qb64pe's log), `CODEL_should_embed%`. Unit test `QA/unit/code-layer-unit.bas` (64 checks) |
+| `TOOLS/CODE-LAYER.BI/BM` | `CODEL_` - pure, reads no DRAW global: the `'$DRAW:` directives (`CODEL_parse` into `CODEL_DIRECTIVES`), the validity check (`CODEL_problems%`: `'$DRAW:LAYER`, an `OUTPUT$` assignment), ADD TO SOURCE (`CODEL_add_to_source$`: the template's header after leading comments / `$` metas / `OPTION`s, its footer before the first SUB / FUNCTION or the closing `END` / `SYSTEM`), `CODEL_hash$` (MD5), `CODEL_first_error$` (qb64pe's log), `CODEL_should_embed%`. Unit test `QA/unit/code-layer-unit.bas` |
 | `TOOLS/CODE-LAYER-RUN.BI/BM` | `CLAY_` - DRAW glue: the per-layer data (`CLAY()`, keyed by the layer's `historyId`, like CLIP's), undo (`HISTORY_KIND_CODE` 25, `CLAY_state$` blobs), the VARS (`CLAY_vars_build`, `CLAY_subst$` for `@VAR@`, `DRAW_<VAR>` env), the async job (`CLAY_tick` from the main loop), the layer button, actions 2940-2945, read-only guards, the `drCd` chunk, trust, scheduling, Settings' var descriptions |
 | `ASSETS/CODE/NEW-CODE-LAYER.draw.bas` | The template (also what ADD TO SOURCE inserts, and NEW CODE LAYER... writes for a name that does not exist yet) |
 | `ASSETS/CODE/DRAW-LAYER.BI` | An include a program can copy beside itself: every VAR as `DRAW_<NAME>`, with fallbacks outside DRAW |
@@ -94,9 +94,9 @@ dialog `GUI/CODE-EFFECT` - see "Effects" below. Keep the runner generic: source 
 - **UI text**: status `RENDERING CODE LAYER: name (file)...` / `CODE LAYER RENDERED: name` /
   `CODE LAYER FAILED: name - first error`; tooltip on the button (`TOOLTIP_SRC_LAYER_CODE`);
   SHOW COMPILE LOG = `TXV_show` (GUI/TEXT-VIEW: a movable, resizable, two-way scrolling
-  read-only viewer on DIALOG_CTX, COPY / Ctrl+C; the text is `_FONT 16` (8x16, the QB64-PE IDE's font) drawn at 1x in
+  read-only viewer, a UX form, COPY / Ctrl+C, FIND / F3; the text is `_FONT 16` (8x16, the QB64-PE IDE's font) drawn at 1x in
   window px on an overlay image (`TXV.ovl`, `DIALOG_blit_over`), never scaled with the dialog; QA dump
-  `<dump>.textview` `TXV 1 lines longest top left rows cols w h` / `TXV 0`). The log is the
+  `<dump>.textview` `TXV 1 lines longest top left rows cols w h hit hits` / `TXV 0`). The log is the
   compile's output, then the last run's under `CLAY_LOG_RUN_MARK` (`CLAY_log_run`: what the
   program PRINTed, last 64 KB).
 - **The command filter** (`CLAY_cmd_filter%`, and CLIP's) refuses image effects by
@@ -186,11 +186,6 @@ dialog `GUI/CODE-EFFECT` - see "Effects" below. Keep the runner generic: source 
   `CFXG alone group`, `CFXJ job okWait
   pvOut pvFull`, `CFXS status`, `CFXP preset count`, `CFXV NAME=val`, `CFXB ID x y w h`
   (viewport px = `(ctx.x + x) * ctx.fs / displayScale`, as `NEWIMG_qa_ctl$`); `CFX 0` when shut.
-- **Action ids**: SEAS's seasonal rows took 2930-2999 and its CASE range
-  (`SEAS_ACT_TOGGLE TO SEAS_ACT_ITEM0 + SEAS_MAX - 1`) came before LAYER PROPERTIES'
-  (2946) and this one's in `CMD_execute_action`, so neither reached its own CASE; the rows moved to
-  3100-3169 (2026-12-15). The duplicate-CASE audit cannot see overlapping ranges.
-
 ## DRAW STRING layers (`CLAY_KIND_DRAW`; PLANS/DRAW-STRING.md)
 
 A code layer whose `CLAY(k).kind = CLAY_KIND_DRAW` holds one QB64 `DRAW` string (its
@@ -343,3 +338,5 @@ on the current layer (greyed otherwise).
   scratch `DRAW_DATA_DIR` so the trust list is never the user's). Dump lines (`CLAY_dump$`,
   GUI/DOCK): `CLAYJ job renders trusted pending`, `CANVAS w h crop unsaved`, `CLAY slot state busy embedOn W H file|error`;
   the TIP line carries the button's tooltip text (source 18). Never run a test DRAW on the user's desktop - Xvfb, muted.
+- DRAW STRING layers: `draw-string-*.sh` (`draw-string-roundtrip.sh` = a string out as a program and back), unit
+  `QA/unit/draw-str-unit.bas` (fuzzed against QB64 by `QA/unit/draw-str-qb64.sh`).

@@ -15,6 +15,9 @@ Ask the user which area of DRAW the bug is in, then load the matching diagram fr
 
 ### Diagram Index
 
+Most of them date from August 2026: where one differs from the source, the source is right. Newer ones not in the
+tables: `git ls-files PLANS/diagrams`.
+
 #### GLOBAL (system-wide state machines)
 
 | Diagram | File | Covers |
@@ -31,7 +34,7 @@ Ask the user which area of DRAW the bug is in, then load the matching diagram fr
 | Layers Panel | `GUI/LAYERS-PANEL-STATES.DOT` | Layer list, selection, visibility, drag reorder in panel |
 | Toolbox | `GUI/TOOLBOX-STATES.DOT` | Toolbar grid, tool switching, active indicator |
 | Organizer | `GUI/ORGANIZER-STATES.DOT` | 4×3 icon widget, collapsible sections |
-| Drawer | `GUI/DRAWER-STATES.DOT` | 30-slot brush/pattern panel, import/export, context menus |
+| Drawer | `GUI/DRAWER-STATES.DOT` | Brush/pattern/gradient panel with bins and sets, import/export, context menus |
 | Tooltip | `GUI/TOOLTIP-STATES.DOT` | Hover delay, show/hide, positioning |
 | Edit Bar | `GUI/EDITBAR-STATES.DOT` | Vertical icon bar, docking LEFT/RIGHT, F5 toggle |
 | Status Bar | `GUI/STATUSBAR-STATES.DOT` | Coord display, tool info, mode indicators |
@@ -150,13 +153,14 @@ Read the relevant source files. Focus on the handler functions and guards mentio
 
 ## Step 3 — Check QB64-PE gotchas
 
-Before diagnosing, verify the code doesn't violate these critical QB64-PE rules:
+Before diagnosing, check the code against "Critical gotchas" in `CLAUDE.md` and `.claude/instructions/draw-project.md`.
+The ones behind most bugs of this kind:
 
-1. **`AND` is bitwise, not short-circuit!** `IF idx% > 0 AND arr(idx%) = val` crashes if idx%=0. Must use nested IF.
+1. **`AND` / `OR` do not short-circuit.** `IF idx% > 0 AND arr(idx%) = val` still reads `arr(0)`: use `_ANDALSO` / `_ORELSE`. `NOT` is bitwise too: `NOT 1` is true, use `_NEGATE`.
 2. **Image handles valid only when `< -1`**. Always `IF handle& < -1 THEN _FREEIMAGE handle&`.
 3. **Save/restore `_DEST`/`_SOURCE`** around all drawing operations.
-4. **STATIC pressed% guards** required for all `_KEYDOWN()` Ctrl/Alt hotkeys (Gotcha #20 in project instructions).
-5. **Layer indices are 1–64**, NOT 1–`LAYER_COUNT%`. Sparse allocation — valid layers can exist at any slot.
+4. **STATIC pressed% guards** required for all `_KEYDOWN()` Ctrl/Alt hotkeys.
+5. **Layer indices are 1 to `MAX_LAYERS` (256)**, NOT 1 to `LAYER_COUNT%`: a layer can be in any slot.
 6. **`_UNSIGNED LONG` for colors** — using `INTEGER (%)` truncates `_RGB32` values.
 7. **NEVER `_DEST _CONSOLE`** — use `_LOGINFO`, `_LOGWARN`, `_LOGERROR` for debug output.
 8. **`HISTORY_saved_this_frame%`** must be checked before recording history to prevent double-saves.
@@ -195,10 +199,11 @@ Apply the fix using the code edit tools. Prioritize:
 Compile the project:
 
 ```bash
-cd /home/grymmjack/git/DRAW && /home/grymmjack/git/qb64pe/qb64pe -w -x DRAW.BAS -o DRAW.run 2>&1 | tail -20
+cd /home/grymmjack/git/DRAW && make 2>&1 | tail -20
 ```
 
-Fix any compilation errors. Only pre-existing warnings are acceptable.
+Fix every error; an unused variable stops the build too. Add or extend a QA test that fails without the fix
+(skill `qa-auto-test`).
 
 Tell the user to test the fix and **wait for confirmation** before proceeding to Step 6.
 
@@ -208,20 +213,10 @@ Tell the user to test the fix and **wait for confirmation** before proceeding to
 
 After the user confirms the bug is fixed, update `PLANS/BUGS.md`:
 
-1. Search the file for the bug description matching what was just fixed (look for `- [ ]` items under the relevant `###` heading in `## TO DO`).
-2. Change the checkbox from `- [ ]` to `- [x]` on the matching line. Keep all its indented sub-lines as-is.
-3. **Move the completed item** (and all indented children) from `## TO DO` to the matching `###` section under `## COMPLETED` at the bottom of the file.
-4. Ensure incomplete `- [ ]` items stay in their original position — only move the completed item and its indented children.
+1. Find the bug's line (`- [ ]`) under the heading of its area.
+2. Change it to `- [x]` where it is, and leave the lines under it. A note on what was wrong goes under it.
 
-**BUGS.md structure:**
-```markdown
-# BUGS
-
-## TO DO
-
-### SECTION NAME
-- [ ] uncompleted bug ...
-  - sub-detail
+A bug that is not in the file needs no entry: the commit and its QA test are the record.
 
 ---
 

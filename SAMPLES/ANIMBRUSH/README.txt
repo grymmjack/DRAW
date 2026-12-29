@@ -4,8 +4,10 @@ A pack of 15 animated brushes (AnimBrushes) and three scenes built from it.
 
 THE PACK
 ASSETS/DSETS/BRUSHES/animbrush-pack.dset is a Drawer brush set: each bin holds an
-AnimBrush. Open it from the Drawer's brush set list (or Drawer > Load Set), click a bin,
-and the brush has all its cels.
+AnimBrush. Right-click the Drawer's brushes and pick it in the list of sets, then click
+a bin: the brush has all its cels.
+"Every Frame at Once", "Order" and the like are in ANIM > ANIMBRUSH, "Ease" and "Next Cel"
+in ANIM > MOVE BRUSH.
 
  bin  brush       size    cels  use it with
   1   torch       9x18     6    Every Frame at Once. Alt+] before the next torch so they
@@ -26,7 +28,7 @@ and the brush has all its cels.
  15   bird       13x7      4    Move Brush, Next Cel Every 2 Frames
 
 brushes/NAME.png    each brush on its own, as a strip with frame data:
-                    ANIM > AnimBrush > Load... takes it; File > Open shows its frames.
+                    ANIM > ANIMBRUSH > LOAD... takes it; FILE > OPEN... shows its frames.
 
 THE SCENES  (24 frames of 160x120 at 12 fps - Num 0 = lightbox, Num Enter = play)
 scenes/castle-night.draw     stars, flags and torches stamped on every frame with
@@ -34,21 +36,21 @@ scenes/castle-night.draw     stars, flags and torches stamped on every frame wit
 scenes/campfire-night.draw   smoke, campfire, an owl that blinks, fireflies
 scenes/waterfall-day.draw    four stacked waterfall tiles, splash, ripples, ping-pong
                              grass, a butterfly and a bird on Move Brush paths
-scenes/NAME.gif              the same, exported (ANIM > Export Animated GIF...)
+scenes/NAME.gif              the same, exported (ANIM > EXPORT > ANIMATED GIF...)
 scenes/NAME-base.png         where each scene started: the background in frame 1 only
 
 HOW A SCENE IS MADE
-1. File > New Animation... (or open a picture with frames). Pick a frame count every
+1. FILE > NEW ANIMATION... (or open a picture with frames). Pick a frame count every
    loop divides into: 24 frames fit loops of 2, 3, 4, 6, 8 and 12 cels.
-2. Draw the background in frame 1 and turn on ANIM > Layer Same on Every Frame: every
-   frame shows it.
-3. Num 0 (the lightbox). ANIM > AnimBrush > Every Frame at Once.
+2. Draw the background in frame 1 and turn on ANIM > SET UP > LAYER SAME ON EVERY
+   FRAME: every frame shows it.
+3. Num 0 (the lightbox). ANIM > ANIMBRUSH > STEP: EVERY FRAME AT ONCE.
 4. For each animated thing: a new layer (Ctrl+Shift+N), click its Drawer bin, Alt+]
    a few times so it is out of step with its neighbours, click where it goes.
    One click = every frame, each with its own cel, one undo step.
-5. Things that travel: ANIM > Move Brush > Start, drag the path, Enter. Set the ease
+5. Things that travel: ANIM > MOVE BRUSH > START, drag the path, Enter. Set the ease
    and "next cel every N frames" in the same menu first.
-6. Num Enter plays it. ANIM > Export Animated GIF... when you like it.
+6. Num Enter plays it. ANIM > EXPORT > ANIMATED GIF... when you like it.
 
 Made by DEV/animbrush-pack/make-pack.py (the brushes, the pack, the backgrounds) and
 DEV/animbrush-pack/build-scenes.sh (DRAW itself building the scenes from the pack).

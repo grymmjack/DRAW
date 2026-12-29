@@ -16,6 +16,8 @@ User docs: manual Ch. 25. This page is what you need before you change code.
 - A new object field needs: `VEC_OBJ`, the writer and the reader in `TOOLS/VECTOR` (a `draw:` attribute
   if SVG has none), `VEC_dup&`, and a line in `QA/unit/vector-unit.bas`.
 - Coordinates are canvas pixels, a pixel's centre is x + .5.
+- Ctrl+Shift+wheel over a stroke = its width (`VECS_wheel%`). The Fill tool's AUTO | BOTH | FILL | STROKE =
+  `TOOLS/VECTOR-SIDE`.
 
 ## Pictures
 

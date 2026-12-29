@@ -27,8 +27,8 @@
 2. **View → Pattern Tile Mode** — enable Pattern Tile Mode. The 3×3 preview will reveal seams instantly.
 3. Draw your base pattern.
 4. Watch the seams in the preview. Fix them at the canvas edges by painting through the wrap.
-5. Capture the result as a custom brush.
-6. On a fresh test canvas, flood-fill with the brush to verify seamlessness.
+5. Capture the result as a custom brush (`Ctrl+A`, `Ctrl+B`).
+6. Make the canvas bigger with **Image → Resize Canvas...** (a new document would drop the brush). Turn **Fill Adjust** (`F8`) on and flood-fill a new layer: the tiles show any seam.
 7. Export as a plain PNG tile.
 
 <div class="page-break"></div>

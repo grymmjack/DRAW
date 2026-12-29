@@ -6,7 +6,7 @@
 
 A **valid PNG** containing a custom `drAw` ancillary chunk before IEND. The PNG image is a flattened preview of all visible layers. The chunk contains DEFLATE-compressed binary project data.
 
-Extension changed from `.drw` to `.draw` in v0.7.4 (CorelDRAW conflict).
+(The extension is not `.drw`: that is CorelDRAW's.)
 
 ### drAw Chunk Payload
 
@@ -16,11 +16,33 @@ Extension changed from `.drw` to `.draw` in v0.7.4 (CorelDRAW conflict).
 [N bytes] DEFLATE-compressed binary project data
 ```
 
+### The chunks beside drAw
+
+Each holds something newer than the drAw payload, so an older DRAW skips it and still opens the file. Written by `DRW_embed_chunk_in_png` in this order, only when there is something to write. "zipped" = `MKL$(raw size)` + `_DEFLATE$(raw)`.
+
+| Chunk | What | Writer | Layout |
+|---|---|---|---|
+| `drAn` | animation frames | `ANIM_serialize$` | below |
+| `drAx` | drawer slots past the first 30 | `DRAWER_write_ext_draw` | zipped, below |
+| `drAb` | AnimBrush bins | `AB_drab$` | zipped, below |
+| `drPr` | pattern bins' ink roles (without it they paint their colors) | `DRAWER_pattern_drpr$` | zipped |
+| `drCl` | clip layers | `CLIP_chunk$` | zipped, below |
+| `drCd` | code layers of every kind: source, paths, values, keyframes, kind, 3D models | `CLAY_chunk$` | zipped, version 4 (each version appends) |
+| `drLL` | layer keyframe lanes | `LL_chunk$` | zipped, below |
+| `drFX` | live effects: state + the pixels each shows | `LFX_chunk$` | zipped, version 1 |
+| `drAI` | an AI layer's command + date | `AI_LAYER_chunk$` | version(2), count(2), per layer historyId(4), two length-prefixed strings |
+| `drRc` | canvas recording | `CREC_chunk$` | below |
+| `drSy` | the document's system, its rules, the pixel shape | `SYSD_chunk$` | `SY01` + `KEY=value` |
+| `drVe` | vector layers' options | `VECM_chunk$` | `VE01` + `KEY=value` lines |
+| `drFd` | picture layers' transparency gradients | `FAD_chunk$` | `FD01`, per layer historyId(4), length(4), state |
+| `drSl` | slices + guides | `SLC_chunk$` | `SL03` + the text of `SLC_text$` |
+
+Layers are named by `historyId`, never by slot. A new chunk: a row here, a reader in `DRW_load_from_png` or `DRW_load_binary`, a reset in both document paths, and `DRW_ONLY_LAYER%` (one-layer `.draw` files) thought of.
+
 ### drAn Chunk (animation frame layout)
 
-A sheet with frames (`TOOLS/ANIM`, see `draw-animation.md`) adds a second ancillary chunk,
-`drAn`, right after `drAw` (`DRW_save`). It is **not** inside the drAw payload, so a DRAW
-without animation reads drAw and opens the file as a plain picture (round 2 R-10), and the
+A sheet with frames (`TOOLS/ANIM`, see `draw-animation.md`) adds the chunk `drAn`. It is **not** inside the drAw payload, so a DRAW
+without animation reads drAw and opens the file as a plain picture, and the
 .draw version did not change. `DRW_load_from_png` reads it from a .draw **or a plain PNG**
 (a PNG sprite sheet can carry frames too) after the canvas size is known, via
 `ANIM_deserialize%`; data that does not fit the canvas opens the picture without frames.
@@ -46,18 +68,21 @@ v6 (ANIM_CHUNK_VERSION_SOUND), only when there is a soundtrack (L.1): the versio
     every block before is there (counts may be 0), then pathLen (2), path (as picked; on
     open, a path that is gone is looked for by its file name beside the document),
     offset ms (4, where frame 1 starts in the sound)
+v7 (ANIM_CHUNK_VERSION_SNDCLIPS), only when the sound clips are more than one clip from
+    frame 1 to the end: v6 (clip 1) always, then count(2) and every clip:
+    track(2), at(4), in(4), length(4) in ms, pathLen(2), path
 ```
 
 Newer versions append fields; a reader takes the ones it knows (version >= 1; the flags are
 read even when the frames don't fit; a v2 reader drops v3's links and opens the cells as they
 are, unlinked; a v3 reader drops v4's tags, a v4 reader v5's notes, a v5 reader v6's soundtrack). No frames and no layer flags = no chunk; a picture with
-a reference layer but no frames writes the chunk with frameW 0 / count 0. Every document path calls `ANIM_reset` first (gotcha 15). The re-slice / resize
+a reference layer but no frames writes the chunk with frameW 0 / count 0. Both document paths call `ANIM_reset` first (CLAUDE.md gotcha 15). The re-slice / resize
 answer and playback are session state, not saved. Test: `QA/tests/file-anim-chunk.sh`
 (`QA/fixtures/png-chunk.py put|get` writes / reads chunks for fixtures).
 
 ### drAx Chunk (drawer slots past the classic 30)
 
-2.8 raised `DRAWER_SLOT_COUNT` from 30 to 96 per mode **without a .draw version bump**: the
+`DRAWER_SLOT_COUNT` is 96 per mode, but the
 drAw payload still holds exactly `DRAWER_FILE_SLOTS` (30) slots in every place it did (drawer
 state, gradient defs, stop types), and slots 31 .. last used ride in their own ancillary chunk
 `drAx`, written by `DRW_embed_chunk_in_png` only when a slot past 30 holds something. An older
@@ -99,7 +124,7 @@ Names (2026-11-12): after the last slot record, in both DSA1 and drAb, an option
 DRAWs stop reading after the records, so no version bump; `AB_names_from_blob` reads it
 (`animbrush-hold-pickup.sh`).
 
-### drLL Chunk (layer keyframe lanes, branch xsheet-holds-lanes, 2026-11-16)
+### drLL Chunk (layer keyframe lanes)
 
 Keyframe lanes on pixel layers and groups (`TOOLS/LAYER-LANES`) ride in an ancillary `drLL`
 chunk after drCl: `MKL$(raw size)` + `_DEFLATE$(raw)`, raw = `LL_chunk$`: version(2) =
@@ -118,7 +143,7 @@ older DRAW that skips the chunk opens the layers unmoved; the PNG picture of the
 `LAYERS_flatten&`, which shows them moved. An older DRAW skips a lane past its own
 `LL_LANES` (`LL_from_blob`), so a BLEND lane (12) loads there as absent.
 
-### drCl Chunk (clip layers, 2026-11-12)
+### drCl Chunk (clip layers)
 
 A clip layer (`LAYER_TYPE_CLIP` = 6, `TOOLS/CLIP`) is written into drAw as a plain IMAGE layer
 with the pixels it shows, so an older DRAW opens it baked. Its clip rides in an ancillary
@@ -127,12 +152,12 @@ with the pixels it shows, so an older DRAW opens it baked. Its clip rides in an 
 binSlot(2), name length(2), the name, the strip's BGRA bytes (n*cw x ch); then instance
 count(2), per instance whose layer exists: the layer's historyId(4) + the 20-byte
 `CLIP_inst_blob$` (src, in, out, start cel, every, mode, flipX, flipY, px, py, 2 bytes each).
-**Version 2** (phase 2 K7, 2026-11-12) appends the sound cues: count(2), per cue of a written
+**Version 2** appends the sound cues: count(2), per cue of a written
 source: source index(2), kind(2) (0 on cel, 1 when the clip starts, 2 each time it starts
 over), cel(2) (kind 0; else 0), path length(2), the path as picked (found later the way
 soundtrack files are: that path, else the same name beside the document). A version-1 reader
 stops after the instances, so an older DRAW keeps the clips and drops the sounds.
-**Version 3** (phase 3 keyframe lanes, 2026-11-12) appends the lanes: instance count(2), per
+**Version 3** appends the lanes: instance count(2), per
 written instance: layer historyId(4), blob length(4), then `CLIP_lanes_blob$`: tint colour(4),
 lane count(2), per lane with keys or a modulator: lane(2) (1 X .. 11 PAN), keys length(2) +
 the keys (8 bytes each: frame from In(2), value SINGLE(4), ease(2) 0 linear 1 in 2 out
@@ -142,7 +167,7 @@ stops before them: the clips play without their moves (drAw still holds the move
 Only sources an instance uses are written; nothing is written without a clip layer. `CLIP_read_chunk` (after `AB_read_drab` in `DRW_load_binary`)
 sets those layers back to CLIP and rebuilds them. Tests: `QA/tests/clip-layers.sh`, `clip-cues.sh`.
 
-### drRc Chunk (canvas recording / time-lapse, 2026-11-22)
+### drRc Chunk (canvas recording / time-lapse)
 
 `TOOLS/CANVAS-REC` (`CREC_`). Every committed change - a new history state, so a step, an
 undo or a redo - becomes a frame once it settles (`CREC_tick`, after the render, no button
@@ -163,8 +188,8 @@ then per frame: canvas w, h, rect x, y, w, h (4 each), name length (2) + name
 ```
 
 A reader checks every rect against its canvas (and a new size must be a whole frame);
-damaged data opens the document without a recording. `CREC_reset` is in all four document
-paths beside `ANIM_reset` (gotcha 15). Test: `QA/tests/canvas-recording.sh` (dump line
+damaged data opens the document without a recording. `CREC_reset` is in both document
+paths beside `ANIM_reset`. Test: `QA/tests/canvas-recording.sh` (dump line
 `CREC on paused frames bytes thinned pending badgeX1 badgeX2 barY1 barY2 last-name`).
 
 ### Binary Project Data
@@ -173,7 +198,7 @@ paths beside `ANIM_reset` (gotcha 15). Test: `QA/tests/canvas-recording.sh` (dum
 | --------------- | ------ | ------- |
 | Header          | Magic `"DRW1"`, version(2), canvasW(4), canvasH(4) | v1+ |
 | Palette         | count(2), colors(4 each), fg_idx(2), bg_idx(2) | v1+ |
-| Layers          | count(2), current(2), per-layer: name(16), visible(2), opacity(2), zIndex(2), blendMode(2), opacityLock(2), pixel data (W×H×4: the canvas region's BGRA rows - written and read a row at a time through `_MEMIMAGE`; never a POINT / PSET per pixel: PSET blends onto the new transparent image and darkened semi-transparent pixels, and a 4-byte PUT per pixel (layers + every undo-history image, `HISTORY_put_pixels` / `HISTORY_get_pixels`) stalled a 4096x4096 Ctrl+S for minutes on Windows - 3.0.0) | v1+ |
+| Layers          | count(2), current(2), per-layer: name(16; 64 since v28), visible(2), opacity(2), zIndex(2), blendMode(2), opacityLock(2), pixel data (W×H×4: the canvas region's BGRA rows - written and read a row at a time through `_MEMIMAGE`; never a POINT / PSET per pixel: PSET blends onto the new transparent image and darkened semi-transparent pixels, and a 4-byte PUT per pixel stalled a 4096x4096 Ctrl+S for minutes on Windows; the undo images go the same way, `HISTORY_put_pixels` / `HISTORY_get_pixels`) | v1+ |
 | Tool State      | tool(2), brush_size(2), pixel_perfect(2), grid_visible(2), grid_size(2) | v1+ |
 | Palette Name    | name(64) | v3+ |
 | Reference Image | hasImage(2), filename(260), posX/Y(4), scaleW/H(4), visible(2), opacity(2) | v4+ |
@@ -201,7 +226,7 @@ paths beside `ANIM_reset` (gotcha 15). Test: `QA/tests/canvas-recording.sh` (dum
 | Layer Name Width | Layer name field expanded from 16 bytes to 64 bytes (allows longer layer names up to 63 chars) | v28+ |
 | AI Layer Data | aiLayerCount(2), then per AI layer: layerIdx(2), seedVal(4), genW(2), genH(2), and four **length-prefixed** strings — prompt, styleName, toolName, modelName (each: len(2) + bytes, written only when len > 0) | v29+ |
 | Color Cycling Ranges | blobLen(4), then `PCYC_serialize$`: count(2), per range lo(2), hi(2), rate(4, ILBM CRNG units: 16384 = 60 steps/s), cmode(2: 0 FWD, 1 REV, 2 PING), active(2), heldStep(4). Read into a local and adopted **after** `PALETTE_OPS_reset` (which clears ranges) | v30+ |
-| TEXTMODE Layers | count(2), then per TEXTMODE text layer: layerIdx(2, sequential like the text / AI sections), blobLen(4), `TM_serialize$` — the "TM01" grid block (TOOLS/TEXTMODE: cols, rows, cellW, cellH, nineCol, kind, ice, palN, curCol, curRow, font name, SAUCE lines, 16 palette LONGs, cells 4 bytes each). Attached to the layer's text data loaded above; the same block also follows `TEXT_LAYER_serialize$` in undo payloads. **RECORD TAKE** (2026-12-09, no version bump): in the file only, the blob may go on past the grid with a "TK01" block (`TAKE_serialize$` / `ANSM_take_pack$`: cols(2), rows(2), ms(4), events(4), startLen(4) + the cells when the take began, evLen(4) + the events; `TAKE_deserialize` after `TM_deserialize&`). A build without takes stops reading at the grid's end. Never in undo payloads: an undo must not rewind the take. blobLen over `DRW_TM_BLOB_MAX` (16 MB, TOOLS/DRW.BI): the saver leaves the take out (the takes are capped at 12 MB, `TAKE_MAX_KB`), the loader skips that block and reads on (since AN-20; before, it stopped reading TEXTMODE blocks there) | v31+ |
+| TEXTMODE Layers | count(2), then per TEXTMODE text layer: layerIdx(2, sequential like the text / AI sections), blobLen(4), `TM_serialize$` — the "TM01" grid block (TOOLS/TEXTMODE: cols, rows, cellW, cellH, nineCol, kind, ice, palN, curCol, curRow, font name, SAUCE lines, 16 palette LONGs, cells 4 bytes each). Attached to the layer's text data loaded above; the same block also follows `TEXT_LAYER_serialize$` in undo payloads. **RECORD TAKE** (no version bump): in the file only, the blob may go on past the grid with a "TK01" block (`TAKE_serialize$` / `ANSM_take_pack$`: cols(2), rows(2), ms(4), events(4), startLen(4) + the cells when the take began, evLen(4) + the events; `TAKE_deserialize` after `TM_deserialize&`). A build without takes stops reading at the grid's end. Never in undo payloads: an undo must not rewind the take. blobLen over `DRW_TM_BLOB_MAX` (16 MB, TOOLS/DRW.BI): the saver leaves the take out (the takes are capped at 12 MB, `TAKE_MAX_KB`), the loader skips that block and reads on | v31+ |
 | Text Layer Font Names | count(2), then per font index a saved text layer uses (layer default + per char): idx(2), nameLen(2), the FONT_LIST display name. Written right after Text Layer Data; the loader maps each index by `FONT_LIST_find_by_name%` (a font not installed: QB64 8x16) and re-points the loaded layers (`DRW_font_note` / `DRW_font_mapped%`). FONT_LIST is sorted by tier + name, so a raw index is only valid on the font set that wrote it. TEXTMODE layers already carry their font by name in the TM01 block. Undo payloads (`TEXT_LAYER_serialize$`) end with the same table as a "TFN1" block | v32+ |
 
 Constants: `DRW_MAGIC$ = "DRW1"`, `DRW_VERSION% = 32`, `DRW_CHUNK_VERSION% = 1`
@@ -236,13 +261,11 @@ LAYER_PANEL.isDragging% = FALSE: LAYER_PANEL.dragLayerIdx% = 0
 LAYER_PANEL.opacityDrag% = FALSE
 ```
 
-**When adding new tool/panel state, add its reset to all THREE document-creation
-paths** — `DRW_load_binary` (open), `DRW_new_canvas` (File > New) and
-`DRW_create_canvas_at_size` (New from Clipboard / New from AI) — then diff them
-against each other. They have already drifted apart once in both directions:
-New reset the ten smart-shape sub-tools and the custom brush but not the basic
-shape tools, the transform overlay or the panel modes; Open reset the panel modes
-but neither shape-tool set.
+**When adding new tool/panel state, add its reset to BOTH document paths**: `DRW_load_binary` (open)
+and `DRW_create_canvas_at_size` (every new document: `DRW_new_document` from File > New, New from Clipboard,
+New from AI, a picture as a document). Then diff them against each other. When New had a list of its own they
+drifted apart: one reset the smart shapes but not the basic shape tools or the transform overlay, the other
+the panel modes but neither shape-tool set.
 
 Transient tool state is not cosmetic. `TRANSFORM` holds a handle to the previous
 layer's content, and `BEZIER`, `POLY_LINE`, `SPRAY` and `ERASER` each hold a
@@ -262,39 +285,21 @@ resets `SCRN.zoom!` and the pan offsets the loader is restoring.
 
 ---
 
-## Config System (`CFG/CONFIG.BI` / `CONFIG.BM`, ~1019 lines)
+## Config System (`CFG/CONFIG.BI` / `CONFIG.BM`)
 
 Config file: `DRAW.cfg` — plain text, one `key=value` per line. Loaded by `CONFIG_load`, saved by `CONFIG_save`.
 
-### Key Config Fields
+**The list of keys with their defaults and comments is `DRAW.cfg.default`** (`./DRAW.run --options-list` prints it). Below is only what the comments there do not tell.
 
-| Category | Fields |
-| -------- | ------ |
-| Display  | `UI_SCALE%` (MASTER scale, 0=auto / 1-8; drives `DISPLAY_SCALE` + `TOOLBAR_SCALE` and dialog/browser scales), `DISPLAY_SCALE%`, `HIDPI_AWARE%` ([Windows] mark process DPI-aware; no effect on Linux/macOS), `LINUX_HIDPI_SCALE%` ([Linux] opt-in, default FALSE — auto-detect the desktop display-scale and fold it into `SCREEN_DPI_DIVISOR!`; no effect at 100% or on Windows/macOS), `SPLASH_ENABLED%`, `FULLSCREEN%`, `FPS_LIMIT%` |
-| Scaling ratios | `SCALE_RATIO_*!` (SINGLE per-widget magnification vs the master scale, 1.0 = equal): `CANVAS`, `TOOLBAR`, `ORGANIZER`, `DRAWER`, `FLYOUT`, `TOOLTIP`, `PREVIEW`, `MIXER`, `DIALOG`, `ABOUT`, `PALETTE_PICKER`, `FD_FONT`, `FD_ICON`, `COLORPICK`, `MSGBOX`, `INPUTBOX`, `BROWSER`, `BROWSER_FONT`, `BROWSER_ICON`. Legacy explicit overrides (`TOOLBAR_SCALE_OVR%`, `FD_FONT_SCALE%`, `FD_ICON_SCALE%`; >0 wins over the ratio) |
-| CRT      | `CRT_ENABLED%`, `CRT_INTENSITY%` (0-100), `CRT_SCANLINES%`, `CRT_PHOSPHOR%`, `CRT_VIGNETTE%`, `CRT_TINT%` (0=none,1=amber,2=green,3=cool,4=custom), `CRT_TINT_AMOUNT%`, `CRT_TINT_CUSTOM_COLOR~&`, `CRT_SCANLINE_COLOR~&`, `CRT_VIGNETTE_AMOUNT%`, `CRT_VIGNETTE_COLOR~&`, `CRT_SCANLINE_THICKNESS%` (1-3), `CRT_SCANLINE_GAP%` (1-8) — colors must be `~&` |
-| Canvas   | `SCREEN_WIDTH%`, `SCREEN_HEIGHT%` (written as 0 when `UI_SCALE>0` so the viewport is never frozen against a stale scale) |
-| Palette  | `DEFAULT_PALETTE$`, `PALETTE_CHIP_WIDTH/HEIGHT%`, `PALETTE_MIN/MAX_ROWS%` |
-| Brush    | `DEFAULT_TOOL%`, `DEFAULT_BRUSH_SIZE%`, `DEFAULT_BRUSH_SHAPE%`, `DEFAULT_DRAW_MODE%`, `DEFAULT_BIN_MODE%` |
-| Grid     | `GRID_MODE%`, `GRID_SIZE_X/Y%`, `GRID_CELL_FILL%`, `SMART_GUIDES_ENABLED%`, `SMART_GUIDES_SNAP%` |
-| Crosshair | `CROSSHAIR_OUTLINE_FG$`, `CROSSHAIR_OUTLINE_OPACITY%`, `CROSSHAIR_OUTLINE_WIDTH%` |
-| Apron    | `APRON_ENABLED%` — TRUE=preserve off-canvas pixels in per-layer extended buffer; `APRON_SIZE_RATIO!` — fraction of canvas size (0.5 = ±50% extra on each side) |
-| Undo     | `HISTORY_MAX_RECORDS` (1024)                            |
-| Picker   | `PICKER_LOUPE_*` overlay layout, font, and colors |
-| Preview / Panels | `PREVIEW_*` (incl. `PREVIEW_MODE%`, `PREVIEW_COLOR_PICK%`, `PREVIEW_BIN_QUICK_LOOK%`, `PREVIEW_FLOAT_IMAGE_PATH$`, `PREVIEW_FLOAT_LAST_DIR$`), `EDIT_BAR_VISIBLE%`, `EDIT_BAR_DOCK_POSITION$`, `LAYER_PANEL_WIDTH%`, `LAYERS_PANEL_DOCK_EDGE$`, `TOOLBOX_DOCK_EDGE$`, `ADV_BAR_DOCK_POSITION$`, `ADV_BAR_VISIBLE%`, `COLOR_MIXER_VISIBLE%`, `COLOR_MIXER_X%`, `COLOR_MIXER_Y%` |
-| Palette UI | `PALETTE_SHOW_LOSPEC%`, `PALETTE_SHOW_CREATED%`, `PALETTE_CREATE_MAX_COLORS%`, `PALETTE_MENU_SHOW_CHIPS%` (color chips in the palette dropdown, default on) |
-| AI       | `AI_ENABLED%` — master opt-in, **default 0**. While off, no AI menu, item, command, layer tag or status text is registered or drawn. Every AI action re-checks it, since actions are reachable by ID as well as through menus. Tools/styles/prompts live in a separate `DRAW.ai.cfg` |
-| Crash    | `[CRASH]` section: `CRASH_LOGS_ENABLED` (TRUE/FALSE, default TRUE) — write crash reports to `<Desktop>/DRAW-log/DRAW-crash-logs/` |
-| Drawer / Templates | `DEFAULT_DSET_*_FILE$`, `TEMPLATE_DIR$` |
-| Export   | `BAS_EXPORT_BG_COLOR~&`, `BAS_WIP_ENABLED%` |
-| Audio    | `SOUNDS_ENABLED%`, `SOUNDS_VOLUME%`, `SOUNDS_MUTED%`, `MUSIC_ENABLED%`, `MUSIC_VOLUME%`, `MUSIC_MUTED%`, `MIDI_SF2_FILE$` (path to SoundFont2 file; empty = built-in FM OPL3) |
-| Cursor   | `SYSTEM_CURSORS_ENABLED%` — TRUE=OS native cursors for UI/canvas; FALSE=always custom PNG |
-| Dialogs  | `FD_FONT%` (8=compact, 16=standard), `FD_FONT_SCALE%` (1-4) — font settings for FILE_DIALOG, COLOR_PICKER, MSG_BOX |
-| Dirs     | `LAST_DIR_OPEN$`, `LAST_DIR_SAVE$`, `LAST_DIR_IMPORT$`, `LAST_DIR_EXPORT_BRUSH/LAYER$`, `LAST_DIR_PALETTE$`, `LAST_DIR_EXTRACT$` |
-
-Defaults: DOT tool, brush size 1, square shape, 60 FPS, 128×128 canvas, 4 layers.
-
-**Auto-Detection (first launch)**: When `UI_SCALE=0` (default), the master scale auto-detects — `SCREEN_detect_display_scale%` targets 90% of desktop resolution at highest integer scale (capped at 4) and `TOOLBAR_SCALE` derives from viewport height (≥800=4x, ≥600=3x, ≥400=2x, else 1x). Set `UI_SCALE=1..8` to drive the whole UI from one knob (it sets `DISPLAY_SCALE` and derives `TOOLBAR_SCALE` via `SCREEN_chrome_scale_from_display%`; per-widget `SCALE_RATIO_*` tune individual widgets). On Windows, `HIDPI_AWARE=1` (default) calls `SetProcessDPIAware` at the top of `SCREEN_init` so the desktop reports true pixels before auto-detect runs. On Linux, `LINUX_HIDPI_SCALE=TRUE` (opt-in, default off) makes `SCREEN_detect_linux_dpi_scale!` read the desktop display-scale (`QT_SCALE_FACTOR` → `GDK_DPI_SCALE` → `GDK_SCALE` → `QT_SCREEN_SCALE_FACTORS` → `Xft.dpi` via `xrdb`) and fold any factor > 1.0 into the same `SCREEN_DPI_DIVISOR!` seam Windows uses — correcting UI sizing on fractionally-scaled X11 desktops (Wayland pre-scales, so detection returns 1.0 and nothing is applied). Saved on first launch via `CONFIG_NEEDS_INITIAL_SAVE%`.
+- **Scale.** `UI_SCALE` is the MASTER scale (0 = auto, 1-8): it sets `DISPLAY_SCALE` and derives `TOOLBAR_SCALE` (`SCREEN_chrome_scale_from_display%`). `SCALE_RATIO_*!` (SINGLE, 1.0 = equal) tune one widget against it. The older explicit overrides (`TOOLBAR_SCALE_OVR%`, `FD_FONT_SCALE%`, `FD_ICON_SCALE%`) win over the ratio when > 0.
+- **Auto-detection** (`UI_SCALE=0`): `SCREEN_detect_display_scale%`: a table of known desktop sizes first (`SCREEN_get_resolution_preset`), else the largest whole scale up to 4 at which every panel and a smallest canvas fit in 90% of the desktop. By hand it goes to `DISPLAY_SCALE_MAX` (8). [Linux] It allows for KWin's Xwayland scale (`SCREEN_xwayland_scale!`). `LINUX_HIDPI_SCALE=TRUE` (off by default) makes `SCREEN_detect_linux_dpi_scale!` read the desktop's scale (`QT_SCALE_FACTOR` → `GDK_DPI_SCALE` → `GDK_SCALE` → `QT_SCREEN_SCALE_FACTORS` → `Xft.dpi` via `xrdb`) and fold any factor > 1.0 into `SCREEN_DPI_DIVISOR!`. Saved on first launch via `CONFIG_NEEDS_INITIAL_SAVE%`.
+- `HIDPI_AWARE` is obsolete: read from old configs and ignored (QB64-PE handles DPI itself).
+- `SCREEN_WIDTH` / `SCREEN_HEIGHT` are written as 0 when `UI_SCALE` > 0, so the viewport is never frozen against a stale scale.
+- `AI_ENABLED` is off by default. While off, no AI menu, item, command, layer tag or status text is registered or drawn. Every AI action checks it again, since actions are reachable by ID as well as through menus. Tools / styles / prompts live in `DRAW.ai.cfg`.
+- `CRASH_LOGS_ENABLED` (on): reports go to `<Desktop>/DRAW-log/DRAW-crash-logs/`.
+- `APRON_ENABLED` / `APRON_SIZE_RATIO`: off-canvas pixels kept in a larger layer buffer, the ratio a fraction of the canvas size on each side.
+- `MIDI_SF2_FILE`: empty = the built-in FM OPL3.
+- Color fields must be `~&`.
 
 Command-line config helpers: `--config <file>` / `-c <file>` selects an explicit config file, `--config-upgrade` backfills newly-added keys into an existing config, and `--reset-defaults` overwrites the config with built-in factory defaults.
 
@@ -307,7 +312,7 @@ Command-line config helpers: `--config <file>` / `-c <file>` selects an explicit
 ### Two-Tier Loading
 
 1. **Compile time** (`THEME.BI`): Hardcoded defaults at include time. Always present. Fallback.
-2. **Runtime** (`THEME.CFG`): Human-editable `key=value`. Loaded twice due to `$INCLUDE` execution order.
+2. **Runtime** (`THEME.CFG`): Human-editable `key=value`. Loaded twice because of `$INCLUDE` order (below).
 
 **CRITICAL**: `THEME.BI` is included after `SCREEN.BI` in `_ALL.BI` and runs as inline code at include time, overwriting `THEME.*` back to compiled defaults. `THEME_load` must be called explicitly in `DRAW.BAS` immediately after `'$INCLUDE: './_ALL.BI'` to survive. Without this second call, all THEME.CFG overrides are silently discarded.
 
@@ -335,6 +340,6 @@ Key fields:
 | `CROSSHAIR_outline_width%` | `INTEGER` | Crosshair outline width in pixels (0–8) |
 | `LAYER_PANEL_header_height` | `INTEGER` | Header bar height in pixels |
 | `LAYER_PANEL_btn_bar_height` | `INTEGER` | Button bar height in pixels |
-| `LAYER_PANEL_bg~&` through `LAYER_PANEL_scrollbar~&` | `_UNSIGNED LONG` | 23 layer panel color fields |
+| `LAYER_PANEL_*~&` | `_UNSIGNED LONG` | The layer panel's colors |
 
 All layer panel fields configurable at runtime via `THEME.CFG` — no recompile needed.

@@ -20,8 +20,10 @@ The palette strip (along the bottom of the screen unless you move it) is the fas
 | Fast-scroll 32 colors at a time | `Shift` + Mouse wheel |
 | Strip size: max rows, max columns, chip height, chip width | Right-click a blank part of the strip (no color) |
 | Move the strip to the bottom, top, left or right edge | Right-click a blank part of the strip → **Edge** (or *Settings → Palette → Strip Edge*) |
-| Temporary FG eyedropper (any tool) | `Alt`+Left-click on canvas |
-| Temporary BG eyedropper (any tool) | `Alt`+Right-click on canvas |
+| Temporary FG eyedropper (drawing tools) | `Alt`+Left-click on canvas |
+| Temporary BG eyedropper (drawing tools) | `Alt`+Right-click on canvas |
+
+With the Move tool `Alt`+drag copies, and with a selection tool it takes away from the selection.
 
 **The strip on another edge.** Along the **top** the strip sits under the menu bar, with the palette name at its right end, and the docks and canvas start below it. On the **left** or **right** it is the bottom strip turned sideways: a column the height of the window (under the menu bar, down to the status bar), the palette dropdown at the top and the chips filling columns from the top down. Its size settings turn with it: *max rows* becomes the number of chip columns, and the up / down buttons scroll it. The side docks lay out beside it. Where the strip sits is saved in DRAW.cfg (`PALETTE_STRIP_EDGE`) and kept per workspace.
 

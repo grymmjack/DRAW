@@ -1,5 +1,7 @@
 # History palette, Actions palette, canvas recording
 
+Status: **all three built and in main**.
+
 Rick 2026-11-22: "are we able to accommodate macros? where i can record actions stop then
 replay? like photoshop actions" / "need a new macro palette" / "like photoshop actions has" /
 "and a history palette for undo" / "if we could add canvas recording and playback that'd be

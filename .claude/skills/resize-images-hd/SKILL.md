@@ -13,8 +13,7 @@ Recursively resize all PNG files in a target folder to 800% of their original si
 
 Ask the user which folder to process if not already specified. The folder must exist in the workspace.
 
-Example folders in this project:
-- `DEV/IMAGES` — development/reference screenshots
+Example: `DEV/new-image-icons`.
 
 ---
 

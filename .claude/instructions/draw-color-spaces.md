@@ -23,8 +23,8 @@ Same two-layer rule as the Advanced Color Picker: **all picker behavior lives in
 widget** (`C3D_`), and the wrapper only frames it.
 
 - **Action 2024** (View menu item + command palette; no default key) → `CS3D_toggle`.
-- `REGION_COLOR_SPACE_3D = 29`, `ZORDER_FLOATING`. Rendered after `ADVCP_render` at
-  all three `SCREEN.BM` overlay sites.
+- `REGION_COLOR_SPACE_3D = 29`, `ZORDER_FLOATING`; dock id `DP_CS3D`. `SCREEN.BM` draws it with
+  the docked panels, or in its place in the floating windows' z order.
 - **Mouse** (`MOUSE_handle_gui_panels`): called while over the panel, or while the
   panel or widget owns a drag. The wrapper forwards buttons to the widget **only
   as a press made over the panel** (or during a drag the widget already owns), so
@@ -43,7 +43,7 @@ widget** (`C3D_`), and the wrapper only frames it.
 
 ## Gradient blending: `DRAWER_gradient_lerp_color~&` (`GUI/DRAWER.BM`)
 
-Every gradient sample in DRAW goes through this function (57 call sites).
+Every gradient sample in DRAW goes through this function.
 `CFG.GRADIENT_BLEND_SPACE`: 0 = sRGB (the old math, byte-for-byte), **1 = OKLab
 (default)**, 2 = linear light, 3 = pigment (`PGM_mix~&`). Modes 1–3 quantize t to 1/1023 and memoize
 results in `DRAWER_BLEND_*` (8192-entry direct-mapped cache keyed on c1, c2, t and
@@ -56,7 +56,7 @@ export, so exports are unaffected.
 Writes `PATHS_data$("PALETTES/CREATED/") + "Ramp RRGGBB.gpl"`, rescans the palette
 lists and selects it (the same flow as ADVCP's Create Palette).
 
-All options are in **Settings → Panels → Color Blending + Ramps** (dropdown id 62),
+All options are in **Settings → PANELS → COLOR BLENDING + RAMPS**,
 following the standing rule that panel options live in Settings.
 
 ## Golden ratio colors: action 2037 → `PALETTE_LOADER_create_golden` (`GUI/PALETTE-LOADER.BM`)

@@ -1,7 +1,7 @@
 # IDEAS
 
 ## ANTIALIAS MODE 
-- [ ] See plan: <a href="./ANTI-ALIASING-PLAN.md">Anti-Aliasing Plan</a>
+- [ ] **Built** (2026-12-27): `PLANS/AA-EVERYWHERE.md`, `PLANS/AA-SELECTIONS.md`; the first plan: <a href="./_/ANTI-ALIASING-PLAN.md">Anti-Aliasing Plan</a>
 - [ ] Everything operates in anti-aliased mode. (this is a big one)
   - [x] **Phase 0 (foundation)** — `CFG.ANTIALIAS%` flag (default OFF), View → Anti-Aliasing toggle + status "AA" badge, `PAINT_blend_pixel`/`_sym` coverage primitive. *(experimental, branch `antialiasing`)*
   - [x] **Phase 1 (primitives)** — soft-edge AA brush circle stamp + Xiaolin Wu line; Brush/Dot + Line tool routed through AA when enabled; AA-off stays byte-identical.
@@ -1246,7 +1246,7 @@ per the completed TEXT TOOL entry below. Shipped via the `font-previews` branch.
 ## IMPROVED DRAG AND DROP SUPPORT — DONE (merged to main)
 > Shipped (INPUT/DROP.BM). QB64-PE gives no drop coords, so the drop is deferred one
 > frame and dispatched from the top of the loop once the cursor position is pumped, then
-> hit-tested against REGIONs. Plan/anchors: PLANS/DRAG-DROP-PLAN.md;
+> hit-tested against REGIONs. Plan/anchors: PLANS/_/DRAG-DROP-PLAN.md;
 > guide: .claude/instructions/draw-drag-drop.md.
 - [x] FOR ALL Drop targets: If the image is larger than the current canvas, use the File -> Import Image workflow with pan, zoom, crop, etc. otherwise just place it where user drops it. IF holding shift while dropped, drop it in the direct center of the canvas, otherwise top left of canvas.
 - [x] Drag onto layer panel to create new layer (new layer -> image import (for crop/pan/zoom/etc))

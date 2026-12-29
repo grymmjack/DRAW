@@ -1,110 +1,64 @@
-# MAKE-DSET — DRAW Drawer Set Creator
+# MAKE-DSET: a Drawer set from a folder of pictures
 
-A command-line utility that creates `.dset` files from a directory of images for use with DRAW's drawer panel.
-
-## Build
-
-```bash
-qb64pe -w -x -o DEV/MAKE-DSET.run DEV/MAKE-DSET.BAS
-```
-
-## Usage
+A command-line program, `UTILS/MAKE-DSET.BAS`, that writes `.dset` files (sets for DRAW's
+Drawer) from a folder of `.png`, `.bmp` or `.jpg` files. For Photoshop and GIMP gradients and
+patterns see [UTILS/GRD2DSET-README.md](../UTILS/GRD2DSET-README.md).
 
 ```bash
-MAKE-DSET [-b|-p|-g] <directory>
+qb64pe -w -x -o UTILS/MAKE-DSET.run UTILS/MAKE-DSET.BAS
+
+UTILS/MAKE-DSET.run [-b|-p|-g] [-d] <folder>
+UTILS/MAKE-DSET.run -d <input.dset> [output.dset]
 ```
 
-Where `<directory>` is a path (absolute or relative) to a folder containing image files.
+| Flag | What it does |
+|---|---|
+| `-b` | a brush set (the default) |
+| `-p` | a pattern set |
+| `-g` | a gradient set |
+| `-d` | gray instead of color, transparency kept. On a `.dset`: writes `<input>-desaturated.dset` |
 
-### Mode Flags
+The pictures are taken in name order, 30 a file, and the file is named after the folder and put
+in it: `sprites.dset`, or `sprites1.dset`, `sprites2.dset` ... for more than 30. A picture that
+does not load leaves its slot empty.
 
-| Flag | Mode | Description |
-|---|---|---|
-| `-b` | Brush | Creates brush drawer sets (default) |
-| `-p` | Pattern | Creates pattern drawer sets |
-| `-g` | Gradient | Creates gradient drawer sets |
-| `-d` | Desaturate | Creates desaturated drawer set (this can also be used on a dset directly without needing source images) |
-
-If no flag is given, brush mode is used.
-
-### Examples
-
-```bash
-# Brush set from Mario Paint sprites (default mode)
-DEV/MAKE-DSET.run ASSETS/THEMES/DEFAULT/IMAGES/BRUSHES/MARIOPAINT
-
-# Pattern set from DazzleDraw patterns
-DEV/MAKE-DSET.run -p "ASSETS/DSETS/PATTERNS/DAZZLEDRAW/Original Patterns"
-
-# Gradient set
-DEV/MAKE-DSET.run -g /home/user/my-gradients
-
-# Absolute path
-DEV/MAKE-DSET.run -b /home/user/my-sprites
-```
-
-## What It Does
-
-1. **Scans** the given directory for image files (`.png`, `.bmp`, `.jpg`, `.jpeg`)
-2. **Sorts** them alphabetically by filename
-3. **Packs** up to 30 images per `.dset` file (matching DRAW's `DRAWER_SLOT_COUNT`)
-4. **Names** the output after the folder:
-   - 30 or fewer images → `foldername.dset`
-   - More than 30 → `foldername1.dset`, `foldername2.dset`, `foldername3.dset`, etc.
-5. **Outputs** the `.dset` file(s) into the same directory as the source images
-
-## .dset File Format
-
-The `.dset` format is a binary file that stores images inline — no references to files on disk. The format is:
-
-### Header (10 bytes)
-
-| Field | Type | Size | Value |
-|---|---|---|---|
-| Magic | `STRING * 4` | 4 bytes | `"DST1"` |
-| Version | `INTEGER` | 2 bytes | `1` |
-| Mode | `INTEGER` | 2 bytes | `1`=Brush, `2`=Pattern, `3`=Gradient |
-| Selected Slot | `INTEGER` | 2 bytes | Default selected slot (1-based) |
-
-### Slots (30 entries)
-
-Each slot is:
-
-| Field | Type | Size | Description |
-|---|---|---|---|
-| hasImage | `INTEGER` | 2 bytes | `TRUE` (-1) if slot has an image, `FALSE` (0) if empty |
-
-If `hasImage` is `TRUE`:
-
-| Field | Type | Size | Description |
-|---|---|---|---|
-| width | `INTEGER` | 2 bytes | Image width in pixels |
-| height | `INTEGER` | 2 bytes | Image height in pixels |
-| pixels | `_UNSIGNED LONG` × (w×h) | 4 bytes each | Raw BGRA pixel data, row by row |
-
-Empty slots after the last image are written as `hasImage = FALSE` (2 bytes each).
-
-## Using .dset Files in DRAW
-
-### Loading manually
-
-In DRAW, right-click on the drawer panel and select **LOAD DRAWER SET (.dset)** to import a set via file dialog.
-
-### Loading on startup via DRAW.cfg
-
-Add any of these lines to `DRAW.cfg` to auto-load drawer sets on startup:
+To load a set: right-click the Drawer, **LOAD DRAWER SET (.dset)**. To have it at every start,
+in DRAW.cfg (a path from DRAW's folder, or a full one):
 
 ```ini
-DEFAULT_DSET_BRUSHES_FILE=brush-set.dset
-DEFAULT_DSET_PATTERNS_FILE=my-patterns.dset
-DEFAULT_DSET_GRADIENTS_FILE=my-gradients.dset
+DEFAULT_DSET_BRUSHES_FILE=ASSETS/DSETS/BRUSHES/my-brushes.dset
+DEFAULT_DSET_PATTERNS_FILE=
+DEFAULT_DSET_GRADIENTS_FILE=
 ```
 
-Paths can be absolute or relative (resolved from the directory DRAW is launched from). Empty value = use built-in theme samples.
+## The .dset format
 
-## Notes
+Everything little-endian, the pictures inside the file.
 
-- MAKE-DSET creates sets in whichever mode you specify with `-b` (brush, default), `-p` (pattern), or `-g` (gradient). The mode is stored in the .dset header and DRAW's import honors it, loading into the correct drawer panel.
-- Images of any size are supported. DRAW's drawer panel will scale them to fit the slot display.
-- The pixel data is uncompressed — a 16×16 sprite uses 1,024 bytes per slot. A full 30-slot set of 16×16 images is roughly 31 KB.
-- The utility skips files it can't load (unsupported format, corrupted) and writes an empty slot instead.
+**Header, 10 bytes**
+
+| Field | Type | Value |
+|---|---|---|
+| Magic | `STRING * 4` | `"DST1"` |
+| Version | `INTEGER` | `1`, or `2` with gradient records |
+| Mode | `INTEGER` | `1` brush, `2` pattern, `3` gradient |
+| Selected slot | `INTEGER` | from 1 |
+
+**30 slots**, each:
+
+| Field | Type | |
+|---|---|---|
+| hasImage | `INTEGER` | -1, or 0 for an empty slot (then nothing more) |
+| width, height | `INTEGER` x 2 | |
+| pixels | `_UNSIGNED LONG` x w x h | BGRA bytes, row by row, not compressed |
+
+**After the slots** DRAW may write more. A reader that stops here still gets the 30 pictures:
+
+- Version 2: a gradient record a slot (stops, FG / BG, name, dither): `DRAWER_put_grad_record` in
+  `GUI/DRAWER.BM`.
+- `DSX1`: the slots past 30 (the Drawer has 96).
+- `DSP1`: which pixels of a pattern are FG and BG ink.
+- `DSA1`: the cels of AnimBrushes (`TOOLS/ANIM-BRUSH.BI`).
+
+MAKE-DSET writes version 1. Its `-d` refuses version 2 sets (gradients saved by DRAW), and of the
+others it copies only the 30 slots.

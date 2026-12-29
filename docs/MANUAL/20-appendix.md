@@ -1,14 +1,12 @@
 # Ch. 20  📋 Appendix: Quick Reference
 
-> **What you'll learn:** Where the canonical cheat sheet lives, plus a one-page summary of the most-used keyboard shortcuts, the 67 bundled palettes, and all 19 blend modes.
+> **What you'll learn:** The most-used keys on a few pages, the bundled palettes, and the blend modes.
 
 ---
 
-## Canonical reference
+## Keyboard shortcuts
 
-The complete, always-up-to-date list of keyboard **and mouse** shortcuts lives in [`SHORTCUTS.md`](../../SHORTCUTS.md) at the repository root — generated directly from the input registry. The summary below is curated for quick visual scanning — when in doubt, the canonical file wins. All of these are rebindable via **Edit → Customize Controls** (see Chapter 16).
-
-## Keyboard shortcut summary
+The complete list, keyboard and mouse, is [`SHORTCUTS.md`](../../SHORTCUTS.md). To change a key: [Chapter 16](16-shortcuts.md).
 
 ### Tool keys
 
@@ -21,7 +19,18 @@ The complete, always-up-to-date list of keyboard **and mouse** shortcuts lives i
 | `C` | Ellipse (`Shift+C` filled) | `T` | Text |
 | `P` | Polygon (`Shift+P` filled) | `I` | Picker |
 | `F` | Fill | `E` | Eraser |
-| `K` | Spray | | |
+| `K` | Spray | `Q` | Bezier |
+| `S` | Smart Shapes (twice quickly: the next one) | `?` | Command Palette |
+
+### Files
+
+| Action | Shortcut |
+| --- | --- |
+| New image | `Ctrl+N` |
+| Open an image / a project | `Ctrl+O` / `Alt+O` |
+| Save / Save As | `Ctrl+S` / `Ctrl+Shift+S` |
+| Export / the same export again | `Alt+Shift+E` / `Ctrl+Shift+E` |
+| Settings | `Ctrl+,` |
 
 ### Modifier vocabulary
 
@@ -70,7 +79,7 @@ The complete, always-up-to-date list of keyboard **and mouse** shortcuts lives i
 | Swap FG / BG | `X` |
 | Reset FG / BG | *Palette menu → Default Colors* |
 | BG = transparent | `Shift+Delete` |
-| Paint opacity | `0`–`9` |
+| Paint opacity | `1`–`9` = 10–90%, `0` = 100% |
 | Temp picker FG / BG | `Alt`+L-click / R-click |
 
 <div class="page-break"></div>
@@ -129,6 +138,8 @@ The complete, always-up-to-date list of keyboard **and mouse** shortcuts lives i
 | Pixel grid | `Shift+'` |
 | Snap to grid | `;` |
 | Grid size − / + | `,` / `.` |
+| Width / height on their own | Hold `G` + arrows |
+| Align to corner / center | `/` |
 | Cycle geometry | `Ctrl+'` |
 | Cycle symmetry | `F7` |
 
@@ -191,17 +202,18 @@ The Annotate keys work only in the Annotate workspace. See [Ch. 22 — Workspace
 
 ---
 
-## All 67 bundled palettes
+## The 67 bundled palettes
 
-Located in [`ASSETS/PALETTES/`](../../ASSETS/PALETTES/). The full set includes:
+They are in [`ASSETS/PALETTES/`](../../ASSETS/PALETTES/):
 
-- **Console classics** — NES, PICO-8, Commodore 64, Game Boy (two versions), MSX, Amiga, Atari.
-- **Arcade / DOS** — CGA, EGA, VGA.
-- **QB64-PE** — $COLOR:32, the named colors.
-- **Modern curated** — Endesga 32 / 64, DawnBringer 16 / 32, Pineapple 32, Funky Future.
-- **Lospec greatest hits** — and 40+ more available via DRAW's Lospec integration.
+- **Computers** — Apple ][ and IIGS, Commodore 64, VIC-20 and PET, Commander X16, Amiga Workbench, Atari 8-bit and ST, ZX Spectrum, Amstrad CPC, BBC Micro, MSX, Thomson.
+- **Consoles** — NES, Game Boy (two versions), Sega, Atari 2600, Intellivision, Fairchild, PICO-8, TIC-80.
+- **PC and text** — CGA (seven), EGA, VGA, MS Windows, ANSI32, teletext, Minitel, QB64's `$COLOR:32`.
+- **By artists** — Endesga 16 / 32 / 36 / 64, DawnBringer 8 / 16 / 32, Pineapple 32, Funky Future, Ink and others.
 
-## All 19 blend modes
+More come from Lospec: *Palette → Load from Lospec* ([Ch. 3](03-color-palette.md)).
+
+## The 19 blend modes
 
 | Family | Modes |
 | --- | --- |
@@ -211,7 +223,7 @@ Located in [`ASSETS/PALETTES/`](../../ASSETS/PALETTES/). The full set includes:
 | Dodge / Burn | Color Dodge · Color Burn |
 | Light | Hard Light · Soft Light · Vivid Light · Linear Light · Pin Light |
 | Color | Exclusion · Color · Luminosity |
-| Group only | Pass Through |
+| Groups only (not counted in the 19) | Pass Through |
 
 ---
 

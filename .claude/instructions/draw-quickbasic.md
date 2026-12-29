@@ -53,7 +53,7 @@ Don't use `_LOADIMAGE(..., 256)` for exact colours: it maps to QB64-PE's default
 | `QBUI_export%(s, fn)` (`TOOLS/QB-UI`, action 3405) | .ui.bas: the TEXTMODE layers on s's grid as a program - the lowest the screen, each one above a window |
 
 `QBGX_OPTS` = "KEY=VALUE" + CHR$(0) each: SCREEN, LOADER, MASK, TRIM, FLAT, DEMO, READ. The
-EXPORT dialog to come is meant to fill the same string. CLI: `--export` by extension
+EXPORT dialog fills the same string. CLI: `--export` by extension
 (.bsv .put .put.bas .pal .pal.bas .tile.bas .ui.bas) + `--export-set`.
 
 ### EXPORT SCREEN + WINDOWS (`TOOLS/QB-UI`, stage 4)

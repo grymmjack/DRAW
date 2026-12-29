@@ -1,7 +1,5 @@
 # Field Guide: Per-Layer Holds and Keyframe Lanes on the X-sheet
 
-*DRAW, branch `xsheet-holds-lanes` (unreleased) · written 2026-11-16*
-
 This guide covers four things:
 
 1. **Per-layer holds.** One layer keeps a drawing on screen for several frames while the
@@ -15,9 +13,9 @@ This guide covers four things:
 4. **The LANES page** of the Animation panel: every lane's value on the current frame, so
    you can key everything with the X-sheet hidden. Plus **Settings → Animation**.
 
-It assumes you already have an animation: a canvas set up as frames (**File → New
-Animation…**, or **ANIM → Frames → Add Frame**). If the X-sheet is new to you, see the X-sheet table in
-`SHORTCUTS.md`.
+It assumes you already have an animation: a canvas set up as frames (**FILE → NEW
+ANIMATION...**, or **ANIM → FRAMES → ADD FRAME**). If the X-sheet is new to you, see the X-sheet table in
+[SHORTCUTS.md](../SHORTCUTS.md).
 
 ---
 
@@ -56,7 +54,7 @@ line** along the rest of the run with a tick at each frame, then a bar at the en
 |---------|--------------|
 | **Drag a cell's right end** to the right along the layer's row | That drawing now covers every frame you drag across. The cells it covers take its drawing. One undo step. |
 | **Right-click a cell → Hold for N Frames…** | Type the length: the hold starts at this frame. A hold never runs past the last frame. |
-| **ANIM → Set Up → Hold for N Frames…** | The same, for the current layer and frame. It is also in the command palette (`?`). |
+| **ANIM → SET UP → HOLD FOR N FRAMES...** | The same, for the current layer and frame. It is also in the command palette (`?`). |
 
 Hover a cell's right end (the *grip*, the last few pixels) and the tip says **Held: frames s - e**
 or **Frame n's drawing** with "Drag the end to hold it longer / shorter". A drag that starts
@@ -68,7 +66,7 @@ there changes the hold; one that starts anywhere else in the cell moves the draw
 |---------|--------------|
 | **Drag a held run's right end back** | The run gets shorter. The frames it lets go are **blank** (they do not get their old drawings back). |
 | **Right-click a cell in the run → Release Hold (s-e)** | Back to one frame. The rest of the run goes blank. |
-| **ANIM → Set Up → Release Hold** | The same, for the current layer and frame. |
+| **ANIM → SET UP → RELEASE HOLD** | The same, for the current layer and frame. |
 
 Each is one `Ctrl+Z`.
 
@@ -79,13 +77,14 @@ Right-click any cell of a pixel layer on the X-sheet for:
 - **Hold for N Frames…** (`Drag Right End` reminds you of the gesture)
 - **Release Hold (s-e)**, shown only when the cell is in a held run
 - **Link Cells** / **Unlink Cells** for the selected frames
+- **Arm for Recording** (Part 3)
 - **Layer Menu…**, the layer's usual menu
 
 ### Tips
 
 - **Painting a held frame changes the whole run.** That is the point: fix a background once.
 - To change one frame inside a run, select it and **Unlink Cells** first, or shorten the run.
-- Holds are saved in the `.draw` file as linked cells, so older 2.8 builds open them as links.
+- Holds are saved in the `.draw` file as linked cells.
 - Frame operations (insert, delete, move frames) keep the runs, the same way they keep links.
 
 ---
@@ -128,8 +127,7 @@ Screen from 9. Its keys never ease - a mode lasts until the next key (the HOLD e
   `multiply`, `screen`) or a number.
 - Before the first key and on the gutters between frames, the layer uses its own blend mode
   (the Layers panel's). No modulator on this lane.
-- Groups and clips have no BLEND lane (a group composites its own way). The `.bas` exporter
-  writes the layer's own mode only.
+- Groups and clips have no BLEND lane (a group composites its own way).
 
 #### Effect lanes: BLUR, PIXELATE, INVERT, NOISE
 
@@ -146,7 +144,7 @@ a hit, TV static over a screen.
   blur still softens the blocks.
 - **BLUR** works in whole pixels and spreads the picture's edges (they fade out), so a blurred
   sprite gets a soft outline. It stays inside the frame.
-- **BLUR TYPE** picks the kind of blur, the same ones as **Image > Blur**. **+ LANE** lists it
+- **BLUR TYPE** picks the kind of blur, the same ones as **IMAGE → BLUR...**. **+ LANE** lists it
   (and **BLUR ANGLE**) right under **BLUR**. Like **BLEND**, its keys never ease: right-click
   the row on a frame and pick a type, or type a name (`motion`, `gauss`) or 0-5. Without the
   lane the blur is **BOX**.
@@ -166,8 +164,7 @@ a hit, TV static over a screen.
   **From This Key: Frozen Grain**. The grain then holds until the next key, and each frozen key
   has a grain of its own. Each layer has its own grain too.
 - On a **group** they apply to each layer in it.
-- Clip layers have no effect lanes. The `.bas` exporter doesn't write effect lanes; every image
-  export does (they are in the picture).
+- Clip layers have no effect lanes.
 
 Before the first key, a lane holds the first key's value. After the last key, it holds the
 last key's value.
@@ -177,9 +174,11 @@ last key's value.
 - **Pixel layers** (also text and image layers) can.
 - **Groups** can. A group's lanes apply to **every layer in it**, on top of each child's own
   lanes (inner first, then each enclosing group). Move a group and everything in it moves.
-- **Clip layers** use the clip's own lanes, which already existed (see the manual, "Moving a
-  clip - keyframe lanes"). Their keys count from the clip's **IN** frame. Everyone else's
-  count from frame 1.
+- **Clip layers** use the clip's own lanes (see [chapter 28](MANUAL/28-animation.md) of the
+  manual). Their keys count from the clip's **IN** frame. Everyone else's count from frame 1.
+- **Code, shader and vector layers** have lanes of another kind: **+ LANE** lists the values of
+  the layer's LAYER PROPERTIES form (a vector layer: the selected object's). The settings of a
+  layer's **live effects** are listed there too. These lanes have keys and eases, no modulator.
 
 ### Non-destructive
 
@@ -188,8 +187,11 @@ drawn through that frame's lanes. That copy is what you see everywhere:
 
 - the canvas, the lightbox panes, onion skin, playback, the Preview window and full-screen
   preview;
-- **every export**: animated GIF, APNG, PNG sequence, sprite sheet, the `.bas` player,
-  flatten / PNG, and the picture inside the `.draw` file.
+- the image and animation exports: animated GIF, APNG, PNG sequence, sprite sheet, the `.bas`
+  player, flatten / PNG, and the picture inside the `.draw` file.
+
+**FILE → EXPORT QB64 PROJECT...** is the exception: it writes each layer's own pixels and
+blend mode, without its lanes.
 
 Each frame is **clipped to its own cell**. Whatever moves out of the frame is not shown; it
 does not spill into the next cell.
@@ -294,7 +296,7 @@ even several layers' lanes.
 | **Ctrl+V** | Pastes at the **current frame**, replacing the keys in the stretch it covers; the pasted stretch is then selected. Copied from **one** layer, it goes into the **current layer's** lanes of the same kind (X onto X, OPACITY onto OPACITY) — so select another layer first to give it the same motion; its lanes open. Copied from **several** layers, each lane goes back into its own layer at the new time. |
 
 Ctrl+V pastes keys only while they are the last thing you copied: a picture Ctrl+C / Ctrl+X takes it
-back. The same four are on **ANIM → Set Up → Copy Keys / Cut Keys / Paste Keys / Delete Keys** and in the
+back. The same four are on **ANIM → SET UP → COPY KEYS / CUT KEYS / PASTE KEYS / DELETE KEYS** and in the
 command palette.
 
 ### The lane menu (right-click a lane row)
@@ -349,7 +351,7 @@ next one (right-click the key):
 | **Restart the Wave** | The wave starts over at this key (otherwise it keeps the lane's own clock, as if it had been running all along) |
 
 Before the first key the modulator runs only when the first key is plain (on, repeating, no
-envelope), which is how every lane behaved before these existed.
+envelope).
 
 **Envelope (ADSR).** **Modulator Envelope…** shapes how strong the wave is, starting again at
 each key it is on from. Type four numbers:
@@ -429,10 +431,8 @@ The one drawing slides 6 px over the shot.
   first.
 - **Transforms and the Move tool move the pixels**, not the lanes - unless the layer is
   **armed** (Part 3): then they key its lanes.
-- **The Animation panel's LANES page** shows every lane of any layer type (Part 4); the
-  clip-only LANE / KEYS / MOD rows are still there on a clip's own page.
-- **Older DRAWs** open a file with layer lanes with the layers unmoved: they skip the lanes'
-  `drLL` chunk, and the pixels were never changed. Clip lanes are unaffected.
+- **The Animation panel's LANES page** shows every lane (Part 4); a clip's own page has its
+  LANE / KEYS / MOD rows too.
 - On pixel layers and groups, lanes follow the **frame numbers**. Inserting or deleting
   frames does not shift their keys.
 - Hover the arrow or a key for a tip: the key's lane, value, frame and ease.
@@ -475,7 +475,7 @@ On an armed layer, on a frame inside the layer's In..Out:
 - While a lane is being changed, a **purple dot** shows on its X-sheet row and on the LANES
   page, and its key / curve moves with the value live. The dot fades about 1.5 s after you
   stop.
-- A selection or a multi-layer selection still moves pixels, as before.
+- With a selection, or several layers selected, the Move tool moves pixels even when armed.
 
 ### The transform widget
 
@@ -554,7 +554,7 @@ controls.
 
 ### Settings → Animation
 
-**Edit → Settings → ANIMATION**, or **ANIM → SET UP → ANIMATION SETTINGS…**:
+**EDIT → SETTINGS... → ANIMATION**, or **ANIM → SET UP → ANIMATION SETTINGS…**:
 
 | Setting | What it does | DRAW.cfg key |
 |---------|--------------|--------------|
@@ -565,8 +565,8 @@ controls.
 | **Keyframe Lanes: Line Thickness** | how thick the lane curves are, 1-4 px (default 2); they stay anti-aliased at any width | `ANIM_LANE_THICKNESS` |
 | **Keyframe Lane Colors** | one colour per lane; **Default Colors** puts them back | `ANIM_LANE_COLORS` (RRGGBB list, lane order; `0` = the theme's text colour) |
 
-The X-sheet's zoom slider (the header's LAYER cell) is now always there, from "every frame
-fits" up to 4× the default, with a notch at the default.
+The X-sheet's zoom slider is in the header's LAYER cell. It goes from "every frame fits" up to
+4× the default, with a notch at the default.
 
 ---
 
@@ -576,8 +576,8 @@ fits" up to 4× the default, with a notch at the default.
 X-SHEET ─ HOLDS                         X-SHEET ─ LANES
 drag cell's right end   stretch/shrink   click ▸ before a name   open / close
 R-click cell            hold menu        click + LANE            add a lane
-ANIM > Hold for N…      type a length    dbl-click lane row      key at the curve
-ANIM > Release Hold     back to 1 frame  dbl-click a key         type its value
+ANIM > SET UP > HOLD    type a length    dbl-click lane row      key at the curve
+... > RELEASE HOLD      back to 1 frame  dbl-click a key         type its value
                                          drag key ←→ / ↑↓        when / value (Shift: one axis)
                                          R-click lane row        ease · delete · modulator · remove
                                          drag empty lane space   a box: select keys
@@ -602,6 +602,6 @@ middle-click value       the default
 
 ## See also
 
-- `SHORTCUTS.md` - the X-sheet table, the clip lanes rows, recording and the transform widget.
-- `docs/MANUAL/28-animation.md` - clip layers and their lanes in the Animation panel.
-- `SAMPLES/XSHEET/` - example projects that use holds and lanes (see its README).
+- [SHORTCUTS.md](../SHORTCUTS.md) - the X-sheet table, the clip lanes rows, recording and the transform widget.
+- [Chapter 28 of the manual](MANUAL/28-animation.md) - clip layers and their lanes in the Animation panel.
+- [SAMPLES/XSHEET](../SAMPLES/XSHEET/README.md) - example projects that use holds and lanes.

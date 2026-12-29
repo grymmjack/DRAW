@@ -1,19 +1,20 @@
 # Multiple-instance support
 
 DRAW can run several isolated windows at once, with a shared clipboard and the
-ability to move layers between windows. Added on branch `multi-instance`.
+ability to move layers between windows.
 
 ## User-facing surface
 
 - **Preference** `ALLOW_MULTIPLE_INSTANCES` (default FALSE), Settings > General >
   "Allow Multiple Instances". Gates only the in-app **File > New Window**
-  (`Ctrl+Alt+N`, action 213). A manually-launched second copy is **always** allowed
+  (`Ctrl+Alt+N`, action 718). A manually-launched second copy is **always** allowed
   and auto-isolated regardless of the setting.
 - **Copy Layer** (action 715, `Ctrl+Alt+Shift+C`) / **Paste Layer** (716,
   `Ctrl+Alt+Shift+V`) — move a whole layer through the OS clipboard between windows.
 - **Send Layer to Other Window** (717, Layer menu) — push the current layer to every
-  other live instance's mailbox (broadcast; targeted for the common 2-window case).
-- Plain **Ctrl+V** (action 305) now falls back to the OS clipboard when the internal
+  other live instance's mailbox. One layer waits per sender and target: a second send
+  before the target took the first replaces it.
+- Plain **Ctrl+V** (action 305) falls back to the OS clipboard when the internal
   clipboard is empty, so it pastes a copy made in another instance.
 - A window title shows ` [N]` when this is a secondary instance or a peer is running.
 
@@ -63,7 +64,7 @@ parent). `" &"` appended on non-Windows for full detach. `COMMAND$(0)` is the ex
 Two transports share one core (extract canvas-region pixels + tiny text metadata):
 
 - **Clipboard** (Copy/Paste Layer): pixels ride `_CLIPBOARDIMAGE` (alpha-safe,
-  cross-platform since QB64-PE v3.13.0); metadata rides `_CLIPBOARD$` as one line
+  cross-platform); metadata rides `_CLIPBOARD$` as one line
   `DRAWLAYER1|name|opacity|blend`. No base64, no custom pixel codec.
 - **Mailbox** (Send Layer): a self-contained blob `[MKI$(metaLen)][meta][PNG bytes]`
   written to `<cache>/instances/mailbox/<targetId>/from-<senderId>.layerxfer` via
@@ -82,16 +83,8 @@ not transferable).
 
 - **No drag-OUT.** QB64-PE has no keyword to initiate an OS drag from its window, so
   moving layers is menu/hotkey-driven, not literal mouse-drag between windows. Drag-IN
-  (`_ACCEPTFILEDROP`) IS cross-platform now (a `.drawlayer` file can be dropped to
-  import — see the DRAW.BAS drop handler). See [[qb64pe-acceptfiledrop-cross-platform]].
+  (`_ACCEPTFILEDROP`) works on all three: a `.drawlayer` file can be dropped to import
+  (`INPUT/DROP.BM`).
 - `LOCK`/`UNLOCK` no-op on Linux/mac; no file-mtime keyword; no FS-watch; no
   single-instance/mutex built-in — hence heartbeat + atomic-rename + `_FILEEXISTS`
   polling throughout.
-
-## Deferred / future
-
-- Named per-instance "Send to Instance N" **dynamic submenu** (currently broadcast to
-  all peers). Would follow the Recent-Files dynamic-submenu pattern with a reserved
-  action-id range + per-target dispatch.
-- Multiple pending layers per (sender→target) pair (currently one; a second send
-  before the target consumes replaces the first).

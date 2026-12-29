@@ -32,7 +32,7 @@ Reference image state is persisted in the `.draw` file along with its opacity, p
 
 > 🎯 **Goal:** Import and position external images.
 
-`File → Import Image` is different from `File → Open Image`. Open *replaces* your canvas; Import places the incoming image as a **floating overlay** that you position interactively before it commits as a layer. Start by dragging a box where it should go, or press `Enter` for the whole canvas.
+`File → Import Image` is different from `File → Open Image`. Open *replaces* your canvas; Import places the incoming image as a **floating overlay** that you position interactively before it commits as a layer. Start by dragging a box where it should go, click for the whole canvas, or press `Enter` to have it centered, as large as fits with its shape kept.
 
 While in import mode:
 

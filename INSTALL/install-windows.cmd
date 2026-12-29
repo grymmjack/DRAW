@@ -1,6 +1,6 @@
 @echo off
 REM Install DRAW for Windows (file association + Start Menu shortcut)
-REM Usage: Right-click install-windows.cmd and "Run as administrator"
+REM Usage: double-click install-windows.cmd (no administrator rights needed)
 REM   Run again to update. Run with /uninstall to remove.
 
 setlocal enabledelayedexpansion

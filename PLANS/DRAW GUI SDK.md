@@ -1,5 +1,7 @@
 # DRAW GUI SDK (UX)
 
+Status: **M0 - M7 built and in main** (section 14); how it works now: `.claude/instructions/draw-gui-sdk.md`.
+
 A declarative GUI toolkit for QB64-PE: forms written in an **HTML / CSS subset** (and a
 terse `'$UX:INPUT` shorthand), laid out and drawn by a library, with values a program
 reads by name. Its first job is the **inputs of code layers**, then the **Effects SDK's

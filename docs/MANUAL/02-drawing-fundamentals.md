@@ -236,13 +236,13 @@ The shared modifier vocabulary across all three:
 
 > 🎯 **Goal:** Draw complex shapes and fill regions.
 
-The **Polygon** tool comes in two flavours: outlined (`P`) and filled (`Shift+P`). Each click adds a vertex to the in-progress polygon; press `Enter` to close and commit. As with the line tool, **Ctrl+Shift** snaps the segment angle.
+The **Polygon** tool comes in two flavours: outlined (`P`) and filled (`Shift+P`). Each click adds a corner. Close it by clicking the first corner again; the filled one also closes with `Enter`. As with the line tool, **Ctrl+Shift** snaps the segment angle.
 
 The **Flood Fill** tool (`F`, ![fill](../../ASSETS/THEMES/DEFAULT/IMAGES/TOOLBOX/fill.png)) pours the FG color into every pixel contiguous with the click point that shares its starting color. By default it samples only the active layer; hold `Shift` to sample from the **merged visible composite** (useful when you have outlines and fills on separate layers).
 
 DRAW's flood fill is unusual in two ways:
 
-1. It supports **custom brushes as a tiled fill** — if you have a brush captured (Chapter 9), the fill is rendered as a seamless tiling of that brush rather than a flat color.
+1. It supports **custom brushes as a tiled fill** — with a captured brush in hand (Chapter 9) and **Fill Adjust** (`F8`) on, the fill is tiled with that brush, and you can move, scale and turn the tiles before `Enter` keeps them.
 2. It also honours the **paint mode** — set Pattern or Gradient mode (Chapter 9) and your fill becomes a dithered gradient or tiled pattern instead of a solid color.
 
 **STYLE** on the Fill tool's Tool Options bar switches from **SOLID** to **BANDS**: a gradient in flat bands, the look of hand-shaded pixel art. Press inside the area to fill and drag to where the gradient should end; a click lays it across the whole area. The left button starts from the FG colour, the right from the BG, and a transparent colour fades out. `Shift` keeps the drag level or upright, `Ctrl+Shift` snaps its angle as for lines, and `Esc` cancels it.
@@ -436,14 +436,13 @@ Draws a regular polygon. While dragging, use:
 - **Mouse wheel down**: Decrease bevel size
 
 #### Arrow
-> Arrow with adjustable stem and head. Head can be made concave/curved.
+> Arrow with an adjustable stem and head.
 
 - **Up arrow**: Make stem fatter
 - **Down arrow**: Make stem skinnier
 - **Left arrow**: Make arrow head shorter
 - **Right arrow**: Make arrow head longer
-- **Mouse wheel up**: Increase head concavity
-- **Mouse wheel down**: Decrease head concavity
+- **Mouse wheel**: Make the head wider or narrower (50 to 200 %)
 
 ---
 
@@ -453,7 +452,10 @@ Draws a regular polygon. While dragging, use:
 
 ### Bezier Curve Tool (`Q`)
 
-- `Escape` — cancel
+- **Click** — a corner point; **click and drag** — a smooth point with handles
+- `` ` `` — show or hide the handles
+- `Backspace` — take back the last point
+- `Enter` — draw the curve; `Escape` — cancel
 
 ### Line Tool — End Caps
 

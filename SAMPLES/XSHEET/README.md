@@ -4,7 +4,7 @@ Three small projects (32 x 32 frames, 12 frames at 12 FPS). In each one, every l
 drawing (or two) and the motion comes from **keyframe lanes**. Open one, press `Num 0` for the
 lightbox and `Num 8` for the X-sheet, then click the arrow before a layer's name to see its lanes.
 
-The field guide `docs/XSHEET-HOLDS-AND-LANES.md` explains every gesture.
+The [field guide](../../docs/XSHEET-HOLDS-AND-LANES.md) explains every gesture.
 
 | File | What to look at |
 |------|-----------------|
@@ -12,8 +12,7 @@ The field guide `docs/XSHEET-HOLDS-AND-LANES.md` explains every gesture.
 | `parallax.draw` | **A group moving as one, with a layer moving faster inside it.** The **scenery** group (hills + trees) has an **X** lane drifting 6 px left. The **trees** have their own **X** lane on top of that, 6 px more, so they move 12 px in all and read as nearer. The **bird** has two drawings, wings up and down, alternating through linked cells. Its **X** lane carries it across with EASE IN-OUT, and an LFO sine **modulator** on **Y** (2 px every 6 frames) bobs it with no keys at all. The **sky** is held for the whole shot. |
 | `title.draw` | **A group fading, with one child spinning.** The **card** group's **OPACITY** fades in over frames 1-4 and out over 10-12; both layers inside it fade together. The **star** spins with **ROTATE** (0 -> 330°) and grows with **SCALE X / Y** (30 -> 100 %, EASE OUT). The **plate** flickers toward white through a **TINT** lane with a **Noise** modulator (amount 40, a new value every 2 frames). |
 
-Each `.gif` beside its `.draw` is the batch export (`DRAW NAME.draw --export-anim NAME.gif`). It
-is what every exporter writes: the lanes applied, each frame clipped to its cell.
+Each `.gif` beside its `.draw` is the batch export (`./DRAW.run NAME.draw --export-anim NAME.gif`): the lanes applied, each frame clipped to its cell.
 
 ## Try this
 

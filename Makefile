@@ -13,7 +13,7 @@
 #   make clean        Remove built binary and log files
 #   make clean-log    Remove log file only
 #
-# Compiler selection (default = $(HOME)/git/qb64pe/qb64pe — QB64-PE main, v4.6.0+):
+# Compiler selection (default = $(HOME)/git/qb64pe/qb64pe — QB64-PE main, v4.8.0+):
 #   make main             Build with the main-repo compiler ($(HOME)/git/qb64pe) [default]
 #   make v450             Build with the legacy v4.5.0 compiler ($(HOME)/git/qb64pe-450)
 #   make a740g            Build with the standalone a740g PR compiler (now redundant)
@@ -44,7 +44,7 @@ MAKE_LOG  := .claude/make.log
 BUILD_OUT := .claude/last-build.log
 
 # ---------- Compiler ----------------------------------------------------------
-# Default is the stock main-repo build ($(HOME)/git/qb64pe, QB64-PE v4.6.0+). The
+# Default is the stock main-repo build ($(HOME)/git/qb64pe, QB64-PE v4.8.0+). The
 # a740g GLFW work (PR #701) — including the hardware cursor (_MOUSECURSOR), DRAW's
 # sole cursor path — has now merged upstream, so the ordinary compiler builds DRAW
 # again and the a740g checkout is no longer required. Pick an alternate with
@@ -53,7 +53,7 @@ COMPILER ?=
 ifeq ($(COMPILER),main)
     QB64PE := $(HOME)/git/qb64pe/qb64pe
 else ifeq ($(COMPILER),v440)
-    # Back-compat alias: this checkout is now main (v4.6.0+), not the old v4.4.0.
+    # Back-compat alias: this checkout is now main (v4.8.0+), not the old v4.4.0.
     QB64PE := $(HOME)/git/qb64pe/qb64pe
 else ifeq ($(COMPILER),v450)
     # Legacy: last pre-GLFW release. FAILS on _MOUSECURSOR — testing only.
@@ -66,7 +66,7 @@ else ifeq ($(COMPILER),a740g)
     # redundant — the default main compiler has _MOUSECURSOR too.
     QB64PE := $(HOME)/git/qb64pe-a740g-test/qb64pe-regen
 else
-    # Default: the stock main-repo compiler (v4.6.0+, has _MOUSECURSOR).
+    # Default: the stock main-repo compiler (v4.8.0+, has _MOUSECURSOR).
     QB64PE ?= $(HOME)/git/qb64pe/qb64pe
 endif
 THREADS   ?= 16
@@ -163,7 +163,7 @@ help:  #: Show this help (targets + variable overrides)
 	@printf '                        e.g. make run-logged ARGS="--option LINUX_HIDPI_SCALE=TRUE"\n'
 	@printf '  COMPILER=main|v450|a740g  alternate qb64pe build (default main)\n'
 	@printf '  QB64PE=/full/path     override the compiler path directly\n'
-	@printf '  THREADS=N             parallel compiler processes (default 12)\n'
+	@printf '  THREADS=N             parallel compiler processes (default 16)\n'
 
 all: $(OUT)  #: Build DRAW (default, C++ optimized) -> DRAW.run / DRAW.run.exe
 
@@ -255,7 +255,7 @@ macos-app: $(OUT)  #: [macOS] Bundle DRAW.run + icon into a self-contained DRAW.
 # Each shortcut recurses into make with COMPILER=<alias> so the ifeq chain
 # above resolves QB64PE to the matching path. Plain `make` already uses main,
 # so these select a non-default compiler (or make the default explicit).
-main:  #: Build with the main-repo compiler (~/git/qb64pe, v4.6.0+) [default]
+main:  #: Build with the main-repo compiler (~/git/qb64pe, v4.8.0+) [default]
 	@$(MAKE) --no-print-directory COMPILER=main all
 
 v450:  #: Build with the legacy v4.5.0 compiler (~/git/qb64pe-450; no _MOUSECURSOR)

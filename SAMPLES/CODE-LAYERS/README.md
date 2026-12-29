@@ -42,7 +42,7 @@ and what to do when something goes wrong.
 ## Quick start
 
 1. Start DRAW.
-2. **File > Open** and pick `SAMPLES/CODE-LAYERS/SUNSET.draw.bas`.
+2. **FILE > OPEN...** (`Alt+O`) and pick `SAMPLES/CODE-LAYERS/SUNSET.draw.bas`.
 3. DRAW opens a new 320 x 200 picture with one code layer, **SUNSET**. Its code
    button (on the layer's row) turns while the program compiles and runs. A moment
    later the sunset is on the layer.
@@ -215,7 +215,7 @@ to test it: it writes `OUTPUT.PNG` beside itself.
   see-through colour.
 - **Size.** An image bigger than the canvas is cropped; a smaller one sits at the top
   left. Use `DO_CW&` / `DO_CH&` and your layer will fit any canvas, including after
-  **Image > Canvas Size** (which redraws every code layer at the new size).
+  **IMAGE > RESIZE CANVAS...** (which redraws every code layer at the new size).
 - **Finish in time.** A compile or a run that takes longer than **Settings > CODE >
   TIME LIMIT** (120 seconds by default) is stopped.
 - **Watch names.** QB64-PE reserves many words. `DIM OUTPUT AS STRING` fails with
@@ -469,7 +469,7 @@ An input may not use the name of one of DRAW's own values (`DO_CW`, `DL_NAME` ..
   **OPEN PRESETS FOLDER**. Presets are `NAME=value` text files (`.uxp`) in DRAW's data
   folder, under `CODE-LAYERS/PRESETS/<program name>/`; presets work on any layer of the
   same program.
-- **Factory presets**: the samples come with presets of their own (4 to 9 each), shipped in
+- **Factory presets**: the samples come with presets of their own, shipped in
   `ASSETS/PRESETS/CODE-LAYERS/<form id>/`. The first time a form's presets are listed DRAW
   copies them into your presets folder, once per name: rename or delete one and it stays
   that way; presets a later DRAW adds still arrive. To ship presets with your own program,
@@ -548,7 +548,7 @@ to read it there, and a tutorial that builds one form from nothing.
 
 ### Inspecting a form
 
-While you write a form, **Inspect Form** (the command palette, or right-click the LAYER
+While you write a form, **INSPECT FORM...** (the command palette, or right-click the LAYER
 PROPERTIES panel) opens the **UX INSPECTOR** on it. In the CODE EFFECT dialog, **F12**
 inspects the form under the pointer.
 
@@ -672,7 +672,7 @@ beats it.
 - **One job at a time.** Several code layers wanting a redraw wait their turn.
 - **Compiled once.** The program is compiled into DRAW's cache folder, under a name
   made from a hash of its source (`~/.cache/DRAW/CODE/<hash>/` on Linux; run
-  `DRAW --dirs` for yours). `AUTO` and `EVERY` runs reuse it and compile again only when
+  `./DRAW.run --dirs` for yours). `AUTO` and `EVERY` runs reuse it and compile again only when
   the source changed. The button and REFRESH CACHE always recompile.
 - A small program compiles in a couple of seconds once QB64-PE has built its own
   libraries (the very first compile after installing QB64-PE takes longer).
@@ -758,8 +758,8 @@ Settings > CODE has seven sections.
 | | EVERY (SECONDS) | `CODE_REFRESH_SECS` | 10 | EVERY's seconds. |
 | | TIME LIMIT (S) | `CODE_TIMEOUT` | 120 | Seconds a compile or a run may take before DRAW stops it. |
 | EMBED SOURCE IN THE .DRAW | EMBED | `CODE_EMBED` | `AUTO` | AUTO: always; MANUAL: only layers whose EMBED SOURCE is ticked. |
-| | only under a size, LIMIT (KB) | `CODE_EMBED_SIZE`, `CODE_EMBED_KB` | off, 1024 | AUTO embeds only sources smaller than the limit. |
-| | always on a network drive | `CODE_EMBED_NETWORK` | off | Always embed a source on a network file system. |
+| | NOT WHEN LARGER THAN THE LIMIT, LIMIT (KB) | `CODE_EMBED_SIZE`, `CODE_EMBED_KB` | off, 1024 | AUTO embeds only sources smaller than the limit. |
+| | ALWAYS WHEN ON A NETWORK DRIVE | `CODE_EMBED_NETWORK` | off | Always embed a source on a network file system. |
 | QB64-PE COMPILER | COMPILER | `CODE_QB64PE` | (found on its own) | The `qb64pe` program. |
 | | ENVIRONMENT | `CODE_COMPILER_ENV` | (none) | `NAME=VALUE;NAME=VALUE` set for the compile only. |
 | | ARGUMENTS | `CODE_COMPILER_ARGS` | (none) | Extra `qb64pe` arguments. DRAW always passes `-w -x -m -o`. |
@@ -768,7 +768,7 @@ Settings > CODE has seven sections.
 | | EDITOR | `CODE_EDITOR` | (the system's text editor) | The editor program. A bare name (`code`) is looked up on the `PATH`. |
 | | ENVIRONMENT | `CODE_EDITOR_ENV` | (none) | `NAME=VALUE;NAME=VALUE` set for the editor only. |
 | | ARGUMENTS | `CODE_EDITOR_ARGS` | `"@S_FQPN@"` | The editor's command line. `@S_LINE@` is the line to open the file at (EDIT SVG SOURCE: the selected object's), for example `-g "@S_FQPN@":@S_LINE@` for VS Code. |
-| INSPECTOR | FONT | `CODE_VIEW_FONT` | 8X8 | The font of the list in View > Panels > INSPECTOR ([chapter 17](../../docs/MANUAL/17-history.md)): QB64's own 8X8, 8X14 or 8X16, or FILE. Its SETTINGS button opens Settings here. |
+| INSPECTOR | FONT | `CODE_VIEW_FONT` | 8X8 | The font of the list in VIEW > PANELS > INSPECTOR ([chapter 17](../../docs/MANUAL/17-history.md)): QB64's own 8X8, 8X14 or 8X16, or FILE. Its SETTINGS button opens Settings here. |
 | | FONT FILE | `CODE_VIEW_FONT_FILE` | (none) | With FILE: a TTF / OTF font. One that will not load gives the 8X8. |
 | | SIZE | `CODE_VIEW_FONT_SIZE` | 12 | With FILE: its size (6-64). |
 | | AUTO-COLLAPSE LONG STEPS | `CODE_VIEW_FOLD` | ticked | A step of more than MORE THAN statements starts folded in the panel (its arrow opens it). |
@@ -997,6 +997,8 @@ original in `FX_ORIG()`, and gives you DRAW's colours in `FX_FG~&` / `FX_BG~&`.
 The kit's copy in your folder is replaced when DRAW's changes. To change the kit,
 copy it under another name.
 
+An effect without the kit:
+
 ```basic
 '$DRAW:EFFECT
 '$UX:INPUT AMOUNT RANGE 0 100 100 1 "AMOUNT"
@@ -1011,8 +1013,7 @@ SYSTEM 0
 
 ### The shipped effects
 
-Each one also has factory presets (PRESET in the dialog). RENDER, SHAPE and TEXTURE took the
-place of the built-in effects of the same names. SHAPE effects work on
+Each one also has factory presets (PRESET in the dialog). SHAPE effects work on
 what is drawn on the layer: their glows, smoke, icicles... go into its see-through part.
 RENDER and TEXTURE effects end with MODE (how the result is laid on the picture: REPLACE,
 OVER, BEHIND, INSIDE, MULTIPLY, SCREEN, ...) and AMOUNT.

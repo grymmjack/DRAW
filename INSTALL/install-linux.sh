@@ -6,7 +6,7 @@
 set -e
 
 # INSTALL_DIR = this script's location (INSTALL/)
-# DRAW_DIR    = app root one level up (contains DRAW.run, ASSETS/, etc.)
+# DRAW_DIR    = app root one level up (contains DRAW, ASSETS/, etc.)
 INSTALL_DIR="$(cd "$(dirname "$0")" && pwd)"
 DRAW_DIR="$(cd "$INSTALL_DIR/.." && pwd)"
 DESKTOP_FILE="$HOME/.local/share/applications/DRAW.desktop"
@@ -32,7 +32,8 @@ echo "Installing DRAW from: $DRAW_DIR"
 
 # --- Desktop launcher ---
 mkdir -p "$HOME/.local/share/applications"
-sed "s|DRAW_INSTALL_PATH|$DRAW_DIR|g" "$INSTALL_DIR/DRAW.desktop" > "$DESKTOP_FILE"
+PROGRAM=DRAW; [ -x "$DRAW_DIR/DRAW" ] || PROGRAM=DRAW.run   # a release has DRAW, a source build DRAW.run
+sed -e "s|DRAW_INSTALL_PATH/DRAW |DRAW_INSTALL_PATH/$PROGRAM |" -e "s|DRAW_INSTALL_PATH|$DRAW_DIR|g" "$INSTALL_DIR/DRAW.desktop" > "$DESKTOP_FILE"
 chmod +x "$DESKTOP_FILE"
 echo "  Desktop launcher: $DESKTOP_FILE"
 

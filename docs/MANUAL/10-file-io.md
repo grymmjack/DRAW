@@ -75,7 +75,7 @@ The dialog's icons are their own black-and-white images in the theme's `IMAGES/N
 Some SYSTEMS presets (the ZX Spectrum, for one) also bring the machine's **rules**: how many colours an 8×8 cell may hold, which ones share a brightness, the screen-wide background and border. Such a picture shows the system as a **[SYSTEM]** chip at the right of the menu bar (click it: the rules on / off; the title says *RULES OFF*), and the apron around the canvas shows the border colour.
 
 - **With the rules on**, every stroke keeps them as it lands: the colours you draw win, the colour you painted over is replaced across the cell, and anything the palette lacks (soft edges, opacity) snaps to it. Each layer is kept legal on its own; a clear pixel shows what is behind it, and that colour counts.
-- **View → SYSTEM CLASHES** outlines the cells of what you see that break the rules, whether they are on or off.
+- **View → SYSTEM CLASHES** outlines only the cells that break the rules, in what you see, whether the rules are on or off.
 - **Image → MAKE LEGAL FOR <SYSTEM>…** makes a picture keep the rules with the least change you can see. The dialog shows the picture **BEFORE** and **AFTER**, the cells that break the rules outlined in each, and how many pixels change. The palette the picture will use is under it. **LAYERS**: **CURRENT LAYER**, or **EACH LAYER** (every visible pixel layer, bottom to top, each counting what is behind it). **DITHER**: **NONE** (a colour the palette lacks becomes its nearest) or **ORDERED** (it is dithered 4×4 first, for photos and gradients). **OK** changes the layers in one undo step; **RESET** puts the choices back as they were when the window opened; **CANCEL** (`Esc`) leaves them. It opens by itself when you turn the rules on for a picture that breaks them, and after **File → Import Image** into such a picture.
 
 **Palette systems.** The Amstrad CPC, Atari ST, Amiga and Game Boy presets have no cells: the whole screen counts. The CPC shows 16 of its 27 colours at once, the ST LOW 16 of 512 (8 levels each of red, green and blue), the ST MEDIUM 4, the Amiga LORES 32 of 4096 (16 levels), the Workbench 4, the Game Boy its 4 shades.
@@ -576,7 +576,7 @@ Sixel files (`.six`, `.sixel`) open like any picture (**View → MODEM PREVIEW**
 
 Under **WHAT IT MAKES** is how many files, the first name, and how many of them are there already and will be written over. **EXTRACT** writes them; then the same button opens the folder. `Esc` stops a long one. Your settings are kept in the `.draw` file.
 
-There is a related command, **Extract From Grid…**, which slices a regular grid (e.g., 16×16 cells) into named PNGs — perfect for tilesets — and **Extract To Layers From Grid…**, which slices a grid into named *layers* in a new project.
+There is a related command, **Extract From Grid…**, which slices a regular grid (e.g., 16×16 cells) into named PNGs — perfect for tilesets — and **Extract To Layers From Grid…**, which adds every cell as a named *layer* to the picture you have open. Both use the grid as it is set now, so set its size first.
 
 <div align="center">
   <img src="images/ch10-extract-images.png" alt="Chapter 10 - Extract Images" style="max-width: 5.0in; width: 80%; height: auto;" />

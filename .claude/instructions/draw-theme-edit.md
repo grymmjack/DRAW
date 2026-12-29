@@ -1,6 +1,6 @@
 # Theme Edit mode + UIKIT inspector
 
-Spec and plan: `PLANS/THEME-EDIT.md`. This file is the working guide.
+Spec: `PLANS/THEME-EDIT.md`. For theme keys, the inspector (UIKIT) and `--theme-edit`.
 
 ## Layers
 
@@ -124,7 +124,7 @@ EDIT launches a second DRAW on the user's own config (`INSTANCE_launch_new_with_
 
 - **QB64 names are case-insensitive across kinds:** an array `THEMEED_SEEN` and a SUB
   `THEMEED_seen` collide ("Name already in use") - the parts array is `THEMEED_PART`.
-- **`WZ_TBED` = `HSC_ADVCP_MENU` = 22.** A slot number does not tell Customize Toolbars from the
+- **`WZ_TBED` = `HSC_ADVCP_MENU`** (both `DP_COUNT + 1`). A slot number does not tell Customize Toolbars from the
   Advanced Color Picker's menu: `THEMEED_hsc_note` takes the region, worked out by the caller.
 - **Ctrl+Alt+` hides the inspector when it is shown** (and shows it + starts picking when not):
   a script that presses it to "start picking" closes it instead.
@@ -231,7 +231,7 @@ frame marks stay `[ANIMATION]` `ANIM_FRAME_*`). The file browser (File dialogs +
 draws itself reads the popup menu keys (`MENU_SUB_*`, as `POPUP_MENU_render`). `CP_*` is the
 Color Mixer / Color Picker's own (QB64_GJ_LIB COLOR_PICKER's `CP_THEME`) - nothing else reads it.
 
-Bar surface (`[BAR]` section; `BAR_` prefix, 2026-11-22) - the horizontal tool-options bars:
+Bar surface (`[BAR]` section; `BAR_` prefix) - the horizontal tool-options bars:
 the text bar, the selection / brush options bar (`GUI/SEL-BAR`), the MyPaint palette + its
 settings, the brush palette and `PSL_draw` sliders. `PSURF_bg~&` gives their dock footprint
 `BAR_BG`.
@@ -307,7 +307,7 @@ Swatch click = `PICKCOLOR` -> `THEMEED_pick_color` (`DRAW_pick_color&`); the row
 neither calls `SCREEN_render`; they put `_DEST` / `_SOURCE` back and, outside dialogs, run
 `POINTER_show_after_dialog` + `MOUSE_cleanup_after_dialog`. The picker's own PICK button
 (`CP_INPUT_eyedrop`) uses `CP_STATE.screenShot` when modal, else page 0, and sets
-`CP_STATE.eyedropped` - `COLORMIXER_input` resets DRAW's pointer / mouse on it. Picked colours are
+`CP_STATE.eyedropped`. Picked colours are
 opaque: theme properties keep their alpha.
 
 ## Tests

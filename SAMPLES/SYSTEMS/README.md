@@ -15,7 +15,7 @@ Three ways to look at one:
 
 ## Starts by itself
 
-Every row was looked at in that emulator on 2026-12-28 unless it says otherwise.
+Every row was looked at in that emulator unless it says otherwise.
 
 | Machine | Command | Note |
 |---|---|---|

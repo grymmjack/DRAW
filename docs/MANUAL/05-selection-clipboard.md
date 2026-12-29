@@ -28,7 +28,7 @@ The shared modifier vocabulary works across **every** selection tool:
 - **`Alt`+drag/click** — *subtract* from the existing selection.
 - **`Shift+Alt`+drag/click** — *intersect*: keep only where the old and new selections overlap.
 
-After a selection exists you get **resize handles** on its edges; **drag inside the marquee** to translate the selection (with `Move` semantics); **arrow keys** nudge by 1 pixel (10 with `Shift`).
+**Drag inside the selection** to move it, or nudge it with the **arrow keys** (1 pixel, 10 with `Shift`). Only the selection moves, not the picture. This works for any shape, also one put together from several pieces. A plain box has **resize handles** on its edges too.
 
 ### Tool Options (the Selection Bar)
 

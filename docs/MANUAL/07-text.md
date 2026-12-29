@@ -124,7 +124,7 @@ Character Mode is for **ANSI / DOS / text-mode art**. Once enabled, the canvas i
 
 Open with `Ctrl+M` for a 16×16 grid of all 256 glyphs in the active font.
 
-- Click a glyph to insert it (or use it as a custom brush).
+- Click a glyph to type it with the Text tool in **Character Mode**. With any other tool it becomes the custom brush.
 - Dock the panel left or right.
 - Toggle Unicode / CP437 mapping from the **View menu → Charmap Unicode/CP437 Toggle** (or the command palette).
 - `Wheel` scrolls; `Ctrl+Wheel` zooms the cells (50%–400%).
@@ -233,7 +233,7 @@ The fourth **KIND**, UNICODE, has two things the others lack: any color (each la
 
 A cell still has only two colors. Where a third comes in, the nearest of the two gives way.
 
-**KEYS** has the characters, in 32 pages of 256: `<` and `>` turn them, `U+...` finds one by its number or pasted. Click the page's name, or right-click `<` or `>`, for a list of all the pages. `-` and `+` (or `Ctrl+Wheel` over the characters) make them smaller and bigger; when they no longer all fit, the wheel moves through them. A click types it at the cursor and makes it the brush; a right-click only makes it the brush. A small dot is a character the page lacks. The glyphs come from GNU Unifont, drawn at the layer's cell size, wherever the layer's own font has none.
+**PAGE** has the characters, in 32 pages of 256: `<` and `>` turn them, `U+...` finds one by its number or pasted. Click the page's name, or right-click `<` or `>`, for a list of all the pages. `-` and `+` (or `Ctrl+Wheel` over the characters) make them smaller and bigger; when they no longer all fit, the wheel moves through them. While you type on the page (Text tool, cursor blinking), a click types it at the cursor and makes it the brush; otherwise a click, and always a right-click, only makes it the brush. A small dot is a character the page lacks. The glyphs come from GNU Unifont, drawn at the layer's cell size, wherever the layer's own font has none.
 
 **Symbols two cells wide.** Unifont draws many symbols (✂, ❄, Ⓐ, arrows, emoji) twice as wide as a letter. They take two cells and keep their whole drawing:
 

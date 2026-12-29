@@ -80,7 +80,7 @@ CONST APP_VERSION$ = "A.B.C"
 
 ## Step 4 — Update `SHORTCUTS.md`
 
-Review `SHORTCUTS.md` (the canonical keyboard + mouse reference; `CHEATSHEET.md` is only a redirect stub — leave it) against the collected changes list from Step 2.
+Review `SHORTCUTS.md` (the canonical keyboard + mouse reference) against the collected changes list from Step 2.
 
 For each change that affects keyboard shortcuts, hotkeys, mouse behaviour, tool names, or controls:
 
@@ -95,15 +95,15 @@ Preserve the existing formatting and table structure. Only edit sections that ne
 ## Step 5 — Update `CHANGELOG.md` and `README.MD`
 
 Release notes live in `CHANGELOG.md` (moved out of the README on 2026-12-21: a740g found the
-README too long). Add a `## X.Y.Z` section at the **top** of `CHANGELOG.md`, under its intro,
-in the same style as the sections below it (user-facing bullets, **Fixes**, a **Heads-up** for a
+README too long). Its first section is `## Unreleased`: rename it to `## A.B.C`, then check it against
+the list from Step 2, in the style of the sections below it (user-facing bullets, **Fixes**, a **Heads-up** for a
 `.draw` format bump). Never edit an older release's section.
 
 In `README.MD`, review against the collected changes list from Step 2 and update:
 
-- `Current release: vX.Y.Z`
-- `## What's new in X.Y.Z` - its heading and ONE short paragraph summing up the release (the long
-  list belongs in `CHANGELOG.md`); keep the `CHANGELOG.md` link under it
+- The line "The last release is X.Y.Z: [what is new in it ...]" under the picture, and its link. A major
+  release got a page of its own (`docs/VERSION-3.0.0.html`, pictures in `docs/releases/3.0.0/`), also linked
+  from the top of `CHANGELOG.md`; for a smaller one link its section of `CHANGELOG.md`
 - Feature bullet lists (add new features, update changed ones, remove removed ones)
 - The screenshot if the GUI has visually changed significantly (note only — do not replace automatically)
 - Do not rewrite sections that are still accurate
@@ -114,15 +114,18 @@ In `README.MD`, review against the collected changes list from Step 2 and update
 
 Review each file in `.claude/instructions/` against the collected changes list from Step 2. Update only the files affected by this release — skip files whose content is still accurate.
 
-| File                  | Update when…                                                                                                                                    |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `draw-project.md`     | Architecture changes, new directories, new/changed gotchas, new tools in key files table, updated adding-tools checklist, new QB64-PE APIs used |
-| `draw-undo.md`        | Undo system changes, new undo callers, new bug patterns                                                                                         |
-| `draw-rendering.md`   | Render pipeline step changes, new blend modes, layer type field changes, cache invalidation rule changes                                        |
-| `draw-mouse.md`       | `MOUSE_OBJ` field additions, new `DEFERRED_ACTION%` values, processing flow changes                                                             |
-| `draw-ui.md`          | New action IDs or ranges, new menu items, toolbar row/column layout changes, new organizer slots                                                |
-| `draw-sound.md`       | New sound constants, new playback wiring, new config keys, music system changes                                                                 |
-| `draw-fileformat.md`  | New `.draw` binary sections or version bump, new config fields, new theme fields                                                                |
+Most changes belong to the file of their own area; the table in `CLAUDE.md` says which file covers what.
+These cover the whole program:
+
+| File | Update when |
+| --- | --- |
+| `draw-project.md` | Architecture, new directories, gotchas, key files, the adding-tools checklist |
+| `draw-undo.md` | Undo system, new callers, new bug patterns |
+| `draw-rendering.md` | Render pipeline steps, blend modes, layer fields, cache rules |
+| `draw-mouse.md` | `MOUSE_OBJ` fields, `DEFERRED_ACTION%` values, the processing flow |
+| `draw-ui.md` | Action ids or ranges, menu items, panels |
+| `draw-sound.md` | Sound constants, playback, config keys, music |
+| `draw-fileformat.md` | `.draw` sections or version, config and theme fields |
 
 For each file that needs updating:
 
@@ -139,11 +142,11 @@ For each file that needs updating:
 Run the build to confirm the version bump and all doc changes haven't introduced any issues:
 
 ```bash
-cd /home/grymmjack/git/DRAW && /home/grymmjack/git/qb64pe/qb64pe -w -x DRAW.BAS -o DRAW.run 2>&1 | tail -5
+make 2>&1 | tail -5
 ```
 
-Confirm `Output: .../DRAW.run` appears, then run `DEV/check-unused-vars.sh` on that build output (the
-release CI fails on any unused variable). Report any errors and fix before continuing. This checks the
+`make` also builds the UX library, writes the generated files and stops on an action-id clash or an unused
+variable (the release CI does too). Fix what it reports before going on. This checks the
 **Linux** build only - Step 9 has CI build macOS and Windows before anything is tagged.
 
 ---
@@ -227,7 +230,7 @@ Rick trusts this step to the skill (2026-11-06: "that should be part of this rel
 - **Always ask** before applying a version bump (Step 1). Never assume.
 - **Commit, tag and push only in Step 9**, after the build passes and the notes are shown, never earlier.
 - **Never push the tag before the CI build of all three platforms passed** (Step 9.3).
-- If a step produces no changes (e.g. CHEATSHEET.md is already accurate), state that explicitly and move on.
+- If a step produces no changes (e.g. SHORTCUTS.md is already accurate), state that explicitly and move on.
 - If the git log is empty (no commits since last tag), say so and rely entirely on the conversation history for the change list.
 - Keep release notes **user-facing**: omit internal refactors unless they affect users (file format changes, config key renames, etc.).
 - Date in release notes should be today's date in `YYYY-MM-DD` format.

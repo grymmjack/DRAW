@@ -1,7 +1,7 @@
-# DRAW — Animation (phase 1: frames on the sheet)
+# DRAW: animation (frames on the sheet)
 
-Plan, decisions and the phases still to come: `PLANS/ANIMATION.md` (round 1 Q-01..Q-31,
-round 2 R-01..R-12). Checklist: `.claude/TASKS-ANIMATION.md`. Branch: `animation`.
+Plan and decisions: `PLANS/ANIMATION.md` (round 1 Q-01..Q-31, round 2 R-01..R-12: the Q- / R- numbers
+below). "Field kit T-n" = a point of Rick's test round.
 
 ---
 
@@ -22,22 +22,21 @@ round 2 R-01..R-12). Checklist: `.claude/TASKS-ANIMATION.md`. Branch: `animation
 - A plain picture has `ANIM.active = FALSE`. Everything is additive: nothing changes for a
   document without frames.
 
-**The ANIM menu** (`MENUBAR_init`, Personas P3, 2026-11-12) fits one screen (254 px at QA
-scale): top level = Animation Panel, First / Previous / Next / Last Frame, Play, AnimPaint,
+**The ANIM menu** (`MENUBAR_init`) fits one screen (254 px at QA scale): top level = Animation Panel, First / Previous / Next / Last Frame, Play, AnimPaint,
 Soundtrack..., Remove Soundtrack, Full-Screen Preview; flyouts (`MENUBAR_register_submenu_parent%`
 / `_child`) FRAMES, SET UP, VIEW, ANIMBRUSH, MOVE BRUSH, CLIP LAYER, CLIP LANES, CLIP SOUNDS,
-EXPORT. Checkbox children get `hasCheckbox` through `MENUBAR_last_checkbox act`. CLIP LANES /
+EXPORT, TAKE (TEXTMODE). Checkbox children get `hasCheckbox` through `MENUBAR_last_checkbox act`. CLIP LANES /
 CLIP SOUNDS (`MENU_IDX_CLIPLANES` / `MENU_IDX_CLIPSOUNDS`) grey with CLIP when there are < 2
 frames. Flyout geometry in QA: the open flyout dumps `POPUP flyout-gen x y w h`; rows like a
 dropdown (row k centre = y + 9 + 12(k-1), dividers 5 px) - `anim-menu.sh` `am_fly`.
 
-**Starting one:** a plain picture has no frames, so the ANIM menu greys out the frame commands until `Num +` / ANIM > Frames > Add Frame. Lightbox / Panes / X-Sheet / Onion Skin are views of the frames: greyed **and shown unchecked** on a plain picture (`MENUBAR_update_checkboxes`; their DRAW.cfg settings are kept and apply once there are frames - field kit T-3, the X-Sheet could not be unchecked there). A refused frame command says `ANIM_NO_FRAMES$` (how to start). Rick's T-3 decision (2026-11-09): every item that needs frames is greyed on a plain picture too (copy / cut / paste frames, replace FG, Frame Grid, Preview Shows Frame, onion tint, both clips, reference / same layer, link / unlink, tags, notes, soundtrack, full-screen preview, every export and Export Scale) - the toggles shown unchecked; only Animation Panel, Add Frame, Add Blank Frame, Detect Frames, Create Frames from Grid and Import PNG Sequence stay. File > New Animation... (`ANIM_ACT_NEW` 2562, `ANIM_NEW_action` in TOOLS/ANIM-IMPORT) asks "WxH N [@FPS]" (`DRAW_input_box_ex$`, remembered) and makes a new document (`DRW_create_canvas_at_size`, fresh history) of ceil(sqrt(N)) columns, sheet <= 4096. QA dump `ANIMMENU id:checked:enabled` (the four views) + `ANIMMENUX` (every 2500-2599 item), `anim-menu-plain.sh`, `anim-new-animation.sh`. `ASSETS/TEMPLATES/ANIMATION/*.png` (16 / 32 / 64 / 128 square x 8 frames, 320x200 x 4, 15 fps) are blank sheets with a `drAn` chunk, made by DRAW itself (`DRAW.run sheet.png --export out.draw` from a transparent PNG carrying a v1 drAn), so File > New from Template opens them with frames.
+**Starting one:** a plain picture has no frames, so the ANIM menu greys out the frame commands until `Num +` / ANIM > Frames > Add Frame. Lightbox / Panes / X-Sheet / Onion Skin are views of the frames: greyed **and shown unchecked** on a plain picture (`MENUBAR_update_checkboxes`; their DRAW.cfg settings are kept and apply once there are frames). A refused frame command says `ANIM_NO_FRAMES$` (how to start). Every item that needs frames is greyed on a plain picture too (copy / cut / paste frames, replace FG, Frame Grid, Preview Shows Frame, onion tint, both clips, reference / same layer, link / unlink, tags, notes, soundtrack, full-screen preview, every export and Export Scale) - the toggles shown unchecked; only Animation Panel, Add Frame, Add Blank Frame, Detect Frames, Create Frames from Grid and Import PNG Sequence stay. File > New Animation... (`ANIM_ACT_NEW` 2562, `ANIM_NEW_action` in TOOLS/ANIM-IMPORT) asks "WxH N [@FPS]" (`DRAW_input_box_ex$`, remembered) and makes a new document (`DRW_create_canvas_at_size`, fresh history) of ceil(sqrt(N)) columns, sheet <= 4096. QA dump `ANIMMENU id:checked:enabled` (the four views) + `ANIMMENUX` (every 2500-2599 item), `anim-menu-plain.sh`, `anim-new-animation.sh`. `ASSETS/TEMPLATES/ANIMATION/*.png` (16 / 32 / 64 / 128 square x 8 frames, 320x200 x 4, 15 fps) are blank sheets with a `drAn` chunk, made by DRAW itself (`DRAW.run sheet.png --export out.draw` from a transparent PNG carrying a v1 drAn), so File > New from Template opens them with frames.
 
 ## Files
 
 | File | Role |
 |---|---|
-| `TOOLS/ANIM.BI/BM` | State + pure math: layout (`ANIM_set_layout%`, `ANIM_cols/rows/cells%`, `ANIM_cell_rect%`, `ANIM_rect_at`, `ANIM_span&`, `ANIM_frame_at%`), holds, stepping, `ANIM_serialize$ / ANIM_deserialize%`, frame-op planner (`ANIM_plan%`, `ANIM_op_refusal$`, `ANIM_sheet_h&`, `ANIM_apply_plan`), playback (`ANIM_play_start% / _next% / _advance% / _stop`). Touches only `ANIM*` and `SCRN.canvasW/H`, so **`QA/unit/anim-unit.bas` tests it headless** (110 checks) |
+| `TOOLS/ANIM.BI/BM` | State + pure math: layout (`ANIM_set_layout%`, `ANIM_cols/rows/cells%`, `ANIM_cell_rect%`, `ANIM_rect_at`, `ANIM_span&`, `ANIM_frame_at%`), holds, stepping, `ANIM_serialize$ / ANIM_deserialize%`, frame-op planner (`ANIM_plan%`, `ANIM_op_refusal$`, `ANIM_sheet_h&`, `ANIM_apply_plan`), playback (`ANIM_play_start% / _next% / _advance% / _stop`). Touches only `ANIM*` and `SCRN.canvasW/H`, so **`QA/unit/anim-unit.bas` tests it headless** |
 | `TOOLS/ANIM-VIEW.BI/BM` | Frame grid overlay (`ANIM_VIEW_render_grid`, View > Frame Grid 2500), frame keys (numpad + Alt), `ANIM_VIEW_goto`, play toggle + tick, the Preview window's frame view, the `ANIM` QA dump line |
 | `TOOLS/ANIM-OPS.BI/BM` | Frame operations, layout changes (re-slice / resize), timing changes, whole-sheet snapshots, the undo record, `ANIMC` dump line |
 | `GUI/ANIM-PANEL.BI/BM` | The Animation panel (2505): FPANEL window like `GUI/PEN-PANEL` (dock slot `DP_ANIM`, `REGION_ANIM_PANEL`, `WZ_*`, auto-hide, F11, workspace element `ANIM_PANEL`, `ANIM_PANEL_VISIBLE/X/Y`) |
@@ -92,13 +91,18 @@ dropdown (row k centre = y + 9 + 12(k-1), dividers 5 px) - `anim-menu.sh` `am_fl
 | 2912 | Delete Take (asks first) |
 | 2913 | Export Take... (`TAKEX_action`, dialog `TAKED_dialog%`): the take as an ansimation (.ans / .cast / .bas), timing REAL / CAPPED / EVEN, SPEED, FPS, TRIM; CLI `--export-take` |
 | 2914 | Take to Frames... (`TAKEF_action`, dialog `TAKEF_dialog%`): the take's key screens (at its pauses / every n changes) as a new document of frames, built by `ANSMI_sheet%` (shared with Import ANSIMATION) |
+| 2562 | File > NEW ANIMATION... |
+| 2563-2575, 2598 | AnimBrush (`AB_ACT_*`, `TOOLS/ANIM-BRUSH`; 2598 = the brush selector) |
+| 2576-2592, 2594 | Move Brush + AnimPaint (`MVB_ACT_*`, `TOOLS/ANIM-MVBRUSH`; 2594 Apply as Clip) |
+| 2595-2597 | Play looped / once / ping-pong |
+| 2629-2658, 2670-2676 | Clip updates, sources, sounds, lanes; arm, disarm, settings, key selection (below) |
 | 2620-2628 | Clip layers (`CLIP_action`, `TOOLS/CLIP`): Place AnimBrush as Clip / Bake Clip to Pixels / Mode Loop, Ping, Once, Hold, Rev (2622-2626) / Flip X / Flip Y - see "Clip layers" below |
 
 Grep before adding one (CLAUDE.md gotcha 17).
 
 ## Keys
 
-- **Numpad:** 1 / 4 / 5 / 9 first / prev / next / last, `+` add (Shift: blank), Enter play, 0 lightbox, `*` lightbox panes, `/` onion skin, `.` full-screen Preview.
+- **Numpad:** 1 / 4 / 5 / 9 first / prev / next / last, `+` add (Shift: blank), Enter play, 0 lightbox, `*` lightbox panes, 8 X-sheet, `/` onion skin, `.` full-screen Preview.
   Frame keys whatever the Num Lock state, only while the sheet has frames (Num + on a plain
   picture too: `ANIM_key_ok%`). Not while typing, dragging, in a menu / palette / dialog,
   with Ctrl / Alt (`ANIM_keys_free%`).
@@ -190,7 +194,7 @@ panel): up = more, Shift = 10; ticks on one row within 0.8 s share a `pressKey` 
 step). Middle click: gutter / margin 0, FPS `ANIM_FPS_DEFAULT`, hold 1, onion 1 / 1 / 40; W / H
 have no default (status hint). A press on the number sets `ANIMP.vRow`: moving
 `ANIMP_DRAG_PX` (3) viewport px a step, up = more, Shift x10, one undo step; a release without
-moving opens `DRAW_input_box_ex$` (autoselect) to type it. A layout row on a drawn sheet still
+moving opens `DRAW_ask$` to type it. A layout row on a drawn sheet still
 waits for RE-SLICE / RESIZE (`pendRow`; a drag stops there).
 
 ## Playback
@@ -206,8 +210,7 @@ waits for RE-SLICE / RESIZE (`pendRow`; a drag stops there).
 - **Drawing blocked** (Q-22): `MOUSE_should_skip_tool_actions%` turns a press during playback
   into a chrome click (`MOUSE.UI_CHROME_CLICKED%`, consumed until release, gotcha 5). Pan
   still works. Frame ops, layout changes and undo stop playback.
-- The range is all frames for now. `fromF / toF` are ready for the strip selection (2.3) and
-  tags (4.4).
+- The range is the strip's selection when 2+ frames are selected (a selected tag is that), else all.
 - **Preview window:** with frames on and `CFG.PREVIEW_SHOWS_FRAME`, `PREVIEW_render`
   (non-float mode) calls `ANIM_VIEW_preview_blit`: the current cell fitted, at a
   whole-number zoom when it fits, centred, with no follow crosshair. So it plays along.
@@ -280,8 +283,7 @@ The **Animate** built-in workspace (L.2, `ASSETS/WORKSPACES/animate.workspace`) 
   The **plain wheel** over the panes steps frames (down = later, stops at the ends; Rick
   2026-11-08). A frame size change resets to fitted. Dump `ANIMLBZ zoom% rx ry`; `ANIMLBP` gives
   the whole picture rect (may exceed the pane). **The wheel anchor** (`WHEEL_zoom_at_cursor`,
-  `ZOOM_adjust_offset`) now counts `SCRN.panelShiftX / Y` as the mouse mapping does - before, the
-  pixel under the pointer drifted by the shift on every step, in sheet view too.
+  `ZOOM_adjust_offset`) counts `SCRN.panelShiftX / Y` as the mouse mapping does.
   The Preview's frame view has its own zoom (`ANIM_VIEW.pvZ / pvRX / pvRY`,
   `ANIM_VIEW_preview_fit! / _zoom%` from `PREVIEW_mouse_scroll`; dump `ANIMPV`). QA:
   `anim-lightbox-zoom.sh`.
@@ -336,7 +338,7 @@ The **Animate** built-in workspace (L.2, `ASSETS/WORKSPACES/animate.workspace`) 
   `ANIM_OPS_timing` (one undo step). A press on the seek bar scrubs (`seekHeld` until the
   release). The count box takes typing (`ANIM_LB_EDIT` - a plain shared string: a fixed
   `STRING * n` in the TYPE is NUL-filled and turned the QA dump binary): `ANIM_LB_keys%` in
-  `KEYBOARD_input_handler` right after `COLORMIXER_keys%` eats every key (INKEY$, as the hex
+  `KEYBOARD_input_handler` eats every key (INKEY$, as the hex
   box), `ANIM_LB_editing%` sets `CTX_TEXT_ACTIVE` and blocks the numpad frame keys (numpad
   digits type). "5" = go to 5, "5/9" = 9 frames and go to 5, "/9" = only the total
   (`ANIM_OP_SET_COUNT` + `ANIM_COUNT_TO`: blanks added at the end, or the last dropped). A
@@ -392,7 +394,7 @@ per real render (not cursor-only frames): fine for pixel-art cells; a 512x512 fr
 neighbours would be the case to cache. QA dump `ANIMLBO on before after opacity tint prevPx
 nextPx`; `ANIMPL` gained `yOnion onY1..3` at the end (read it with a trailing `_`).
 
-## The current frame is the canvas (2026-11-09, `TOOLS/ANIM-CANVAS`)
+## The current frame is the canvas (`TOOLS/ANIM-CANVAS`)
 
 Rick: "anything that uses the canvas needs to consider lightbox mode, not just the drawing tools".
 The one question is `ANIM_CV_rect%(x, y, w, h)`: in the lightbox (`ANIM_LB_showing%`) the current
@@ -542,7 +544,7 @@ toggle is an `ANIM_OPS_record` step, so an undo never lands on flags from anothe
 
 - **Reference** (Q-19): `LAYERS_flatten&` skips it, and with it every export (PNG / GIF / ANS /
   .draw composite / Flatten & Save / AI dimg / extract / analyzer) and the BAS code export
-  (`FILE-QB64`). On screen and in the lightbox it is drawn as usual. Layer panel: `[R] ` name prefix.
+  (`FILE-QB64`). On screen and in the lightbox it is drawn as usual. Layer panel: a mark (`LMK_REF`).
 - **Same on every frame** (R-05 phase 1; pixel layers only, needs frames): `ANIM_SB_*` holds the
   picture every cell shows (by historyId; `ANIM_deserialize%` keeps it - undo / redo is the same
   document). `ANIM_SAME_tick%` runs in the main loop before the render when `ANIM_SAME_CHECK`
@@ -553,7 +555,7 @@ toggle is an `ANIM_OPS_record` step, so an undo never lands on flags from anothe
   Frame ops (`ANIM_OPS_run`, paste, resize frames, re-slice) call `ANIM_SAME_stamp_all` before
   their after-snapshot: a blank frame would otherwise erase it everywhere. Content ops (flip,
   swap, Move, masked effects) need nothing - the tick spreads them. A missing / wrong-sized
-  picture is rebuilt from the current frame's cell. Layer panel: `[=] `.
+  picture is rebuilt from the current frame's cell. Layer panel: a mark (`LMK_SAME`).
 
 QA: `anim-layer-flags.sh` (`ANIMLF curRef curSame nFlags flatCrc`, flatCrc = CRC32 of
 `LAYERS_flatten&`, only for a document with frames or flags, `-` past 512x512).
@@ -638,7 +640,7 @@ the document); `--export-anim` `.png` = PNG sequence, `.gif` / `.bas` = the fram
 are any; `--export` `.png` = `LAYERS_flatten&` saved, `.gif` / `.bas` = the colour cycle.
 `BATCH_say` prints one console line per export (`CLI_begin`, `_DEST` saved and put back):
 `wrote PATH  (ANIM_EXPORT_INFO)` / `FAILED PATH: why` (colours only on a terminal). Exit 1 if
-any failed. Needs a display (it runs on the first frame of DRAW's window). QA:
+any failed. No window opens (`CLI_no_window%`). QA:
 `file-anim-batch.sh`.
 **Known (pre-existing):** `LAYERS_flatten&` composites with `_BLEND` onto a transparent
 image, which darkens the colour of a partly transparent pixel (rgb x alpha); every export
@@ -682,7 +684,7 @@ routines (`LAYERS_toggle_visibility` / `_toggle_group_visibility` / `_toggle_opa
 `_set_opacity` - not undo steps there either). `ANIM_XS_ctl_press%` runs first in
 `ANIM_XS_press%`; the opacity box: wheel +/- 5 % (Shift 1 %, in `ANIM_XS_wheel%`), a press
 sets `oSlot` and `ANIM_XS_op_hold` (from `ANIM_LB_mouse`) drags 1 % a px (up = more) or, on a
-release without moving, asks the number (`DRAW_input_box_ex$`). A right press on a layer row
+release without moving, asks the number (`DRAW_ask$`). A right press on a layer row
 sets `rSlot`; on the release over the same row `LAYER_PANEL_ctx_menu_show` opens the layers
 panel's menu - on the release, because `MOUSE_handle_layer_panel` checks presses for an open
 menu later in the same frame. Dump `ANIMXSL eyeX lockX opX opW` + per row `slot visible lock
@@ -818,7 +820,7 @@ over the current layer's links in `ANIM_VIEW_render_grid` (sheet view, with the 
 and over a link's first tick in the X-sheet. QA dump `ANIMLK entries map` (current layer: "."
 / a letter per group, upper case = source). QA: `anim-links.sh`.
 
-### Per-layer holds (branch `xsheet-holds-lanes`, 2026-11-16)
+### Per-layer holds
 
 A layer's drawing held for N frames = N **linked cells in a row** (one group): no new table,
 so save / undo / frame ops / sync all come from the links. `ANIM_LH_run i, f, s, e` (ANIM-OPS)
@@ -840,7 +842,7 @@ hatch only on a run's first cell when it links to a drawing elsewhere. **Cell me
 `ANIM_XS.rCell`; the release opens it (else the layer menu, as before) - Hold for N Frames...
 (2610) / Release Hold (2611) via `ANIM_LH_FRAME` (the frame clicked), Link / Unlink, Layer
 Menu... (29000 = `LAYER_PANEL_ctx_menu_show`). `ANIM_LH_action` (2610 asks N with
-`DRAW_input_box_ex$`, capped at the last frame; 2611 = N 1). QA dump `ANIMLH s-e ... _` (the
+`ACTS_ask$` - so Actions can record it -, capped at the last frame; 2611 = N 1). QA dump `ANIMLH s-e ... _` (the
 current layer's runs of 2+). QA: `anim-layer-holds.sh`.
 
 ## Tags (4.4, Q-20)
@@ -854,8 +856,8 @@ selection, nothing selected = the current frame), `ANIM_TG_select` (its frames, 
 current), `ANIM_TG_remap` (from `ANIM_apply_plan`: a tag spans the new frames showing its old
 ones - frames put inside join it; none left = it goes). Saved as drAn **v4** only when tags exist
 (so frame-op snapshots / undo carry them); `ANIM_reset` clears them.
-**Actions** (`ANIM-OPS.BM` `ANIM_TG_action`): Tag Frames 2543 asks a name in
-`DRAW_input_box_ex$` (Enter in its field submits) for the selected span (or the current frame);
+**Actions** (`ANIM-OPS.BM` `ANIM_TG_action`): Tag Frames 2543 asks a name with
+`ACTS_ask$` for the selected span (or the current frame);
 the box starts with the selected tag's name (a new name renames it - another tag of that name
 goes) or the first free `tagN`. Delete Tag 2544: the selected tag, else `ANIM_TG_at%(current)`.
 One undo step each (`ANIM_OPS_snapshot$(FALSE)`).
@@ -892,7 +894,7 @@ characters dropped, trimmed, at most `ANIM_NOTE_MAX` 80; "" clears). `ANIM_NT_co
 `ANIM_NT_remap` (from `ANIM_apply_plan`: a note goes to the first new frame showing its old one -
 a duplicate has none, deleted frames' go). drAn **v5** only when a frame has one (every earlier
 block written, counts may be 0); `ANIM_reset` clears them. **Actions** (`ANIM_NT_action act,
-frame`): Frame Note... 2545 = `DRAW_input_box_ex$` with the frame's note (an empty answer or
+frame`): Frame Note... 2545 = `ACTS_ask$` with the frame's note (an empty answer or
 Cancel changes nothing); Clear Frame Note 2546 = the selected frames' notes (`ANIM_SEL_is%`).
 One undo step each. **X-sheet:** a NOTES row (after TAGS) while any frame has a note
 (`ANIM_XS_note_rows%`, `ANIM_XS_extra%` = the rows under HOLD, `ANIM_XS_tags_k%` /
@@ -982,10 +984,7 @@ it first and falls back to a plain open). QA: `file-anim-seq-import.sh` (9): pad
 repeat + non-frames beside it, unpadded 1-10 with a smaller file, round trip through
 `--export-anim` PNGs, no number / alone = a picture.
 
-**Soundtrack (L.1, R-12 B).** `TOOLS/ANIM-SOUND`. One sound per document: `ANIM_SND_PATH` (as
-picked) + `ANIM_SND_OFS` (ms into the sound where frame 1 starts; no UI yet, always 0), both in
-drAn v6 and in the undo snapshot (`ANIM_OPS_snapshot$` -> `ANIM_serialize$`), cleared by
-`ANIM_reset`. Frame f starts at `ANIM_SND_time#(f)` = the earlier frames' holds / FPS + offset
+**Soundtrack (L.1, R-12 B).** `TOOLS/ANIM-SOUND`; the clips and tracks themselves are under "Sound clips and tracks" below. Frame f starts at `ANIM_SND_time#(f)` = the earlier frames' holds / FPS + offset
 (sheet order). *Opening:* `ANIM_SND_sync` (from the tick) opens lazily whenever the path differs
 from what is loaded (`ANIM_SND_resolve$`: the path, else the same file name beside the document)
 with `_SNDOPEN(f, "noasync")` - QB64-PE decodes in the background by default, and `_MEMSOUND`
@@ -998,7 +997,7 @@ file, any length, works; the flags don't matter. `ANIM_SS_open_all` asks `ANIM_S
 and, for a WAV, swaps the handle for `ANIM_SND_wav_load&` (DRAW's own RIFF reader: PCM 8 / 16 /
 24 / 32, float 32 / 64, EXTENSIBLE; skips LIST / bext; linear resample to `_SNDRATE` into a
 `_SNDNEW` stereo float sound, up to `ANIM_SND_MIX_MAX_S`), so the waveform, the mix and playback
-all use it. Before this a 24-bit file had no waveform and was LEFT OUT of a mix (ANIMSC skipped).
+all use it.
 24-bit FLAC / AIFF still get no waveform. Test: `anim-sound-24bit.sh`. *Closing / reading sound memory:* every
 sound `_MEMSOUND` has read (the files, a mix) is closed through `ANIM_SND_close` and then
 `ANIM_SND_let_go` (`_DELAY 0.1`): QB64-PE frees its mem lock later on its display thread, and its
@@ -1010,7 +1009,7 @@ after `ANIM_play_tick%`) applies `CFG.ANIM_SOUND_VOLUME` (0-100, cfg only; QA pi
 `ANIM_SND_follow cur, playing`, which the full-screen preview's modal loop calls too: playing,
 the next frame runs on (re-seeked only when `_SNDGETPOS` drifts more than 0.1 s + a frame), any
 other frame - a loop back to 1, a jump, ping-pong's way back - `ANIM_SND_play_at` its time;
-stopped, a frame change plays just that frame's slice (hold / FPS, at least 0.06 s; `STOP_AT`),
+stopped, a frame change plays just that frame's slice (hold / FPS, at least 0.06 s),
 and playback stopping stops it. *X-sheet:* a SOUND row under the notes (`ANIM_XS_sound_rows%`,
 `ANIM_XS_sound_k%`), one waveform line per pixel over each frame's span (the bins it covers; the
 current frame brighter); no peaks = the file name, "(not found)" when it did not open. Clicking
@@ -1039,10 +1038,9 @@ dialog and the drop go through `ANIM_SND_add_list%` (one undo step). *QA:* with 
 `DROP_qa_poll` (main loop, every 0.2 s) reads a path from `<DOCK_DUMP>.drop`, deletes it and
 queues it like an OS drop - `anim-sound-drop.sh`. The sound palette entries are registered after
 the frame ones and say "span", not "frames", so "delete frame" / "copy frame" find the frame
-commands (F6 shipped "Delete Sound (... the selected frames' sound ...)" first, which caught
-"delete frame").
+commands.
 
-**Sound clips and tracks (F6, field kit T-28).** Since F6 `ANIM_SND_PATH` / `_OFS` are gone: the
+**Sound clips and tracks (F6, field kit T-28).** The
 soundtrack is `ANIM_SC_*` in `TOOLS/ANIM.BI` (so the unit test sees it) - up to `ANIM_SC_MAX` (32)
 clips, each PATH, TRK (1..`ANIM_SC_TRACKS` = 4), AT (timeline ms; 0 = frame 1's start), IN (ms
 into the file), LEN (ms; 0 = to the file's end), plus FMS (the file's length as ANIM-SOUND found
@@ -1117,8 +1115,8 @@ and playback are not saved. Config: `FRAME_GRID`, `PREVIEW_SHOWS_FRAME`, `LIGHTB
 `ANIM_PANEL_VISIBLE / _X / _Y`. Theme: `THEME.ANIM_FRAME_border / spare / current /
 label_fg / label_bg`.
 
-**Document paths:** `ANIM_reset` in all seven (`DRW_load_binary`, `DRW_new_canvas`,
-`DRW_create_canvas_at_size`, `FILE_ASE_load`, both PSD paths, `DRW_load_from_png`;
+**Document paths:** `ANIM_reset` in all of them (`DRW_load_binary`, `DRW_create_canvas_at_size`,
+ `FILE_ASE_load`, both PSD paths, `DRW_load_from_png`;
 gotcha 15). It also stops playback and clears the ask answer.
 
 ## QA
@@ -1137,7 +1135,7 @@ gotcha 15). It also stops playback and clears the ask answer.
 - `assert_regions_differ` takes the snapshot **file paths** (`$SNAP_RESULT`), not labels.
   `snap_region` takes ~1.3 s, so don't time playback with it.
 
-## AnimBrush (TOOLS/ANIM-BRUSH, branch `animation`, A1)
+## AnimBrush (`TOOLS/ANIM-BRUSH`)
 
 - Cels live in `AB_CEL()` (`AB.n`, `AB.cur`, `AB.w/h`, `AB_FROM()` = source frame);
   `CUSTOM_BRUSH.IMAGE` is a **copy** of the current cel (`AB_show k`), so every custom
@@ -1260,7 +1258,7 @@ gotcha 15). It also stops playback and clears the ask answer.
   worked out from the fixture in python), `animbrush-pickup-edges` (wand shape, stash, plain
   Ctrl+B, no frames).
 
-## Clip layers (`TOOLS/CLIP`, PLANS/CLIP-LAYERS.md, phase 1 2026-11-12)
+## Clip layers (`TOOLS/CLIP`; plan `PLANS/CLIP-LAYERS.md`)
 
 A clip layer (`LAYER_TYPE_CLIP` = 6) plays an AnimBrush across the frames. It is a
 **generated layer**: `CLIP_rebuild slot` redraws its `imgHandle&` from the clip (cel
@@ -1277,7 +1275,7 @@ playback and every exporter (`LAYERS_flatten&`) read it unchanged.
 - **Pure math** `CLIP-MATH.BM`: `CLIP_cel_for%(f, n, every, start, in, out, mode)` (LOOP /
   PING / ONCE = nothing after the last cel (Q2) / HOLD / REV) and `CLIP_remap%` (In / Out
   through a frame op's `ANIM_SRC` plan; an open Out (0) stays open). Unit test
-  `QA/unit/clip-unit.bas` (25 checks).
+  `QA/unit/clip-unit.bas`.
 - **Place** (2620): `CLIP_place_start` (refusals; Move Brush cancelled; Brush tool so the brush
   shows the cel), `CLIP_PLACING` 1 waits for a click in `MOUSE_input_handler` (after the MVB
   intercept), `CLIP_place_at` puts cel 1 in the clicked frame (Q3), opens the Animation panel,
@@ -1295,7 +1293,7 @@ playback and every exporter (`LAYERS_flatten&`) read it unchanged.
 - **Refusals** (Q4): the paint-tool guard in `MOUSE.BM` (same tool list as the symbol guard,
   `CLIP_refuse%`), `CLIP_cmd_filter%` at the top of `CMD_execute_action` (315 / 316 flip the
   clip instead; Cut / Paste / Clear / Scale / Rotate / Stroke Selection / Transform / Effects
-  2001-2281 refused unless a pixel layer is selected too - `CLIP_others_selected%`, the
+  (`CMD_is_effect%`) refused unless a pixel layer is selected too - `CLIP_others_selected%`, the
   topmost one or 0), Merge Down onto a clip (LAYERS). `IMAGE_ADJ_collect_targets` skips clip
   layers, so a multi-select Image command changes the pixel layers only.
 - **Move**: in a lightbox pane `ANIM_LB_move_begin%` hands a clip layer to `CLIP_drag_begin /
@@ -1313,7 +1311,7 @@ playback and every exporter (`LAYERS_flatten&`) read it unchanged.
   get a `CLP1` block (`CLIP_snapshot$` / `CLIP_snapshot_apply`) so undo puts In / Out back.
 - **Documents**: `AB_new_document` calls `CLIP_new_document` (every document path calls it).
   Saved as IMAGE in drAw + the `drCl` chunk (draw-fileformat.md). Duplicate Layer copies the
-  instance (`CLIP_duplicate`); the layer panel shows `[C] `.
+  instance (`CLIP_duplicate`); the layer panel shows its kind's mark (`LMK_P_CLIP`).
 - **Dump**: `CLIPP placing current`, `CLIP slot src in out start every MODE flipX flipY px py`,
   `CLIPC slot cels` (`.` none, 10+ letters), `CLIPX slot f:x:y:w:h:TL:TR` (pixel bounds in
   each cell, cells up to 64 px), `CLIPS src n cw ch name`, `ANIMPC clipRowsOn`. Test
@@ -1417,7 +1415,7 @@ playback and every exporter (`LAYERS_flatten&`) read it unchanged.
   `CLIPEX` (its pixels per frame, as CLIPX), `CLIPV slot:shown`. Test:
   `QA/tests/clip-edit-cels.sh`.
 
-### Keyframe lanes (phase 3, PLANS/KEYFRAME-LANES.md)
+### Keyframe lanes (plan `PLANS/KEYFRAME-LANES.md`)
 
 - **Data (L3).** Per instance (not per source): `CLIP_LN_KEYS(k, L)` (8-byte keys, `CLIP_lk$` =
   MKI$ frame-from-In + MKS$ value + MKI$ ease) and `CLIP_LN_MOD(k, L)` (20 bytes, "" = none,
@@ -1466,8 +1464,8 @@ playback and every exporter (`LAYERS_flatten&`) read it unchanged.
   `clip-lane-rows.sh`.
 - **Layer lanes on pixel layers and groups (phase 3, `TOOLS/LAYER-LANES`, `LL_`).** A table
   by layer historyId (`LL_ID`, `LL_KEYS(e, L)` / `LL_MOD(e, L)` in the clip encoding, rel =
-  **frame - 1**, `LL_TINT`; lanes 1..`LL_LANES` = 12: X..PIVOT Y, 10 / 11 unused - no VOLUME /
-  PAN - and 12 `CLIP_LANE_BLEND`). Defaults
+  **frame - 1**, `LL_TINT`; lanes 1..`LL_LANES` = 18: X..PIVOT Y, 10 / 11 unused - no VOLUME /
+  PAN -, 12 `CLIP_LANE_BLEND`, 13-18 the effect lanes below). Defaults
   `LL_default!` (SCALE / OPACITY 100, PIVOT = the frame's middle). **Display copy:**
   `LL_build slot, onlyF` writes `LL_IMG(slot)` (same size as the layer's buffer, apron
   included): the layer's pixels, then each frame cell (`ANIM_cell_rect%`) through
@@ -1581,9 +1579,9 @@ playback and every exporter (`LAYERS_flatten&`) read it unchanged.
 - Tests: `clip-lanes.sh`, `clip-lanes-mod.sh`, `clip-lanes-canvas.sh`, `clip-lanes-xsheet.sh`,
   `clip-lanes-sound.sh`, `clip-lanes-mvb.sh`.
 
-### Arm / record, transform widget, LANES page (branch `xsheet-holds-lanes`, 2026-11-16)
+### Arm / record, transform widget, LANES page
 
-Field guide Parts 3-4 (`docs/XSHEET-HOLDS-AND-LANES.md`); checklist `.claude/TASKS-ARM-1116.md`.
+Field guide Parts 3-4: `docs/XSHEET-HOLDS-AND-LANES.md`.
 
 - **Arm state** (`TOOLS/ANIM-XLANE`): `ANIM_XL_ARM_IDS` holds historyIds (session only, not
   saved; cleared in `LL_new_document`). `ANIM_XL_armed% / _keyed% / _arm_toggle /
@@ -1664,7 +1662,7 @@ Field guide Parts 3-4 (`docs/XSHEET-HOLDS-AND-LANES.md`); checklist `.claude/TAS
 - A harness script error (`set -u`) still reports PASS. Count the checks after a change to
   a test's dump parsing (e.g. a new field caught by the last `read` variable).
 
-### Key selection + keys clipboard (TOOLS/ANIM-XLANE, 2026-11-16)
+### Key selection + keys clipboard (`TOOLS/ANIM-XLANE`)
 
 - `ANIM_XL_SEL_ON / _F1 / _F2 / _ROWS`: one rect - absolute frames F1..F2 on the lane rows in `_ROWS`
   (6-byte entries `MKL$(historyId) + MKI$(lane)`, display order), so opening / closing lanes keeps it.
@@ -1685,7 +1683,7 @@ Field guide Parts 3-4 (`docs/XSHEET-HOLDS-AND-LANES.md`); checklist `.claude/TAS
 - QA dump: `XLSEL on f1 f2 keys slot:lane...`, `XLCB rows frames newest lane=f:v,...`. Tests
   `lane-key-select.sh`, `lane-key-clipboard.sh`.
 
-### TEXTMODE layers and frames (TOOLS/ANIM-TM `ANTM_`, 2026-12-27)
+### TEXTMODE layers and frames (`TOOLS/ANIM-TM`, `ANTM_`)
 
 - A TEXTMODE layer has frames when `ANTM_on%(slot)`: its start is 0, 0 and frame size, gutter and margin
   are whole cells of it. Its grid covers the whole sheet (`ANTM_cover`); a frame is a box of cells

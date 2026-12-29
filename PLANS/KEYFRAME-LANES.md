@@ -1,6 +1,6 @@
 # Keyframe lanes and modulators on clip layers (clip phase 3)
 
-Status: **spec, building** (2026-11-12). Phase 3 of PLANS/CLIP-LAYERS.md ("Keyframe lanes
+Status: **built** (`TOOLS/CLIP-MATH`, `TOOLS/CLIP`; spec 2026-11-12). Phase 3 of PLANS/CLIP-LAYERS.md ("Keyframe lanes
 later (own spec)"), item 4 of the Round 3 handoff in PLANS/ANIMATION.md. Rick: "keep going with
 the next phases" (2026-11-12). The questions below have recommended answers that are being built.
 They are listed for the field kit, so Rick can overrule any of them.
