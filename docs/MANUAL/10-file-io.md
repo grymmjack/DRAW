@@ -92,8 +92,8 @@ Some SYSTEMS presets (the ZX Spectrum, for one) also bring the machine's **rules
 | Image (PNG / BMP / JPG / GIF) | `Ctrl+O` (a sprite sheet PNG with its `.json` frame data beside it - Aseprite, TexturePacker, DRAW - opens with its frames; otherwise ANIM → Set Up → Detect Frames slices it at its gaps) |
 | Netpbm (`.ppm` / `.pgm` / `.pbm` / `.pnm` / `.pam`) | `Ctrl+O` (see *Netpbm* below) |
 | Project (`.draw`) | `Alt+O` |
-| Aseprite (`.ase` / `.aseprite`) | File → Open Aseprite (two or more frames open as animation frames on a sheet, with their durations, tags and linked cels) |
-| Photoshop (`.psd`) | File → Open Photoshop |
+| Aseprite (`.ase` / `.aseprite`) | `Alt+O` (two or more frames open as animation frames on a sheet, with their durations, tags and linked cels) |
+| Photoshop (`.psd`) | `Alt+O` |
 | DeluxePaint (`.lbm` / `.iff`, ILBM or PBM) with cycle ranges | `Ctrl+O`, or File → Color Cycling → Open DeluxePaint / GrafX2 File |
 | GrafX2 GIF with cycle ranges | `Ctrl+O` (the ranges come along automatically) |
 | QuickBASIC BSAVE files (`.bsv`, `.put`, or any name), and `.bas` files with GET / PUT arrays in `DATA` | `Ctrl+O` (see *QuickBASIC formats* below) |
@@ -149,7 +149,7 @@ Drag a file from your desktop or file manager onto DRAW. Where you let go decide
 - Hold `Shift` while dropping to centre the picture on the canvas; without it, it goes to the top-left corner.
 - **Open file in current window** asks about unsaved changes first (SAVE, DON'T SAVE or stay), as Recent Files does.
 - A picture bigger than the canvas floats at its full size (drag it around); with **New layer from file** it opens the interactive Image Import instead.
-- Some files ignore the setting: a sound goes to the animation's X-sheet, a `.drawlayer` (a layer sent from another DRAW window) always becomes a new layer, and a project — `.draw`, Aseprite, DeluxePaint ILBM, ANSI — opens as the document rather than being placed. An animated GIF or APNG dropped on the canvas of a document with frames becomes a clip, and one dropped on a Drawer bin becomes an AnimBrush (Ch. 9).
+- Some files ignore the setting: a sound goes to the animation's X-sheet, a `.drawlayer` (a layer sent from another DRAW window) always becomes a new layer, and a project — `.draw`, Aseprite, DeluxePaint ILBM, ANSI — opens as the document rather than being placed. An animated GIF or APNG dropped on the canvas of a document with frames becomes a clip ([Ch. 28](28-animation.md#clip-layers---an-animbrush-that-keeps-playing)), and one dropped on a Drawer bin becomes an AnimBrush (Ch. 9).
 - In `DRAW.cfg`: `DROP_CANVAS=FLOAT|NEW_LAYER|CURRENT_WINDOW|NEW_WINDOW`, `DROP_BINS=APPEND|DROPPED_BIN`, `DROP_LAYER=NEW_LAYER|FLOAT`, `DROP_MENUBAR=NEW_WINDOW|CURRENT_WINDOW` (or `--option DROP_CANVAS=NEW_LAYER` for one run).
 
 ### DRAW asks first
@@ -175,7 +175,7 @@ These keys work in every box that asks something:
 | Save As… | `Ctrl+Shift+S` | Prompt for new name and format. |
 | Flatten & Save | `Ctrl+Alt+Shift+S` | Write the merged image back to the file you opened (or last saved), in the same format — no layers kept, no `.draw`. Asks for a name only for an untitled document, a `.draw` project, or a format DRAW cannot write (PSD, Aseprite, LBM, ANSI). |
 | Export Selection | `Ctrl+Alt+S` | Save just the selected region. On a TEXTMODE layer the selected cells (the block, or the cells under the marquee) can go out as text art — `.ans` is the default. |
-| Export Layer as PNG | Layer menu | One-click per-layer PNG. |
+| Export Layer… | File → EXPORT PART | The current layer as a picture of its own, PNG or another type. |
 | Export Layers… | File → EXPORT PART | Every layer as its own file, named after the layer — see *Export Layers* below. |
 | Export Brush as PNG | `F12` | Current custom brush. |
 | **EXPORT...** | `Alt+Shift+E` | Every format in one dialog, with a before / after preview and presets. Apple ][, IIGS, Mac and C=64 files too: [Ch. 27](27-export-machine-formats.md). |
@@ -199,7 +199,7 @@ The setting is in **Settings → General → Saving**, or `SAVE_DRAW_SIDECAR=TRU
 
 The **Recent Files** list holds up to 10 entries with quick-jump shortcuts `Alt+1` … `Alt+0`.
 
-`File → New from Template…` reads from `ASSETS/TEMPLATES/` and gives you a starter canvas with appropriate dimensions, palette, and grid for common targets (NES sprite, Game Boy tile, Lospec sheet, etc.).
+`File → New from Template…` reads from `ASSETS/TEMPLATES/` and gives you a starter canvas with appropriate dimensions, palette, and grid for common sizes (16x16 up to 1920x1080). For an old computer or console use the **SYSTEMS** tab of File → New.
 
 `ASSETS/TEMPLATES/ANIMATION/` holds animation starters - 16x16, 32x32, 64x64 and 128x128 with 8 blank frames, 320x200 with 4 - that open with their frames already set up, so the ANIM menu, the lightbox (`Num 0`) and the frame keys work straight away. On any other picture, `ANIM → Frames → Add Frame` (`Num +`) makes frames 1 and 2; until then the frame commands are greyed out.
 
@@ -273,11 +273,11 @@ From the command line: `DRAW ship.png --export ship.ppm --export-set PLAIN=1 --e
 
 ### QB64 Source Code Export
 
-The signature feature: export your artwork as a self-contained `.bas` program. The file declares a screen, sets pixels in order, and runs as a standalone QB64-PE compile. Open it, hit compile, and your sprite paints itself onto the screen. This is wonderful for:
+The signature feature: **File → EXPORT QB64 PROJECT…** (`Ctrl+Shift+Q`) writes your artwork as a `.bas` program and an `_ASSETS` folder beside it. Each layer becomes a `SUB`: lines, shapes and fills as QB64 statements, text with its font, and any other layer as a PNG the program loads. Open it, hit compile, and your picture paints itself onto the screen. For one file with nothing beside it, use **EXPORT…** (`Alt+Shift+E`) → **QB** → **QB64 PROGRAM**. This is wonderful for:
 
 - BASIC tutorials.
-- Embedding small graphics in QB64-PE programs without shipping image files.
-- Showing how a piece of pixel art was constructed pixel by pixel.
+- Embedding small graphics in QB64-PE programs (**QB64 PROGRAM** needs no image files).
+- Showing how a piece of pixel art was constructed step by step.
 
 <div align="center">
   <img src="images/ch04-symbol-layers.png" alt="Chapter 10 - QB64PE Project Export Source Code" style="max-width: 6.0in; width: 90%; height: auto;" />
@@ -542,7 +542,7 @@ The picture becomes **half-block** ANSI: each character shows two pixels, one ab
 
 A DOS file ends with a **SAUCE** record (its size and font). UTF-8 files have none, and every line ends with a color reset. A TEXTMODE layer goes out as UTF-8 the same way: Export As, a name ending in `.utf8ans`.
 
-### Sixel pictures (**File → EXPORT SIXEL…**)
+### Sixel pictures (**File → MORE EXPORTS → EXPORT SIXEL…**)
 
 Sixel is how terminals show real pixels: a DEC VT340 from 1987, and today xterm, foot, WezTerm, Windows Terminal, Konsole and others. `cat picture.six` shows the picture in the terminal.
 
@@ -555,7 +555,7 @@ Sixel is how terminals show real pixels: a DEC VT340 from 1987, and today xterm,
 
 Sixel files (`.six`, `.sixel`) open like any picture (**View → MODEM PREVIEW** then plays them as they came in), also when they sit in the middle of other terminal output. From the command line: `DRAW art.png --export art.six --export-set COLORS=16 --export-set SCALE=2`.
 
-> 💡 **Round-trip tip:** `PER-PIXEL` keeps every pixel but renders ~8× larger in a terminal/viewer; `1:1 8PX` maps 8×16-pixel blocks to one cell, so exported terminal art re-imports at its original size.
+> 💡 **Round-trip tip:** `1PX = 1 CELL` keeps every pixel but renders ~8× larger in a terminal/viewer; `1 CELL = 8PX` maps 8×16-pixel blocks to one cell, so exported terminal art re-imports at its original size.
 
 <div class="page-break"></div>
 
@@ -590,7 +590,7 @@ There is a related command, **Extract From Grid…**, which slices a regular gri
 
 ## Draw kits: share your brushes, palettes and presets
 
-A kit is one `.zip` with things of yours in it: palettes, brushes, patterns, gradients, fonts, text styles, themes and more. Find both commands in the Command Palette (`?`).
+A kit is one `.zip` with things of yours in it: palettes, brushes, patterns, gradients, fonts, text styles, themes and more. Use **File → INSTALL KIT…** and **File → MORE EXPORTS → EXPORT KIT…**, or the Command Palette (`?`).
 
 - **Export Kit** lists what you have, by kind. Tick a whole kind or open it and tick things; **FIND** narrows the list, and **ALL** / **NONE** then take only what is listed. Give the kit a name, and a picture if you like (**USE CANVAS** takes the one you have open).
 - **Install Kit** opens a kit and lists what is in it before anything is written. Something you already have waits for your choice: **OVERWRITE**, **SKIP** or **KEEP BOTH** (the new one gets a `(2)`). Untick what you do not want.

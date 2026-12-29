@@ -71,7 +71,7 @@ It becomes a code layer in the open picture.
 | `STARFIELD.draw.bas` | Twinkling stars on a **transparent** layer. Put it over your own sky. Click the code button to re-twinkle. | when saved |
 | `MANDELBROT.draw.bas` | The Mandelbrot set, smoothly coloured. Change `CX#`, `CY#` and `ZOOM#`, save, and it draws the new view. Opens at 480 x 320. | when saved |
 | `MAZE.draw.bas` | A new maze on every run. Its corridors are DRAW's **grid cells**: set the grid size first (it reads `DRAW_DO_GRD_W` / `DRAW_DO_GRD_H`). White walls, transparent floor. | `MANUAL`: click the button |
-| `SUNSET.draw.bas` | A gold-to-violet sky, a banded retro sun and three ranges of hills. Change `SEED` for other hills. **Inputs**: SUN HEIGHT, SUN SIZE, SUN GAPS and HILLS. Opens at 320 x 200. | when saved |
+| `SUNSET.draw.bas` | A gold-to-violet sky, a banded retro sun and three ranges of hills. Change `SEED` for other hills. **Inputs**: SUN HEIGHT, SUN SIZE, SUN GAPS and HILLS. Opens at 320 x 200. | every 2 seconds |
 | `RINGS.draw.bas` | Rings out from the middle: round, square or diamond, with a twist, a see-through gap and four palettes. Its form is **its own HTML file**, `RINGS.html` + `RINGS.css` beside it (see [A form of your own](#a-form-of-your-own)). It uses `DRAW-LAYER.BM`, a copy of which sits beside it. | when saved |
 | `KALEIDO.draw.bas` | A kaleidoscope: random shapes thrown into one wedge, then turned and mirrored around the middle. Its form (`KALEIDO.html` + `.css`): **tabs**, a segmented row, a seed with a NEW SEED button, a switch. | when saved |
 | `LIFE.draw.bas` | Conway's Game of Life and its cousins, run some generations from a random start, drawn as cells (coloured by age or neighbours). Its form: a dropdown of **grouped rules**, a number box with buttons, a radio group, a RESEED button. | when saved |
@@ -82,7 +82,7 @@ It becomes a code layer in the open picture.
 | `TILES.draw.bas` | Truchet tiles: arcs, mazes, bars, triangles, pies, dots, with a bias, two inks and a grid. Its form: the patterns are **pictures** (`<img>`, `TILES-IMAGES/`), a SHUFFLE button, grouped palettes. | when saved |
 | `WEAVE.draw.bas` | Woven cloth: warp and weft stripes in plain, twill, basket or satin - a tartan in a few stripes - rotated, shaded, fuzzy. Its form: WARP / WEFT / WEAVE **tabs**, colour fields, a segmented weave, a progress bar. | when saved |
 | `GRID.draw.bas` | A grid of any kind: square, graph paper, dots, brick, log paper, isometric (true or pixel 2:1), triangle, hex, polar, and a synthwave **perspective** floor (with a ceiling for a tunnel). Key SHIFT Y over the frames and the floor rolls. Its form: a **grouped KIND list**, controls that show only for their kind (`show-if`), colour fields. | when saved |
-| `VAPORWAVE.draw.bas` | A 1980s synthwave scene: a sunset or night sky with stars, a sun cut by bands, wireframe or solid mountains, palms, a glowing grid floor (grid, rays, rows or dots), **chrome lettering** and scanlines. Key SCROLL from 0 to the CELL size and the floor rolls. Its form: SKY / LAND / FLOOR / FX **tabs**, dropdowns, colour fields, a text field. | when saved |
+| `VAPORWAVE.draw.bas` | A 1980s synthwave scene: a sunset or night sky with stars, a sun cut by bands, wireframe or solid mountains, palms, a glowing grid floor (grid, rays, rows or dots), **chrome lettering** and scanlines. Key SCROLL from 0 to one step less than the CELL size (CELL 20 over 20 frames: 0 to 19) and the floor rolls without a stop. Its form: SKY / LAND / FLOOR / FX **tabs**, dropdowns, colour fields, a text field. | when saved |
 | `MOIRE.draw.bas` | Two sets of rings, stripes or squares laid over each other: a moire where they cross. It also **runs on its own with its form** (set `$LET STANDALONE = 1` at its top): build it and run it with no arguments, and a window shows the picture beside the same form (see [On its own, with its form](#on-its-own-with-its-form)). **Inputs**: SHAPE, SPACING, SPREAD, TURN, INK, PAPER, SOFT EDGES. Opens at 320 x 200. | when saved |
 | `GAMUT.draw.bas` | An arcade game's **title screen**: a big title (11 fonts, 5 styles, a wave, glow), a synthwave grid or stars or your own picture, an emblem, a high score table with you in it, lives, PRESS [KEY] TO START, marching invaders, a coin-op corner, credits, scanlines and curved glass. Its form (`GAMUT.html` + `.css`) uses **every control there is** - the comment at its top says where each one is: tabs, a tree, two tables, a menu and a right-click menu, a picture browser, lists of one and of many, a key field, file / folder / save fields, a meter, an accordion and the rest. Animated over frames, it moves. It also runs on its own with its form (`$LET STANDALONE = 1`). Opens at 480 x 360. | when saved |
 | `CLOCK.draw.bas` | An analog clock showing the time now, on a transparent layer. | `EVERY 5` seconds |
@@ -121,7 +121,7 @@ you keep drawing.
 
 ## Making a code layer
 
-There are four ways in.
+There are five ways in.
 
 | Way | Result |
 |-----|--------|
@@ -161,12 +161,13 @@ the image.
 
 ## Writing a code layer program
 
-Here is the template DRAW uses for a new code layer, in full:
+Here is the template DRAW uses for a new code layer, without its opening comments:
 
 ```vb
 '$DRAW:LAYER
 $CONSOLE:ONLY
 DIM OUTPUT$, DO_CW&, DO_CH&, OUTPUT_IMAGE&
+ON ERROR GOTO LayerFailed ' an error ends the run with its message (DRAW shows it on the layer)
 OUTPUT$ = COMMAND$(1): IF OUTPUT$ = "" THEN OUTPUT$ = "OUTPUT.PNG"
 DO_CW& = VAL(COMMAND$(2)): IF DO_CW& < 1 THEN DO_CW& = 320
 DO_CH& = VAL(COMMAND$(3)): IF DO_CH& < 1 THEN DO_CH& = 200
@@ -179,6 +180,10 @@ LINE (0, 0)-(DO_CW& - 1, DO_CH& - 1), _RGB32(255, 255, 255), B
 
 _SAVEIMAGE OUTPUT$, OUTPUT_IMAGE&, "PNG"
 SYSTEM 0
+LayerFailed:
+_DEST _CONSOLE ' the message to the console (DRAW's log), not into the picture
+PRINT "ERROR"; ERR; "ON LINE"; _ERRORLINE; ": "; _ERRORMESSAGE$
+SYSTEM 1
 ```
 
 Line by line:
@@ -187,6 +192,7 @@ Line by line:
 |------|-----|
 | `'$DRAW:LAYER` | Marks the file as a code layer. Required. |
 | `$CONSOLE:ONLY` | No window. The program runs in the background and never pops up over DRAW. |
+| `ON ERROR GOTO LayerFailed` | An error ends the run with its message: the part after `LayerFailed:` prints it for DRAW's log. |
 | `OUTPUT$ = COMMAND$(1)` | The PNG DRAW wants. DRAW passes its path as the first argument. |
 | `DO_CW&`, `DO_CH&` | The canvas width and height, the second and third arguments. |
 | `_NEWIMAGE(DO_CW&, DO_CH&, 32)` | A 32-bit RGBA image the size of the canvas. Draw on this. |
@@ -748,7 +754,7 @@ Read a program before you trust it, the same as any program you download.
 
 ## Settings > CODE
 
-Settings > CODE has six sections.
+Settings > CODE has seven sections.
 
 | Section | Setting | `DRAW.cfg` key | Default | What it does |
 |---------|---------|----------------|---------|--------------|
@@ -766,7 +772,7 @@ Settings > CODE has six sections.
 | | EDITOR | `CODE_EDITOR` | (the system's text editor) | The editor program. A bare name (`code`) is looked up on the `PATH`. |
 | | ENVIRONMENT | `CODE_EDITOR_ENV` | (none) | `NAME=VALUE;NAME=VALUE` set for the editor only. |
 | | ARGUMENTS | `CODE_EDITOR_ARGS` | `"@S_FQPN@"` | The editor's command line. `@S_LINE@` is the line to open the file at (EDIT SVG SOURCE: the selected object's), for example `-g "@S_FQPN@":@S_LINE@` for VS Code. |
-| INSPECTOR | FONT | `CODE_VIEW_FONT` | 8X8 | The font of View > INSPECTOR ([chapter 17](17-history.md)): QB64's own 8X8, 8X14 or 8X16, or FILE. Its SETTINGS button opens Settings here. |
+| INSPECTOR | FONT | `CODE_VIEW_FONT` | 8X8 | The font of the list in View > Panels > INSPECTOR ([chapter 17](17-history.md)): QB64's own 8X8, 8X14 or 8X16, or FILE. Its SETTINGS button opens Settings here. |
 | | FONT FILE | `CODE_VIEW_FONT_FILE` | (none) | With FILE: a TTF / OTF font. One that will not load gives the 8X8. |
 | | SIZE | `CODE_VIEW_FONT_SIZE` | 12 | With FILE: its size (6-64). |
 | | AUTO-COLLAPSE LONG STEPS | `CODE_VIEW_FOLD` | ticked | A step of more than MORE THAN statements starts folded in the panel (its arrow opens it). |

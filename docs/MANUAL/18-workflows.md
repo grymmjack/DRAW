@@ -10,11 +10,11 @@
 
 1. **`Ctrl+N`** — in the NEW IMAGE dialog: the 16×16 tile, GRID WIDTH / HEIGHT 1, SNAP on. Save it as a preset to reuse it.
 2. **Choose a limited palette** — NES or PICO-8 are great starting points.
-3. **Layer 1: Silhouette** — draw the outline in a single dark color.
-4. **Layer 2: Base colors** — turn on Opacity Lock and fill regions.
-5. **Layer 3: Shading** — set blend mode to Multiply, paint cool desaturated tones in shadow areas.
-6. **Layer 4: Highlights** — set blend mode to Screen, dab warm light tones on edges facing your imaginary light source.
-7. **Run the Pixel Art Analyzer** — fix orphans, doubles, jaggies, banding.
+3. **Layer 1: Outline** — draw the outline in a single dark color, closed all the way round.
+4. **Layer 2: Base colors** — a new layer below the outline. Fill each region with `Shift`+Click of the Fill tool (`F`): it looks at all layers, so it stops at the outline.
+5. **Shading** — turn on Opacity Lock for the base layer (now that it has pixels) and paint darker colors of the palette in the shadow areas. Nothing lands outside the figure.
+6. **Highlights** — the same with lighter colors, on edges facing your imaginary light source. (Multiply and Screen layers work too, but mix colors that are not in the palette.)
+7. **Run the Pixel Art Analyzer** (Help menu) — fix orphans, doubles, jaggies, banding.
 8. **Export** — File → Export As → PNG (plain) for engines, or save as `.draw` to keep the layers editable.
 
 <div class="page-break"></div>
@@ -37,10 +37,10 @@
 
 > 🎯 **Goal:** Create isometric buildings and objects.
 
-1. **`Ctrl+'`** — set grid geometry to Isometric.
+1. **`Ctrl+'` × 2** — set grid geometry to Isometric (square → diagonal → isometric), and `'` to show the grid. Or pick it as the GRID TYPE in the NEW IMAGE dialog.
 2. **`;`** — enable snap.
-3. The grid guides ensure perfect 2:1 ratio. (Also try Edit → Angle Snap: Pixel Art)
-4. Use the Polygon tool for angled surfaces (top, left, right faces of a cube).
+3. The grid guides ensure perfect 2:1 ratio. (Also try Edit → SNAPPING → ANGLE SNAP: PIXEL ART)
+4. Turn on Edit → GRID CELL FILL: with the grid showing, the Fill tool fills one triangle a click, so the top, left and right faces of a cube are two clicks each. Use the Polygon tool for other angled surfaces.
 5. Put each face on its own layer.
 6. Use Multiply / Screen blend modes for light/shadow on each face.
 7. Group the layers per object so you can move it as a unit.
@@ -64,14 +64,14 @@
 
 > 🎯 **Goal:** Create text-mode art using block characters.
 
-1. Press `T`, switch to the VGA font.
-2. Enable Character Mode.
-3. Open the Character Map (`Ctrl+M`).
-4. Use `F1`–`F12` for the ANSI block-shading characters (`░ ▒ ▓ █ ▀ ▄ ▌ ▐`).
-5. Navigate with the virtual cursor.
-6. `Alt+U` picks colors from any existing character cell.
-7. The DOT and RECT tools fill cells with the active glyph instead of pixels.
-8. Toggle CP437 mode (View menu → Charmap Unicode/CP437 Toggle) for the classic DOS feel.
+1. **`Ctrl+N`** — SYSTEMS tab, ANSI TEXT 80 x 25. The picture starts with a TEXTMODE layer, ready to type on ([Chapter 7](07-text.md#textmode-art--cell-grid-text-layers)).
+2. Go anywhere with the arrow keys and type.
+3. `Ctrl+0`–`7` sets the letter's color, `Alt+0`–`7` the color behind it. The same key again makes it bright.
+4. Use `F1`–`F12` for the block-shading characters (`░ ▒ ▓ █ ▀ ▄ ▌ ▐`), `Alt+F1`–`F12` for other sets of them.
+5. `Alt+U` picks the colors of the cell under the cursor.
+6. Paint with the drawing tools: on a TEXTMODE layer they draw in half blocks.
+7. Mark a block with `Shift`+arrows. The TEXTMODE panel puts a frame round it, `Alt+W` a shadow.
+8. **File → Save As** → `.ans`, and watch it come in with **View → MODEM PREVIEW** (`Num .`). To put loose characters on a picture layer instead, use Character Mode with the Character Map (`Ctrl+M`).
 
 <div class="page-break"></div>
 
@@ -80,11 +80,11 @@
 > 🎯 **Goal:** Assemble sprites into a sheet and re-extract.
 
 1. Create individual sprites on separate layers.
-2. Use grid + snap for consistent spacing.
-3. Use **layer groups** per animation frame.
-4. Use **Align & Distribute** for perfect layout.
-5. Export the full sheet as PNG.
-6. Use **Extract Images** to decompose the sheet into individual PNGs (Chapter 10).
+2. Name each layer: the names go into the files. They may lie anywhere, even on top of each other.
+3. **File → EXPORT PART → EXPORT LAYERS...** — turn on TRIM TO CONTENT and choose a SPRITE SHEET: HORIZONTAL, VERTICAL or PACKED ([Chapter 10](10-file-io.md#export-layers--every-layer-as-its-own-file)).
+4. Tick JSON or CSV under DATA FILES to tell your game where each sprite lies on the sheet.
+5. A movement (a walk, a jump) belongs in **frames**, not layers: **Anim → EXPORT → SPRITE SHEET + FRAME DATA...** writes its sheet ([Chapter 28](28-animation.md)).
+6. Use **Extract Images** to decompose a sheet into individual PNGs (Chapter 10).
 7. Save the project as `.draw` to preserve layers for future edits.
 
 <div class="page-break"></div>
@@ -93,15 +93,15 @@
 
 > 🎯 **Goal:** Convert a photograph into pixel art.
 
-1. **`Ctrl+R`** — load the photo as a reference image.
-2. Choose a limited palette (Endesga 32 is a great default).
-3. Set reference opacity to ~60% with `Ctrl+Shift`+Wheel.
-4. Trace key shapes on a new layer with line and polygon tools.
-5. Fill regions with flood fill.
-6. Add detail with the brush and dot tools.
-7. Apply Image Adjustments (Levels, Hue/Sat) for color tweaking.
-8. Run **Posterize** if you want pixel-art-friendly value steps.
-9. Hide the reference and evaluate the standalone result.
+1. **`Ctrl+O`** — open the photo.
+2. **Image → RESIZE IMAGE WITH CONTENT...** — make it small, 160 pixels wide for example.
+3. Lift the contrast with **Image → LEVELS...** or BRIGHTNESS/CONTRAST..., the colors with HUE/SATURATION....
+4. **Palette → REMAP TO PALETTE...** — choose a limited palette under TO (Endesga 32 is a great default).
+5. In the same window, try **DITHER**: off gives calm areas, on gives smoother steps.
+6. Turn on **POSTERIZE FIRST** if you want pixel-art-friendly value steps.
+7. A color went the wrong way? Change it under **PAIRS**, then OK.
+8. Clean up with the brush and dot tools: outlines, stray pixels, highlights.
+9. For a small sprite, draw it yourself instead: load the photo as a reference image (`Ctrl+R`), set its opacity to ~60% with `Ctrl+Shift`+Wheel and trace the key shapes on a new layer.
 
 ---
 

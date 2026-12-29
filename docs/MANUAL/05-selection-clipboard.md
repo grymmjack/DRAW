@@ -19,7 +19,7 @@ Hard to see on your picture? **Settings → GRID & GUIDES → SELECTION OUTLINE*
 | Rectangle | ![marquee-rect](../../ASSETS/THEMES/DEFAULT/IMAGES/TOOLBOX/marquee-rect.png) | Drag to draw a rectangular selection. |
 | Ellipse | ![marquee-ellipse](../../ASSETS/THEMES/DEFAULT/IMAGES/TOOLBOX/marquee-ellipse.png) | Oval / circular selection area. |
 | Freehand | ![marquee-freehand](../../ASSETS/THEMES/DEFAULT/IMAGES/TOOLBOX/marquee-freehand.png) | Draw the selection boundary by hand. |
-| Polygon | ![marquee-poly](../../ASSETS/THEMES/DEFAULT/IMAGES/TOOLBOX/marquee-poly.png) | Click each vertex; close with Enter. |
+| Polygon | ![marquee-poly](../../ASSETS/THEMES/DEFAULT/IMAGES/TOOLBOX/marquee-poly.png) | Click each vertex; close by clicking the first one again, or with a right-click. |
 | Magic Wand | ![marquee-wand](../../ASSETS/THEMES/DEFAULT/IMAGES/TOOLBOX/marquee-wand.png) | Click to select contiguous same-color pixels. |
 
 The shared modifier vocabulary works across **every** selection tool:
@@ -51,9 +51,9 @@ Pick any selection tool and **Tool Options** (Ch. 02, *Tool Options*) shows the 
 
 - `Shift+Click` — add to selection.
 - `Alt+Click` — subtract.
-- **Hold `F` and click** — instant flood fill with FG, no selection step. This works across ALL layers.
-- **Hold `E` and click** — instant erase to transparent. This works across ALL layers.
-- **Hold `W` and click** — sample from the merged composite of all visible layers, not just the active one.
+- **Hold `F` and click** — instant flood fill with FG, no selection step. This works on the current layer.
+- **Hold `E` and click** — instant erase to transparent. This works on the current layer.
+- **Hold `W` and click** — select that color everywhere on the current layer, touching or not. `Shift+W` and click does it on the merged picture of all visible layers.
 
 ### Selection commands
 
@@ -63,7 +63,7 @@ Pick any selection tool and **Tool Options** (Ch. 02, *Tool Options*) shows the 
 | Deselect | `Ctrl+D` |
 | Reselect | `Ctrl+Alt+D` |
 | Invert Selection | `Ctrl+Shift+I` |
-| Expand / Contract | Image / Select menu |
+| Expand / Contract | Select menu, or hold `M` and press `=` / `-` |
 | Grow / Shrink / Feather / Smooth Selection | Select menu (by the Selection Bar's AMOUNT / FEATHER) |
 | Selection from current layer | (non-transparent pixels) |
 | Selection from selected layers | union mask |

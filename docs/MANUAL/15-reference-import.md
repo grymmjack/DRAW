@@ -32,13 +32,13 @@ Reference image state is persisted in the `.draw` file along with its opacity, p
 
 > 🎯 **Goal:** Import and position external images.
 
-`File → Import Image` is different from `File → Open Image`. Open *replaces* your canvas; Import places the incoming image as a **floating overlay** that you position interactively before it commits as a layer.
+`File → Import Image` is different from `File → Open Image`. Open *replaces* your canvas; Import places the incoming image as a **floating overlay** that you position interactively before it commits as a layer. Start by dragging a box where it should go, or press `Enter` for the whole canvas.
 
 While in import mode:
 
 - Pan and zoom *inside* the imported image to crop tightly.
-- Rotate 90° CW / CCW with the import toolbar buttons.
-- Flip horizontal / vertical.
+- Rotate 90° CW / CCW with `>` / `<`.
+- Flip horizontal / vertical with `Home` / `End`.
 - Drag the destination box's resize handles to scale the placement.
 - Live preview reflects every transform.
 
@@ -46,7 +46,7 @@ This is the cleanest way to bring an external sprite into a project at the right
 
 ### Aseprite & Photoshop
 
-DRAW reads `.ase` / `.aseprite` and `.psd` files directly via `File → Open Aseprite` and `File → Open Photoshop`. Layers are preserved (where they map cleanly to DRAW's blend mode set) and re-exposed as native DRAW layers.
+DRAW reads `.ase` / `.aseprite` and `.psd` files directly via `File → Open`. Layers are preserved (where they map cleanly to DRAW's blend mode set) and re-exposed as native DRAW layers.
 
 ---
 

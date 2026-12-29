@@ -27,8 +27,8 @@ The complete, always-up-to-date list of keyboard **and mouse** shortcuts lives i
 
 | Modifier | Default meaning |
 | --- | --- |
-| `Shift` | Constrain / add to selection / draw from center / fast-scroll / Smart Erase. |
-| `Ctrl` | Perfect aspect (square / circle) / command keystrokes. |
+| `Shift` | Constrain / perfect aspect (square / circle) / add to selection / fast-scroll / Smart Erase. |
+| `Ctrl` | Draw from center / command keystrokes. |
 | `Alt` | Subtract from selection / temporary picker / clone (with Move). |
 | `Ctrl+Shift` | Angle snap / bypass grid snap. |
 
@@ -81,7 +81,7 @@ The complete, always-up-to-date list of keyboard **and mouse** shortcuts lives i
 | --- | --- |
 | Size − / + | `[` / `]` |
 | Shape | `\` |
-| Preview footprint | hold `` ` `` |
+| Preview footprint (on / off) | `` ` `` |
 | Pixel Perfect | `F6` |
 | Recolor mode | `F9` |
 | Outline mode | `Shift+O` |
@@ -160,7 +160,7 @@ See [Ch. 3 — Color & Palette](03-color-palette.md).
 | Store in a Drawer bin (every cel) | `Shift`+click the bin |
 | Move Brush: start / apply / cancel | *ANIM → Move Brush → Start*, drag the path, `Enter` / `Esc` |
 
-See [Ch. 9 — Custom Brushes & Drawer Panel](09-brushes-drawer.md).
+See [Ch. 28 — Animation](28-animation.md); for the Drawer, [Ch. 9 — Custom Brushes & Drawer Panel](09-brushes-drawer.md).
 
 ### AI (only when AI features are enabled)
 
@@ -195,10 +195,10 @@ The Annotate keys work only in the Annotate workspace. See [Ch. 22 — Workspace
 
 Located in [`ASSETS/PALETTES/`](../../ASSETS/PALETTES/). The full set includes:
 
-- **Console classics** — NES, PICO-8, Commodore 64, Game Boy (DMG and Pocket), MSX, Amiga, Atari.
+- **Console classics** — NES, PICO-8, Commodore 64, Game Boy (two versions), MSX, Amiga, Atari.
 - **Arcade / DOS** — CGA, EGA, VGA.
 - **QB64-PE** — $COLOR:32, the named colors.
-- **Modern curated** — Endesga 32 / 64, DawnBringer 16 / 32, AAP-64, Sweetie 16, Resurrect 64.
+- **Modern curated** — Endesga 32 / 64, DawnBringer 16 / 32, Pineapple 32, Funky Future.
 - **Lospec greatest hits** — and 40+ more available via DRAW's Lospec integration.
 
 ## All 19 blend modes

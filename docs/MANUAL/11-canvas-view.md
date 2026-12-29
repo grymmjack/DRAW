@@ -12,16 +12,16 @@
 
 | Action | Shortcut |
 | --- | --- |
-| Zoom in/out continuously | `Ctrl`+Mouse wheel |
+| Zoom in/out at the pointer | Mouse wheel (`Ctrl`+wheel is the brush size) |
 | Zoom in / out 1 step | `Ctrl+=` / `Ctrl+-` |
 | Reset to 100% | `Ctrl+0` |
 | ACTUAL PIXELS (1:1 with the screen) | `Ctrl+Alt+0` |
 | Zoom to canonical level | Hold `Z` and press `1-8` for 100%-800%, `9` for 1600%, and `0` for 3200% |
 | Zoom tool | `Z` (![zoom](../../ASSETS/THEMES/DEFAULT/IMAGES/TOOLBOX/zoom.png)) |
 | Zoom to dragged region | `Z` then drag |
-| Zoom out (Zoom tool) | `Alt`+Click |
+| Zoom out (Zoom tool) | Right-click (`Alt`+Click too, where your window manager lets it through) |
 
-Zoom snaps to canonical levels: 25%, 50%, 75%, 100%, 200%, 300%, 400%, 600%, 800%, 1600%, 3200%
+Above 100%, zoom goes in whole hundreds up to 3200%. Below it, the wheel stops at 75%, 50% and 25%, then at smaller levels down to 1% for big canvases.
 
 **ACTUAL PIXELS** and DISPLAY SCALE: with the interface at 2x, 100% shows each picture pixel as 2 x 2 screen pixels; at 3x as 3 x 3. **View → ACTUAL PIXELS** goes to the zoom where one is one (50% at 2x, 33% at 3x); the status bar then says **1:1**. Zoomed out, the picture is always drawn at your screen's own resolution. With **ANTI-ALIASING** on it is averaged, which is smooth; with it off, single pixels are picked.
 
@@ -148,7 +148,7 @@ View menu shows the modem, and `M` there goes back to the frames.
   - Drag handles **inward** to trim the canvas to the selected region.
   - Drag handles **outward past a canvas edge** to **grow** the canvas in that direction — new pixels are transparent on all layers. This is a quick alternative to the canvas resize dialog when you just need to add space on one side.
   - Arrow keys nudge the crop box 1px; `Shift+Arrow` nudges 10px.
-- **Image → Canvas Resize…** — dialog with anchor selection and pixel/percent toggle.
+- **Image → Resize Canvas...** — dialog with anchor selection and pixel/percent toggle.
 - **Image → Resize Image with Content** scales the picture itself, every layer, with hard pixels. Type the size in **PIXELS** or **PERCENT** (sums like `320*2` work), or press **X2** and **/2**. **KEEP SHAPE** changes width and height together. The new size shows beside the window, with a yellow frame for the size now.
 
 ---

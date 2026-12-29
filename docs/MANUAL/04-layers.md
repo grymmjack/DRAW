@@ -41,7 +41,7 @@ You can also **drag a layer row** with the left mouse button to reorder. The pan
 
 Each layer row has three persistent controls:
 
-- **Eye icon** — toggle visibility. **Alt+Click the eye** for **Solo mode**: hide every other layer. Drag horizontally across multiple eye icons to sweep the visibility state.
+- **Eye icon** — toggle visibility. **Alt+Click the eye** for **Solo mode**: hide every other layer. Press on one and drag up or down over the others to sweep the visibility state.
 - **Opacity bar** — drag, or hover and use the mouse wheel, for 0–100%.
 - **Lock icon** — **Opacity Lock**. When enabled, drawing tools can only modify pixels that are *already opaque*. Perfect for recoloring within a finalized silhouette without bleeding outside.
 
@@ -129,7 +129,7 @@ Common pairings:
 - **Color** — apply hue and saturation while preserving the underlying luminosity. The classic photograph-tinting trick.
 - **Luminosity** — the inverse: apply brightness while preserving the underlying color.
 
-To cycle a layer's blend mode without opening the dropdown, **`Shift`+Right-click** on the layer row.
+To step through the blend modes without opening the dropdown, turn the **mouse wheel** over it in the layer bar.
 
 > 🎨 **Try it — three-layer lighting study**
 > 1. Base sprite on layer 1, Normal mode.
@@ -167,7 +167,7 @@ Groups can be nested arbitrarily and use a special **Pass Through** blend mode t
 
 ### Alignment & distribution
 
-DRAW provides nine alignment commands (Left/Center/Right × Top/Middle/Bottom) and two distribution commands (horizontal, vertical). Combined with multi-layer selection, this is the fastest way to lay out drawn objects in pleasing ways.
+DRAW provides six alignment commands (Left / Center H / Right and Top / Middle V / Bottom) and two distribution commands (horizontal, vertical). Combined with multi-layer selection, this is the fastest way to lay out drawn objects in pleasing ways.
 
 <div class="page-break"></div>
 
@@ -192,7 +192,7 @@ A **code layer** is a layer whose picture is drawn by a small QB64-PE program �
 
 **Making one**
 
-- `Layer → New Code Layer...` — pick a `.draw.bas` file, or type a new name: DRAW writes a starter program from its template and opens it in your editor.
+- `Layer → New Layer of Kind → New Code Layer...` — pick a `.draw.bas` file, or type a new name: DRAW writes a starter program from its template and opens it in your editor.
 - **Drag** a `.draw.bas` file onto the canvas — it becomes a code layer in the open picture.
 - `File → Open` a `.draw.bas` file — a new picture, sized by the file's `'$DRAW:SIZE` line (or your New Image default), with the code layer on it.
 - `File → Import Image` a `.draw.bas` file — a code layer in the open picture.
@@ -244,9 +244,9 @@ The whole story — writing programs, every value DRAW passes, refresh, saving, 
 
 ### DRAW String Layers
 
-A **DRAW string layer** holds one QB64 `DRAW` command string — `C4 R10 D10 L10 U10` — and draws it with QB64-PE's own `DRAW`, inside DRAW: nothing to compile, nothing to trust, it redraws as you type. `Layer → New DRAW String Layer` (or the command palette) adds one, a star in the foreground colour from the middle of the canvas.
+A **DRAW string layer** holds one QB64 `DRAW` command string — `C4 R10 D10 L10 U10` — and draws it with QB64-PE's own `DRAW`, inside DRAW: nothing to compile, nothing to trust, it redraws as you type. `Layer → New Layer of Kind → New DRAW String Layer` (or the command palette) adds one, a star in the foreground colour from the middle of the canvas.
 
-**The DRAW String panel.** While a DRAW string layer is the current layer, a panel under the canvas shows its string as code (`View → DRAW String` turns it off and on):
+**The DRAW String panel.** While a DRAW string layer is the current layer, a panel under the canvas shows its string as code (`View → Panels → DRAW String` turns it off and on):
 
 - **Colours by kind**: moves (`U D L R E F G H M`), the prefixes `B` and `N`, pen state (`C S A TA`), paint (`P`), calls (`X`), numbers, and in an expression the quotes, `+`, `VARPTR$(...)` and comments. The colours are theme keys (`STRED_*`).
 - **Mistakes underlined**: a command QB64 would refuse gets a red zigzag line, and the line under the editor says what is wrong.

@@ -165,8 +165,8 @@ Opens by itself when the `[SYSTEM]` chip turns the rules on for a picture that b
 
 > `.draw` files are PNG images with an embedded `drAw` chunk preserving layers, blend
 > modes, palette, tool state, reference image, and more. Standard image saves flatten
-> visible layers. Full menu list: File menu (New from Template, Open Aseprite/PSD, Import
-> ANSI, Export As, Export ANSI/Layer/Brush, Extract From/To Grid).
+> visible layers. Full menu list: File menu (New from Template, Open - Aseprite and PSD files
+> too -, Import ANSI, Export As, Export ANSI/Layer/Brush, Extract From/To Grid).
 
 ---
 
@@ -242,7 +242,7 @@ Opens by itself when the `[SYSTEM]` chip turns the rules on for a picture that b
 | `Ctrl+0` | Reset zoom to 100% and center |
 | `Ctrl+Alt+0` | ACTUAL PIXELS: one picture pixel = one screen pixel |
 | Click **PX 15:32** in the status bar | TRUE PIXEL SHAPE on / off: the machine's pixel shape (only there when its pixels are not square) |
-| `Ctrl+=` | Zoom in (1→2→3→5→7.5→10→15→20→25→50→100→200→300…800%; below 25% only for canvases big enough to stay 100px+ on screen) |
+| `Ctrl+=` | Zoom in (1→2→3→5→7.5→10→15→20→25→50→100→200→300…3200%; below 25% only for canvases big enough to stay 100px+ on screen) |
 | `Ctrl+-` | Zoom out |
 | `Wheel` | Zoom in/out at cursor: 25, 50, 75, 100, 200%... both ways (not while drawing a stroke with Pen Control's MOUSE tab on WHEEL: then it turns the stroke's pressure) |
 | `Hold Z + 1…9` | Zoom preset 100 / 200 / 300 / 400 / 500 / 600 / 700 / 800 / 1600% |
@@ -253,7 +253,7 @@ Opens by itself when the `[SYSTEM]` chip turns the rules on for a picture that b
 | `Space + L-Drag` | Pan canvas |
 | `Dbl M-Click` | Reset zoom & pan |
 
-**Zoom snap levels:** 25, 50, 100, 200, 300, 400, 500, 600, 700, 800%.
+**Zoom levels:** whole hundreds from 100 to 3200%; below, 75 (wheel only), 50, 25, 20, 15, 10, 7.5, 5, 3, 2, 1%.
 **Display Scale (window size):** Settings (`Ctrl+,`) → Display → UI Scale (`0`=auto, `1`–`8`), or the command palette (`?`): Display Scale Up / Down / Reset.
 
 ---
@@ -271,6 +271,7 @@ Press a letter to select a tool. `Shift+letter` picks the filled/variant form.
 | `C` / `Shift+C` | Ellipse / Filled | Outline / filled |
 | `P` / `Shift+P` | Polygon / Filled | Outline / filled |
 | `Q` | Bezier | Cubic curves (drop anchors, drag handles) |
+| `S` | Smart Shapes | The shape used last; twice quickly = the next one |
 | `F` | Fill | Flood fill (`Shift` samples merged canvas; hold `W` / `G` / `F` + click fills on all layers) |
 | `K` | Spray | Spray paint |
 | `E` / `Hold E` | Eraser / temp Eraser | Tap = permanent; hold + click = while held; hold with no click = permanent too. With Dot or Spray, Hold E keeps the tool and erases its way (one dot per click, the spray pattern). `Shift`+drag with the Eraser erases every visible, unlocked layer the stroke crosses |
@@ -290,7 +291,7 @@ Press a letter to select a tool. `Shift+letter` picks the filled/variant form.
 
 > **MyPaint Brush** (Tools > MyPaint Brush - no letter yet): MyPaint's natural-media brushes, picked from **View > Panels > MyPaint Brushes**. Right-click its toolbox button: show / hide them. With the tool, `[` / `]` change the brush size as for any brush: the MyPaint brush is DRAW's brush size (1-101 px, its diameter; MYPAINT_SIZE_FROM_BRUSH). The command *MyPaint Brush: Size From Brush Size (on / off)* gives each brush its own radius again, then `[` / `]` step that (MYPAINT_SIZE, about 22% a step); L-Click paints FG, R-Click BG; one undo step per stroke. The palette: click a brush, `<` / `>` or the wheel over its top rows for the group, the wheel over the grid scrolls, LOAD / SAVE `.myb` (saved into MY BRUSHES). See manual chapter 9.
 
-> **Smart Shapes** and **3D Text** are on the toolbar's Smart Shapes flyout (long-press / right-click): Polygon, Pie/Donut, Rounded Rect, Tab, Pill, Pac-Man, 3D Dice, Bevel Rect, Arrow, 3D Text.
+> **Smart Shapes** and **3D Text** are on `S` and the toolbar's Smart Shapes flyout (long-press / right-click): Polygon, Pie/Donut, Rounded Rect, Tab, Pill, Pac-Man, 3D Dice, Bevel Rect, Arrow, 3D Text.
 
 > **Tool Options** (View > Panels > Tool Options; manual Ch. 02): the current tool's settings in a row above the canvas - every tool you stay in has some (the text tool's are the Text Bar, in the same place). Sliders: `L-Drag` / `L-Click` the track, `Wheel` (`Shift` ×10), `Double-Click` the value to type, `M-Click` or `Double-Click` the track to reset. `Wheel` off a slider scrolls a bar too short for its lines. Values set there stick for the next stroke / shape; keys while dragging change only that shape. Eraser **ALL LAYERS** makes smart erase the default (`Shift` then erases one layer); smart shapes **OUTLINE / FILLED** sets what a left-drag draws (R-Drag draws the other).
 
@@ -303,7 +304,7 @@ Press a letter to select a tool. `Shift+letter` picks the filled/variant form.
 ### Shape constraints (while dragging)
 | Tool | Modifier | Effect |
 |------|----------|--------|
-| Line / Rect / Ellipse | `Shift` | Constrain to H/V |
+| Line | `Shift` | Constrain to H/V |
 | Brush / Spray | `Shift` | Constrain to H/V axis |
 | Line / Polygon | `Ctrl+Shift` | Angle-snap + bypass grid snap |
 | Gradient drag (TEXTMODE GRADIENT, Fill STYLE GRADIENT / BANDS) | `Shift` / `Ctrl+Shift` | Constrain to H/V / angle-snap |
@@ -325,10 +326,10 @@ Press a letter to select a tool. `Shift+letter` picks the filled/variant form.
 `Ctrl+Shift` (hold while dragging/clicking) snaps to angle increments **and** bypasses grid snap. Increment set by `ANGLE_SNAP_DEGREES` in `DRAW.cfg` (default 45° → 8 directions; also 30/15/90°). Applies to Line, gradient drags, Polygon, Polygon-Filled, and Brush/Dot `Shift`+R-Click connecting lines.
 
 ### Line end caps (while dragging Line)
-`s` cycle start cap · `e` cycle end cap (none → arrow → diamond → circle → square → …).
+`s` cycle start cap · `e` cycle end cap (none → arrow → cube → dot).
 
 ### Smart Shapes (while dragging)
-`↑`/`↓` primary parameter · `←`/`→` secondary parameter · `Shift` constrain aspect · `Space` reposition without resizing · `Wheel` adjust primary.
+`↑`/`↓` primary parameter · `←`/`→` secondary parameter · `Shift` constrain aspect · `Space` reposition without resizing · `Wheel` tilt (dice, 3D text), bevel size, arrow head.
 **3D Dice/Text lighting:** `W`/`S` tilt · `A`/`D` (or `Q`/`E`) orbit · `=`/`-` push light · `Hold L + 0–9` intensity preset. **Dice type:** `4`/`6`/`8`/`0`/`1`/`2`/`3` = D4/D6/D8/D10/D12/D20/D30; L-drag wireframe (FG), R-drag solid (BG faces + FG wireframe).
 
 ---
@@ -346,7 +347,7 @@ Press a letter to select a tool. `Shift+letter` picks the filled/variant form.
 `L-Drag` create · `Shift+Drag` add (union) · `Alt+Drag` subtract · `Shift+Alt+Drag` intersect · drag corner/edge handle resize · drag inside move · `Click` away (no drag) deselects · hold `Space` while making any selection (rectangle, ellipse, freehand, polygon) to slide it without resizing; let go to carry on.
 
 ### Magic wand mouse
-`L-Click` select contiguous · `Shift+Click` add · `Alt+Click` subtract · `Shift+Alt+Click` intersect · `Hold E + Click` flood-erase to transparent · `Hold F + Click` flood-fill FG · `Hold W + Click` select from merged canvas.
+`L-Click` select contiguous · `Shift+Click` add · `Alt+Click` subtract · `Shift+Alt+Click` intersect · `Hold E + Click` flood-erase to transparent · `Hold F + Click` flood-fill FG · `Hold W + Click` select that color everywhere on the layer · `Hold Shift+W + Click` everywhere on all visible layers.
 
 ### Selection keyboard
 | Keys | Action |
@@ -397,13 +398,13 @@ Press a letter to select a tool. `Shift+letter` picks the filled/variant form.
 
 **Several layers selected:** the eye, the lock, the blend mode and the opacity of one of them change all of them. Equal opacities take the same value; different ones move together and keep their distance.
 
-`L-Click` select · `Ctrl/Shift+L-Click` add/remove from multi-selection · `L-Click fx` its live effects · `Shift+L-Click fx` them on / off · `R-Click` the layer menu · `Ctrl+L-Click thumbnail` selection from that layer · `Ctrl+Shift+L-Click thumbnail` add its pixels to the selection (already in: take them out) · `R-Click thumbnail` thumbnail size (Tiny / Small / Medium / Hide) and what it shows (Content / Canvas) · `Shift+R-Click` cycle blend mode · `Alt+L-Click eye` solo · `Click eye` toggle visibility · `Drag across eyes` swipe show/hide · `Click lock` opacity lock · `Click/Drag opacity bar` adjust · `Drag row` reorder · `Wheel` scroll list · `Wheel on opacity bar` adjust · `Esc` cancel drag · `Click triangle` collapse/expand group.
+`L-Click` select · `Ctrl/Shift+L-Click` add/remove from multi-selection · `L-Click fx` its live effects · `Shift+L-Click fx` them on / off · `R-Click` the layer menu · `Ctrl+L-Click thumbnail` selection from that layer · `Ctrl+Shift+L-Click thumbnail` add its pixels to the selection (already in: take them out) · `R-Click thumbnail` thumbnail size (Tiny / Small / Medium / Hide) and what it shows (Content / Canvas) · `Alt+L-Click eye` solo · `Click eye` toggle visibility · `Drag across eyes` swipe show/hide · `Click lock` opacity lock · `Click/Drag opacity bar` adjust · `Drag row` reorder · `Wheel` scroll list · `Wheel on opacity bar` adjust · `Esc` cancel drag · `Click triangle` collapse/expand group.
 
 **Layer bar** (under the title; right-click it: top / bottom / hide): `Click blend` the blend list · `Wheel on blend` next / previous mode, stops at the ends · `M-Click blend` NORMAL · `Click eye` hide the visible layers / show them again · `Click lock` lock all but the current layer / unlock all · `Click/Drag/Wheel opacity` the opacity of the current layer, or of all the selected ones · `1`…`0` with the pointer on the opacity slider: the layer's opacity 10–100 % (elsewhere: the paint opacity).
 
 **Live effects list** (LAYER PROPERTIES, pointer over it): `L-Click name` its settings · `Drag the grip` the order · `Wheel on MIX / BLEND` adjust · `R-Click` up / down / copy / delete · `Alt+Up` / `Alt+Down` move the picked one · `Del` take it off
 
-> 19 blend modes (Shift+R-Click a row to cycle). Groups have their own opacity/blend
+> 19 blend modes (the layer bar, or the row's menu). Groups have their own opacity/blend
 > (Pass-Through default) and can nest. Symbol layers link a parent to children (Layer
 > menu: Convert to Symbol, Add Instance, Sync, Rasterize, Detach, Select Parent).
 
@@ -587,7 +588,7 @@ With the Move tool, `L-Drag` a keyed object on any frame sets a position key the
 `L-Click swatch` set FG · `R-Click swatch` set BG (the FG/BG frames only mark a swatch that *is* the current color) · `R-Click blank strip area` (no color: the empty chip places, the gap left of the chips) → size menu: Max Rows (1–8) / Max Columns (16–256) / Chip Height / Chip Width (4–32) / Edge (Bottom / Top / Left / Right: where the strip docks; on a side it is a column, its rows turned into columns, the dropdown above the chips), each a submenu - hover a row, click a value; applies at once, kept per workspace (`Esc` / a click elsewhere closes) · `Wheel` scroll · `Shift+Wheel` fast scroll (32) · `Click ◄/►` (a side strip: ▲/▼) scroll · `Click palette name` switch-palette dropdown · letter keys (in picker) jump to palette · `L-Drag swatch` onto the apron (around the canvas) → the apron color (saved in the config); on a picture with a system (the menu bar's `[SYSTEM]` chip) → its border color. Onto a see-through part of the canvas → the transparency grid's squares it lands on (light or dark); with the grid off → the one color see-through parts show.
 
 ### Status-bar swatches
-`Click FG swatch` / `Click BG swatch` → open color picker.
+`L-Click` the FG / BG swatch → palette picker · `R-Click` / `M-Click` it → color window.
 
 ### Palette-Ops mode (toggle via organizer button)
 A swatch *is* its pixels: changing a swatch recolors every pixel of that color.
@@ -743,7 +744,7 @@ Middle-click the Text toolbar icon → load TTF/OTF. **TheDraw (TDF)** fonts: `[
 | Pen pressure | With a drawing tablet, pressure sets Brush / Eraser size and (optionally) opacity, and the mix brush's paint. **View → Panels → Pen Control** panel, PRESSURE tab: live meter, per-target lightest-touch sliders, curve |
 | Stroke smoothing | **View → Panels → Pen Control**, SMOOTHING tab: Smooth Position (String / Average / EMA / Inertia, Amount, Catch Up, guide line + ring) steadies Brush / Eraser strokes, mouse or pen; Smooth Pressure (Fixed / Hold / Average / EMA). SPEED tab: pressure gain from pen speed (Slow / Fast / Speed / Smooth) with a speed→gain graph. Command palette: *Pen Control: Toggle Smoothing / Next Smoothing Mode / More / Less Smoothing / Toggle Pressure Smoothing / Toggle Speed Scaling* (bindable) |
 | Mouse pressure | **View → Panels → Pen Control**, MOUSE tab: a made-up pressure for mouse strokes - OFF / FIXED (Level) / SPEED (slow = heavy; Light, Fast, Smooth, Fast = Heavy) / WHEEL - plus Taper In / Out (px). `Wheel` **while drawing** in WHEEL mode: up = harder, down = lighter (Step %; `Shift+Wheel` ×4). Command palette: *Pen Control: Next Mouse Expression Mode* (bindable) |
-| `Ctrl+Wheel` | Brush size presets (1/3/5/7) |
+| `Ctrl+Wheel` | Brush size − / + (1, 3, 5 … 101 px) |
 | `` ` `` | Toggle brush preview / cursor visibility |
 | `\` | Toggle brush shape / cursor shape |
 | `F6` | Toggle pixel-perfect mode |
@@ -919,7 +920,7 @@ Shows Frame, Onion Skin Tint, Clip Strokes...) show unchecked there and come bac
 | `Num +` | Add a frame: a copy of the last one (on a plain picture: the picture becomes frame 1, frame 2 goes beside it) |
 | `Shift+Num +` | Add a blank frame |
 | `Num 0` | Lightbox on / off (below) |
-| `Num *` | Lightbox panes: 3 → 5 → 7 |
+| `Num *` | Lightbox panes: 1 → 3 → 5 → 7 |
 | `Num 8` | X-sheet on / off: the lightbox's top band shows frames × layers (opens the lightbox from sheet view) |
 | `Num /` | Onion skin on / off (in the lightbox) |
 | `Num .` | Full-screen Preview: the frames playing over the whole window. Inside: `Space` / `Num Enter` play · pause, `←` / `→` step, `Home` / `End` first / last, click / drag the seek bar to scrub, `Wheel` zoom, double `M-Click` 100%, `M-Drag` pan, `Esc` / `Num .` close on the frame shown, `M` the modem preview, `H` hide / show the bar (nothing but the picture) |
@@ -1304,7 +1305,7 @@ Cut, Paste, Clear, Scale, Rotate, Transform, Effects and Merge Down onto a clip 
 (status bar). Frame ops leave it in place and move its IN / OUT with the frames. Below them:
 **SOURCE** `<` `>` (previous / next source) **RENAME LAYERS** (select the layers on it);
 **SOUND** `CEL START LOOP` (add a sound) and the sound list `<` `>` `X` (step / remove).
-Bake asks whether to keep the clip's sounds (`Enter` Yes / `Esc` No). Then the keyframe lanes:
+Bake asks whether to keep the clip's sounds (`Enter` KEEP / `Esc` NO SOUND). Then the keyframe lanes:
 **LANE** `<` `>` (X, Y, SCALE X / Y, ROTATE, OPACITY, TINT, PIVOT X / Y, VOLUME, PAN) and its
 value box - changing it keys the current frame; **KEYS** `KEY` `DEL` and the ease chip
 (LINEAR IN OUT IN-OUT HOLD); **MOD** chip (OFF SINE TRI SQUARE SAW NOISE) with AMOUNT,
@@ -1399,7 +1400,7 @@ rebinding are not yet exposed.)*
 | Dot | `Shift`+R-Click line from last point |
 | Marquee | drag handles resize · drag inside move · `Shift`/`Alt`/`Shift+Alt`+Drag add/subtract/intersect |
 | Move | drag handles scale · drag inside move · `Shift`+Click pick topmost layer |
-| Bezier | Click corner anchor · Click+Drag smooth anchor · `Backspace` remove last · `Enter` commit · `Esc` cancel · `H` handles |
+| Bezier | Click corner anchor · Click+Drag smooth anchor · `Backspace` remove last · `Enter` commit · `Esc` cancel · `` ` `` handles |
 
 *(Layer panel, palette, drawer, preview, browser, toolbar mouse: see their sections above.)*
 
@@ -1419,7 +1420,7 @@ Hold a **non-modifier** key, then click/press/drag. Easy to miss:
 | `W` or `G` (Fill tool) | L/R-Click | The same global fill (`Shift` = replace-all); a `W` tap with the Fill tool still picks the Magic Wand, on release |
 | `E` | Click | Flood-erase contiguous pixels to transparent |
 | `E` | (as a tool) | Hold to erase, release to restore previous tool |
-| `W` | Click | Magic-wand from merged canvas |
+| `W` | Click | Magic-wand: that color everywhere on the layer (`Shift+W`: on all visible layers) |
 | `G` | Arrow | Resize grid width/height independently |
 | `L` | 0–9 | Smart-Shape 3D light intensity preset |
 | `R` | Click | Picker samples the reference image |
@@ -1502,7 +1503,7 @@ Config priority: `--config` > OS-specific (`DRAW.macOS/linux/windows.cfg`) > `DR
 
 ## Pixel Art Analyzer
 
-In the Pixel Art Analyzer's window (Image → Pixel Art Analyzer):
+In the Pixel Art Analyzer's window (Help → Pixel Art Analyzer):
 
 | Keys | Action |
 |------|--------|
@@ -1515,16 +1516,6 @@ In the Pixel Art Analyzer's window (Image → Pixel Art Analyzer):
 | `G` | The picture in grey |
 | Wheel, drag on the picture | Zoom, move |
 | `Esc` | Close |
-
-------|--------|
-| `Esc` | Close |
-| `Space` | Toggle overlay |
-| `G` | Toggle grayscale |
-| `1`–`8` | Toggle individual detectors (jaggies / islands / banding / fat-pixels / dithering / contrast / value / noise) |
-| `0` / `9` | All detectors on / off |
-| `[` / `]` | Confidence threshold − / + |
-| `A` | Re-analyze |
-| `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | Zoom in / out / reset |
 
 ---
 

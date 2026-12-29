@@ -103,7 +103,7 @@ When all items are checked off, the manual is fully illustrated.
 ### Chapter 9 — Brushes & Drawer
 
 - [ ] **`images/ch09-drawer-panel.png`** — Drawer panel populated.
-  - Setup: Load `DEV/brush-set.dset`. All 30 slots populated.
+  - Setup: Load a set from `ASSETS/DSETS/BRUSHES`. All visible slots populated.
   - Action: Hover one slot for tooltip.
   - Capture: Drawer panel docked, mini palette visible.
 

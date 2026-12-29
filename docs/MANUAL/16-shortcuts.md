@@ -12,7 +12,7 @@ Press `?` to open the **Command Palette**. Start typing — DRAW does fuzzy-matc
 
 Use `Help → Cheat Sheet` for **Quick Reference Mode**, which lists every command in the application without filtering — handy for learning what's available.
 
-The Palette is grouped into categories that match the menus:
+Every command in the Palette has a category:
 
 - Tools
 - File
@@ -27,8 +27,7 @@ The Palette is grouped into categories that match the menus:
 - Symmetry
 - Select
 - Help
-- Image
-- Audio
+- Other (image, audio and the rest)
 
 <div class="page-break"></div>
 
@@ -58,7 +57,7 @@ The full, authoritative list is in [`SHORTCUTS.md`](../../SHORTCUTS.md) at the r
 | `Z` | Zoom |
 | `T` | Text |
 | `Q` | Bezier |
-| (Toolbar) | Smart Shapes (Polygon, Pie/Donut, Rounded Rect, Tab, Pill, Pac-Man, 3D Dice, Bevel Rect, Arrow, 3D Text) |
+| `S` | Smart Shapes, twice quickly for the next one (Polygon, Pie/Donut, Rounded Rect, Tab, Pill, Pac-Man, 3D Dice, Bevel Rect, Arrow, 3D Text) |
 
 <div class="page-break"></div>
 
@@ -89,11 +88,11 @@ The full, authoritative list is in [`SHORTCUTS.md`](../../SHORTCUTS.md) at the r
 | Key | Function |
 |-----|----------|
 | `Up/Down/Left/Right` | Adjust shape parameters (segments, bevel, mouth, Z depth, etc.) |
-| `Mouse Wheel` | Adjust primary parameter |
+| `Mouse Wheel` | Tilt (dice, 3D text), bevel size, arrow head |
 | `Shift` | Constrain aspect ratio |
 | `Left-click drag` | Wireframe mode (FG color) |
 | `Right-click drag` | Solid mode (BG color fill, FG color wireframe) |
-| `4`/`6`/`8`/`0`/`1`/`2` | Switch dice type (D4/D6/D8/D10/D12/D20) |
+| `4`/`6`/`8`/`0`/`1`/`2`/`3` | Switch dice type (D4/D6/D8/D10/D12/D20/D30) |
 | `W`/`A`/`S`/`D`/`Q`/`E` | Orbit light |
 | `=`/`-` | Change light elevation |
 | `L`+`0..9` | Light intensity presets |
@@ -105,7 +104,7 @@ The full, authoritative list is in [`SHORTCUTS.md`](../../SHORTCUTS.md) at the r
 | `Q` | Activate Bezier tool |
 | Click | Drop corner anchor |
 | Click+drag | Drop smooth anchor, shape handle |
-| `H` | Toggle handle visualisation |
+| `` ` `` | Show / hide the handles (while a curve is being drawn) |
 | `Backspace` | Remove last anchor |
 | `Enter` | Commit curve |
 | `Escape` | Cancel |
@@ -128,7 +127,7 @@ The following combos require holding a non-modifier key (not Ctrl/Alt/Shift) and
 | `Shift+F`| Left Click | Replace-all Global Fill — replaces all matching pixels across all visible layers with FG color |
 | `Shift+F`| Right Click | Replace-all Global Fill — replaces all matching pixels across all visible layers with BG color |
 | `E`      | Click      | Flood Erase — erases contiguous same-color pixels to transparent (no selection step) |
-| `W`      | Click      | Magic Wand — select from merged canvas (all visible layers) |
+| `W`      | Click      | Magic Wand — select that color everywhere on the layer (`Shift+W`: on all visible layers) |
 | `G`      | Arrow Key  | Resize grid width/height independently |
 | `L`      | Digit (0-9) | Set Smart Shape 3D light intensity preset |
 | `R`      | Click      | Picker — sample from reference image instead of visible layers |

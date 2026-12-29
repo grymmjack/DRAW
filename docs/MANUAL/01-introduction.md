@@ -28,29 +28,29 @@ There are two paths to a working install: **download a pre-built release** (reco
 
 ### Option A — Pre-built release
 
-Visit the [DRAW Releases page](https://github.com/grymmjack/DRAW/releases) and grab the archive that matches your platform. Each release ships as a self-contained zip containing the `DRAW` executable, the entire `ASSETS/` tree, and a default `DRAW.cfg`. There are no separate library installs, no runtime dependencies, and no internet connection required for normal operation.
+Visit the [DRAW Releases page](https://github.com/grymmjack/DRAW/releases) and grab the archive that matches your platform. Each release ships as a self-contained archive (a `.zip` for Windows, a `.tar.gz` for Linux and macOS) containing the `DRAW` executable, the entire `ASSETS/` tree, and the default settings. There are no separate library installs, no runtime dependencies, and no internet connection required for normal operation.
 
 ### Option B — Build from source
 
-You will need the QB64-PE compiler (from [github.com/QB64-Phoenix-Edition/QB64pe](https://github.com/QB64-Phoenix-Edition/QB64pe)). You need v4.4+. Once it is installed and on your `PATH`:
+You will need the QB64-PE compiler (from [github.com/QB64-Phoenix-Edition/QB64pe](https://github.com/QB64-Phoenix-Edition/QB64pe)). You need v4.7.0 or newer. Once it is installed and on your `PATH`:
 
 ```bash
-git clone https://github.com/grymmjack/DRAW.git
+git clone --recursive https://github.com/grymmjack/DRAW.git
 cd DRAW
-qb64pe -w -x -o DRAW.run DRAW.BAS
+make QB64PE="$(command -v qb64pe)"
 ```
 
-The repository also ships a `Makefile` with shortcuts (`make`, `make clean`, `make run`).
+The `Makefile` also has `make clean` and `make run`. To call the compiler yourself, build the interface library first: run `includes/QB64_GJ_LIB/UX/native/build.sh`, then `qb64pe -w -x -o DRAW.run DRAW.BAS`.
 
 ### Platform-specific setup
 
 - **Linux** — the `INSTALL/` folder contains a `.desktop` file and MIME-type registration for the `.draw` format so you can double-click `.draw` files in your file manager and have them open in DRAW.
 - **Windows** — an installer registers the application in the Start Menu and associates `.draw` with the executable in the Registry.
-- **macOS** — run `INSTALL/install-mac.command` once; it copies the app bundle into `/Applications` and sets up Launch Services associations.
+- **macOS** — run `INSTALL/install-mac.command` once; it downloads the latest release and puts it into `~/Applications/DRAW/`.
 
 ### First launch
 
-On first run, DRAW probes your monitor with `_DESKTOPWIDTH`/`_DESKTOPHEIGHT` and chooses a sensible **display scale** (1× through 8×) and **toolbar scale** (1× through 4×). It writes a fresh `DRAW.cfg` next to the executable. That file is plain text — you can hand-edit it any time, and you can override the defaults entirely with `--config /path/to/your.cfg`.
+On first run, DRAW probes your monitor with `_DESKTOPWIDTH`/`_DESKTOPHEIGHT` and chooses a sensible **display scale** (1× through 8×) and **toolbar scale** (1× through 4×). It writes a fresh `DRAW.cfg` into your own settings folder (`~/.config/DRAW/` on Linux; `DRAW --cfg` prints the path on any system). That file is plain text — you can hand-edit it any time, and you can override the defaults entirely with `--config /path/to/your.cfg`.
 
 <div class="page-break"></div>
 
@@ -58,18 +58,19 @@ On first run, DRAW probes your monitor with `_DESKTOPWIDTH`/`_DESKTOPHEIGHT` and
 
 > 🎯 **Goal:** Navigate the interface confidently.
 
-When DRAW launches you'll see six regions. From top to bottom and outside in:
+When DRAW launches you'll see seven regions. From top to bottom and outside in:
 
 | Region | Purpose |
 | --- | --- |
-| **Menu bar** | 11 menus from File through Audio. |
-| **Toolbar** | A 4×7 grid of 28 tool icons on the left. |
+| **Menu bar** | 14 menus from File through Audio (15 with AI turned on). |
+| **Toolbar** | 40 tool icons on the left, four to a row. |
+| **Tool Options** | The settings of the current tool, in a row above the canvas. |
 | **Canvas** | The drawing surface, centered. |
 | **Layer panel** | Stack of layers on the right. |
 | **Palette strip** | The current palette across the bottom. |
 | **Status bar** | Coordinates, zoom, current tool, grid state. |
 
-A second tier of **hidden panels** can be summoned on demand:
+A second tier of panels can be shown and hidden. The Organizer, Drawer, Edit Bar and Advanced Bar are there from the start; the others can be summoned on demand:
 
 - **Organizer Widget** — brush presets and toggles.
 - **Drawer Panel** — 30 reusable brush / pattern / gradient slots.

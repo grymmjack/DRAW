@@ -31,6 +31,7 @@ only remembers *which* workspace you were in, so it reopens there.
 | **Animate** | Frame-by-frame animation: the lightbox (strip, transport bar, the frames before and after side by side) with onion skin and the frame grid, and the Animation panel; the character map, 3D color space and browser are put away. On a picture without frames, `Num +` makes frames and the lightbox opens on them. |
 | **Sprite** | One sprite or a short loop: the Preview (showing the current frame), the Animation panel, the Drawer and Swatches; the frame grid on, no lightbox or onion skin; the Brush; no EFFECTS / AUDIO menus. |
 | **Scene** | A scene of clips and layers: Big Frame + X-sheet (the lightbox as one large pane, the X-sheet under it), the Animation panel, the Drawer and the layers; onion skin off; the Move tool; every menu. |
+| **TEXTMODE** | Text art: the TEXTMODE panel, the character map, Layers and the Preview, with the Text Bar on top. |
 | **RIP** | RIPscrip pictures for a BBS: RIP Button, RIP Region and RIP Select in the toolbox, the RIP panel open. |
 | **Teletext** | Teletext pages: Sixel Pencil, Show Codes and Place Code in the toolbox, the TELETEXT panel open. |
 | **3D** | 3D layers: Rotate, Scale, Orbit Camera and Add Light in the toolbox, the 3D panel open. |
@@ -77,8 +78,8 @@ that session. To make them part of the workspace, save the layout (below).
 ![Workflow buttons](images/ch22-workflow-buttons.png)
 
 The workflow buttons are a panel of their own, docked above the toolbox at its
-width. It has one button per workspace - by default **SPRITE**, **ANIMATE**,
-**SCENE** and **ANNOTATE**. Click one to switch to that workspace; it lights
+width. It has one button per workspace - in the Default workspace **DEFAULT**,
+**ANIMATE**, **TABLET**, **DPAINT**, **PHOTOSHOP** and **VH**. Click one to switch to that workspace; it lights
 while you are in it. Click the lit one again to go back to Default.
 
 Like any panel you can drag it by its handle to another column or edge, float
@@ -96,9 +97,9 @@ Right-click a button to change the buttons:
   (right-click between the buttons).
 
 The command palette has **Workflow Button 1** to **8** (type `workflow button 2`).
-The buttons are the same in every workspace: they are saved
-in `DRAW.cfg` as `WORKFLOW_BUTTONS=sprite,animate,scene,annotate` (and
-`WORKFLOW_BAR=1` or `0`). A button's label is the workspace's `SHORT=` name, or
+Each workspace has its own buttons: they are saved in its file as
+`WORKFLOW_BUTTONS=default-2,animate,tablet` (and `WORKFLOW_BAR=1` or `0`);
+the same keys in `DRAW.cfg` are for the plain Default. A button's label is the workspace's `SHORT=` name, or
 its name when it has none.
 
 ### Arranging and saving a layout
@@ -228,7 +229,7 @@ toolbox's column last) so the canvas keeps some room. Nothing is changed in
 your arrangement; widen the window and they come back.
 
 **Reset Arrangement** (right-click any handle) returns to the classic layout,
-where each panel's side follows View → Layout and `Ctrl+Shift+Click`.
+with each panel docked on its own usual side.
 
 Arrangements save like widths: into the active workspace (a built-in gets your
 copy). **Default always keeps the stock layout**: the first time you move, dock,
@@ -403,7 +404,7 @@ workspace. Turn it off and each workspace shows its own buttons again. The
 shared lists stay in `DRAW.cfg` for next time, but turning it back on takes
 the buttons on screen at that moment.
 
-A workspace built around special buttons can opt out: View → **Keep This
+A workspace built around special buttons can opt out: View → Workspace → **Keep This
 Workspace's Own Buttons** (a checkmark; it saves `OWN_BUTTONS=TRUE` into the
 workspace's `[TOOLBOX]`). It then shows its own buttons (or the stock ones if
 it names none) while every other workspace shows the shared set, and
@@ -515,7 +516,7 @@ with each side from the `*_DOCK` keys.
 | `[CHROME]` docks | `TOOLBOX_DOCK` `LAYER_PANEL_DOCK` `EDIT_BAR_DOCK` `ADVANCED_BAR_DOCK` `CHARMAP_DOCK` |
 | `[DOCK]` / `[FLOAT]` panels | `toolbox organizer drawer layers editbar advbar charmap preview colormixer advcolorpicker colorspace3d pen browser` |
 | Toolbox buttons | `move hand zoom crop marquee marquee-free marquee-poly marquee-ellipse wand picker text eraser dot brush spray fill line polygon polygon-filled save bezier rect rect-filled export-sel smart-shapes ellipse ellipse-filled open` |
-| Menu roots | `FILE EDIT VIEW SELECT TOOLS BRUSH LAYER PALETTE IMAGE EFFECTS AI HELP AUDIO` |
+| Menu roots | `FILE EDIT VIEW SELECT TOOLS BRUSH LAYER PALETTE IMAGE EFFECTS VECT AI ANIM HELP AUDIO` |
 | Edit bar | `undo redo cut copy copy-merged paste paste-in-place cut-to-layer copy-to-layer clear fill-fg fill-bg stroke flip-h flip-v scale-down scale-up rotate-cw rotate-ccw smart-guides smart-guides-snap edge-mode flip-canvas-h flip-canvas-v` |
 | Advanced bar | `preview edit-bar char-map char-grid char-grid-snap tile-mode grid-cell-fill grid-brush-size fill-adjust brush-edges angle-snap grayscale ref-on ref-load ref-clear ref-adjust align-left align-center align-right align-top align-middle align-bottom distribute-h distribute-v` |
 | Organizer | `color-mixer canvas-ops brush-size pattern-mode palette-ops transform-ops gradient-mode symmetry grid grid-snap color-mode` |
@@ -572,7 +573,7 @@ changes, it is set aside in DRAW's cache (no "discard changes?" question), and
 | `Ctrl+S` | **Quick save** a PNG to the screenshots folder, no dialog. The first save is named `DRAW-YYYYMMDD-HHMMSS.png`; later saves overwrite it. |
 | `Ctrl+Enter` | **Done**: quick save + copy to the clipboard + go back to the document and workspace you had before the capture. When DRAW was started by `DRAW --capture`, Done **closes DRAW** instead (Shottr-style) |
 
-These tools are also under **Tools → Annotate** and in the command palette
+These tools are also under **Tools → Annotate (WIP)** and in the command palette
 (`Annotate:`), so they work in any workspace.
 
 ### Capture settings (Settings → General → Screen Capture)

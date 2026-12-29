@@ -16,7 +16,7 @@ This guide covers four things:
    you can key everything with the X-sheet hidden. Plus **Settings → Animation**.
 
 It assumes you already have an animation: a canvas set up as frames (**File → New
-Animation…**, or **ANIM → Add Frame**). If the X-sheet is new to you, see the X-sheet table in
+Animation…**, or **ANIM → Frames → Add Frame**). If the X-sheet is new to you, see the X-sheet table in
 `SHORTCUTS.md`.
 
 ---
@@ -56,7 +56,7 @@ line** along the rest of the run with a tick at each frame, then a bar at the en
 |---------|--------------|
 | **Drag a cell's right end** to the right along the layer's row | That drawing now covers every frame you drag across. The cells it covers take its drawing. One undo step. |
 | **Right-click a cell → Hold for N Frames…** | Type the length: the hold starts at this frame. A hold never runs past the last frame. |
-| **ANIM → Hold for N Frames…** | The same, for the current layer and frame. It is also in the command palette (`?`). |
+| **ANIM → Set Up → Hold for N Frames…** | The same, for the current layer and frame. It is also in the command palette (`?`). |
 
 Hover a cell's right end (the *grip*, the last few pixels) and the tip says **Held: frames s - e**
 or **Frame n's drawing** with "Drag the end to hold it longer / shorter". A drag that starts
@@ -68,7 +68,7 @@ there changes the hold; one that starts anywhere else in the cell moves the draw
 |---------|--------------|
 | **Drag a held run's right end back** | The run gets shorter. The frames it lets go are **blank** (they do not get their old drawings back). |
 | **Right-click a cell in the run → Release Hold (s-e)** | Back to one frame. The rest of the run goes blank. |
-| **ANIM → Release Hold** | The same, for the current layer and frame. |
+| **ANIM → Set Up → Release Hold** | The same, for the current layer and frame. |
 
 Each is one `Ctrl+Z`.
 
@@ -294,7 +294,7 @@ even several layers' lanes.
 | **Ctrl+V** | Pastes at the **current frame**, replacing the keys in the stretch it covers; the pasted stretch is then selected. Copied from **one** layer, it goes into the **current layer's** lanes of the same kind (X onto X, OPACITY onto OPACITY) — so select another layer first to give it the same motion; its lanes open. Copied from **several** layers, each lane goes back into its own layer at the new time. |
 
 Ctrl+V pastes keys only while they are the last thing you copied: a picture Ctrl+C / Ctrl+X takes it
-back. The same four are on **ANIM → Copy Keys / Cut Keys / Paste Keys / Delete Keys** and in the
+back. The same four are on **ANIM → Set Up → Copy Keys / Cut Keys / Paste Keys / Delete Keys** and in the
 command palette.
 
 ### The lane menu (right-click a lane row)
@@ -603,5 +603,5 @@ middle-click value       the default
 ## See also
 
 - `SHORTCUTS.md` - the X-sheet table, the clip lanes rows, recording and the transform widget.
-- `docs/MANUAL/09-brushes-drawer.md` - clip layers and their lanes in the Animation panel.
+- `docs/MANUAL/28-animation.md` - clip layers and their lanes in the Animation panel.
 - `SAMPLES/XSHEET/` - example projects that use holds and lanes (see its README).

@@ -31,9 +31,9 @@ Film order: playlist 1 first, then the others in any order. Needed by an episode
 20. **Write on your picture**: The Text tool, Three fonts, three keys, The Text bar, Size and color, Change the words later
 21. **Your first game character, start to end**: Work in a small palette, Outline and color layers, Shade without spilling, Check your pixels, Export a PNG
 22. **Your first animation**: What a frame is, Start an animation, Add a frame, Step and play, Faster and slower
-23. **EXPORT, one window for all**: Every format in one place, Before and after, Pick what goes out, Square the pixels, Again with one key, Keep it as a preset
+23. **EXPORT, one window for all**: All formats together, Before and after, Pick what goes out, Square the pixels, Again with one key, Keep it as a preset
 24. **Find any command**: Type instead of search, See the key for it, Menus by keyboard, Several switches at once
-25. **Ten tips that save time**: Pick colors on the fly, Move about without a tool, A borrowed eraser, Straight lines, Sums in number boxes, Any command by name
+25. **Ten tips that save time**: Pick colors on the fly, Move the view, A borrowed eraser, Straight lines, Sums in number boxes, Any command by name
 
 ## 2 Drawing
 
@@ -80,7 +80,7 @@ Film order: playlist 1 first, then the others in any order. Needed by an episode
 04. **Layer groups**: Pick several layers, Put them in a group, Fold and move a group, Fade it as one, Merge what is done
 05. **Line up and spread layers**: Pick several layers, Line up their edges, Center on the canvas, Even gaps, One change for all
 06. **Symbols, draw once, use often**: What a symbol is, Make copies that follow, Change them all at once, Flip and scale a copy, Cut the link
-07. **Layers for people who know layers**: Look at one layer alone, Fade a whole group, Light that passes through, Change colors, not pixels, Move many at once
+07. **Layers for people who know layers**: Look at one layer alone, Fade a whole group, Light through a group, Change color, keep it, Move many at once
 08. **Transform, five ways to bend**: Scale with handles, Turn to any angle, Lean and distort, Perspective, Apply or cancel
 09. **Push pixels about with Warp**: Push and twirl, Pinch and bloat, Bring it back, Bend with a mesh, Keep your colors
 10. **Fade things out**: Fade along a line, On pictures and shapes, Change it later, Fill or stroke only, Make it final
@@ -104,7 +104,7 @@ Film order: playlist 1 first, then the others in any order. Needed by an episode
 04. **ANSI art, your first screen**: Start an ANSI screen, Type anywhere, Colors with the keys, Shades on the F-keys, Paint with half blocks, Save an .ans file
 05. **Blocks, stamps and windows**: Mark a block, Copy, flip, rotate, Stamp it again and again, Frames and shadows, Ready-made windows, The help sheet
 06. **Shade like an ANSI artist**: Gradients of characters, Shapes and curves, Dither the steps, Fill with a gradient, Tile a pattern
-07. **C=64 screens with PETSCII**: A Commodore 64 page, Its own characters, Paint with a character, Big letters, Save for a real C=64
+07. **Commodore 64 screens with PETSCII**: A Commodore 64 page, Its own characters, Paint with a character, Big letters, Save for a real C=64
 08. **Unicode art for your terminal**: Any color in a cell, Finer parts of a cell, Thousands of symbols, Show it in a terminal
 09. **A picture becomes text art**: Turn a picture to ANSI, Compare before and after, Ready-made looks, Better contrast, ASCII and PETSCII, Keep the picture
 10. **ANSI that moves**: Text art in frames, Record yourself drawing, Windows that explode, At modem speed, Save a moving .ans
@@ -116,15 +116,15 @@ Film order: playlist 1 first, then the others in any order. Needed by an episode
 ## 7 Animation
 
 01. **See the frame before**: Onion skin, How many frames to see, A background for all, Several frames at once, Change their order
-02. **The X-sheet**: Frames across, layers down, Hold a drawing, Move and copy cells, Name parts with tags, Notes for yourself
+02. **The X-sheet**: Frames and layers, Hold a drawing, Move and copy cells, Name parts with tags, Notes for yourself
 03. **One drawing that moves**: What a key is, Move without redrawing, Squash and stretch, Slow in, slow out, Fade a layer
 04. **Wobble without keys**: Let a layer sway, Flicker like fire, How far, how fast, Groups move together, Blur and noise lanes
 05. **Record with your tools**: The red dot, Move is recorded, Turn and resize handles, Tint and opacity, Copy a move
 06. **Direct a scene on the X-sheet**: A lane for each setting, See and drag the curve, Ease in and out, Lists switch on a frame, Copy keys to a beat, Many settings, few lanes
 07. **A brush that moves**: Pick up an animation, Stamp it on every frame, Out of step, Ready-made ones, Keep it in a bin
 08. **Send it along a path**: Move Brush, Start slow, end slow, Turn, grow and fade, A path you draw, Paint in real time
-09. **Clips that keep playing**: Place a clip, Loop, back and forth, once, When it starts and ends, Change it at any time, Many from one source, Back to pixels
-10. **Sound for your animation**: Add a sound, Put it on the right frame, Several tracks, A sound on a clip, Fade and pan, What goes into a file
+09. **Clips that keep playing**: Place a clip, Loop, bounce or once, When it starts and ends, Change it at any time, Many from one source, Back to pixels
+10. **Sound for your animation**: Add a sound, Put it on its frame, Several tracks, A sound on a clip, Fade and pan, What goes into a file
 11. **Save it as a GIF**: An animated GIF, Bigger pixels, Only one part of it, Sharper colors: APNG, A sheet for a game, Frames from other files
 12. **Keys on a code layer**: Code layers can move, The diamond, One value, two keys, A loop with no jump, A color set per frame
 
@@ -160,7 +160,7 @@ Film order: playlist 1 first, then the others in any order. Needed by an episode
 05. **Slices, many files from one picture**: Mark a part, Name it, Cut into even pieces, Its own format and size, Write them all
 06. **True pixels and an old screen**: Pixels that are oblong, See it as it once was, The glow of a tube, Sharp when zoomed out, Only the view changes
 07. **Art for old computers**: Pick the machine, What it can show, Clashes and marks, Dither or not, A disk that starts, Open such files
-08. **Paint by a machine's rules**: A canvas with rules, Two colors in a cell, See the clashes, Make a picture legal, Turn the rules off
+08. **Paint by the rules of a machine**: A canvas with rules, Two colors in a cell, See the clashes, Make a picture legal, Turn the rules off
 09. **Your art as a QB64 program**: Export a program, A layer is a SUB, All in one file, Sprites for a game, Run it
 
 ## 11 Make DRAW yours
@@ -366,7 +366,7 @@ Shows:
 - SHOW ON STARTUP at the top: whether this window greets you
 Result: A Game Boy canvas with its grid and four greens, and a preset of your own
 Needs: nothing (film with a clean list of presets)
-Next: Save, open, never lose it|Paint by a machine's rules|Your first animation
+Next: Save, open, never lose it|Paint by the rules of a machine|Your first animation
 
 ### 1.11 Save, open, never lose it
 
@@ -567,7 +567,7 @@ Next: Layers | Animate the hero | Put many sprites on one sheet
 
 ### 1.22 Your first animation
 
-Old: new   Manual: Ch. 9 "The ANIM menu"; SHORTCUTS "Animation"
+Old: new   Manual: Ch. 28 "The ANIM menu"; SHORTCUTS "Animation"
 You will learn: What a frame is|Start an animation|Add a frame|Step and play|Faster and slower
 Shows:
 - File > NEW ANIMATION..., type 32x32 8 @10, Enter: eight empty frames side by side on one sheet, ten a second
@@ -587,7 +587,7 @@ Next: See the frame before|One drawing that moves|Save it as a GIF
 ### 1.23 EXPORT, one window for all
 
 Old: EP32   Manual: Ch. 27 "The dialog", "Presets", Ch. 10 "Netpbm", "Sixel"
-You will learn: Every format in one place|Before and after|Pick what goes out|Square the pixels|Again with one key|Keep it as a preset
+You will learn: All formats together|Before and after|Pick what goes out|Square the pixels|Again with one key|Keep it as a preset
 Shows:
 - A finished picture with three layers; Alt+Shift+E: EXPORT
 - Tab COMMON: PNG for the web and games, GIF, JPEG for photos; the line at the bottom says the size of the file
@@ -625,7 +625,7 @@ Next: Make the keys your own | A tour of the window
 ### 1.25 Ten tips that save time
 
 Old: EP53   Manual: Ch. 19
-You will learn: Pick colors on the fly | Move about without a tool | A borrowed eraser | Straight lines | Sums in number boxes | Any command by name
+You will learn: Pick colors on the fly | Move the view | A borrowed eraser | Straight lines | Sums in number boxes | Any command by name
 Shows:
 - Alt+click with a drawing tool: takes the color under the pointer; Alt+right-click for the background color
 - Middle button drags the view; double-click it: back to the start
@@ -1001,7 +1001,7 @@ Next: Palette Ops | Colors in 3D | Mix paint like paint
 Old: EP11   Manual: Ch. 3 "Palette Ops"
 You will learn: Recolor every pixel | A color becomes a ramp | Add and remove colors | Sort by dragging | Safe to try
 Shows:
-- A finished sprite; the Palette Ops button in the Organizer: the strip can now be edited, and the palette's name turns to [DOCUMENT]
+- A finished sprite; the Palette Ops button in the Organizer: the strip can now be edited; with the first changed color the palette's name turns to [DOCUMENT]
 - Click the red chip: a yellow frame; a slider of the Color Mixer is dragged and all red pixels change along
 - `Ctrl+Z`: one step back for the whole change
 - Click one chip, `Shift` + click another: the chips between them become a ramp, and the picture follows
@@ -1306,7 +1306,7 @@ Next: Layer groups | Move tool and smart guides
 ### 4.07 Layers for people who know layers
 
 Old: EP54   Manual: Ch. 19 "Advanced Layer Techniques", Ch. 4
-You will learn: Look at one layer alone | Fade a whole group | Light that passes through | Change colors, not pixels | Move many at once
+You will learn: Look at one layer alone | Fade a whole group | Light through a group | Change color, keep it | Move many at once
 Shows:
 - Open a night scene with eight layers in two groups
 - Alt+click an eye: only that layer. Again: all back
@@ -1572,7 +1572,7 @@ Shows:
 - Esc; say it: for a whole picture made of characters there is something better, TEXTMODE
 Result: A small HIGH SCORES box with a frame, shades and a heart, made only of characters
 Needs: nothing
-Next: ANSI art, your first screen|Write on your picture|C=64 screens with PETSCII
+Next: ANSI art, your first screen|Write on your picture|Commodore 64 screens with PETSCII
 
 ### 6.04 ANSI art, your first screen
 
@@ -1627,9 +1627,9 @@ Shows:
 - Mark two brick cells, + MARKED under PATTERN, STAGGER: BRICK, TILE over the ground: a brick wall
 Result: A shaded planet in a glowing sky over a brick wall, all in text characters
 Needs: a 80 x 25 ANSI .draw with the outline of a planet and a line for the ground
-Next: Blocks, stamps and windows|C=64 screens with PETSCII|Gradients for painting
+Next: Blocks, stamps and windows|Commodore 64 screens with PETSCII|Gradients for painting
 
-### 6.07 C=64 screens with PETSCII
+### 6.07 Commodore 64 screens with PETSCII
 
 Old: new   Manual: Ch. 7 "PETSCII", "Big letters"
 You will learn: A Commodore 64 page|Its own characters|Paint with a character|Big letters|Save for a real C=64
@@ -1775,7 +1775,7 @@ Next: the text art episodes (other part) | Preview and full screen
 
 ### 7.01 See the frame before
 
-Old: new   Manual: Ch. 9 "The ANIM menu"; SHORTCUTS "Onion skin", "Strip"
+Old: new   Manual: Ch. 28 "The ANIM menu"; SHORTCUTS "Onion skin", "Strip"
 You will learn: Onion skin|How many frames to see|A background for all|Several frames at once|Change their order
 Shows:
 - Open a walk with frames 1, 3, 5 and 7 drawn and the others empty; Num 0
@@ -1793,8 +1793,8 @@ Next: The X-sheet|A brush that moves|Save it as a GIF
 
 ### 7.02 The X-sheet
 
-Old: new   Manual: Ch. 9 "Holds and lanes on any layer"; SHORTCUTS "X-sheet"
-You will learn: Frames across, layers down|Hold a drawing|Move and copy cells|Name parts with tags|Notes for yourself
+Old: new   Manual: Ch. 28 "Holds and lanes on any layer"; SHORTCUTS "X-sheet"
+You will learn: Frames and layers|Hold a drawing|Move and copy cells|Name parts with tags|Notes for yourself
 Shows:
 - Open a small robot animation (3 layers, 12 frames); Num 0, then Num 8: frames across, layers down
 - Click a cell: that frame and that layer; Num Enter plays, the marked column runs along
@@ -1812,7 +1812,7 @@ Next: One drawing that moves|See the frame before|Sound for your animation
 
 ### 7.03 One drawing that moves
 
-Old: new   Manual: Ch. 9 "Holds and lanes on any layer"; docs/XSHEET-HOLDS-AND-LANES.md
+Old: new   Manual: Ch. 28 "Holds and lanes on any layer"; docs/XSHEET-HOLDS-AND-LANES.md
 You will learn: What a key is|Move without redrawing|Squash and stretch|Slow in, slow out|Fade a layer
 Shows:
 - File > NEW ANIMATION..., 64x64 12 @12; Num 0, Num 8; a red ball on frame 1 on a new layer
@@ -1831,7 +1831,7 @@ Next: Wobble without keys|Record with your tools|Keys on a code layer
 
 ### 7.04 Wobble without keys
 
-Old: new   Manual: Ch. 9 "Moving a clip" (MOD); docs/XSHEET-HOLDS-AND-LANES.md "Modulators"
+Old: new   Manual: Ch. 28 "Moving a clip" (MOD); docs/XSHEET-HOLDS-AND-LANES.md "Modulators"
 You will learn: Let a layer sway|Flicker like fire|How far, how fast|Groups move together|Blur and noise lanes
 Shows:
 - Open a night scene with three still layers: a hanging sign, a torch flame, a firefly; 24 frames; Num 0, Num 8
@@ -1849,7 +1849,7 @@ Next: One drawing that moves|Record with your tools|Clips that keep playing
 
 ### 7.05 Record with your tools
 
-Old: new   Manual: Ch. 9 "Recording: arm a layer", "The LANES page"
+Old: new   Manual: Ch. 28 "Recording: arm a layer", "The LANES page"
 You will learn: The red dot|Move is recorded|Turn and resize handles|Tint and opacity|Copy a move
 Shows:
 - Open a 24 frame scene with a small rocket held on every frame; Num 0, Num 8
@@ -1868,7 +1868,7 @@ Next: Keys on a code layer|A brush that moves|Sound for your animation
 
 ### 7.06 Direct a scene on the X-sheet
 
-Old: new (the user's wish)   Manual: Ch. 23 "Keyframes", Ch. 9 "Holds and lanes"; docs/XSHEET-HOLDS-AND-LANES.md
+Old: new (the user's wish)   Manual: Ch. 23 "Keyframes", Ch. 28 "Holds and lanes"; docs/XSHEET-HOLDS-AND-LANES.md
 You will learn: A lane for each setting|See and drag the curve|Ease in and out|Lists switch on a frame|Copy keys to a beat|Many settings, few lanes
 Shows:
 - Open the animation from the last episode (160 x 100, 36 frames, SCROLL has two keys); on the FX tab type OUTRUN in TEXT; press Num 8 for the X-sheet
@@ -1876,11 +1876,11 @@ Shows:
 - The plan, on one card: 1-14 the sun rises, 14-24 the title and the mountains dance, 24-36 the sun sets, and it starts again
 - Click + LANE: the list has every setting that can have keys and has none yet, under its short name; go to frame 1 and pick RISE: a key on frame 1
 - Double-click that key and type 0; double-click the RISE row on frame 14, double-click the new key, type 100; the same: frame 24 = 100, frame 36 = 0
-- Right-click the key on 14... no gliding yet: right-click the key on frame 1 > EASE OUT, the one on 24 > EASE IN: the line bends, the sun rises fast and settles, then sinks slowly at first
+- Right-click the key on frame 1 > EASE OUT, the one on 24 > EASE IN: the line bends, the sun rises fast and settles, then sinks slowly at first
 - + LANE > STARS: 300 on frame 1, 40 on 12, 40 on 26, 300 on 36: they fade as the sun comes; drag the key on 12 up and down and watch the picture
 - + LANE > SKY: a row with names; right-click it on frame 5 > DUSK, 9 > SUNSET, 28 > DUSK, 33 > NIGHT, and NIGHT on frame 1
 - + LANE > TEXTSIZE: 1 on frame 9, 3 on frame 12, 3 on 28, 1 on 33: the title comes toward you and goes back
-- The beat: + LANE > HILLH: 30 on frame 14, 45 on 15, 30 on 17; drag a box over those keys on empty lane space, Ctrl+C, go to frame 18, Ctrl+V; frame 22, Ctrl+V: three jumps from one
+- The beat: + LANE > HILLH: 30 on frame 14, 45 on 15, 30 on 17; drag a box over those keys, starting on empty lane space, Ctrl+C, go to frame 18, Ctrl+V; frame 22, Ctrl+V: three jumps from one
 - Take one key and drag it a frame to the left: another rhythm; Ctrl+Z puts it back
 - Play with Num Enter; Num . shows it over the whole window; the arrow before the name closes all the lanes again
 - The last card: the same way for any code layer with many settings; key only what should change, leave the rest at one value
@@ -1901,7 +1901,7 @@ Notes for "Direct a scene on the X-sheet" (for the maker, not for the film):
 
 ### 7.07 A brush that moves
 
-Old: new   Manual: Ch. 9 "AnimBrush", "The AnimBrush pack"
+Old: new   Manual: Ch. 28 "AnimBrush", "The AnimBrush pack"
 You will learn: Pick up an animation|Stamp it on every frame|Out of step|Ready-made ones|Keep it in a bin
 Shows:
 - File > NEW ANIMATION..., 96x64 24 @12; Num 0; a dark castle wall on a layer that is the same on every frame
@@ -1919,7 +1919,7 @@ Next: Send it along a path|Clips that keep playing|Your brush drawer
 
 ### 7.08 Send it along a path
 
-Old: new   Manual: Ch. 9 "Move Brush", "AnimPaint"
+Old: new   Manual: Ch. 28 "Move Brush", "AnimPaint"
 You will learn: Move Brush|Start slow, end slow|Turn, grow and fade|A path you draw|Paint in real time
 Shows:
 - The castle animation from the last episode, a new layer, the bird from animbrush-pack in hand
@@ -1937,8 +1937,8 @@ Next: Clips that keep playing|One drawing that moves|Save it as a GIF
 
 ### 7.09 Clips that keep playing
 
-Old: new   Manual: Ch. 9 "Clip layers", "Sharing cels", "Editing a clip's cels"
-You will learn: Place a clip|Loop, back and forth, once|When it starts and ends|Change it at any time|Many from one source|Back to pixels
+Old: new   Manual: Ch. 28 "Clip layers", "Sharing cels", "Editing a clip's cels"
+You will learn: Place a clip|Loop, bounce or once|When it starts and ends|Change it at any time|Many from one source|Back to pixels
 Shows:
 - A pond scene, 24 frames; Num 0, Num 8; the fish AnimBrush in hand
 - ANIM > CLIP LAYER > PLACE ANIMBRUSH AS CLIP, click in the water: a new layer with a [C]; it plays to the end by itself
@@ -1955,8 +1955,8 @@ Next: One drawing that moves|Sound for your animation|A brush that moves
 
 ### 7.10 Sound for your animation
 
-Old: new   Manual: Ch. 9 "Sounds on a clip"; SHORTCUTS "Soundtrack", "Sound clips and tracks"
-You will learn: Add a sound|Put it on the right frame|Several tracks|A sound on a clip|Fade and pan|What goes into a file
+Old: new   Manual: Ch. 28 "Sounds on a clip"; SHORTCUTS "Soundtrack", "Sound clips and tracks"
+You will learn: Add a sound|Put it on its frame|Several tracks|A sound on a clip|Fade and pan|What goes into a file
 Shows:
 - Open SAMPLES/ANIMATION/bounce-ball.png (8 frames, 10 a second); Num 0, Num 8
 - ANIM > SOUNDTRACK..., bounce-tick.wav: a SOUND row with the wave; it ticks as the ball lands on frame 5
@@ -1973,7 +1973,7 @@ Next: The X-sheet|Clips that keep playing|Save it as a GIF
 
 ### 7.11 Save it as a GIF
 
-Old: EP32 (GIF)   Manual: Ch. 9 "The ANIM menu" (Export), Ch. 10 "Batch conversion", Ch. 27
+Old: EP32 (GIF)   Manual: Ch. 28 "The ANIM menu" (Export), Ch. 10 "Batch conversion", Ch. 27
 You will learn: An animated GIF|Bigger pixels|Only one part of it|Sharper colors: APNG|A sheet for a game|Frames from other files
 Shows:
 - Open the robot with the tags WALK and JUMP; Num Enter
@@ -2432,9 +2432,9 @@ Shows:
 - File > OPEN... SAMPLES/SYSTEMS/C64/WATERFALL.koa: DRAW opens such files too
 Result: One landscape on four machines, side by side
 Needs: a 320 x 200 landscape; a still of the C=64 program in an emulator; SAMPLES/SYSTEMS
-Next: Paint by a machine's rules|C=64 screens with PETSCII|EXPORT, one window for all
+Next: Paint by the rules of a machine|Commodore 64 screens with PETSCII|EXPORT, one window for all
 
-### 10.08 Paint by a machine's rules
+### 10.08 Paint by the rules of a machine
 
 Old: new   Manual: Ch. 10 "System rules and MAKE LEGAL"
 You will learn: A canvas with rules|Two colors in a cell|See the clashes|Make a picture legal|Turn the rules off

@@ -45,7 +45,7 @@ By Rick Christy ([grymmjack](https://github.com/grymmjack)) · [github.com/grymm
 8. **[Ch. 08  📐 Grid, Symmetry & Drawing Aids](MANUAL/08-grid-symmetry.md)**  
     4 grid geometries, 3 symmetry modes, angle snap, crosshair.
 9. **[Ch. 09  🪄 Custom Brushes & Drawer Panel](MANUAL/09-brushes-drawer.md)**  
-    Capture, transform, recolor, 30-slot drawer, dithering.
+    Capture, transform, recolor, 96-slot drawer, dithering.
 10. **[Ch. 10  💾 File I/O & Export](MANUAL/10-file-io.md)**  
     Open/save, the `.draw` format, 9 export formats, color cycling formats (QB64, GIF, LBM), sprite extraction.
 11. **[Ch. 11  🖥️ Canvas & View Controls](MANUAL/11-canvas-view.md)**  
@@ -83,6 +83,8 @@ By Rick Christy ([grymmjack](https://github.com/grymmjack)) · [github.com/grymm
     Shadows, glows, strokes and filters that leave the layer's pixels alone, styles, and layers drawn by shaders.
 27. **[Ch. 27  📤 EXPORT and the Machine Formats](MANUAL/27-export-machine-formats.md)**  
     One dialog for every file DRAW writes; Apple ][, IIGS, Mac and C=64 pictures, sprites and disks, with the color clashes marked.
+28. **[Ch. 28  🎞️ Animation](MANUAL/28-animation.md)**  
+    Frames, AnimBrush and Move Brush, clips, the X-sheet, keyframe lanes, recording and sound.
 
 </div>
 
@@ -123,7 +125,7 @@ You can read it cover-to-cover, jump to any chapter from the [Table of Contents]
 docs/
 ├── MANUAL.md            ← this cover + master TOC
 └── MANUAL/
-    ├── 01-introduction.md       … 27-export-machine-formats.md
+    ├── 01-introduction.md       … 28-animation.md
     ├── SCREENSHOTS.md   ← capture checklist for missing visuals
     └── images/          ← captured screenshots + placeholder.svg
 ```
