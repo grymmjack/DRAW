@@ -4,7 +4,7 @@ TITLE = '3.09 - The effect window'
 WHITE, BLACK, NAVY = 31, 0, 1
 TOP = (380, 84)
 SIDE = (1880, 760)
-LEARN = ['Read the preview', 'Set values, and set them back', 'Only a part of it: MIX', 'Save a preset', 'The same again, without a window']
+LEARN = ['Read the preview', 'Set it, and set it back', 'Only a part: MIX', 'Save a preset', 'The same again, at once']
 NEXT = ['Shadow, glow and other effects', 'Live effects, shadow and glow']
 COLORS = dict(R='#ff5555', D='#aa0000', W='#ffffff', N='#0000aa', Y='#ffff55', G='#ffaa00')
 ART = """

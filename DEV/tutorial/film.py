@@ -371,6 +371,27 @@ class Film:
             if p[:2] == ['LPPB', name]: return self._mid(tuple(map(int, p[2:6])), fx, fy)
         raise SystemExit(f'film: no {name} in LAYER PROPERTIES')
 
+    def effect(self, name):
+        """LAYER PROPERTIES > ADD: opens the list, wheels to this effect or saved style, clicks it."""
+        fx = ('PICK FILTER BLUR CHROMATIC CRT DISPLACE DISSOLVE EDGES EMBOSS FILM GLITCH GRADIENT-MAP HALFTONE HOLOGRAM HUE-SATURATION INVERT KALEIDOSCOPE MASK MIRROR OLD-SCREEN '
+              'PIXELATE POSTERIZE RIPPLE SHARPEN SNAP-TO-PALETTE SWIRL VIGNETTE WAVE STYLE BEVEL COLOR-OVERLAY DROP-SHADOW GLASS GRADIENT-OVERLAY INNER-GLOW INNER-SHADOW LONG-SHADOW '
+              'OUTER-GLOW REFLECTION STROKE').split()
+        styles = 'FILM-SUPER-8 GAME-TITLE NEON-SIGN OLD-TELEVISION PALETTE-GLOW STICKER'.split(); n = name.upper().replace(' ', '-')  # (the last ones of the list, by name)
+        self.click(self.props('ADD')); time.sleep(.8); x, y = self.props('ADD')
+        if n in fx:
+            i = fx.index(n); at = 15.5 + 12.8 * i + (5 if i == 33 else 10 if i > 33 else 0); turns = max(0, math.ceil((at - 150) / 80)); at -= 80 * turns
+        else: turns = 16; at = 188 - 12.8 * (len(styles) - 1 - styles.index(n))
+        self.move((x, y + 60 * self.k)); time.sleep(.3)
+        if turns: self.wheel(False, turns, .12); time.sleep(.4)
+        self.click((x - 10 * self.k, y + round(at * self.k))); time.sleep(.8)
+
+    def diamond(self, name):
+        """The diamond beside a setting of LAYER PROPERTIES (its key on this frame), and its state: 0 one value, 1 changes, 2 a key here."""
+        for l in open(self.dump, encoding='latin-1'):
+            p = l.split()
+            if p[:2] == ['LPPK', name]: return round(int(p[3]) * self.k), round(int(p[4]) * self.k)
+        raise SystemExit(f'film: no diamond {name}')
+
     def swatches(self, what):
         """SWATCHES: a number = that swatch (1 ...), 'set' = the name over them, 'gear', 'menu', or the start of a row in its open menu
         ('COLUMNS=16' = that chip of the row)."""

@@ -49,7 +49,7 @@ def film(d):
     d.say('A drag in the COLOR MIXER, and **every pixel** of that color goes with it.', at=q('HUE'), box=TOP)
     y = [q('HUE', .5, f) for f in (.05, .4, .75, .35)]; d.stroke(y, 5); d.wait(1.4)
     d.say('Not green? `Ctrl+Z` takes the whole change back, in *one* step.', box=TOP, tail=False); d.key('ctrl+z'); d.wait(1.6); d.key('ctrl+y'); d.wait(1.2)
-    d.say('The band of his hat needs a darker green. First a very dark one, two chips on: double-click it, and type.', at=d.chip(24), box=LOW); d.double_click(d.chip(24)); d.wait(1.6); d.click(d.win('HEX')); d.key('ctrl+a'); d.type('0c380c', 120); d.wait(.8); d.key('Return'); d.wait(1.2)
+    d.say('The band of his hat needs a darker green. First a very dark one, two chips on: double-click it, and type.', at=d.chip(24), box=LOW); d.double_click(d.chip(24)); d.wait(1.6); d.click(d.win('HEX')); d.key('ctrl+a'); d.type('0c380c', 120); d.wait(.8); d.click(d.win('OK')); d.wait(1.2)
     d.say('Then click the light one, and `Shift`+click the dark one. What lies between becomes a [ramp]{gold}, and the hat follows.', at=d.chip(RED), box=LOW);
     d.click(d.chip(RED)); d.wait(1); d.hold('Shift_L'); d.click(d.chip(24)); d.let_go('Shift_L'); d.wait(2.2)
     d.say('Drag a chip to another place. Skin beside the shirt: now they are easy to find.', at=d.chip(29), box=LOW); d.stroke([d.chip(29), d.chip(25)], 1.6); d.wait(1.8)

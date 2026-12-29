@@ -7,7 +7,8 @@
 #  - a layer's menu: BLEND MODE opens beside it, a letter and Enter pick a mode
 #  - its last row is DELETE; Esc closes the second menu, then the menu
 #  - the palette list: arrows pass over the headings and hold while the pointer
-#    rests on the list; a letter goes to a name; Enter loads it; Esc keeps it
+#    rests on the list; a letter goes to a name; Enter loads it; Esc keeps it; a held
+#    E does not switch to the Eraser
 #  - the Swatches menu: a letter lights a row, Enter on a box leaves it open
 #
 # Dump: LPMENUR row value y h checked x w lit level; LAYER; PALMENU; SWATM / SWATMI.
@@ -48,6 +49,12 @@ W=$PL_LIT; key Return; dk_settle; pm; [[ -z "$PL_X" ]] && pass "Enter picks and 
 popen; is "that palette is in use" "$PL_CUR" "$W"
 key Down; key Escape; dk_settle; pm; [[ -z "$PL_X" ]] && pass "Esc closes it" || fail "Esc left the list open"
 popen; is "... and changes nothing" "$PL_CUR" "$W"; key Escape; dk_settle
+
+# (E held longer than a tap is the Eraser on the canvas: not while a list has the keys)
+key b; dk_settle; T0=$(awk '$1=="PAINT" {print $3}' "$DK_DUMP"); popen
+raw_seq keydown e; wait_real 0.4 "E held in the list"; raw_seq keyup e; dk_settle; pm
+[[ "$PL_LIT" != "$PL_CUR" ]] && pass "E: a name that starts with E ($PL_LIT)" || fail "E in the list: still row $PL_LIT"
+is "... and the tool stays the Brush" "$(awk '$1=="PAINT" {print $3}' "$DK_DUMP")" "$T0"; key Escape; dk_settle
 
 # -- Swatches --
 sw_read; sw_geo

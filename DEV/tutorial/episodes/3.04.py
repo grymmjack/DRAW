@@ -47,5 +47,10 @@ def film(d):
     d.say('A click on the name: sets that come with DRAW, all the palettes, and yours.', at=w('set'), box=TOP); d.click(w('set')); d.wait(2.4); d.wheel(False, 6, .25); d.wait(1); d.key('Escape'); d.wait(.6)
     d.say('The cog: how many in a row, how big.', at=w('gear'), box=TOP); d.click(w('gear')); d.wait(1); d.click(w('COLUMNS=8')); d.wait(1); d.click(w('CELL=16')); d.wait(1); d.key('Escape'); d.wait(.8)
     d.say('Now a set of our own, out of this picture. The menu: NEW SET FROM IMAGE.', at=w('menu'), box=TOP); d.click(w('menu')); d.wait(1); d.click(w('NEW SET FROM IMAGE')); d.wait(2)
-    for l in open(d.dump, encoding='latin-1'):
-        if l.startswith('SWAT'): print(l.strip()[:120])
+    d.say('Eight colors, and it has the picture\'s name.', at=w('set'), box=TOP); d.wait(1.8)
+    d.say('One is missing. Take it anywhere, put the pointer on the panel, and press `Insert`.', at=w('grid'), box=TOP); d.click(d.chip(22)); d.wait(.6); d.move(w('grid')); d.wait(.4); d.key('Insert'); d.wait(1.6)
+    d.say('A click picks one, `Shift`+click all up to there.', at=w(2), box=TOP); d.click(w(2)); d.wait(.4); d.hold('Shift_L'); d.click(w(5)); d.let_go('Shift_L'); d.wait(1.4)
+    d.say('Menu > RAMP: from the first to the last in even steps.', at=w('menu'), box=TOP); d.click(w('menu')); d.wait(1); d.click(w('RAMP')); d.wait(1.8)
+    d.say('Drag them onto the strip: now the *palette* has them too.', at=d.chip(6), box=(380, 1000)); d.stroke([w(3), d.chip(6)], 1.6); d.wait(1.8)
+    d.say('The menu > SAVE AS: `.gpl`, `.ase`, `.aco`, `.hex` or a small `.png`, for any other program.', at=w('menu'), box=TOP); d.click(w('menu')); d.wait(2.4); d.key('Escape'); d.wait(.6)
+    d.say('One strip for the picture, and drawers full of colors beside it.', box=TOP, tail=False); d.move(p(110, 118)); d.wait(3)

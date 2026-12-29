@@ -54,4 +54,12 @@ def film(d):
     d.say('CLOUD: dots, so that you can look *inside*.', at=c('CLOUD'), box=TOP); d.click(c('CLOUD')); d.wait(.6); d.stroke([s(.3, .4), s(.7, .4)], 2, button=3); d.wait(.8); d.click(c('SOLID')); d.wait(.6)
     d.say('SLICE cuts it open. On the cut lie all colors that are *equally light*.', at=c('CUT'), box=TOP); d.click(c('SLICE')); d.wait(.6); d.stroke([c('CUT', .84), c('CUT', .5), c('CUT', .75)], 2.4); d.wait(1)
     d.stroke([s(.5, .3), s(.5, .6)], 1.4, button=3); d.wait(1)
-    d.say('probe', box=TOP, tail=False); d.wait(1)
+    d.say('Take four colors from this one cut, a flower each.', at=s(.4, .45), box=TOP)
+    for i, (u, v) in enumerate(((.36, .66), (.63, .58), (.6, .3), (.2, .45))):
+        with d.fast(2 if i else 1):
+            d.click(s(u, v)); d.wait(.6); d.key('f'); x, y = 16 + 27 * i, 52 - 8 * (i % 2)
+            for a, b in ((0, -9), (9, 0), (0, 9), (-9, 0)): d.click(p(x + a, y + b)); d.wait(.1)
+    d.wait(1.4)
+    d.say('Four hues, and none of them pushes itself forward. Is it true? `Ctrl+Alt+Shift+G` shows the picture in gray ...', box=TOP, tail=False); d.wait(.6); d.key('ctrl+alt+shift+g'); d.wait(2.4)
+    d.say('... and the four are nearly the *same* gray. The same keys again bring the color back.', box=TOP, tail=False); d.wait(1.6); d.key('ctrl+alt+shift+g'); d.wait(1.6)
+    d.say('Same lightness, other hue: the quiet way to a colorful picture.', box=TOP, tail=False); d.key('b'); d.move(p(64, 122)); d.wait(3)

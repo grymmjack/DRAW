@@ -35,19 +35,34 @@ def street():
     g.rectangle((0, 112, 191, 127), fill='#202028'); return im
 
 
+def word():
+    im = Image.new('RGBA', (192, 128)); g = ImageDraw.Draw(im)  # HERO, 4 pixels a dot
+    for i, rows in enumerate((('1001', '1001', '1111', '1001', '1001'), ('1111', '1000', '1110', '1000', '1111'), ('1110', '1001', '1110', '1010', '1001'), ('0110', '1001', '1001', '1001', '0110'))):
+        for y, r in enumerate(rows):
+            for x, c in enumerate(r):
+                if c == '1': g.rectangle((34 + i * 32 + x * 6, 40 + y * 6, 39 + i * 32 + x * 6, 45 + y * 6), fill='#ffffff')
+    return im
+
+
 def before(d):
-    d.picture(street(), 'street'); d.wait(.4)
+    d.layers(('STREET', street()), ('TITLE', word())); d.fit()
 
 
 def film(d):
     p = d.px; q = d.props
     d.move(p(96, 122))
     d.say('An effect from the EFFECTS menu changes pixels. A [live effect]{gold} does not: it lies over the layer, and you can always change it.', box=TOP, tail=False); d.wait(2.4)
-    d.key('t'); d.click(p(40, 60)); d.type('HERO', 120); d.key('Escape'); d.wait(.8)
     d.say('EFFECTS > LIVE EFFECTS.', box=TOP, tail=False); d.menu('effects', 'LIVE EFFECTS...'); d.wait(1.6)
+    d.say('ADD: a long list. STROKE puts an edge round the letters.', at=q('ADD'), box=TOP); d.effect('STROKE'); d.wait(1.6)
+    d.say('Another one: DROP SHADOW.', at=q('ADD'), box=TOP); d.effect('DROP SHADOW'); d.wait(1.8)
+    d.say('Each has its own eye ...', at=q('ON_1'), box=TOP); d.click(q('ON_1')); d.wait(1.2); d.click(q('ON_1')); d.wait(1)
+    d.say('... and settings that stay open for good. Change your mind next week.', box=TOP, tail=False)
     for l in open(d.dump, encoding='latin-1'):
-        if l.startswith('LPP'): print(l.strip()[:120])
-    d.click(q('ADD')); d.wait(1.4); d.say('ADD.', box=TOP, tail=False); d.wait(1)
-    print('----')
-    for l in open(d.dump, encoding='latin-1'):
-        if l.startswith('LPP'): print(l.strip()[:120])
+        if l.startswith(('LPPB', 'LPPV', 'LFXE')): print(l.strip()[:120])
+    d.wait(1)
+    d.say('It is still a *layer*: paint on it, and the new pixels have the edge and the shadow at once.', box=TOP, tail=False); d.key('b'); d.click(d.chip(WHITE)); d.key('bracketright', 5); d.stroke([p(36, 84), p(150, 84)], 1.4); d.wait(1.8); d.key('ctrl+z'); d.wait(.8)
+    d.say('Ready-made styles are at the end of the list. CLEAR, then NEON SIGN.', at=q('ADD'), box=TOP); d.click(q('CLEAR')); d.wait(1.2); d.effect('NEON SIGN'); d.wait(2.2)
+    d.say('OLD TELEVISION.', box=TOP, tail=False); d.click(q('CLEAR')); d.wait(.8); d.effect('OLD TELEVISION'); d.wait(2.2)
+    d.say('GAME TITLE.', box=TOP, tail=False); d.click(q('CLEAR')); d.wait(.8); d.effect('GAME TITLE'); d.wait(2.2)
+    d.say('SAVE STYLE keeps yours in the same list. APPLY makes it real pixels, when you are sure.', at=q('SAVE'), box=TOP); d.wait(2.6)
+    d.say('The letters never changed. Everything on them is an *idea* you can still take back.', box=TOP, tail=False); d.move(p(96, 122)); d.wait(3)

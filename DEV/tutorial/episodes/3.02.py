@@ -49,7 +49,7 @@ def film(d):
     for n, a, b in ((0, (16, 24), (111, 87)), (3, (16, 24), (47, 87)), (2, (48, 48), (111, 63)), (1, (26, 50), (37, 61))): d.click(d.chip(n)); d.stroke([p(*a), p(*b)], .9)
     d.wait(2)
     w = d.win
-    def color(back, code): d.right_click(d.swatch(back)); d.wait(1.2); d.click(w('HEX')); d.key('ctrl+a'); d.type(code, 40); d.wait(.4); d.key('Return'); d.wait(.6)
+    def color(back, code): d.right_click(d.swatch(back)); d.wait(1.2); d.click(w('HEX')); d.key('ctrl+a'); d.type(code, 40); d.wait(.4); d.click(w('OK')); d.wait(.8)
     with d.cut():
         d.hush(); d.new_image('128'); color(False, '000000'); d.key('l'); d.stroke([p(0, 64), p(127, 64)], .6); color(False, 'fe4746'); color(True, '4cff4d'); d.key('f'); d.wait(.4); d.click(d.bar(199)); d.wait(.4)
     d.say('A gradient has steps, too. Red to green, with BLEND on SRGB: *mud* in the middle.', at=d.bar(127), box=SIDE); d.click(d.bar(127)); d.wait(.6); d.stroke([p(4, 32), p(123, 32)], 1.6); d.wait(1.6)

@@ -39,7 +39,7 @@ def film(d):
     d.say('`Shift+Tab` ...', box=TOP, tail=False); d.key('shift+Tab'); d.wait(4)
     d.say('... and the water *falls*. The pixels stay where they are, only the [colors]{gold} run. Look at the strip.', at=d.chip(6), box=LOW); d.wait(4)
     d.say('`Shift+Tab` again stops it.', box=TOP, tail=False); d.key('shift+Tab'); d.wait(1.4)
-    with d.cut(): d.hush(); d.new_image('128'); d.right_click(d.swatch()); d.wait(1.2); d.click(d.win('HEX')); d.key('ctrl+a'); d.type('2f7fe0', 40); d.wait(.4); d.key('Return'); d.wait(.6); d.menu('palette', 'GENERATE OKLCH'); d.wait(1)
+    with d.cut(): d.hush(); d.new_image('128'); d.right_click(d.swatch()); d.wait(1.2); d.click(d.win('HEX')); d.key('ctrl+a'); d.type('2f7fe0', 40); d.wait(.4); d.click(d.win('OK')); d.wait(.8); d.menu('palette', 'GENERATE OKLCH'); d.wait(1)
     d.say('Your own. First a row of colors: a [ramp]{gold}, made as in the episode about ramps.', at=d.chip(4), box=LOW); d.wait(2)
     d.say('Rings, one color after the other: dark, lighter, light, and from the start again.', box=TOP, tail=False); d.key('shift+c')
     ring = lambda n: (d.click(d.chip(n % 8)), d.stroke([p(4 * n - 1, 4 * n - 1), p(128 - 4 * n, 128 - 4 * n)], .6))
