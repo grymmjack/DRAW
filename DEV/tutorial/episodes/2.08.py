@@ -29,7 +29,7 @@ K.....KKKK......
 
 def before(d):
     d.picture(Image.new('RGBA', (128, 128), '#ffffff'), 'paper'); d.key('ctrl+shift+n'); d.wait(.5)
-    d.menu('view', 'PANELS', 'PEN CONTROL'); d.wait(1); d.fit(); d.click(d.bar(26)); d.click(d.tool('cmd:958')); d.click(d.bar(24, .42)); d.click(d.chip(NAVY))
+    d.menu('view', 'PANELS', 'PEN CONTROL'); d.wait(1); d.fit(); d.click(d.bar(26)); d.click(d.tool('cmd:958')); d.key(']', 3, .1); d.click(d.chip(NAVY))
 
 
 def film(d):

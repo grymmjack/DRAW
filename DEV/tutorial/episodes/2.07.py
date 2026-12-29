@@ -70,6 +70,7 @@ def film(d):
     d.say('MOUSE LINES is for you, if you draw with a mouse.', box=LOW, tail=False); d.pen_preset('Mouse Lines'); d.wait(1.2)
     with d.cut(): d.hush(); d.key('ctrl+z', 5, .3); d.click(d.layer('SKETCH', 'eye')); d.click(d.layer('INK')); d.click(d.chip(BLACK)); d.move(p(64, 110))
     d.say('What is it good for? *Ink*. The rough sketch is a layer of its own, the ink goes on another one.', box=TOP, tail=False); d.wait(1.8)
+    d.say('A small drawing wants a *short* string: AMOUNT down.', at=d.pen(12, .1), box=LOW); d.click(d.pen(12, .08)); d.wait(.6)
     d.stroke([p(*q) for q in shaky(curve(HEAD), .5)], 6); d.wait(.4)
     for x in (50, 78): d.stroke([p(x + 5 * math.cos(t / 4), 60 + 6 * math.sin(t / 4)) for t in range(28)], 1.1)
     d.stroke([p(*q) for q in curve([(56, 74), (60, 79), (64, 74), (68, 79), (72, 74)])], 1.2); d.wait(.6)

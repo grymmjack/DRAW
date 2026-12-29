@@ -41,7 +41,7 @@ def film(d):
     d.say('The *Move* tool takes a guide elsewhere ...', box=SIDE, tail=False); d.key('v'); d.stroke([p(39.5, 90), p(80, 90)], 1); d.wait(.8)
     d.say('... and back onto the ruler, when you do not need it any more.', box=SIDE, tail=False); x, y = map(int, d.state('RULER')[:2]); d.stroke([p(79.5, 90), ((x + 4) * d.k, p(0, 90)[1])], 1); d.wait(1)
     d.say('AT EQUAL PARTS divides the canvas for you: `4 x 4`.', box=TOP, tail=False); ask('AT EQUAL', '4 x 4'); d.wait(1.2)
-    d.say('Or say the places. For our page: a margin, two boxes, a gap in the middle.', box=TOP, tail=False); G('DELETE ALL'); d.wait(.6); ask('NEW GUIDE', 'x 6, 61, 67, 122, y 6, 61, 67, 122'); d.wait(1.2)
+    d.say('Or say the places. For our page: a margin, two boxes, a gap in the middle.', box=TOP, tail=False); G('DELETE ALL'); d.wait(.6); ask('NEW GUIDE', 'x 6, 61, 67, 122, y 6, y 61, y 67, y 122'); d.wait(1.2)
 
     d.say('`Shift+R`. Drag from *about* here to *about* there: the box jumps to the guides.', box=SIDE, tail=False); d.key('Shift_L+r'); d.click(d.chip(WHITE)); d.stroke([p(7, 7), p(59, 59)], 1.2); d.wait(.8)
     d.stroke([p(68, 7), p(120, 60)], .9); d.wait(.3); d.stroke([p(7, 68), p(120, 120)], .9); d.wait(1)

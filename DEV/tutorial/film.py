@@ -39,6 +39,8 @@ TRACK = 44  # a slider's in Tool Options: SELBAR_TRACK_W
 HISTORY = 14  # DP_HISTORY
 
 
+RETOUCH = next(l for l in open(os.path.join(ROOT, 'TOOLS/RETOUCH.BI')) if 'RTCH_BAR_KEYS' in l).split('"')[1].split()
+
 class Film:
     """What an episode can do. Places are (x, y) on the screen; get them from px(), tool(), chip() ..."""
 
@@ -87,7 +89,9 @@ class Film:
         x, y, w, h = map(int, box); return (round((x + w * fx) * self.k), round((y + h * fy) * self.k))
 
     def bar(self, n, at=None):
-        """Control n of Tool Options (the numbers: SBC_ in GUI/SEL-BAR.BI): its middle, or at = 0 .. 1 of a slider's track."""
+        """Control n of Tool Options (the numbers: SBC_ in GUI/SEL-BAR.BI): its middle, or at = 0 .. 1 of a slider's track.
+        The retouch tools: the two letters of RTCH_BAR_KEYS (TOOLS/RETOUCH.BI)."""
+        if isinstance(n, str): n = 320 + RETOUCH.index(n)
         for l in open(self.dump, encoding='latin-1'):
             p = l.split()
             if p[:2] == ['SELBARC', str(n)]: x, y, w, tx = map(int, p[2:6]); break
@@ -298,6 +302,12 @@ class Film:
         else: nx, ny = (l[9] if what[-1] == '-' else l[10]) + l[11] / 2, l[1 + ('w', 'h', 'gutter', 'margin', 'fps', 'hold').index(what[:-1])]
         return round((x + nx * sc / 100) * self.k), round((y + (ny + l[8] / 2) * sc / 100) * self.k)
 
+    def found(self):
+        """The Pixel Art Analyzer's picked place: x1, y1, x2, y2."""
+        for l in open(self.dump + '.artw', encoding='latin-1'):
+            if l.startswith('ARTWX '): return list(map(int, l.split()[5:9]))
+        raise SystemExit('film: the analyzer is not open')
+
     def text_bar(self, what='font'):
         """The FONT or the 'size' button of the Text bar."""
         t = list(map(int, self.state('TEXTBAR'))); return self._surf(9, t[6] + (t[7] / 2 if what == 'font' else t[7] + 14), t[9] + 6)
@@ -339,10 +349,19 @@ class Film:
 
     def open(self, path):
         """File > Open: the first file of its folder; what was drawn is not kept."""
-        self.key('alt+o' if path.endswith('.draw') else 'ctrl+o'); time.sleep(1); self._dont_save()
+        self.key('alt+o' if path.endswith('.draw') else 'ctrl+o'); time.sleep(1); self._dont_save(); self.file_window()
         self.key('ctrl+l'); time.sleep(.4); subprocess.run(['xdotool', 'type', '--delay', '12', os.path.dirname(path)], env=self.env, check=True); time.sleep(.3)
         for k in ('Return', 'Home', 'Return'): self.key(k); time.sleep(.6)
         time.sleep(1); self._dont_save()
+
+    def file_window(self):
+        """Waits until OPEN or SAVE AS is there (a busy machine takes a while)."""
+        for _ in range(100):
+            try:
+                if open(self.dump + '.flw', encoding='latin-1').readline().split()[1:2] == ['1']: break
+            except OSError: pass
+            time.sleep(.1)
+        time.sleep(.8)
 
     def open_one(self, path):
         """A file of DRAW's own (SAMPLES/...): a copy of it, alone in a folder."""

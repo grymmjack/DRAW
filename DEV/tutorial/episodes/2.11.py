@@ -38,7 +38,7 @@ def film(d):
     d.say('`F7` turns it on: a line down the middle.', box=TOP, tail=False); d.key('F7'); d.wait(1.4)
     d.say('Half a mask, with the Brush. The other half draws itself.', box=SIDE, tail=False); d.click(d.chip(GOLD))
     S([(64, 14), (44, 16), (26, 28), (18, 50), (22, 78), (38, 100), (64, 114)], 2.4); d.click(d.chip(WHITE)); S(arc(44, 54, 11, 7, 0, 360, 24), 1.4); d.click(d.chip(RED)); S([(30, 38), (40, 34), (54, 40)], .7); S([(48, 90), (56, 95), (64, 96)], .7); S([(64, 58), (58, 74), (64, 76)], .7); d.wait(1.2)
-    with d.cut(): d.hush(); d.new_image('128'); d.key('b'); d.move(p(64, 40))
+    with d.cut(): d.hush(); d.new_image('128'); d.key('b'); d.key('F7'); d.move(p(64, 40))
     d.say('`F7` again: *four* copies. Once more: **eight**.', box=TOP, tail=False); d.key('F7'); d.wait(1); d.click(d.chip(BLUE)); d.key('F7'); d.wait(1.2)
     d.say('One curve from the middle outward ...', box=SIDE, tail=False); S([(64, 64), (70, 50), (69, 36), (64, 22)], 1.6); d.wait(1)
     d.say('... and there is a flower. Every line from now on counts eight times.', box=SIDE, tail=False); d.click(d.chip(PALE)); S([(76, 40), (86, 32), (96, 18)], 1); d.click(d.chip(RED)); S(arc(84, 22, 5, 5, 0, 360, 16), 1); d.wait(.8)
