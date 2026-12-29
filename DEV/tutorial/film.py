@@ -14,7 +14,7 @@ for what d can do and episodes/ for examples. LEARN = [...] and NEXT = [...] wit
 sprite, its letters) give it a first screen WHAT YOU WILL LEARN and a last one WHAT'S NEXT (cards.py),
 shown in DRAW's own full screen view.
 
-Needs: Xvfb, openbox, xdotool, ffmpeg, uv (python-xlib, pillow).
+Needs: Xvfb, openbox, xdotool, ffmpeg, scrot, xclip, python-xlib and pillow (or uv, which gets the two).
   DRAW_BIN=./DRAW.run   which DRAW (in the repo's folder, where its ASSETS are)
   FILM_KEEP=1           keep the profile and print where it is
   FILM_REHEARSE=1       play it without a video: a sheet with the screen at the end of each bubble, its words
@@ -157,11 +157,15 @@ class Film:
         subprocess.run(['xclip', '-selection', 'clipboard', '-t', 'image/png', '-i', p], env=self.env, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def layers(self, *named):
-        """layers(('WALL', image), ('HERO', image)): a document of these layers, the first one the lowest (for with d.cut())."""
-        for i, (name, img) in enumerate(named):
-            if i == 0: self.picture(img, name.lower())
+        """layers(('WALL', image), ('HERO', image)): a document of these layers, the first one the lowest (for with d.cut()).
+        A tile of NEW IMAGE as the first one ('128', ('WALL', image) ...): a new document, one without a name."""
+        new = isinstance(named[0], str)
+        if new: self.new_image(named[0])
+        for i, (name, img) in enumerate(named[new:]):
+            if i == 0 and not new: self.picture(img, name.lower())
             else: self.clipboard(img); self.key('ctrl+shift+v'); time.sleep(1.5)
             self.rename('', name)
+        if new: self.click(self.layer('BACKGROUND')); self.key('ctrl+shift+Delete'); time.sleep(.5); self.click(self.layer(named[-1][0]))
         self.key('b')
 
     def step(self, name, last=False):
@@ -199,8 +203,11 @@ class Film:
 
     def picture(self, img, name='picture'):
         """Opens a picture made with pillow, as if it had been drawn before (for with d.cut())."""
-        at = os.path.join(self.home, name); os.makedirs(at, exist_ok=True); img.save(os.path.join(at, name + '.png')); self.open(os.path.join(at, name + '.png'))
-        self.double_click(self.tool('hand')); time.sleep(.4); self.key('b')  # (all of it between the panels)
+        at = os.path.join(self.home, name); os.makedirs(at, exist_ok=True); img.save(os.path.join(at, name + '.png')); self.open(os.path.join(at, name + '.png')); self.fit()
+
+    def fit(self):
+        """All of the picture between the panels (a double-click on the Hand), the Brush in hand."""
+        self.double_click(self.tool('hand')); time.sleep(.4); self.key('b')
 
     def organizer(self, n, row=.5):
         """Widget n of the Organizer (0 ...), row = how far down in it."""
@@ -464,12 +471,12 @@ def bubbles_into(path, d):
 def look_sheet(d, path):
     """The rehearsal's screens, three in a row, each with its bubble's words."""
     from PIL import Image, ImageDraw, ImageFont
-    w, h, low = 960, 540, 66; n = len(d.bubbles); font = ImageFont.load_default(19)
+    w, h, low = 960, 540, 84; n = len(d.bubbles); font = ImageFont.truetype(os.path.join(ROOT, 'ASSETS/FONTS/RETRO/unscii-8.ttf'), 16)
     sheet = Image.new('RGB', (3 * w + 20, -(-n // 3) * (h + low)), '#222222'); draw = ImageDraw.Draw(sheet)
     for i, b in enumerate(d.bubbles):
         x, y = i % 3 * (w + 10), i // 3 * (h + low); at = f'{d.home}/look-{i + 1:02}.png'
         if os.path.exists(at): sheet.paste(Image.open(at).convert('RGB').resize((w, h), Image.LANCZOS), (x, y))
-        draw.multiline_text((x + 6, y + h + 4), f'{i + 1}. ' + '\n'.join(wrap(b[1], 88)), fill='#ffec8b', font=font)
+        draw.multiline_text((x + 6, y + h + 4), f'{i + 1}. ' + '\n'.join(wrap(b[1], 56)), fill='#ffec8b', font=font)
     sheet.save(path); print('film: rehearsed,', path)
 
 

@@ -48,7 +48,7 @@ def film(d):
     d.say('A whole butterfly, from one wing.', box=SIDE, tail=False); d.wait(1.8)
 
     d.say('Without a selection the keys work on the *layer* you are on. `End`: upside down. Again: back.', box=SIDE, tail=False); d.key('End'); d.wait(1.4); d.key('End'); d.wait(.8)
-    d.say('All layers together: `Ctrl`+click the rows, then `H` or `End`.', at=d.layer('wing'), box=(1180, 420)); d.hold('Control_L'); d.click(d.layer('wing')); d.let_go('Control_L'); d.wait(.5); d.key('End'); d.wait(1.4); d.key('End'); d.wait(.8)
+    d.say('All layers together: `Ctrl`+click the rows, then `H` or `End`.', at=d.layer('LAYER 1'), box=(1180, 420)); d.hold('Control_L'); d.click(d.layer('LAYER 1')); d.let_go('Control_L'); d.wait(.5); d.key('End'); d.wait(1.4); d.key('End'); d.wait(.8)
     d.say('`Ctrl+Alt+E` makes one layer of the two.', box=SIDE, tail=False); d.key("ctrl+alt+e"); d.wait(1.2)
     d.say('`>` turns it to the right by 90 degrees, `<` to the left.', box=SIDE, tail=False); d.key('greater', 2, 1); d.key('less', 2, 1); d.wait(.6)
     d.say('`PgDn`: half the size. `PgUp`: twice the size, every pixel becomes 2 x 2.', box=SIDE, tail=False); d.key('Next'); d.wait(1.6); d.key('Prior'); d.wait(1.8)
