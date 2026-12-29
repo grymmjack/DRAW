@@ -26,7 +26,7 @@ KKKKKKKKKKKKKKKK
 
 
 def before(d):
-    d.open_one('SAMPLES/Animals on Layers.png')
+    d.open_one('SAMPLES/Ship.png'); d.hold('z'); d.key('5'); d.let_go('z'); d.key('b')
 
 
 def film(d):
