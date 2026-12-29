@@ -39,7 +39,7 @@ def robot():
 
 
 def before(d):
-    d.layers(('HOUSE', scene()), ('ROBOT', robot())); d.click(d.layer('HOUSE'))
+    d.layers(('HOUSE', scene()), ('ROBOT', robot())); d.click(d.layer('HOUSE')); d.key('ctrl+d')
 
 
 def film(d):
@@ -53,11 +53,12 @@ def film(d):
     for q in ((72, 104), (72, 114), (56, 114), (56, 104)): d.move(p(*q)); d.hold('Shift_L'); d.right_click(p(*q)); d.let_go('Shift_L')
     d.wait(.5)
     d.say('**5.** `?`, and any command by its name.', box=TOP, tail=False); d.key('question'); d.wait(.8); d.type('toggle grid'); d.wait(1.2); d.key('Return'); d.wait(1.2); d.key("'"); d.wait(.4)
-    d.say('**6.** The lock of a layer, and a huge brush: a new color in one stroke.', at=d.layer('ROBOT', 'lock'), box=(1180, 420)); d.click(d.layer('ROBOT')); d.click(d.layer('ROBOT', 'lock')); d.click(d.chip(GOLD)); d.key(']', 9, .06); d.stroke([p(84, 84), p(96, 84), p(84, 92), p(96, 92)], 1.2); d.wait(.8)
+    d.say('**6.** The lock of a layer, and a huge brush: a new color in one stroke.', at=d.layer('ROBOT', 'lock'), box=(1180, 420)); d.click(d.layer('ROBOT')); d.click(d.layer('ROBOT', 'lock')); d.click(d.chip(GOLD)); d.key(']', 9, .06); d.stroke([p(84, 90), p(96, 90), p(84, 95), p(96, 95)], 1.2); d.wait(.8)
     d.click(d.layer('HOUSE'))
     d.say('**7.** __Hold__ `Space` while you drag a shape: it *moves*. Let go, and it grows again.', box=SIDE, tail=False); d.key('Shift_L+c'); d.click(d.chip(WHITE)); pts = [p(70, 14), p(84, 22)]
     d.move(pts[0]); d._button(1, True); d.glide([pts[0], pts[1]], .7); d.hold('space'); d.glide([pts[1], p(100, 24)], .9); d.let_go('space'); d.glide([p(100, 24), p(112, 30)], .7); d._button(1, False); d.wait(.6)
-    d.say('**8.** Number boxes can count: `6*4+1`.', at=d.bar(1), box=(700, 300)); d.key('b'); d.double_click(d.bar(1, .5)); d.wait(.4); d.key('ctrl+a'); d.type('6*4+1', 200); d.wait(.5); d.key('Return'); d.wait(1)
+    d.key('b'); d.wait(.4)
+    d.say('**8.** Number boxes can count: double-click one and type `6*4+1`.', at=d.bar(24, 1.3), box=(700, 300)); d.double_click(d.bar(24, 1.3)); d.wait(.4); d.key('ctrl+a'); d.type('6*4+1', 200); d.wait(.5); d.key('Return'); d.wait(1)
     d.say('**9.** `Ctrl+Shift+C` copies what you *see*, all layers together. `Ctrl+V` puts it down as one.', box=SIDE, tail=False); d.key('ctrl+shift+c'); d.wait(.6); d.key('ctrl+v'); d.wait(1.8); d.key('ctrl+z'); d.wait(.4)
     d.say('**10.** A `.draw` file is a PNG inside. Name a copy `.png`, and every program shows it.', box=SIDE, tail=False); d.wait(2.2)
     d.say('That was the first playlist. Now draw something!', box=TOP, tail=False); d.move(p(70, 60)); d.wait(3)

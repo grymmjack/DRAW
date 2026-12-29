@@ -49,5 +49,5 @@ def film(d):
     d.say('And this one ... `Up` opens the mouth.', at=b(71), box=TOP); d.click(b(71)); d.click(b(77)); d.click(d.chip(GOLD)); shape((74, 66), (83, 75), keys=(('Up', 2),)); d.wait(.6)
     d.key('b'); d.click(d.chip(WHITE)); d.key(']', 2, .1)
     for x in (94, 102, 110): d.click(p(x, 66))
-    d.say('A star on top, and `Space` to push it to its place before you let go.', box=SIDE, tail=False); d.key('s'); d.click(b(66)); d.click(d.chip(RED)); shape((40, 34), (50, 40), keys=(('Left', 11),), carry=(74, 40)); d.wait(1)
+    d.say('A star on top, and `Space` to push it to its place before you let go.', box=SIDE, tail=False); d.key('s'); d.click(b(66)); d.click(d.chip(RED)); shape((40, 38), (53, 51), keys=(('Down', 1),), carry=(77, 48)); d.wait(1)
     d.say('Drag, keys, let go. If you forget which key: every option is in Tool Options as well.', box=SIDE, tail=False); d.move(p(112, 86)); d.wait(3)

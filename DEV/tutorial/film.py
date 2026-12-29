@@ -101,6 +101,18 @@ class Film:
             if p[:2] == ['PSURF', str(panel)]: s, ox, oy = float(p[3]) / self.k, int(p[4]), int(p[5]); x, y = ox + (x - ox) * s, oy + (y - oy) * s
         return round(x * self.k), round(y * self.k)
 
+    def bin(self, n):
+        """Bin n (1 ...) of the Drawer."""
+        f = list(map(int, self.state('DRAWERL')[:12])); cols = f[0]; x, y, w, h, gx, gy = f[6:12]; n -= 1
+        return round((x + n % cols * (w + gx) + w / 2) * self.k), round((y + n // cols * (h + gy) + h / 2) * self.k)
+
+    def adjust(self, handle):
+        """A handle of FILL ADJUST's box: 1 the middle, 2 / 3 its sides, 4 the far corner, 5 the round one."""
+        for l in open(self.dump, encoding='latin-1'):
+            p = l.split()
+            if p[:2] == ['FILLADJH', str(handle)]: return round(float(p[2]) * self.k), round(float(p[3]) * self.k)
+        raise SystemExit('film: no box to adjust the fill')
+
     def clear_chip(self):
         """The transparent color in the status bar."""
         x, y = map(int, self.state('STCHIP')[:2]); return (round((x + 4) * self.k), round((y + 4) * self.k))
@@ -289,6 +301,27 @@ class Film:
     def text_bar(self, what='font'):
         """The FONT or the 'size' button of the Text bar."""
         t = list(map(int, self.state('TEXTBAR'))); return self._surf(9, t[6] + (t[7] / 2 if what == 'font' else t[7] + 14), t[9] + 6)
+
+    def pen(self, ctl, at=None, of=0):
+        """Control ctl of the PEN CONTROL panel (PENP_CTL_ in GUI/PEN-PANEL.BI: 24 the tabs, 10 SMOOTH POSITION, 11 its modes, 12 AMOUNT,
+        25 the MOUSE modes, 32 / 33 TAPER ...): its left end (a box), at = 0 .. 1 of a slider, or part at (0 ...) of its of parts."""
+        l = [x.split() for x in open(self.dump, encoding='latin-1') if x.startswith(('PENPL ', 'PENPC ', 'PENPT ', 'WIN pen '))]
+        pw, ph = next((int(x[2]), int(x[3])) for x in l if x[0] == 'PENPL'); wx, wy, ww, wh = next(tuple(map(int, x[2:6])) for x in l if x[0] == 'WIN')
+        c = next((list(map(int, x[2:7])) for x in l if x[0] == 'PENPC' and x[1] == str(ctl)), None); t = next(x for x in l if x[0] == 'PENPT')
+        if not c: raise SystemExit(f'film: no control {ctl} in PEN CONTROL')
+        x0, x1, y, tx0, tx1 = c; nx, ny = x0 + 3, y + 4
+        if of: x0 += 0 if ctl in (24, 25) else int(t[-2]) - int(t[-1]); nx, ny = x0 + (x1 - x0 + 1) * (2 * at + 1) / (2 * of), y + 3
+        elif at is not None: nx = tx0 + at * (tx1 - tx0)
+        return round((wx + nx * ww / pw) * self.k), round((wy + ny * wh / ph) * self.k)
+
+    def pen_preset(self, name):
+        """A preset of PEN CONTROL: a right-click on the panel, its row."""
+        names = sorted((f[:-4] for f in os.listdir(os.path.join(ROOT, 'ASSETS/PRESETS/PEN')) if f.endswith('.pen')), key=str.lower)
+        x, y = self.pen(24, 0, 4); self.right_click((x, y + 60 * self.k)); time.sleep(.8)
+        for l in open(self.dump, encoding='latin-1'):
+            r = l.split()
+            if r[:1] == ['DMENUR'] and r[2] == str(101 + names.index(name)): self.click(((int(r[6]) + 30) * self.k, (int(r[3]) + 5) * self.k)); return
+        raise SystemExit(f'film: no preset {name}')
 
     def win(self, name, fx=.5, fy=.5):
         """A control of an open window by its name in the window's dump (OK, TO, ROW0, DITHER ...): effect windows, EXPORT,

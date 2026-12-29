@@ -37,7 +37,7 @@ def film(d):
     d.say('KIND: the die. A drag makes one of wire.', at=b(72), box=TOP); d.click(b(72)); d.wait(.4); d.click(d.chip(WHITE)); shape((10, 60), (50, 100)); d.wait(.8)
     d.say('The *right* button makes it **solid**, in the background color. So a right-click on a red first.', at=d.chip(RED), box=(380, 1000)); d.click(d.chip(RED), 3); d.wait(.4); shape((66, 60), (106, 100), button=3); d.wait(1); d.key('ctrl+z', 2, .4)
     d.say('Do not let go yet. The keys `4` `6` `8` `0` `1` `2` `3` are D4, D6, D8, D10, D12, D20 and D30.', box=SIDE, tail=False); shape((34, 34), (94, 94), button=3, tap=('4', '8', '0', '1', '2', '3', '6')); d.wait(.8); d.key('ctrl+z'); d.wait(.4)
-    d.say('`Left` and `Right` turn it, the *wheel* tilts it.', box=SIDE, tail=False); d.move(p(34, 34)); d._button(3, True); d.glide([p(34, 34), p(94, 94)], 1); d.key('Right', 6, .12); d.key('Left', 3, .12); d.wheel(True, 4, .2); d.wait(.4); d._button(3, False); d.wait(.8); d.key('ctrl+z'); d.wait(.4)
+    d.say('`Left` and `Right` turn it, the *wheel* tilts it.', box=SIDE, tail=False); d.move(p(34, 34)); d._button(3, True); d.glide([p(34, 34), p(94, 94)], 1); d.key('Right', 6, .12); d.key('Left', 3, .12); d.wheel(True, 4, .2); d.wheel(False, 4, .2); d.wait(.4); d._button(3, False); d.wait(.8); d.key('ctrl+z'); d.wait(.4)
     d.say('LIGHT: where it comes from. The faces get other shades.', at=b(106, .5), box=TOP); d.stroke([b(106, .5), b(106, .2)], .8); d.wait(.4); shape((34, 34), (94, 94), button=3); d.wait(1.2); d.key('ctrl+z'); d.wait(.4)
 
     d.say('So, the picture. A D6, a D20 and a D12, each in its color.', box=SIDE, tail=False)
