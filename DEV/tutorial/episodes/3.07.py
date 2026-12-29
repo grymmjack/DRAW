@@ -29,10 +29,7 @@ AABBAACCAABBAACC""".split()
 
 
 def before(d):
-    from film import ROOT
-    at = d.home + '/cycling'; os.makedirs(at)
-    for n in ('waterfall', 'fire', 'new-year', 'snake'): shutil.copy(f'{ROOT}/SAMPLES/COLOR CYCLING/{n}.draw', at)
-    d.open(at + '/waterfall.draw'); d.fit()
+    d.open_one('SAMPLES/COLOR CYCLING/waterfall.draw'); d.fit()
 
 
 def film(d):
@@ -42,7 +39,7 @@ def film(d):
     d.say('`Shift+Tab` ...', box=TOP, tail=False); d.key('shift+Tab'); d.wait(4)
     d.say('... and the water *falls*. The pixels stay where they are, only the [colors]{gold} run. Look at the strip.', at=d.chip(6), box=LOW); d.wait(4)
     d.say('`Shift+Tab` again stops it.', box=TOP, tail=False); d.key('shift+Tab'); d.wait(1.4)
-    with d.cut(): d.hush(); d.new_image('128'); d.click(d.chip(3)); d.menu('palette', 'GENERATE OKLCH'); d.wait(1)
+    with d.cut(): d.hush(); d.new_image('128'); d.right_click(d.swatch()); d.wait(1.2); d.click(d.win('HEX')); d.key('ctrl+a'); d.type('2f7fe0', 40); d.wait(.4); d.key('Return'); d.wait(.6); d.menu('palette', 'GENERATE OKLCH'); d.wait(1)
     d.say('Your own. First a row of colors: a [ramp]{gold}, made as in the episode about ramps.', at=d.chip(4), box=LOW); d.wait(2)
     d.say('Rings, one color after the other: dark, lighter, light, and from the start again.', box=TOP, tail=False); d.key('shift+c')
     ring = lambda n: (d.click(d.chip(n % 8)), d.stroke([p(4 * n - 1, 4 * n - 1), p(128 - 4 * n, 128 - 4 * n)], .6))
@@ -58,5 +55,5 @@ def film(d):
     d.say('Only a color of the range runs. A mixed one, from a soft brush, stands still.', box=TOP, tail=False); d.wait(2.4)
     d.say('To show it to others: FILE > COLOR CYCLING > EXPORT ANIMATED GIF OF THE CYCLE.', box=TOP, tail=False); d.menu('file', 'COLOR CYCLING', 'EXPORT ANIMATED GIF'); d.file_window(); d.key('ctrl+a'); d.type(d.home + '/ripples', 12); d.key('Return'); d.wait(2.4); d.key('Escape'); d.wait(.6)
     for n, t in (('fire', 'More of them in SAMPLES > COLOR CYCLING: fire ...'), ('new-year', '... rockets over a city ...'), ('snake', '... and a snake. Each is **one** picture.')):
-        with d.cut(): d.hush(); d.open(d.home + '/cycling/' + n + '.draw'); d.fit(); d.move((1880, 1000)); d.key('shift+Tab'); d.wait(.6)
+        with d.cut(): d.hush(); d.open_one(f'SAMPLES/COLOR CYCLING/{n}.draw'); d.fit(); d.move((1880, 1000)); d.key('shift+Tab'); d.wait(.6)
         d.say(t, box=TOP, tail=False); d.wait(4)
