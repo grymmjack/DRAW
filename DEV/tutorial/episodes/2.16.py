@@ -42,8 +42,8 @@ def film(d):
     d.say('Two apples, as flat as paper. Light and shade make them round.', box=SIDE, tail=False); d.wait(1.8)
     d.say('DODGE makes *lighter*. KEEPS GOING: the longer you rub, the more.', box=TOP, tail=False); d.click(b('U1')); d.wait(.4); S([(16, 52), (28, 46), (18, 60), (26, 54), (20, 50), (26, 48)], 2.4); d.wait(.8)
     d.say('The __right__ button makes *darker*: the side away from the light.', box=SIDE, tail=False); S([(54, 60), (52, 78), (38, 90), (22, 91), (40, 88), (53, 76), (55, 64)], 3, button=3); d.wait(1.2)
-    d.say('Soft, but full of new colors. For pixel art: COLORS, PALETTE ONLY.', at=b('C1'), box=TOP); d.click(b('C1')); d.wait(1)
-    d.say('The same two strokes, and nothing that is not in your palette.', box=SIDE, tail=False); S([(80, 52), (92, 46), (82, 60), (90, 54), (84, 50), (90, 48)], 2.4); S([(118, 60), (116, 78), (102, 90), (86, 91), (104, 88), (117, 76), (119, 64)], 3, button=3); d.wait(1.6)
+    d.say('Soft, but full of new colors. For pixel art: PALETTE ONLY, ONCE A STROKE, and strong.', at=b('C1'), box=TOP); d.click(b('C1')); d.wait(.6); d.click(b('U0')); d.wait(.4); d.click(b('ST', .62)); d.wait(.8)
+    d.say('The same two strokes: clean bands, and nothing that is not in your palette.', box=SIDE, tail=False); S([(80, 52), (92, 46), (82, 60), (90, 54), (84, 50), (90, 48)], 2.4); S([(118, 60), (116, 78), (102, 90), (86, 91), (104, 88), (117, 76), (119, 64)], 3, button=3); d.move(p(64, 114)); d.wait(1.6)
     with d.cut():
         d.hush(); d.click(b('C0')); d.click(b('U0')); d.picture(Image.open(ROOT + '/SAMPLES/COLOR-TEST/PHOTOS/FOOD-VEGETABLES.jpg').convert('RGBA').resize((320, 180), Image.LANCZOS), 'market'); d.menu('tools', 'RETOUCH', 'BLUR'); d.wait(.4); d.click(b('RA', .3)); d.click(b('ST', .98)); d.move(p(160, 150))
     d.say('In a photo: BLUR takes the eye off what is not important. The wall, the street.', box=TOP, tail=False); d.wait(.6)

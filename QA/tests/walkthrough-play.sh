@@ -36,6 +36,7 @@ ctrl_scroll_up "$DX" "$DY"; corner "live-wheel"; assert_regions_differ "$none" "
 key ctrl+alt+w; aw_wait WALK_RECORD; is "SHOW LIVE = ALL" "$(aw_v LIVE)" 3; aw_click OK; wait_for 0.6 "it records"
 key b; wait_for 0.4 "B"; drag $(( DX - 40 )) $(( DY - 10 )) $(( DX + 40 )) "$DY"; wait_for 0.5 "a stroke"
 key ctrl+z; wait_for 0.6 "undone"; wait_real 1.8 "read"; ctrl_scroll_up "$DX" "$DY"; wait_for 0.4 "a larger brush"; ctrl_scroll_down "$DX" "$DY"; wait_for 0.4 "a smaller one"; click "$DX" "$DY"; wait_for 0.5 "a dab"; wait_real 1.8 "nothing shows"
+key F7; wait_real 1.8 "symmetry on"; key F8; wait_real 1.8 "and off"
 
 info "--- 2. STOP opens it"
 key ctrl+alt+w; aw_wait WALKTHROUGH; snap_region 0 0 "$VP_W" "$VP_H" "walk-playing"
@@ -60,6 +61,9 @@ x0=$X_X; aw_click P_X_1; wp_x; (( X_X > x0 )) && pass "RIGHT: from $x0 to $X_X" 
 y0=$X_Y; aw_click P_Y_0; wp_x; (( X_Y < y0 )) && pass "TOP: from $y0 to $X_Y" || fail "TOP: $y0, $X_Y"
 for (( i = 0; i < 160; i++ )); do wp_x; [[ "$X_INK" == "CTRL+WHEEL "* ]] && break; key Right; wait_for 0.12 "on"; done; info "at $X_T of $X_LEN"
 is "the wheel with Ctrl" "$X_INK / $X_DID" "CTRL+WHEEL UP / Increase Brush Size"; wp_shot "wheel"
+for k in "F7 / Symmetry cycle" "F8 / Symmetry off"; do
+    for (( i = 0; i < 200; i++ )); do wp_x; [[ "$X_INK" == "${k%% *}" && -n "$X_DID" ]] && break; key Right; wait_for 0.12 "on"; done; is "what the key did" "$X_INK / $X_DID" "$k"
+done
 
 info "--- 4. RESET, and it is remembered"
 aw_click RESET; is "RESET" "$(aw_v S_KEYS)$(aw_v S_PEN) $(aw_v P_X)$(aw_v P_Y)" "11 01"

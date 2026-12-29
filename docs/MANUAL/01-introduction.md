@@ -118,7 +118,7 @@ The menu bar's menus and every right-click menu look and work the same way.
 - **Grey rows** are not available right now. **Red rows** delete something, and sit at the bottom.
 - The status bar says what the row under the pointer does.
 
-**With the keyboard:** `Alt` opens the menu bar. `↑` `↓` move, `→` goes into a second menu and `←` comes back, `Enter` picks, `Esc` closes one step. **A letter** goes to the next row that starts with it. The keys work in right-click menus and in the palette list too.
+**With the keyboard:** click a menu to open it. `↑` `↓` move, `→` goes into a second menu and `←` comes back, `Enter` picks, `Esc` closes one step. **A letter** goes to the next row that starts with it. The keys work in right-click menus and in the palette list too.
 
 ![EDIT > SNAPPING open](images/ch01-menus.png)
 

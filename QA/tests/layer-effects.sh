@@ -51,6 +51,13 @@ vx_cmd "Live Effects: On"; vx_settle; is "$(names)" "0INVERT 0STROKE" "off"; sna
 key ctrl+z; wait_for 0.6 "undo"; vx_settle; snap_region $(vx_xy 22 12) 30 30 "fx"; FX="$SNAP_RESULT"; assert_regions_differ "$OWN" "$FX" "with them again"
 vx_cmd "Live Effects: Apply"; vx_settle; is "$(names)" "" "APPLY: none left"; snap_region $(vx_xy 22 12) 30 30 "applied"; assert_regions_same "$FX" "$SNAP_RESULT" "it looks the same"
 key ctrl+z; wait_for 0.8 "undo"; vx_settle; is "$(names)" "1INVERT 1STROKE" "one undo step"
+info "--- a color typed without its # ---"
+iv() { sed -n "s/^LPPV $1=//p" "$VX_DUMP" | head -1; }
+press LANE_2; snap_region 0 40 60 120 "toolbox"; TB="$SNAP_RESULT"
+box I_COLOR && click $((BX + BW / 2)) $((BY + BH / 2)); wait_for 0.4 "the COLOR field"; key ctrl+a; type_text "ffc040"; wait_for 0.4 "typed"; key Tab; wait_for 0.6 "Tab"; vx_settle
+is "$(iv I_COLOR)" "#[fF][fF][cC]040" "it gets its #"; screenshot "fx-color"
+dk_park 2>/dev/null; vx_settle; snap_region 0 40 60 120 "toolbox"; assert_regions_same "$TB" "$SNAP_RESULT" "Tab left the field: DRAW's panels stay"
+key ctrl+z; wait_for 0.6 "undo"; vx_settle
 info "--- an open list ---"
 lst() { grep -m1 '^LPPD ' "$VX_DUMP" | cut -d' ' -f2; }
 blends() { sed -n 's/^LFXE [0-9]* [0-9]* [0-9]* [0-9]* \([0-9]*\) .*/\1/p' "$VX_DUMP" | tr '\n' ' '; }

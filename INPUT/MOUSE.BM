@@ -5047,9 +5047,9 @@ SUB MOUSE_dispatch_tool_hold (rawX AS INTEGER, rawY AS INTEGER)
                         POINTER_hide_for_dialog
                         DRAW_alert "Cannot Edit Symbol Instance", _
                             "Symbol instances cannot be edited directly." + CHR$(10) + CHR$(10) + _
-                            "Edit the parent layer, then Layer > Sync Symbols," + CHR$(10) + _
-                            "or use Layer > Detach Instance to convert to a" + CHR$(10) + _
-                            "regular layer."
+                            "Paint on the original (Layer > Select Parent):" + CHR$(10) + _
+                            "every instance follows. Layer > Detach Instance" + CHR$(10) + _
+                            "makes this one a layer of its own."
                         POINTER_show_after_dialog
                         MOUSE_cleanup_after_dialog FALSE
                     END IF
@@ -5535,6 +5535,18 @@ END SUB
 
 
 ''
+' A window opens (POINTER_hide_for_dialog) by a key with Alt (Alt+Shift+E): the Picker that Alt borrowed
+' goes back, or its loupe stays behind the window.
+SUB MOUSE_alt_picker_end ()
+    IF MOUSE_ALT_PICK = 0 THEN EXIT SUB
+    MOUSE_ALT_PICK = FALSE
+    IF CURRENT_TOOL% <> TOOL_PICKER _ORELSE PREVIOUS_TOOL% = TOOL_PICKER THEN EXIT SUB
+    CURRENT_TOOL% = PREVIOUS_TOOL%: GUI_NEEDS_REDRAW% = TRUE
+    PICKER_deactivate
+    IF CURRENT_TOOL% = TOOL_FILL THEN FILL_activate
+END SUB
+
+''
 ' ALT temporary picker mode state machine.
 '
 ' @param rawX INTEGER Raw screen X coordinate of the mouse cursor
@@ -5548,7 +5560,6 @@ SUB MOUSE_handle_alt_picker (rawX AS INTEGER, rawY AS INTEGER)
     DIM isCtrlHeld%
     DIM altHeld%
     STATIC altWasHeld%    ' Track ALT state from previous frame
-    STATIC pickerFromAlt% ' Track if we entered picker via ALT key
 
     ' Actively editing text: Alt is reserved for kerning (Alt+Left/Right); do NOT
     ' arm the eyedropper loupe here — it would hijack Alt and obscure the text.
@@ -5558,7 +5569,7 @@ SUB MOUSE_handle_alt_picker (rawX AS INTEGER, rawY AS INTEGER)
     altHeld%    = MODIFIERS.alt%
 
     ' Check if current tool (or previous tool if in picker mode) is a drawing tool
-    IF CURRENT_TOOL% = TOOL_PICKER AND pickerFromAlt% THEN
+    IF CURRENT_TOOL% = TOOL_PICKER AND MOUSE_ALT_PICK THEN
         ' When in ALT-triggered picker mode, check PREVIOUS_TOOL to know if we came from a drawing tool
         isDrawingTool%                  = (PREVIOUS_TOOL% = TOOL_DOT OR PREVIOUS_TOOL% = TOOL_BRUSH OR _
                          PREVIOUS_TOOL% = TOOL_ERASER OR _
@@ -5605,7 +5616,7 @@ SUB MOUSE_handle_alt_picker (rawX AS INTEGER, rawY AS INTEGER)
 
     IF overTextBarUI% THEN
         ' If picker was entered via ALT previously, restore tool while over text UI.
-        IF pickerFromAlt% THEN
+        IF MOUSE_ALT_PICK THEN
             IF CURRENT_TOOL% = TOOL_PICKER AND PREVIOUS_TOOL% <> TOOL_PICKER THEN
                 CURRENT_TOOL%     = PREVIOUS_TOOL%
                 GUI_NEEDS_REDRAW% = TRUE
@@ -5614,7 +5625,7 @@ SUB MOUSE_handle_alt_picker (rawX AS INTEGER, rawY AS INTEGER)
                     FILL_activate
                 END IF
             END IF
-            pickerFromAlt% = FALSE
+            MOUSE_ALT_PICK = FALSE
         END IF
         altWasHeld% = altHeld%
         EXIT SUB
@@ -5630,11 +5641,11 @@ SUB MOUSE_handle_alt_picker (rawX AS INTEGER, rawY AS INTEGER)
             GUI_NEEDS_REDRAW% = TRUE
             PICKER_activate
             FILL_deactivate
-            pickerFromAlt% = TRUE
+            MOUSE_ALT_PICK = TRUE
             ' Suppress menu bar ALT-tap so releasing ALT won't open the menu
             MENU_BAR.altTapped% = FALSE
         END IF
-    ELSEIF pickerFromAlt% THEN
+    ELSEIF MOUSE_ALT_PICK THEN
         ' We're in ALT-triggered picker mode - check if we should exit
         IF NOT altHeld% OR isCtrlHeld% THEN
             ' Exit picker mode: ALT released or CTRL added
@@ -5647,7 +5658,7 @@ SUB MOUSE_handle_alt_picker (rawX AS INTEGER, rawY AS INTEGER)
                     FILL_activate
                 END IF
             END IF
-            pickerFromAlt% = FALSE
+            MOUSE_ALT_PICK = FALSE
             ' Suppress menu bar ALT-tap so menu doesn't open after picking
             MENU_BAR.altTapped%  = FALSE
             MENU_BAR.altWasDown% = FALSE
@@ -5659,7 +5670,7 @@ SUB MOUSE_handle_alt_picker (rawX AS INTEGER, rawY AS INTEGER)
     ' Skip when mouse is over the preview window — let PREVIEW_mouse_input handle it
     ' (Alt+click over GUI chrome is handled earlier in MOUSE_process_frame% via
     '  MOUSE_eyedrop_screen, before gui_early consumes the click.)
-    IF pickerFromAlt% AND CURRENT_TOOL% = TOOL_PICKER AND NOT overPreviewWindow% THEN
+    IF MOUSE_ALT_PICK AND CURRENT_TOOL% = TOOL_PICKER AND NOT overPreviewWindow% THEN
         IF MOUSE.B1% AND NOT MOUSE.OLD_B1% THEN
             PICKER_pick_color MOUSE.UNSNAPPED_X%, MOUSE.UNSNAPPED_Y%, 1
         ELSEIF MOUSE.B2% AND NOT MOUSE.OLD_B2% THEN

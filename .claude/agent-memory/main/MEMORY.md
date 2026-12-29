@@ -200,3 +200,4 @@
 - [QB64-PE without a window](qb64pe-hidden-window-batch-run.md) — $SCREENHIDE to the end: what works, what raises errors, GL needs the window
 - [--new vga is stretched](qa-new-vga-is-stretched.md) — TRUE PIXEL SHAPE: a screen quarter turn is none on the canvas; scale test drags
 - [FOR line: no second =](qb64pe-for-no-equals.md) — `FOR i = 1 TO _IIF(a = 7, ..)` stops the build; `base` is a reserved name
+- [Films into the folder](feedback-films-into-folder.md) — each finished, checked tutorial video goes into Rick's Videos folder at once

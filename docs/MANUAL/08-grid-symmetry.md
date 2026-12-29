@@ -15,7 +15,7 @@
 | Toggle snap-to-grid | `;` (semicolon) |
 | Increase grid size (uniform W+H) | `.` |
 | Decrease grid size (uniform W+H) | `,` |
-| Toggle grid alignment (Corner ↔ Center) | `/` (slash) |
+| Toggle grid alignment (Corner ↔ Center) | `/` (slash; with a custom brush in hand it resets the brush instead) |
 | Cycle geometry mode | `Ctrl+'` |
 | Set grid size from brush / custom brush | `Ctrl+Shift+/` |
 

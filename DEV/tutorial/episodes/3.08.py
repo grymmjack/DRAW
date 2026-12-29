@@ -55,7 +55,7 @@ def film(d):
     d.say('AUTUMN. The same window, but turn the *hue*. Green becomes orange.', box=TOP, tail=False); d.click(d.layer('AUTUMN')); d.wait(.4); item('HUE'); d.slide('SATSHIFT', .5, .85); d.slide('HUESHIFT', .5, .26, 2.4); d.wait(1); ok()
     d.say('COLOR BALANCE: more red, less blue. An evening sun.', box=TOP, tail=False); item('COLOR BALANCE'); d.slide('REDSHIFT', .5, .58); d.slide('BLUESHIFT', .5, .44); d.wait(1); ok()
     d.say('WINTER. DESATURATE has no window: all color is gone at once.', box=TOP, tail=False); d.click(d.layer('WINTER')); d.wait(.4); item('DESATURATE')
-    d.say('Brighter, and a little blue in it. Snow.', box=TOP, tail=False); item('BRIGHTNESS'); d.slide('BRIGHTNESS', .5, .7); d.slide('CONTRAST', .5, .66); ok(); item('COLOR BALANCE'); d.slide('BLUESHIFT', .5, .56); ok()
+    d.say('Brighter, and a little blue in it. Snow.', box=TOP, tail=False); item('BRIGHTNESS'); d.click(w('RESET')); d.wait(.6); d.slide('BRIGHTNESS', .5, .66); d.slide('CONTRAST', .5, .62); ok(); item('COLOR BALANCE'); d.click(w('RESET')); d.wait(.6); d.slide('REDSHIFT', .5, .45); d.slide('BLUESHIFT', .5, .56); d.wait(.8); ok()
     d.say('One more: POSTERIZE leaves only a few steps of each color, like an old computer.', box=TOP, tail=False); item('POSTERIZE'); d.slide('LEVELS', .02, .06); d.wait(1.6)
     d.say('Not today? `Esc`. And every OK is *one* `Ctrl+Z`.', box=TOP, tail=False); d.key('Escape'); d.wait(1.6)
     d.say('One drawing, a whole year. With a selection, only that part changes.', box=TOP, tail=False); d.move(p(128, 106)); d.wait(3)

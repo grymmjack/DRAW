@@ -49,7 +49,7 @@ def film(d):
     d.move(p(96, 122))
     d.say('Six icons for a game, each on a layer of its own. All of them want the same soft shadow.', box=TOP, tail=False); d.wait(2.2)
     d.say('EFFECTS > LAYER FX > DROP SHADOW. *Every* effect opens this window.', box=TOP, tail=False); d.menu('effects', 'LAYER FX', 'DROP SHADOW'); d.wait(1.8)
-    d.say('The line again: before, and after. The wheel goes nearer, a drag moves the picture.', at=w('PREVIEW'), box=TOP); d.move(w('PREVIEW')); d.wheel(True, 2, .4); d.wait(1.4)
+    d.say('The line again: before, and after. The wheel goes nearer, a drag moves the picture.', at=w('PREVIEW'), box=TOP); d.stroke([w('PREVIEW'), w('PREVIEW', .16)], 1.4); d.wait(.5); d.move(w('PREVIEW', .27, .36)); d.wheel(True, 2, .4); d.wait(1.4)
     d.say('`B` `W` `T` `M`: on black, on white, see-through, or with the other layers.', at=w('UX_GM'), box=TOP)
     for b in 'BWTM': d.click(w('UX_G' + b)); d.wait(.9)
     d.say('Its values: a slider, a number, a dial.', at=w('DISTANCE'), box=TOP); d.slide('DISTANCE', .03, .2, 1.6); d.number('N_DISTANCE', 5); d.stroke([w('D_ANGLE', .2, .3), w('D_ANGLE', .8, .3), w('D_ANGLE', .75, .8)], 1.6); d.number('N_ANGLE', 315); d.wait(.6)

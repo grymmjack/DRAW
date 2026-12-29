@@ -52,7 +52,7 @@ def film(d):
     d.move(p(80, 90))
     d.say('A street, and a sign as flat as a stamp. It belongs on the wall at the left.', box=TOP, tail=False); d.wait(2.2)
     d.say('EDIT > TRANSFORM > SCALE. Drag a corner; with `Shift` it keeps its *shape*.', box=TOP, tail=False); T('SCALE'); d.stroke([p(100, 34), p(120, 42)], 1.4, holding=('Shift_L',)); d.wait(1.2)
-    d.say('ROTATE: drag beside the box. With `Shift` it stops every *15* degrees.', box=TOP, tail=False); T('ROTATE'); d.stroke([p(126, 24), p(124, 52), p(112, 66)], 1.8, holding=('Shift_L',)); d.wait(1.2)
+    d.say('ROTATE: take a corner and go round. With `Shift` it stops every *15* degrees.', box=TOP, tail=False); T('ROTATE'); d.stroke([p(100, 34), p(98, 39), p(93, 43)], 1.8, holding=('Shift_L',)); d.wait(1.2)
     d.say('`Esc`: nothing happened. So try whatever you like.', box=SIDE, tail=False); d.key('Escape'); d.wait(1.8)
     d.say('SHEAR: a corner takes its whole edge along, and the sign leans.', box=TOP, tail=False); T('SHEAR'); d.stroke([p(100, 18), p(112, 18)], 1.2); d.wait(1.4); d.key('Escape'); d.wait(.8)
     d.say('DISTORT: every corner goes where *you* want it. Follow the lines of the wall.', box=TOP, tail=False); T('DISTORT')

@@ -181,13 +181,13 @@ class Film:
         for i, (name, img) in enumerate(named[new:]):
             if i == 0 and not new: self.picture(img, name.lower())
             else:
-                n = self._layers()
+                n = self._layers(); self.key('ctrl+a'); time.sleep(.2)  # (all selected: the picture goes to 0, 0 and not to the middle of the view)
                 for _ in range(4):  # (now and then the clipboard is not ready)
                     self.clipboard(img); time.sleep(.5); self.key('ctrl+shift+v')
                     for _ in range(20):
                         time.sleep(.3)
                         if self._layers() > n: break
-                    if self._layers() > n: time.sleep(.8); break
+                    if self._layers() > n: time.sleep(.8); self.key('Return'); time.sleep(.3); self.key('ctrl+d'); time.sleep(.2); break  # (Enter: the paste box is done)
                 else: raise SystemExit(f'film: {name} was not pasted')
             self.rename('', name)
         if new: self.click(self.layer('BACKGROUND')); self.key('ctrl+shift+Delete'); time.sleep(.5); self.click(self.layer(named[-1][0]))
@@ -217,18 +217,28 @@ class Film:
             p = l.split()
             if p and p[0] == 'MROOT' and p[1] == names[0]: self.click((round((int(p[2]) + int(p[3]) / 2) * self.k), 6 * self.k)); break
         else: raise SystemExit(f'film: no menu {names[0]}')
+        row = None
         for level, n in enumerate(names[1:]):
-            time.sleep(.5); at = None
-            for l in open(self.dump, encoding='latin-1'):
-                p = l.rstrip('\n').split(' ', 13)
-                if p[0] == 'MROW' and p[1] == str(level) and p[13].upper().startswith(n): at = (round((int(p[4]) + 30) * self.k), round((int(p[5]) + 5) * self.k)); break
-            if not at: raise SystemExit(f'film: no {n} in the menu {names[0]}')
+            time.sleep(.5)
+            for _ in range(30):
+                at = None
+                for l in open(self.dump, encoding='latin-1'):
+                    p = l.rstrip('\n').split(' ', 13)
+                    if p[0] == 'MROW' and p[1] == str(level) and p[13].upper().startswith(n): at = (round((int(p[4]) + 30) * self.k), round((int(p[5]) + 5) * self.k)); break
+                if not at and _ < 20:
+                    if _ % 6 == 5 and row: self.move((row[0] + _, row[1]))
+                    time.sleep(.1); continue  # (a flyout on a busy machine)
+                if not at or 12 * self.k < at[1] < 1440 - (6 if level else 46) * self.k: break
+                self.move((at[0], 720)); self.wheel(at[1] < 720, 1, .12); time.sleep(.12)  # (a menu longer than the screen)
+            if not at: print(''.join(l for l in open(self.dump, encoding='latin-1') if l[:4] == 'MROW')); raise SystemExit(f'film: no {n} in the menu {names[0]}')
             self.move(at) if level < len(names) - 2 else self.click(at)
+            row = at
         time.sleep(.4)
         if len(names) > 1:  # (a row with a box switches and the menu stays)
-            for _ in range(3):
+            for _ in range(10):  # (first some time: Esc after the menu has closed by itself would end what it began)
                 if not any(l.startswith('MROW ') for l in open(self.dump, encoding='latin-1')): break
-                time.sleep(.5); self.key('Escape')
+                time.sleep(.5)
+                if _ > 2: self.key('Escape')
 
     def box(self, name, level=0):
         """The box of a row in the open menu (a click there switches it, the menu stays)."""
@@ -413,9 +423,22 @@ class Film:
     def open(self, path):
         """File > Open: the first file of its folder; what was drawn is not kept."""
         self.key('alt+o' if path.endswith('.draw') else 'ctrl+o'); time.sleep(1); self._dont_save(); self.file_window()
-        self.key('ctrl+l'); time.sleep(.4); subprocess.run(['xdotool', 'type', '--delay', '12', os.path.dirname(path)], env=self.env, check=True); time.sleep(.3)
-        for k in ('Return', 'Home', 'Return'): self.key(k); time.sleep(.6)
+        at = os.path.dirname(path)
+        for _ in range(3):
+            self.key('ctrl+l'); time.sleep(.5); subprocess.run(['xdotool', 'type', '--delay', '12', at], env=self.env, check=True); time.sleep(.6); self.key('Return')
+            if self._listing(at): break
+        else: raise SystemExit(f'film: the file window did not go to {at}')
+        for k in ('Home', 'Return'): self.key(k); time.sleep(.6)
         time.sleep(1); self._dont_save()
+
+    def _listing(self, at):
+        """Whether the file window shows this folder (it has 4 seconds for it)."""
+        for _ in range(40):
+            time.sleep(.1)
+            try:
+                if any(l.startswith('FLWP ') and l.split(None, 1)[1].strip().rstrip('/') == at.rstrip('/') for l in open(self.dump + '.flw', encoding='latin-1')): return True
+            except (OSError, IndexError): pass
+        return False
 
     def file_window(self):
         """Waits until OPEN or SAVE AS is there (a busy machine takes a while)."""

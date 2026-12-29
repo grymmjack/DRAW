@@ -45,7 +45,7 @@ def film(d):
     d.say('Three commands, not one button. And `Ctrl+Z` works as always.', box=SIDE, tail=False); d.key('ctrl+z', 3, .8); d.wait(.8)
 
     d.say('Do you like to read? HELP > CHEAT SHEET has all of them, with their keys.', box=TOP, tail=False); d.menu('help', 'CHEAT SHEET'); d.wait(1.4); d.wheel(False, 12, .22); d.wait(1.2); d.key('Escape'); d.wait(.8)
-    d.say('Tap `Alt`, and the menus work with the keyboard: arrows, letters, `Enter`, `Esc`.', box=SIDE, tail=False); d.key('Alt_L'); d.wait(.8); d.key('Right', 3, .6); d.key('Down', 4, .4); d.wait(.8); d.key('Escape', 2, .4); d.wait(.6)
+    d.say('An open menu listens to the keyboard: arrows, letters, `Enter`, `Esc`.', box=SIDE, tail=False); d.menu('file'); d.wait(1); d.key('Right', 3, .6); d.key('Down', 4, .4); d.wait(.8); d.key('Escape', 2, .4); d.wait(.6)
     d.say('A switch in a menu has a box. Click the box, and the menu stays open for the next one.', box=SIDE, tail=False); d.menu('view'); d.wait(1)
     for n in ('GRID', 'SMART GUIDES'): d.click(d.box(n)); d.wait(1)
     for n in ('GRID', 'SMART GUIDES'): d.click(d.box(n)); d.wait(.5)

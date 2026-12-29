@@ -45,6 +45,7 @@ TYPE MOUSE_OBJ
 END TYPE
 
 DIM SHARED MOUSE AS MOUSE_OBJ
+DIM SHARED MOUSE_ALT_PICK AS INTEGER ' TRUE: Alt held borrowed the Picker (MOUSE_handle_alt_picker)
 DIM SHARED MOUSE_B1_ORIGIN AS INTEGER ' where this left press began: 0 = up, 1 = the canvas, 2 = elsewhere (MOUSE_note_b1_origin)
 
 MOUSE_init

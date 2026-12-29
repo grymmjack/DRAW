@@ -55,7 +55,7 @@ def film(d):
     d.say('SLICE cuts it open. On the cut lie all colors that are *equally light*.', at=c('CUT'), box=TOP); d.click(c('SLICE')); d.wait(.6); d.stroke([c('CUT', .84), c('CUT', .5), c('CUT', .75)], 2.4); d.wait(1)
     d.stroke([s(.5, .3), s(.5, .6)], 1.4, button=3); d.wait(1)
     d.say('Take four colors from this one cut, a flower each.', at=s(.4, .45), box=TOP)
-    for i, (u, v) in enumerate(((.36, .66), (.63, .58), (.6, .3), (.2, .45))):
+    for i, (u, v) in enumerate(((.46, .43), (.62, .24), (.24, .34), (.6, .35))):
         with d.fast(2 if i else 1):
             d.click(s(u, v)); d.wait(.6); d.key('f'); x, y = 16 + 27 * i, 52 - 8 * (i % 2)
             for a, b in ((0, -9), (9, 0), (0, 9), (-9, 0)): d.click(p(x + a, y + b)); d.wait(.1)

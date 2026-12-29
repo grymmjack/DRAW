@@ -27,7 +27,10 @@ sys() { local id y h tx tw t th f i
 xopen() { park_mouse; key alt+shift+e; wait_real 1.2 "EXPORT"; }
 
 vx_relaunch "$VX/pic.draw"
+# the two right columns of the toolbox: the window covers the others
+park_mouse; key b; vx_settle; snap_region 912 4 44 225 "toolbox" >/dev/null; TB="$SNAP_RESULT"
 xopen; is "$(fld 2) $(fld 3)" "C=64 MULTICOLOR C64-KOALA" "opens on the picture's machine"
+snap_region 912 4 44 225 "toolbox-open" >/dev/null; assert_regions_same "$TB" "$SNAP_RESULT" "Alt of Alt+Shift+E does not leave the Picker behind the window"
 is "$(num 2) $(num 3)" "1 0" "what was a Koala picture still is one"
 is "$(grep -m1 '^EXPDS ' "$XD")" "EXPDS 10,003 BYTES*" "it says its size"
 screenshot "export-koala"

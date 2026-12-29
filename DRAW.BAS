@@ -1086,6 +1086,7 @@ DO
     WS_tick ' a workspace's [START] runs once the new chrome has been laid out
     CAP_tick ' DRAW --capture, a few frames after startup
     ANN_tick ' annotate Redact/Callout modes (GUI/ANNOTATE)
+    SYMBOL_tick ' an original was changed: its instances follow (GUI/SYMBOL)
     CREC_tick ' canvas recording: a settled new history state becomes a frame (TOOLS/CANVAS-REC)
     TAKE_tick ' RECORD TAKE: a TEXTMODE layer's changed cells become an event (TOOLS/TAKE)
     PERF_stop PERF_POST_INPUT

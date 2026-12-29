@@ -56,7 +56,6 @@ section or the row says so.
 |------|--------|
 | `?` | Open/close the Command Palette (searchable command list) |
 | `Ctrl+,` | Open Settings dialog |
-| `Alt` (tap & release) | Open/close the menu bar |
 | `Alt+X` | Exit DRAW (prompts if unsaved) |
 | `Ctrl+Alt+N` | New Window — another isolated DRAW instance *(Settings → General → Allow Multiple Instances)* |
 | `Ctrl+Alt+K` | Cancel the running AI generation (aborts the batch) *(AI enabled)* |
@@ -383,7 +382,7 @@ Press a letter to select a tool. `Shift+letter` picks the filled/variant form.
 
 > 19 blend modes (the layer bar, or the row's menu). Groups have their own opacity/blend
 > (Pass-Through default) and can nest. Symbol layers link a parent to children (Layer
-> menu: Convert to Symbol, Add Instance, Sync, Rasterize, Detach, Select Parent).
+> menu: Convert to Symbol, Create Instance, Rasterize, Detach, Select Parent): paint on the parent and they follow).
 
 ---
 
@@ -589,7 +588,7 @@ A swatch *is* its pixels: changing a swatch recolors every pixel of that color.
 | `:` (Shift+;) | Toggle the character grid |
 | `Ctrl+'` | Cycle geometry (Square → Diagonal → Isometric → Hex) |
 | `.` / `,` | Grid size +1 / −1 (uniform, 2–50px) |
-| `/` | Toggle alignment (Corner ↔ Center) |
+| `/` | Toggle alignment (Corner ↔ Center); with a custom brush: the brush as it was picked up |
 | `Ctrl+Shift+/` | Set grid size from brush; enable center align + snap |
 | `Hold G + →/←` | Grid **width** +1 / −1 |
 | `Hold G + ↓/↑` | Grid **height** +1 / −1 |
@@ -1321,7 +1320,7 @@ Everything else is in the **Audio** menu: Sound FX toggle/volume/mute, Music tog
 ## Menu Bar · Command Palette
 
 ### Menu bar
-`Alt` (tap) open/close · `Ctrl+F11` toggle · `←`/`→` navigate menus (`→` also goes into a second menu, `←` / `Esc` come back) · `↑`/`↓` items · `A`-`Z` `0`-`9` the next row that starts with it · `Enter` execute · `Esc` close. The same keys work in every right-click menu, the palette list, the Swatches menus and the Color Picker's. Each item shows its hotkey. A box is on or off, and clicking it leaves the menu open; a round mark is the one in use. A second menu (`▶`: the menu bar's, a layer's, the palette strip's size menu, the Text bar's font folders) has an invisible half row above its first item and below its last: slipping onto it keeps the flyout open but selects nothing, and a click there does nothing.
+Click a menu to open it, then: `←`/`→` navigate menus (`→` also goes into a second menu, `←` / `Esc` come back) · `↑`/`↓` items · `A`-`Z` `0`-`9` the next row that starts with it · `Enter` execute · `Esc` close. `Ctrl+F11` hides and shows the bar. The same keys work in every right-click menu, the palette list, the Swatches menus and the Color Picker's. Each item shows its hotkey. A box is on or off, and clicking it leaves the menu open; a round mark is the one in use. A second menu (`▶`: the menu bar's, a layer's, the palette strip's size menu, the Text bar's font folders) has an invisible half row above its first item and below its last: slipping onto it keeps the flyout open but selects nothing, and a click there does nothing.
 
 ### Command Palette (`?`)
 Type to filter (subsequence/fuzzy) · `↑`/`↓` navigate · `Enter` execute · `Esc` close · `Backspace` delete char. **Smart case:** a lowercase query is case-insensitive; an ALL-CAPS query is a case-sensitive acronym match (e.g. `TDF` → the one TheDraw command).

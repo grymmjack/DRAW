@@ -2,7 +2,7 @@
 import random
 from PIL import Image, ImageDraw, ImageFont
 TITLE = '3.10 - Shadow, glow and other effects'
-WHITE, BLACK, NAVY, GOLD, BROWN = 31, 0, 1, 21, 19
+WHITE, BLACK, NAVY, YELLOW, BROWN = 31, 0, 1, 30, 19
 TOP = (380, 84)
 SIDE = (1880, 760)
 LEARN = ['Gold out of gray', 'Outline and bevel', 'A long shadow', 'A reflection in water', 'A window of glass']
@@ -40,7 +40,7 @@ def word():
 def before(d):
     back = Image.new('RGBA', (192, 128)); g = ImageDraw.Draw(back)
     for y in range(128): g.line((0, y, 191, y), fill=(16 + y // 6, 16 + y // 4, 60 + y // 2))
-    d.layers(('BACK', back), ('LOGO', word())); d.fit(); d.right_click(d.chip(BROWN)); d.click(d.chip(31)); d.click(d.layer('LOGO')); d.wait(.4)
+    d.layers(('BACK', back), ('LOGO', word())); d.fit(); d.right_click(d.chip(BROWN)); d.click(d.chip(YELLOW)); d.click(d.layer('LOGO')); d.wait(.4)
 
 
 def film(d):
@@ -51,7 +51,7 @@ def film(d):
     d.say('LAYER FX > BEVEL: light on one side, shade on the other. Now it is thick.', box=TOP, tail=False); fx('LAYER FX', 'BEVEL'); d.number('N_HEIGHT', 2); d.wait(1); ok()
     d.say('STYLIZE > OUTLINE / STROKE, 2 pixels, in black.', box=TOP, tail=False); d.click(d.chip(BLACK)); fx('STYLIZE', 'OUTLINE'); d.wait(1); ok()
     d.say('LAYER > DUPLICATE, and `End` turns the copy upside down.', at=d.layer(''), box=(1180, 420)); d.menu('layer', 'DUPLICATE'); d.wait(1); d.key('End'); d.wait(1.4)
-    d.say('A layer\'s picture in the water is a little fainter. And water moves: DISTORT > WAVE / RIPPLE.', box=TOP, tail=False); d.key('v'); d.stroke([p(60, 34), p(60, 61)], 1.2); d.key('Return'); d.wait(.5); d.stroke([d.layer_bar('opacity', .97), d.layer_bar('opacity', .5)], 1); d.wait(.5); fx('DISTORT', 'WAVE'); d.number('N_AMP', 2); d.number('N_WL', 12); d.wait(1.2); ok()
-    d.say('Back to the word: LAYER FX > LONG SHADOW, off to one side.', box=TOP, tail=False); d.click(d.layer('LOGO', at=1)); d.wait(.6); fx('LAYER FX', 'LONG SHADOW'); d.wait(1.6); ok()
+    d.say('A layer\'s picture in the water is a little fainter. And water moves: DISTORT > WAVE / RIPPLE.', box=TOP, tail=False); d.key('v'); d.stroke([p(60, 34), p(60, 61)], 1.2); d.key('Return'); d.wait(.5); d.stroke([d.layer_bar('opacity', .97), d.layer_bar('opacity', .5)], 1); d.wait(.5); fx('DISTORT', 'WAVE'); d.number('N_AMP', 1); d.number('N_WL', 12); d.wait(1.2); ok()
+    d.say('Back to the word: LAYER FX > LONG SHADOW, off to one side.', box=TOP, tail=False); d.click(d.layer('LOGO', at=1)); d.right_click(d.chip(BLACK)); d.wait(.4); fx('LAYER FX', 'LONG SHADOW'); d.wait(1.6); ok()
     d.say('And the plain sky behind it? PIXELATE > STAINED GLASS.', at=d.layer('BACK'), box=(1180, 420)); d.click(d.layer('BACK')); d.wait(.6); fx('PIXELATE', 'STAINED'); d.wait(1.4); ok()
     d.say('Six effects, and there are *more than thirty*. Every one is a single `Ctrl+Z`.', box=TOP, tail=False); d.key('b'); d.move(p(186, 122)); d.wait(3)

@@ -617,7 +617,7 @@ Shows:
 - `fcv`: the first letters of the words are enough, Flip Canvas Vertical is on top
 - A command that has no key: `golden`, `Enter`: a four-color palette from the foreground color
 - `Help > CHEAT SHEET...`: all commands with their keys, to scroll through
-- `Alt` tapped: the menu bar; arrows, letters and `Enter` work in it
+- A menu opened with a click: arrows, letters and `Enter` work in it
 - `View`: a click on a box switches it and the menu stays open; three are set in one go
 - A resting pointer on a menu row: the status bar says what it does
 - A small picture is made with commands only: flip, invert, posterize, grayscale view

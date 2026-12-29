@@ -173,12 +173,12 @@ DRAW provides six alignment commands (Left / Center H / Right and Top / Middle V
 
 ### Symbol Layers
 
-A **Symbol Parent** layer can have one or more **Symbol Children**. Drawing on the parent automatically syncs to every child — but each child can be **independently scaled and repositioned**. Use this for repeated elements like coins, enemies, tiles, or recurring UI components.
+A **Symbol Parent** (the original) can have any number of **instances**. Paint on the original, and when you let go every instance shows it - and an undo takes it back everywhere. Each instance has its **own place, size, flip and rotation** (Move tool, V). Use this for repeated elements like coins, enemies, tiles, or recurring UI components.
 
-When you finish a child or want to have a child no longer inherit changes from it's parent:
-
-- **Rasterize** — bake the child into a normal pixel layer (severs the link permanently).
-- **Detach** — break the sync but keep the child as an independent layer.
+- **Layer → Create Instance** puts one on a new layer above the original. **Select Parent** goes from an instance to its original.
+- **Detach Instance** makes an instance a layer of its own. It keeps what it shows and no longer follows.
+- **Rasterize Symbol** makes the original a normal layer again, and all its instances with it.
+- An instance itself can't be painted on. **Sync Symbols** draws all instances again; you should never need it.
 
 Create them via `Layer → New Symbol Layer` or `Layer → Convert to Symbol`.
 
