@@ -2004,7 +2004,22 @@ END SUB
 ''
 ' Embed a drAw chunk with full project data into an existing PNG file.
 '
-' This modifies the PNG file in-place by inserting a custom "drAw" chunk
+' The new PNG is written beside the old one and takes its place when it is
+' whole (DRW_SAVED = TRUE); if that fails the PNG stays as it was.
+SUB DRW_embed_chunk_in_png (pngFilePath AS STRING)
+    DIM t AS STRING
+    DRW_SAVED = FALSE: DRW_SAVE_TOLD = FALSE
+    t = pngFilePath + ".tmp.png"
+    IF DRW_embed_to%(pngFilePath, t) THEN DRW_SAVED = (gj_replace_file%(t + CHR$(0), pngFilePath + CHR$(0)) <> 0)
+    IF DRW_SAVED = 0 _ANDALSO _FILEEXISTS(t) THEN KILL t
+END SUB
+
+
+''
+' The PNG pngFilePath with the project in it, written as outFile (which may be
+' pngFilePath itself: then only for a temporary file). TRUE when all of it is there.
+'
+' This modifies the PNG by inserting a custom "drAw" chunk
 ' containing compressed project data (layers, palette, tool states) before
 ' the IEND marker. The result is a valid PNG that any viewer can display,
 ' and DRAW can fully restore the project from it.
@@ -2012,7 +2027,7 @@ END SUB
 ' Call this after any _SAVEIMAGE that produces a PNG to make it round-trippable.
 ' @param pngFilePath STRING Path to the existing PNG file to embed the drAw chunk into
 '
-SUB DRW_embed_chunk_in_png (pngFilePath AS STRING)
+FUNCTION DRW_embed_to% (pngFilePath AS STRING, outFile AS STRING)
     DIM fh           AS INTEGER
     DIM tmpBin       AS STRING
     DIM projectData  AS STRING
@@ -2024,10 +2039,11 @@ SUB DRW_embed_chunk_in_png (pngFilePath AS STRING)
 
     IF NOT _FILEEXISTS(pngFilePath$) THEN
         _LOGWARN "DRW_embed_chunk_in_png: PNG file not found: " + pngFilePath$
-        EXIT SUB
+        EXIT FUNCTION
     END IF
 
     ' Step 1: Save project data to temp binary file
+    CRASH.SAVE_TRIPPED = FALSE: CRASH.SAVE_ACTIVE = TRUE ' (file errors from here on: this save failed, DRAW goes on)
     tmpBin$ = pngFilePath$ + "~data.tmp"
     DRW_save_binary tmpBin$
 
@@ -2139,14 +2155,26 @@ SUB DRW_embed_chunk_in_png (pngFilePath AS STRING)
 
     ' Step 7: Write modified PNG back
     fh% = FREEFILE
-    OPEN pngFilePath$ FOR OUTPUT AS #fh%: CLOSE #fh% ' Truncate
+    OPEN outFile FOR OUTPUT AS #fh%: CLOSE #fh% ' Truncate
     fh% = FREEFILE
-    OPEN pngFilePath$ FOR BINARY AS #fh%
+    OPEN outFile FOR BINARY AS #fh%
     PUT #fh%, 1, newPng$
     CLOSE #fh%
+    ' Read it back: a full disk leaves less than what was written
+    fh% = FREEFILE
+    OPEN outFile FOR BINARY ACCESS READ AS #fh%
+    pngData$ = SPACE$(LOF(fh%))
+    GET #fh%, 1, pngData$
+    CLOSE #fh%
+    CRASH.SAVE_ACTIVE = FALSE
+    IF pngData$ <> newPng$ _ORELSE CRASH.SAVE_TRIPPED THEN
+        _LOGERROR "DRW_embed_chunk_in_png: not all of it could be written: " + outFile
+        EXIT FUNCTION
+    END IF
+    DRW_embed_to% = TRUE
 
-    _LOGINFO "DRW_embed_chunk_in_png: Embedded drAw chunk (" + STR$(LEN(drAwChunk$)) + " bytes) in: " + pngFilePath$
-END SUB
+    _LOGINFO "DRW_embed_chunk_in_png: Embedded drAw chunk (" + STR$(LEN(drAwChunk$)) + " bytes) in: " + outFile
+END FUNCTION
 
 
 ''
@@ -2160,16 +2188,18 @@ END SUB
 ' image viewer, while DRAW restores the full layer/palette/tool state
 ' from the drAw chunk.
 ' @param filename STRING Path for the output .draw file (PNG with embedded drAw chunk)
+' DRW_SAVED = TRUE when it was written. All of it goes to a file beside it first:
+' until that one is whole the old file stays (a crash, a full disk, DRAW closed
+' half-way: a big sheet takes many seconds).
 '
 SUB DRW_save (filename AS STRING)
     DIM merged     AS LONG
     DIM layerCount AS INTEGER
     DIM i          AS INTEGER
 
-    ' Bail before Step 2 deletes the existing file. Saving into a protected
-    ' directory (a drive/mount root, say) used to KILL the good .draw first and
-    ' only then fail to write its replacement — losing the project outright.
-    IF NOT SAVE_target_writable%(filename$) THEN EXIT SUB
+    ' A protected directory (a drive/mount root, say): say so before the work
+    DRW_SAVED = FALSE: DRW_SAVE_TOLD = FALSE
+    IF NOT SAVE_target_writable%(filename$) THEN DRW_SAVE_TOLD = TRUE: EXIT SUB
     DSP_step_end ' (a DRAW STRING layer being stepped through holds part of its drawing: it is saved whole)
 
     ' Count active layers for log message
@@ -2187,31 +2217,30 @@ SUB DRW_save (filename AS STRING)
 
     ' Step 2: Save merged canvas as PNG
     ' _SAVEIMAGE uses extension to determine format, and ".draw" is not recognized.
-    ' Workaround: save to a temp .png file first, then rename to the target filename.
+    ' Save to a temp .png file, put the project in it, then give it the target's name.
     DIM tmpPng AS STRING
     tmpPng$ = filename$ + ".tmp.png"
 
-    ' Remove target file first so rename works cleanly
-    IF _FILEEXISTS(filename$) THEN KILL filename$
     IF _FILEEXISTS(tmpPng$) THEN KILL tmpPng$
 
+    CRASH.PROBE_TRIPPED = FALSE: CRASH.PROBE_ACTIVE = TRUE ' (a folder that takes no new file: the caller's box says it, no error report)
     _SAVEIMAGE tmpPng$, merged&
+    CRASH.PROBE_ACTIVE = FALSE
     SAFE_FREEIMAGE merged&
-
-    ' Verify temp PNG was created, then rename
-    IF _FILEEXISTS(tmpPng$) THEN
-        NAME tmpPng$ AS filename$
-    END IF
-
-    ' Verify final file exists
-    IF NOT _FILEEXISTS(filename$) THEN
-        _LOGWARN "DRW_save: Failed to create PNG"
+    IF CRASH.PROBE_TRIPPED _ORELSE _FILEEXISTS(tmpPng$) = 0 THEN
+        _LOGERROR "DRW_save: could not write " + tmpPng$
         IF _FILEEXISTS(tmpPng$) THEN KILL tmpPng$
         EXIT SUB
     END IF
 
     ' Step 3: Embed drAw chunk with full project data
-    DRW_embed_chunk_in_png filename$
+    ' Step 4: The finished file takes the old one's place
+    IF DRW_embed_to%(tmpPng$, tmpPng$) THEN DRW_SAVED = (gj_replace_file%(tmpPng$ + CHR$(0), filename$ + CHR$(0)) <> 0)
+    IF DRW_SAVED = 0 THEN
+        _LOGERROR "DRW_save: could not write " + filename$ + " (a file already there is as it was)"
+        IF _FILEEXISTS(tmpPng$) THEN KILL tmpPng$
+        EXIT SUB
+    END IF
 
     _LOGINFO "DRW_save: Saved " + STR$(layerCount%) + " layers as PNG with drAw chunk: " + filename$
 END SUB
@@ -2669,7 +2698,7 @@ SUB DRW_save_dialog ()
         DRW_save filename$
 
         ' Only mark clean if file was actually written
-        IF _FILEEXISTS(filename$) THEN
+        IF DRW_SAVED THEN
             ' Store current filename
             CURRENT_DRW_FILENAME$ = filename$
 
@@ -2681,7 +2710,7 @@ SUB DRW_save_dialog ()
 
             POINTER_hide_for_dialog
             DRAW_alert "Save Complete", "Project saved to: " + filename$
-        ELSE
+        ELSEIF DRW_SAVE_TOLD = 0 THEN
             POINTER_hide_for_dialog
             DRAW_error "Save Failed", "Could not save project to: " + filename$
         END IF

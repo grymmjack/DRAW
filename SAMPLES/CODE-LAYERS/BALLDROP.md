@@ -44,7 +44,7 @@ program 128 values at most, and this form has 138.
 5. On the **SCENE** tab type your own **MESSAGE**. `|` starts a new line.
 
 To see it move, open **`BALLDROP-DEMO.draw`** and press `Num 0` for the lightbox, or play it
-from the ANIMATION panel: 24 seconds, already keyed, with its soundtrack.
+from the ANIMATION panel: 30 seconds, already keyed, with its soundtrack.
 
 ---
 
@@ -116,7 +116,7 @@ works for any code layer with a form, not only this one.
 2. Drag `BALLDROP.draw.bas` from your file manager onto the canvas. It becomes a code layer.
    For now it draws one giant picture over the whole sheet: it has no keys yet.
 3. **ANIM > ANIMATION PANEL**, and set **FPS** to `10`. 200 frames at 10 a second = 20 seconds.
-   (A sheet is at most 4096 x 4096, which is 240 frames of this size: 24 seconds at 10 FPS, 16 at 15.)
+   (A sheet is at most 4096 x 4096, which is 240 frames of this size: 24 seconds at 10 FPS, 16 at 15. The demo runs at 8 for its 30.)
 
 ### 2. Two keys make the show
 

@@ -18,7 +18,7 @@ CONST POPUP_MENU_FLAG_SUB      = 64  ' opens a second menu: the rows between POP
 CONST POPUP_MENU_FLAG_CAPTION  = 128 ' a heading: dimmed, never hovered or clicked
 
 CONST POPUP_MENU_STRIP_H = 12 ' a menu taller than the screen: the arrow strip at its cut edge (POPUP_MENU_slide)
-CONST POPUP_MENU_MAX_ITEMS = 160 ' (a menu's rows and those of its second menus: the color strip's has 90)
+CONST POPUP_MENU_MAX_ITEMS = 520 ' (a menu's rows and those of its second menus: + LANE has up to LPP_KMAX values and 250 effect settings)
 
 DIM SHARED POPUP_MENU_LABELS(0 TO POPUP_MENU_MAX_ITEMS - 1) AS STRING * 64
 DIM SHARED POPUP_MENU_HOTKEYS(0 TO POPUP_MENU_MAX_ITEMS - 1) AS STRING * 24
@@ -43,6 +43,9 @@ DIM SHARED POPUP_STAY AS INTEGER      ' the row just clicked is an on / off row:
 DIM SHARED POPUP_OVER AS INTEGER      ' the row under the pointer, greyed ones too (the status bar's text), -1 = none
 DIM SHARED POPUP_ESC_HELD AS INTEGER  ' this Esc closed a second menu: not the menu too, until it is let go
 DIM SHARED MENU_KB AS INTEGER, MENU_KB_X AS INTEGER, MENU_KB_Y AS INTEGER ' the menus that keep their own rows (palette list, Swatches, Color Picker): the keyboard holds the row until the mouse moves
+DIM SHARED POPUP_WHEEL AS INTEGER     ' wheel notches for a menu taller than the screen (POPUP_slide_frame)
+DIM SHARED POPUP_FOLLOW AS INTEGER    ' a key moved the lit row: bring it into view
+DIM SHARED POPUP_SLID_AT AS DOUBLE    ' when an edge strip last slid the menu: a press right after it is meant for the arrow, not the row that came under it
 CONST POPUP_REST_FRAMES = 6 ' the pointer on its way to a second menu may cross other rows; resting this long on one takes it
 POPUP_ROW = -1: POPUP_SUB_OPEN = -1: POPUP_SUB_HOVER = -1: POPUP_OVER = -1: POPUP_BUILD_PARENT = -1
 CONST MENU_MARK_BOX = 1, MENU_MARK_ROUND = 2 ' MENU_row_mark's kinds

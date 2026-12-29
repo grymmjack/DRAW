@@ -831,6 +831,26 @@ FUNCTION CLAY_write_file% (path AS STRING, s AS STRING)
 END FUNCTION
 
 ''
+' DRAW's own libraries (ASSETS/CODE/DRAW-LAYER*.BM / .BI) that the program src includes, into
+' folder d, where the source saved in a .draw is written: the .draw holds that one file only.
+' A file that is there already is left alone.
+SUB CLAY_put_libs (d AS STRING, src AS STRING)
+    DIM i AS INTEGER, nm AS STRING, lib AS STRING, u AS STRING
+    u = UCASE$(src)
+    FOR i = 1 TO 4
+        nm = "DRAW-LAYER" + _IIF(i > 2, "-FORM", "") + _IIF(i AND 1, ".BM", ".BI")
+        IF INSTR(u, "$INCLUDE:'" + nm + "'") > 0 _ANDALSO NOT _FILEEXISTS(d + nm) THEN
+            lib = CLAY_read_file$(_STARTDIR$ + PATHS_sep$ + "ASSETS" + PATHS_sep$ + "CODE" + PATHS_sep$ + nm)
+            IF LEN(lib) = 0 THEN
+                _LOGWARN "CLAY_put_libs: no ASSETS/CODE/" + nm
+            ELSEIF NOT CLAY_write_file%(d + nm, lib) THEN
+                _LOGWARN "CLAY_put_libs: cannot write " + d + nm
+            END IF
+        END IF
+    NEXT i
+END SUB
+
+''
 ' The qb64pe compiler: Settings > CODE's path, else the first found of the PATH
 ' and the usual homes. "" = none.
 FUNCTION CLAY_qb64pe$ ()
@@ -1039,6 +1059,7 @@ SUB CLAY_job_start (k AS INTEGER, slot AS INTEGER)
         CLAY_JOB_SRC = CLAY_JOB_DIR + CLAY_file_name$(CLAY_PATH(k))
         IF CLAY_file_name$(CLAY_PATH(k)) = "" THEN CLAY_JOB_SRC = CLAY_JOB_DIR + "LAYER.DRAW.BAS"
         IF NOT CLAY_write_file%(CLAY_JOB_SRC, src) THEN CLAY_job_fail "CANNOT WRITE " + CLAY_JOB_SRC, "": EXIT SUB
+        CLAY_put_libs CLAY_JOB_DIR, src
         CLAY_JOB_CWD = CLAY_JOB_DIR
     ELSE
         CLAY_JOB_SRC = CLAY_PATH(k)
@@ -1812,6 +1833,7 @@ SUB CLAY_edit_source (slot AS INTEGER)
             IF NOT _FILEEXISTS(p) THEN
                 IF NOT CLAY_write_file%(p, CLAY_SRC(k)) THEN STATUS_flash "EDIT SOURCE: CANNOT WRITE " + p: EXIT SUB
             END IF
+            CLAY_put_libs CLAY_dir$(p), CLAY_SRC(k)
             CLAY_recovered_add orig, p
             STATUS_flash "EDIT SOURCE: THE EMBEDDED SOURCE WRITTEN TO " + p
         END IF
@@ -2458,6 +2480,120 @@ SUB CLAY_finish_all ()
     LOOP
     CLAY_FINISHING = 0
 END SUB
+
+''
+' Draw every code layer again now, with a bar over the window (after the frames were given
+' another size: ANIM_OPS_ask_frames%). The first frame alone (it compiles, and an error shows
+' at once), the rest several programs at a time, each in a folder of its own. Esc: the rest
+' is drawn in the background, as a refresh is.
+SUB CLAY_render_wait ()
+    DIM i AS INTEGER, slot AS INTEGER, stopped AS INTEGER
+    DO WHILE CLAY_JOB.state <> CLAY_JS_IDLE ' (a refresh that was on: its running program ends first)
+        CLAY_JOB.frames = 0
+        CLAY_job_poll
+        _LIMIT 60
+    LOOP
+    CLAY_SIZE_W = SCRN.canvasW: CLAY_SIZE_H = SCRN.canvasH ' (CLAY_schedule has nothing left to see)
+    CLAY_FRAMES_SEEN = "?" + CLAY_anim_sig$
+    FOR i = 1 TO CLAY_N
+        slot = 0
+        IF CLAY(i).layerId <> 0 THEN slot = HISTORY_find_layer_slot_by_id%(CLAY(i).layerId)
+        IF slot > 0 THEN IF CLAY_is_code%(slot) THEN CLAY_refresh slot, 0 ' (the kinds DRAW draws itself: the next CLAY_tick)
+    NEXT i
+    SCREEN_render ' (the picture as it is now behind the bar, not the box that asked)
+    FOR i = 1 TO CLAY_N
+        IF stopped = 0 _ANDALSO CLAY(i).layerId <> 0 _ANDALSO CLAY(i).queued <> 0 _ANDALSO CLAY(i).kind = CLAY_KIND_PROGRAM THEN
+            slot = HISTORY_find_layer_slot_by_id%(CLAY(i).layerId)
+            CLAY(i).queued = 0
+            stopped = CLAY_render_layer%(i, slot)
+            IF stopped THEN CLAY_refresh slot, 0
+        END IF
+    NEXT i
+    IF stopped THEN STATUS_flash "THE REST OF THE FRAMES IS DRAWN IN THE BACKGROUND"
+    GUI_NEEDS_REDRAW% = TRUE: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' CLAY_render_wait's bar: nDone of n frames of layer slot. TRUE = Esc was pressed.
+FUNCTION CLAY_render_bar% (slot AS INTEGER, nDone AS INTEGER, n AS INTEGER)
+    DIM k AS LONG, t AS STRING
+    IF CLAY_JOB.state = CLAY_JS_COMPILE THEN t = "COMPILE" ELSE t = _TOSTR$(nDone) + "/" + _TOSTR$(n)
+    IMGADJ_progress_tick RTRIM$(LEFT$(LAYERS(slot).label$, 9)) + " " + t + "  ESC: IN THE BACKGROUND", nDone / _MAX(n, 1) * 0.999
+    DO
+        k = _KEYHIT
+        IF k = 27 THEN CLAY_render_bar% = TRUE
+    LOOP WHILE k
+END FUNCTION
+
+''
+' Entry k's (layer slot) picture, or all its frames, before this returns. TRUE = Esc.
+FUNCTION CLAY_render_layer% (k AS INTEGER, slot AS INTEGER)
+    DIM w AS INTEGER, nw AS INTEGER, n AS INTEGER, f0 AS INTEGER, nextF AS INTEGER, nDone AS INTEGER, ex AS INTEGER, img AS LONG
+    DIM base0 AS STRING, bad AS STRING, rl AS STRING, esc AS INTEGER, busy AS INTEGER
+    DIM wf(1 TO CLAY_WORKERS_MAX) AS INTEGER, wt(1 TO CLAY_WORKERS_MAX) AS DOUBLE
+    CLAY(k).cells = 0 ' (the first frame clears the whole sheet: what is there has the old size)
+    CLAY_job_start k, slot
+    n = _MAX(1, CLAY_JOB.frames): f0 = CLAY_JOB.frame
+    CLAY_JOB.frames = 0 ' (this job: the first frame only)
+    DO WHILE CLAY_JOB.state <> CLAY_JS_IDLE
+        IF CLAY_render_bar%(slot, 0, n) THEN CLAY_job_kill: CLAY_JOB.state = CLAY_JS_IDLE: CLAY_render_layer% = TRUE: EXIT FUNCTION
+        CLAY_job_poll
+        _LIMIT 60
+    LOOP
+    IF CLAY(k).state <> CLAY_ST_OK _ORELSE n < 2 THEN EXIT FUNCTION
+    nDone = 1: base0 = CLAY_JOB_DIR: nextF = 1
+    nw = _MIN(n - 1, _MAX(1, _MIN(CLAY_WORKERS_MAX, gj_cpu_count& \ 2)))
+    DO
+        busy = 0
+        FOR w = 1 TO nw
+            CLAY_JOB_DIR = base0 + "w" + _TOSTR$(w) + PATHS_sep$
+            CLAY_JOB_OUT = CLAY_JOB_DIR + "out.png"
+            IF wf(w) > 0 THEN
+                ex = -1
+                IF _FILEEXISTS(CLAY_JOB_DIR + "_done") THEN ex = CLAY_job_exit% ' (-1 = made but not written yet)
+                IF ex >= 0 THEN
+                    img = 0
+                    IF ex = 0 _ANDALSO _FILEEXISTS(CLAY_JOB_OUT) THEN img = _LOADIMAGE(CLAY_JOB_OUT, 32)
+                    IF img < -1 THEN
+                        CLAY_put_image slot, k, img, wf(w)
+                        _FREEIMAGE img
+                        nDone = nDone + 1
+                    ELSE
+                        rl = CLAY_read_file$(CLAY_JOB_DIR + "_run.log")
+                        CLAY_log_run k, rl
+                        bad = "FRAME " + _TOSTR$(wf(w)) + ": " + _IIF(ex, "PROGRAM EXITED " + _TOSTR$(ex), "NO OUTPUT IMAGE") + CLAY_last_line$(rl)
+                    END IF
+                    wf(w) = 0
+                ELSEIF CLAY_since#(wt(w)) > CFG.CODE_TIMEOUT% THEN
+                    bad = "FRAME " + _TOSTR$(wf(w)) + ": TIMED OUT AFTER " + _TOSTR$(CFG.CODE_TIMEOUT%) + " S"
+                END IF
+            END IF
+            IF nextF = f0 THEN nextF = nextF + 1
+            IF wf(w) = 0 _ANDALSO nextF <= n _ANDALSO LEN(bad) = 0 THEN
+                PATHS_ensure_dir CLAY_JOB_DIR
+                CLAY_vars_build_at slot, CLAY_JOB_OUT, nextF
+                CLAY_job_run
+                IF CLAY_JOB.state = CLAY_JS_IDLE THEN ' (it could not start: CLAY_job_fail has said why)
+                    bad = CLAY_ERR(k)
+                ELSE
+                    wf(w) = nextF: wt(w) = TIMER: nextF = nextF + 1
+                END IF
+            END IF
+            IF wf(w) > 0 THEN busy = -1
+        NEXT w
+        esc = CLAY_render_bar%(slot, nDone, n)
+        IF esc _ORELSE LEN(bad) > 0 THEN EXIT DO
+        _LIMIT 60
+    LOOP WHILE busy
+    FOR w = 1 TO nw
+        CLAY_JOB_DIR = base0 + "w" + _TOSTR$(w) + PATHS_sep$
+        IF wf(w) > 0 THEN CLAY_job_kill
+    NEXT w
+    CLAY_JOB_DIR = base0
+    CLAY_JOB.state = CLAY_JS_IDLE
+    IF LEN(bad) THEN CLAY_job_fail bad, "" ELSE LAYER_THUMB_GEN = LAYER_THUMB_GEN + 1
+    CLAY_render_layer% = esc
+END FUNCTION
 
 ''
 ' QA dump lines (GUI/DOCK DOCK_dump_state$):

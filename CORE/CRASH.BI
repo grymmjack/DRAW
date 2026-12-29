@@ -62,6 +62,10 @@ TYPE CRASH_OBJ
     ' genuine unrelated error inside it would be swallowed.
     PROBE_ACTIVE  AS INTEGER ' TRUE = errors are expected; do not report them
     PROBE_TRIPPED AS INTEGER ' TRUE = an error fired while PROBE_ACTIVE
+    ' The same for file errors alone (a full disk): hundreds in one save would end
+    ' DRAW with the work in it. Any other error is reported as always.
+    SAVE_ACTIVE   AS INTEGER ' TRUE = a project file is being written
+    SAVE_TRIPPED  AS INTEGER ' TRUE = a file error fired meanwhile: the file has a hole
     REPORT_COUNT  AS INTEGER ' Error blocks written to the report this session
     NOTIFIED      AS INTEGER ' TRUE once the user has been told a report exists
     DIR_READY     AS INTEGER ' TRUE once LOG_DIR exists on disk

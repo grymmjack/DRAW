@@ -32,6 +32,11 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **Canvas recording: EXPORT VIDEO and a trim** (manual Ch. 17). Two markers over the bar set where the exports begin and end (drag them, or `I` / `O`), for APNG, GIF, PNGS and the new VIDEO (`.mp4`, `.webm`). On the command line: `--export-recording art.mp4 --recording-range 5-40`.
 - **A walkthrough becomes a video from the command line**: `DRAW lesson.walk --export-walkthrough lesson.mp4` (manual Ch. 10), also with `--walkthrough-sound music.ogg`.
 - **SHOW LIVE's keys on the screen** go away when a walkthrough's recording stops.
+- **Saving a `.draw` or a PNG with layers never risks the file you had**: the new one is written beside it and takes its place only when all of it is there. A crash or a full disk half-way leaves the old one as it was, and a full disk no longer closes DRAW: it says SAVE FAILED and your work stays open.
+- **Image > Resize Canvas and Resize Image with Content ask on a picture with frames**: every FRAME, or the SHEET ONLY (manual Ch. 11). FRAMES gives each one the new size, lays the sheet out again, and code layers draw every frame at that size, several at a time behind a progress bar.
+- **Every value of a code layer can have keys**: + LANE and the diamonds stopped at the first 64.
+- Fixed: with a code layer's LAYER PROPERTIES showing, a small window could open without its values (an empty box instead of the size now).
+- Fixed: a right-click menu taller than the screen could not be scrolled, and a click on its arrow closed it (the X-sheet's + LANE). The wheel, the arrow keys and the arrows at its ends scroll it now.
 - **Anti-aliasing reaches the rest**: a brush or pattern turned or scaled in the fill adjustment (`F8`), live effects, shader layers, patterns on vector objects, and the TERRAIN, STONE WALL and DIAMOND PLATE effects. The toolbox's AA button turns it on, PALETTE ONLY counts, and pictures you made before look as they did (manual Ch. 2 and 26).
 - **A `.walk` file opens in the player** from *File > Open*, the browser, dropped on DRAW, or named on the command line, and leaves your picture alone. The installers register the file type.
 - **Exports from the command line open no window** (manual Ch. 10): nothing pops up, and they run on a server without a display. Only shaders and live effects still show it for a moment.
@@ -355,6 +360,8 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **BALLDROP, a New Year's ball drop as a code layer** (`SAMPLES/CODE-LAYERS/BALLDROP.md`): countdown, ball, fireworks with a show script, drones that build any SVG logo, a soundtrack. Key CLOCK and it plays; `BALLDROP-DEMO.draw` is keyed already. It also runs on its own and counts down to the real midnight.
 - Fixed: a code layer with a large form lost its last values: DRAW hands over up to 255 now (was 128).
 - Fixed: a code layer running on its own with its form: buttons that set a value did nothing.
+- Fixed: a `.draw` with a code layer, opened away from its source, stopped at *File DRAW-LAYER.BM not found*: DRAW brings that library itself.
+- **The `.draw` samples are in the downloads** (`SAMPLES/`): X-sheet, animation, color cycling, the ball drop demo.
 
 ## 3.0.0
 

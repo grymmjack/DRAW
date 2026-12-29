@@ -518,6 +518,8 @@ stopwatch:
   `DRAW_DO_CW` x `DRAW_DO_CH` = the frame's size, then puts each picture in its frame.
   Draw `DO_CW` x `DO_CH` as always and the program needs nothing new. A layer without
   keys draws once, the whole canvas, as before.
+- Larger frames: **Image > Resize Canvas**, then FRAMES. Every frame is drawn again at the
+  new size, several at once, so a program should not count on the order of its frames.
 - Keys are undoable and saved in the `.draw`.
 
 ### A form of your own

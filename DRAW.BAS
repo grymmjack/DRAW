@@ -1143,6 +1143,13 @@ FatalError:
         CRASH.PROBE_TRIPPED = -1
         RESUME NEXT
     END IF
+    IF CRASH.SAVE_ACTIVE THEN ' (a project being saved: DRW_embed_to%)
+        SELECT CASE ERR
+            CASE 52 TO 55, 57, 61, 62, 64, 67, 68, 70, 71, 75, 76
+                CRASH.SAVE_TRIPPED = -1
+                RESUME NEXT
+        END SELECT
+    END IF
 
     err_seen = err_seen + 1
     CRASH_stash_error ERR, _ERRORLINE, _INCLERRORFILE$, _INCLERRORLINE, _ERRORMESSAGE$

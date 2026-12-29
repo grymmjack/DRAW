@@ -98,6 +98,11 @@ DIM SHARED CLAY_VNAME(1 TO CLAY_VAR_MAX) AS STRING
 DIM SHARED CLAY_VVAL(1 TO CLAY_VAR_MAX) AS STRING
 DIM SHARED CLAY_VN AS INTEGER
 
+DECLARE LIBRARY "../native/cpu_count"
+    FUNCTION gj_cpu_count& ()
+END DECLARE
+CONST CLAY_WORKERS_MAX = 8 ' CLAY_render_wait: programs at once at most (half the processor's threads)
+
 DECLARE LIBRARY "../native/fs_remote"
     FUNCTION gj_fs_remote% (p AS STRING)
 END DECLARE

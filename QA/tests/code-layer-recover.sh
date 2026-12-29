@@ -45,9 +45,12 @@ OUTPUT_IMAGE& = _NEWIMAGE(DO_CW&, DO_CH&, 32)
 _DEST OUTPUT_IMAGE&
 CLS , _RGBA32(0, 0, 0, 0)
 LINE (0, 0)-(DO_CW& - 1, DO_CH& - 1), _RGB32(0, 160, 60), BF
+LINE (0, 0)-(DRAW_NUM#("W", 4), 2), _RGB32(255, 255, 0), BF
 _SAVEIMAGE OUTPUT$, OUTPUT_IMAGE&, "PNG"
 SYSTEM 0
+'$INCLUDE:'DRAW-LAYER.BM'
 EOF
+cp "$DRAW_ROOT/ASSETS/CODE/DRAW-LAYER.BM" "$CR_DIR/gone/" # (goes with the folder: DRAW brings its own)
 
 cr_line() { grep -m1 "^$1 " "$CR_DUMPF" 2>/dev/null; }
 cr_settle() { { hover 300 250; wait_for 0.15 "render"; hover 305 252; wait_for 0.15 "render"; } >&2; }
@@ -111,11 +114,14 @@ cr_wait_idle 90 || fail "the render did not finish: $(cr_s)"
     && pass "its file and folder gone: the layer renders from the embedded source" || fail "on open: $(cr_s) flash [$(cr_flash)]"
 [[ "$C_DIRTY" == 0 ]] && pass "opened: no unsaved changes" || info "unsaved $C_DIRTY on open"
 
+[[ "$(cr_line CLAY)" != *"not found"* ]] && pass "DRAW brought the DRAW-LAYER.BM it includes" || fail "its library is missing: $(cr_line CLAY)"
+
 # -- EDIT SOURCE: the copy beside the .draw, a free name, noted, the document changed --
 cr_cmd "code layer edit source"; cr_read
 COPY="$CR_DIR/doc/green-2.draw.bas"
 [[ -f "$COPY" ]] && grep -q "DRAW:LAYER" "$COPY" && pass "EDIT SOURCE wrote the embedded source beside the .draw: green-2.draw.bas" \
     || fail "no copy beside the .draw: $(ls "$CR_DIR/doc" | tr '\n' ' ') flash [$(cr_flash)]"
+cmp -s "$CR_DIR/doc/DRAW-LAYER.BM" "$DRAW_ROOT/ASSETS/CODE/DRAW-LAYER.BM" && pass "the library it includes is beside the copy" || fail "no DRAW-LAYER.BM beside the copy"
 [[ "$(md5sum < "$CR_DIR/doc/green.draw.bas")" == "$DECOY" ]] && pass "the other green.draw.bas there is untouched" || fail "the decoy was written over"
 [[ "$(cr_flash)" == *"WRITTEN TO"*"green-2.draw.bas"* ]] && pass "the status bar names the copy" || info "flash [$(cr_flash)]"
 RL=$(tr -d '\r' < "$CR_DIR/data/DRAW/CODE-LAYERS/RECOVERED.txt" 2>/dev/null)

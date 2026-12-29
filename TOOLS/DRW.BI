@@ -35,6 +35,11 @@ CONST DRW_CHUNK_VERSION% = 1
 
 CONST DRW_TM_BLOB_MAX = 16777216 ' a TEXTMODE layer's block in the file (grid + RECORD TAKE) at most: a v31+ build skips a bigger one
 DIM SHARED DRW_ONLY_LAYER AS INTEGER ' Export Layers: the one layer slot DRW_save writes (0 = the whole document; DRW_save_layer)
+DIM SHARED DRW_SAVED AS INTEGER ' the last DRW_save / DRW_embed_chunk_in_png wrote its file. Ask this, not _FILEEXISTS: after a failed save the old file is still there
+DIM SHARED DRW_SAVE_TOLD AS INTEGER ' ... it did not, and a box has said so already
+DECLARE LIBRARY "../native/file_replace"
+    FUNCTION gj_replace_file% (tmp AS STRING, dst AS STRING)
+END DECLARE
 DIM SHARED DRW_NOT_OPENED AS INTEGER ' the last DRW_load left the open document as it was (not readable, or cancelled)
 DIM SHARED DRW_LOADED_FLAT AS INTEGER ' the last DRW_load was a plain picture (no drAw chunk, not a .gif / .lbm with a palette): batch exports give it its own colors
 

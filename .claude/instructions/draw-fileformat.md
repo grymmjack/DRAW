@@ -343,3 +343,12 @@ Key fields:
 | `LAYER_PANEL_*~&` | `_UNSIGNED LONG` | The layer panel's colors |
 
 All layer panel fields configurable at runtime via `THEME.CFG` — no recompile needed.
+
+## Saving never risks the old file (2026-12-29)
+
+`DRW_save` writes `<file>.tmp.png` beside the document (picture, then `DRW_embed_to%` puts the project in and reads it back) and `gj_replace_file%` (`native/file_replace.h`: flushed to disk, then renamed over) gives it the document's name. A failure leaves the old file as it was.
+
+- **After `DRW_save` / `DRW_embed_chunk_in_png` ask `DRW_SAVED`, never `_FILEEXISTS`**: the old file is still there after a failed save. For a file the user named: `SAVE_project%(f)` (it shows SAVE FAILED).
+- While it writes, file errors only set `CRASH.SAVE_TRIPPED` (`FatalError`): a full disk raises hundreds, which ended DRAW with the unsaved work in it.
+- Saving as a `.png` goes the same way. Other picture formats (GIF, BMP ...) are still written in place.
+- QA `save-keeps-old.sh`, unit `DEV/file-ops/replace-unit.cpp`.
