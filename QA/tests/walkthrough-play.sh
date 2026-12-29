@@ -1,14 +1,15 @@
 #!/bin/bash
 # =============================================================================
 # walkthrough-play.sh - QA test: a walkthrough played in DRAW (GUI/WALK-WINDOW, TOOLS/WALK-SHOW)
-#   1. KEYS ON THE SCREEN: a key shows in the canvas's corner and goes again; recorded with it on, it is
+#   1. SHOW LIVE as saved shows nothing while nothing is recorded; KEYS ON THE SCREEN: a key shows in the canvas's corner and goes again; recorded with it on, it is
 #      not in the recording
 #   2. STOP opens the recording: it plays; the arrows step, Home / End jump
 #   3. at Ctrl+Z the keys box shows it, at Ctrl + wheel that; KEYS off, PLACE each change the picture (the look: walkthrough-look.sh)
-#   4. RESET; DONE keeps the settings for the next time
+#   4. RESET; DONE keeps the settings for the next time. The keys on the screen went with the recording,
+#      RECORD still knows SHOW LIVE
 #   5. OPEN... by its path; a file that is none is refused; DELETE... asks and deletes
 # Dump <dump>.artw: ARTWX frame ms length  boxes w x y scale  tenths-of-a-ms |keys|command (only while it stands still)
-# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE ANTIALIAS=FALSE CANVAS_RECORDING=FALSE WALK_AREA=0 WALK_FPS=30 WALK_COUNTDOWN=0 WALK_LIVE=0 WALK_ZOOM=OFF|2.5|0.8|1.0|4|NEEDED WALK_SHOW=15 WALK_PLACE=2 WALK_KEYS_LOOK=DRAW|24|CENTER|FFFFFF|2B2B2B|8D8DEC|3|75|BOX|WEDGE|NONE|SHARP WALK_BUBBLE_LOOK=DRAW|24|LEFT|FFEC8B|2B2B2B|8D8DEC|3|100|BOX|WEDGE|NONE|SMOOTH
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE ANTIALIAS=FALSE CANVAS_RECORDING=FALSE WALK_AREA=0 WALK_FPS=30 WALK_COUNTDOWN=0 WALK_LIVE=1 WALK_ZOOM=OFF|2.5|0.8|1.0|4|NEEDED WALK_SHOW=15 WALK_PLACE=2 WALK_KEYS_LOOK=DRAW|24|CENTER|FFFFFF|2B2B2B|8D8DEC|3|75|BOX|WEDGE|NONE|SHARP WALK_BUBBLE_LOOK=DRAW|24|LEFT|FFEC8B|2B2B2B|8D8DEC|3|100|BOX|WEDGE|NONE|SMOOTH
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 source "$DRAW_ROOT/QA/art-window-lib.sh"
@@ -22,8 +23,9 @@ DX=$CANVAS_CX; DY=$CANVAS_CY
 park() { hover "$DX" "$DY"; wait_for 0.3 "parked"; }
 
 info "--- 1. keys on the screen, and not in the recording"
-aw_cmd "Walkthrough: Keys on"; park; wait_real 2 "the last key is gone"
 corner() { snap_region 145 380 200 110 "$1"; }
+park; corner "saved-none"; none="$SNAP_RESULT"; key b; wait_for 0.4 "nothing"; corner "saved-key"; assert_regions_same "$none" "$SNAP_RESULT" "SHOW LIVE is saved, nothing records: no keys"
+aw_cmd "Walkthrough: Keys on"; park; wait_real 2 "the last key is gone"
 corner "live-none"; none="$SNAP_RESULT"
 key b; wait_for 0.4 "shown"; corner "live-key"; assert_regions_differ "$none" "$SNAP_RESULT" "B shows in the corner"
 snap_region 0 0 "$VP_W" "$VP_H" "live-window"
@@ -62,6 +64,8 @@ is "the wheel with Ctrl" "$X_INK / $X_DID" "CTRL+WHEEL UP / Increase Brush Size"
 info "--- 4. RESET, and it is remembered"
 aw_click RESET; is "RESET" "$(aw_v S_KEYS)$(aw_v S_PEN) $(aw_v P_X)$(aw_v P_Y)" "11 01"
 aw_click P_X_1; aw_click OK; wait_for 0.5 "closed"
+park; wait_real 2.2 "nothing shows"; corner "after-none"; none="$SNAP_RESULT"; key b; wait_for 0.4 "nothing"; corner "after-key"; assert_regions_same "$none" "$SNAP_RESULT" "the recording is over: no keys on the screen"
+key ctrl+alt+w; aw_wait WALK_RECORD; is "RECORD remembers SHOW LIVE" "$(aw_v LIVE)" 3; aw_click CANCEL; wait_for 0.5 "closed"
 file="$(/bin/ls "$XDG_DATA_HOME"/DRAW/WALKTHROUGHS/WALK-*.walk 2>/dev/null | tail -1)"
 [[ -n "$file" ]] || { dk_park; dk_settle; file="$(sed -n 's/^WALK .*|//p' "$DK_DUMP" | tr -d '\r')"; }
 python3 -I "$DRAW_ROOT/QA/fixtures/walk-look.py" "$file" --has=8D8DEC > "$WP_DIR/look.txt"

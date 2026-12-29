@@ -99,4 +99,5 @@ END TYPE
 DIM SHARED WALK AS WALK_OBJ
 DIM SHARED WALK_INP AS WALKO_OBJ ' SHOW LIVE: the input's state now, what is on the screen of it
 DIM SHARED WALK_INP_SIG AS STRING
+DIM SHARED WALK_ON_SCREEN AS INTEGER ' SHOW LIVE now (0 off, 1 keys, 2 keys + pen, 3 all): CFG.WALK_LIVE while it records, off when it stops; else only by KEYS ON THE SCREEN, never kept
 DIM SHARED WALK_KC(1 TO WALK_KEYS_MAX) AS LONG, WALK_KD(1 TO WALK_KEYS_MAX) AS INTEGER, WALK_KN AS INTEGER ' the keys looked at: code, 0 up / 1 down / 2 down and noted
