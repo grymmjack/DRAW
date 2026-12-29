@@ -58,7 +58,11 @@ DIM SHARED BATCH_CYCLE_SPECS      AS STRING ' --cycle specs, CHR$(0)-separated
 DIM SHARED BATCH_TAG              AS STRING ' --tag NAME: the animated exports write just that tag's frames (4.4)
 DIM SHARED BATCH_EXPORT_REC_PATH  AS STRING ' --export-recording paths, CHR$(0)-separated (TOOLS/CANVAS-REC)
 DIM SHARED BATCH_REC_FPS          AS INTEGER ' --recording-fps N (default 10)
+DIM SHARED BATCH_REC_RANGE        AS STRING  ' --recording-range A-B (the frames to export, "" = all)
 DIM SHARED BATCH_REC_SCALE        AS INTEGER ' --recording-scale N (1 2 4 8, default 1)
+DIM SHARED BATCH_WALK_OUT         AS STRING  ' --export-walkthrough paths, CHR$(0)-separated: the .walk that is opened as a video (TOOLS/WALK-VIDEO)
+DIM SHARED BATCH_WALK_SOUND       AS STRING  ' --walkthrough-sound FILE: under it
+DIM SHARED BATCH_WALK_FILE        AS STRING  ' the .walk (WALK_took%)
 DIM SHARED BATCH_ACTION           AS STRING  ' --action SET/NAME (TOOLS/ACTIONS): played before the exports
 DIM SHARED BATCH_IN_DIR           AS STRING  ' --batch-in DIR: the action on every image in it (needs --action)
 DIM SHARED BATCH_OUT_DIR          AS STRING  ' --batch-out DIR (default DIR/batch-out)

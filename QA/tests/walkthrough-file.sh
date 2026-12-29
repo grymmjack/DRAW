@@ -4,7 +4,7 @@
 #   1. named on the command line: played over an empty document, DONE leaves that open and unnamed
 #   2. dropped on the canvas while the picture has unsaved changes: no question, the picture is as it was
 #   3. File > Open DRAW Project (Ctrl+Shift+O's dialog)
-#   4. --export of one: a message and exit code 1, no picture; a .walk that is none: a message box
+#   4. --export of one: a message and exit code 1, no picture; --export-walkthrough: a video; a .walk that is none: a message box
 # Dump <dump>.artw (WALKTHROUGH), <dump>.box; a drop = its path in <dump>.drop
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE CANVAS_RECORDING=FALSE WALK_AREA=0 WALK_FPS=30 WALK_COUNTDOWN=0 WALK_LIVE=0
 # =============================================================================
@@ -44,6 +44,11 @@ aw_open_file "$one"; played "File > Open"; done_
 
 info "--- 4. no picture"
 vx_run ex "$file" --export "$VX/no.png"; is "--export: exit code" "$(vx_rc ex)" 1; [[ -f "$VX/no.png" ]] && fail "it wrote a picture" || pass "no picture is written: $(vx_said ex)"
+vx_run vi "$file" --option WALK_VIDEO_SIZE=0 --option WALK_VIDEO_STILL=0 --export-walkthrough "$VX/w.mp4"
+if [[ "$(vx_said vi)" == *"needs ffmpeg"* ]]; then info "no video here: $(vx_said vi)"; else
+    is "--export-walkthrough: exit code ($(vx_said vi))" "$(vx_rc vi)" 0; [[ "$(head -c 8 "$VX/w.mp4" 2>/dev/null | tail -c 4)" == ftyp ]] && pass "an .mp4" || fail "no .mp4: $(/bin/ls -l "$VX")"
+fi
+vx_run vb "$file" --export-walkthrough "$VX/w.bmp"; is "a .bmp of it: exit code ($(vx_said vb))" "$(vx_rc vb)" 1
 echo "no walkthrough" > "$one/bad.walk"; native_path "$one/bad.walk" > "$DK_DUMP.drop"; hover "$DX" "$DY"; bx_wait "*WALKTHROUGH*"; key Return; bx_gone
 
 info "--- 5. the one that is being recorded: it is stopped first, then played"

@@ -26,7 +26,10 @@ SUB BATCH_parse_args ()
             CASE "--tag"         : BATCH_TAG$              = BATCH_unquote$(COMMAND$(i% + 1))
             CASE "--export-recording": BATCH_EXPORT_REC_PATH = BATCH_EXPORT_REC_PATH + BATCH_unquote$(COMMAND$(i% + 1)) + CHR$(0)
             CASE "--recording-fps"   : BATCH_REC_FPS = VAL(COMMAND$(i% + 1))
+            CASE "--recording-range" : BATCH_REC_RANGE = _TRIM$(COMMAND$(i% + 1))
             CASE "--recording-scale" : BATCH_REC_SCALE = VAL(COMMAND$(i% + 1))
+            CASE "--export-walkthrough": BATCH_WALK_OUT = BATCH_WALK_OUT + BATCH_unquote$(COMMAND$(i% + 1)) + CHR$(0)
+            CASE "--walkthrough-sound" : BATCH_WALK_SOUND = BATCH_unquote$(COMMAND$(i% + 1))
             CASE "--action"          : BATCH_ACTION = BATCH_unquote$(COMMAND$(i% + 1))
             CASE "--batch-in"        : BATCH_IN_DIR = BATCH_unquote$(COMMAND$(i% + 1))
             CASE "--batch-out"       : BATCH_OUT_DIR = BATCH_unquote$(COMMAND$(i% + 1))
@@ -55,7 +58,7 @@ END FUNCTION
 ' TRUE when any batch work is pending (the caller exits after BATCH_run).
 '
 FUNCTION BATCH_pending% ()
-    BATCH_pending% = LEN(BATCH_EXPORT_PATH$) > 0 _ORELSE LEN(BATCH_EXPORT_ANIM_PATH$) > 0 _ORELSE LEN(BATCH_EXPORT_ANSIM_PATH) > 0 _ORELSE LEN(BATCH_EXPORT_TAKE_PATH) > 0 _ORELSE LEN(BATCH_CYCLE_SPECS$) > 0 _ORELSE LEN(BATCH_EXPORT_REC_PATH) > 0 _ORELSE LEN(BATCH_ACTION) > 0 _ORELSE LEN(BATCH_IN_DIR) > 0 _ORELSE LEN(BATCH_EXPL_DEST) > 0 _ORELSE LEN(BATCH_SLICES_DEST) > 0
+    BATCH_pending% = LEN(BATCH_WALK_OUT) > 0 _ORELSE LEN(BATCH_EXPORT_PATH$) > 0 _ORELSE LEN(BATCH_EXPORT_ANIM_PATH$) > 0 _ORELSE LEN(BATCH_EXPORT_ANSIM_PATH) > 0 _ORELSE LEN(BATCH_EXPORT_TAKE_PATH) > 0 _ORELSE LEN(BATCH_CYCLE_SPECS$) > 0 _ORELSE LEN(BATCH_EXPORT_REC_PATH) > 0 _ORELSE LEN(BATCH_ACTION) > 0 _ORELSE LEN(BATCH_IN_DIR) > 0 _ORELSE LEN(BATCH_EXPL_DEST) > 0 _ORELSE LEN(BATCH_SLICES_DEST) > 0
 END FUNCTION
 
 
@@ -106,6 +109,7 @@ FUNCTION BATCH_run% ()
         BATCH_run% = 1
         EXIT FUNCTION
     END IF
+    IF LEN(BATCH_WALK_OUT) THEN BATCH_run% = BATCH_export_walk%: EXIT FUNCTION
     BATCH_adopt_picture_palette ' before --cycle: its ranges are indices into this palette
     specs$ = BATCH_CYCLE_SPECS$
     DO WHILE LEN(specs$) > 0
@@ -226,8 +230,46 @@ END FUNCTION
 
 
 ''
+' --export-walkthrough PATH: the .walk on the command line as a video, by its ending (.mp4 .webm .gif), with its
+' bubbles, cuts and zooms, and size, quality and still time as SAVE VIDEO has them (WALK_VIDEO_*, --option).
+' = the process exit code.
+FUNCTION BATCH_export_walk% ()
+    DIM lst AS STRING, f AS STRING, p AS LONG, fmt AS INTEGER, bad AS STRING
+    BATCH_export_walk% = 1: lst = BATCH_WALK_OUT
+    IF LEN(BATCH_WALK_FILE) = 0 THEN BATCH_say FALSE, "--export-walkthrough", "name the .walk to make it from": EXIT FUNCTION
+    IF WLW_load%(BATCH_WALK_FILE) = 0 THEN BATCH_say FALSE, BATCH_WALK_FILE, "this is no walkthrough, or it is broken": EXIT FUNCTION
+    WLW_replan
+    IF LEN(BATCH_WALK_SOUND) THEN
+        IF _FILEEXISTS(BATCH_WALK_SOUND) THEN WLV_SND_MS = WLV_sound&(BATCH_WALK_SOUND, "", 0) ELSE WLV_SND_MS = 0
+        IF WLV_SND_MS = 0 THEN BATCH_say FALSE, BATCH_WALK_SOUND, "this sound cannot be read": WLW_free: EXIT FUNCTION
+        WLV_SND_FILE = BATCH_WALK_SOUND
+    END IF
+    BATCH_export_walk% = 0
+    DO WHILE LEN(lst) > 1
+        p = INSTR(lst, CHR$(0)): f = LEFT$(lst, p - 1): lst = MID$(lst, p + 1): bad = ""
+        SELECT CASE LCASE$(MID$(f, _INSTRREV(f, ".") + 1))
+            CASE "mp4": fmt = WLV_MP4
+            CASE "webm": fmt = WLV_WEBM
+            CASE "gif": fmt = WLV_GIF
+            CASE ELSE: bad = "--export-walkthrough writes .mp4 .webm .gif"
+        END SELECT
+        IF LEN(bad) = 0 THEN IF WLV_maker%(fmt) = 0 THEN bad = "this needs ffmpeg, which is not here"
+        IF LEN(bad) = 0 THEN
+            IF WLV_start%(f, fmt, CFG.WALK_VIDEO_SIZE%, CFG.WALK_VIDEO_QUALITY%, CFG.WALK_VIDEO_STILL%, FALSE) THEN
+                DO WHILE WLV.state = 1: WLV_step 500: _DELAY .002: LOOP
+            END IF
+            IF WLV.state <> 2 THEN bad = WLV.bad
+        END IF
+        BATCH_say (LEN(bad) = 0), f, _IIF(LEN(bad), bad, _TOSTR$(WLV.w) + " x " + _TOSTR$(WLV.h) + ", " + ARTW_clock$(WLV_SPAN) + ", " + _TOSTR$(WLV.n) + " pictures")
+        IF LEN(bad) THEN BATCH_export_walk% = 1
+        WLV_free
+    LOOP
+    WLW_free
+END FUNCTION
+
+''
 ' --export-recording PATH: the document's canvas recording (TOOLS/CANVAS-REC):
-' .apng = animated PNG at --recording-fps (10), .png = a PNG sequence
+' .apng = animated PNG at --recording-fps (10), .mp4 / .webm = a video, .png = a PNG sequence
 ' path_0001.png ...; --recording-scale 1 / 2 / 4 / 8. TRUE when written.
 FUNCTION BATCH_export_recording% (path AS STRING)
     DIM ext AS STRING, d AS INTEGER, fps AS INTEGER, sc AS INTEGER, ok AS INTEGER
@@ -240,15 +282,20 @@ FUNCTION BATCH_export_recording% (path AS STRING)
         CASE ELSE: sc = 1
     END SELECT
     IF CREC.n < 1 THEN BATCH_say FALSE, path, "the document has no canvas recording": EXIT FUNCTION
+    IF LEN(BATCH_REC_RANGE) THEN
+        d = INSTR(BATCH_REC_RANGE, "-"): CREC_IN = VAL(BATCH_REC_RANGE): CREC_OUT = _IIF(d, VAL(MID$(BATCH_REC_RANGE, d + 1)), CREC_IN) ' ("5-" = to the end)
+        IF CREC_IN < 0 _ORELSE CREC_IN > CREC.n _ORELSE (CREC_OUT > 0 _ANDALSO CREC_OUT < CREC_IN) THEN BATCH_say FALSE, path, "--recording-range " + BATCH_REC_RANGE + ": the recording has frames 1 -" + STR$(CREC.n): EXIT FUNCTION
+    END IF
     SELECT CASE ext
         CASE "apng": ok = CREC_export_apng%(path, fps, sc, CREC_cfg_plays&)
         CASE "png": ok = CREC_export_pngs%(path, sc)
         CASE "gif": ok = CREC_export_gif%(path, fps, sc, CREC_cfg_plays&)
+        CASE "mp4", "webm": ok = CREC_export_video%(path, fps, sc)
         CASE ELSE
-            BATCH_say FALSE, path, "unsupported recording export type '." + ext + "' (--export-recording: .apng .gif .png)"
+            BATCH_say FALSE, path, "unsupported recording export type '." + ext + "' (--export-recording: .apng .gif .png .mp4 .webm)"
             EXIT FUNCTION
     END SELECT
-    BATCH_say ok, path, _IIF(ok, _TRIM$(STR$(CREC.n)) + " frames" + _IIF(ext = "png", " (PNG sequence)", ", " + _TRIM$(STR$(_IIF(ext = "gif", _MIN(fps, 50), fps))) + " fps") + _IIF(ext = "gif", ", " + CREC_GIF_INFO, "") + _IIF(sc > 1, ", " + _TRIM$(STR$(sc)) + "x", ""), CYCX_LAST_ERROR$)
+    BATCH_say ok, path, _IIF(ok, _TRIM$(STR$(CREC_part_n&)) + " frames" + _IIF(ext = "png", " (PNG sequence)", ", " + _TRIM$(STR$(_IIF(ext = "gif", _MIN(fps, 50), fps))) + " fps") + _IIF(ext = "gif", ", " + CREC_GIF_INFO, "") + _IIF(sc > 1, ", " + _TRIM$(STR$(sc)) + "x", ""), CYCX_LAST_ERROR$)
     BATCH_export_recording% = ok
 END FUNCTION
 

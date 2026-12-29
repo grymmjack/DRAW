@@ -6,6 +6,9 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 ## Unreleased
 
+- **Canvas recording: EXPORT VIDEO and a trim** (manual Ch. 17). Two markers over the bar set where the exports begin and end (drag them, or `I` / `O`), for APNG, GIF, PNGS and the new VIDEO (`.mp4`, `.webm`). On the command line: `--export-recording art.mp4 --recording-range 5-40`.
+- **A walkthrough becomes a video from the command line**: `DRAW lesson.walk --export-walkthrough lesson.mp4` (manual Ch. 10), also with `--walkthrough-sound music.ogg`.
+- **SHOW LIVE's keys on the screen** go away when a walkthrough's recording stops.
 - **Anti-aliasing reaches the rest**: a brush or pattern turned or scaled in the fill adjustment (`F8`), live effects, shader layers, patterns on vector objects, and the TERRAIN, STONE WALL and DIAMOND PLATE effects. The toolbox's AA button turns it on, PALETTE ONLY counts, and pictures you made before look as they did (manual Ch. 2 and 26).
 - **A `.walk` file opens in the player** from *File > Open*, the browser, dropped on DRAW, or named on the command line, and leaves your picture alone. The installers register the file type.
 - **Exports from the command line open no window** (manual Ch. 10): nothing pops up, and they run on a server without a display. Only shaders and live effects still show it for a moment.

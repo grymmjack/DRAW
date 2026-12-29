@@ -46,7 +46,7 @@ else
     pcmd "View: Canvas Recording"; wait_for 1.0 "the viewer"
     key Home; wait_for 0.3 "frame 1"; key Right; wait_for 0.3 "frame 2"; key Right; wait_for 0.3 "frame 3"; v_read
     [[ "$V_FI" == 3 ]] && pass "the viewer at frame 3" || fail "the viewer is at frame '$V_FI'"
-    click $(( V_X + 8 + (V_B2W + 4) * 3 + V_B2W / 2 )) $(( V_Y + V_B2Y + 10 )); wait_for 1.0 "START HERE"
+    click $(( V_X + 8 + (V_B2W + 4) * 4 + V_B2W / 2 )) $(( V_Y + V_B2Y + 10 )); wait_for 1.0 "START HERE"
     screenshot "canvas-recording-start-here-asks"
     key Return; wait_for 1.0 "answered"; v_read
     [[ "$V_FI" == 1 ]] && pass "START HERE (asks): the viewer shows frame 1" || fail "after START HERE the viewer is at frame '$V_FI'"
