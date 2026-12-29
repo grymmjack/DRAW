@@ -366,3 +366,10 @@ A panel keeps its own list, layout and click code; its buttons, boxes and slider
 `MENU_ITEMS(i%).enabled%` is set in `MENUBAR_update_checkboxes`. When the reason is not plain from the row's name, `MENUBAR_why$(action)` (GUI/MENUBAR.BM) returns it as `REASON` + `CHR$(10)` + `HOW TO GET IT`: the status bar shows the first line, the tooltip (`TOOLTIP_SRC_MENU`, `MENUBAR_tip%`) both. VIEW > PANELS > 3D ... CODE use `LPP_page_why$`. Test `menu-dim-why.sh`.
 
 A row that makes a kind of layer, or turns one into it, shows that kind's picture in the gutter: `MENU_row_icon` (GUI/POPUP-MENU.BM, menu bar and right-click menus) draws what `LMK_of_action%` (GUI/LAYER-MARKS.BM) names for the row's action. **A new layer kind's actions go in `LMK_of_action%`.** Rows with a mark box have none. Test `menu-layer-icons.sh`.
+
+## Menus taller than the screen
+
+`POPUP_slide_frame` (GUI/POPUP-MENU, called from `POPUP_MENU_hover_row%`) scrolls every popup menu: the
+wheel (`POPUP_WHEEL`, set in INPUT/MOUSE while a menu is open), the keys (`POPUP_FOLLOW`), resting on an
+arrow strip. A press on a strip returns -1 with `POPUP_STAY`: **an owner closes its menu only when
+`POPUP_STAY = 0`**. A second menu does not scroll. QA `lane-menu-scroll.sh`.

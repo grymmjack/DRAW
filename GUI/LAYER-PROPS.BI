@@ -79,7 +79,7 @@ DIM SHARED LPP AS LPP_OBJ
 ' Keyframes (UX-35, PLANS/CODE-LAYER-KEYS.md): while the document has frames, a diamond
 ' left of each keyable value - dim = one value for every frame, an outline = animated, filled
 ' = a key on this frame. Click: key the value here / take this frame's key away.
-CONST LPP_KMAX = 64
+CONST LPP_KMAX = 255 ' (as many as a code layer can have values, CLAY_VAR_MAX)
 CONST LPP_GUT = 12 ' the gutter's width (its units)
 DIM SHARED LPP_KN(1 TO LPP_KMAX) AS STRING  ' the value's name
 DIM SHARED LPP_KK(1 TO LPP_KMAX) AS INTEGER ' CLAY_LK_*

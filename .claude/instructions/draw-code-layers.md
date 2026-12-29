@@ -83,7 +83,10 @@ dialog `GUI/CODE-EFFECT` - see "Effects" below. Keep the runner generic: source 
   Every automatic run goes through `CLAY_may_run%`.
 - **Scheduling** (`CLAY_schedule`, ~1 Hz, cheap: a stat per layer): AUTO = the file's stamp
   changed and its hash differs; EVERY n = a visible layer, n s after its last run; MANUAL =
-  clicks only; a file's `'$DRAW:REFRESH` beats Settings. A canvas size change re-renders all.
+  clicks only; a file's `'$DRAW:REFRESH` beats Settings. A canvas size change re-renders all. With frames, Image > Resize
+  Canvas / with Content ask FRAMES | SHEET ONLY (`ANIM_OPS_ask_frames%` -> `ANIM_OPS_resize_sheet%`),
+  then `CLAY_render_wait` draws every frame behind a bar: the first alone, the rest up to 8 programs
+  at once (folders `w1`...), Esc = the background queue; QA `resize-frames.sh`.
   Nothing wakes the render unless a layer is queued (idle CPU measured equal with and without).
 - **Directives vs Settings**: a file's directive beats Settings > CODE;
   `'$DRAW:OVERRIDES DENY` also locks the layer's own EMBED SOURCE toggle (greyed).

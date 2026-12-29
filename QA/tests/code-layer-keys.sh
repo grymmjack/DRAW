@@ -246,7 +246,7 @@ if [[ -n "$KH_X" ]]; then
         # + LANE lists the value with no keys (RED) only
         [[ -z "$XA_Y" ]] && info "no + LANE row in view: [$(grep '^ANIMXS ' "$CK_DUMPF") | $(grep '^ANIMXSL' "$CK_DUMPF" | tr '\n' ' ')]"
         ck_hclick "$(ck_fmid 1)" $(( ${XA_Y:-0} + XLH / 2 )); ck_xs
-        RED_V=""; for (( i = 4; i + 1 < ${#XM[@]}; i += 2 )); do (( XM[i] > 31300 && XM[i] <= 31364 )) && RED_V="$RED_V ${XM[$i]}"; done
+        RED_V=""; for (( i = 4; i + 1 < ${#XM[@]}; i += 2 )); do (( XM[i] > 31800 && XM[i] <= 32055 )) && RED_V="$RED_V ${XM[$i]}"; done
         if [[ "$RED_V" =~ ^\ [0-9]+$ ]]; then
             pass "+ LANE on the code layer: one value without keys (RED)"
             ck_pick "${RED_V# }"

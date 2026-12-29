@@ -383,6 +383,14 @@ END SUB
 ' Resize frames: refit the canvas to the current columns x rows at the new
 ' size and move every cell's drawing into its new cell. FALSE = too big.
 FUNCTION ANIM_OPS_resize_frames% (fw AS INTEGER, fh AS INTEGER, gutter AS INTEGER, margin AS INTEGER)
+    ANIM_OPS_resize_frames% = ANIM_OPS_resize_sheet%(fw, fh, gutter, margin, ANIM_cols%, FALSE)
+END FUNCTION
+
+''
+' The same on a sheet of cols2 columns; scaled: each cell's drawing is stretched to the new
+' size (as Resize Image with Content does) instead of cropped / padded.
+FUNCTION ANIM_OPS_resize_sheet% (fw AS INTEGER, fh AS INTEGER, gutter AS INTEGER, margin AS INTEGER, cols2 AS INTEGER, scaled AS INTEGER)
+    DIM rows2 AS INTEGER, cell AS LONG
     DIM cols AS INTEGER, rows AS INTEGER, cells AS LONG, w1 AS LONG, h1 AS LONG, i AS INTEGER, n AS LONG
     DIM fw0 AS INTEGER, fh0 AS INTEGER, g0 AS INTEGER, m0 AS INTEGER, r AS INTEGER, oldDest AS LONG
     DIM sx AS LONG, sy AS LONG, dx AS LONG, dy AS LONG, cw AS LONG, ch AS LONG
@@ -390,10 +398,12 @@ FUNCTION ANIM_OPS_resize_frames% (fw AS INTEGER, fh AS INTEGER, gutter AS INTEGE
 
     cols = ANIM_cols%: rows = ANIM_rows%
     IF cols < 1 _ORELSE rows < 1 _ORELSE fw < 1 _ORELSE fh < 1 THEN EXIT FUNCTION
-    w1 = ANIM_span&(cols, fw, gutter, margin): h1 = ANIM_span&(rows, fh, gutter, margin)
+    rows2 = rows
+    IF cols2 <> cols THEN rows2 = (ANIM.count + cols2 - 1) \ cols2 ' (other columns: the frames in use only)
+    w1 = ANIM_span&(cols2, fw, gutter, margin): h1 = ANIM_span&(rows2, fh, gutter, margin)
     IF w1 > ANIM_SHEET_MAX _ORELSE h1 > ANIM_SHEET_MAX THEN STATUS_flash "The sheet can't grow that big": EXIT FUNCTION
     fw0 = ANIM.frameW: fh0 = ANIM.frameH: g0 = ANIM.gutter: m0 = ANIM.margin
-    cells = CLNG(cols) * rows: IF cells > ANIM_MAX_FRAMES THEN cells = ANIM_MAX_FRAMES
+    cells = _MIN(CLNG(cols) * rows, CLNG(cols2) * rows2): IF cells > ANIM_MAX_FRAMES THEN cells = ANIM_MAX_FRAMES
 
     IF ANTM_KEPT = FALSE THEN ANTM_keep ' TEXTMODE layers: their cells (ANTM_apply_grid did it already)
     LAYERS_demote_all ' compact buffers: canvas coords = buffer coords (CANVAS_resize does it too)
@@ -401,9 +411,10 @@ FUNCTION ANIM_OPS_resize_frames% (fw AS INTEGER, fh AS INTEGER, gutter AS INTEGE
         IF ANIM_OPS_moves%(i) THEN copies(i) = _COPYIMAGE(LAYERS(i).imgHandle&, 32)
     NEXT i
     ANIM_OPS_resize_keep_view w1, h1
-    r = ANIM_set_layout%(fw, fh, gutter, margin) ' the same columns x rows: the count stays
+    r = ANIM_set_layout%(fw, fh, gutter, margin) ' as many cells as frames, or more: the count stays
     cw = _MIN(fw0, fw): ch = _MIN(fh0, fh)
     oldDest = _DEST
+    IF scaled THEN cell = _NEWIMAGE(fw, fh, 32): _DONTBLEND cell
     FOR i = 1 TO MAX_LAYERS
         IF copies(i) < -1 THEN
             IF ANIM_OPS_moves%(i) THEN
@@ -412,8 +423,13 @@ FUNCTION ANIM_OPS_resize_frames% (fw AS INTEGER, fh AS INTEGER, gutter AS INTEGE
                 CLS , _RGBA32(0, 0, 0, 0)
                 FOR n = 1 TO cells
                     ANIM_rect_at CINT(n), cols, fw0, fh0, g0, m0, sx, sy
-                    ANIM_rect_at CINT(n), cols, fw, fh, gutter, margin, dx, dy
-                    _PUTIMAGE (dx, dy), copies(i), LAYERS(i).imgHandle&, (sx, sy)-(sx + cw - 1, sy + ch - 1)
+                    ANIM_rect_at CINT(n), cols2, fw, fh, gutter, margin, dx, dy
+                    IF scaled THEN
+                        IMG_scale_rect copies(i), sx, sy, fw0, fh0, cell
+                        _PUTIMAGE (dx, dy), cell, LAYERS(i).imgHandle&
+                    ELSE
+                        _PUTIMAGE (dx, dy), copies(i), LAYERS(i).imgHandle&, (sx, sy)-(sx + cw - 1, sy + ch - 1)
+                    END IF
                 NEXT n
                 _BLEND LAYERS(i).imgHandle&
                 LAYERS(i).contentDirty% = TRUE
@@ -423,9 +439,102 @@ FUNCTION ANIM_OPS_resize_frames% (fw AS INTEGER, fh AS INTEGER, gutter AS INTEGE
         END IF
     NEXT i
     _DEST oldDest
-    VANM_resize cols, CINT(cells), fw0, fh0, g0, m0
+    IF cell < -1 THEN _FREEIMAGE cell
+    VANM_resize cols, CINT(cells), fw0, fh0, g0, m0, cols2, scaled
     ANTM_put_back cols, cells
-    ANIM_OPS_resize_frames% = TRUE
+    ANIM_OPS_resize_sheet% = TRUE
+END FUNCTION
+
+''
+' The columns a sheet of n frames of fw x fh gets: as many as now when that fits, else the
+' nearest number that does (0 = no way: too wide, too tall, or too many pixels).
+FUNCTION ANIM_OPS_fit_cols% (n AS INTEGER, fw AS LONG, fh AS LONG)
+    DIM c AS LONG, d AS LONG, i AS INTEGER, w AS LONG, h AS LONG, c0 AS LONG
+    c0 = _MAX(1, ANIM_cols%)
+    IF fw < 1 _ORELSE fh < 1 _ORELSE fw > ANIM_SHEET_MAX _ORELSE fh > ANIM_SHEET_MAX THEN EXIT FUNCTION
+    FOR d = 0 TO _MAX(n, c0)
+        FOR i = -1 TO 1 STEP 2
+            c = c0 + i * d
+            IF c >= 1 _ANDALSO (c <= n _ORELSE d = 0) THEN
+                w = ANIM_span&(c, fw, ANIM.gutter, ANIM.margin)
+                h = ANIM_span&((n + c - 1) \ c, fh, ANIM.gutter, ANIM.margin)
+                IF w <= ANIM_SHEET_MAX _ANDALSO h <= ANIM_SHEET_MAX THEN
+                    IF CDBL(w) * h <= ANIM_IMP_MAX_PIXELS THEN ANIM_OPS_fit_cols% = c: EXIT FUNCTION
+                END IF
+            END IF
+        NEXT i
+    NEXT d
+END FUNCTION
+
+''
+' Image > Resize Canvas / Resize Image with Content (scaled) on a picture with frames: the
+' whole sheet, or every frame? (Rick 2026-12-29: 3840x2160 "to make the frames larger" gave
+' the sheet that size, and its frames stayed 320x200.) Every frame: its new size is asked,
+' the sheet is laid out again, and the code layers draw at that size before this returns.
+' FALSE = the sheet (the caller goes on). A played action: its FRAMES (1), W and H.
+FUNCTION ANIM_OPS_ask_frames% (scaled AS INTEGER)
+    DIM r AS INTEGER, s AS STRING, p AS LONG, fw AS LONG, fh AS LONG, cols AS INTEGER, n AS INTEGER, now AS STRING, lo AS LONG, hi AS LONG, m AS LONG
+    DIM before AS STRING, what AS STRING, i AS INTEGER, hasCode AS INTEGER
+    IF ANIM.active = FALSE _ORELSE ANIM.count < 2 THEN EXIT FUNCTION
+    n = ANIM.count: now = _TOSTR$(ANIM.frameW) + "x" + _TOSTR$(ANIM.frameH)
+    what = _IIF(scaled, "Resize Image with Content", "Resize Canvas")
+    IF ACTS_dlg_silent% THEN
+        IF ACTS_prm_lng&("FRAMES", 0) = 0 THEN EXIT FUNCTION
+        fw = ACTS_prm_lng&("W", ANIM.frameW): fh = ACTS_prm_lng&("H", ANIM.frameH)
+        cols = ANIM_OPS_fit_cols%(n, fw, fh)
+        IF cols = 0 THEN ANIM_OPS_ask_frames% = TRUE: STATUS_flash "THE FRAMES CAN'T GROW THAT BIG": EXIT FUNCTION
+    ELSE
+        POINTER_hide_for_dialog
+        r = DRAW_message_box_ex%(what, "This picture is a sheet of " + _TOSTR$(n) + " frames, " + now + " each." + CHR$(10) + CHR$(10) + _
+            "Resize every frame, or only the sheet they are on (the frames keep their size)?", MB_BTN_YES_NO_CANCEL, MB_ICON_QUESTION, "FRAMES|SHEET ONLY|CANCEL")
+        IF r = MB_RESULT_1 THEN
+            s = now
+            DO
+                s = DRAW_ask$("Resize Frames", "New size of each of the " + _TOSTR$(n) + " frames, width x height:", s, "SIZE 1 4096 PIXELS")
+                p = INSTR(UCASE$(s), "X"): cols = 0
+                IF p < 2 THEN EXIT DO ' (cancelled)
+                fw = VAL(LEFT$(s, p - 1)): fh = VAL(MID$(s, p + 1))
+                IF fw < 1 _ORELSE fh < 1 THEN EXIT DO
+                cols = ANIM_OPS_fit_cols%(n, fw, fh)
+                IF cols THEN EXIT DO
+                lo = 1: hi = fw ' the widest of this shape that fits
+                DO WHILE lo < hi
+                    m = (lo + hi + 1) \ 2
+                    IF ANIM_OPS_fit_cols%(n, m, _MAX(1, INT(m * fh / fw))) THEN lo = m ELSE hi = m - 1
+                LOOP
+                DRAW_alert "Resize Frames", _TOSTR$(n) + " frames of " + _TOSTR$(fw) + "x" + _TOSTR$(fh) + " are more than one sheet can hold." + CHR$(10) + CHR$(10) + _
+                    "The largest in this shape: " + _TOSTR$(lo) + "x" + _TOSTR$(_MAX(1, INT(lo * fh / fw))) + ". An export can enlarge them 2x or 4x (ANIM > Export Scale)."
+                s = _TOSTR$(lo) + "x" + _TOSTR$(_MAX(1, INT(lo * fh / fw)))
+            LOOP
+        END IF
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog FALSE
+        IF r = MB_RESULT_2 THEN ACTS_prm_put "FRAMES", 0: EXIT FUNCTION
+        IF r <> MB_RESULT_1 _ORELSE cols = 0 THEN ANIM_OPS_ask_frames% = TRUE: ACTS_dlg_cancel: EXIT FUNCTION
+    END IF
+    ANIM_OPS_ask_frames% = TRUE
+    ACTS_prm_put "FRAMES", 1: ACTS_prm_put "W", fw: ACTS_prm_put "H", fh
+    IF fw = ANIM.frameW _ANDALSO fh = ANIM.frameH THEN EXIT FUNCTION
+    ANIM_play_stop
+    IF TM_edit_slot% > 0 THEN TEXT_commit
+    IF ANIM_OPS_busy$ <> "" THEN STATUS_flash ANIM_OPS_busy$: EXIT FUNCTION
+    BLEND_invalidate_cache: INVALIDATE_canvas
+    SCREEN_render
+    IMGADJ_progress_tick "RESIZING THE FRAMES", 0
+    before = ANIM_OPS_snapshot$(TRUE)
+    IMGADJ_progress_tick "RESIZING THE FRAMES", 0.4
+    IF ANIM_OPS_resize_sheet%(CINT(fw), CINT(fh), ANIM.gutter, ANIM.margin, cols, scaled) = 0 THEN EXIT FUNCTION
+    ANIM_SAME_stamp_all
+    ANIM_SEL_clear
+    IMGADJ_progress_tick "RESIZING THE FRAMES", 0.7
+    ANIM_OPS_record before, ANIM_OPS_snapshot$(TRUE), "Resize Frames", 0
+    BLEND_invalidate_cache
+    INVALIDATE_canvas
+    FOR i = 1 TO MAX_LAYERS
+        IF LAYERS(i).imgHandle& < -1 _ANDALSO LAYERS(i).layerType% = LAYER_TYPE_CODE THEN hasCode = TRUE
+    NEXT i
+    IF hasCode THEN CLAY_render_wait
+    STATUS_flash _TOSTR$(n) + " FRAMES: " + now + " -> " + _TOSTR$(fw) + "X" + _TOSTR$(fh)
 END FUNCTION
 
 ''

@@ -134,6 +134,10 @@ View menu shows the modem, and `M` there goes back to the frames.
   - Arrow keys nudge the crop box 1px; `Shift+Arrow` nudges 10px.
 - **Image → Canvas Resize…** — dialog with anchor selection and pixel/percent toggle.
 - **Image → Resize Image with Content** scales the picture itself, every layer, with hard pixels. Type the size in **PIXELS** or **PERCENT** (sums like `320*2` work), or press **X2** and **/2**. **KEEP SHAPE** changes width and height together. The new size shows beside the window, with a yellow frame for the size now.
+- **On a picture with frames** both ask first: **FRAMES** or **SHEET ONLY**.
+  - **FRAMES**: type the new size of each frame. *Canvas Resize* keeps every drawing at its frame's top left (cut or with room around it), *Resize Image with Content* scales it. The sheet gets as many columns as fit, and code layers draw every frame again at the new size, several at a time behind a progress bar (`Esc` = the rest is drawn in the background). One undo step. Text in TEXTMODE layers keeps its character size, and keys on a vector layer's objects keep their numbers.
+  - **SHEET ONLY**: the canvas the frames are on. They keep their size, so there is room for more of them, or fewer.
+  - One sheet holds up to 16384 x 16384, and about 67 million pixels: 240 frames of 640 x 400, or 8 of 3840 x 2160. For a larger picture of pixel art, export it enlarged: **ANIM > Export Scale**, 2x or 4x.
 
 ---
 
