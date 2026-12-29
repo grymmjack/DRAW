@@ -94,6 +94,11 @@ DIM SHARED FONT_FAVORITES_COUNT AS INTEGER
 ' index stability as any other installed font.
 DIM SHARED FONT_TDF_USED_FILE$
 FONT_TDF_USED_FILE$ = PATHS_config$("DRAW_TDF_FONTS.txt")
+' Font files of the user's own that no folder of the scan holds (Ctrl+T, a middle-click on
+' the Text button): a path a line, the last one used at the end. Without it a text layer
+' in such a font came back in another one after a restart.
+DIM SHARED FONT_OWN_FILE$
+FONT_OWN_FILE$ = PATHS_data$("DRAW_OWN_FONTS.txt")
 
 ' Font dropdown display list — maps visible row to font or folder header.
 ' Built after scan+sort by FONT_LIST_build_display_list.

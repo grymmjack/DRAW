@@ -293,7 +293,7 @@ The eraser uses your current brush size, shape, and even custom-brush stamp. The
 
 > 🎯 **Goal:** Fix a photo or a painting by hand: copy over it, take spots out, lighten, darken, sharpen, blur.
 
-Eight brushes, in **Tools → RETOUCH** and the command palette. The **Photoshop** workspace has their buttons in its toolbox; **CUSTOMIZE TOOLBARS** puts them in any other. They work on picture layers.
+Eight brushes, in **Tools → RETOUCH** and the command palette. The **Default** and the **Photoshop** workspace have their buttons at the bottom of the toolbox; **CUSTOMIZE TOOLBARS** puts them in any other. They work on picture layers.
 
 | Tool | Left button | Right button |
 |---|---|---|

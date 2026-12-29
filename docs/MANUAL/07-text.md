@@ -12,11 +12,13 @@ Press `T` to grab the Text tool, then click on the canvas to drop a text caret. 
 
 ### Bundled fonts
 
-| Font | Shortcut | Description |
-| --- | --- | --- |
-| VGA | `T` | Classic 8×8 monospace — the iconic DOS look. |
-| Tiny5 | `Shift+T` | Minimal 5×5 — perfect for tight UI labels. |
-| Custom TTF / OTF | `Ctrl+T`, or Left-Click in the font dropdown | Load any vector font from disk. |
+| Keys | Font |
+| --- | --- |
+| `T` | The one in the Text bar's font list. |
+| `Shift+T` | **Tiny5**, letters 5 pixels high: for labels in a small picture. A size that is no multiple of 8 becomes 8. A right-click on the Text button does the same. |
+| `Ctrl+T` | A font file of your own, the one you used last. |
+
+**A font file of your own:** middle-click the Text button in the toolbox and pick a `.ttf` or `.otf` file. It stays in the font list, also after a restart. A file with the name of a font that is there already is listed as `NAME (2)`. Fonts in DRAW's data folder under `FONTS` are always in the list.
 
 **Teletext** and **Teletext Double** (in COMPUTERS) are the letters of DRAW's teletext pages for ordinary text layers. Use **Teletext** at size 20 and **Teletext Double** at 40, or a multiple, for clean pixels. They have the accented letters of all seven teletext languages, and the page graphics: open the Character Map for those.
 

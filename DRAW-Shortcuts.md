@@ -14,7 +14,7 @@ macOS too, and `Alt` is ⌥ Option. **Hold X + …** = hold that key, then press
 | `L` | Line | `V` | Move |
 | `R` · `Shift+R` | Rectangle · filled | `I` | Picker |
 | `C` · `Shift+C` | Ellipse · filled | `Z` | Zoom |
-| `P` · `Shift+P` | Polygon · filled | `T` · `Shift+T` · `Ctrl+T` | Text: VGA · Tiny5 · your font |
+| `P` · `Shift+P` | Polygon · filled | `T` · `Shift+T` · `Ctrl+T` | Text · Tiny5 · your font |
 | `Q` | Bezier | `A` | Direct select (vector) |
 | `S` | Smart shapes, twice = the next one | `Alt+G` | Gradient (vector, TEXTMODE) |
 | `F` | Fill | `Alt+T` | Transparency |

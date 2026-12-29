@@ -332,6 +332,14 @@ class Film:
         """The FONT or the 'size' button of the Text bar."""
         t = list(map(int, self.state('TEXTBAR'))); return self._surf(9, t[6] + (t[7] / 2 if what == 'font' else t[7] + 14), t[9] + 6)
 
+    def text_btn(self, name):
+        """A button of the Text bar (TEXT_BTN_ in GUI/TEXT-BAR.BI)."""
+        i = dict(B=3, I=4, U=5, S=6, MONO=11, LINE=12, CHAR=14, STYLE=15, UPDATE=16, SAVE=17, DELETE=18, OUTLINE=19, OCOLOR=20, OSIZE=21, SHADOW=22, SCOLOR=23, SX=24, SY=25, L=26, C=27, R=28, AA=29, SYNC=30, TDF=31)[name]
+        for l in open(self.dump, encoding='latin-1'):
+            q = l.split()
+            if q and q[0] == 'TBBTN' and int(q[1]) == i: return self._surf(9, int(q[2]) + 6, int(q[3]) + 6)
+        raise SystemExit(f'film: no {name} on the Text bar')
+
     def pen(self, ctl, at=None, of=0):
         """Control ctl of the PEN CONTROL panel (PENP_CTL_ in GUI/PEN-PANEL.BI: 24 the tabs, 10 SMOOTH POSITION, 11 its modes, 12 AMOUNT,
         25 the MOUSE modes, 32 / 33 TAPER ...): its left end (a box), at = 0 .. 1 of a slider, or part at (0 ...) of its of parts."""

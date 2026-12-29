@@ -23,9 +23,11 @@ only remembers *which* workspace you were in, so it reopens there.
 
 ### Built-in workspaces
 
+The workspaces that come with DRAW fit their panels to your window: below 900 pixels of height every panel has its automatic size, below 1200 the toolbox is smaller than on a big screen. A size you set yourself (right-click a panel, **Scale**) stays as you set it.
+
 | Workspace | What it is |
 | --- | --- |
-| **Default** | The stock layout DRAW starts in (file `default-2.workspace`, once called Default 2): the workflow buttons, a 4-column toolbox (with MyPaint, Capture Screen, New from AI and Anti-Aliasing buttons; every built-in workspace but Annotate has these buttons, in this order), organizer and Drawer on the left with the edit bar beside them; Layers and the advanced bar on the right; Tool Options and the Text Bar on top. **Leave Workspace** comes back here. |
+| **Default** | The stock layout DRAW starts in (file `default-2.workspace`, once called Default 2): the workflow buttons, a 4-column toolbox (with MyPaint, Capture Screen, New from AI and Anti-Aliasing buttons; every built-in workspace but Annotate has these buttons, in this order; below them the eight retouch tools), organizer and Drawer on the left with the edit bar beside them; Layers and the advanced bar on the right; Tool Options and the Text Bar on top. **Leave Workspace** comes back here. |
 | *(plain Default)* | The no-overlay base every workspace builds on (`BASED_ON=default`), not listed. `WORKSPACE_HOME=default` in `DRAW.cfg` lists it as **Default** again and makes it home (the workspace above is then **Default 2**). Moving or resizing panels in it starts a workspace of your own (see below). |
 | **Simple** | Everyday drawing: the toolbox in 2 columns, File / Edit / View / Help menus, no advanced bar or power panels. |
 | **Animate** | Frame-by-frame animation: the lightbox (strip, transport bar, the frames before and after side by side) with onion skin and the frame grid, and the Animation panel; the character map, 3D color space and browser are put away. On a picture without frames, `Num +` makes frames and the lightbox opens on them. |
