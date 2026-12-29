@@ -58,7 +58,7 @@ def film(d):
     d.say('Right-click one for the BACKGROUND color. Then the right button paints with that.', at=d.chip(BLUE), box=(700, 1130))
     d.right_click(d.chip(BLUE)); d.stroke(wave(8, 72, 44, 5, 2), button=3); d.wait(.6)
 
-    d.say('[ and ] make the brush smaller and larger, from 1 to 50 pixels.', box=SIDE, tail=False)
+    d.say('[ and ] make the brush smaller and larger, from 1 to 101 pixels.', box=SIDE, tail=False)
     d.move(p(12, 60)); d.key(']', 4); d.stroke([p(12, 60), p(70, 60)]); d.key(']', 4); d.stroke([p(12, 76), p(66, 76)]); d.wait(.4)
     d.say('The \\ key: square or round.', at=p(118, 60), box=SIDE)
     d.click(p(90, 60)); d.move(p(112, 60)); d.key('\\'); d.click(p(112, 60)); d.wait(.6)

@@ -183,11 +183,19 @@ class Film:
         for _ in range(2): self._button(1, True); time.sleep(.06); self._button(1, False); time.sleep(.07)
         time.sleep(.3)
 
-    def stroke(self, pts, secs=None, button=1):
-        """Draws along the points with the button held."""
+    def stroke(self, pts, secs=None, button=1, holding=(), carry=None, tap=()):
+        """Draws along the points with the button held; holding = keys that go down once it is ('Shift_L', 'Control_L').
+        carry = where the finished shape is taken to with Space held as well;
+        tap = keys pressed at the end of the drag, before the button is let go."""
         self.move(pts[0]); time.sleep(.15); self._button(button, True); time.sleep(.12)
+        for k in holding: self._key('keydown', k); time.sleep(.1)
         n = sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
-        self.glide(pts, secs or max(.35, n / 700)); time.sleep(.1); self._button(button, False); time.sleep(.2)
+        self.glide(pts, secs or max(.35, n / 700)); time.sleep(.1)
+        for k in tap: time.sleep(.3); self.key(k); time.sleep(.3)
+        if carry: time.sleep(.5); self._key('keydown', 'space'); time.sleep(.2); self.glide([pts[-1], carry], 1); time.sleep(.3)
+        self._button(button, False); time.sleep(.2)
+        if carry: self._key('keyup', 'space')
+        for k in reversed(holding): self._key('keyup', k); time.sleep(.1)
 
     def _key(self, what, k): subprocess.run(['xdotool', what, KEYS.get(k, k)], env=self.env, check=True)
 
