@@ -13,7 +13,7 @@ DS="$DRAW_ROOT/QA/.drawer-set-$$"; mkdir -p "$DS/data" "$DS/pictures"
 cp "$DRAW_ROOT/ASSETS/THEMES/DEFAULT/IMAGES/ADVANCEDBAR/"*.png "$DS/pictures/" 2>/dev/null
 PIC="$(/usr/bin/find "$DS/pictures" -name '*.png' | sort | head -1)"
 export DRAW_DATA_DIR="$DS/data"; [[ "${QA_OS:-}" == Windows ]] && DRAW_DATA_DIR="$(cygpath -m "$DS/data")"
-DRAW_EXTRA_ARGS="$PIC"; draw_launch 15; DRAW_EXTRA_ARGS=""
+DRAW_EXTRA_ARGS="--option LAST_DIR_EXPORT_BRUSH=$DS/pictures $PIC"; draw_launch 15; DRAW_EXTRA_ARGS=""
 row() { awk -v t="$1" '$1 == "DRAWERMI" && index(toupper($0), t) { print $2, $3; exit }' "$DK_DUMP"; }
 bin() { read -r _ _ _ _ _ _ _ BX BY BW BH _ <<< "$(grep '^DRAWERL ' "$DK_DUMP")"; right_click $(( BX + BW / 2 )) $(( BY + BH / 2 )); wait_for 0.6 "the bin's menu"; dk_settle; }
 
