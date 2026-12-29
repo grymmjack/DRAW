@@ -57,7 +57,7 @@ $END IF
 ' this point a human can actually see and dismiss things. Deliberately keyed on
 ' "is a window up?" rather than a devmode/CLI-flag check — a curated list of
 ' mode names silently rots as new modes are added, and takes the wrong branch.
-screen_shown = TRUE
+screen_shown = TRUE ' (a run that only writes files too: an error in it is reported, not its end - its boxes never open)
 
 ' The window was already revealed inside SCREEN_init (it must be shown before the
 ' _DESKTOPWIDTH auto-detect query; see the _SCREENSHOW there). It starts hidden
@@ -67,7 +67,7 @@ screen_shown = TRUE
 ' Window-visibility-dependent ops, deferred here from SCREEN_init: center the
 ' final-size window, then apply fullscreen if configured. (_SCREENMOVE raises
 ' ERR 5 on a hidden window, so it can't run during the early part of SCREEN_init.)
-_SCREENMOVE _MIDDLE
+IF CLI_no_window% = 0 THEN _SCREENMOVE _MIDDLE
 ' Alt+Enter fullscreen behaves like every other QB64-PE app, locked to a single mode:
 ' _STRETCH with _SMOOTH (antialiased) so upscaled UI text is smooth, not blocky/jagged.
 ' NOTE: _SQUAREPIXELS and _SMOOTH are MUTUALLY EXCLUSIVE on some displays (confirmed on
@@ -77,7 +77,7 @@ _SCREENMOVE _MIDDLE
 ' Alt+Enter combo; the View > Fullscreen menu toggles _FULLSCREEN directly and is not
 ' bound by it. See the DRAW.BAS main loop for the per-frame CFG.FULLSCREEN% sync.
 _ALLOWFULLSCREEN _STRETCH, _SMOOTH
-IF CFG.FULLSCREEN% THEN _FULLSCREEN _STRETCH, _SMOOTH
+IF CFG.FULLSCREEN% <> 0 _ANDALSO CLI_no_window% = 0 THEN _FULLSCREEN _STRETCH, _SMOOTH
 
 ' THEME.BI (included above) runs at include-time and resets all THEME.* fields to
 ' compiled-in defaults, clobbering the values set by THEME_load inside SCREEN_init
