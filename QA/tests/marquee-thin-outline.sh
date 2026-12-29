@@ -7,6 +7,7 @@
 #   mask, the box while it is dragged; black and white marching; Ctrl+H hides it; a menu over it; Select
 #   None takes it away; the lasso's and the polygon's path while they are drawn
 # Dump: CANVR x y w h (viewport px)
+# QA-DISPLAY-SCALE: 2
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE DISPLAY_SCALE=2 GRID_SHOW=FALSE
 # QA-LAUNCH: self
 # =============================================================================

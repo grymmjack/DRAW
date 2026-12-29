@@ -442,7 +442,7 @@ if (( AP_DS > 1 )); then
 else
     info "DRAW display scale $AP_DS: 1x is the Auto size - the 1x surface / title bar checks do not apply"
 fi
-pick_scale 23
+pick_scale 23; for i in 1 2 3 4 5 6 7 8 9 10; do dk_settle; dk_p actions; (( P_HH > HH0 )) && break; sleep 0.2; done # ([macOS] its size came a moment later)
 title_h && (( P_HH > HH0 )) && pass "Scale 3x: so does its title bar ($HH0 -> $P_HH px)" || fail "Scale 3x: title bar $HH0 -> $P_HH px (tab w $P_TW)"
 screenshot "actions-palette-3x"
 pick_scale 20
