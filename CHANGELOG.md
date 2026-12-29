@@ -6,6 +6,7 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 ## Unreleased
 
+- **Saving a `.draw` or a PNG with layers never risks the file you had**: the new one is written beside it and takes its place only when all of it is there. A crash or a full disk half-way leaves the old one as it was, and a full disk no longer closes DRAW: it says SAVE FAILED and your work stays open.
 - **Image > Resize Canvas and Resize Image with Content ask on a picture with frames**: every FRAME, or the SHEET ONLY (manual Ch. 11). FRAMES gives each one the new size, lays the sheet out again, and code layers draw every frame at that size, several at a time behind a progress bar.
 - **Every value of a code layer can have keys**: + LANE and the diamonds stopped at the first 64.
 - Fixed: with a code layer's LAYER PROPERTIES showing, a small window could open without its values (an empty box instead of the size now).
