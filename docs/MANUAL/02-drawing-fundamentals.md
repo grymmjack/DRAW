@@ -285,7 +285,7 @@ The eraser uses your current brush size, shape, and even custom-brush stamp. The
 
 **Any tool erases with a transparent color.** Click the status bar's **X** chip (left-click = FG, right-click = BG), and the brush, dot, spray, line, rectangle, ellipse, polygon, bezier, smart shapes, fill, text and custom brush all erase instead of painting, in gradient and pattern paint modes too. While you drag, the shape shows the transparency checkerboard where it will erase, and a custom brush's cursor shows its footprint as the checkerboard.
 
-> 💡 **Tip:** Combine the eraser with a layer's **Opacity Lock** (Chapter 4) to clean up overpaint while preserving the layer's silhouette.
+> 💡 **Tip:** Combine the eraser with a layer's **Alpha Lock** (Chapter 4) to clean up overpaint while preserving the layer's silhouette.
 
 ---
 
@@ -337,7 +337,7 @@ In Tool Options:
 - **RANGE** (DODGE, BURN): all, or mostly the SHADOWS, MIDTONES or HIGHLIGHTS.
 - **READS** (CLONE, HEAL): this layer, or the picture as you see it. Painting on an empty layer with **ALL LAYERS** leaves the original as it is.
 
-A selection and the layer's opacity lock hold the strokes in.
+A selection and the layer's alpha lock hold the strokes in.
 
 A toolbox you arranged yourself does not get new buttons on its own: add them with **View → Customize Toolbars**.
 

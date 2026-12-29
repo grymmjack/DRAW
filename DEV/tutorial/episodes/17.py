@@ -58,22 +58,22 @@ def post():
 
 
 def before(d):
-    d.new_image('128'); d.layers(('SKY', sky()), ('FENCE', post()), ('START', button()), ('HERO', hero()), ('LOGO', words('SLIME', 3, (14, 8), '#ffff55')))
+    d.layers(('SKY', sky()), ('FENCE', post()), ('START', button()), ('HERO', hero()), ('LOGO', words('SLIME', 3, (14, 8), '#ffff55')))
 
 
 def film(d):
-    p = d.px; drag = lambda a, b, s=1.1, **k: d.stroke([p(*a), p(*b)], s, **k)
+    p = d.px; d.logo = p(43, 28); drag = lambda a, b, s=1.1, **k: d.stroke([p(*a), p(*b)], s, **k)
     d.move(p(130, 40))
     d.say('A title screen, and nothing is in its place. The [MOVE]{gold} tool puts it right.', box=TOP, tail=False); d.wait(1.8)
-    d.say('`V` is Move. Drag, and the layer you are on goes along: here the LOGO.', at=d.tool('move'), box=TOP); d.key('v'); d.wait(.3); drag((40, 18), (72, 24)); d.wait(.8)
-    d.say('The arrow keys are for the last pixels, one at a time. With `Shift` it is ten.', box=SIDE, tail=False); d.key('Right', 6, .15); d.key('shift+Down', 1); d.key('shift+Up', 1); d.wait(.6); d.key('Return'); d.wait(.4)
+    d.say('`V` is Move. Drag, and the layer you are on goes along: here the LOGO.', at=d.tool('move'), box=TOP); d.key('v'); d.wait(.3); drag((40, 18), (60, 26)); d.wait(.8)
+    d.say('The arrow keys are for the last pixels, one at a time. With `Shift` it is ten.', box=SIDE, tail=False); d.key('Right', 4, .15); d.key('shift+Down', 1); d.key('shift+Up', 1); d.wait(.6); d.key('Return'); d.wait(.4)
     d.say('Another layer? __Hold__ `Shift` and click the thing itself: its layer is picked.', at=d.layer('HERO'), box=(1180, 420)); d.key('v'); d.hold('Shift_L'); d.click(p(38, 58)); d.let_go('Shift_L'); d.wait(1.6)
 
     d.say('But where is the middle? VIEW > [SMART GUIDES]{gold} knows it.', box=SIDE, tail=False); d.menu('view', 'SMART GUIDES'); d.wait(.6)
     d.say('Drag slowly: a line shows when the hero is in line with the picture, or with another layer.', box=SIDE, tail=False); d.stroke([p(38, 60), p(70, 60), p(78, 62)], 3.4); d.wait(.6)
     d.say('It can jump to these lines, too: EDIT > SNAPPING > SNAP SMART GUIDES.', box=SIDE, tail=False); d.menu('edit', 'SNAPPING', 'SNAP SMART'); d.wait(.6)
     d.say('Now `Shift`+click the button, and drag it below the hero. It holds on by itself.', box=SIDE, tail=False); d.key('v'); d.hold('Shift_L'); d.click(p(94, 80)); d.let_go('Shift_L'); d.wait(.4); d.stroke([p(114, 84), p(90, 86), p(80, 87)], 3); d.wait(.8)
-    d.say('The logo, as well.', box=SIDE, tail=False); d.hold('Shift_L'); d.click(p(68, 20)); d.let_go('Shift_L'); d.wait(.3); d.stroke([p(84, 24), p(80, 22)], 2); d.wait(.8); d.key('Return')
+    d.say('The logo, as well.', box=SIDE, tail=False); d.hold('Shift_L'); d.click(d.logo); d.let_go('Shift_L'); d.wait(.3); d.stroke([d.logo, p(64, 24), p(61, 22)], 2.4); d.wait(.8); d.key('Return')
 
     d.say('One post is no fence. Drag it, and __hold__ `Alt` when you let go: a copy stays there.', box=SIDE, tail=False); d.key('v'); d.hold('Shift_L'); d.click(p(5, 108)); d.let_go('Shift_L'); d.wait(.3)
     d.hold('Alt_L'); drag((5, 108), (17, 108), .9); d.let_go('Alt_L'); d.wait(.6)

@@ -13,7 +13,7 @@
 3. **Hold `E` for a temporary eraser.** Release `E` and you're back to the previous tool. Lifesaving for cleanup mid-stroke.
 4. **`Shift`+Right-click draws a connecting line** from the previous click to the current cursor — works in Brush, Dot, Eraser.
 5. **`?` (Command Palette) is faster than menu diving.** If it takes more than two clicks to find a command, you're doing it wrong.
-6. **Opacity Lock + a giant brush = instant recolor.** No selection needed. Just lock the layer and slosh.
+6. **Alpha Lock + a giant brush = instant recolor.** No selection needed. Just lock the layer and slosh.
 7. **Custom brush + tiled fill = instant pattern fills.** Capture a small motif as a brush, then flood fill an area.
 8. **`Ctrl+Shift+C` is Copy Merged.** Flatten the visible composite to clipboard without merging your actual layers.
 9. **Double-middle-click = instant pan/zoom reset.** Get back to a fitting view in one gesture.

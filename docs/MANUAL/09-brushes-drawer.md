@@ -79,7 +79,7 @@ Paint with the left button in the **FG** colour, the right button in the **BG** 
 - **A pen** gives the brush its pressure and tilt (after Pen Control's pressure curve). The mouse paints at half pressure, as in MyPaint - or at the **PRESSURE** you set in the MyPaint Brush Settings panel.
 - **`[` / `]`** make the brush smaller / bigger while the MyPaint tool is active (steps of 0.2 in MyPaint's log radius, about 22%). **MyPaint Brush: Reset Size** in the command palette (`?`) goes back to the size the brush was made at.
 - **Smudge and blend brushes** pick up the colours already in the layer.
-- It honours the **selection**: a feathered or antialiased selection fades the paint at its edges. It also honours the layer's **opacity lock** (the alpha stays).
+- It honours the **selection**: a feathered or antialiased selection fades the paint at its edges. It also honours the layer's **alpha lock** (the alpha stays).
 
 ### MyPaint Brush Settings
 

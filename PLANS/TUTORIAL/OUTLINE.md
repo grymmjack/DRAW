@@ -23,7 +23,7 @@ Film order: playlist 1 first, then the others in any order. Needed by an episode
 12. **Selecting, boxes and lassos**: Box, ellipse, lasso, Add and take away, Paint only inside, Move the outline, Bring a selection back
 13. **Copy, cut and paste**: Copy and paste, Onto its own layer, Into the same layer, Stamp copies, From other programs
 14. **Layers, the basics**: What a layer is, Make and name one, Put them in order, Drag to move a row, Duplicate and delete
-15. **Hide, fade and lock layers**: Hide and show, See one layer alone, Make it see-through, Opacity lock, Shade inside the shape
+15. **Hide, fade and lock layers**: Hide and show, See one layer alone, Make it see-through, Alpha lock, Shade inside the shape
 16. **Flip, turn and double**: Flip with one key, Turn by 90 degrees, Twice or half the size, Layer or selection, The whole canvas
 17. **Move tool and smart guides**: Move a layer, Nudge by one pixel, Pick what you click, Stamp copies, Lines that help
 18. **Choose a palette**: 67 palettes inside, Palettes from Lospec, A palette from a picture, Recolor a whole picture, Your own match
@@ -446,15 +446,15 @@ Next: Hide, fade and lock layers | Layer groups | Move tool and smart guides
 
 ### 1.15 Hide, fade and lock layers
 
-Old: EP13   Manual: Ch. 4 "Opacity, Visibility & Opacity Lock"
-You will learn: Hide and show|See one layer alone|Make it see-through|Opacity lock|Shade inside the shape
+Old: EP13   Manual: Ch. 4 "Opacity, Visibility & Alpha Lock"
+You will learn: Hide and show|See one layer alone|Make it see-through|Alpha lock|Shade inside the shape
 Shows:
 - Click the eye of a row: the layer is gone; click again: it is back.
 - Press on one eye and drag down over the others: all of them go in one sweep.
 - Alt+click an eye: only this layer. Alt+click again: all of them as they were.
 - Drag the opacity bar of the row, or turn the wheel over it: a ghost fades out. A double-click is 100 % again.
 - Without the lock, shading with a large brush runs over the outline. Ctrl+Z.
-- Click the lock (OPACITY LOCK) and paint the same strokes: only what was painted before changes.
+- Click the lock (ALPHA LOCK) and paint the same strokes: only what was painted before changes.
 - Paint a dark side, a light side and stripes quickly with a 9 px brush.
 - The layer bar under the title: its lock locks every layer but the current one, its eye hides them all.
 Result: a creature recolored and shaded inside its outline, half see-through over a dungeon wall
@@ -560,7 +560,7 @@ Shows:
 - Ctrl+Shift+N makes a layer; name it COLOR and drag it below OUTLINE
 - F, then Shift+click inside the outline: Shift makes the fill look at all layers, so it stops at the outline although it paints on COLOR
 - Fill skin, shirt and trousers the same way, each in a color from the strip
-- Click the lock on the COLOR row (Opacity Lock): paint a darker palette color along one side with a big brush. Nothing lands outside the figure
+- Click the lock on the COLOR row (Alpha Lock): paint a darker palette color along one side with a big brush. Nothing lands outside the figure
 - A lighter palette color on the side of the light. All colors are still PICO-8's: no blend mode has mixed new ones
 - HELP > PIXEL ART ANALYZER: the picture with its weak places marked; click a row, GO THERE (Enter), fix that pixel
 - Ctrl+S, hero.draw: the picture with its layers. For a large one to show: IMAGE > RESIZE IMAGE WITH CONTENT..., X2 three times (128 x 128), OK; Alt+Shift+E, PNG, EXPORT; then Ctrl+Z, and it is small again
@@ -635,7 +635,7 @@ Shows:
 - Hold E and draw: the eraser. Let go: the Brush again
 - Shift+right-click with Brush, Dot or Eraser: a straight line from the last point
 - ? opens the command palette: type "toggle grid", Enter
-- Opacity Lock and a huge brush: a sprite in a new color with one stroke
+- Alpha Lock and a huge brush: a sprite in a new color with one stroke
 - Hold Space while you drag a rectangle: it moves; let go and it grows again
 - A number box: type 320/3
 - Ctrl+Shift+C copies what you see, all layers together
@@ -728,7 +728,7 @@ Shows:
 - `B`, `5`: paint at 50 percent; `1` to `9` = 10 to 90, `0` = 100. The slider in the Organizer has every value between
 - One stroke that crosses itself stays even; a second stroke over it gets denser
 - Water in front of the sky with a 40 percent blue stroke
-- A rock drawn, its layer's opacity lock on, then sprayed: the paint stays on the rock
+- A rock drawn, its layer's alpha lock on, then sprayed: the paint stays on the rock
 - `1`: at 10 percent the opacity slider warns in red that it is low; `0` brings back full paint
 Result: a night lake with stars, haze, a see-through shore and a speckled rock
 Needs: nothing

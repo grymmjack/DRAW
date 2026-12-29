@@ -12,7 +12,7 @@
 2. **Choose a limited palette** — NES or PICO-8 are great starting points.
 3. **Layer 1: Outline** — draw the outline in a single dark color, closed all the way round.
 4. **Layer 2: Base colors** — a new layer below the outline. Fill each region with `Shift`+Click of the Fill tool (`F`): it looks at all layers, so it stops at the outline.
-5. **Shading** — turn on Opacity Lock for the base layer (now that it has pixels) and paint darker colors of the palette in the shadow areas. Nothing lands outside the figure.
+5. **Shading** — turn on Alpha Lock for the base layer (now that it has pixels) and paint darker colors of the palette in the shadow areas. Nothing lands outside the figure.
 6. **Highlights** — the same with lighter colors, on edges facing your imaginary light source. (Multiply and Screen layers work too, but mix colors that are not in the palette.)
 7. **Run the Pixel Art Analyzer** (Help menu) — fix orphans, doubles, jaggies, banding.
 8. **Export** — File → Export As → PNG (plain) for engines, or save as `.draw` to keep the layers editable.

@@ -8,6 +8,9 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 - **Formatting in a walkthrough's bubbles** (manual Ch. 17): `` `Ctrl+N` `` shows key caps, and there are `**bold**`, `*light*`, `__underlined__`, `==marked==`, `~~struck~~` and `[colors]{red}`, crisp in the pixel looks and smooth in the others. The LOOK tab's PART gives each of them a font, size, colors, shape and lines of its own.
 - Fixed: `Shift` while dragging the Line tool keeps the line level or upright, as the manual says. In handwriting and other fonts with long tails, a bubble cut the tails off its last line.
+- Fixed: `Shift`+click with the Move tool picked the wrong layer when the one you clicked had been moved or pasted.
+- Fixed: *Cut to New Layer* (`Ctrl+Alt+X`) is one step to undo. It was two, and the first `Ctrl+Z` left the hole.
+- A layer's lock is called ALPHA LOCK everywhere. The manual and the theme editor said Opacity Lock.
 - **View > PICTURE FULL SCREEN** (manual Ch. 11): your picture alone over the whole window, `Num .` on a plain picture. `H` hides the bar too, also in the full-screen preview of frames, which makes a slide show of them.
 - **A walkthrough's SAVE VIDEO has FADES** (manual Ch. 17): out of black at the start, into black at the end, and at your cuts if you like.
 - **The manual was checked against the program**: about 100 wrong keys, menu paths and numbers corrected, and animation has a chapter of its own (Ch. 28). The README, the shortcuts card and the notes for samples and developers were checked the same way.

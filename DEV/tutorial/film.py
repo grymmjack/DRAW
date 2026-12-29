@@ -31,7 +31,7 @@ OPTIONS = {  # what differs from a first start: only what is about filming, not 
 }
 REHEARSE = bool(os.environ.get('FILM_REHEARSE'))
 KEYS = {'[': 'bracketleft', ']': 'bracketright', '\\': 'backslash', '`': 'grave', ' ': 'space', '=': 'equal', '-': 'minus',
-        ',': 'comma', '.': 'period', '/': 'slash', "'": 'apostrophe', 'enter': 'Return', 'esc': 'Escape'}
+        ',': 'comma', ';': 'semicolon', '.': 'period', '/': 'slash', "'": 'apostrophe', 'enter': 'Return', 'esc': 'Escape'}
 
 
 TRACK = 44  # a slider's in Tool Options: SELBAR_TRACK_W
@@ -147,7 +147,7 @@ class Film:
     def rename(self, name, new):
         """A layer's name, double-clicked in the Layers panel."""
         for _ in range(3):
-            self.double_click(self.layer(name)); time.sleep(.4); self.key('ctrl+a'); self.type(new); self.key('Return'); time.sleep(.7)
+            self.double_click(self.layer(name)); time.sleep(.8); self.key('ctrl+a'); self.type(new); self.key('Return'); time.sleep(.7)
             if any(l.split(' ', 3)[3].strip().upper() == new.upper() for l in open(self.dump, encoding='latin-1') if l.startswith('LAYERN ')): return
         raise SystemExit(f'film: the layer is not called {new}')
 
@@ -197,6 +197,17 @@ class Film:
             if not at: raise SystemExit(f'film: no {n} in the menu {names[0]}')
             self.move(at) if level < len(names) - 2 else self.click(at)
         time.sleep(.4)
+        if len(names) > 1:  # (a row with a box switches and the menu stays)
+            for _ in range(3):
+                if not any(l.startswith('MROW ') for l in open(self.dump, encoding='latin-1')): break
+                time.sleep(.5); self.key('Escape')
+
+    def box(self, name, level=0):
+        """The box of a row in the open menu (a click there switches it, the menu stays)."""
+        for l in open(self.dump, encoding='latin-1'):
+            p = l.rstrip('\n').split(' ', 13)
+            if p[0] == 'MROW' and p[1] == str(level) and p[13].upper().startswith(name): return round((int(p[4]) + 8) * self.k), round((int(p[5]) + 5) * self.k)
+        raise SystemExit(f'film: no {name} in the open menu')
 
     def wheel(self, up, times=1, gap=.16):
         for _ in range(times): self._button(4 if up else 5, True); self._button(4 if up else 5, False); time.sleep(gap)
@@ -254,6 +265,29 @@ class Film:
             if n in seen and seen[n][3] >= max(b[3] for b in seen.values()): return self._mid(tuple(seen[n]))
             self.move(self._mid(tuple(list(seen.values())[len(seen) // 2]))); self.wheel(n < min(seen), 1); time.sleep(.3)
         raise SystemExit(f'film: no tile {name}')
+
+    def animation(self, what, n=0):
+        """The Animation panel: 'fps-', 'fps+' (and frame w h gutter margin hold: 'hold+'), 'nav' n (|< < PLAY > >|), 'loop' n."""
+        x, y, w, h, sc = map(int, self.state('ANIMP')[2:7]); l = list(map(int, self.state('ANIMPL')[:15])); pad, span = l[12], l[13] - 2 * l[12]
+        if what in ('nav', 'loop'):
+            of = 5 if what == 'nav' else 4; cw = (span - 2 * (of - 1)) // of; nx, ny = pad + n * (cw + 2) + cw / 2, l[0] if what == 'nav' else l[7]
+        else: nx, ny = (l[9] if what[-1] == '-' else l[10]) + l[11] / 2, l[1 + ('w', 'h', 'gutter', 'margin', 'fps', 'hold').index(what[:-1])]
+        return round((x + nx * sc / 100) * self.k), round((y + (ny + l[8] / 2) * sc / 100) * self.k)
+
+    def text_bar(self, what='font'):
+        """The FONT or the 'size' button of the Text bar."""
+        t = list(map(int, self.state('TEXTBAR'))); return self._surf(9, t[6] + (t[7] / 2 if what == 'font' else t[7] + 14), t[9] + 6)
+
+    def win(self, name, fx=.5, fy=.5):
+        """A control of an open window by its name in the window's dump (OK, TO, ROW0, DITHER ...): effect windows, EXPORT,
+        LOAD FROM LOSPEC, CREATE FROM IMAGE."""
+        for ext, key in (('.fxw', 'FXWB'), ('.artw', 'ARTWC'), ('.palimg', 'PFIB'), ('.export', 'EXPDB')):
+            try: rows = [l.split() for l in open(self.dump + ext, encoding='latin-1')]
+            except OSError: continue
+            if not rows or not rows[0] or rows[0][2 if ext == '.artw' else 1] == '0': continue
+            for p in rows:
+                if p[:2] == [key, name]: return self._mid(tuple(map(int, p[2:6])), fx, fy)
+        raise SystemExit(f'film: no {name} in the open window')
 
     def _dont_save(self):
         if self._up('.box', 'BOX 1'): self.key('d'); time.sleep(.9)
@@ -522,7 +556,12 @@ def main():
         if os.environ.get('FILM_LOOK'): subprocess.run(['scrot', '-o', home + '/end.png'], env=env)
         if 'next' in cards: d.key('Escape'); time.sleep(.5)
         d.key('ctrl+alt+w'); time.sleep(1.5); d.cuts.append((end, end + 600))
-        walks = os.path.join(home, '.local/share/DRAW/WALKTHROUGHS'); got = [f for f in os.listdir(walks) if f.endswith('.walk')] if os.path.isdir(walks) else []
+        walks = os.path.join(home, '.local/share/DRAW/WALKTHROUGHS'); size = -1
+        for _ in range(60):  # (a slow machine writes it for a while: until its size stays)
+            got = [f for f in os.listdir(walks) if f.endswith('.walk')] if os.path.isdir(walks) else []
+            old, size = size, sum(os.path.getsize(os.path.join(walks, f)) for f in got)
+            if got and size == old: break
+            time.sleep(.7)
         if len(got) != 1: sys.exit(f'film: {len(got)} recordings in {walks}')
         walk = os.path.join(out, ep.TITLE + '.walk'); shutil.copy(os.path.join(walks, got[0]), walk)
     finally:

@@ -30,12 +30,12 @@ You can also **drag a layer row** with the left mouse button to reorder. The pan
 > 🎨 **Try it — multi-layer sprite**
 > 1. Layer 1: scene/background.
 > 2. Layer 2: character outline.
-> 3. Layer 3: character base colors (with Opacity Lock — see below).
+> 3. Layer 3: character base colors (with Alpha Lock — see below).
 > 4. Layer 4: highlights and effects.
 
 <div class="page-break"></div>
 
-## Opacity, Visibility & Opacity Lock
+## Opacity, Visibility & Alpha Lock
 
 > 🎯 **Goal:** Control transparency and protect existing pixels.
 
@@ -43,9 +43,9 @@ Each layer row has three persistent controls:
 
 - **Eye icon** — toggle visibility. **Alt+Click the eye** for **Solo mode**: hide every other layer. Press on one and drag up or down over the others to sweep the visibility state.
 - **Opacity bar** — drag, or hover and use the mouse wheel, for 0–100%.
-- **Lock icon** — **Opacity Lock**. When enabled, drawing tools can only modify pixels that are *already opaque*. Perfect for recoloring within a finalized silhouette without bleeding outside.
+- **Lock icon** — **Alpha Lock**. When enabled, drawing tools can only modify pixels that are *already opaque*. Perfect for recoloring within a finalized silhouette without bleeding outside.
 
-> 🎨 **Try it — opacity-locked recolor**
+> 🎨 **Try it — alpha-locked recolor**
 > 1. Draw a character on one layer (transparent background).
 > 2. Toggle the lock icon on that layer.
 > 3. Take a giant brush and slosh new color over the whole canvas. Notice it only paints inside the silhouette.
@@ -54,7 +54,7 @@ Each layer row has three persistent controls:
 
 `Ctrl`+click layers to select more than one. Then a change on any of them goes to all of them:
 
-- **Eye** and **Opacity Lock** — every selected layer becomes what the one you clicked becomes, also when they were mixed before.
+- **Eye** and **Alpha Lock** — every selected layer becomes what the one you clicked becomes, also when they were mixed before.
 - **Blend mode** — all of them take it.
 - **Opacity** — if they are all the same, they take the new value. If they differ, they go up or down together and keep their distance. You can drag past 0 or 100 % and back, and the distance is still there until you let go.
 
@@ -68,7 +68,7 @@ A bar under the panel's title holds the controls for the **current layer**, and 
 
 - **Blend mode** (the dropdown) — click it for the list, or use the mouse wheel on it: one mode a notch, stopping at NORMAL and at LUMINOSITY. A middle click is NORMAL again. (Settings → GENERAL → THE WHEEL GOES ROUND AT THE ENDS if you would rather have it go on at the other end. Both work the same on every blend mode list.)
 - **Eye** — hide every visible layer. Click it again to show those same layers again; a layer you had hidden before stays hidden.
-- **Lock** — Opacity Lock on every layer but the current one, so nothing else can be painted by accident. Click it again to unlock all layers.
+- **Lock** — Alpha Lock on every layer but the current one, so nothing else can be painted by accident. Click it again to unlock all layers.
 - **Opacity** (the slider) — click or drag along it, use the mouse wheel on it, or point at it and press `1` … `9`, `0` for 10 % … 100 % (anywhere else those keys set the paint opacity).
 
 **Right-click the bar** to put it **at the bottom** (over the buttons), back **at the top**, or **hide** it. With the bar hidden, **Show Layer Bar** is in the layer's right-click menu, under **This Panel**. It is also in **Settings → Panels → Layer Bar**, and `LAYER_PANEL_BAR=TOP|BOTTOM|OFF` in `DRAW.cfg`. The Command Palette has **Layer Opacity −10 % / +10 %**, **Show / Hide All Layers** and **Lock All Layers but the Current One / Unlock All**, to put on keys of your own.
@@ -312,7 +312,7 @@ Middle-click any input to put it back to its first value. **RANDOM** (the panel'
 
 **Linked to a file.** A DRAW STRING can come from a file instead of living in the document: *Layer > DRAW STRING > LINK DRAW STRING TO A FILE...* picks a `.txt` or `.bas` file, or type its path into *LAYER PROPERTIES > SOURCE > FILE*. DRAW reads the file now and again whenever it changes (it looks twice a second), so you can write the string in your own editor and watch the canvas follow. In a `.txt` the lines are joined with spaces, and a line starting with `'` is a note. In a `.bas`, *WHICH* says which `DRAW` to use. A number picks the program's first, second, third `DRAW` (empty = the first); a name picks `DRAW HOUSE$`, or the string `CONST` or variable `HOUSE$` even if it is never drawn (the `$` may be left off). A `DRAW` built from pieces reads as it does for an import (see below), and its `VARPTR$` variables take the program's values. The status line says when the string was read again, or why it could not be (a missing file keeps the string as it was). The document keeps the last string read, so it still opens without the file. Clear *FILE* to keep the string in the document again. Linking is one undo step; reading the file again is not. On the command line: `--draw-string-set LINK=FILE` (and `LINK_DRAW=`).
 
-**Into a TEXTMODE layer.** *Layer > DRAW STRING > DRAW STRING INTO TEXTMODE* lays the current DRAW STRING layer's picture on the nearest TEXTMODE layer under it and turns it into half-blocks, the same way the drawing tools draw on a TEXTMODE layer. *PAINT WITH*, the character brush and the opacity lock apply as they do to a stroke, and a colour the cells already show still counts. A thin line becomes the halves it passes through, so draw with `S` (scale) for bolder lines. The whole change is one undo step. Afterwards the DRAW STRING layer is hidden (its picture is in the cells now) and the TEXTMODE layer is current. On the command line: `--textmode ansi --draw-string "..." --draw-string-textmode --export art.ans`.
+**Into a TEXTMODE layer.** *Layer > DRAW STRING > DRAW STRING INTO TEXTMODE* lays the current DRAW STRING layer's picture on the nearest TEXTMODE layer under it and turns it into half-blocks, the same way the drawing tools draw on a TEXTMODE layer. *PAINT WITH*, the character brush and the alpha lock apply as they do to a stroke, and a colour the cells already show still counts. A thin line becomes the halves it passes through, so draw with `S` (scale) for bolder lines. The whole change is one undo step. Afterwards the DRAW STRING layer is hidden (its picture is in the cells now) and the TEXTMODE layer is current. On the command line: `--textmode ansi --draw-string "..." --draw-string-textmode --export art.ans`.
 
 **Import from a program.** *File > QUICKBASIC > IMPORT DRAW STRINGS FROM A PROGRAM...* reads a `.bas` file and finds its `DRAW` statements. A menu offers them all as one layer, each as its own layer, or any one of them. A string built from pieces comes in when DRAW can work out every piece: literals, `+`, string variables and `CONST`s set earlier to plain values, `STR$`, `CHR$`, `LTRIM$` / `RTRIM$` / `_TRIM$`, and `VARPTR$(name)`. A `VARPTR$` becomes the layer's variable, holding the value the program gave it. A `PSET` / `PRESET (x, y)` before a `DRAW` sets where it starts. Otherwise each layer starts where the one before it left the pen, with that pen's colour, scale and angle, as the program would draw it. A program's first `DRAW` starts in the middle of its `SCREEN`. A `DRAW` that uses something DRAW cannot know (a value read from a file, a loop counter) is left out, and the status line says which and why. The whole import is one undo step. On the command line: `--draw-string-import FILE` (each its own layer) or `--draw-string-import-one FILE`.
 
