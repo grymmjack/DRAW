@@ -14,7 +14,7 @@ mkdir "$WORK/sheet"
 cp -r "$D"/BALLDROP{.draw.bas,.html,.css} "$D/DRAW-LAYER.BM" "$WORK/"
 "$QB" -w -x "$WORK/BALLDROP.draw.bas" -o "$WORK/bd" >"$WORK/qb.txt" || { tail "$WORK/qb.txt"; exit 1; }
 mapfile -t ARGS < <(python3 "$P" --args)
-"$WORK/bd" --wav "$WORK/s.wav" -5 24 "${ARGS[@]}" && "$FF" -v error -y -i "$WORK/s.wav" -c:a libvorbis -q:a 5 "$WORK/BALLDROP-DEMO.ogg" || exit 1
+"$WORK/bd" --wav "$WORK/s.wav" -5 30 "${ARGS[@]}" && "$FF" -v error -y -i "$WORK/s.wav" -af afade=t=out:st=29.2:d=0.8 -c:a libvorbis -q:a 5 "$WORK/BALLDROP-DEMO.ogg" || exit 1
 "$R/DEV/code-layers/form-values" "$D/BALLDROP.draw.bas" >"$WORK/form.txt" || exit 1
 sed "s/^'\$DRAW:SIZE 320 200/'\$DRAW:SIZE 3840 4000/" "$D/BALLDROP.draw.bas" >"$WORK/sheet/BALLDROP.draw.bas"
 cp "$D/BALLDROP.html" "$D/BALLDROP.css" "$WORK/sheet/"
