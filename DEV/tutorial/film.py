@@ -330,7 +330,17 @@ class Film:
 
     def text_bar(self, what='font'):
         """The FONT or the 'size' button of the Text bar."""
-        t = list(map(int, self.state('TEXTBAR'))); return self._surf(9, t[6] + (t[7] / 2 if what == 'font' else t[7] + 14), t[9] + 6)
+        t = list(map(int, self.state('TEXTBAR'))); return self._surf(9, t[6] + (t[7] / 2 if what == 'font' else t[7] + 30), t[9] + 6)
+
+    def font(self, folder, name, gap=.35):
+        """A font from the Text bar's list, by the keys: a letter to the folder, Right, a letter to the font (as the list calls it), Enter."""
+        self.click(self.text_bar()); time.sleep(.9)
+        for want, then in ((folder, 'Right'), (name, 'Return')):
+            for _ in range(90):
+                self.key(want[0].lower(), gap=gap)
+                if any(l.startswith('TBDDK ') and l.strip().split(' ', 6)[-1].upper() == want.upper() for l in open(self.dump, encoding='latin-1')): break
+            else: raise SystemExit(f'film: no {want} in the font list')
+            time.sleep(.8); self.key(then); time.sleep(.8)
 
     def text_btn(self, name):
         """A button of the Text bar (TEXT_BTN_ in GUI/TEXT-BAR.BI)."""
