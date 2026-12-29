@@ -212,6 +212,22 @@ A zoom moves with them, too. With nothing picked the same keys move the play lin
 
 A bubble without words shows only in the player, not in a video.
 
+**Formatting:** marks in the words, as in Markdown, make parts of them stand out. They are not typed out and not
+counted, and each look of a bubble has its own way to show them.
+
+| You type | It shows |
+|-----|--------------|
+| `` `Ctrl+N` `` | a key cap for each key. Also good for `` `Click` `` |
+| `**words**` | bold |
+| `*words*` | light: white, or black on a light bubble |
+| `__words__` | underlined |
+| `==words==` | marked, as with a highlighter |
+| `~~words~~` | struck out |
+| `[words]{red}` | in a color: red, gold, green, blue, pink, gray, white, or any one as `[words]{#FF8800}` |
+
+How each of them looks is up to you: see *PART* under *How it looks*. They can stand one in the other: `[**both**]{green}`. A mark without its partner is an ordinary letter, and so is one
+after a `\`.
+
 ### Zooms: nearer where you draw
 
 DRAW's window is large and what you draw is small. So the picture moves in while you draw, and out again
@@ -255,6 +271,7 @@ one), ALL BUBBLES (only what you change goes to each of them) or KEYS + MOUSE.
 |-----|--------------|
 | STYLE | everything at once: DRAW, PAPER, C=64, COMIC (a cloud with dots, for a thought), NOTE (a sticky note), CAPTION, NO BOX (only letters with a line round them) |
 | SAVE AS A STYLE... | keeps this look under a name, for every recording. It then has a button of its own under OWN; DELETE... takes it away again, bubbles that have it keep it |
+| PART | what the rows below are about: the BUBBLE, or one kind of formatting in its words. See below |
 | FONT | pixel letters: DRAW, 8 X 8, VGA, C=64. Normal ones: HAND, PLAIN, or FILE... for any .ttf or .otf font |
 | LETTERS | how large, in pixels of a picture 1080 high: a video looks the same at 720P and at 4K |
 | ALIGN | the lines of the words: LEFT, CENTER or RIGHT |
@@ -266,6 +283,20 @@ one), ALL BUBBLES (only what you change goes to each of them) or KEYS + MOUSE.
 | SHADOW | NONE, HARD or SOFT |
 | EDGES | SHARP is made of dots like DRAW's own window, SMOOTH is anti-aliased. A pixel font starts sharp, a normal one smooth |
 | POINTER | with KEYS + MOUSE: PLAIN, or a SPOT of color round the arrow so it is easy to find, with its own color, SOLID and SIZE |
+
+**PART: the formatting in the words.** KEYS, BOLD, LIGHT, UNDERLINE, MARKED and STRUCK have the same rows. TYPE IT shows
+how you write it. By itself each looks right for the bubble it is in, dark or light, pixel letters or smooth; a style
+you save keeps what you changed.
+
+| Row | What it does |
+|-----|--------------|
+| FONT, SIZE, WEIGHT | another font (SAME = that of the other words), 50 to 200 % as large, NORMAL or BOLD |
+| TEXT, FILL, LINE | the colors of the letters, of what is behind them and of the line round that. SAME = as the other words, NONE = nothing |
+| WIDTH | how thick the line is; of a key cap, how high its edge |
+| SHAPE | what is behind the words: BOX, ROUND, PILL or KEY CAP |
+| LINES | a line UNDER the letters or THROUGH them |
+
+**COLORS** says what `{red}`, `{gold}` and the other names stand for. RESET sets only the part that is shown back.
 
 A new bubble looks like the last one you changed. The ring at a click and the bar for the pen's pressure take the
 line color of KEYS + MOUSE. `Ctrl+Z` takes a change to a bubble back; RESET sets the look that is shown back to DRAW's own.

@@ -27,10 +27,17 @@ episode = a Python file, `cards.py` its first and last screen).
   turn it into the recording's and back. Unit `QA/unit/walk-edit-unit.bas`, QA `walkthrough-edit.sh`.
 - Time line `WLW_lanes` / `WLW_mouse`; its zoom / snap / arrows `WLW_zoom` / `WLW_snap&` / `WLW_nudge` (`WALK_SNAP`). QA
   `walkthrough-timeline.sh`.
-- **Looks** of bubbles and the keys' boxes = `TOOLS/WALK-LOOK` (`WLL_`): a look = one line of text with twelve parts;
+- **Looks** of bubbles and the keys' boxes = `TOOLS/WALK-LOOK` (`WLL_`): a look = one line of text with twelve parts, then up to
+  seven for the marks (`WLL_BASE`, `WLL_PARTS`), left out where they are as `WLL_auto$` makes them;
   call `WLL_use look, ph` before anything is measured or drawn. `CFG.WALK_KEYS_LOOK$` / `WALK_BUBBLE_LOOK$`, own styles
   `<data>/WALKTHROUGH-STYLES/*.look`, on `native/walk_box.h` (`wbx_`, unit `DEV/walk/box-unit.cpp`); the LOOK tab
   `WLW_look_*`. QA `walkthrough-look.sh`.
+- **Formatting in the words** (`` `Ctrl+N` ``, `**bold**` ...) = `TOOLS/WALK-MARKS` (`WLM_parse`: plain letters and two
+  bytes for each: marks, color). `WLL_find%` = how letters with such marks look (font, colors, what is behind them),
+  `WLL_wrap` / `WLL_lines_room` / `WLL_letters` lay them out in px of the picture. **Count letters with `WLM_plain$`, never
+  `LEN(txt)`.** Letters of a normal font go on below `_FONTHEIGHT`: `WLL_FACE_OBJ.hh` (`_UFONTHEIGHT`). `DEV/tutorial/film.py`
+  has its own `plain()` to place a bubble. The LOOK tab's PART: `WLW_mark_*`.
+  QA `walkthrough-marks.sh`.
 - **Zooms** = `TOOLS/WALK-ZOOM` (`WLZ_`: items of the kind `WLE_ZOOM`). `WLZ_auto` makes them from the strokes anew with
   every change, by `WLW_replan`; own = by hand, `WLE_OFF` = none here. `WLZ_look v` = what is seen, then `WLZ_x&` /
   `WLZ_px&`: **what is drawn on the picture goes through these**, its size stays. `CFG.WALK_ZOOM$`, the ZOOM tab

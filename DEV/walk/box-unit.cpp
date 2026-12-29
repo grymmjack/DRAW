@@ -40,10 +40,22 @@ int main(int c, char **v) {
       pic q(W * H, BG); wbx_spot((intptr_t)q.data(), W, H, 200, 150, 40, 0xff2b2b2bu, 0); ok(std::count(q.begin(), q.end(), BG) == W * H, "solid 0: nothing");
       wbx_spot((intptr_t)q.data(), W, H, -30, -30, 60, EDGE, 100); wbx_spot((intptr_t)q.data(), W, H, W + 10, H, 60, EDGE, 100); ok(true, "at the corners"); }
     // letters: k x k, and a line of exactly so many px
-    { std::vector<uint32_t> s(8 * 8, 0xff000000u); s[3 * 8 + 3] = 0xffffffffu; pic p(W * H, BG); look(5, 3, 0, 0, 6); wbx_text((intptr_t)p.data(), W, H, 100, 100, (intptr_t)s.data(), 8, 8, 8, 4, 0xffffffffu, 6);
+    { std::vector<uint32_t> s(8 * 8, 0xff000000u); s[3 * 8 + 3] = 0xffffffffu; pic p(W * H, BG); look(5, 3, 0, 0, 6); wbx_text((intptr_t)p.data(), W, H, 100, 100, (intptr_t)s.data(), 8, 8, 8, 4, 0xffffffffu, 6, 0);
       ok(std::count(p.begin(), p.end(), 0xffffffffu) == 16, "one dot, 4 x 4"); ok(at(p, 112 - 6, 113) == EDGE && at(p, 112 - 7, 113) == BG && at(p, 115 + 6, 113) == EDGE && at(p, 115 + 7, 113) == BG && at(p, 113, 112 - 6) == EDGE && at(p, 113, 115 + 7) == BG, "6 px round it");
-      pic q(W * H, BG); wbx_text((intptr_t)q.data(), W, H, 100, 100, (intptr_t)s.data(), 8, 8, 8, 4, 0xffffffffu, 0); ok(std::count(q.begin(), q.end(), BG) == W * H - 16, "no line");
-      wbx_text((intptr_t)q.data(), W, H, -20, -20, (intptr_t)s.data(), 8, 8, 8, 9, 0xffffffffu, 9); wbx_text((intptr_t)q.data(), W, H, 390, 290, (intptr_t)s.data(), 8, 8, 8, 9, 0xffffffffu, 9); }
+      pic q(W * H, BG); wbx_text((intptr_t)q.data(), W, H, 100, 100, (intptr_t)s.data(), 8, 8, 8, 4, 0xffffffffu, 0, 0); ok(std::count(q.begin(), q.end(), BG) == W * H - 16, "no line");
+      wbx_text((intptr_t)q.data(), W, H, -20, -20, (intptr_t)s.data(), 8, 8, 8, 9, 0xffffffffu, 9, 0); wbx_text((intptr_t)q.data(), W, H, 390, 290, (intptr_t)s.data(), 8, 8, 8, 9, 0xffffffffu, 9, 0); }
+    // bolder: so many px more to the right, a part of one = that much of it; ink 0: only the line
+    { std::vector<uint32_t> s(8 * 8, 0xff000000u); s[3 * 8 + 3] = 0xffffffffu; pic p(W * H, BG); look(5, 3, 0, 0, 6);
+      wbx_text((intptr_t)p.data(), W, H, 100, 100, (intptr_t)s.data(), 8, 8, 8, 4, 0xffffffffu, 0, 2); ok(std::count(p.begin(), p.end(), 0xffffffffu) == 24, "2 px wider: 6 x 4"); ok(at(p, 111, 113) == BG && at(p, 117, 113) == 0xffffffffu && at(p, 118, 113) == BG, "... to the right");
+      pic q(W * H, BG); wbx_text((intptr_t)q.data(), W, H, 100, 100, (intptr_t)s.data(), 8, 8, 8, 1, 0xffffffffu, 0, .5f); ok(at(q, 103, 103) == 0xffffffffu && ((at(q, 104, 103) >> 16) & 255) > 130 && ((at(q, 104, 103) >> 16) & 255) < 160, "half a px", at(q, 104, 103) >> 16 & 255);
+      pic e(W * H, BG); wbx_text((intptr_t)e.data(), W, H, 100, 100, (intptr_t)s.data(), 8, 8, 8, 4, 0, 6, 0); ok(at(e, 113, 113) == EDGE && at(e, 106, 113) == EDGE, "only the line");
+      int32_t a, b; wbx_rows((intptr_t)s.data(), 8, 8, 8, &a, &b); ok(a == 3 && b == 4, "its rows", a, b); s[27] = 0; wbx_rows((intptr_t)s.data(), 8, 8, 8, &a, &b); ok(a == 0 && b == 0, "no rows", a, b); }
+    // what is behind words: a key's cap has its line below, a box all round it; sharp = whole dots, smooth = colors between
+    for (int sm = 0; sm < 2; sm++) for (int sh = 0; sh < 4; sh++) {
+        pic p(W * H, BG); look(0, 0, 0, 1 - sm, 0); wbx_tag((intptr_t)p.data(), W, H, 90, 60, 60, 36, sh, sm, 3, 3, FILL, EDGE, 3);
+        ok(at(p, 120, 78) == FILL, "a tag's middle", sh, sm); ok(at(p, 120, 95) == EDGE, "its line below", sh, sm); ok((at(p, 120, 60) == EDGE) == (sh < 3), "and above, not a key's", sh, sm); ok(at(p, 88, 78) == BG && at(p, 120, 97) == BG, "nothing outside", sh, sm); ok((at(p, 90, 60) == BG) == (sh > 0), "its corner", sh, sm);
+        std::set<uint32_t> cs(p.begin(), p.end()); ok(sm && sh ? cs.size() > 4 : cs.size() <= 3, "sharp or smooth", sh, (int)cs.size()); ok(wbx::L.smooth == 1 - sm && wbx::L.dot == 3, "the look is as before");
+        pic q(W * H, BG); wbx_tag((intptr_t)q.data(), W, H, 90, 60, 60, 36, sh, sm, 3, 3, 0, EDGE, 3); ok(at(q, 120, 78) == BG, "no fill", sh, sm); wbx_tag((intptr_t)q.data(), W, H, -20, H - 10, 60, 36, sh, sm, 3, 3, FILL, 0, 3); ok(true, "over the edge"); }
     { pic p(3840 * 2160, BG); wbx_look(3, 0, 2, 1, 1, 6, 6, FILL, EDGE, 100); auto t = std::chrono::steady_clock::now(); wbx_box((intptr_t)p.data(), 3840, 2160, 900, 500, 1000, 300, 400, 1200, 1);
       printf("a cloud with a soft shadow in a 4K picture: %.1f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count()); }
     if (c > 1) { FILE *f = fopen(v[1], "wb"); const int col = 6, k = (int)(all.size() / (W * H)), rows = (k + col - 1) / col; all.resize((size_t)rows * col * W * H, BG); fprintf(f, "P6 %d %d 255\n", col * W, rows * H);

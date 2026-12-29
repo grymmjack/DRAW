@@ -17,6 +17,8 @@ shown in DRAW's own full screen view.
 Needs: Xvfb, openbox, xdotool, ffmpeg, uv (python-xlib, pillow).
   DRAW_BIN=./DRAW.run   which DRAW (in the repo's folder, where its ASSETS are)
   FILM_KEEP=1           keep the profile and print where it is
+  FILM_REHEARSE=1       play it without a video: a sheet with the screen at the end of each bubble, its words
+                        below (OUT_DIR/TITLE.png)
 """
 import importlib.util, math, os, random, re, shutil, signal, struct, subprocess, sys, tempfile, time
 
@@ -27,8 +29,13 @@ W, H = 2560, 1440
 OPTIONS = {  # what differs from a first start: only what is about filming, not about DRAW
     'WALK_COUNTDOWN': 0, 'WALK_FPS': 30,
 }
+REHEARSE = bool(os.environ.get('FILM_REHEARSE'))
 KEYS = {'[': 'bracketleft', ']': 'bracketright', '\\': 'backslash', '`': 'grave', ' ': 'space', '=': 'equal', '-': 'minus',
         ',': 'comma', '.': 'period', '/': 'slash', "'": 'apostrophe', 'enter': 'Return', 'esc': 'Escape'}
+
+
+TRACK = 44  # a slider's in Tool Options: SELBAR_TRACK_W
+HISTORY = 14  # DP_HISTORY
 
 
 class Film:
@@ -78,6 +85,76 @@ class Film:
     def _mid(self, box, fx=.5, fy=.5):
         x, y, w, h = map(int, box); return (round((x + w * fx) * self.k), round((y + h * fy) * self.k))
 
+    def bar(self, n, at=None):
+        """Control n of Tool Options (the numbers: SBC_ in GUI/SEL-BAR.BI): its middle, or at = 0 .. 1 of a slider's track."""
+        for l in open(self.dump, encoding='latin-1'):
+            p = l.split()
+            if p[:2] == ['SELBARC', str(n)]: x, y, w, tx = map(int, p[2:6]); break
+        else: raise SystemExit(f'film: no control {n} in Tool Options')
+        return self._surf(10, x + w / 2 if at is None else tx + at * (TRACK - 1), y + 7)
+
+    def _surf(self, panel, x, y):
+        """A place in a panel's own units (panel = its DP_ number in GUI/DOCK.BI): each has a scale of its own."""
+        for l in open(self.dump, encoding='latin-1'):
+            p = l.split()
+            if p[:2] == ['PSURF', str(panel)]: s, ox, oy = float(p[3]) / self.k, int(p[4]), int(p[5]); x, y = ox + (x - ox) * s, oy + (y - oy) * s
+        return round(x * self.k), round(y * self.k)
+
+    def clear_chip(self):
+        """The transparent color in the status bar."""
+        x, y = map(int, self.state('STCHIP')[:2]); return (round((x + 4) * self.k), round((y + 4) * self.k))
+
+    def swatch(self, back=False):
+        """The foreground (or background) color in the status bar."""
+        x, y = map(int, self.state('SBSW')[:2]); return (round((x + 5 + 12 * back) * self.k), round((y + 5) * self.k))
+
+    def palette_name(self):
+        return self._mid(tuple(map(int, self.state('PALNAME')[:4])), fx=.3)
+
+    def type(self, text, gap=90):
+        subprocess.run(['xdotool', 'type', '--delay', str(gap), text], env=self.env, check=True); time.sleep(.3)
+
+    def run(self, command):
+        """The command palette: ?, its name, Enter."""
+        self.key('question'); time.sleep(.8); self.type(command); time.sleep(.6); self.key('Return'); time.sleep(.6)
+
+    def step(self, name, last=False):
+        """A row of the History panel (the first, or the last one, with this name; 'NEW' = its top row)."""
+        g = list(map(int, self.state('HISTP'))); at = None
+        for l in open(self.dump, encoding='latin-1'):
+            p = l.rstrip('\n').split(' ', 3)
+            if p[0] == 'HISTPR' and name in p[3].upper() and (at is None or last): at = int(p[1])
+        if at is None: raise SystemExit(f'film: no step {name} in the History')
+        return self._surf(HISTORY, g[1] + g[3] * .4, g[10] + (at - g[8] + .5) * g[5])
+
+    def history_button(self, n):
+        for l in open(self.dump, encoding='latin-1'):
+            p = l.split()
+            if p[:2] == ['HISTPB', str(n)]: x, y, w = map(int, p[2:5]); return self._surf(HISTORY, x + w / 2, y + 5)
+        raise SystemExit(f'film: no History button {n}')
+
+    def menu(self, *names):
+        """menu('view', 'PANELS', 'HISTORY'): opens it, goes over the rows (the start of their names), clicks the last."""
+        for l in open(self.dump, encoding='latin-1'):
+            p = l.split()
+            if p and p[0] == 'MROOT' and p[1] == names[0]: self.click((round((int(p[2]) + int(p[3]) / 2) * self.k), 6 * self.k)); break
+        else: raise SystemExit(f'film: no menu {names[0]}')
+        for level, n in enumerate(names[1:]):
+            time.sleep(.5); at = None
+            for l in open(self.dump, encoding='latin-1'):
+                p = l.rstrip('\n').split(' ', 13)
+                if p[0] == 'MROW' and p[1] == str(level) and p[13].upper().startswith(n): at = (round((int(p[4]) + 30) * self.k), round((int(p[5]) + 5) * self.k)); break
+            if not at: raise SystemExit(f'film: no {n} in the menu {names[0]}')
+            self.move(at) if level < len(names) - 2 else self.click(at)
+        time.sleep(.4)
+
+    def wheel(self, up, times=1, gap=.16):
+        for _ in range(times): self._button(4 if up else 5, True); self._button(4 if up else 5, False); time.sleep(gap)
+
+    def picture(self, img, name='picture'):
+        """Opens a picture made with pillow, as if it had been drawn before (for with d.cut())."""
+        at = os.path.join(self.home, name); os.makedirs(at, exist_ok=True); img.save(os.path.join(at, name + '.png')); self.open(os.path.join(at, name + '.png'))
+
     def organizer(self, n, row=.5):
         """Widget n of the Organizer (0 ...), row = how far down in it."""
         for l in open(self.dump, encoding='latin-1'):
@@ -107,21 +184,50 @@ class Film:
         p = list(map(int, self._line('.newimg', 'NEWIMGW'))); tx, ty = tiles[tile]
         self.double_click((p[5] + tx * p[2], p[6] + ty * p[2])); time.sleep(1)
 
+    def field(self, name, fx=.5):
+        """A control of the NEW IMAGE window by its name there (WIDTH, TAB1, TILE2, PALETTE, OK ...)."""
+        for l in open(self.dump + '.newimg', encoding='latin-1'):
+            p = l.split()
+            if p[:2] == ['NEWIMGC', name]: return self._mid(tuple(map(int, p[2:6])), fx=fx)
+        raise SystemExit(f'film: no {name} in NEW IMAGE')
+
+    def system(self, name):
+        """A tile of its SYSTEMS (QB, USER) tab, by its name: the list is rolled until it is in view."""
+        names = next(l for l in open(self.dump + '.newimg', encoding='latin-1') if l.startswith('NEWIMGT ')).rstrip().split('|')[1:]
+        n = [x.upper() for x in names].index(name) + 1
+        for _ in range(40):
+            seen = {int(p[1][2:]): list(map(int, p[2:6])) for p in (l.split() for l in open(self.dump + '.newimg', encoding='latin-1')) if p and p[0] == 'NEWIMGC' and re.fullmatch(r'LT\d+', p[1])}
+            if n in seen and seen[n][3] >= max(b[3] for b in seen.values()): return self._mid(tuple(seen[n]))
+            self.move(self._mid(tuple(list(seen.values())[len(seen) // 2]))); self.wheel(n < min(seen), 1); time.sleep(.3)
+        raise SystemExit(f'film: no tile {name}')
+
     def _dont_save(self):
         if self._up('.box', 'BOX 1'): self.key('d'); time.sleep(.9)
 
     def open(self, path):
         """File > Open: the first file of its folder; what was drawn is not kept."""
-        self.key('ctrl+o'); time.sleep(1); self._dont_save()
+        self.key('alt+o' if path.endswith('.draw') else 'ctrl+o'); time.sleep(1); self._dont_save()
         self.key('ctrl+l'); time.sleep(.4); subprocess.run(['xdotool', 'type', '--delay', '12', os.path.dirname(path)], env=self.env, check=True); time.sleep(.3)
         for k in ('Return', 'Home', 'Return'): self.key(k); time.sleep(.6)
         time.sleep(1); self._dont_save()
+
+    def open_one(self, path):
+        """A file of DRAW's own (SAMPLES/...): a copy of it, alone in a folder."""
+        at = os.path.join(self.home, 'open-' + os.path.splitext(os.path.basename(path))[0].replace(' ', '-')); os.makedirs(at, exist_ok=True)
+        self.open(shutil.copy(os.path.join(ROOT, path), at))
 
     def show(self, path, secs):
         """A picture alone, full screen, for secs; its frames play from the first one. How it got there is cut out."""
         with self.cut():
             self.open(path); self.key('KP_Decimal'); time.sleep(.6); self.key('h'); self.key('Home'); time.sleep(.5); self.key('space', gap=.1)
         self.state('ANIMFS'); time.sleep(secs)
+
+    def card(self, heading, items, last=4):
+        """A screen of text in the middle of an episode (what cannot be filmed inside of DRAW), made as the first one is."""
+        self.cards += 1; p = os.path.join(self.home, f'card{self.cards}', 'card.png'); os.makedirs(os.path.dirname(p))
+        self.show(p, card(p, 'learn', self.ep.TITLE, items, self.ep.ART, self.ep.COLORS, last=last, heading=heading))
+        if REHEARSE: self.say(heading + ': ' + ' | '.join(items)); self.hush()
+        with self.cut(): self.key('Escape'); time.sleep(.5)
 
     def cut(self):
         """with d.cut(): what is done in it is not in the video, which goes through black there."""
@@ -150,7 +256,7 @@ class Film:
         from Xlib import X
         from Xlib.ext import xtest
         xtest.fake_input(self.x, X.ButtonPress if down else X.ButtonRelease, n); self.x.flush()
-        if down: self.marks.append(time.time())
+        if down and n < 4: self.marks.append(time.time())
 
     def glide(self, pts, secs):
         """Along the points in secs: starts and ends gently."""
@@ -220,7 +326,9 @@ class Film:
         self.hush(); self.bubbles.append([time.time(), text, at or self.at, box, None, tail]); time.sleep(.6)
 
     def hush(self):
-        if self.bubbles and self.bubbles[-1][4] is None: self.bubbles[-1][4] = time.time()
+        if self.bubbles and self.bubbles[-1][4] is None:
+            self.bubbles[-1][4] = time.time()
+            if REHEARSE: subprocess.run(['scrot', '-o', f'{self.home}/look-{len(self.bubbles):02}.png'], env=self.env)
 
     def near(self, to, zoom=2.5):
         """with d.near(d.px(100, 30), 3): the video moves in there while it is done, and out again."""
@@ -249,6 +357,11 @@ def walk_input(path):
         elif kind == 'F': size = struct.unpack_from('<3I', d)[1:]
         elif kind == 'E': length = struct.unpack('<I', d)[0]
     return [l.split(' ') for l in inp.splitlines()], size, length
+
+
+def plain(text):  # without the marks of its formatting (TOOLS/WALK-MARKS)
+    for a, b in ((r'`(.+?)`', r'\1'), (r'\[([^\]]+)\]\{#?\w+\}', r'\1'), (r'(\*\*|__|==|~~)(?=\S)(.+?)(?<=\S)\1', r'\2'), (r'(?<!\w)\*(?=\S)(.+?)(?<=\S)\*(?!\w)', r'\1')): text = re.sub(a, b, text)
+    return text
 
 
 def wrap(text, n):  # (about as DRAW does it, to know a bubble's size)
@@ -284,13 +397,13 @@ def bubbles_into(path, d):
     gone = lambda a, b: round(sum(max(0, min(b, ms(f1)) - max(a, ms(f0))) * (1 - 1 / s) for f0, f1, s in d.fasts))
     u = size[1] / 1080
     for t, text, (px, py), box, end, tail in d.bubbles:
-        rows = wrap(text, 34); words = text; a, b = ms(t), ms(end)
+        rows = wrap(plain(text), 34); words = text; a, b = ms(t), ms(end)
         w, h = (max(map(len, rows)) * 12 + 40) * u, (len(rows) * 30 + 34) * u
         if box is None:
             bx = px + 60 if px + 60 + w < size[0] - 12 else px - 60 - w
             by = py - 60 - h if py - 60 - h > 12 else py + 60
             box = (max(12, bx), max(12, min(size[1] - h - 12, by)))
-        show = len(words) * 1000 // 25 + max(900, b - a - 150 - gone(a, b))  # it types (25 letters a second), then stays
+        show = len(plain(words)) * 1000 // 25 + max(900, b - a - 150 - gone(a, b))  # it types (25 letters a second), then stays
         x.append(f'B {a} {show} 1 0 1 {px:.0f} {py:.0f} {box[0]:.0f} {box[1]:.0f}|' + words.replace('\\', '\\\\').replace('\n', '\\n'))
         x.append(f'L DRAW|24|LEFT|FFEC8B|2B2B2B|8D8DEC|3|100|BOX|{"WEDGE" if tail else "NONE"}|NONE|SMOOTH')
     x += [f'C {ms(a)} {ms(b) - ms(a)}' for a, b in d.cuts]
@@ -299,6 +412,18 @@ def bubbles_into(path, d):
     x.append('A OFF|2.5|0.8|1.0|4|STAY')
     t = ('\n'.join(x) + '\n').encode('latin-1', 'replace')
     with open(path, 'ab') as f: f.write(b'X' + struct.pack('<I', len(t)) + t)
+
+
+def look_sheet(d, path):
+    """The rehearsal's screens, three in a row, each with its bubble's words."""
+    from PIL import Image, ImageDraw, ImageFont
+    w, h, low = 960, 540, 66; n = len(d.bubbles); font = ImageFont.load_default(19)
+    sheet = Image.new('RGB', (3 * w + 20, -(-n // 3) * (h + low)), '#222222'); draw = ImageDraw.Draw(sheet)
+    for i, b in enumerate(d.bubbles):
+        x, y = i % 3 * (w + 10), i // 3 * (h + low); at = f'{d.home}/look-{i + 1:02}.png'
+        if os.path.exists(at): sheet.paste(Image.open(at).convert('RGB').resize((w, h), Image.LANCZOS), (x, y))
+        draw.multiline_text((x + 6, y + h + 4), f'{i + 1}. ' + '\n'.join(wrap(b[1], 88)), fill='#ffec8b', font=font)
+    sheet.save(path); print('film: rehearsed,', path)
 
 
 def main():
@@ -323,7 +448,7 @@ def main():
             if win: break
         if not win: sys.exit('film: DRAW did not start')
         time.sleep(2.5); subprocess.run(['xdotool', 'windowmove', win[-1], '0', '0', 'windowsize', win[-1], str(W), str(H)], env=env, check=True); time.sleep(1.5)
-        d = Film(home, env); d.move((W // 2 + 80, H // 2)); d.key('Escape'); time.sleep(.5)  # (the NEW IMAGE window of a first start)
+        d = Film(home, env); d.ep = ep; d.cards = 0; d.move((W // 2 + 80, H // 2)); d.key('Escape'); time.sleep(.5)  # (the NEW IMAGE window of a first start)
         cards = {k: os.path.join(home, k, k + '.png') for k in ('learn', 'next') if hasattr(ep, k.upper())}
         for p in cards.values(): os.makedirs(os.path.dirname(p))
         secs = {k: card(p, k, ep.TITLE, getattr(ep, k.upper()), ep.ART, ep.COLORS) for k, p in cards.items()}
@@ -334,7 +459,10 @@ def main():
             if hasattr(ep, 'before'): ep.before(d)
             time.sleep(1.8)  # (until the keys of it are gone from the picture)
         if os.environ.get('FILM_LOOK'): subprocess.run(['scrot', '-o', home + '/start.png'], env=env)
-        ep.film(d); d.hush(); time.sleep(.6)
+        try: ep.film(d); d.hush(); time.sleep(.6)
+        finally:
+            if REHEARSE: d.hush(); look_sheet(d, os.path.join(out, ep.TITLE + '.png'))
+        if REHEARSE: return
         if 'next' in cards: d.show(cards['next'], secs['next'])
         end = time.time()
         if os.environ.get('FILM_LOOK'): subprocess.run(['scrot', '-o', home + '/end.png'], env=env)
@@ -349,6 +477,7 @@ def main():
             try: p.wait(5)
             except subprocess.TimeoutExpired: p.kill()
         if os.environ.get('FILM_KEEP'): print('film: the profile is', home)
+        elif REHEARSE: shutil.rmtree(home, ignore_errors=True)
     bubbles_into(walk, d)
     env.pop('DISPLAY'); t = time.time(); sound = getattr(ep, 'SOUND', '')
     p = subprocess.run([draw, walk, '--option', 'WALK_VIDEO_SIZE=2', '--option', 'WALK_VIDEO_STILL=0', '--option', 'WALK_VIDEO_FADE=2', '--export-walkthrough', os.path.join(out, ep.TITLE + '.mp4'),

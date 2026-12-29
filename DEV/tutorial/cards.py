@@ -2,7 +2,7 @@
 
 card(FILE.png, kind, title, items, art): 639 x 360, four px of the video a dot. Kind 'learn': WHAT YOU
 WILL LEARN, 1. 2. 3. ...; 'next': WHAT'S NEXT, a dash each. The lines come one after the other, and the
-episode's own sprite (art = its rows, colors = its letters) is drawn a part further with each of them.
+episode's own sprite (heading = words of your own instead of these; art = its rows, colors = its letters) is drawn a part further with each of them.
 The file is a PNG with DRAW's own frame data in it: DRAW opens it as frames that play once and keeps its
 palette. Save one as a .draw, change it there, and an episode can show that instead: d.show(FILE, seconds).
 Needs pillow (uv run --with pillow).
@@ -25,7 +25,7 @@ def wrap(text, n):
     return out + [l]
 
 
-def card(path, kind, title, items, art, colors, first=2.2, each=.75, last=3.5):
+def card(path, kind, title, items, art, colors, first=2.2, each=.75, last=3.5, heading=''):
     learn = kind == 'learn'; number, name = title.split(' - ', 1) if ' - ' in title else ('', title)
     base = Image.new('RGB', (W, H), BACK); d = ImageDraw.Draw(base); d.fontmode = '1'
     for y in range(4, H, 8):
@@ -34,7 +34,7 @@ def card(path, kind, title, items, art, colors, first=2.2, each=.75, last=3.5):
     d.text((40, 30), 'DRAW TUTORIALS' + (f'   EPISODE {int(number)}' if number.isdigit() else ''), SOFT, font(8))
     big = 24 if len(name) <= 23 else 16
     d.text((40, 48), name, INK, font(big)); d.rectangle((40, 84, W - 41, 85), LILAC)
-    d.text((40, 106), 'What you will learn' if learn else "What's next", LILAC, font(16))
+    d.text((40, 106), heading or ('What you will learn' if learn else "What's next"), LILAC, font(16))
     px = [(x, y, colors[c]) for want in colors for y, row in enumerate(art) for x, c in enumerate(row) if c == want]
     k = 9; ax, ay = W - 48 - 16 * k, 146
     d.rectangle((ax - 10, ay - 10, ax + 16 * k + 9, ay + 16 * k + 9), LILAC)  # (its canvas)

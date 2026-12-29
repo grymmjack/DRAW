@@ -45,6 +45,8 @@ TYPE WLW_OBJ
     lfor  AS INTEGER ' the LOOK tab is about: 0 the picked bubble (none: the next new one), 1 all bubbles, 2 keys + mouse
     haloWas AS STRING ' the pointer's spot they show
     lwant AS STRING  ' the look its controls show
+    lpart AS INTEGER ' which part of it: 0 the bubble, 1 keys ... 7 the colors (WLL_MARKS)
+    mwant AS STRING  ' the look and the part the marks' controls show
 END TYPE
 CONST WLW_G_SEEK = 1
 CONST WLW_G_MARK = 2
