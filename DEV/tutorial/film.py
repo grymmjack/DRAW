@@ -1,0 +1,284 @@
+#!/usr/bin/env python3
+"""film.py EPISODE.py [OUT_DIR] - films one tutorial episode and saves it as an .mp4. [Linux]
+
+Everything happens on a hidden screen of its own (Xvfb, 1920 x 1080) in a DRAW that starts for the
+first time: a throwaway profile, so all settings are DRAW's defaults and nothing of anybody's is in
+the picture. The episode drives the mouse and the keyboard; DRAW records itself (VIEW >
+WALKTHROUGH), the bubbles are written into the recording, and DRAW makes the video from it
+(--export-walkthrough). The .walk is kept beside the .mp4, so an episode can be opened and
+changed in DRAW's own player too.
+
+An episode is a Python file with TITLE (= the file's name) and a function  film(d).  See class Film
+for what d can do and episodes/ for examples.
+
+Needs: Xvfb, openbox, xdotool, ffmpeg, uv (python-xlib).
+  DRAW_BIN=./DRAW.run   which DRAW (in the repo's folder, where its ASSETS are)
+  FILM_KEEP=1           keep the profile and print where it is
+"""
+import importlib.util, math, os, random, re, shutil, signal, struct, subprocess, sys, tempfile, time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+W, H = 1920, 1080
+OPTIONS = {  # what differs from a first start: only what is about filming, not about DRAW
+    'WALK_COUNTDOWN': 0, 'WALK_FPS': 30,
+}
+KEYS = {'[': 'bracketleft', ']': 'bracketright', '\\': 'backslash', '`': 'grave', ' ': 'space', '=': 'equal', '-': 'minus',
+        ',': 'comma', '.': 'period', '/': 'slash', "'": 'apostrophe', 'enter': 'Return', 'esc': 'Escape'}
+
+
+class Film:
+    """What an episode can do. Places are (x, y) on the screen; get them from px(), tool(), chip() ..."""
+
+    def __init__(self, home, env):
+        from Xlib import display
+        self.home, self.env, self.dump = home, env, os.path.join(home, 'dump.txt')
+        self.x = display.Display(env['DISPLAY'])
+        self.at = (W // 2, H // 2)
+        self.marks = []    # wall times of the presses, to find the recording's clock
+        self.bubbles = []  # wall time, words, what it points at, where it stands, wall time it ends
+        self.fasts = []    # wall time from, to, speed
+        self.zooms = []    # wall time from, to, how near, the middle
+        self.rnd = random.Random(4)
+
+    # ----- what DRAW says about itself -----
+    def state(self, key):
+        """The fields of the first line KEY ... in DRAW's own dump."""
+        for _ in range(60):
+            try:
+                for l in open(self.dump, encoding='latin-1'):
+                    if l.startswith(key + ' '): return l.split()[1:]
+            except OSError: pass
+            time.sleep(.05)
+        raise SystemExit('film: DRAW says nothing about ' + key)
+
+    def px(self, x, y):
+        """Where the canvas pixel x, y is (its middle)."""
+        z = int(self.state('VIEW')[0]) / 100; ox, oy = map(int, self.state('CVORG')[:2])
+        return (round((ox + (x + .5) * z) * 2), round((oy + (y + .5) * z) * 2))
+
+    def tool(self, name, panel='toolbox'):
+        """The middle of a button, by its name in the dump (brush, dot, eraser, cmd:958 ...)."""
+        for l in open(self.dump, encoding='latin-1'):
+            p = l.split()
+            if p and p[0] == 'BTN' and p[1] == panel and p[5] == name: return ((int(p[6]) * 2 + int(p[8])), (int(p[7]) * 2 + int(p[9])))
+        raise SystemExit(f'film: no button {name} in {panel}')
+
+    def chip(self, n):
+        """Color n of the palette strip (0 = the first one after the clear chip), as a default window has it."""
+        return (39 + 16 * n, 1038)
+
+    def new_image(self, tile):
+        """File > New, a tile of COMMON double-clicked; what was drawn is not kept."""
+        tiles = {'16': (30, 56), '32': (84, 60), '64': (148, 66), '128': (225, 72)}
+        self.key('ctrl+n'); time.sleep(.9)
+        if self._up('.box', 'BOX 1'): self.click((960, 584)); time.sleep(.9)
+        x, y = map(int, self._line('.newimg', 'NEWIMGW')[5:7]); tx, ty = tiles[tile]
+        self.double_click((x + tx, y + ty)); time.sleep(1)
+
+    def _line(self, ext, key):
+        for l in open(self.dump + ext, encoding='latin-1'):
+            if l.startswith(key + ' '): return l.split()[1:]
+        raise SystemExit(f'film: no {key} in the dump{ext}')
+    def _up(self, ext, begins):
+        try: return open(self.dump + ext, encoding='latin-1').readline().startswith(begins)
+        except OSError: return False
+
+    # ----- the hand -----
+    def _to(self, x, y):
+        from Xlib import X
+        from Xlib.ext import xtest
+        xtest.fake_input(self.x, X.MotionNotify, x=int(round(x)), y=int(round(y))); self.x.flush()
+        self.at = (x, y)
+
+    def _button(self, n, down):
+        from Xlib import X
+        from Xlib.ext import xtest
+        xtest.fake_input(self.x, X.ButtonPress if down else X.ButtonRelease, n); self.x.flush()
+        if down: self.marks.append(time.time())
+
+    def glide(self, pts, secs):
+        """Along the points in secs: starts and ends gently."""
+        lens = [0]
+        for a, b in zip(pts, pts[1:]): lens.append(lens[-1] + math.dist(a, b))
+        t0, i = time.time(), 0
+        while lens[-1] > 0:
+            t = min(1, (time.time() - t0) / secs); s = t * t * t * (10 - 15 * t + 6 * t * t) * lens[-1]
+            while i < len(pts) - 2 and lens[i + 1] < s: i += 1
+            k = (s - lens[i]) / max(1e-6, lens[i + 1] - lens[i]); a, b = pts[i], pts[i + 1]
+            self._to(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k)
+            if t >= 1: break
+            time.sleep(1 / 120)
+
+    def move(self, to, secs=None):
+        """The pointer goes there: a little arc, longer ways take longer."""
+        a, d = self.at, math.dist(self.at, to)
+        if d < 1: return
+        bend = self.rnd.uniform(-.08, .08); mx, my = (a[0] + to[0]) / 2 - (to[1] - a[1]) * bend, (a[1] + to[1]) / 2 + (to[0] - a[0]) * bend
+        pts = [((1 - t) ** 2 * a[0] + 2 * t * (1 - t) * mx + t * t * to[0], (1 - t) ** 2 * a[1] + 2 * t * (1 - t) * my + t * t * to[1]) for t in [i / 40 for i in range(41)]]
+        self.glide(pts, secs or .25 + .16 * math.log2(1 + d / 30))
+
+    def click(self, to, button=1):
+        self.move(to); time.sleep(.18); self._button(button, True); time.sleep(.09); self._button(button, False); time.sleep(.25)
+
+    def right_click(self, to): self.click(to, 3)
+
+    def double_click(self, to):
+        self.move(to); time.sleep(.2)
+        for _ in range(2): self._button(1, True); time.sleep(.06); self._button(1, False); time.sleep(.07)
+        time.sleep(.3)
+
+    def stroke(self, pts, secs=None, button=1):
+        """Draws along the points with the button held."""
+        self.move(pts[0]); time.sleep(.15); self._button(button, True); time.sleep(.12)
+        n = sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
+        self.glide(pts, secs or max(.35, n / 700)); time.sleep(.1); self._button(button, False); time.sleep(.2)
+
+    def _key(self, what, k): subprocess.run(['xdotool', what, KEYS.get(k, k)], env=self.env, check=True)
+
+    def key(self, combo, times=1, gap=.28):
+        """key('ctrl+z'), key(']', 5)"""
+        parts = combo.split('+') if len(combo) > 1 else [combo]
+        for _ in range(times):
+            for m in parts[:-1]: self._key('keydown', m); time.sleep(.07)
+            self._key('keydown', parts[-1]); time.sleep(.1); self._key('keyup', parts[-1])
+            for m in reversed(parts[:-1]): time.sleep(.05); self._key('keyup', m)
+            time.sleep(gap)
+
+    def hold(self, k): self._key('keydown', k); time.sleep(.35)
+    def let_go(self, k): time.sleep(.2); self._key('keyup', k); time.sleep(.2)
+    def wait(self, secs): time.sleep(secs)
+
+    # ----- the words -----
+    def say(self, text, at=None, box=None):
+        """A speech bubble from now on until the next say() or hush(). The picture waits while it types; what
+        comes after it happens beside it. at = what it points at (else the pointer), box = its corner."""
+        self.hush(); self.bubbles.append([time.time(), text, at or self.at, box, None]); time.sleep(.6)
+
+    def hush(self):
+        if self.bubbles and self.bubbles[-1][4] is None: self.bubbles[-1][4] = time.time()
+
+    def near(self, to, zoom=2.5):
+        """with d.near(d.px(100, 30), 3): the video moves in there while it is done, and out again."""
+        d = self
+        class N:
+            def __enter__(s): s.t = time.time(); time.sleep(.9)
+            def __exit__(s, *a): time.sleep(.5); d.zooms.append((s.t, time.time(), zoom, to)); time.sleep(.6)
+        return N()
+
+    def fast(self, speed=4):
+        """with d.fast(4): what is done in it plays that much faster."""
+        d = self
+        class F:
+            def __enter__(s): s.t = time.time()
+            def __exit__(s, *a): d.fasts.append((s.t, time.time(), speed))
+        return F()
+
+
+# ----- the recording's file (native/walk_rec.h) -----
+def walk_input(path):
+    b = open(path, 'rb').read(); assert b[:8] == b'DRAWALK1'
+    at, inp, size, length = 8, '', None, 0
+    while at + 5 <= len(b):
+        kind = chr(b[at]); n = struct.unpack_from('<I', b, at + 1)[0]; d = b[at + 5:at + 5 + n]; at += 5 + n
+        if kind == 'I': inp += d.decode()
+        elif kind == 'F': size = struct.unpack_from('<3I', d)[1:]
+        elif kind == 'E': length = struct.unpack('<I', d)[0]
+    return [l.split(' ') for l in inp.splitlines()], size, length
+
+
+def wrap(text, n):  # (about as DRAW does it, to know a bubble's size)
+    out = []
+    for para in text.split('\n'):
+        l = ''
+        for w in para.split():
+            if l and len(l) + 1 + len(w) > n: out.append(l); l = w
+            else: l = (l + ' ' + w).strip()
+        out.append(l)
+    return out
+
+
+def bubbles_into(path, d):
+    """The bubbles and the faster parts as the recording's X block (TOOLS/WALK-EDIT.BI has the lines)."""
+    lines, size, length = walk_input(path); inp = [(int(l[0]), l[1:]) for l in lines]
+    # the recording's clock: the presses it has against the presses that were made
+    held, downs = 0, []
+    for ms, l in inp:
+        if l[0] == 'B':
+            v = int(l[1])
+            if v & ~held: downs.append(ms)
+            held = v
+    assert downs and len(downs) <= len(d.marks), f'{len(downs)} presses recorded, {len(d.marks)} made'
+    best = None
+    for k in range(len(d.marks) - len(downs) + 1):
+        off = sorted(m * 1000 - ms for m, ms in zip(d.marks[k:], downs)); mid = off[len(off) // 2]; miss = sum(abs(o - mid) for o in off) / len(off)
+        if best is None or miss < best[0]: best = (miss, mid)
+    print(f'film: the clocks agree within {best[0]:.0f} ms'); assert best[0] < 150
+    ms = lambda t: max(0, min(length, round(t * 1000 - best[1])))
+    x = ['V 1']
+    # how much shorter a to b is for the parts that play faster
+    gone = lambda a, b: round(sum(max(0, min(b, ms(f1)) - max(a, ms(f0))) * (1 - 1 / s) for f0, f1, s in d.fasts))
+    for t, text, (px, py), box, end in d.bubbles:
+        rows = wrap(text, 34); words = text; a, b = ms(t), ms(end)
+        w, h = max(map(len, rows)) * 12 + 40, len(rows) * 30 + 34
+        if box is None:
+            bx = px + 60 if px + 60 + w < size[0] - 12 else px - 60 - w
+            by = py - 60 - h if py - 60 - h > 12 else py + 60
+            box = (max(12, bx), max(12, min(size[1] - h - 12, by)))
+        show = len(words) * 1000 // 25 + max(900, b - a - 150 - gone(a, b))  # it types (25 letters a second), then stays
+        x.append(f'B {a} {show} 1 0 1 {px:.0f} {py:.0f} {box[0]:.0f} {box[1]:.0f}|' + words.replace('\\', '\\\\').replace('\n', '\\n'))
+        x.append('L DRAW|24|LEFT|FFEC8B|2B2B2B|8D8DEC|3|100|BOX|WEDGE|NONE|SMOOTH')
+    x += [f'F {ms(a)} {ms(b) - ms(a)} {s}' for a, b, s in d.fasts]
+    x += [f'Z {ms(a)} {ms(b) - ms(a)} {round(z * 100)} {c[0]:.0f} {c[1]:.0f} 1' for a, b, z, c in d.zooms]
+    x.append('A OFF|2.5|0.8|1.0|4|STAY')
+    t = ('\n'.join(x) + '\n').encode('latin-1', 'replace')
+    with open(path, 'ab') as f: f.write(b'X' + struct.pack('<I', len(t)) + t)
+
+
+def main():
+    if len(sys.argv) < 2: sys.exit(__doc__)
+    spec = importlib.util.spec_from_file_location('episode', sys.argv[1]); ep = importlib.util.module_from_spec(spec); spec.loader.exec_module(ep)
+    out = os.path.abspath(sys.argv[2] if len(sys.argv) > 2 else '.'); os.makedirs(out, exist_ok=True)
+    home = tempfile.mkdtemp(prefix='draw-film-'); running = []
+    draw = os.environ.get('DRAW_BIN', './DRAW.run')
+    env = {k: v for k, v in os.environ.items() if k in ('PATH', 'LANG', 'LD_LIBRARY_PATH')}
+    r, w = os.pipe()
+    env.update(HOME=home, XDG_CONFIG_HOME=home + '/.config', XDG_DATA_HOME=home + '/.local/share', XDG_CACHE_HOME=home + '/.cache', DRAW_NO_SPLASH='1', DRAW_TODAY='03-03-2026')  # (no holiday's icon in the menu bar)
+    opts = sum((['--option', f'{k}={v}'] for k, v in {**OPTIONS, **getattr(ep, 'OPTIONS', {})}.items()), [])
+    try:
+        running.append(subprocess.Popen(['Xvfb', '-displayfd', str(w), '-screen', '0', f'{W}x{H}x24'], pass_fds=[w], env=env, stderr=subprocess.DEVNULL)); os.close(w)
+        env['DISPLAY'] = ':' + os.read(r, 20).decode().strip()
+        running.append(subprocess.Popen(['openbox', '--config-file', os.path.join(ROOT, 'DEV/tutorial/openbox.xml')], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)); time.sleep(.5)
+        log = open(home + '/draw.log', 'w')
+        running.append(subprocess.Popen([draw, '--option', 'DOCK_DUMP=' + home + '/dump.txt', *opts], cwd=ROOT, env=env, stdout=log, stderr=log))
+        win = ''
+        for _ in range(100):
+            time.sleep(.2); win = subprocess.run(['xdotool', 'search', '--name', '^DRAW v'], env=env, capture_output=True, text=True).stdout.split()
+            if win: break
+        if not win: sys.exit('film: DRAW did not start')
+        time.sleep(2.5); subprocess.run(['xdotool', 'windowmove', win[-1], '0', '0', 'windowsize', win[-1], str(W), str(H)], env=env, check=True); time.sleep(1.5)
+        d = Film(home, env); d.move((W // 2 + 80, H // 2)); d.key('Escape'); time.sleep(.5)  # (the NEW IMAGE window of a first start)
+        if hasattr(ep, 'before'): ep.before(d)
+        d.key('ctrl+alt+w'); time.sleep(.8); d.key('Return'); time.sleep(.8)
+        if os.environ.get('FILM_LOOK'): subprocess.run(['scrot', '-o', home + '/start.png'], env=env)
+        ep.film(d); d.hush(); time.sleep(.6)
+        if os.environ.get('FILM_LOOK'): subprocess.run(['scrot', '-o', home + '/end.png'], env=env)
+        d.key('ctrl+alt+w'); time.sleep(1.5)
+        walks = os.path.join(home, '.local/share/DRAW/WALKTHROUGHS'); got = [f for f in os.listdir(walks) if f.endswith('.walk')] if os.path.isdir(walks) else []
+        if len(got) != 1: sys.exit(f'film: {len(got)} recordings in {walks}')
+        walk = os.path.join(out, ep.TITLE + '.walk'); shutil.copy(os.path.join(walks, got[0]), walk)
+    finally:
+        for p in reversed(running):
+            p.terminate()
+            try: p.wait(5)
+            except subprocess.TimeoutExpired: p.kill()
+        if os.environ.get('FILM_KEEP'): print('film: the profile is', home)
+    bubbles_into(walk, d)
+    env.pop('DISPLAY'); t = time.time(); sound = getattr(ep, 'SOUND', '')
+    p = subprocess.run([draw, walk, '--option', 'WALK_VIDEO_SIZE=1', '--option', 'WALK_VIDEO_STILL=0', '--export-walkthrough', os.path.join(out, ep.TITLE + '.mp4'),
+                        *(['--walkthrough-sound', os.path.join(ROOT, sound)] if sound else [])], cwd=ROOT, env=env, capture_output=True, text=True)
+    print((p.stdout + p.stderr).strip()); print(f'film: the video took {time.time() - t:.0f} s')
+    if not os.environ.get('FILM_KEEP'): shutil.rmtree(home, ignore_errors=True)
+    sys.exit(p.returncode)
+
+
+if __name__ == '__main__': main()
