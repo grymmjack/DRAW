@@ -1,0 +1,48 @@
+#!/bin/bash
+# DEV/code-layers/balldrop-demo.sh - builds SAMPLES/CODE-LAYERS/BALLDROP-DEMO.draw (240
+# frames, five keyed values, its soundtrack BALLDROP-DEMO.ogg) and an animated GIF of it:
+#   1. a batch DRAW makes a .draw of the size of the sheet with the code layer in it
+#   2. balldrop-demo.py puts the frames, the soundtrack, the values and the keys in
+#   3. DRAW opens it offscreen, draws every frame, saves (run by the QA harness)
+#   BD_KEEP=1 leaves the work folder. Needs QB64-PE, ffmpeg, make's DRAW.run.
+set -uo pipefail
+FF=; for f in "${FFMPEG:-}" $(which -a ffmpeg) ; do [ -x "$f" ] && "$f" -hide_banner -encoders 2>/dev/null | grep -q libvorbis && { FF=$f; break; }; done
+[ -n "$FF" ] || { echo "NO FFMPEG WITH LIBVORBIS (SET FFMPEG=)"; exit 1; }
+R=$(cd "$(dirname "$0")/../.." && pwd); D="$R/SAMPLES/CODE-LAYERS"; BIN=${DRAW_BIN:-$R/DRAW.run}
+QB=${QB64PE:-$HOME/git/qb64pe/qb64pe}; WORK=$(mktemp -d /tmp/draw-balldrop-XXXXXX); P="$R/DEV/code-layers/balldrop-demo.py"
+cp -r "$D"/BALLDROP* "$D/DRAW-LAYER.BM" "$WORK/"
+"$QB" -w -x "$WORK/BALLDROP.draw.bas" -o "$WORK/bd" >"$WORK/qb.txt" || { tail "$WORK/qb.txt"; exit 1; }
+mapfile -t ARGS < <(python3 "$P" --args)
+"$WORK/bd" --wav "$WORK/s.wav" -5 24 "${ARGS[@]}" && "$FF" -v error -y -i "$WORK/s.wav" -c:a libvorbis -q:a 5 "$WORK/BALLDROP-DEMO.ogg" || exit 1
+"$R/DEV/code-layers/form-values" "$D/BALLDROP.draw.bas" >"$WORK/form.txt" || exit 1
+sed "s/^'\$DRAW:SIZE 320 200/'\$DRAW:SIZE 3840 4000/" "$D/BALLDROP.draw.bas" >"$WORK/SHEET.draw.bas"
+cp "$D/BALLDROP.html" "$WORK/SHEET.html"; cp "$D/BALLDROP.css" "$WORK/SHEET.css"
+OFFDRAW_TIMEOUT=110 "$R/DEV/offdraw.sh" "$BIN" --option "CODE_QB64PE=$QB" "$WORK/SHEET.draw.bas" --export "$WORK/sheet.draw" >"$WORK/batch.txt" 2>&1
+[ -s "$WORK/sheet.draw" ] || { tail "$WORK/batch.txt"; exit 1; }
+python3 "$P" "$WORK/sheet.draw" "$WORK/BALLDROP-DEMO.draw" "$D/BALLDROP.draw.bas" "$WORK/form.txt" || exit 1
+cat >"$R/QA/tests/zz-balldrop-demo.sh" <<'T'
+#!/bin/bash
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt LAYER_PROPS_PANEL=TRUE ONION_SKIN=0 LIGHTBOX=0 XSHEET=0 XSHEET_NAME_WIDTH=0 XSHEET_SIZE=50 XSHEET_ROWS=TEXT ANIM_SOUND_VOLUME=0
+# QA-LAUNCH: self
+bd_l() { grep -m1 "^$1 " "$DRAW_ROOT/QA/.dock-dump.txt" 2>/dev/null; }
+bd_s() { { hover 300 250; wait_for 0.15 r; hover 305 252; wait_for 0.15 r; } >&2; }
+export XDG_DATA_HOME="$BD_WORK/data" DRAW_DATA_DIR="$BD_WORK/data/DRAW"; mkdir -p "$DRAW_DATA_DIR/CODE-LAYERS"
+md5sum "$BD_WORK/BALLDROP.draw.bas" | cut -c1-32 >"$DRAW_DATA_DIR/CODE-LAYERS/TRUSTED.txt"
+DRAW_EXTRA_ARGS="--option CODE_QB64PE=$BD_QB $BD_WORK/BALLDROP-DEMO.draw"; draw_launch 20; wait_for 2.0 "open"
+t=0; while (( t < 60 )); do bd_s; read -r _ J N _ <<< "$(bd_l CLAYJ)"; [[ "$J" == 0 ]] && break; sleep 0.5; t=$((t+1)); done
+# the code button of its row: draw every frame
+read -r BX BY <<< "$(awk '$1 == "LMARK" && $8 == 0 && $3 == 1 { print $4 + int($6 / 2), $5 + int($7 / 2); exit }' "$DRAW_ROOT/QA/.dock-dump.txt")"
+grep LMARK "$DRAW_ROOT/QA/.dock-dump.txt"; info "code button at $BX $BY"; N0=${N:-0}
+click "$BX" "$BY"; wait_for 1.0 "code button"
+t=0; while (( t < 200 )); do bd_s; read -r _ J N _ <<< "$(bd_l CLAYJ)"; [[ "$J" == 0 && "${N:-0}" -ge $(( N0 + 240 )) ]] && break; sleep 1; t=$((t+1)); done
+info "renders $N after $t"; bd_l CLAY; bd_l ANIM; bd_l ANIMSND
+[[ "${N:-0}" -ge $(( N0 + 240 )) ]] && pass "every frame drawn" || fail "frames drawn: $N"
+park_mouse; key KP_8; wait_for 1.5 xsheet; bd_s; bd_l ANIMSND; screenshot bd-demo
+wake_draw; key ctrl+s; wait_for 4.0 save; bd_s; assert_no_crash
+draw_quit; draw_settle
+T
+( cd "$R/QA" && BD_WORK="$WORK" BD_QB="$QB" DRAW_BIN="$BIN" timeout 420 ./draw-qa.sh --rerun-passed tests/zz-balldrop-demo.sh ) 2>&1 | sed 's/\x1b\[[0-9;]*m//g' | grep -E "PASS|FAIL|Results|renders|ANIMSND|CLAY|LMARK|button|Screenshot"
+rm -f "$R/QA/tests/zz-balldrop-demo.sh"
+cp "$WORK/BALLDROP-DEMO.draw" "$WORK/BALLDROP-DEMO.ogg" "$D/"
+[ -n "${BD_KEEP:-}" ] && echo "WORK $WORK" || rm -rf "$WORK"
+ls -la "$D"/BALLDROP-DEMO.*

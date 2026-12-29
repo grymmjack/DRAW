@@ -497,8 +497,12 @@ END SUB
 ' Text that may be empty on purpose (MESSAGE with nothing in it = no message): "" counts
 ' when DRAW, a form or the command line gave it, else dflt
 FUNCTION FormText$ (nm AS STRING, dflt AS STRING)
+    DIM isGiven AS LONG
+    ' DRAW gives every value or, the first time, before its form was read, none: CLOCK tells
+    isGiven = LEN(ENVIRON$("DRAW_OUTPUT")) > 0 _ANDALSO LEN(ENVIRON$("DRAW_CLOCK")) > 0
+    IF GIVEN = "ALL" _ORELSE INSTR(GIVEN, "|" + nm + "|") > 0 THEN isGiven = -1
     FormText$ = ENVIRON$("DRAW_" + nm)
-    IF LEN(ENVIRON$("DRAW_" + nm)) = 0 _ANDALSO LEN(ENVIRON$("DRAW_OUTPUT")) = 0 _ANDALSO GIVEN <> "ALL" _ANDALSO INSTR(GIVEN, "|" + nm + "|") = 0 THEN FormText$ = dflt
+    IF isGiven = 0 _ANDALSO LEN(ENVIRON$("DRAW_" + nm)) = 0 THEN FormText$ = dflt
 END FUNCTION
 
 '''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''
@@ -924,8 +928,8 @@ SUB MakeShells (pw AS LONG, ph AS LONG)
         AutoShells -V.preLen, e, V.preRate, 1, .8
         ' midnight itself: SALVO shells side by side, all at once
         FOR i = 1 TO V.salvo
-            AutoShell .15 + .05 * Rn!(V.seed + i, 40), 50000 + i, 1.25
-            SH(SHN).x = W * (i - .5) / V.salvo
+            n = SHN: AutoShell .15 + .05 * Rn!(V.seed + i, 40), 50000 + i, 1.25
+            IF SHN > n THEN SH(SHN).x = W * (i - .5) / V.salvo ' (AMOUNT may have left it out)
         NEXT
         ' the show, then the finale
         AutoShells .8, V.showLen - V.finale, V.rate, 2, 1
