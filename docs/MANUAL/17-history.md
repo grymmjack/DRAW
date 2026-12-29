@@ -147,6 +147,9 @@ hard you pressed the pen.
 | FILE WINDOWS | HOLD THE PICTURE: while OPEN or SAVE is up nothing is recorded, so your folders and file names stay yours |
 | TYPED TEXT | SHORTCUTS ONLY: letters you type into a text or a window are not kept as keys. What you see on the canvas is |
 
+Want to say something at this point? `Ctrl+Alt+B`, or **BUBBLE** beside PAUSE, drops a speech
+bubble where the pointer is. You write its words afterwards, in the player.
+
 The files (`.walk`) are in the folder **View > WALKTHROUGH > SHOW THE FOLDER** opens. Only the
 parts of the window that change are kept, so they stay small. If DRAW or the computer stops in
 the middle, the recording is there up to its last second.
@@ -166,7 +169,51 @@ What you did is drawn on top of the picture, not into it, so you can change it w
 | SOLID | how much of the picture shows through |
 | LOOK | DRAW, PAPER or C=64 |
 
-Saving a recording as a video is not in this version yet.
+### Bubbles, pauses and cuts
+
+Under the picture is the time line: your keys, the mouse, and what you add. Click in it to go
+there. The pictures themselves are never changed, so everything can be taken back (`Ctrl+Z`), also
+another day: it is kept in the recording.
+
+| Button | What it does |
+|--------|--------------|
+| + BUBBLE | a speech bubble here. Type its words; drag it on the picture, and its yellow point to what it is about |
+| + PAUSE | the picture stands still here. LASTS says how long |
+| CUT | takes the marked part out. A thin red line shows where; pick it and REMOVE brings the part back. This is also how to trim the start or the end |
+| FASTER | plays the marked part 2, 4, 8 or 16 times as fast |
+| REMOVE | the picked one goes (`Delete`) |
+
+**Marking a part:** drag in the TIME row. A click there takes the mark away. Drag a bubble or a
+pause along its row to move it, or its right end to make it last longer.
+
+| Row of a bubble | What it does |
+|-----|--------------|
+| STAYS | how long it shows, its typing included |
+| TYPES | letter by letter: SLOW, NORMAL or FAST, or AT ONCE |
+| SHAPE | BOX or ROUND |
+| HOLD | does the picture wait? NO: it goes on. TYPING: it waits until the words are there. ALWAYS: as long as the bubble shows |
+
+A bubble without words shows only in the player, not in a video.
+
+### Saving a video
+
+**SAVE VIDEO...** in the player makes a file to share. What you chose to show on top is in it.
+
+| Row | What it does |
+|-----|--------------|
+| FORMAT | **MP4** plays everywhere. **WEBM** is smaller yet, for web pages. **GIF** shows where no video does: 256 colors, 15 frames a second, a large file. **PNG FRAMES** makes a new folder with a file for every picture, for a video editor |
+| SIZE | 720P or 1080P: it is made to fit, never enlarged. AS RECORDED keeps every pixel of the window |
+| QUALITY | SMALL, GOOD or BEST (MP4 and WEBM) |
+| STILL TIME | where nothing happens for more than two seconds: KEEP it, SHORTEN it to one second, or CUT OUT. A bubble or a pause is never shortened |
+| PART | ALL, or only the MARKED PART of the time line |
+| SOUND | NONE, or a SOUND FILE under it: music, or a voice you recorded (`.wav`, `.mp3`, `.ogg`, `.flac`; MP4 and WEBM). It starts with the video and fades out where the video ends |
+
+While it works a bar shows how far it is; **STOP** ends it and leaves nothing behind. The
+recording stays as it is, so you can save it again in another way.
+
+DRAW uses [ffmpeg](https://ffmpeg.org) when it is on your computer. Without it, Windows and macOS make the MP4
+with their own encoder; WEBM and GIF, and every video on Linux, need ffmpeg. DRAW looks for it in
+your PATH and the usual folders; `WALK_FFMPEG=` in the config names another one.
 
 ---
 

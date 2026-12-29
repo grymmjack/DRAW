@@ -103,7 +103,7 @@ FUNCTION WALK_screen& ()
 END FUNCTION
 
 FUNCTION WALK_text$ ()
-    WALK_text$ = _IIF(WALK.paused, "PAUSED ", "REC ") + WALK_clock$(WALK_now&) + STR$(SCRN.w&) + STR$(SCRN.h&) + STR$(SCRN.displayScale%)
+    WALK_text$ = _IIF(WALK.paused, "PAUSED ", "REC ") + WALK_clock$(WALK_now&) + STR$(WALK.bubN) + STR$(SCRN.w&) + STR$(SCRN.h&) + STR$(SCRN.displayScale%)
 END FUNCTION
 
 SUB WALK_uncover ()
@@ -142,30 +142,32 @@ SUB WALK_show_live ()
 END SUB
 
 ''
-' REC, the time, PAUSE and STOP at the right of the status bar.
+' REC, the time, BUBBLE, PAUSE and STOP at the right of the status bar.
 SUB WALK_strip ()
-    DIM m AS _MEM, d AS LONG, h AS INTEGER, w AS INTEGER, t AS STRING, a AS STRING, x AS INTEGER, s AS LONG, x0 AS LONG, y0 AS LONG, c1 AS INTEGER, c2 AS INTEGER, dot AS _UNSIGNED LONG
-    WALK.x1 = 0: WALK.x2 = -1: WALK.x3 = 0: WALK.x4 = -1
+    DIM m AS _MEM, d AS LONG, h AS INTEGER, w AS INTEGER, t AS STRING, a AS STRING, x AS INTEGER, s AS LONG, x0 AS LONG, y0 AS LONG, c0 AS INTEGER, c1 AS INTEGER, c2 AS INTEGER, b AS STRING, dot AS _UNSIGNED LONG
+    WALK.x1 = 0: WALK.x2 = -1: WALK.x3 = 0: WALK.x4 = -1: WALK.x5 = 0: WALK.x6 = -1
     IF WALK.live = 0 _ORELSE STATUS_FONT& <= 0 THEN EXIT SUB
     d = _DEST: h = THEME.STATUS_height%: s = _MAX(1, SCRN.displayScale%)
     WALK.said = WALK_text$
     t = _IIF(WALK.paused, "PAUSED ", "REC ") + WALK_clock$(WALK_now&): a = _IIF(WALK.paused, "RESUME", "PAUSE")
     IF WALK.strip < -1 THEN IF _HEIGHT(WALK.strip) <> h THEN SAFE_FREEIMAGE WALK.strip: WALK.strip = 0
-    IF WALK.strip >= -1 THEN WALK.strip = _NEWIMAGE(220, h, 32)
+    IF WALK.strip >= -1 THEN WALK.strip = _NEWIMAGE(300, h, 32)
     _DEST WALK.strip: _FONT STATUS_FONT&
     CLS , THEME.STATUS_bg_color~&
-    w = 10 + _PRINTWIDTH(t) + 6: c1 = w: w = w + _PRINTWIDTH(a) + 8: c2 = w + 3: w = c2 + _PRINTWIDTH("STOP") + 8 + 2
+    b = "BUBBLE" + _IIF(WALK.bubN > 0, " " + _TOSTR$(WALK.bubN), "")
+    w = 10 + _PRINTWIDTH(t) + 6: c0 = w: w = w + _PRINTWIDTH(b) + 8 + 3: c1 = w: w = w + _PRINTWIDTH(a) + 8: c2 = w + 3: w = c2 + _PRINTWIDTH("STOP") + 8 + 2
     IF WALK.paused THEN dot = _RGB32(150, 150, 150) ELSE dot = _RGB32(230, 50, 50)
     CIRCLE (5, h \ 2), 2, dot: PAINT (5, h \ 2), dot, dot
     _PRINTMODE _KEEPBACKGROUND
+    LINE (c0, 0)-(c1 - 4, h - 1), THEME.DIALOG_button_bg~&, BF: LINE (c0, 0)-(c1 - 4, h - 1), THEME.DIALOG_button_border~&, B
     LINE (c1, 0)-(c2 - 4, h - 1), THEME.DIALOG_button_bg~&, BF: LINE (c2, 0)-(w - 3, h - 1), THEME.DIALOG_button_bg~&, BF
     LINE (c1, 0)-(c2 - 4, h - 1), THEME.DIALOG_button_border~&, B: LINE (c2, 0)-(w - 3, h - 1), THEME.DIALOG_button_border~&, B
     COLOR THEME.STATUS_fg_color~&, _RGBA32(0, 0, 0, 0)
     _UPRINTSTRING (10, 1), t
     COLOR THEME.DIALOG_button_fg~&, _RGBA32(0, 0, 0, 0)
-    _UPRINTSTRING (c1 + 4, 1), a: _UPRINTSTRING (c2 + 4, 1), "STOP"
+    _UPRINTSTRING (c0 + 4, 1), b: _UPRINTSTRING (c1 + 4, 1), a: _UPRINTSTRING (c2 + 4, 1), "STOP"
     x = _MAX(0, SCRN.w& - w)
-    WALK.x1 = x + c1: WALK.x2 = x + c2 - 4: WALK.x3 = x + c2: WALK.x4 = x + w - 3
+    WALK.x5 = x + c0: WALK.x6 = x + c1 - 4: WALK.x1 = x + c1: WALK.x2 = x + c2 - 4: WALK.x3 = x + c2: WALK.x4 = x + w - 3
     x0 = x * s: y0 = (SCRN.h& - h) * s
     m = _MEMIMAGE(0)
     wlk_cover m.OFFSET, _WIDTH(0), _HEIGHT(0), x0, y0, w * s, h * s, 0
@@ -179,9 +181,10 @@ END SUB
 ''
 ' A click on the status bar at x (GUI/STATUS): TRUE = it was for the controls.
 FUNCTION WALK_status_click% (x AS INTEGER)
-    IF WALK.live = 0 _ORELSE WALK.x4 < WALK.x1 _ORELSE x < WALK.x1 - 4 THEN EXIT FUNCTION
+    IF WALK.live = 0 _ORELSE WALK.x4 < WALK.x1 _ORELSE x < WALK.x5 - 4 THEN EXIT FUNCTION
     WALK_status_click% = TRUE
     IF MOUSE.B1% = 0 THEN EXIT FUNCTION
+    IF x <= WALK.x6 THEN CMD_execute_action WALK_ACT_BUBBLE: EXIT FUNCTION
     IF x <= WALK.x2 THEN CMD_execute_action WALK_ACT_PAUSE: EXIT FUNCTION
     IF x >= WALK.x3 THEN CMD_execute_action WALK_ACT_STOP
 END FUNCTION
@@ -195,6 +198,7 @@ SUB WALK_input ()
     IF CFG.WALK_LIVE% = 0 THEN IF WALK.live = 0 _ORELSE WALK.paused <> 0 _ORELSE WALK.held <> 0 THEN EXIT SUB
     IF WALK_KN = 0 THEN WALK_keys_init: WALKO_new WALK_INP
     x = MOUSE_px%(_MOUSEX) - WALK.ax: y = MOUSE_px%(_MOUSEY) - WALK.ay
+    IF MOUSE_px%(_MOUSEY) < (SCRN.h& - THEME.STATUS_height%) * _MAX(1, SCRN.displayScale%) THEN WALK.bubX = x: WALK.bubY = y
     IF x <> WALK.mx _ORELSE y <> WALK.my THEN WALK.mx = x: WALK.my = y: WALK_note "P" + STR$(x) + STR$(y)
     IF PEN_tablet_active% THEN p = _MAX(0, _MIN(1000, PD_pressure! * 1000)) ELSE p = 0
     IF p <> WALK.pen THEN WALK.pen = p: WALK_note "T" + STR$(p)
@@ -215,7 +219,7 @@ END SUB
 ''
 ' A command runs (CMD_execute_action, not one inside another).
 SUB WALK_did (act AS INTEGER)
-    IF (WALK.live = 0 _ANDALSO CFG.WALK_LIVE% = 0) _ORELSE (act >= WALK_ACT_RECORD _ANDALSO act <= WALK_ACT_LIVE) THEN EXIT SUB
+    IF (WALK.live = 0 _ANDALSO CFG.WALK_LIVE% = 0) _ORELSE (act >= WALK_ACT_RECORD _ANDALSO act <= WALK_ACT_BUBBLE) THEN EXIT SUB
     WALK_note "A" + STR$(act) + "|" + ACTS_cmd_name$(act)
 END SUB
 
@@ -257,8 +261,8 @@ SUB WALK_keys ()
         IF d = 0 _ANDALSO WALK_KC(i) >= 97 _ANDALSO WALK_KC(i) <= 122 THEN d = _KEYDOWN(WALK_KC(i) - 32)
         IF d <> 0 _ANDALSO WALK_KD(i) = 0 THEN
             WALK_KD(i) = 1
-            ' (Ctrl+Alt+W, the recording's own key, is not part of it)
-            IF WALK_key_shows%(WALK_KC(i)) _ANDALSO (WALK_KC(i) <> 119 _ORELSE MODIFIERS.ctrl% = 0 _ORELSE MODIFIERS.alt% = 0) THEN WALK_KD(i) = 2: WALK_note "K " + WALK_key$(WALK_KC(i))
+            ' (Ctrl+Alt+W and Ctrl+Alt+B, the recording's own keys, are not part of it)
+            IF WALK_key_shows%(WALK_KC(i)) _ANDALSO ((WALK_KC(i) <> 119 _ANDALSO WALK_KC(i) <> 98) _ORELSE MODIFIERS.ctrl% = 0 _ORELSE MODIFIERS.alt% = 0) THEN WALK_KD(i) = 2: WALK_note "K " + WALK_key$(WALK_KC(i))
         ELSEIF d = 0 _ANDALSO WALK_KD(i) <> 0 THEN
             IF WALK_KD(i) = 2 THEN t = WS_key_name$(WALK_KC(i)): WALK_note "U " + t
             WALK_KD(i) = 0
@@ -312,6 +316,10 @@ SUB WALK_command (act AS INTEGER)
         CASE WALK_ACT_STOP
             IF WALK.live THEN WALK_stop: WLW_open WALK.path ELSE STATUS_flash "NO WALKTHROUGH IS BEING RECORDED"
         CASE WALK_ACT_OPEN: WLW_open ""
+        CASE WALK_ACT_BUBBLE
+            IF WALK.live = 0 THEN STATUS_flash "NO WALKTHROUGH IS BEING RECORDED": EXIT SUB
+            IF WALK.paused THEN STATUS_flash "THE WALKTHROUGH IS PAUSED: RESUME IT FIRST": EXIT SUB
+            WALK_note "N" + STR$(WALK.bubX) + STR$(WALK.bubY): WALK.bubN = WALK.bubN + 1
         CASE WALK_ACT_LIVE
             CFG.WALK_LIVE% = _IIF(CFG.WALK_LIVE%, 0, 3): WALKO_new WALK_INP: CONFIG_save
             SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
@@ -347,7 +355,7 @@ SUB WALK_stop ()
     IF WALK.live = 0 THEN EXIT SUB
     WALK_uncover
     WALK_buttons_up
-    t = WALK_now&: WALK.live = FALSE: WALK.paused = FALSE: WALK.due = FALSE: WALK.x2 = -1: WALK.x4 = -1
+    t = WALK_now&: WALK.live = FALSE: WALK.paused = FALSE: WALK.due = FALSE: WALK.x2 = -1: WALK.x4 = -1: WALK.x6 = -1
     ok = wlk_close&(t)
     IF ok _ANDALSO _FILEEXISTS(WALK.path) THEN
         DIM f AS LONG
@@ -440,8 +448,8 @@ SUB WALK_window_put (area AS INTEGER, fps AS INTEGER, cd AS INTEGER, liveV AS IN
 END SUB
 
 ''
-' QA: WALK on paused held ms frames takes  PAUSE x1 x2  STOP x1 x2  y  us-a-take worst-us bytes |path
+' QA: WALK on paused held ms frames takes  PAUSE x1 x2  STOP x1 x2  y  us-a-take worst-us bytes  BUBBLE x1 x2 how-many |path
 FUNCTION WALK_dump$ ()
     WALK_dump$ = "WALK" + DOCK_n$(-(WALK.live <> 0)) + DOCK_n$(-(WALK.paused <> 0)) + DOCK_n$(-(WALK.held <> 0)) + DOCK_n$(_IIF(WALK.live, WALK_now&, 0)) + DOCK_n$(wlk_frames&) + DOCK_n$(WALK.takes) + DOCK_n$(WALK.x1) + DOCK_n$(WALK.x2) + DOCK_n$(WALK.x3) + DOCK_n$(WALK.x4) + DOCK_n$(SCRN.h& - THEME.STATUS_height% \ 2) + _
-        DOCK_n$((WALK.us * 1000000 / _MAX(1, WALK.takes))) + DOCK_n$((WALK.worst * 1000000)) + DOCK_n$((WALK.bytes)) + " |" + WALK.path + CHR$(10)
+        DOCK_n$((WALK.us * 1000000 / _MAX(1, WALK.takes))) + DOCK_n$((WALK.worst * 1000000)) + DOCK_n$((WALK.bytes)) + DOCK_n$(WALK.x5) + DOCK_n$(WALK.x6) + DOCK_n$(WALK.bubN) + " |" + WALK.path + CHR$(10)
 END FUNCTION

@@ -92,12 +92,18 @@ test: 3.7 ms. BUBBLE on the status bar comes with step 4, SHOW LIVE with step 2.
 Steps: 1 recorder, 2 playback with overlays, 3 save video, 4 bubbles + pauses, 5 time line (trim, cut, speed),
 6 sound.
 
-## The smaller ones on the same page
+Steps 2-6 are built: 2 `GUI/WALK-WINDOW` + `TOOLS/WALK-SHOW`, 3 `TOOLS/WALK-VIDEO` + `native/video_out.h` (ffmpeg) and
+`native/video_os.h` (Media Foundation, AVAssetWriter), 4 and 5 `TOOLS/WALK-EDIT` + the time line, 6 a sound file. Tests
+`walkthrough-play.sh`, `-video.sh`, `-video-none.sh`, `-edit.sh`, `-video-sound.sh`, `QA/unit/walk-edit-unit.bas`,
+`DEV/video/unit.cpp`. Later: the microphone.
 
-- **Big letters for PETSCII**: any 8 x 8 font as quarter blocks, 4 x 4 cells a letter (PETSCII has all sixteen
+## The smaller ones on the same page (all built)
+
+- **Big letters for PETSCII** (`TOOLS/TM-BIG`): any 8 x 8 font as quarter blocks, 4 x 4 cells a letter (PETSCII has all sixteen
   quarter patterns, with reverse); own sets drawn on a PETSCII page second. One color, or a top and a bottom half.
-- **Text in vector layers**: a text object that keeps its words, font and outlines (outlines used where the
+- **Text in vector layers** (`TOOLS/VECTOR-WORDS`): a text object that keeps its words, font and outlines (outlines used where the
   font is missing); TEXT TO OUTLINES stays. First round: text, font, size, style.
 - **Teletext letters**: (Rick: yes, both) teletext lettering as a font for text layers, and the
   big letters above in 2 x 3 blocks on teletext pages.
 - **The rest of anti-aliasing**: `AA-EVERYWHERE.md` is finished; nothing known is left.
+- **Teletext letters**: the fonts Teletext / Teletext Double (`DEV/teletext/font.py`); big letters on pages as sixels.

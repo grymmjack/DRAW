@@ -18,6 +18,8 @@ Press `T` to grab the Text tool, then click on the canvas to drop a text caret. 
 | Tiny5 | `Shift+T` | Minimal 5×5 — perfect for tight UI labels. |
 | Custom TTF / OTF | `Ctrl+T`, or Left-Click in the font dropdown | Load any vector font from disk. |
 
+**Teletext** and **Teletext Double** (in COMPUTERS) are the letters of DRAW's teletext pages for ordinary text layers. Use **Teletext** at size 20 and **Teletext Double** at 40, or a multiple, for clean pixels. They have the accented letters of all seven teletext languages, and the page graphics: open the Character Map for those.
+
 ### Bitmap fonts
 
 DRAW ships with **620 color bitmap fonts** in the DPaint-style `.bmp` spritesheet format. Their pixels are preserved verbatim — no antialiasing, no recoloring — at a fixed native height per font. PSF, BDF, and Fontaption formats are also supported.
@@ -212,6 +214,8 @@ A PETSCII layer is 40 × 25 cells of 8 × 8 with the C=64's palette, in the C=64
 On a PETSCII layer the **Character Map** looks like Petmate's: the layer's colours on top (click = FG, right-click = BG, which in BG: ONE mode is the screen colour), then all 256 characters in the FG on the BG. The footer shows the code under the pointer (`C:$A0/160`), **CHARSET** (click to switch the whole layer between upper case + graphics and lower + upper case, as the C=64 does) and **BRUSH**. Under the footer the character under the pointer (or the one you picked) is drawn big, to see its pixels.
 
 **Painting with a character.** Pick a character in the Character Map and the drawing tools paint it: drag the brush over the layer and every cell you cross gets that character in the colour you paint with (the eraser empties cells). Lines, rectangles, ellipses and fills do the same. Clicking a character while typing also types it; right-click picks it without typing. Click **BRUSH** in the footer (or run *TEXTMODE: Character brush on / off* from the command palette) to go back to half blocks.
+
+**Big letters.** **BIG LETTERS** on the TEXTMODE panel's DRAW tab makes the letters you type 4 cells wide and 4 high, out of PETSCII's quarter blocks, so the file still works on a C=64. **LETTERS** picks any 8 × 8 bitmap font. **COLORS**: **FG** makes the whole letter one color, **FG + BG** gives the top half FG and the bottom half BG. `Backspace` takes back a whole letter, `Enter` starts the next line of big ones.
 
 ### UNICODE layers: art for terminals of today
 

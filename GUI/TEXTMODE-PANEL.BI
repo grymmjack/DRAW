@@ -91,10 +91,11 @@ CONST TXPO_FRAMEIT = 23
 CONST TXPO_EDGE = 24  ' arg: the dither's reach in cells, 0 = everywhere
 CONST TXPO_SQUARE = 25 ' arg: the square
 CONST TXPO_STDPAL = 27 ' the colors the layer's kind starts with
+CONST TXPO_BIGTWO = 28 ' arg: big letters in one color (0) or two (1)
 CONST TXPO_ADDMAT = 26 ' + MATRIX: the marked block, without one a copy to change
 
 ' the lists
-CONST TXPD_KIND = 1, TXPD_CANVAS = 2, TXPD_FONT = 3, TXPD_SET = 4, TXPD_PAGE = 5, TXPD_RES = 6
+CONST TXPD_KIND = 1, TXPD_CANVAS = 2, TXPD_FONT = 3, TXPD_SET = 4, TXPD_PAGE = 5, TXPD_RES = 6, TXPD_BIG = 7
 
 ' the forms
 CONST TXPF_PIN = 1, TXPF_TABS = 2, TXPF_BODY = 3

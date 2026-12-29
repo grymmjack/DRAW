@@ -1,0 +1,284 @@
+$INCLUDEONCE
+' =============================================================================
+' TOOLS/WALK-VIDEO.BM - a walkthrough into a video file (WLV_). See WALK-VIDEO.BI.
+' =============================================================================
+
+''
+' The user's ffmpeg: CFG.WALK_FFMPEG (NONE = do as if there were none), the PATH, the usual homes. "" = none.
+FUNCTION WLV_ffmpeg$ ()
+    DIM p AS STRING, sep AS STRING, exe AS STRING, i AS LONG, j AS LONG, f AS STRING
+    IF UCASE$(CFG.WALK_FFMPEG) = "NONE" THEN EXIT FUNCTION
+    IF LEN(CFG.WALK_FFMPEG) THEN IF _FILEEXISTS(CFG.WALK_FFMPEG) THEN WLV_ffmpeg$ = CFG.WALK_FFMPEG: EXIT FUNCTION
+    IF LEN(WLV_FOUND) THEN IF _FILEEXISTS(WLV_FOUND) THEN WLV_ffmpeg$ = WLV_FOUND: EXIT FUNCTION
+    p = ENVIRON$("PATH")
+    $IF WIN THEN
+        sep = ";": exe = "ffmpeg.exe"
+        p = p + ";" + ENVIRON$("LOCALAPPDATA") + "\Microsoft\WinGet\Links;C:\ffmpeg\bin;" + ENVIRON$("USERPROFILE") + "\scoop\shims;C:\ProgramData\chocolatey\bin"
+    $ELSE
+        sep = ":": exe = "ffmpeg"
+        p = p + ":/opt/homebrew/bin:/usr/local/bin:/opt/local/bin:/usr/bin:" + ENVIRON$("HOME") + "/.local/bin"
+    $END IF
+    p = p + sep: i = 1
+    DO
+        j = INSTR(i, p, sep): IF j = 0 THEN EXIT DO
+        IF j > i THEN
+            f = MID$(p, i, j - i) + PATHS_sep$ + exe
+            IF _FILEEXISTS(f) THEN WLV_FOUND = f: WLV_ffmpeg$ = f: EXIT FUNCTION
+        END IF
+        i = j + 1
+    LOOP
+END FUNCTION
+
+''
+' Who makes this format here: WLV_BY_*, 0 = nobody.
+FUNCTION WLV_maker% (fmt AS INTEGER)
+    IF fmt = WLV_PNG THEN WLV_maker% = WLV_BY_DRAW: EXIT FUNCTION
+    IF LEN(WLV_ffmpeg$) THEN WLV_maker% = WLV_BY_FFMPEG: EXIT FUNCTION
+    IF fmt = WLV_MP4 _ANDALSO vdo_has_os& <> 0 THEN WLV_maker% = WLV_BY_OS
+END FUNCTION
+
+FUNCTION WLV_ext$ (fmt AS INTEGER)
+    WLV_ext$ = EXPL_item$("mp4|webm|gif|png", fmt + 1)
+END FUNCTION
+
+''
+' The video's size for CFG.WALK_VIDEO_SIZE (0 = fits 1280 x 720, 1 = 1920 x 1080, 2 = as recorded): never
+' enlarged, and even both ways, which H.264 wants.
+SUB WLV_size_of (sz AS INTEGER, w AS LONG, h AS LONG)
+    DIM s AS DOUBLE
+    w = wlk_info&(5): h = wlk_info&(6): s = 1
+    IF w < 2 _ORELSE h < 2 THEN w = 2: h = 2: EXIT SUB
+    IF sz = 0 THEN s = _MIN(1280 / w, 720 / h)
+    IF sz = 1 THEN s = _MIN(1920 / w, 1080 / h)
+    IF s < 1 THEN w = CLNG(w * s): h = CLNG(h * s)
+    w = _MAX(2, w - w MOD 2): h = _MAX(2, h - h MOD 2)
+END SUB
+
+FUNCTION WLV_fps% (fmt AS INTEGER)
+    DIM t AS STRING, i AS LONG
+    IF fmt = WLV_GIF THEN WLV_fps% = 15: EXIT FUNCTION
+    t = wlk_text$(0): i = INSTR(t, "FPS=")
+    WLV_fps% = 30
+    IF i THEN IF VAL(MID$(t, i + 4, 3)) > 40 THEN WLV_fps% = 60
+END FUNCTION
+
+' ----- the work -----
+
+''
+' Starts it: path = the file, or the folder for PNG frames. What went wrong is in WLV.bad.
+FUNCTION WLV_start% (path AS STRING, fmt AS INTEGER, sz AS INTEGER, q AS INTEGER, still AS INTEGER, marked AS INTEGER)
+    WLV_free
+    WLV.path = path: WLV.fmt = fmt: WLV.q = q: WLV.bad = "": WLV.enc = 0
+    WLV.how = WLV_maker%(fmt): IF WLV.how = 0 THEN WLV.bad = "Nothing here can write this format.": WLV.state = -1: EXIT FUNCTION
+    WLV_plan still, marked, 0
+    WLV_size_of sz, WLV.w, WLV.h
+    WLV.fps = WLV_fps%(fmt): WLV.n = _MAX(1, INT(WLV_SPAN / 1000 * WLV.fps))
+    WLV.img = _NEWIMAGE(WLV.w, WLV.h, 32)
+    IF WLV.img >= -1 THEN WLV.bad = "There is not enough memory for the pictures.": WLV.state = -1: EXIT FUNCTION
+    WLV.snd = ""
+    IF LEN(WLV_SND_FILE) > 0 _ANDALSO fmt < WLV_GIF THEN
+        WLV.snd = PATHS_cache$("walk-video.wav"): PATHS_ensure_dir PATHS_parent_dir$(WLV.snd)
+        IF WLV_sound&(WLV_SND_FILE, WLV.snd, WLV_SPAN) = 0 THEN WLV.bad = "This sound cannot be read: " + WLV_SND_FILE: WLV.state = -1: EXIT FUNCTION
+    END IF
+    WLV.part = path
+    IF fmt <> WLV_PNG THEN WLV.part = LEFT$(path, LEN(path) - LEN(WLV_ext$(fmt)) - 1) + ".part." + WLV_ext$(fmt)
+    WLV_start% = WLV_begin%
+END FUNCTION
+
+''
+' Sound file f: its length in ms, 0 = DRAW cannot read it. wavTo <> "": and written there as 16 bit stereo,
+' ms long at most, faded out where it is cut. (QB64-PE gives no samples of an .ogg or a 24 bit .wav: DRAW's readers.)
+FUNCTION WLV_sound& (f AS STRING, wavTo AS STRING, ms AS LONG)
+    DIM h AS LONG, h2 AS LONG, m AS _MEM, z AS STRING, r AS LONG
+    IF _FILEEXISTS(f) = 0 THEN EXIT FUNCTION
+    h = _SNDOPEN(f, "noasync"): IF h < 1 THEN EXIT FUNCTION
+    IF ANIM_SND_readable%(h) = 0 THEN
+        h2 = ANIM_SND_wav_load&(f): IF h2 < 1 THEN h2 = ANIM_SND_ogg_load&(f)
+        ANIM_SND_close h: h = h2
+    END IF
+    IF h < 1 THEN ANIM_SND_let_go: EXIT FUNCTION
+    IF LEN(wavTo) = 0 THEN
+        r = _MAX(1, INT(_SNDLEN(h) * 1000 + .5))
+    ELSE
+        m = _MEMSOUND(h, 0): z = wavTo + CHR$(0)
+        IF _MEMEXISTS(m) THEN r = vdo_wav&(z, m.OFFSET, m.SIZE, m.TYPE, m.ELEMENTSIZE, _SNDRATE, ms): _MEMFREE m
+    END IF
+    ANIM_SND_close h: ANIM_SND_let_go
+    WLV_sound& = r
+END FUNCTION
+
+''
+' From the first picture on, with who WLV.how and WLV.enc say.
+FUNCTION WLV_begin% ()
+    DIM a AS STRING, z AS STRING, ok AS INTEGER, s AS STRING
+    WLV.k = 0: WLV.made = -1: WLV.same = "": WLV.copy = "": WLV.ended = FALSE: WLV.t0 = TIMER(.001): z = PATHS_cache$("walk-video.log") + CHR$(0)
+    PATHS_ensure_dir PATHS_parent_dir$(z)
+    SELECT CASE WLV.how
+        CASE WLV_BY_FFMPEG: a = WLV_args$ + CHR$(0): ok = vdo_open_ffmpeg&(a, z, WLV.w, WLV.h)
+            IF ok = 0 THEN WLV.bad = "ffmpeg did not start: " + WLV_ffmpeg$
+        CASE WLV_BY_OS: a = WLV.part + CHR$(0): s = WLV.snd + CHR$(0): ok = vdo_open_os&(a, z, WLV.w, WLV.h, WLV.fps, _MIN(60000000, WLV.w * WLV.h * WLV.fps * VAL(EXPL_item$("0.035|0.08|0.18", WLV.q + 1))), s)
+            IF ok = 0 THEN WLV.bad = "The system's own encoder did not start."
+        CASE ELSE
+            ok = TRUE: IF _DIREXISTS(WLV.path) = 0 THEN PATHS_ensure_dir WLV.path
+            IF _DIREXISTS(WLV.path) = 0 THEN ok = 0: WLV.bad = "The folder cannot be made: " + WLV.path
+    END SELECT
+    WLV.state = _IIF(ok, 1, -1)
+    WLV_begin% = (ok <> 0)
+END FUNCTION
+
+''
+' ffmpeg's command line, a word a line.
+FUNCTION WLV_args$ ()
+    DIM a AS STRING, lf AS STRING, v AS STRING
+    lf = CHR$(10)
+    a = WLV_ffmpeg$ + lf + "-y" + lf + "-loglevel" + lf + "error" + lf + "-f" + lf + "rawvideo" + lf + "-pix_fmt" + lf + "bgr0" + lf + "-s" + lf + _TOSTR$(WLV.w) + "x" + _TOSTR$(WLV.h) + lf + "-r" + lf + _TOSTR$(WLV.fps) + lf + "-i" + lf + "-" + lf
+    ' (BT.709 and said so, else players show every color a little off)
+    IF LEN(WLV.snd) THEN a = a + "-i" + lf + WLV.snd + lf: v = "-c:a" + lf + _IIF(WLV.fmt = WLV_WEBM, "libopus", "aac") + lf + "-b:a" + lf + "160k" + lf ELSE v = "-an" + lf
+    v = v + "-vf" + lf + "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p" + lf + "-colorspace" + lf + "bt709" + lf + "-color_primaries" + lf + "bt709" + lf + "-color_trc" + lf + "bt709" + lf
+    SELECT CASE WLV.fmt
+        CASE WLV_MP4
+            a = a + v + "-c:v" + lf
+            SELECT CASE WLV.enc
+                CASE 0: a = a + "libx264" + lf + "-preset" + lf + "medium" + lf + "-crf" + lf + EXPL_item$("28|22|16", WLV.q + 1)
+                CASE 1: a = a + "libopenh264" + lf + "-b:v" + lf + _TOSTR$(CLNG(_MIN(60000000, WLV.w * WLV.h * WLV.fps * VAL(EXPL_item$("0.035|0.08|0.18", WLV.q + 1)))))
+                CASE ELSE: a = a + "mpeg4" + lf + "-q:v" + lf + EXPL_item$("8|4|2", WLV.q + 1)
+            END SELECT
+            a = a + lf + "-movflags" + lf + "+faststart" + lf
+        CASE WLV_WEBM
+            a = a + v + "-c:v" + lf + "libvpx-vp9" + lf + "-crf" + lf + EXPL_item$("42|32|22", WLV.q + 1) + lf + "-b:v" + lf + "0" + lf + "-cpu-used" + lf + "4" + lf + "-row-mt" + lf + "1" + lf
+        CASE WLV_GIF ' (its 256 colors from sixteen moments of it: ffmpeg would keep the whole video in memory to find them)
+            a = a + "-i" + lf + WLV_gif_colors$ + lf + "-an" + lf + "-filter_complex" + lf + "[1:v]palettegen=stats_mode=full:reserve_transparent=1[p];[0:v]format=rgb24[v];[v][p]paletteuse=dither=none:diff_mode=rectangle" + lf + "-loop" + lf + "0" + lf
+    END SELECT
+    WLV_args$ = a + WLV.part + lf
+END FUNCTION
+
+''
+' Sixteen moments of the video in one picture, for GIF's palette: = the file.
+FUNCTION WLV_gif_colors$ ()
+    DIM im AS LONG, i AS LONG, f AS STRING, x AS LONG, y AS LONG
+    f = PATHS_cache$("walk-video-colors.png"): PATHS_ensure_dir PATHS_parent_dir$(f)
+    im = _NEWIMAGE(1920, 1080, 32)
+    FOR i = 0 TO 15
+        IF WLW_compose%(INT((i + .5) / 16 * WLV_SPAN), FALSE) THEN x = (i MOD 4) * 480: y = (i \ 4) * 270: _DONTBLEND WLW.comp: _PUTIMAGE (x, y)-(x + 479, y + 269), WLW.comp, im: _BLEND WLW.comp
+    NEXT i
+    IF _FILEEXISTS(f) THEN KILL f
+    _SAVEIMAGE f, im
+    _FREEIMAGE im
+    WLV_gif_colors$ = f
+END FUNCTION
+
+''
+' Picture k into WLV.img.
+SUB WLV_make (k AS LONG)
+    DIM ms AS LONG, t AS STRING
+    ms = INT(k * 1000# / WLV.fps): WLV.made = k
+    t = WLW_key$(ms): IF t = WLV.same THEN EXIT SUB
+    WLV.same = t: WLV.copy = ""
+    IF WLW_compose%(ms, FALSE) = 0 THEN EXIT SUB
+    _DONTBLEND WLW.comp
+    IF _WIDTH(WLW.comp) - WLV.w < 2 _ANDALSO _HEIGHT(WLW.comp) - WLV.h < 2 THEN
+        _PUTIMAGE (0, 0), WLW.comp, WLV.img
+    ELSE
+        IMG_scale_into WLW.comp, WLV.img
+    END IF
+    _BLEND WLW.comp ' (else the ring round the next click is a black square)
+END SUB
+
+''
+' A batch of pictures (about ms of work). Afterwards WLV.state says how it stands.
+SUB WLV_step (ms AS LONG)
+    DIM t AS DOUBLE, r AS LONG, m AS _MEM, s AS LONG
+    IF WLV.state <> 1 THEN EXIT SUB
+    t = TIMER(.001)
+    DO
+        IF WLV.how <> WLV_BY_DRAW THEN
+            s = vdo_state&
+            IF s < 0 THEN WLV_broke: EXIT SUB
+            IF s = 2 THEN WLV_done: EXIT SUB
+        END IF
+        IF WLV.k >= WLV.n THEN
+            IF WLV.how = WLV_BY_DRAW THEN WLV.state = 2: WLV.copy = "": EXIT SUB
+            IF WLV.ended = 0 THEN WLV.ended = TRUE: vdo_finish
+            EXIT SUB
+        END IF
+        IF WLV.made <> WLV.k THEN WLV_make WLV.k
+        IF WLV.how = WLV_BY_DRAW THEN
+            IF WLV_png_put%(WLV_png_name$(WLV.k + 1)) = 0 THEN WLV.bad = "The pictures cannot be written (is the disk full?).": WLV.state = -1: EXIT SUB
+            WLV.k = WLV.k + 1
+        ELSE
+            m = _MEMIMAGE(WLV.img): r = vdo_frame&(m.OFFSET): _MEMFREE m
+            IF r = 1 THEN WLV.k = WLV.k + 1
+            IF r = 0 THEN EXIT SUB ' (it has enough for now)
+        END IF
+    LOOP WHILE TIMER(.001) >= t _ANDALSO (TIMER(.001) - t) * 1000 < ms
+END SUB
+
+FUNCTION WLV_png_put% (f AS STRING)
+    IF _FILEEXISTS(f) THEN KILL f
+    IF LEN(WLV.copy) = 0 THEN
+        _SAVEIMAGE f, WLV.img
+        IF _FILEEXISTS(f) = 0 THEN EXIT FUNCTION
+        WLV.copy = LAYERXFER_read_bytes$(f): WLV_png_put% = (LEN(WLV.copy) > 0)
+    ELSE
+        WLV_png_put% = LAYERXFER_write_bytes%(f, WLV.copy)
+    END IF
+END FUNCTION
+
+''
+' It ended before its time. An ffmpeg built without that encoder: the next one; else what it said.
+SUB WLV_broke ()
+    DIM t AS STRING
+    t = vdo_said$: vdo_cancel
+    IF WLV.how = WLV_BY_FFMPEG _ANDALSO WLV.fmt = WLV_MP4 _ANDALSO WLV.enc < 2 _ANDALSO INSTR(t, "Unknown encoder") > 0 THEN
+        IF vdo_has_os& THEN WLV.how = WLV_BY_OS ELSE WLV.enc = WLV.enc + 1
+        IF WLV_begin% THEN EXIT SUB
+    END IF
+    _LOGWARN "WALKTHROUGH video: " + t
+    WLV.bad = _IIF(WLV.how = WLV_BY_FFMPEG, "ffmpeg", "The encoder") + " stopped: " + _IIF(LEN(t), RIGHT$(t, 240), "it did not say why")
+    WLV.state = -1: WLV_tidy
+END SUB
+
+SUB WLV_done ()
+    vdo_cancel
+    IF _FILEEXISTS(WLV.part) = 0 _ORELSE WLV_bytes#(WLV.part) < 100 THEN WLV.bad = "The video was not written.": WLV.state = -1: WLV_tidy: EXIT SUB
+    IF _FILEEXISTS(WLV.path) THEN KILL WLV.path
+    NAME WLV.part AS WLV.path
+    WLV.state = 2
+END SUB
+
+SUB WLV_tidy () ' (the unfinished file is ours)
+    IF WLV.fmt <> WLV_PNG _ANDALSO LEN(WLV.part) > 0 _ANDALSO WLV.part <> WLV.path THEN IF _FILEEXISTS(WLV.part) THEN KILL WLV.part
+END SUB
+
+FUNCTION WLV_bytes# (f AS STRING)
+    DIM h AS LONG
+    IF _FILEEXISTS(f) = 0 THEN EXIT FUNCTION
+    h = FREEFILE: OPEN f FOR BINARY ACCESS READ AS #h: WLV_bytes# = LOF(h): CLOSE #h
+END FUNCTION
+
+''
+' Stops it and lets go of everything; a video that was not finished goes.
+SUB WLV_free ()
+    vdo_cancel
+    IF WLV.state = 1 THEN WLV_tidy
+    IF LEN(WLV.snd) THEN IF _FILEEXISTS(WLV.snd) THEN KILL WLV.snd
+    WLV.snd = ""
+    SAFE_FREEIMAGE WLV.img: WLV.img = 0: WLV.state = 0: WLV.copy = "": WLV.same = ""
+END SUB
+
+''
+' STOP: nothing of it stays (PNG frames: the folder was made for them).
+SUB WLV_stopped ()
+    DIM i AS LONG, f AS STRING
+    IF WLV.fmt = WLV_PNG THEN
+        FOR i = 1 TO WLV.k
+            f = WLV_png_name$(i): IF _FILEEXISTS(f) THEN KILL f
+        NEXT i
+        IF _DIREXISTS(WLV.path) THEN RMDIR WLV.path
+    END IF
+    WLV_free
+END SUB
+
+FUNCTION WLV_png_name$ (i AS LONG)
+    WLV_png_name$ = WLV.path + PATHS_sep$ + RIGHT$("0000" + _TOSTR$(i), _MAX(5, LEN(_TOSTR$(WLV.n)))) + ".png"
+END FUNCTION

@@ -17,7 +17,32 @@ TYPE WLW_OBJ
     ovl   AS LONG
     was   AS STRING  ' what ovl was made from
     took  AS DOUBLE  ' QA: ms the last one took
+    gx    AS LONG    ' where in ovl the picture is, and its scale
+    gy    AS LONG
+    gs    AS DOUBLE
+    lanes AS LONG    ' image: the time line without the line that moves; what it was made from
+    laneT AS LONG
+    lwas  AS STRING
+    rev   AS LONG    ' WLE_REV the plan was made for, -1 = make it
+    grab  AS INTEGER ' what the held button drags: WLW_G_*
+    gi    AS LONG    ' ... which one, where it was taken, whether it moved
+    gdx   AS LONG
+    gdy   AS LONG
+    moved AS INTEGER
+    oldB  AS INTEGER
+    fsel  AS LONG    ' the one whose values are in the form, 0 = none
+    shownAt AS LONG  ' where the player was when its window closed
+    gone  AS INTEGER ' TRUE: the file was deleted
+    editT AS DOUBLE  ' when a value was changed last
 END TYPE
+CONST WLW_G_SEEK = 1
+CONST WLW_G_MARK = 2
+CONST WLW_G_ITEM = 3 ' on the time line: all of it, its end
+CONST WLW_G_END = 4
+CONST WLW_G_BUBBLE = 5 ' on the picture: the bubble, the point it shows at
+CONST WLW_G_POINT = 6
+CONST WLW_LABEL = 46 ' px of the time line for the words at its left
+CONST WLW_LANE_H = 11
 DIM SHARED WLW AS WLW_OBJ
 DIM SHARED WLW_S AS WALKO_OBJ
 REDIM SHARED WLW_MS(0) AS LONG, WLW_K(0) AS INTEGER, WLW_A(0) AS LONG, WLW_B(0) AS LONG, WLW_T(0) AS STRING

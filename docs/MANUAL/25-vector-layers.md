@@ -54,6 +54,15 @@ The ordinary tools work as they do on pixels, with the same keys while dragging,
 
 To change a smart shape afterwards, pick it with Direct Select (`A`) or Move (`V`). Its sliders (SLICES, HOLE, SIDES, RADIUS ...) are in the Tool Options bar, as when you drew it, and in the FILL AND STROKE panel under the shape's name. They change the selected shape as you drag, one undo step a drag; several selected shapes with the same slider change together. With Direct Select the arrow keys do it too (`Shift` for steps of 5).
 
+### Text
+
+Click the layer with the Text tool (`T`) and type: `Enter` starts a new line, the canvas shows it as you go. Pick the **FONT**, **SIZE**, bold, italic, underline, strikethrough and alignment, then **OK** (or `Ctrl+Enter`).
+
+- **Double-click** the text with Move or Direct Select to change it, or press **EDIT TEXT...** in FILL AND STROKE, which has its SIZE too.
+- It is an object like any other: fill, stroke, gradient, turning, warping, keys.
+- The whole text has one font and style. Use several objects to mix them.
+- The `.draw` file keeps its shapes with its words, so it looks right on a computer without the font. To change it there, pick another font.
+
 ## Picking and moving objects
 
 The **Move tool** (`V`) is the black arrow:
@@ -182,7 +191,7 @@ Plain SVG and PDF files, and OUTLINE STROKE, turn brushes along a line into one 
   | PIXELS | exactly the pixels, as shapes |
 
 - **TRACE PIXELS EXACTLY** goes straight to the last one. **TEXTMODE TO RECTANGLES** does it for text art.
-- **TEXT TO OUTLINES** replaces a text layer by its letters as shapes. The text can no longer be typed in; undo brings it back.
+- **TEXT TO OUTLINES** replaces a text layer by its letters as shapes. The text can no longer be typed in; undo brings it back. For words you want to change later, use a text object (above).
 - **RASTERIZE TO PIXEL LAYER** / **TEXTMODE LAYER** go the other way.
 
 ## Animation
@@ -284,6 +293,7 @@ Now and then a color changes where no code fits. That cell is framed in orange a
 - **SHOW CODES** marks every cell that holds a code: `SR` sixels red, `AY` yellow text, `NB` new background, `HG` hold.
 - **EDIT: CODES** turns DRAW's own placing off. Choose a **CODE** and put it in a cell with the **Place Code** tool; the same click again takes it out, a right-click takes up the code that is there.
 - **DOUBLE HEIGHT**, **FLASH**, **CONCEAL** and **SEPARATED** (gaps between the sixels) go on what you paint and type from then on. Double height is for text. **REVEAL** shows what is concealed.
+- **BIG LETTERS** makes the letters you type out of sixels, 4 cells wide and 3 high. **FONT**, under it while it is on, picks the 8 × 8 font they are of.
 - **FROM LAYERS** turns what the other layers show into sixels, DITHER says how much it mixes colors.
 - **LETTERS** picks the country's own characters. **PAGE** is the page number and subpage, **LINKS** where the red, green, yellow and blue keys go.
 - **LEVEL 2.5** gives the page 8 colors of its own out of 4096, a color around it, side panels for wide screens, and orders that mend clashes without a cell. Older televisions show the page without them. Characters of a page's own (DRCS) are not supported.

@@ -16,6 +16,7 @@ $INCLUDEONCE
 '   A id|name   a command ran                                H 1 / H 0 the picture is held (a file window is open)
 '   Z x y w h   the part of the window that is recorded, when it changes
 '   C x y w h   the canvas between the panels, in the recorded picture
+'   N x y       a speech bubble was dropped here (its words: TOOLS/WALK-EDIT)
 ' Privacy: while OPEN / SAVE is up nothing is taken (CFG.WALK_HOLD_FILES), and a letter that is typed
 ' somewhere is not kept at all unless CFG.WALK_ALL_KEYS (WALK_key_shows%).
 ' =============================================================================
@@ -36,6 +37,7 @@ DECLARE LIBRARY "../native/walk_rec"
     FUNCTION wlk_frame_ms& (BYVAL i AS LONG)
     FUNCTION wlk_seek& (BYVAL ms AS LONG)
     SUB wlk_pic (BYVAL px AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG)
+    FUNCTION wlk_keep& (path AS STRING, t AS STRING)
 END DECLARE
 
 CONST WALK_ACT_RECORD = 4040 ' VIEW > WALKTHROUGH > RECORD... (its window); while it records: stop
@@ -44,6 +46,7 @@ CONST WALK_ACT_STOP   = 4042
 CONST WALK_ACT_FOLDER = 4043 ' SHOW THE FOLDER
 CONST WALK_ACT_OPEN   = 4044 ' OPEN...: played in DRAW (GUI/WALK-WINDOW)
 CONST WALK_ACT_LIVE   = 4045 ' KEYS ON THE SCREEN on / off (SHOW LIVE)
+CONST WALK_ACT_BUBBLE = 4046 ' a speech bubble here, its words later (Ctrl+Alt+B while it records)
 CONST WALK_KEYS_MAX = 128
 
 TYPE WALK_OBJ
@@ -70,6 +73,11 @@ TYPE WALK_OBJ
     x2     AS INTEGER
     x3     AS INTEGER
     x4     AS INTEGER
+    x5     AS INTEGER ' BUBBLE, left of PAUSE
+    x6     AS INTEGER
+    bubN   AS INTEGER ' bubbles dropped; where the pointer was last above the status bar (px of the picture)
+    bubX   AS LONG
+    bubY   AS LONG
     takes  AS LONG    ' pictures taken; how long they took together, the longest (ms / 1000), for the dump
     us     AS DOUBLE
     worst  AS DOUBLE

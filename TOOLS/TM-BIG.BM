@@ -1,0 +1,164 @@
+$INCLUDEONCE
+' =============================================================================
+' TOOLS/TM-BIG.BM - big letters on PETSCII layers and teletext pages (TBIG_). See TM-BIG.BI.
+' =============================================================================
+
+''
+' Do keys type big letters on TEXTMODE layer s?
+FUNCTION TBIG_on% (s AS INTEGER)
+    IF TBIG.on1 = 0 THEN EXIT FUNCTION
+    IF TM_ok%(s) THEN TBIG_on% = (TM(s).kind = TM_KIND_PETSCII)
+END FUNCTION
+
+''
+' The font of the big letters: the chosen one, else the C=64's own.
+FUNCTION TBIG_font% ()
+    DIM fi AS INTEGER
+    fi = -1: IF LEN(CFG.TEXTMODE_BIG_FONT$) THEN fi = FONT_LIST_find_by_name%(CFG.TEXTMODE_BIG_FONT$)
+    IF fi >= 0 THEN IF TBIG_fits%(fi) = 0 THEN fi = -1
+    IF fi < 0 THEN fi = FONT_LIST_find_by_name%(TM_fontsel_name$(TM_FONTSEL_PETSCII))
+    TBIG_font% = fi
+END FUNCTION
+FUNCTION TBIG_fits% (fi AS INTEGER) ' 8 x 8 at most: 4 x 4 cells a letter
+    IF TM_font_fits%(fi) = 0 THEN EXIT FUNCTION
+    IF FONT_LIST(fi).isBuiltIn THEN TBIG_fits% = (FONT_LIST(fi).builtInHandle = 8): EXIT FUNCTION
+    TBIG_fits% = (FONT_LIST(fi).bitmapGlyphW <= 8 _ANDALSO FONT_LIST(fi).bitmapGlyphH <= 8)
+END FUNCTION
+FUNCTION TBIG_font_name$ ()
+    DIM fi AS INTEGER
+    fi = TBIG_font%: IF fi >= 0 THEN TBIG_font_name$ = RTRIM$(FONT_LIST(fi).displayName)
+END FUNCTION
+
+''
+' The letters into TBIG_BITS. FALSE = there is no font.
+FUNCTION TBIG_load% ()
+    DIM fi AS INTEGER, a AS INTEGER
+    fi = TBIG_font%: IF fi < 0 THEN EXIT FUNCTION
+    IF TM_atlas_key$(fi) <> TBIG_KEY THEN
+        a = TM_atlas%(fi): IF a = 0 THEN EXIT FUNCTION
+        TBIG_BITS = TM_ATLAS_BITS(a): TBIG.w = TM_ATLAS_W(a): TBIG.h = TM_ATLAS_H(a): TBIG_KEY = TM_atlas_key$(fi)
+        TBIG.pet = (UCASE$(LEFT$(FONT_LIST(fi).displayName, 8)) = "PETSCII ")
+    END IF
+    TBIG_load% = TRUE
+END FUNCTION
+
+FUNCTION TBIG_px% (ch AS INTEGER, x AS INTEGER, y AS INTEGER)
+    IF x < TBIG.w _ANDALSO y < TBIG.h THEN TBIG_px% = ASC(TBIG_BITS, (CLNG(ch) * TBIG.h + y) * TBIG.w + x + 1)
+END FUNCTION
+
+''
+' Typed character ch in the letters' own order.
+FUNCTION TBIG_code% (ch AS INTEGER)
+    IF TBIG.pet = 0 THEN TBIG_code% = ch: EXIT FUNCTION
+    TBIG_code% = TM_ascii_sc%(ch, INSTR(UCASE$(TBIG_KEY), "SHIFTED") > 0 _ANDALSO INSTR(UCASE$(TBIG_KEY), "UNSHIFTED") = 0)
+END FUNCTION
+
+''
+' Which character of layer s's font is which quarter pattern (TBIG_Q). FALSE = its cells have no quarters.
+FUNCTION TBIG_quarters% (s AS INTEGER)
+    DIM a AS INTEGER, fi AS INTEGER, ch AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, n(0 TO 3) AS INTEGER, p AS INTEGER, k AS INTEGER, m AS INTEGER, full AS INTEGER
+    fi = TM_font_idx%(s): IF fi < 0 THEN EXIT FUNCTION
+    IF TM_atlas_key$(fi) <> TBIG_QKEY THEN
+        a = TM_atlas%(fi): IF a = 0 THEN EXIT FUNCTION
+        w = TM_ATLAS_W(a): h = TM_ATLAS_H(a): full = (w \ 2) * (h \ 2)
+        FOR k = 0 TO 15: TBIG_Q(k) = -1: NEXT k
+        IF w MOD 2 _ORELSE h MOD 2 THEN EXIT FUNCTION
+        FOR ch = 0 TO 255
+            FOR k = 0 TO 3: n(k) = 0: NEXT k
+            FOR y = 0 TO h - 1: FOR x = 0 TO w - 1
+                p = (y \ (h \ 2)) * 2 + x \ (w \ 2): n(p) = n(p) + ASC(TM_ATLAS_BITS(a), (CLNG(ch) * h + y) * w + x + 1)
+            NEXT x: NEXT y
+            m = 0
+            FOR k = 0 TO 3
+                IF n(k) = full THEN m = m + 2 ^ k ELSE IF n(k) THEN m = -99
+            NEXT k
+            IF m >= 0 THEN IF TBIG_Q(m) < 0 THEN TBIG_Q(m) = ch
+        NEXT ch
+        TBIG_QKEY = TM_atlas_key$(fi)
+    END IF
+    FOR k = 1 TO 15: IF TBIG_Q(k) < 0 THEN EXIT FUNCTION
+    NEXT k
+    TBIG_quarters% = TRUE
+END FUNCTION
+
+''
+' How many rows Enter goes down.
+FUNCTION TBIG_rows% (cellPx AS INTEGER)
+    TBIG_rows% = 4: IF TBIG_load% THEN TBIG_rows% = (TBIG.h + cellPx - 1) \ cellPx
+END FUNCTION
+
+''
+' ch as a big letter at layer s's cursor, which moves past it. FALSE = BIG is off here: type it plain.
+FUNCTION TBIG_type% (s AS INTEGER, ch AS INTEGER)
+    DIM c AS INTEGER, r AS INTEGER, w AS INTEGER, h AS INTEGER, x AS INTEGER, y AS INTEGER, g AS INTEGER, m AS INTEGER, cells AS STRING, fg AS INTEGER, bg AS INTEGER, f AS INTEGER, under AS STRING
+    IF TBIG_on%(s) = 0 THEN EXIT FUNCTION
+    IF TBIG_load% = 0 _ORELSE TBIG_quarters%(s) = 0 THEN STATUS_flash "BIG LETTERS NEED A C=64 OR PET FONT ON THE LAYER": EXIT FUNCTION
+    TBIG_type% = TRUE
+    c = TM(s).curCol: r = TM(s).curRow: w = (TBIG.w + 1) \ 2: h = (TBIG.h + 1) \ 2
+    IF TM_TDFL_N > 0 THEN ' (typed somewhere else than after the last letter: a new run)
+        IF TM_TDFL_S(TM_TDFL_N) <> s _ORELSE TM_TDFL_R(TM_TDFL_N) <> r _ORELSE TM_TDFL_C(TM_TDFL_N) + TM_TDFL_ADV(TM_TDFL_N) <> c THEN TM_TDFL_N = 0
+    END IF
+    g = TBIG_code%(ch): fg = TM_fg_index%(s): bg = fg
+    IF CFG.TEXTMODE_BIG_TWO% <> 0 _ANDALSO PAL_BG_IS_TRANSPARENT% = 0 THEN bg = TM_bg_index%(s)
+    IF ch <> 32 THEN
+        FOR y = 0 TO h - 1
+            FOR x = 0 TO w - 1
+                m = TBIG_px%(g, x * 2, y * 2) + 2 * TBIG_px%(g, x * 2 + 1, y * 2) + 4 * TBIG_px%(g, x * 2, y * 2 + 1) + 8 * TBIG_px%(g, x * 2 + 1, y * 2 + 1)
+                f = _IIF(y < h \ 2, fg, bg)
+                IF m THEN cells = cells + TM_make_cell$(TBIG_Q(m), f, TM_bg_index%(s), TM_F_CLEARBG) ELSE cells = cells + TM_blank_cell$
+            NEXT x
+        NEXT y
+        TEXT_UNDO_push
+        under = TM_copy_rect$(s, c, r, c + w - 1, r + h - 1)
+        TM_paste_block s, TM_block_make$(w, h, cells), c, r, TM_BLEND_TRANSPARENT
+        TM_changed s, c, r, c + w - 1, r + h - 1, FALSE
+    END IF
+    TM_tdfl_push s, c, r, w, under
+    TM_set_cursor s, c + w, r
+END FUNCTION
+
+''
+' ch as a big letter of sixels at cell (c, r) of the teletext page in use: = the cells it is wide.
+FUNCTION TBIG_sixels% (ch AS INTEGER, c AS INTEGER, r AS INTEGER, ink AS INTEGER)
+    DIM g AS INTEGER, x AS INTEGER, y AS INTEGER
+    IF TBIG_load% = 0 THEN EXIT FUNCTION
+    g = TBIG_code%(ch)
+    IF ch <> 32 THEN
+        FOR y = 0 TO TBIG.h - 1: FOR x = 0 TO TBIG.w - 1
+            IF TBIG_px%(g, x, y) THEN ttx_dot c * 2 + x, r * 3 + y, ink
+        NEXT x: NEXT y
+    END IF
+    TBIG_sixels% = (TBIG.w + 1) \ 2
+END FUNCTION
+
+''
+' The menu of fonts small enough.
+SUB TBIG_font_menu ()
+    DIM i AS INTEGER, n AS INTEGER, v AS INTEGER, ds AS INTEGER, cur AS INTEGER
+    REDIM ix(0 TO 0) AS INTEGER
+    ds = _MAX(1, SCRN.displayScale%): cur = TBIG_font%
+    POPUP_MENU_clear_items
+    FOR i = 0 TO FONT_LIST_COUNT% - 1
+        IF n < 150 THEN
+            IF TBIG_fits%(i) THEN
+                REDIM _PRESERVE ix(0 TO n) AS INTEGER
+                ix(n) = i: POPUP_MENU_set_item n, RTRIM$(FONT_LIST(i).displayName), "", n, POPUP_round%(i = cur): n = n + 1
+            END IF
+        END IF
+    NEXT i
+    IF n = 0 THEN STATUS_flash "THERE IS NO 8 X 8 FONT": EXIT SUB
+    v = DRAW_modal_menu%(n, TBIG.menuX * ds, TBIG.menuY * ds, "tbigfont")
+    MOUSE_cleanup_after_dialog TRUE
+    IF v >= 0 _ANDALSO v < n THEN CFG.TEXTMODE_BIG_FONT$ = RTRIM$(FONT_LIST(ix(v)).displayName): CONFIG_save
+END SUB
+
+SUB TBIG_action (act AS INTEGER)
+    SELECT CASE act
+        CASE TBIG_ACT_ON
+            TBIG.on1 = _NEGATE TBIG.on1
+            STATUS_flash _IIF(TBIG.on1, "BIG LETTERS: TYPE ON A PETSCII LAYER OR A TELETEXT PAGE", "BIG LETTERS OFF")
+        CASE TBIG_ACT_COLORS: CFG.TEXTMODE_BIG_TWO% = _NEGATE CFG.TEXTMODE_BIG_TWO%: CONFIG_save
+        CASE TBIG_ACT_FONT: TBIG_font_menu
+    END SELECT
+    GUI_NEEDS_REDRAW% = TRUE: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB

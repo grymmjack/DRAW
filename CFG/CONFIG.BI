@@ -712,6 +712,8 @@ TYPE DRAW_CONFIG
     DRAW_STRING_PANEL_SCALE         AS SINGLE         ' its own Scale (0 = the UI Scale)
     CODE_VIEW_PANEL                 AS INTEGER        ' TRUE = View > Inspector: CODE MODE's panel (GUI/CODE-VIEW)
     CODE_VIEW_PANEL_SCALE           AS SINGLE         ' its own Scale (0 = the UI Scale)
+    TEXTMODE_BIG_FONT               AS STRING         ' big letters (TOOLS/TM-BIG): the 8 x 8 font they are, "" = the C=64's
+    TEXTMODE_BIG_TWO                AS INTEGER        ' TRUE = their top half in FG, the bottom half in BG
     TEXTMODE_HELP                   AS INTEGER        ' TRUE = TEXTMODE HELP is open (GUI/TEXTMODE-HELP)
     TEXTMODE_HELP_PLACED            AS INTEGER        ' TRUE = the user moved / sized it: it opens there (FALSE: as large as it needs, over the canvas)
     TEXTMODE_HELP_SCALE             AS SINGLE         ' its own Scale (0 = the UI Scale)
@@ -775,6 +777,11 @@ TYPE DRAW_CONFIG
     WALK_SOLID                      AS INTEGER        ' ... how solid it is, percent (20 - 100)
     WALK_LOOK                       AS INTEGER        ' ... 0 DRAW, 1 PAPER, 2 C=64
     WALK_LIVE                       AS INTEGER        ' ... on DRAW's own window too: 0 off, 1 keys, 2 keys + pen, 3 all
+    WALK_VIDEO_FORMAT               AS INTEGER        ' SAVE VIDEO: 0 = MP4, 1 = WEBM, 2 = GIF, 3 = PNG frames
+    WALK_VIDEO_SIZE                 AS INTEGER        ' SAVE VIDEO: 0 = fits 1280 x 720, 1 = fits 1920 x 1080, 2 = as recorded
+    WALK_VIDEO_QUALITY              AS INTEGER        ' SAVE VIDEO: 0 small, 1 good, 2 best
+    WALK_VIDEO_STILL                AS INTEGER        ' SAVE VIDEO: where nothing happens for 2 seconds: 0 = keep it, 1 = one second of it, 2 = cut it out
+    WALK_FFMPEG                     AS STRING         ' the ffmpeg SAVE VIDEO runs ("" = found on its own, NONE = as if there were none)
     MODEM_BAUD                      AS LONG           ' the modem preview's speed (0 = all at once; TOOLS/MODEM)
     MODEM_COMPRESSION               AS INTEGER        ' ... a compressing modem's, up to 4 times it
     MODEM_LOOP                      AS INTEGER        ' ... starts over at the end

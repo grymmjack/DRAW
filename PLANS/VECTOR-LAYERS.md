@@ -322,9 +322,19 @@ The marquee, ellipse, lasso and polygon selections on a vector layer.
   pixels (`vt_outline`); a color font is a path per color (`vt_split`), in a group.
 - Made-up bold (a copy a pixel to the right) and italic (a shear) are in the shape. A transparent glyph is a
   hole in its background, shadow and outline.
-- A TEXTMODE layer is refused: it has its own conversion. SVG `<text>` is not read, so a vector layer never
-  holds live text.
+- A TEXTMODE layer is refused: it has its own conversion. SVG `<text>` is not read. Live text = a text
+  object, below.
 - QA `vector-text.sh` (text and paths, pixel for pixel).
+
+## Text objects (`TOOLS/VECTOR-WORDS`, `VTO_`)
+
+- A `VEC_SMART` object: `nm2` = `text BIUSA|font|words` (UTF-8, a line break is `\n`), p1 / p2 its corner, p5 the
+  size; its path is the letters' outlines, made by the same code as TEXT TO OUTLINES. So fill, stroke, gradients,
+  warp, keys and export need nothing of their own, and where the font is missing the outlines stay.
+- The Text tool's click on a vector layer opens the window (3636), a double-click opens the object's; the canvas
+  shows it live, OK is one undo step. FILL AND STROKE has SIZE and EDIT TEXT.
+- One style for the whole object. Not built: text along a path, a style per letter.
+- QA `vector-text-object.sh`.
 
 ## Pixels to vectors, exactly (V27, `TOOLS/VECTOR-TRACE`, `VTR_`, `native/vector_trace.h`)
 
