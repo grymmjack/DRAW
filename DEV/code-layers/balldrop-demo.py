@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Puts frames, a soundtrack, form values and keyframes into a .draw with a code layer.
 Used by balldrop-demo.sh:  balldrop-demo.py IN.draw OUT.draw   (prints nothing)
+           balldrop-demo.py --shrink FILE.draw   its picture packed again
            balldrop-demo.py --args        the form values as NAME=value, for BALLDROP --wav
 The show: 24 seconds, CLOCK -5 to 19, at 10 frames a second."""
 import struct, sys, zlib
@@ -12,12 +13,12 @@ VALUES = dict(CLOCK=str(FROM), FINAL='5', DROPLEN='5', PRELEN='5', SHOWLEN='4.5'
               WAVFROM=str(FROM), WAVLEN=str(SECS))
 LINEAR, IN, OUT, INOUT, HOLD = 0, 1, 2, 3, 4
 f = lambda clock: round((clock - FROM) * FPS)          # the clock -> frame - 1
-# lane: name, step, kind (0 number, 1 checkbox, 2 choice), min, max, choices, keys (frame - 1, value, ease)
+# lane: name, step, kind (0 number, 1 checkbox, 2 choice), min, max, choices (one a line), keys (frame - 1, value, ease)
 LANES = [
     ('CLOCK', .05, 0, -60, 120, '', [(0, FROM, LINEAR), (N - 1, FROM + (N - 1) / FPS, LINEAR)]),
     ('BALLSIZE', 1, 0, 4, 60, '', [(f(-.3), 16, OUT), (f(.3), 26, INOUT), (f(1.6), 16, LINEAR)]),
     ('GLOW', 5, 0, 0, 200, '', [(0, 20, IN), (f(0), 180, OUT), (f(3), 60, LINEAR)]),
-    ('LIGHTS', 1, 2, 0, 0, 'RAINBOW|SPIRAL|RINGS|SPARKLE|PULSE|WHITE|OFF', [(0, 1, HOLD), (f(0), 0, HOLD), (f(6), 3, HOLD)]),
+    ('LIGHTS', 1, 2, 0, 0, 'RAINBOW\nSPIRAL\nRINGS\nSPARKLE\nPULSE\nWHITE\nOFF', [(0, 1, HOLD), (f(0), 0, HOLD), (f(6), 3, HOLD)]),
     ('WIND', 5, 0, -100, 100, '', [(f(1.5), 0, INOUT), (f(3.5), 55, INOUT), (f(5.5), 0, LINEAR)]),
 ]
 SOUND = 'BALLDROP-DEMO.ogg'
@@ -34,6 +35,19 @@ def rd(s, p): n, = struct.unpack('<i', s[p:p + 4]); return s[p + 4:p + 4 + n], p
 anim = struct.pack('<10h', 7, W, H, 0, 0, N, 1, FPS, 0, 0) + struct.pack('<4h', 0, 0, 0, 0)
 snd = struct.pack('<h', len(SOUND)) + SOUND.encode()
 anim += snd + struct.pack('<i', 0) + struct.pack('<h', 1) + struct.pack('<hiii', 1, 0, 0, 0) + snd
+if sys.argv[1] == '--shrink':  # the picture in the file packed again, without loss: half the size
+    import subprocess
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'png_pipe', '-i', sys.argv[2], '-f', 'rawvideo', '-pix_fmt', 'rgba', '-'], capture_output=True, check=True).stdout
+    w = struct.unpack('>I', open(sys.argv[2], 'rb').read(20)[16:])[0] * 4
+    idat = zlib.compress(b''.join(b'\0' + raw[i:i + w] for i in range(0, len(raw), w)), 9)
+    d = open(sys.argv[2], 'rb').read(); out = d[:8]; done = False
+    for t, b in chunks(d):
+        if t == b'IHDR': assert b[8:13] == bytes([8, 6, 0, 0, 0]), b
+        if t == b'IDAT':
+            if done: continue
+            b = idat; done = True
+        out += struct.pack('>I', len(b)) + t + b + struct.pack('>I', zlib.crc32(t + b))
+    open(sys.argv[2], 'wb').write(out); sys.exit()
 d = open(sys.argv[1], 'rb').read(); out = d[:8]
 for t, b in chunks(d):
     if t == b'drAn': continue
