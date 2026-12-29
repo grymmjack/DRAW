@@ -8,7 +8,14 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 - **View > PICTURE FULL SCREEN** (manual Ch. 11): your picture alone over the whole window, `Num .` on a plain picture. `H` hides the bar too, also in the full-screen preview of frames, which makes a slide show of them.
 - **A walkthrough's SAVE VIDEO has FADES** (manual Ch. 17): out of black at the start, into black at the end, and at your cuts if you like.
-- **The manual was checked against the program**: about 100 wrong keys, menu paths and numbers corrected, and animation has a chapter of its own (Ch. 28).
+- **The manual was checked against the program**: about 100 wrong keys, menu paths and numbers corrected, and animation has a chapter of its own (Ch. 28). The README, the shortcuts card and the notes for samples and developers were checked the same way.
+- **Filled polygons follow symmetry**, as lines, rectangles and ellipses do.
+- Fixed: a selection put together from several boxes, or drawn with the lasso, did not really move when you dragged it or used the arrow keys: only its outline did. Undo takes such a move back too.
+- Fixed: `Backspace` while drawing a curve takes back the last point. `A`, `D`, `L`, `W` and `Q` turn and move the light of a 3D cube or 3D text while you drag it, and no longer change the tool.
+- Fixed: COPY STYLE, SET DEFAULT STYLE and the FILL AND STROKE panel took an arrow's head for the arrow: pasted on a line, the line vanished. Now they take its line.
+- Fixed: HELP's links to the project page and the ABOUT link did nothing on Windows and macOS. HELP > MANUAL opens the manual on the web when the PDF is not there.
+- Fixed: with more than 100 tunes in the music folder, the ones past the 100th never played.
+- **The Linux download has its installer** (`INSTALL/install-linux.sh`), and every download has the license.
 - Fixed: the command palette had Shift (a square / circle) and Ctrl (from the center) the wrong way round, and the layer menu showed MERGE VISIBLE's key beside MERGE SELECTED.
 - Fixed: on a 2560 x 1440 screen, resizing DRAW's window made it taller than the screen, with the palette and the status bar below its edge.
 - **Canvas recording: EXPORT VIDEO and a trim** (manual Ch. 17). Two markers over the bar set where the exports begin and end (drag them, or `I` / `O`), for APNG, GIF, PNGS and the new VIDEO (`.mp4`, `.webm`). On the command line: `--export-recording art.mp4 --recording-range 5-40`.

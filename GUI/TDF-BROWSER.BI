@@ -5,7 +5,7 @@
 ' GUI/ART-WINDOW's rows and foot).
 '
 ' TDF faces get their own window rather than entries in the font dropdown for one blunt
-' reason: the shipped corpus holds 3757 faces and FONT_LIST_MAX is 512. It finds by name,
+' reason: the shipped corpus holds 3757 faces and FONT_LIST_MAX was 512 (8192 now). It finds by name,
 ' filters by kind, shows the face live, and registers just the one picked in the font list
 ' (FONT_LIST_add_tdf_font%). Presets = a face with its settings, in DRAW_TDF_PRESETS.txt.
 '

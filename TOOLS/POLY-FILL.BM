@@ -124,3 +124,58 @@ SUB POLY_FILL_scanline(x_coords%(), y_coords%(), num_points%, fill_color~&, dest
         END IF
     NEXT y%
 END SUB
+
+
+''
+' A filled polygon's closing edge, on the current layer (_DEST is its image, LINE_OX / OY its apron)
+SUB POLY_FILL_close (x1 AS INTEGER, y1 AS INTEGER, x2 AS INTEGER, y2 AS INTEGER)
+    IF CUSTOM_BRUSH_is_active% THEN
+        CUSTOM_BRUSH_stamp_line x1, y1, x2, y2
+    ELSEIF BRUSH_SIZE_pixels% > 1 THEN
+        LINE_draw_brushed x1, y1, x2, y2, PAINT_COLOR~&
+    ELSEIF SELECTION_has_active% OR LAYERS(CURRENT_LAYER%).opacityLock% THEN
+        LINE_draw_clipped x1, y1, x2, y2, PAINT_COLOR~&
+    ELSEIF DRAWER_has_paint_mode% OR CFG.ANTIALIAS% OR PAINT_soft%(PAINT_COLOR~&) THEN
+        LINE_draw_resolved x1, y1, x2, y2, PAINT_COLOR~&
+    ELSE
+        LINE (x1 + LINE_OX, y1 + LINE_OY)-(x2 + LINE_OX, y2 + LINE_OY), PAINT_COLOR~&
+    END IF
+END SUB
+
+''
+' A filled polygon's inside: the custom brush in tiles, or the paint color with its edges anti-aliased when that is on.
+' (Not in POLY_FILL_scanline: that one also makes selection masks, which stay hard.)
+SUB POLY_FILL_inside (px() AS INTEGER, py() AS INTEGER, n AS INTEGER, target AS LONG, clearing AS INTEGER)
+    DIM i AS INTEGER, j AS INTEGER
+    IF CUSTOM_BRUSH_is_active% THEN CUSTOM_BRUSH_fill_polygon px(), py(), n: EXIT SUB
+    POLY_FILL_scanline px(), py(), n, PAINT_COLOR~&, target
+    IF CFG.ANTIALIAS% = 0 _ORELSE clearing THEN EXIT SUB
+    FOR i = 0 TO n - 1
+        j = (i + 1) MOD n
+        PAINT_wu_line px(i), py(i), px(j), py(j), PAINT_COLOR~&
+    NEXT i
+END SUB
+
+''
+' The filled polygon just drawn (POLY_POINTS_X / _Y) once more in every place the symmetry mirrors it to, its gradient round itself
+SUB POLY_FILL_mirrors (target AS LONG, clearing AS INTEGER)
+    DIM mx(0 TO 7) AS INTEGER, my(0 TO 7) AS INTEGER, copies AS INTEGER, k AS INTEGER, i AS INTEGER, n AS INTEGER
+    DIM x1 AS INTEGER, y1 AS INTEGER, x2 AS INTEGER, y2 AS INTEGER
+    n = POLY_LINE.POINT_COUNT
+    DIM px(0 TO n) AS INTEGER, py(0 TO n) AS INTEGER
+    SYMMETRY_get_mirrored_points POLY_POINTS_X(0), POLY_POINTS_Y(0), mx(), my(), copies
+    FOR k = 0 TO copies - 1
+        FOR i = 0 TO n - 1
+            SYMMETRY_get_mirrored_points POLY_POINTS_X(i), POLY_POINTS_Y(i), mx(), my(), copies
+            px(i) = mx(k): py(i) = my(k)
+            IF i = 0 THEN x1 = px(0): x2 = px(0): y1 = py(0): y2 = py(0)
+            x1 = _MIN(x1, px(i)): x2 = _MAX(x2, px(i)): y1 = _MIN(y1, py(i)): y2 = _MAX(y2, py(i))
+        NEXT i
+        GRAD_CTX_set x1, y1, x2, y2
+        _DEST target
+        RECT_apron LINE_OX, LINE_OY
+        POLY_FILL_close px(n - 1), py(n - 1), px(0), py(0)
+        LINE_OX = 0: LINE_OY = 0
+        POLY_FILL_inside px(), py(), n, target, clearing
+    NEXT k
+END SUB

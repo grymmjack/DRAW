@@ -5,6 +5,7 @@
 #   2. a gradient is laid over the other object's box
 #   3. style text from elsewhere on the clipboard; text without a style: the one copied last
 #   4. the default style with a gradient: a new rectangle has it over its own box
+#   6. an arrow (a group: line + head): the line's style is copied, not the head's
 #   5. the keys with nothing selected are Copy Merged / Paste from OS as ever
 # QA-OPTIONS: WORKSPACE=default TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE GRID_SNAP=FALSE DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
@@ -45,5 +46,17 @@ w "$(wid 4)" 3 "the default style on a new rectangle"; screenshot "vector-style-
 k v; c 150 140; k alt+g; H="$(grep '^VGRH ' "$VX_DUMP" | awk '{printf "%d,%d ", $5, $6}')"
 [[ "$H" == 1[0-9][0-9],1[34][0-9]" "[12][09][0-9],1[34][0-9]" "* ]] && pass "its gradient runs over its own box: $H" || fail "its gradient: $H"
 k v; c 300 190; k ctrl+shift+c; [[ "$(said)" != "STYLE COPIED"* ]] && pass "nothing selected: not a style ($(said))" || fail "copied a style"
+
+cat > "$VX/arrow.svg" <<'S'
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200">
+<path d="M20 150L120 150" fill="none" stroke="#ff00ff" stroke-width="1"/>
+<g><path d="M40 60L160 60" fill="none" stroke="#ff8000" stroke-width="5"/><path d="M180 60L155 50L155 70Z" fill="#ff8000" stroke="none"/></g>
+</svg>
+S
+vx_relaunch --new vga --vector-svg "$VX/arrow.svg"
+k v; c 100 60; k ctrl+shift+c; CSS="$(clipget)"
+[[ "$CSS" == *"stroke-width:5"* ]] && pass "an arrow: its line's style is copied" || fail "arrow: $CSS"
+c 60 150; k ctrl+shift+v; w "$(wid 1)" 5 "pasted onto a line: it keeps a stroke"; [[ "$(vx_obj 1)" == *FFFF8000* ]] && pass "and has the arrow's color" || fail "line: $(vx_obj 1)"
+screenshot "vector-style-arrow"
 assert_no_crash
 vx_done

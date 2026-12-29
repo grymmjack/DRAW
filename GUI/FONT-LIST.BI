@@ -87,7 +87,7 @@ DIM SHARED FONT_FAVORITES(0 TO FONT_FAVORITES_MAX - 1) AS STRING * 64
 DIM SHARED FONT_FAVORITES_COUNT AS INTEGER
 
 ' TheDraw faces the user has picked at least once. TDF faces are registered on
-' demand (3757 of them against FONT_LIST_MAX of 512), so without this file the
+' demand (3757 of them against FONT_LIST_MAX, 512 then), so without this file the
 ' set of TDF entries — and therefore every font index after them — would differ
 ' between sessions and a saved document's text layer would resolve to the wrong
 ' font. Loading it before FONT_LIST_sort gives TDF entries exactly the same

@@ -14,7 +14,7 @@
 '   -d  Desaturate (convert to grayscale, preserving alpha)
 '
 ' When given a directory:
-' - Loads up to 30 images per .dset file (DRAWER_SLOT_COUNT)
+' - Loads up to 30 images per .dset file (DRAWER_FILE_SLOTS)
 ' - Names the .dset file after the folder name
 ' - If > 30 images, creates folder1.dset, folder2.dset, folder3.dset, etc.
 '

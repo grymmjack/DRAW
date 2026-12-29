@@ -119,6 +119,9 @@ TYPE MARQUEE_OBJ
     SHOW_OVERLAY       AS INTEGER      ' Default TRUE; TRUE on every new selection
 END TYPE
 
+DIM SHARED MARQUEE_MV_MASK AS LONG                       ' while the outline is dragged: the mask as it was (0 = a box, no mask)
+DIM SHARED MARQUEE_MV_X AS INTEGER, MARQUEE_MV_Y AS INTEGER ' the box's place the mask was last put at
+
 ' Selection mode constants
 CONST SEL_MODE_REPLACE  = 0 ' Default   : replace existing selection
 CONST SEL_MODE_ADD      = 1 ' Shift : add to existing selection

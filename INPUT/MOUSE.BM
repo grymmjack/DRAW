@@ -2498,8 +2498,10 @@ SUB MOUSE_tool_marquee ()
                     DIM handle AS INTEGER
                     handle% = MARQUEE_get_handle_at%(MOUSE.UNSNAPPED_X%, MOUSE.UNSNAPPED_Y%)
                     IF handle% > 0 THEN
+                        HISTORY_selection_stage ' (before it changes; the release commits)
                         MARQUEE_start_resize handle%, MOUSE.UNSNAPPED_X%, MOUSE.UNSNAPPED_Y%
                     ELSEIF MARQUEE_is_point_inside%(MOUSE.UNSNAPPED_X%, MOUSE.UNSNAPPED_Y%) AND SELECTION_is_point_inside%(MOUSE.UNSNAPPED_X%, MOUSE.UNSNAPPED_Y%) THEN
+                        HISTORY_selection_stage
                         MARQUEE_start_move MOUSE.UNSNAPPED_X%, MOUSE.UNSNAPPED_Y%
                     ELSE
                         ' Clicked outside selection (or on empty canvas): start a new drag.
@@ -3539,13 +3541,11 @@ SUB MOUSE_release_marquee ()
                 SOUND_play SND_POINT
                 SOUND_play SND_DRAG_DROP
             ELSEIF MARQUEE.RESIZING% THEN
-                HISTORY_selection_stage
                 MARQUEE_finish_resize
                 HISTORY_selection_commit
                 SOUND_play SND_POINT
                 SOUND_play SND_DRAG_DROP
             ELSEIF MARQUEE.MOVING% THEN
-                HISTORY_selection_stage
                 MARQUEE_finish_move
                 HISTORY_selection_commit
                 SOUND_play SND_POINT
@@ -4517,6 +4517,7 @@ SUB MOUSE_handle_right_click ()
         IF BRUSH_SIZE_pixels% > 1 THEN poly_history_flags& = poly_history_flags& OR HISTORY_FLAG_THICK_BRUSH
         IF SELECTION_has_active% OR LAYERS(CURRENT_LAYER%).opacityLock% THEN poly_history_flags& = poly_history_flags& OR HISTORY_FLAG_CLIPPED
         IF DRAWER_has_paint_mode% THEN poly_history_flags& = poly_history_flags& OR HISTORY_FLAG_PAINT_MODE
+        IF SYMMETRY.MODE > 0 THEN poly_history_flags& = poly_history_flags& OR HISTORY_FLAG_SYMMETRY
 
         ' Close the shape if filled polygon
         IF CURRENT_TOOL% = TOOL_POLYGON_FILLED AND POLY_LINE.HAS_LAST AND POLY_LINE.POINT_COUNT >= 3 THEN
@@ -4545,23 +4546,7 @@ SUB MOUSE_handle_right_click ()
             NEXT polyBi%
             GRAD_CTX_set polyMinX%, polyMinY%, polyMaxX%, polyMaxY%
 
-            IF CUSTOM_BRUSH_is_active% THEN
-                ' Use custom brush stamps for closing line
-                CUSTOM_BRUSH_stamp_line POLY_LINE.LAST_X, POLY_LINE.LAST_Y, POLY_LINE.FIRST_X, POLY_LINE.FIRST_Y
-            ELSEIF BRUSH_SIZE_pixels% > 1 THEN
-                ' Thick brush line for closing line
-                LINE_draw_brushed POLY_LINE.LAST_X, POLY_LINE.LAST_Y, POLY_LINE.FIRST_X, POLY_LINE.FIRST_Y, PAINT_COLOR~&
-            ELSEIF DRAWER_has_paint_mode% OR SELECTION_has_active% OR LAYERS(CURRENT_LAYER%).opacityLock% OR CFG.ANTIALIAS% OR PAINT_soft%(PAINT_COLOR~&) THEN
-                ' Use clipped line drawing for closing line when selection is active or opacity lock is on
-                IF SELECTION_has_active% OR LAYERS(CURRENT_LAYER%).opacityLock% THEN
-                    LINE_draw_clipped POLY_LINE.LAST_X, POLY_LINE.LAST_Y, POLY_LINE.FIRST_X, POLY_LINE.FIRST_Y, PAINT_COLOR~&
-                ELSE
-                    LINE_draw_resolved POLY_LINE.LAST_X, POLY_LINE.LAST_Y, POLY_LINE.FIRST_X, POLY_LINE.FIRST_Y, PAINT_COLOR~&
-                END IF
-            ELSE
-                ' Normal line drawing
-                LINE (POLY_LINE.LAST_X + LINE_OX, POLY_LINE.LAST_Y + LINE_OY)-(POLY_LINE.FIRST_X + LINE_OX, POLY_LINE.FIRST_Y + LINE_OY), PAINT_COLOR~&
-            END IF
+            POLY_FILL_close POLY_LINE.LAST_X, POLY_LINE.LAST_Y, POLY_LINE.FIRST_X, POLY_LINE.FIRST_Y
             LINE_OX = 0 : LINE_OY = 0
             ' Use scanline fill algorithm for proper polygon filling
             IF CUSTOM_BRUSH_is_active% OR (FILL_ADJ.ENABLED% AND DRAWER_has_paint_mode%) THEN
@@ -4579,24 +4564,9 @@ SUB MOUSE_handle_right_click ()
                     GUI_NEEDS_REDRAW% = TRUE
                     EXIT SUB
                 END IF
-                IF CUSTOM_BRUSH_is_active% THEN
-                    ' Tile custom brush stamps across filled polygon
-                    CUSTOM_BRUSH_fill_polygon POLY_POINTS_X(), POLY_POINTS_Y(), POLY_LINE.POINT_COUNT
-                END IF
-            ELSE
-                POLY_FILL_scanline POLY_POINTS_X(), POLY_POINTS_Y(), POLY_LINE.POINT_COUNT, PAINT_COLOR~&, polyfill_target&
-                ' Anti-alias: feather the polygon's (diagonal) edges with Wu lines in the
-                ' fill color. Done here (not inside POLY_FILL_scanline) because that SUB is
-                ' also used to rasterize selection masks, which must stay hard. Skips the
-                ' transparent/erase case. PAINT_wu_line targets the current layer = polyfill_target&.
-                IF CFG.ANTIALIAS% AND NOT polyfill_is_transparent% THEN
-                    DIM pfaI AS INTEGER, pfaJ AS INTEGER
-                    FOR pfaI% = 0 TO POLY_LINE.POINT_COUNT - 1
-                        pfaJ% = (pfaI% + 1) MOD POLY_LINE.POINT_COUNT
-                        PAINT_wu_line POLY_POINTS_X(pfaI%), POLY_POINTS_Y(pfaI%), POLY_POINTS_X(pfaJ%), POLY_POINTS_Y(pfaJ%), PAINT_COLOR~&
-                    NEXT pfaI%
-                END IF
             END IF
+            POLY_FILL_inside POLY_POINTS_X(), POLY_POINTS_Y(), POLY_LINE.POINT_COUNT, polyfill_target&, polyfill_is_transparent%
+            IF SYMMETRY.MODE > 0 THEN POLY_FILL_mirrors polyfill_target&, polyfill_is_transparent%
 
             IF polyfill_is_transparent% THEN _BLEND polyfill_target&
             GRAD_CTX_clear

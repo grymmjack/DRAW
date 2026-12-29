@@ -98,7 +98,7 @@ SCREEN_apply_window_size_limits
 ' before the GUI ever shows; every one of those has already exited by this line, so
 ' the editor itself never needs the console. On [Windows] that console is a SEPARATE
 ' visible window that looked to end users like a stray debug window (tester report).
-' Keep it only in developer mode (--developer / DRAW_DEVELOPER=1 / CFG.DEVELOPER_MODE)
+' Keep it only in developer mode (--developer / CFG.DEVELOPER_MODE)
 ' for live _LOG* output. Guard with "= 0" not "NOT" — NOT is bitwise (gotcha #19), and a
 ' config-stored DEVELOPER_MODE=1 would make "IF NOT" wrongly keep the console.
 IF CFG.DEVELOPER_MODE% = 0 THEN _CONSOLE OFF
