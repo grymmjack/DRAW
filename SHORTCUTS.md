@@ -578,6 +578,7 @@ With the Move tool, `L-Drag` a keyed object on any frame sets a position key the
 |------|--------|
 | `X` | Swap FG/BG (including transparency state) |
 | `Shift+Delete` | Set BG to transparent (then `X` = FG transparent; or click the status bar's X chip). A transparent color erases in every tool, and the live preview shows the checkerboard where it will erase |
+| `M-Click` the status bar's X chip | The transparency grid's colors back to default (after a palette chip was dropped on it) |
 | `Ctrl+Alt+R` | Load a random palette |
 | `F1` / `F2` / `F3` | Drawer Brush / Gradient / Pattern mode |
 | `Shift+Tab` | Color cycling on/off (Palette → Cycle Colors; `[CYC]` in the status bar) |
@@ -618,6 +619,7 @@ A swatch *is* its pixels: changing a swatch recolors every pixel of that color.
 | `Hold G + Shift+R` | Reset grid size to theme default |
 | `Hold G + Ctrl+R` | Reset offset + size |
 | `R-Click` the organizer's grid button | **Visual grid adjust** (Deluxe Paint style): the grid shows, `L-Drag` one cell on the canvas → its size is the grid's width / height, its corner the grid's origin (live while dragging; the release keeps it). `Esc` puts the grid back |
+| `M-Click` the organizer's grid button | Reset grid size (width and height) to the default, as `G + Shift+R` |
 | `Ctrl+Shift` (hold) | Temporarily bypass grid snap |
 | `Ctrl+Alt+Shift+Wheel` | Grid, pixel grid, character grid **and** transparency checks opacity together (up = stronger, down = fainter; the checks fade toward one flat tone). This session only |
 | `Ctrl+Alt+Shift+M-Click` | Those three back to their configured opacity |

@@ -32,7 +32,7 @@ Hold `G` and press an arrow key to resize width or height separately — useful 
 | `G + Down` | Increase grid **height** by 1px |
 | `G + Up` | Decrease grid **height** by 1px |
 
-The `.` / `,` keys adjust width and height together; `G+Arrow` adjusts each axis independently.
+The `.` / `,` keys adjust width and height together; `G+Arrow` adjusts each axis independently. Middle-click the grid button in the Organizer (or press `G+Shift+R`) to go back to the default width and height.
 
 ### Geometry modes
 

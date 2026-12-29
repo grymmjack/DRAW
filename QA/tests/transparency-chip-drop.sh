@@ -5,6 +5,7 @@
 #   1. the grid on: the squares it lands on take its colour (light / dark), the others keep theirs
 #   2. on a painted part nothing changes
 #   3. the grid off: the one colour see-through shows (TRANSPARENCY_FLAT_COLOR)
+#   4. a middle click on the status bar's X chip: all three are the defaults again, FG stays
 # QA-LAUNCH: self   (its own page)
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE GRID_SNAP=FALSE TRANSPARENCY_CHECK_SIZE_X=16 TRANSPARENCY_CHECK_SIZE_Y=16 TRANSPARENCY_OPACITY=255
 # =============================================================================
@@ -36,5 +37,11 @@ px 40 40 flat0; drop 4 104 40; px 40 40 flat1
 w "$(c1) $(c2)" "$B1 $B2" "the grid's own colours stay"
 assert_regions_differ "$flat0" "$flat1" "see-through shows it"
 screenshot "transparency-chip-drop-flat"
+chip() { read -r _ CX CY FT FH <<< "$(grep -m1 '^STCHIP' "$DK_DUMP")"; }
+chip; F0="$FT $FH"
+middle_click $(( CX + 5 )) $(( CY + 5 )); wait_for 0.6 "the X chip, middle"; dk_park; vx_settle; chip; px 40 40 flat2
+w "$(c1) $(c2) $(_cfg TRANSPARENCY_FLAT_COLOR)" "707070 4C4C4C AUTO" "a middle click on the X chip: the default colors"
+w "$FT $FH" "$F0" "the FG is as it was"
+assert_regions_differ "$flat1" "$flat2" "see-through shows it"
 assert_no_crash
 vx_done
