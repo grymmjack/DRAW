@@ -4,7 +4,7 @@ TITLE = '2.15 - Repair a photo'
 TOP = (1880, 300)
 SIDE = (1880, 760)
 LEARN = ['Take out specks', 'Heal a scratch', 'Remove a whole thing', 'Paint with the picture', 'Leave the photo as it is']
-NEXT = ['Lighten, darken, sharpen, blur', 'Layers, the basics']
+NEXT = ['Light, shade and blur', 'Layers, the basics']
 COLORS = dict(R='#ff5555', Y='#ffff55', B='#5555ff', W='#ffffff', K='#000000', S='#aaaaff', G='#00aa00')
 ART = """
 WWWWWWWWWWWWWWWW

@@ -5,7 +5,7 @@ WHITE, BLACK, BLUE, RED, GOLD, GREEN, PALE, PINK = 31, 0, 2, 22, 21, 11, 4, 28
 TOP = (380, 84)
 SIDE = (1880, 760)
 LEARN = ['Mirror as you draw', 'Half a face is enough', 'Four and eight copies', 'Move the middle']
-NEXT = ['Patterns, bands and tile fills', 'Lines, rectangles, ellipses']
+NEXT = ['Patterns and banded fills', 'Lines, rectangles, ellipses']
 COLORS = dict(R='#ff5555', Y='#ffff55', B='#5555ff', W='#ffffff')
 ART = """
 .......RR.......

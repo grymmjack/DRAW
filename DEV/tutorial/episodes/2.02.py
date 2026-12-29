@@ -4,7 +4,7 @@ WHITE, BLACK, BLUE, RED, GOLD, GREEN, DARK, GREY = 31, 0, 2, 22, 21, 11, 10, 13
 TOP = (380, 84)
 SIDE = (1880, 760)
 LEARN = ['Click out a shape', 'Filled polygons', 'Smooth curves', 'Change a curve', 'Close a shape']
-NEXT = ['Smart shapes', 'Dice, arrows and solid letters']
+NEXT = ['Smart shapes', 'Dice, arrows, solid letters']
 COLORS = dict(K='#000000', W='#ffffff', G='#a8a8a8', B='#5555ff', S='#55ffff')
 ART = """
 ................

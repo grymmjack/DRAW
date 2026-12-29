@@ -4,7 +4,7 @@ WHITE, BLACK, BLUE, RED, GOLD, GREEN, NAVY = 31, 0, 2, 22, 21, 11, 1
 TOP = (1880, 300)
 SIDE = (1880, 760)
 LEARN = ['Ten shapes in one tool', 'Stars', 'Rounded boxes and pills', 'Pies and donuts', 'Change while you drag']
-NEXT = ['Dice, arrows and solid letters', 'Spray and see-through paint']
+NEXT = ['Dice, arrows, solid letters', 'Spray and see-through paint']
 COLORS = dict(K='#000000', Y='#ffff55', W='#ffffff', B='#5555ff', R='#ff5555')
 ART = """
 .......KK.......

@@ -56,7 +56,7 @@ def film(d):
     d.say('COMMON has what you need most. **PNG** for pixel art: exact, and see-through where nothing is.', at=w('TAB_COMMON'), box=TOP); d.click(w('TAB_COMMON')); d.wait(1.6)
     png, jpeg = w('FMT', .15, .025), w('FMT', .15, .216)  # (rows 1 and 6 of the list)
     d.say('**JPEG** is for photos. Look closely ...', at=jpeg, box=TOP); d.click(jpeg); d.wait(1.6)
-    d.say('... *before* and *after* stand side by side: smudges round every edge.', box=TOP, tail=False); d.move(w('PREVIEW')); d.wheel(True, 3, .4); d.wait(2.4)
+    d.say('... *before* and *after* stand side by side: smudges round every edge.', box=TOP, tail=False); d.move(w('PREVIEW', .62, .42)); d.wheel(True, 5, .4); d.wait(2.4)
     d.say('So back to PNG.', at=png, box=TOP); d.click(png); d.wait(1.2)
     d.say('LAYERS AS: one picture, or a **file for each layer**.', at=w('LAYERS_AS'), box=TOP); d.click(w('LAYERS_AS')); d.wait(1); d.click(w('LAYERS_AS', .3, 2.5)); d.wait(1.4)
     d.say('You will want this again? SAVE keeps it all as a preset, in the USER tab.', at=w('SAVE'), box=TOP); d.click(w('SAVE')); d.wait(.8); d.key('ctrl+a'); d.type('LAYERS PNG', 110); d.key('Return'); d.wait(1.4)

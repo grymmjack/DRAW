@@ -41,7 +41,7 @@ def film(d):
     d.say('`Ctrl+R` asks for one.', box=TOP, tail=False); d.key('ctrl+r'); d.file_window(); d.key('ctrl+l'); d.type(d.home + '/photos', 12); d.key('Return'); d.wait(1); d.key('Home'); d.key('Return'); d.wait(2)
     d.say('`Ctrl+Shift`+wheel makes it stronger or fainter.', box=SIDE, tail=False); d.move(p(32, 32)); d.hold('Control_L'); d.hold('Shift_L'); d.wheel(True, 6, .2); d.wait(.8); d.wheel(False, 3, .25); d.let_go('Shift_L'); d.let_go('Control_L'); d.wait(1.2)
     d.say('VIEW > REPOSITION REFERENCE: drag it, the wheel for its size, `Enter`.', box=SIDE, tail=False); d.menu('view', 'REPOSITION'); d.wait(1); S([(32, 32), (36, 28), (32, 34)], 1.6); d.wait(.8); d.key('Return'); d.wait(1)
-    def color(x, y): d.key('i'); d.wait(.2); d.hold('r'); d.click(p(x, y)); d.let_go('r'); d.wait(.3)
+    def color(x, y): d.key('i'); d.wait(.2); d.hold('r'); d.click(p(x, y)); d.let_go('r'); d.wait(.3); d.key('b')
     def area(*pts):
         d.key('shift+p'); d.wait(.2)
         for q in pts: d.click(p(*q)); d.wait(.12)

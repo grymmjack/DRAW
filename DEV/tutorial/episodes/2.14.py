@@ -4,7 +4,7 @@ WHITE, BLACK, PALE, BLUE, NAVY, GOLD = 31, 0, 4, 2, 1, 21
 TOP = (380, 84)
 SIDE = (1880, 760)
 LEARN = ['The isometric grid', 'Fill whole cells', 'Three tones make a cube', 'Stack cubes', 'Move a whole building']
-NEXT = ['Copy over and take spots out', 'Grid and snap']
+NEXT = ['Repair a photo', 'Grid and snap']
 COLORS = dict(P='#aaaaff', B='#5555ff', N='#0000aa')
 ART = """
 ................

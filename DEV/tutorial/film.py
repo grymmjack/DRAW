@@ -137,7 +137,7 @@ class Film:
 
     def layer(self, name, part='name', at=1):
         """A place in the Layers panel: the row of the layer with this name ('' = the current one), part = 'eye', 'lock', 'thumb',
-        'name' or 'opacity' (at = 0 its foot .. 1 its top)."""
+        'name' or 'opacity' (at = 0 its foot .. 1 its top); of a group 'fold' and 'geye'. d.folded = the rows a folded group above it hides."""
         z, names, now = {}, {}, None
         for l in open(self.dump, encoding='latin-1'):
             p = l.rstrip('\n').split(' ', 3)
@@ -145,8 +145,8 @@ class Film:
             elif p[0] == 'LAYERN': names[p[1]] = p[3].strip().upper(); now = p[1] if p[2] == '-1' else now
         slot = next((s for s, n in names.items() if n == name.upper()), None) if name else now
         if slot is None: raise SystemExit(f'film: no layer {name} in {list(names.values())}')
-        row = sum(v > z[slot] for v in z.values()); g = list(map(int, self.state('LPGEO')))
-        x = {'eye': 7, 'lock': 17, 'thumb': 32, 'name': 60, 'opacity': 138}[part]
+        row = sum(v > z[slot] for v in z.values()) - getattr(self, 'folded', 0); g = list(map(int, self.state('LPGEO')))
+        x = {'eye': 7, 'lock': 17, 'thumb': 32, 'name': 60, 'opacity': 138, 'fold': 5, 'geye': 18}[part]
         y = g[0] + row * g[1] + (g[1] / 2 if part != 'opacity' else 3 + 13 * (1 - at))
         return self._surf(4, self._panel('layers')[0] + x, self._panel('layers')[1] + y)
 

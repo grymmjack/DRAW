@@ -5,7 +5,7 @@ WHITE, BLACK, NAVY, BLUE, RED, GREEN, DARK, GOLD, BROWN = 31, 0, 1, 2, 22, 11, 1
 TOP = (380, 84)
 SIDE = (1880, 620)
 LEARN = ['A sky in bands', 'Dithered bands', 'Fill with a pattern', 'Size it and turn it', 'Tiles from your brush']
-NEXT = ['A tile that repeats without seams', 'Make a brush from your art']
+NEXT = ['A tile without seams', 'Make a brush from your art']
 COLORS = dict(N='#0000aa', B='#5555ff', G='#ffaa00', R='#aa0000', D='#ff5555', K='#000000')
 ART = """
 NNNNNNNNNNNNNNNN
