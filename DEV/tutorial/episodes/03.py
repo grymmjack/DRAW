@@ -43,7 +43,7 @@ def film(d):
     d.say('At the bottom: your colors, and a line that says what is going on.', at=d.chip(12), box=(700, 1000)); d.move(d.chip(12)); d.wait(1.8)
     d.say('And at the top the menus. Everything DRAW can do is in there.', at=(1000, 18), box=(700, 200)); d.move((1000, 18)); d.wait(1.6)
 
-    d.say('There are more panels. `F4` is the ==Preview==: the picture, small, while you work on it in large.', box=TOP, tail=False); d.key('F4'); d.wait(2.4); d.key('F4'); d.wait(.6)
+    d.say('There are more panels. `F4` is the ==Preview==: what is round the pointer, in a window of its own.', box=TOP, tail=False); d.move((1000, 600)); d.key('F4'); d.wait(.4); d.move((1240, 470), 1.2); d.wait(1); d.key('F4'); d.wait(.6)
     d.say('All of them are under VIEW > [PANELS]{gold}. The Color Mixer, for example.', box=(1300, 900), tail=False); d.menu('view', 'PANELS', 'COLOR MIXER'); d.wait(2.2)
     d.say('The same again, and it is gone.', box=(1300, 900), tail=False); d.menu('view', 'PANELS', 'COLOR MIXER'); d.wait(1)
 

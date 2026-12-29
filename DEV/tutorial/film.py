@@ -27,7 +27,7 @@ from cards import card
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 W, H = 2560, 1440
 OPTIONS = {  # what differs from a first start: only what is about filming, not about DRAW
-    'WALK_COUNTDOWN': 0, 'WALK_FPS': 30,
+    'WALK_COUNTDOWN': 0, 'WALK_FPS': 30, 'WALK_HOLD_FILES': 'FALSE',  # (OPEN and SAVE are shown: the profile is empty)
 }
 REHEARSE = bool(os.environ.get('FILM_REHEARSE'))
 KEYS = {'[': 'bracketleft', ']': 'bracketright', '\\': 'backslash', '`': 'grave', ' ': 'space', '=': 'equal', '-': 'minus',
@@ -118,6 +118,52 @@ class Film:
         """The command palette: ?, its name, Enter."""
         self.key('question'); time.sleep(.8); self.type(command); time.sleep(.6); self.key('Return'); time.sleep(.6)
 
+    def layer(self, name, part='name', at=1):
+        """A place in the Layers panel: the row of the layer with this name ('' = the current one), part = 'eye', 'lock', 'thumb',
+        'name' or 'opacity' (at = 0 its foot .. 1 its top)."""
+        z, names, now = {}, {}, None
+        for l in open(self.dump, encoding='latin-1'):
+            p = l.rstrip('\n').split(' ', 3)
+            if p[0] == 'LAYER': z[p[1]] = int(p[2])
+            elif p[0] == 'LAYERN': names[p[1]] = p[3].strip().upper(); now = p[1] if p[2] == '-1' else now
+        slot = next((s for s, n in names.items() if n == name.upper()), None) if name else now
+        if slot is None: raise SystemExit(f'film: no layer {name} in {list(names.values())}')
+        row = sum(v > z[slot] for v in z.values()); g = list(map(int, self.state('LPGEO')))
+        x = {'eye': 7, 'lock': 17, 'thumb': 32, 'name': 60, 'opacity': 138}[part]
+        y = g[0] + row * g[1] + (g[1] / 2 if part != 'opacity' else 3 + 13 * (1 - at))
+        return self._surf(4, self._panel('layers')[0] + x, self._panel('layers')[1] + y)
+
+    def _panel(self, name):
+        for l in open(self.dump, encoding='latin-1'):
+            p = l.split()
+            if p[:2] == ['P', name]: return list(map(int, p[4:8]))
+        raise SystemExit(f'film: no panel {name}')
+
+    def layer_bar(self, part, at=.5):
+        """The bar over the rows of the Layers panel: 'blend', 'eye', 'lock', 'opacity' (at = 0 .. 1)."""
+        w, y, h, bx, bw, ex, lx, sx, sw = map(int, self.state('LPBAR')[:9])
+        return self._surf(4, {'blend': bx + bw / 2, 'eye': ex + 5, 'lock': lx + 5, 'opacity': sx + sw * at}[part], y + h / 2)
+
+    def rename(self, name, new):
+        """A layer's name, double-clicked in the Layers panel."""
+        for _ in range(3):
+            self.double_click(self.layer(name)); time.sleep(.4); self.key('ctrl+a'); self.type(new); self.key('Return'); time.sleep(.7)
+            if any(l.split(' ', 3)[3].strip().upper() == new.upper() for l in open(self.dump, encoding='latin-1') if l.startswith('LAYERN ')): return
+        raise SystemExit(f'film: the layer is not called {new}')
+
+    def clipboard(self, img):
+        """Another program's Copy: a pillow image."""
+        p = os.path.join(self.home, 'clip.png'); img.save(p)
+        subprocess.run(['xclip', '-selection', 'clipboard', '-t', 'image/png', '-i', p], env=self.env, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def layers(self, *named):
+        """layers(('WALL', image), ('HERO', image)): a document of these layers, the first one the lowest (for with d.cut())."""
+        for i, (name, img) in enumerate(named):
+            if i == 0: self.picture(img, name.lower())
+            else: self.clipboard(img); self.key('ctrl+shift+v'); time.sleep(1.5)
+            self.rename('', name)
+        self.key('b')
+
     def step(self, name, last=False):
         """A row of the History panel (the first, or the last one, with this name; 'NEW' = its top row)."""
         g = list(map(int, self.state('HISTP'))); at = None
@@ -154,6 +200,7 @@ class Film:
     def picture(self, img, name='picture'):
         """Opens a picture made with pillow, as if it had been drawn before (for with d.cut())."""
         at = os.path.join(self.home, name); os.makedirs(at, exist_ok=True); img.save(os.path.join(at, name + '.png')); self.open(os.path.join(at, name + '.png'))
+        self.double_click(self.tool('hand')); time.sleep(.4); self.key('b')  # (all of it between the panels)
 
     def organizer(self, n, row=.5):
         """Widget n of the Organizer (0 ...), row = how far down in it."""
