@@ -402,7 +402,7 @@ class Film:
         if n in fx:
             i = fx.index(n); narrow = self._narrow()
             at = 15.5 + 12.8 * i + (5 if i == 33 else 10 if i > 33 else 0) + (11 * ((i > 14) + (i > 23)) if narrow else 0); turns = max(0, math.ceil((at - 150) / 80)); at -= 80 * turns
-        else: turns = 16; at = 188 - 12.8 * (len(styles) - 1 - styles.index(n))
+        else: turns = 16; at = (1308 - y) / self.k - 12.8 * (len(styles) - 1 - styles.index(n))  # (the list ends where the panel does)
         self.move((x, y + 60 * self.k)); time.sleep(.3)
         if turns: self.wheel(False, turns, .12); time.sleep(.4)
         self.click((x - 10 * self.k, y + round(at * self.k))); time.sleep(.8)

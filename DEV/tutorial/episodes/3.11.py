@@ -57,8 +57,7 @@ def film(d):
     d.say('Another one: DROP SHADOW.', at=q('ADD'), box=TOP); d.effect('DROP SHADOW'); d.wait(1.8)
     d.say('Each has its own eye ...', at=q('ON_1'), box=TOP); d.click(q('ON_1')); d.wait(1.2); d.click(q('ON_1')); d.wait(1)
     d.say('... and settings that stay open for good. Change your mind next week.', box=TOP, tail=False)
-    for l in open(d.dump, encoding='latin-1'):
-        if l.startswith(('LPPB', 'LPPV', 'LFXE')): print(l.strip()[:120])
+    d.say('Room for all of it: drag the line above the panel up.', at=(2330, 668), box=TOP); d.stroke([(2330, 668), (2330, 330)], 1.2); d.wait(1)
     d.wait(1)
     d.say('It is still a *layer*: paint on it, and the new pixels have the edge and the shadow at once.', box=TOP, tail=False); d.key('b'); d.click(d.chip(WHITE)); d.key('bracketright', 5); d.stroke([p(36, 84), p(150, 84)], 1.4); d.wait(1.8); d.key('ctrl+z'); d.wait(.8)
     d.say('Ready-made styles are at the end of the list. CLEAR, then NEON SIGN.', at=q('ADD'), box=TOP); d.click(q('CLEAR')); d.wait(1.2); d.effect('NEON SIGN'); d.wait(2.2)

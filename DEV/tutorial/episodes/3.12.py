@@ -5,6 +5,7 @@ WHITE, BLACK = 31, 0
 TOP = (380, 84)
 SIDE = (1880, 760)
 ROW = (1180, 420)
+LOW = (900, 1130)
 LEARN = ['A key on a value', 'DRAW fills in the rest', 'Make a ghost vanish', 'The keys on the X-sheet']
 NEXT = ['Turn a photo into pixel art', 'Live effects, shadow and glow']
 
@@ -42,6 +43,12 @@ def ghost():
     g.ellipse((67, 31, 72, 37), fill='#202040'); return im
 
 
+def lane(d, what, n):
+    """The X-sheet: ('OPEN', n) = the arrow of layer row n (0 ...)."""
+    at = [list(map(int, l.split()[1:])) for l in open(d.dump, encoding='latin-1') if l.startswith('ANIMXSLO ')][n]
+    return (at[2] + 4) * 3, (at[3] + 7) * 3
+
+
 def film(d):
     p = d.px; q = d.props
     with d.cut():
@@ -58,16 +65,10 @@ def film(d):
     d.say('`Num 9`: the last frame. Pull POWER up, and it makes a second key by itself.', at=q('I_POWER'), box=TOP); d.key('KP_9'); d.wait(1); d.stroke([q('I_POWER', .05), q('I_POWER', .97)], 1.6); d.wait(1.6)
     d.say('`Num Enter` plays it. DRAW filled in the *fourteen* frames between.', box=TOP, tail=False); d.key('KP_Enter'); d.wait(5.5); d.key('KP_Enter'); d.wait(.6); d.key('KP_1'); d.wait(.8)
     d.say('The ghost: DISSOLVE. DONE is how much of him is gone.', at=d.layer('GHOST'), box=ROW); d.click(d.layer('GHOST')); d.menu('effects', 'LIVE EFFECTS...'); d.wait(1.2); d.effect('DISSOLVE'); d.wait(1.4)
-    dump(d)
     d.say('0 here, with a key ...', at=q('I_DONE'), box=TOP); d.stroke([q('I_DONE', .5), q('I_DONE', .0)], 1); d.wait(.5); d.click(d.diamond('I_DONE')); d.wait(1)
     d.say('... and 100 at the end.', at=q('I_DONE'), box=TOP); d.key('KP_9'); d.wait(.8); d.stroke([q('I_DONE', .02), q('I_DONE', .99)], 1.4); d.wait(1)
-    dump(d)
     d.say('The light comes on, and he is off.', box=TOP, tail=False); d.key('KP_Enter'); d.wait(5.5); d.key('KP_Enter'); d.wait(.6); d.key('KP_1'); d.wait(.6)
-    d.key('KP_8'); d.wait(1.2); d.say('`Num 8`, the X-sheet: every key has its place there. Drag one to change *when*.', box=TOP, tail=False); d.wait(1.5)
-    dump(d)
-
-
-def dump(d):
-    for l in open(d.dump, encoding='latin-1'):
-        if l.startswith(('LPPB I_', 'LPPV', 'LPPK', 'LFXE', 'ANIM')): print(l.strip()[:170])
-    print('--')
+    d.key('KP_8'); d.wait(1.2); d.say('`Num 8`, the *X-sheet*: a row for every layer. The arrow of LAMP opens its keys.', at=lane(d, 'OPEN', 1), box=LOW); d.click(lane(d, 'OPEN', 1)); d.wait(1.5)
+    d.say('POWER, from its first key to its last. Drag the last one to frame *6*.', at=(655 * 3 + 36, 82 * 3), box=LOW); d.stroke([(655 * 3 + 36, 82 * 3), (405 * 3 + 36, 82 * 3)], 1.8); d.wait(1.6)
+    d.say('Now the light is on *before* he goes. The timing is the story.', box=LOW, tail=False); d.key('KP_Enter'); d.wait(5.5); d.key('KP_Enter'); d.wait(.6); d.key('KP_1'); d.wait(.6)
+    d.say('Two keys an effect, and *none* of the frames drawn by hand.', box=LOW, tail=False); d.key('KP_8'); d.move(p(48, 62)); d.wait(3)
