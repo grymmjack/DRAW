@@ -55,6 +55,8 @@ CONST WALK_ACT_OPEN   = 4044 ' OPEN...: played in DRAW (GUI/WALK-WINDOW)
 CONST WALK_ACT_LIVE   = 4045 ' KEYS ON THE SCREEN on / off (SHOW LIVE)
 CONST WALK_ACT_BUBBLE = 4046 ' a speech bubble here, its words later (Ctrl+Alt+B while it records)
 CONST WALK_KEYS_MAX = 128
+DIM SHARED WALK_NEXT AS STRING     ' a .walk that was opened as a file: the player opens it as soon as DRAW's window is drawn
+DIM SHARED WALK_NEXT_IN AS INTEGER ' ... in so many frames
 
 TYPE WALK_OBJ
     live   AS INTEGER ' TRUE: recording (paused or not)

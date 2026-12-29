@@ -156,7 +156,8 @@ the middle, the recording is there up to its last second.
 
 ### Playing one
 
-**View > WALKTHROUGH > OPEN...** plays a recording. `Space` plays and pauses, `Left` / `Right` go one
+**View > WALKTHROUGH > OPEN...** plays a recording. So does any other way to open a file: *File > Open*,
+the browser, dropping the `.walk` on DRAW, or `DRAW my.walk` on a command line. Your picture stays as it is. `Space` plays and pauses, `Left` / `Right` go one
 picture back or on, `Home` / `End` to its ends, and the bar can be dragged. Pull the window's corner
 to make it larger.
 

@@ -471,7 +471,9 @@ DO
     ' Interactive placement is reserved for File -> Import Image only.
     IF CMDLINE_FIRST_FRAME% AND CMDLINE_PENDING_FILE$ <> "" THEN
         CMDLINE_FIRST_FRAME% = FALSE
-        IF ANIM_SEQ_CLI _ANDALSO ANIM_SEQ_import%(CMDLINE_PENDING_FILE$) THEN
+        IF WALK_took%(CMDLINE_PENDING_FILE$) THEN
+            ' a walkthrough: played over the empty document (TOOLS/WALK)
+        ELSEIF ANIM_SEQ_CLI _ANDALSO ANIM_SEQ_import%(CMDLINE_PENDING_FILE$) THEN
             ' --sequence: name_0001.png and its numbered siblings as frames (Animation 5.4), untitled
             SOUND_play SND_NEW_FILE
         ELSEIF FILE_ASE_is_aseprite_file%(CMDLINE_PENDING_FILE$) THEN
@@ -702,6 +704,7 @@ DO
     ' MOUSE.RAW_X/Y already holds the settled drop point by now (a prior MOUSE_input_handler
     ' pumped _MOUSEINPUT). DROP_tick sets the dirty flags when it dispatches.
     DROP_tick
+    WALK_open_next ' a .walk that was opened: its player (TOOLS/WALK)
     IF AI_FAIL_PENDING% THEN
         AI_FAIL_PENDING% = FALSE
         AI_JOB_report_failure
