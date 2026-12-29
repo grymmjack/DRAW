@@ -28,7 +28,7 @@ Film order: playlist 1 first, then the others in any order. Needed by an episode
 17. **Move tool and smart guides**: Move a layer, Nudge by one pixel, Pick what you click, Stamp copies, Lines that help
 18. **Choose a palette**: 67 palettes inside, Palettes from Lospec, A palette from a picture, Recolor a whole picture, Your own match
 19. **Grid and snap**: Show the grid, Any cell size, Let tools snap to it, See single pixels, Four kinds of grid
-20. **Write on your picture**: The Text tool, Three fonts, three keys, The Text bar, Size and color, Change the words later
+20. **Write on your picture**: The Text tool, Two fonts, two keys, The Text bar, Size and color, Change the words later
 21. **Your first game character, start to end**: Work in a small palette, Outline and color layers, Shade without spilling, Check your pixels, Export a PNG
 22. **Your first animation**: What a frame is, Start an animation, Add a frame, Step and play, Faster and slower
 23. **EXPORT, one window for all**: All formats together, Before and after, Pick what goes out, Square the pixels, Again with one key, Keep it as a preset
@@ -213,13 +213,13 @@ You will learn: Which file to download | Unpack and start | Make the window fit 
 Shows:
 - A still of the Releases page address: github.com/grymmjack/DRAW/releases
 - Three cards: `DRAW-win-x64.zip`, `DRAW-osx-x64.tar.gz`, `DRAW-lnx-x64.tar.gz`; unpack, keep the ASSETS folder beside the program, start it
-- A card for the Mac: if macOS blocks it, the one line from `INSTALL/MAC-USERS-README.md`
+- A card for the Mac: if macOS blocks it, the two commands from `INSTALL/MAC-USERS-README.md`
 - DRAW opens: it has picked a size for the screen by itself
 - `Ctrl+,` > DISPLAY > UI SCALE: everything larger, then back to auto
 - `Alt+Enter`: full screen and back
 - `Ctrl+N`, double-click the 64 x 64 tile, a few strokes with the Brush
-- `Ctrl+S`: name it, save as `.draw`; the file is a PNG that any viewer shows
-- `Alt+1`: the last file is open again
+- `Ctrl+S`: type the whole name, `first.draw`; without the `.draw` it becomes a `.png`. Inside, both are PNG files, and both keep the layers
+- Close DRAW and start it again; `Alt+1`: the last file is open again
 Result: DRAW runs at a good size and a first small picture is saved
 Needs: three title cards (web page and unpacking cannot be filmed inside DRAW)
 Next: A tour of the window | Brush, Dot and Freehand
@@ -235,7 +235,7 @@ Shows:
 - Under the toolbox: the Organizer (brush size, grid, symmetry) and the Drawer with its bins; at the edges the edit bar and the advanced bar
 - `F4`: the Preview window comes, `F4` again takes it away
 - `View > PANELS`: the list of all panels; COLOR MIXER is ticked and appears
-- The Color Mixer is dragged by its title to the right edge until it docks, then out again to float
+- The Color Mixer is dragged by its title to the right edge until it docks, out again to float, and back to the right edge, where it stays
 - `Tab` hides the toolbox, `Ctrl+L` the layers, `F11` everything; the same key brings it back
 - `?`: the list of all commands, `Esc`
 Result: the default window again, with the viewer's own panel docked at the right
@@ -285,10 +285,10 @@ Shows:
 - A fill that runs out through a gap: `Ctrl+Z`, close the gap with the Dot, fill again
 - TOLERANCE in Tool Options: a sky with slightly different blues is filled in one click at 20, back to 0
 - `I`, the pointer over the picture: the loupe shows the pixel, its color and hex value; click takes it, right-click takes it for the background
-- `Alt` + click does the same with any tool in hand
+- `Alt` + click does the same with a drawing tool in hand (Brush, Line, Fill ...); let go of `Alt` and the tool is back
 - `E`: erase; the checkerboard shows that there is nothing left, not white paint
 - With the Brush in hand, hold `E` and drag: it erases; let go of `E` and the Brush is back
-- `E` held and one click on a single-color area: the whole area is gone
+- `W`, the Magic Wand: hold `E` and click a single-color area: the whole area is gone. `Ctrl+D`, if a selection is still there
 - One bubble: every tool can erase, with the transparent swatch in the status bar; the next episodes show it
 - Hold `F` and click: the fill goes through all visible layers (one bubble, no more)
 - The house gets all its colors
@@ -307,9 +307,9 @@ Shows:
 - Paint with transparency: click the transparent swatch in the status bar (left of the two colors) and the LEFT button paints "nothing". That erases with ANY tool: a Brush stroke, a line, a filled circle, a fill
 - Right-click the same swatch: now the RIGHT button erases, and the left one keeps its color; draw with one, erase with the other. `Shift+Delete` does the same from the keyboard
 - Click any color in the strip and that button paints again
-- Click the foreground color in the status bar: the palette picker. Type `blue`: only blues stay large; `Enter`
-- The wheel over the strip scrolls it, `Shift` + wheel by 32
-- Right-click an empty place of the strip: chip size, rows, and the edge it stands on; EDGE > LEFT and back
+- Click the palette's name, press `C` until `$COLOR-32 (256)` is lit, `Enter`: a palette with names. Click the foreground color in the status bar: the palette picker. Type `blue`: only blues stay large; `Enter`
+- With these 256 colors the wheel over the strip scrolls it, `Shift` + wheel by 32 (a small palette is all in view, nothing to scroll)
+- Right-click one of the strip's scroll arrows (or an empty place of it): chip size, rows, and the edge it stands on; EDGE > LEFT and back
 - `?`, type `default colors`, `Enter`: white and black again
 - A ball is shaded with three greens picked from the strip
 Result: a shaded green ball with a hole erased through it
@@ -328,7 +328,7 @@ Shows:
 - `Z` tapped, a box dragged round an eye: it fills the window; right-click zooms out
 - `Ctrl+=` and `Ctrl+-`: step by step
 - `Ctrl+0`: 100 percent and centered; double middle-click: zoom and place reset
-- `#`: a border round the canvas
+- `#`: the thin border round the canvas goes away; `#` again brings it back
 - An eye is drawn at 1600 percent, then seen at 100
 Result: a detailed face; the last seconds go from one pixel to the whole picture
 Needs: a portrait sprite of 128 x 128 without its eyes
@@ -362,10 +362,10 @@ Shows:
 - FILL: pick a color; right-click it for see-through
 - PALETTE: turn the wheel over it to go through the palettes
 - # FRAMES 8 makes a sheet for an animation, # LAYERS 3 three layers
-- Tab SYSTEMS: click GAME BOY: 160 x 144, its four greens, an 8 x 8 grid; look at NES and C=64 MULTI
+- # FRAMES and # LAYERS back to 1. Tab SYSTEMS: look at NES and C=64 MULTI, then click GAME BOY: 160 x 144, its four greens, an 8 x 8 grid
 - Type grid in FIND: only the rows about the grid stay; clear it again
 - Type a name in the PRESET field, SAVE; it is a tile on the USER tab now; one named DEFAULT is what the window opens with
-- OK: a new Game Boy picture, zoomed to fit
+- OK: a new Game Boy picture, one layer, zoomed to fit
 - SHOW ON STARTUP at the top: whether this window greets you
 Result: A Game Boy canvas with its grid and four greens, and a preset of your own
 Needs: nothing (film with a clean list of presets)
@@ -376,14 +376,14 @@ Next: Save, open, never lose it|Paint by the rules of a machine|Your first anima
 Old: EP30, EP31   Manual: Ch. 10 "Save options", "The .draw Format", "DRAW asks first"
 You will learn: What a .draw file keeps|Save and Save As|Editing a PNG|Drop a file on DRAW|Recent files|DRAW asks first
 Shows:
-- A picture with four layers and a text; Ctrl+S, a name, SAVE: knight.draw
-- Close it with Ctrl+N: DRAW asks first when something is not saved: SAVE, DON'T SAVE or CANCEL
+- A picture with four layers and a text; Ctrl+S, type knight.draw with its ending (without it you get a .png), SAVE
+- One more stroke, then Ctrl+N: DRAW asks first when something is not saved: SAVE, DON'T SAVE or CANCEL; DON'T SAVE
 - Alt+1 opens the last file again: layers, text, palette, all there
 - A .draw file is a PNG inside: rename a copy to .png and any program shows the picture
 - Open a plain hero.png, add a layer, Ctrl+S: it is still a PNG for everybody, and DRAW finds the layers in it again
 - Open a .gif, Ctrl+S: the .gif stays as it was, a .draw is put beside it
 - File > FLATTEN & SAVE (Ctrl+Alt+Shift+S): one flat picture into the file you opened
-- Drag a PNG from the desktop onto the canvas: it floats, move it, Enter
+- Open the knight again (Alt+2 or Alt+3, look at FILE > the recent ones). Drag a PNG from the desktop onto the canvas: it floats, move it, Enter
 - Drop one on the Layers panel: a new layer; on the menu bar: a second DRAW window
 Result: The knight, closed and opened again with all its layers, wearing a dropped-in hat
 Needs: a four-layer knight picture with a name in a text layer, hero.png, a small .gif, hat.png
@@ -397,7 +397,7 @@ Shows:
 - M: drag a box; the moving outline is the selection.
 - Paint across it with a big brush: the paint stays inside.
 - Shift+drag adds a second box, Alt+drag takes a piece away, Shift+Alt+drag keeps only what both have.
-- Drag inside: the outline moves, the picture does not. The arrow keys move it 1 px, with Shift 10.
+- Ctrl+D, a new plain box. Drag inside: the outline moves, the picture does not. The arrow keys move it 1 px, with Shift 10. (Do it before you add or take away pieces.)
 - The toolbox's ellipse and freehand select; draw a loose lasso round a leaf.
 - Polygon select: click corner after corner, then click the first one again (or right-click) to close it.
 - Hold Space while you drag: the shape slides along.
@@ -414,10 +414,10 @@ Old: EP17 (part)   Manual: Ch. 5 "Copy, Cut, Paste & Clipboard Power"
 You will learn: Copy and paste|Onto its own layer|Into the same layer|Stamp copies|From other programs
 Shows:
 - Select a window of a house (M), Ctrl+C, Ctrl+V: it is on a new layer in the same place, with the Move tool in hand. Drag it.
-- Ctrl+Z once: the new layer is gone.
+- Ctrl+Z, pressed until the row in the Layers panel is gone: first the hold, then the move, then the new layer
 - Ctrl+Alt+V instead: the copy floats on the current layer. Drag it, Enter puts it down there.
 - Another one: hold Alt when you let go, and it stamps a copy and keeps floating: a row of windows. Enter ends it.
-- Ctrl+Alt+C copies the selection to a new layer in one go, Ctrl+Alt+X cuts it out to one: the door swings free of the wall.
+- M, a box round the door on the house's layer; Ctrl+Alt+X cuts it out to a layer of its own: the door swings free of the wall. (Ctrl+Alt+C does the same but leaves the wall as it is.)
 - Ctrl+Shift+C copies what you see, of all layers.
 - Ctrl+Shift+V brings in a picture copied in another program.
 - Delete clears the selection. Backspace fills it with FG, Shift+Backspace with BG.
@@ -467,12 +467,12 @@ Old: EP18   Manual: Ch. 6 "Quick Transforms"
 You will learn: Flip with one key|Turn by 90 degrees|Twice or half the size|Layer or selection|The whole canvas
 Shows:
 - Draw half a butterfly: one wing.
-- Ctrl+Alt+C on it, H (or Home): the wing is mirrored. Move it to the other side.
+- M, a box round the wing; Ctrl+Alt+C, H (or Home): the wing is mirrored. Move it to the other side.
 - End, or Ctrl+Shift+H: upside down.
 - > turns to the right by 90 degrees, < to the left.
 - PgUp: twice the size, every pixel becomes 2 x 2 and stays crisp. PgDn: half; detail is lost, so do it last.
 - Ctrl+Home only twice as wide, Ctrl+End only twice as high.
-- With a selection only that part changes; without one the layer; with several picked rows all of them.
+- With a selection only that part changes; without one the layer; with several picked rows all of them (show it with H).
 - IMAGE, FLIP CANVAS HORIZONTAL turns every layer at once: a quick look for what is crooked. Again: back.
 - With a custom brush in hand the same keys turn the brush.
 Result: a whole butterfly from one wing, and a page of four in different directions
@@ -484,14 +484,14 @@ Next: Transform, five ways to bend | Symmetry drawing | Custom brushes
 Old: EP20   Manual: Ch. 6 "Move Tool & Smart Guides"
 You will learn: Move a layer|Nudge by one pixel|Pick what you click|Stamp copies|Lines that help
 Shows:
-- V, drag: the current layer moves.
+- V, once (again while a layer is held turns it upside down); drag: the current layer moves.
 - Arrow keys: 1 px. With Shift: 10 px.
 - Shift+click a thing: its layer is picked, and you move it at once.
 - Hold Alt when you let go: a copy stays there. A fence from one post.
 - VIEW, SMART GUIDES: while you drag, a line shows when edges or centers meet another layer or the middle of the canvas.
 - EDIT, SNAPPING, SNAP SMART GUIDES: now it also jumps to these lines.
 - The snapping buttons at the bottom of the edit bar: ALL SNAPPING stops every kind for a moment and remembers which were on.
-- Enter puts it down; Esc puts it back where it was.
+- Let go and it stays there; Ctrl+Z takes a move back. Esc while the button is still down stops the drag. Enter lets go of the layer and gives you the Marquee tool
 Result: a game title screen: logo, hero and button, centered under each other, with a fence along the bottom
 Needs: a .draw, 160 x 120: logo, hero, button and one fence post, a layer each, out of place
 Next: Guides and rulers | Line up and spread layers | Copy, cut and paste
@@ -501,7 +501,7 @@ Next: Guides and rulers | Line up and spread layers | Copy, cut and paste
 Old: EP10   Manual: Ch. 3 "Palette Management", "Matching colors by hand in REMAP TO PALETTE"
 You will learn: 67 palettes inside | Palettes from Lospec | A palette from a picture | Recolor a whole picture | Your own match
 Shows:
-- Click the palette's name: the list; `G` jumps to GAMEBOY, the wheel scrolls, `Enter` loads PICO-8. The picture keeps its colors
+- Click the palette's name: the list; `G` jumps to GAMEBOY, `P` to PET and once more to PICO-8, `Enter` loads the lit one; the wheel scrolls. The picture keeps its colors
 - `Ctrl+Alt+R`: a random one, a few times
 - `PALETTE > LOAD FROM LOSPEC...`: type a name, click a result, its colors show; DOWNLOAD with USE IT RIGHT AWAY ticked
 - `PALETTE > CREATE FROM IMAGE...`: a picture, MAX COLORS 16, the palette shows before OK
@@ -524,7 +524,7 @@ Shows:
 - `;`: snap. Filled rectangles now fall into the cells
 - `/`: corner or center; a brush as large as the cell lands in the middle. `Ctrl+Shift+/` makes the grid as large as the brush
 - `Ctrl+Shift` held: free drawing for a moment
-- Zoom to 800 percent, `Shift+'`: a line round every pixel
+- Zoom to 800 percent: a line round every pixel, from 400 percent on by itself; `Shift+'` takes the lines away and brings them back
 - `Ctrl+'`: square, diagonal, isometric, hexagonal
 - `Edit > GRID CELL FILL`, then `F` and clicks: whole cells of the hexagonal grid
 Result: a small map of colored hexagon tiles
@@ -534,7 +534,7 @@ Next: An isometric cube | Snapping and clean angles | Tiles without seams
 ### 1.20 Write on your picture
 
 Old: EP22   Manual: Ch. 7 "Text Tool Basics"
-You will learn: The Text tool|Three fonts, three keys|The Text bar|Size and color|Change the words later
+You will learn: The Text tool|Two fonts, two keys|The Text bar|Size and color|Change the words later
 Shows:
 - Open the half-finished 160 x 120 title card (a night sky with a small ship) from the Needs line
 - Press T: the Text bar appears in its own row under the menu bar
@@ -563,7 +563,7 @@ Shows:
 - Click the lock on the COLOR row (Opacity Lock): paint a darker palette color along one side with a big brush. Nothing lands outside the figure
 - A lighter palette color on the side of the light. All colors are still PICO-8's: no blend mode has mixed new ones
 - HELP > PIXEL ART ANALYZER: the picture with its weak places marked; click a row, GO THERE (Enter), fix that pixel
-- Ctrl+S keeps the .draw with its layers; Alt+Shift+E opens EXPORT: PNG, enlarged 8 times, to show it to somebody
+- Ctrl+S, hero.draw: the picture with its layers. For a large one to show: IMAGE > RESIZE IMAGE WITH CONTENT..., X2 three times (128 x 128), OK; Alt+Shift+E, PNG, EXPORT; then Ctrl+Z, and it is small again
 Result: a finished 16 x 16 hero with outline, shade and light, and the same picture as a large PNG
 Needs: a pixel plan of the figure (as in episode 4's slime), with one stray pixel for the analyzer to find
 Next: Layers | Animate the hero | Put many sprites on one sheet
@@ -573,8 +573,8 @@ Next: Layers | Animate the hero | Put many sprites on one sheet
 Old: new   Manual: Ch. 28 "The ANIM menu"; SHORTCUTS "Animation"
 You will learn: What a frame is|Start an animation|Add a frame|Step and play|Faster and slower
 Shows:
-- File > NEW ANIMATION..., type 32x32 8 @10, Enter: eight empty frames side by side on one sheet, ten a second
-- The orange box is the frame you are in; Num 5 the next one, Num 4 the one before (no numpad: Alt+. and Alt+,)
+- File > NEW ANIMATION..., type 32x32 8 @10, Enter: eight empty frames on one sheet, three in a row, ten a second
+- The light blue box is the frame you are in; Num 5 the next one, Num 4 the one before (no numpad: Alt+. and Alt+,)
 - Num 0: the lightbox; the frames as a strip at the top, three of them big below
 - Frame 1: a ball with the filled Ellipse at the top; Num 5; frame 2: the ball a little lower; go on to the floor on frame 5 and up again
 - Num Enter plays it; Num Enter again stops
@@ -582,7 +582,7 @@ Shows:
 - PING plays it forward and back, FWD round and round
 - Num + adds a frame at the end, a copy of the last; DEL in the panel takes the current one away; Ctrl+Z brings it back
 - Num . shows it over the whole window; Esc goes back
-- Ctrl+S keeps the frames in the .draw file
+- Ctrl+S, ball.draw: the frames are kept in the file
 Result: A ball that bounces for ever
 Needs: nothing
 Next: See the frame before|One drawing that moves|Save it as a GIF
@@ -612,9 +612,9 @@ Next: Art for old computers|Every layer its own file|Save it as a GIF
 Old: EP43   Manual: Ch. 16 "Command Palette"; Ch. 1 "Menus"
 You will learn: Type instead of search | See the key for it | Menus by keyboard | Several switches at once
 Shows:
-- `?`: the command palette; type `flip`: every flip there is, with its key
+- `?`: the command palette; type `flip`: the flips for the canvas and for the brush, a key beside each that has one
 - Down, `Enter`: the picture is flipped
-- `gsp`: letters in the right order are enough
+- `fcv`: the first letters of the words are enough, Flip Canvas Vertical is on top
 - A command that has no key: `golden`, `Enter`: a four-color palette from the foreground color
 - `Help > CHEAT SHEET...`: all commands with their keys, to scroll through
 - `Alt` tapped: the menu bar; arrows, letters and `Enter` work in it
@@ -634,7 +634,7 @@ Shows:
 - Middle button drags the view; double-click it: back to the start
 - Hold E and draw: the eraser. Let go: the Brush again
 - Shift+right-click with Brush, Dot or Eraser: a straight line from the last point
-- ? opens the command palette: type "grid", Enter
+- ? opens the command palette: type "toggle grid", Enter
 - Opacity Lock and a huge brush: a sprite in a new color with one stroke
 - Hold Space while you drag a rectangle: it moves; let go and it grows again
 - A number box: type 320/3
