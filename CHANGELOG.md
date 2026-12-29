@@ -343,6 +343,9 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **HOLD `E` with no click leaves you on the Eraser** (manual Ch. 2). Held and clicked, it is the Eraser only for that long, as before.
 - **SAVE PROJECT AS opens in the folder you last saved to**, the same as SAVE AS for a picture. It used to open beside the .draw.
 - **macOS**: DRAW compiles again (a name in RIP SELECT was also Apple's).
+- **BALLDROP, a New Year's ball drop as a code layer** (`SAMPLES/CODE-LAYERS/BALLDROP.md`): countdown, ball, fireworks with a show script, drones that build any SVG logo, a soundtrack. Key CLOCK and it plays; `BALLDROP-DEMO.draw` is keyed already. It also runs on its own and counts down to the real midnight.
+- Fixed: a code layer with a large form lost its last values: DRAW hands over up to 255 now (was 128).
+- Fixed: a code layer running on its own with its form: buttons that set a value did nothing.
 
 ## 3.0.0
 
