@@ -343,7 +343,7 @@ module.exports = {
 };
 JS
         ( cd "$REPO_ROOT" && \
-          npx --yes md-to-pdf --config-file "$CONFIG_JS" "$COMBINED_MD" )
+          npx --yes md-to-pdf --config-file "$CONFIG_JS" "$COMBINED_MD" </dev/null ) # (it reads stdin when that is no terminal)
 
         # Hide the page footer on the cover pages (1-2) by overlaying a
         # small white rectangle. Chrome's footerTemplate renders on every

@@ -108,8 +108,6 @@ The single most important keystroke to remember on day one is `?` — that opens
   <img src="images/ch01-command-palette.png" alt="Chapter 1 - Command Palette" style="max-width: 3.5in; width: 65%; height: auto;" />
 </div>
 
-➡️ Next: [Chapter 2 — Core Drawing Fundamentals](02-drawing-fundamentals.md)
-
 ## Menus
 
 The menu bar's menus and every right-click menu look and work the same way.
@@ -123,3 +121,5 @@ The menu bar's menus and every right-click menu look and work the same way.
 **With the keyboard:** `Alt` opens the menu bar. `↑` `↓` move, `→` goes into a second menu and `←` comes back, `Enter` picks, `Esc` closes one step. **A letter** goes to the next row that starts with it. The keys work in right-click menus and in the palette list too.
 
 ![EDIT > SNAPPING open](images/ch01-menus.png)
+
+➡️ Next: [Chapter 2 — Core Drawing Fundamentals](02-drawing-fundamentals.md)
