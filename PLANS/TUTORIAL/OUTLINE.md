@@ -15,7 +15,7 @@ Film order: playlist 1 first, then the others in any order. Needed by an episode
 04. **Brush, Dot and Freehand**: Brush and Dot, Two colors at once, Size and shape, Straight lines, Clean curves, Your first sprite
 05. **Lines, rectangles, ellipses**: Lines at clean angles, Boxes and circles, Outline or filled, Draw from the center, Move it while drawing, Draw a small house
 06. **Fill, picker and eraser**: Fill an area, Find the leak, Take a color, Erase to nothing, Erase for a moment
-07. **Colors and the palette strip**: Two colors in hand, Swap them, Paint with nothing, Find a color by name, A bigger strip
+07. **Colors and the palette strip**: Two colors in hand, Swap them, Erase with any tool, Find a color by name, A bigger strip
 08. **Zoom and move around**: Zoom with the wheel, Move the picture, Jump to a size, Zoom to a spot, Back to the whole
 09. **Undo and the history**: Undo and redo, The list of steps, Jump back anywhere, Steps of one layer, While you type
 10. **Start a new picture**: The NEW IMAGE window, Sizes with one click, Old computers, Palette and background, Save your own setup, Find a setting
@@ -289,6 +289,7 @@ Shows:
 - `E`: erase; the checkerboard shows that there is nothing left, not white paint
 - With the Brush in hand, hold `E` and drag: it erases; let go of `E` and the Brush is back
 - `E` held and one click on a single-color area: the whole area is gone
+- One bubble: every tool can erase, with the transparent swatch in the status bar; the next episodes show it
 - Hold `F` and click: the fill goes through all visible layers (one bubble, no more)
 - The house gets all its colors
 Result: the house fully colored, on a transparent background
@@ -298,12 +299,14 @@ Next: Patterns, bands and tile fills | Any color you want | Spray and see-throug
 ### 1.07 Colors and the palette strip
 
 Old: EP08   Manual: Ch. 3 "Color Basics", "The palette picker"
-You will learn: Two colors in hand | Swap them | Paint with nothing | Find a color by name | A bigger strip
+You will learn: Two colors in hand | Swap them | Erase with any tool | Find a color by name | A bigger strip
 Shows:
 - The strip at the bottom: click = foreground, right-click = background; both show in the status bar
 - The left button paints with one, the right button with the other
 - `X` swaps them
-- The X chip in the status bar, clicked: the foreground is "nothing"; the Brush now erases, also a filled circle does. `Shift+Delete` does it for the background
+- Paint with transparency: click the transparent swatch in the status bar (left of the two colors) and the LEFT button paints "nothing". That erases with ANY tool: a Brush stroke, a line, a filled circle, a fill
+- Right-click the same swatch: now the RIGHT button erases, and the left one keeps its color; draw with one, erase with the other. `Shift+Delete` does the same from the keyboard
+- Click any color in the strip and that button paints again
 - Click the foreground color in the status bar: the palette picker. Type `blue`: only blues stay large; `Enter`
 - The wheel over the strip scrolls it, `Shift` + wheel by 32
 - Right-click an empty place of the strip: chip size, rows, and the edge it stands on; EDGE > LEFT and back
