@@ -1,0 +1,8 @@
+$CONSOLE:ONLY
+' The standard QB64 library guard (QB64_GJ_LIB, DRAW, many others).
+$IF FALSE = UNDEFINED AND TRUE = UNDEFINED THEN
+    $LET TRUE = TRUE
+    CONST FALSE = 0 : CONST TRUE = NOT FALSE
+$END IF
+_ECHO "ok"
+SYSTEM

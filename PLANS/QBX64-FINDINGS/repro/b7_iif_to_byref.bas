@@ -1,0 +1,6 @@
+$CONSOLE:ONLY
+SUB S (v AS INTEGER)
+    _ECHO STR$(v)
+END SUB
+S _IIF(1 = 1, 2, 3)
+SYSTEM
