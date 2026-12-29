@@ -405,6 +405,14 @@ class Film:
             time.sleep(.1)
         time.sleep(.8)
 
+    def save_as(self, path, gap=20):
+        """In SAVE AS: the name (or a whole path) typed. The first Enter takes it, the second one saves."""
+        self.file_window(); self.key('ctrl+a'); self.type(path, gap); time.sleep(.8); self.key('Return', 2, .9)
+        for _ in range(60):
+            if self._up('.flw', 'FLW 0'): return
+            time.sleep(.1)
+        raise SystemExit('film: SAVE AS is still open')
+
     def open_one(self, path):
         """A file of DRAW's own (SAMPLES/...): a copy of it, alone in a folder."""
         at = os.path.join(self.home, 'open-' + os.path.splitext(os.path.basename(path))[0].replace(' ', '-')); os.makedirs(at, exist_ok=True)

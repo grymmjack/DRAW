@@ -27,7 +27,7 @@ ART = """
 
 def apples():
     im = Image.new('RGBA', (128, 128)); g = ImageDraw.Draw(im)
-    for x in (4, 68): g.ellipse((x, 36, x + 55, 95), fill='#d03030'); g.line((x + 28, 38, x + 32, 24), fill='#603010', width=3); g.chord((x + 32, 20, x + 50, 34), 0, 360, fill='#30a030')
+    for x in (4, 68): g.ellipse((x, 36, x + 55, 95), fill='#c20000'); g.line((x + 28, 38, x + 32, 24), fill='#603010', width=3); g.chord((x + 32, 20, x + 50, 34), 0, 360, fill='#30a030')
     return im
 
 

@@ -53,7 +53,7 @@ def film(d):
     d.say('`Ctrl`+wheel over the band: faster, slower.', at=d.chip(4), box=LOW); d.move(d.chip(3)); d.hold('Control_L'); d.wheel(True, 4, .3); d.wait(2); d.wheel(False, 6, .3); d.wait(2); d.wheel(True, 2, .3); d.let_go('Control_L'); d.wait(.6)
     d.say('`Ctrl`+click: the other way round. Once more: back and forth.', at=d.chip(4), box=LOW); d.hold('Control_L'); d.click(d.chip(3)); d.wait(2.4); d.click(d.chip(3)); d.wait(2.6); d.click(d.chip(3)); d.let_go('Control_L'); d.wait(1)
     d.say('Only a color of the range runs. A mixed one, from a soft brush, stands still.', box=TOP, tail=False); d.wait(2.4)
-    d.say('To show it to others: FILE > COLOR CYCLING > EXPORT ANIMATED GIF OF THE CYCLE.', box=TOP, tail=False); d.menu('file', 'COLOR CYCLING', 'EXPORT ANIMATED GIF'); d.file_window(); d.key('ctrl+a'); d.type(d.home + '/ripples', 12); d.key('Return'); d.wait(2.4); d.key('Escape'); d.wait(.6)
+    d.say('To show it to others: FILE > COLOR CYCLING > EXPORT ANIMATED GIF OF THE CYCLE.', box=TOP, tail=False); d.menu('file', 'COLOR CYCLING', 'EXPORT ANIMATED GIF'); d.save_as(d.home + '/ripples.gif', 60); d.wait(2.4)
     for n, t in (('fire', 'More of them in SAMPLES > COLOR CYCLING: fire ...'), ('new-year', '... rockets over a city ...'), ('snake', '... and a snake. Each is **one** picture.')):
         with d.cut(): d.hush(); d.open_one(f'SAMPLES/COLOR CYCLING/{n}.draw'); d.fit(); d.move((1880, 1000)); d.key('shift+Tab'); d.wait(.6)
         d.say(t, box=TOP, tail=False); d.wait(4)
