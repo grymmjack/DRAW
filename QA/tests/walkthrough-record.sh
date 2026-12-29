@@ -39,6 +39,7 @@ wk_is "it records" "$W_ON $W_PAU $W_HELD" "1 0 0"
 key b; wait_for 0.3 "brush"
 drag $(( DX - 30 )) "$DY" $(( DX + 30 )) $(( DY + 10 )); wait_for 0.6 "a stroke"
 click "$DX" $(( DY + 30 )); wait_for 0.4 "a dab"; key ctrl+z; wait_for 0.4 "undone"
+key grave; wait_for 0.3 "the outline off"; key grave; wait_for 0.3 "and on"
 with_mods shift drag $(( DX - 30 )) $(( DY + 40 )) $(( DX + 30 )) $(( DY + 40 )); wait_for 0.4 "a straight line"
 scroll_up "$DX" "$DY"; wait_for 0.4 "zoomed in"; scroll_down "$DX" "$DY"; wait_for 0.4 "and out"
 ctrl_scroll_up "$DX" "$DY"; wait_for 0.4 "a larger brush"; ctrl_scroll_down "$DX" "$DY"; wait_for 0.4 "a smaller one"
@@ -69,6 +70,7 @@ python3 -I "$DRAW_ROOT/QA/fixtures/walk-look.py" "$W_PATH" "$WK_DIR/last.png" --
 info "$(grep -c '^IN' "$WK_DIR/look.txt") lines of input; $(grep -E '^(LEN|FRAMES|SIZE)' "$WK_DIR/look.txt" | tr '\n' ' ')"
 grep -qE '^LEN [1-9]' "$WK_DIR/look.txt" && pass "it ended well" || fail "it did not end well"
 wk_has() { grep -qE "^IN [0-9]+ $2" "$WK_DIR/look.txt" && pass "in it: $1" || fail "not in it: $1"; }
+wk_has "a command only the menu has a name for" "A 412\|BRUSH CURSORS"
 wk_has "the pointer" 'P [0-9]+ [0-9]+$'; wk_has "the button down" 'B 1$'; wk_has "the button up" 'B 0$'
 wk_has "the key B" 'K B$'; wk_has "Ctrl+Z" 'K Ctrl\+Z$'; wk_has "the picture was held" 'H 1$'; wk_has "... and went on" 'H 0$'; (( $(grep -cE '^IN [0-9]+ K B$' "$WK_DIR/look.txt") == 2 )) && pass "a key is in it once each time" || fail "the key B is in it more than once"
 wk_has "the wheel, up" 'W -1$'; wk_has "the wheel, down" 'W 1$'; wk_has "it zoomed" 'A 406\|'
