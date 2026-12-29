@@ -14,12 +14,15 @@ TYPE WLW_OBJ
 END TYPE
 TYPE CFG_OBJ
     WALK_BUBBLE_LOOK AS STRING
+    WALK_ZOOM AS STRING
 END TYPE
 CONST WLL_OLD = "OLD|1", WLL_OLD_ROUND = "OLD|2"
 DIM SHARED WLW AS WLW_OBJ, CFG AS CFG_OBJ
-DIM SHARED WLW_MS(1 TO 10) AS LONG, WLW_K(1 TO 10) AS INTEGER, WLW_A(1 TO 10) AS LONG, WLW_B(1 TO 10) AS LONG, FR(0 TO 9) AS LONG, FRN AS LONG
+DIM SHARED WLW_MS(1 TO 40) AS LONG, WLW_K(1 TO 40) AS INTEGER, WLW_A(1 TO 40) AS LONG, WLW_B(1 TO 40) AS LONG, FR(0 TO 9) AS LONG, FRN AS LONG, WLW_T(1 TO 40) AS STRING, HEAD AS STRING
 '$INCLUDE:'../../TOOLS/WALK-EDIT.BI'
-DIM n AS LONG, i AS LONG, t AS STRING, bad AS LONG
+'$INCLUDE:'../../TOOLS/WALK-ZOOM.BI'
+DIM n AS LONG, i AS LONG, t AS STRING, bad AS LONG, x AS DOUBLE, y AS DOUBLE
+CFG.WALK_ZOOM = WLZ_SET
 
 WLW.ms = 10000: FRN = 2: FR(0) = 0: FR(1) = 1000: WLW.n = 2: WLW_MS(1) = 1500: WLW_MS(2) = 7000
 WLV_plan 0, 0, 0
@@ -85,6 +88,76 @@ check "its numbers", STR$(WLE(1).bx) + STR$(WLE(1).py) + " " + WLE(1).look + STR
 WLE_remember: WLE_delete 1: check "deleted", STR$(WLE_N), " 2"
 IF WLE_undo% THEN check "Ctrl+Z", STR$(WLE_N) + WLE(1).txt, " 3Two" + CHR$(10) + "lines | and \n" ELSE check "Ctrl+Z", "none", ""
 
+' ----- the zoom (WALK-ZOOM), a picture of 1000 x 500 -----
+check "settings: cleaned", WLZ_clean$("off|9|0.75|x|99|always"), "OFF|5.0|0.8|0.0|15|ALWAYS"
+check "... none", WLZ_clean$(""), WLZ_SET
+WLW.ms = 60000: WLW.n = 0: feed 0, "C", 0, 0, "100 50 800 400"
+drag 10000, 300, 200, 12000, 400, 250 ' a stroke
+drag 13000, 380, 220, 13500, 420, 240 ' ... one near it, soon after
+drag 25000, 300, 200, 25100, 300, 200 ' two clicks: nothing
+drag 25500, 300, 200, 25600, 300, 200
+FOR i = 0 TO 2: drag 40000 + i * 500, 700, 300, 40050 + i * 500, 700, 300: NEXT i ' three clicks in one place
+drag 48000, 20, 20, 49000, 60, 40 ' outside of the canvas
+feed 50000, "O", 1, 0, "": drag 50100, 300, 200, 51000, 500, 300: feed 52000, "O", 0, 0, "" ' on a window over it
+WLZ_strokes
+check "strokes on the canvas", STR$(WLZ_STN), " 7"
+WLE_clear: WLE_AUTO = TRUE: replan
+check "a drawing, and three clicks", zooms$, "9000-15300 250 360,225;39000-42850 250 700,300;"
+WLZ_look 8999: check "before it: all", view$, "0 0 100"
+WLZ_look 12000: check "near", view$, "160 125 250"
+WLZ_look 15299: check "nearly out again", STR$(WLZ.k < 1.01), "-1"
+WLZ_look 9400: check "half way in: the way is even", STR$(CLNG(WLZ.k * 100)), " 158"
+' a wide drawing is seen as a whole
+WLW.n = 1: drag 10000, 200, 100, 12000, 700, 300: WLZ_strokes: replan
+check "a wide one: less near", zooms$, "9000-13800 160 450,200;"
+WLW.n = 1: drag 10000, 110, 60, 12000, 890, 440: WLZ_strokes: replan
+check "all of the canvas: none", zooms$, ""
+' far apart, soon after one another: across
+WLW.n = 1: drag 10000, 200, 100, 12000, 260, 140: drag 13000, 800, 300, 15000, 860, 340: WLZ_strokes: replan
+check "two places: they touch", zooms$, "9000-12000 250 230,120;12000-16800 250 830,320;"
+WLZ_look 12400: check "across, half way", view$, "315 120 250"
+WLZ_look 12000: check "... it begins where it was", view$, "30 20 250"
+' a bubble
+n = WLE_add&(WLE_BUBBLE, 11000, 1000): WLE(n).txt = "x": WLE(n).types = 3: WLE(n).px = 230: WLE(n).py = 120: WLE(n).bx = 240: WLE(n).by = 130
+replan: n = 1: check "a bubble in view: it stays near", zooms$, "9000-12000 250 230,120;12000-16800 250 830,320;"
+WLE(n).px = 800: replan: check "it points at what is not: out while it shows (what is left is too short)", zooms$, "12000-16800 250 830,320;"
+WLE_ZSET = "ON|2.5|0.2|1|4|NEEDED": replan: check "a short glide", zooms$, "9600-11000 250 230,120;12600-16200 250 830,320;"
+WLE_ZSET = "ON|2.5|0.8|1|4|STAY": replan: check "STAY", zooms$, "9000-12000 250 230,120;12000-16800 250 830,320;"
+WLE(n).px = 230: WLE_ZSET = "ON|2.5|0.2|1|4|ALWAYS": replan: check "ALWAYS OUT", zooms$, "9600-11000 250 230,120;12600-16200 250 830,320;"
+WLE(n).d = 4000: replan: check "it stays longer: the next one waits for it", zooms$, "9600-11000 250 230,120;15000-16200 250 830,320;"
+WLE_clear: WLE_AUTO = TRUE
+' by hand
+WLW.n = 1: drag 10000, 300, 200, 12000, 400, 250: drag 30000, 300, 200, 32000, 400, 250: WLZ_strokes: replan
+check "two", zooms$, "9000-13800 250 350,225;29000-33800 250 350,225;"
+WLE_SEL = 2: WLZ_own 2: WLE(2).zoom = 300: replan
+check "changed by hand: it stays and stays picked", zooms$ + STR$(WLE_SEL), "29000-33800 300 350,225*;9000-13800 250 350,225; 1"
+WLE(1).t = 40000: replan: check "moved: none comes back where it was", zooms$, "40000-44800 300 350,225*;9000-13800 250 350,225;"
+WLE(1).t = 12000: replan: check "over another one: that one makes room", zooms$, "12000-16800 300 350,225*;9000-12000 250 350,225;"
+t = WLE_text$: WLE_read t: check "kept as text and read again", WLE_text$, t
+check "its settings", STR$(WLE_AUTO) + WLE_OFF, "-129000 33800;"
+WLE_SEL = 2: WLZ_own 2: WLE_delete 2: replan: check "removed: gone for good", zooms$, "12000-16800 300 350,225*;"
+WLE_AUTO = FALSE: WLE_OFF = "": replan: check "none by themselves: the own one stays", zooms$, "12000-16800 300 350,225*;"
+n = WLZ_add&(14000, 600, 100): replan: check "a new one inside it: it ends there", zooms$, "12000-14000 300 350,225*;14000-16800 300 600,100*;"
+n = WLZ_add&(20000, 600, 100): replan: check "a new one", zooms$, "12000-14000 300 350,225*;14000-16800 300 600,100*;20000-24000 250 600,100*;"
+check "near an end: that one", STR$(WLZ_add&(23900, 1, 1)) + STR$(WLE_N), " 3 3"
+' cuts, pauses, the marked part
+n = WLE_add&(WLE_PAUSE, 21000, 5000): WLV_plan 0, 0, 0: check "a pause makes it longer", STR$(WLE(3).shown), " 9000"
+WLE_MARK = 22000: WLE_MARK_D = 1000: WLV_plan 0, TRUE, 0: WLZ_look 0: check "the marked part begins near", view$, "400 0 250"
+WLZ_look 999: check "... and ends so", view$, "400 0 250"
+WLE_clear: check "text without any: nothing about them", WLE_text$, "V 1" + CHR$(10)
+' opened: only a recording that knows of them gets them
+WLW.n = 1: drag 10000, 300, 200, 12000, 400, 250: KEPT = "": HEAD = "": WLE_open: check "an old recording", zooms$, ""
+HEAD = "ZOOM=1": WLE_open: check "a new one", zooms$, "9000-13800 250 350,225;"
+CFG.WALK_ZOOM = "OFF" + MID$(WLZ_SET, 3): WLE_open: check "OFF", zooms$, "": CFG.WALK_ZOOM = WLZ_SET
+' never over the edge, whatever it is
+bad = 0
+FOR i = 0 TO 400
+    n = 100 + i * 2: WLZ_rect WLZ, n, (i * 37) MOD 1000, (i * 91) MOD 500: x = WLZ.x + WLZ.w: y = WLZ.y + 500 / WLZ.k
+    IF WLZ.x < 0 _ORELSE WLZ.y < 0 _ORELSE x > 1000.001 _ORELSE y > 500.001 THEN bad = bad + 1
+NEXT i
+check "never over the picture's edge", STR$(bad), " 0"
+WLE_clear: WLW.ms = 10000: WLW.n = 2: WLW_MS(1) = 1500: WLW_MS(2) = 7000
+
 ' any mixture: the parts join, their length is the span, and play -> recording -> play comes back
 RANDOMIZE 5
 FOR i = 1 TO 400
@@ -128,13 +201,14 @@ FUNCTION plan$ ()
     plan$ = MID$(r, 2)
 END FUNCTION
 FUNCTION wlk_info& (what AS LONG)
-    IF what = 1 THEN wlk_info& = FRN ELSE wlk_info& = 1000
+    IF what = 1 THEN wlk_info& = FRN ELSE wlk_info& = _IIF(what = 6, 500, 1000)
 END FUNCTION
 FUNCTION wlk_frame_ms& (i AS LONG)
     wlk_frame_ms& = FR(i)
 END FUNCTION
 FUNCTION wlk_text$ (what AS LONG)
     IF what = 2 THEN wlk_text$ = KEPT
+    IF what = 0 THEN wlk_text$ = HEAD
 END FUNCTION
 FUNCTION wlk_keep& (path AS STRING, t AS STRING)
     IF LEN(path) THEN KEPT = LEFT$(t, LEN(t) - 1): wlk_keep& = 1
@@ -163,4 +237,27 @@ FUNCTION EXPL_item$ (lst AS STRING, i AS INTEGER)
         t = MID$(t, p + 1)
     NEXT n
 END FUNCTION
+SUB WLE_box (i AS LONG, ph AS LONG, w AS LONG, h AS LONG)
+    w = ph \ 5 + 0 * i: h = ph \ 10
+END SUB
+SUB feed (ms AS LONG, k AS STRING, a AS LONG, b AS LONG, t AS STRING)
+    WLW.n = WLW.n + 1: WLW_MS(WLW.n) = ms: WLW_K(WLW.n) = ASC(k): WLW_A(WLW.n) = a: WLW_B(WLW.n) = b: WLW_T(WLW.n) = t
+END SUB
+SUB drag (t AS LONG, x AS LONG, y AS LONG, e AS LONG, x1 AS LONG, y1 AS LONG)
+    feed t, "P", x, y, "": feed t, "B", 1, 0, "": IF x1 <> x THEN feed e, "P", x1, y1, ""
+    feed e, "B", 0, 0, ""
+END SUB
+SUB replan
+    WLV_plan 0, 0, 0: WLZ_auto: WLV_plan 0, 0, 0
+END SUB
+FUNCTION zooms$
+    DIM i AS LONG, r AS STRING
+    FOR i = 1 TO WLE_N: IF WLE(i).kind = WLE_ZOOM THEN r = r + _TOSTR$(WLE(i).t) + "-" + _TOSTR$(WLE(i).t + WLE(i).d) + STR$(WLE(i).zoom) + STR$(WLE(i).px) + "," + _TOSTR$(WLE(i).py) + _IIF(WLE(i).own, "*;", ";")
+    NEXT i
+    zooms$ = r
+END FUNCTION
+FUNCTION view$
+    view$ = _TOSTR$(CLNG(WLZ.x)) + STR$(CLNG(WLZ.y)) + STR$(CLNG(WLZ.k * 100))
+END FUNCTION
 '$INCLUDE:'../../TOOLS/WALK-EDIT.BM'
+'$INCLUDE:'../../TOOLS/WALK-ZOOM.BM'

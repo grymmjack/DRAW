@@ -5,7 +5,7 @@
 #   2. a sound longer than the video: cut to it and faded out; an .mp4 with one AAC track, as loud as the file
 #   3. a file that is no sound is refused
 #   4. a sound shorter than the video: the video keeps its length
-# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE ANTIALIAS=FALSE CANVAS_RECORDING=FALSE WALK_AREA=0 WALK_FPS=30 WALK_COUNTDOWN=0 WALK_LIVE=0 WALK_SHOW=15 WALK_VIDEO_FORMAT=0 WALK_VIDEO_SIZE=0 WALK_VIDEO_QUALITY=0 WALK_VIDEO_STILL=0
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE ANTIALIAS=FALSE CANVAS_RECORDING=FALSE WALK_AREA=0 WALK_FPS=30 WALK_COUNTDOWN=0 WALK_LIVE=0 WALK_ZOOM=OFF|2.5|0.8|1.0|4|NEEDED WALK_SHOW=15 WALK_VIDEO_FORMAT=0 WALK_VIDEO_SIZE=0 WALK_VIDEO_QUALITY=0 WALK_VIDEO_STILL=0
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 source "$DRAW_ROOT/QA/art-window-lib.sh"

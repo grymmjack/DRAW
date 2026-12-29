@@ -1,0 +1,296 @@
+$INCLUDEONCE
+' =============================================================================
+' TOOLS/WALK-ZOOM.BM - a walkthrough moves in on what is drawn (WLZ_). See WALK-ZOOM.BI.
+' =============================================================================
+
+' ----- the settings -----
+
+FUNCTION WLZ_clean$ (t AS STRING)
+    DIM b AS STRING
+    IF INSTR(t, "|") = 0 THEN WLZ_clean$ = WLZ_SET: EXIT FUNCTION
+    b = UCASE$(EXPL_item$(t, 6)): IF b <> "ALWAYS" _ANDALSO b <> "STAY" THEN b = "NEEDED"
+    WLZ_clean$ = _IIF(UCASE$(EXPL_item$(t, 1)) = "OFF", "OFF|", "ON|") + WLZ_tenth$(_MAX(15, _MIN(50, WLZ_tenths&(t, 2)))) + "|" + WLZ_tenth$(_MAX(0, _MIN(25, WLZ_tenths&(t, 3)))) + "|" + WLZ_tenth$(_MAX(0, _MIN(50, WLZ_tenths&(t, 4)))) + "|" + _TOSTR$(_MAX(1, _MIN(15, INT(VAL(EXPL_item$(t, 5)))))) + "|" + b
+END FUNCTION
+FUNCTION WLZ_tenths& (t AS STRING, i AS INTEGER)
+    WLZ_tenths& = CLNG(VAL(EXPL_item$(t, i)) * 10)
+END FUNCTION
+FUNCTION WLZ_tenth$ (n AS LONG)
+    WLZ_tenth$ = _TOSTR$(n \ 10) + "." + _TOSTR$(n MOD 10)
+END FUNCTION
+FUNCTION WLZ_glide& () ' ms
+    WLZ_glide& = WLZ_tenths&(WLE_ZSET, 3) * 100
+END FUNCTION
+
+' ----- what is drawn -----
+
+''
+' The strokes on the canvas, out of the lines of input (WALK.BI): a left or right button that went down there,
+' with no window, menu or panel over it ("O 1").
+SUB WLZ_strokes ()
+    DIM i AS LONG, x AS LONG, y AS LONG, was AS LONG, o AS LONG, cx AS LONG, cy AS LONG, cw AS LONG, ch AS LONG, isIn AS INTEGER, z AS WLZ_STROKE_OBJ
+    WLZ_STN = 0: cw = wlk_info&(5): ch = wlk_info&(6)
+    FOR i = 1 TO WLW.n
+        SELECT CASE CHR$(WLW_K(i))
+            CASE "C": cx = WALKO_word&(WLW_T(i), 1): cy = WALKO_word&(WLW_T(i), 2): cw = WALKO_word&(WLW_T(i), 3): ch = WALKO_word&(WLW_T(i), 4)
+            CASE "O": o = WLW_A(i)
+            CASE "P"
+                x = WLW_A(i): y = WLW_B(i)
+                IF isIn THEN z.x0 = _MAX(cx, _MIN(z.x0, x)): z.y0 = _MAX(cy, _MIN(z.y0, y)): z.x1 = _MIN(cx + cw - 1, _MAX(z.x1, x)): z.y1 = _MIN(cy + ch - 1, _MAX(z.y1, y))
+            CASE "B"
+                IF (WLW_A(i) AND 3) <> 0 _ANDALSO was = 0 _ANDALSO o = 0 _ANDALSO x >= cx _ANDALSO y >= cy _ANDALSO x < cx + cw _ANDALSO y < cy + ch THEN isIn = TRUE: z.t = WLW_MS(i): z.x0 = x: z.x1 = x: z.y0 = y: z.y1 = y
+                was = WLW_A(i) AND 3
+                IF was = 0 _ANDALSO isIn THEN isIn = FALSE: WLZ_stroke z, WLW_MS(i)
+        END SELECT
+    NEXT i
+    IF isIn THEN WLZ_stroke z, WLW.ms
+END SUB
+SUB WLZ_stroke (z AS WLZ_STROKE_OBJ, e AS LONG)
+    WLZ_STN = WLZ_STN + 1: IF WLZ_STN > UBOUND(WLZ_ST) THEN REDIM _PRESERVE WLZ_ST(1 TO WLZ_STN * 2) AS WLZ_STROKE_OBJ
+    z.e = _MAX(e, z.t): WLZ_ST(WLZ_STN) = z
+END SUB
+
+' ----- the blocks that are made by themselves -----
+
+''
+' They are made anew: the old ones go, what was made by hand stays before them in the list, WLE_SEL stays
+' on what was picked (0: it is gone). WLV_plan comes first (how long the bubbles are) and again afterwards.
+SUB WLZ_auto ()
+    DIM i AS LONG, j AS LONG, k AS LONG, n AS LONG, sel AS LONG, selT AS LONG, s AS WLZ_STROKE_OBJ, u AS WLZ_STROKE_OBJ, pw AS LONG, ph AS LONG, near AS DOUBLE, gl AS LONG, stay AS LONG, gap AS LONG, bub AS STRING, d AS INTEGER, pn AS LONG, first AS LONG, unit AS LONG, rw AS LONG, rh AS LONG
+    REDIM g(1 TO 8) AS WLZ_GROUP_OBJ, pa(1 TO 8) AS LONG, pb(1 TO 8) AS LONG
+    selT = -1
+    FOR i = 1 TO WLE_N
+        IF WLE(i).kind = WLE_ZOOM _ANDALSO WLE(i).own = 0 THEN
+            IF i = WLE_SEL THEN selT = WLE(i).t + WLE(i).d \ 2
+        ELSE
+            j = j + 1: IF i = WLE_SEL THEN sel = j
+            IF i <> j THEN WLE(j) = WLE(i)
+        END IF
+    NEXT i
+    WLE_N = j: WLE_SEL = sel: first = j + 1
+    pw = wlk_info&(5): ph = wlk_info&(6)
+    IF WLE_AUTO = 0 _ORELSE pw < 1 _ORELSE ph < 1 THEN EXIT SUB
+    near = _MAX(1.5, WLZ_tenths&(WLE_ZSET, 2) / 10): gl = WLZ_glide&: stay = WLZ_tenths&(WLE_ZSET, 4) * 100: gap = VAL(EXPL_item$(WLE_ZSET, 5)) * 1000: bub = EXPL_item$(WLE_ZSET, 6)
+    unit = 2 * WALKO_unit%(ph)
+    ' 1. strokes near in time and place are one
+    FOR i = 1 TO WLZ_STN
+        s = WLZ_ST(i): d = (s.x1 - s.x0 > unit _ORELSE s.y1 - s.y0 > unit)
+        IF n > 0 THEN
+            u = g(n).s: u.x0 = _MIN(u.x0, s.x0): u.y0 = _MIN(u.y0, s.y0): u.x1 = _MAX(u.x1, s.x1): u.y1 = _MAX(u.y1, s.y1): u.e = s.e
+            IF s.t - g(n).s.e < gap _ANDALSO u.x1 - u.x0 < pw / near * .8 _ANDALSO u.y1 - u.y0 < ph / near * .8 THEN g(n).s = u: g(n).n = g(n).n + 1: g(n).drags = g(n).drags - d: _CONTINUE
+            IF g(n).drags = 0 _ANDALSO g(n).n < 3 THEN n = n - 1 ' (one or two clicks are no drawing)
+        END IF
+        n = n + 1: IF n > UBOUND(g) THEN REDIM _PRESERVE g(1 TO n * 2) AS WLZ_GROUP_OBJ
+        g(n).s = s: g(n).n = 1: g(n).drags = -d
+    NEXT i
+    IF n > 0 THEN IF g(n).drags = 0 _ANDALSO g(n).n < 3 THEN n = n - 1
+    ' 2. from when to when, how near: all of the drawing is seen, with some room
+    FOR i = 1 TO n
+        rw = g(i).s.x1 - g(i).s.x0: rh = g(i).s.y1 - g(i).s.y0
+        g(i).zoom = INT(100 * _MIN(near, _MIN(pw * .8 / _MAX(1, rw), ph * .8 / _MAX(1, rh))))
+        g(i).a = _MAX(0, g(i).s.t - gl - 200): g(i).b = _MIN(WLW.ms, g(i).s.e + stay + gl)
+        IF i > 1 THEN IF g(i - 1).b > g(i).a THEN k = _MAX(g(i - 1).s.e, _MIN(g(i).a, g(i - 1).b)): g(i - 1).b = k: g(i).a = k ' (the next drawing begins before that: straight on to it)
+    NEXT i
+    ' 3. less where a bubble needs the whole picture, where one made by hand is, where one was removed
+    FOR i = 1 TO n
+        IF g(i).zoom < 125 _ORELSE WLE_N > WLE_MAX - 100 THEN _CONTINUE
+        pn = 1: pa(1) = g(i).a: pb(1) = g(i).b
+        FOR j = 1 TO first - 1
+            IF WLE(j).kind = WLE_BUBBLE _ANDALSO bub <> "STAY" THEN
+                IF bub = "ALWAYS" THEN d = FALSE ELSE d = WLZ_shows%(j, g(i).zoom, (g(i).s.x0 + g(i).s.x1) / 2, (g(i).s.y0 + g(i).s.y1) / 2)
+                IF d = 0 THEN WLZ_split pa(), pb(), pn, WLE(j).t, WLE(j).t + _MAX(1, WLE(j).shown - WLE_waits&(j)) ' (the wait stands before the second one: it is over then)
+            END IF
+            IF WLE(j).kind = WLE_ZOOM THEN WLZ_split pa(), pb(), pn, WLE(j).t, WLE(j).t + WLE(j).d
+        NEXT j
+        FOR j = 1 TO pn
+            IF pb(j) - pa(j) > 2 * gl + 700 _ANDALSO WLZ_is_off%((pa(j) + pb(j)) \ 2) = 0 THEN
+                k = WLE_add&(WLE_ZOOM, pa(j), pb(j) - pa(j)): IF k = 0 THEN EXIT FOR
+                WLE(k).zoom = g(i).zoom: WLE(k).px = (g(i).s.x0 + g(i).s.x1) \ 2: WLE(k).py = (g(i).s.y0 + g(i).s.y1) \ 2
+            END IF
+        NEXT j
+    NEXT i
+    ' 4. not out for a moment only: the next one is near, and no bubble stands between
+    FOR i = first TO WLE_N
+        k = WLZ_next&(i): IF k = 0 THEN _CONTINUE
+        n = WLE(k).t - WLE(i).t - WLE(i).d: IF n <= 0 _ORELSE n >= 1500 THEN _CONTINUE
+        FOR j = 1 TO first - 1: IF WLE(j).kind = WLE_BUBBLE _ANDALSO WLE(j).t >= WLE(i).t + WLE(i).d _ANDALSO WLE(j).t <= WLE(k).t THEN n = 0
+        NEXT j
+        WLE(i).d = WLE(i).d + n
+    NEXT i
+    IF selT >= 0 THEN
+        FOR i = first TO WLE_N: IF WLE(i).t <= selT _ANDALSO WLE(i).t + WLE(i).d > selT THEN WLE_SEL = i
+        NEXT i
+    END IF
+END SUB
+
+''
+' The parts pa to pb without a to b.
+SUB WLZ_split (pa() AS LONG, pb() AS LONG, pn AS LONG, a AS LONG, b AS LONG)
+    DIM i AS LONG, n AS LONG
+    n = pn
+    FOR i = 1 TO n
+        IF b <= pa(i) _ORELSE a >= pb(i) THEN _CONTINUE
+        IF b < pb(i) THEN
+            pn = pn + 1: IF pn > UBOUND(pa) THEN REDIM _PRESERVE pa(1 TO pn * 2) AS LONG, pb(1 TO pn * 2) AS LONG
+            pa(pn) = b: pb(pn) = pb(i)
+        END IF
+        pb(i) = _MAX(pa(i), a) ' (nothing of it: 0 ms)
+    NEXT i
+END SUB
+
+''
+' Is bubble i, and what it points at, in view when it is near like this?
+FUNCTION WLZ_shows% (i AS LONG, zoom AS LONG, cx AS LONG, cy AS LONG)
+    DIM r AS WLZ_VIEW_OBJ, w AS LONG, h AS LONG, x AS DOUBLE, y AS DOUBLE, pw AS LONG, ph AS LONG
+    pw = wlk_info&(5): ph = wlk_info&(6)
+    WLZ_rect r, zoom, cx, cy: WLE_box i, ph, w, h
+    x = (WLE(i).px - r.x) * r.k: y = (WLE(i).py - r.y) * r.k: IF x < 0 _ORELSE y < 0 _ORELSE x > pw _ORELSE y > ph THEN EXIT FUNCTION
+    x = (WLE(i).bx - r.x) * r.k: y = (WLE(i).by - r.y) * r.k
+    WLZ_shows% = (x >= 0 _ANDALSO y >= 0 _ANDALSO x + w <= pw _ANDALSO y + h <= ph)
+END FUNCTION
+
+FUNCTION WLZ_is_off% (t AS LONG)
+    DIM i AS LONG, j AS LONG, w AS STRING
+    i = 1
+    DO
+        j = INSTR(i, WLE_OFF, ";"): IF j = 0 THEN EXIT FUNCTION
+        w = MID$(WLE_OFF, i, j - i): i = j + 1
+        IF t >= WALKO_word&(w, 1) _ANDALSO t < WALKO_word&(w, 2) THEN WLZ_is_off% = TRUE: EXIT FUNCTION
+    LOOP
+END FUNCTION
+
+''
+' Block i is changed or removed by hand: from now on nothing makes another one there.
+SUB WLZ_own (i AS LONG)
+    IF WLE(i).kind <> WLE_ZOOM _ORELSE WLE(i).own <> 0 THEN EXIT SUB
+    WLE(i).own = TRUE: WLE_OFF = WLE_OFF + _TOSTR$(WLE(i).t) + " " + _TOSTR$(WLE(i).t + WLE(i).d) + ";"
+END SUB
+
+''
+' The block after block i (0: the first of all) in time, 0 = none. The one at t of the recording, 0 = none.
+FUNCTION WLZ_next& (i AS LONG)
+    DIM j AS LONG, r AS LONG
+    FOR j = 1 TO WLE_N
+        IF WLE(j).kind = WLE_ZOOM _ANDALSO j <> i THEN
+            IF i = 0 THEN
+                IF r = 0 THEN r = j ELSE IF WLE(j).t < WLE(r).t THEN r = j
+            ELSEIF WLE(j).t >= WLE(i).t THEN
+                IF r = 0 THEN r = j ELSE IF WLE(j).t < WLE(r).t THEN r = j
+            END IF
+        END IF
+    NEXT j
+    WLZ_next& = r
+END FUNCTION
+FUNCTION WLZ_at& (t AS LONG)
+    DIM j AS LONG
+    FOR j = 1 TO WLE_N
+        IF WLE(j).kind = WLE_ZOOM _ANDALSO WLE(j).t <= t _ANDALSO WLE(j).t + WLE(j).d > t THEN WLZ_at& = j: EXIT FUNCTION
+    NEXT j
+END FUNCTION
+
+''
+' How far block i can go: lo to hi, its neighbours made by hand (the others make room).
+SUB WLZ_room (i AS LONG, lo AS LONG, hi AS LONG)
+    DIM j AS LONG
+    lo = 0: hi = WLW.ms
+    FOR j = 1 TO WLE_N
+        IF WLE(j).kind = WLE_ZOOM _ANDALSO WLE(j).own <> 0 _ANDALSO j <> i THEN IF WLE(j).t < WLE(i).t THEN lo = _MAX(lo, WLE(j).t + WLE(j).d) ELSE hi = _MIN(hi, WLE(j).t)
+    NEXT j
+END SUB
+
+''
+' A new one at t of the recording round x y; = its number. In a block already: that one ends here and the new
+' one goes on (a pan) - near its ends it is picked instead. 0 = no room.
+FUNCTION WLZ_add& (t AS LONG, x AS LONG, y AS LONG)
+    DIM j AS LONG, a AS LONG, b AS LONG, z AS LONG, n AS LONG
+    z = WLZ_tenths&(WLE_ZSET, 2) * 10: j = WLZ_at&(t): a = t
+    IF j THEN
+        b = WLE(j).t + WLE(j).d
+        IF t - WLE(j).t < WLZ_SHORT _ORELSE b - t < WLZ_SHORT THEN WLZ_add& = j: EXIT FUNCTION
+        WLZ_own j: WLE(j).d = t - WLE(j).t: z = WLE(j).zoom
+    ELSE
+        IF WLW.ms - a < WLZ_SHORT THEN a = _MAX(0, WLW.ms - 4000)
+        b = _MIN(WLW.ms, a + 4000)
+        FOR j = 1 TO WLE_N
+            IF WLE(j).kind = WLE_ZOOM THEN
+                IF WLE(j).t <= t THEN a = _MAX(a, WLE(j).t + WLE(j).d) ELSE b = _MIN(b, WLE(j).t)
+            END IF
+        NEXT j
+        IF b - a < WLZ_SHORT THEN EXIT FUNCTION
+    END IF
+    n = WLE_add&(WLE_ZOOM, a, b - a): IF n = 0 THEN EXIT FUNCTION
+    WLE(n).zoom = z: WLE(n).px = x: WLE(n).py = y: WLE(n).own = TRUE: WLZ_add& = n
+END FUNCTION
+
+' ----- the view -----
+
+''
+' What is seen zoom / 100 times as near round cx cy: never over the picture's edge.
+SUB WLZ_rect (r AS WLZ_VIEW_OBJ, zoom AS LONG, cx AS LONG, cy AS LONG)
+    DIM pw AS LONG, ph AS LONG, h AS DOUBLE
+    pw = _MAX(1, wlk_info&(5)): ph = _MAX(1, wlk_info&(6))
+    r.k = _MAX(100, zoom) / 100: r.w = pw / r.k: h = ph / r.k
+    r.x = _MAX(0, _MIN(pw - r.w, cx - r.w / 2)): r.y = _MAX(0, _MIN(ph - h, cy - h / 2)): r.isNear = (zoom > 100)
+END SUB
+SUB WLZ_all () ' all of the picture
+    WLZ_rect WLZ, 100, 0, 0
+END SUB
+
+''
+' From p to q, f 0 - 1 of the way: slow at both ends, as fast near as far.
+SUB WLZ_mix (p AS WLZ_VIEW_OBJ, q AS WLZ_VIEW_OBJ, f AS DOUBLE, r AS WLZ_VIEW_OBJ)
+    DIM e AS DOUBLE, m AS DOUBLE, z AS WLZ_VIEW_OBJ
+    e = _MAX(0, _MIN(1, f)): e = e * e * (3 - 2 * e)
+    z.w = p.w * (q.w / p.w) ^ e: m = e: IF ABS(q.w - p.w) >= 1 THEN m = (z.w - p.w) / (q.w - p.w)
+    z.x = p.x + (q.x - p.x) * m: z.y = p.y + (q.y - p.y) * m
+    z.k = p.w * p.k / z.w: z.isNear = (z.k > 1.0005)
+    r = z
+END SUB
+
+''
+' WLZ = what is seen at v ms of the play (WLV_plan was there).
+SUB WLZ_look (v AS LONG)
+    DIM i AS LONG, b AS LONG, p AS LONG, q AS LONG, g AS LONG, e AS LONG, r AS WLZ_VIEW_OBJ, o AS WLZ_VIEW_OBJ
+    WLZ_all
+    FOR i = 1 TO WLE_N
+        IF WLE(i).kind = WLE_ZOOM _ANDALSO v >= WLE(i).v _ANDALSO v < WLE(i).v + WLE(i).shown THEN b = i
+    NEXT i
+    IF b = 0 THEN EXIT SUB
+    e = WLE(b).v + WLE(b).shown
+    FOR i = 1 TO WLE_N
+        IF WLE(i).kind = WLE_ZOOM _ANDALSO i <> b _ANDALSO WLE(i).shown > 0 THEN
+            IF ABS(WLE(i).v + WLE(i).shown - WLE(b).v) < 30 THEN p = i
+            IF ABS(WLE(i).v - e) < 30 THEN q = i
+        END IF
+    NEXT i
+    g = _MIN(WLZ_glide&, WLE(b).shown \ 2): o = WLZ
+    WLZ_rect r, WLE(b).zoom, WLE(b).px, WLE(b).py: WLZ = r
+    IF g < 1 THEN EXIT SUB
+    IF v < WLE(b).v + g THEN
+        IF p THEN WLZ_rect o, WLE(p).zoom, WLE(p).px, WLE(p).py
+        WLZ_mix o, r, (v - WLE(b).v) / g, WLZ
+    ELSEIF q = 0 _ANDALSO v > e - g THEN
+        WLZ_mix r, o, (v - e + g) / g, WLZ
+    END IF
+END SUB
+
+''
+' px of the recorded picture -> px of what is seen, and back.
+FUNCTION WLZ_x& (x AS LONG)
+    WLZ_x& = CLNG((x - WLZ.x) * WLZ.k)
+END FUNCTION
+FUNCTION WLZ_y& (y AS LONG)
+    WLZ_y& = CLNG((y - WLZ.y) * WLZ.k)
+END FUNCTION
+FUNCTION WLZ_px& (x AS LONG)
+    WLZ_px& = CLNG(WLZ.x + x / WLZ.k)
+END FUNCTION
+FUNCTION WLZ_py& (y AS LONG)
+    WLZ_py& = CLNG(WLZ.y + y / WLZ.k)
+END FUNCTION
+
+''
+' Where bubble i, w x h px, stands in what is seen: beside the same thing, as large as ever, and whole.
+SUB WLZ_bubble (i AS LONG, w AS LONG, h AS LONG, x AS LONG, y AS LONG)
+    x = WLE(i).bx: y = WLE(i).by: IF WLZ.isNear = 0 THEN EXIT SUB
+    x = _MAX(0, _MIN(wlk_info&(5) - w, WLZ_x&(x))): y = _MAX(0, _MIN(wlk_info&(6) - h, WLZ_y&(y)))
+END SUB

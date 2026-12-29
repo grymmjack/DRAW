@@ -19,6 +19,7 @@ TYPE WALKO_OBJ
     x      AS LONG    ' the pointer (px of the picture); onIt = it was there at all
     y      AS LONG
     onIt   AS INTEGER
+    cur    AS INTEGER ' how it looks: 0 the arrow, -1 not at all, -2 for text, -3 a cross, else WALKO_CUR(cur)
     b      AS INTEGER ' buttons held
     pen    AS INTEGER ' pressure 0-1000; hasPen = a pen was used
     hasPen AS INTEGER
@@ -51,3 +52,11 @@ TYPE WALKO_BOX_OBJ
     y    AS LONG
 END TYPE
 DIM SHARED WALKO AS WALKO_BOX_OBJ
+CONST WALKO_CURS = 80
+TYPE WALKO_CUR_OBJ ' DRAW's own cursors, as the recording has them: image, hot spot, shown k times as large
+    img AS LONG
+    hx  AS INTEGER
+    hy  AS INTEGER
+    k   AS INTEGER
+END TYPE
+DIM SHARED WALKO_CUR(1 TO WALKO_CURS) AS WALKO_CUR_OBJ

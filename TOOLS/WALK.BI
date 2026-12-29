@@ -17,6 +17,10 @@ $INCLUDEONCE
 '   A id|name   a command ran, or a tool was picked in the toolbox (id 0)
 '   Z x y w h   the part of the window that is recorded, when it changes
 '   C x y w h   the canvas between the panels, in the recorded picture
+'   J n         the pointer's look: 0 arrow, -1 none, -2 for text, -3 a cross, else picture n
+'   I n w h hx hy k RUNS   that picture, before it is used first: hot spot hx hy, shown k times as large; a run = 2 hex
+'               digits how many, RRGGBBAA
+'   O 1 / O 0   the button that goes down next does so on a window, a menu or a panel / on the canvas
 '   N x y       a speech bubble was dropped here (its words: TOOLS/WALK-EDIT)
 ' Privacy: while OPEN / SAVE is up nothing is taken (CFG.WALK_HOLD_FILES), and a letter that is typed
 ' somewhere is not kept at all unless CFG.WALK_ALL_KEYS (WALK_key_shows%).
@@ -38,6 +42,7 @@ DECLARE LIBRARY "../native/walk_rec"
     FUNCTION wlk_frame_ms& (BYVAL i AS LONG)
     FUNCTION wlk_seek& (BYVAL ms AS LONG)
     SUB wlk_pic (BYVAL px AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG)
+    SUB wlk_view (BYVAL dst AS _OFFSET, BYVAL dw AS LONG, BYVAL dh AS LONG, BYVAL src AS _OFFSET, BYVAL sw AS LONG, BYVAL sh AS LONG, BYVAL x AS DOUBLE, BYVAL y AS DOUBLE, BYVAL w AS DOUBLE, BYVAL h AS DOUBLE)
     SUB wlk_shrink (BYVAL dst AS _OFFSET, BYVAL dw AS LONG, BYVAL dh AS LONG, BYVAL src AS _OFFSET, BYVAL sw AS LONG, BYVAL cw AS LONG, BYVAL ch AS LONG)
     FUNCTION wlk_keep& (path AS STRING, t AS STRING)
 END DECLARE
@@ -68,6 +73,9 @@ TYPE WALK_OBJ
     mx     AS LONG    ' what was noted last
     my     AS LONG
     mb     AS INTEGER
+    cur    AS INTEGER ' the pointer's look noted last (the J lines), the pictures kept so far ("5;12;")
+    curs   AS STRING
+    onUi   AS INTEGER ' TRUE: the last press was on a window, menu or panel (the O lines)
     mods   AS INTEGER
     pen    AS INTEGER
     strip  AS LONG    ' image: the controls

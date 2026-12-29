@@ -16,12 +16,15 @@ $INCLUDEONCE
 '   P t d                                       a pause
 '   C t d    F t d speed                        d ms of the recording cut out / played faster
 '   M t d                                       the marked part
+'   Z t d zoom x y own                          the picture nearer: zoom / 100 times, x y in the middle; own 0 = made by itself
+'   A ON|...   O a b                            ... its settings, a to b where none is made by itself (WALK-ZOOM.BI)
 ' While recording a bubble is only a line of input, "N x y": its words come later.
 ' =============================================================================
 CONST WLE_BUBBLE = 1 ' WLE_OBJ.kind
 CONST WLE_PAUSE = 2
 CONST WLE_CUT = 3
 CONST WLE_FAST = 4
+CONST WLE_ZOOM = 5
 CONST WLE_MAX = 500
 
 TYPE WLE_OBJ
@@ -36,6 +39,8 @@ TYPE WLE_OBJ
     bx    AS LONG
     by    AS LONG
     speed AS INTEGER
+    zoom  AS INTEGER ' a zoom: 250 = 2.5 times as near; own: TRUE = made or changed by hand
+    own   AS INTEGER
     txt   AS STRING
     v     AS LONG    ' when it begins in the play, how long it shows there (WLV_plan)
     shown AS LONG

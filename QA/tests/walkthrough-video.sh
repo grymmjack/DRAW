@@ -8,7 +8,7 @@
 #      before: ABOUT how large and how long (WLV_try%), near what it becomes; nothing of the try is left
 #   5. the choices are remembered, RESET; CLOSE goes back to the player
 # Dump <dump>.artw: ARTWX state  ms of the video  parts of the plan  who makes it (1 ffmpeg, 2 the system, 3 DRAW)
-# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE ANTIALIAS=FALSE CANVAS_RECORDING=FALSE WALK_AREA=0 WALK_FPS=30 WALK_COUNTDOWN=0 WALK_LIVE=0 WALK_SHOW=15 WALK_VIDEO_FORMAT=0 WALK_VIDEO_SIZE=1 WALK_VIDEO_QUALITY=1 WALK_VIDEO_STILL=1
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE ANTIALIAS=FALSE CANVAS_RECORDING=FALSE WALK_AREA=0 WALK_FPS=30 WALK_COUNTDOWN=0 WALK_LIVE=0 WALK_ZOOM=OFF|2.5|0.8|1.0|4|NEEDED WALK_SHOW=15 WALK_VIDEO_FORMAT=0 WALK_VIDEO_SIZE=1 WALK_VIDEO_QUALITY=1 WALK_VIDEO_STILL=1
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 source "$DRAW_ROOT/QA/art-window-lib.sh"
@@ -59,7 +59,7 @@ else
     [[ "$about" =~ ^ABOUT\ [0-9.]+\ (B|KB|MB)\.\ ABOUT\ .*SECONDS?\ TO\ MAKE$ ]] && pass "before: $about" || fail "no estimate: $about"
     [[ -z "$(/usr/bin/find "$XDG_CACHE_HOME" -name 'walk-try*' 2>/dev/null)" ]] && pass "nothing of the try is left" || fail "left: $(/usr/bin/find "$XDG_CACHE_HOME" -name 'walk-try*')"
     aw_click OK; wait_for 0.8 "the save dialog"; aw_save_as "$WV/v.mp4"; wv_done && pass "$(aw_s 1), $(aw_s 2)"
-    est="$(awk '{print $2 * ($3 ~ /^MB/ ? 1048576 : $3 ~ /^KB/ ? 1024 : 1)}' <<< "$about")"; real="$(stat -c %s "$WV/v.mp4" 2>/dev/null || stat -f %z "$WV/v.mp4")"
+    est="$(awk '{print $2 * ($3 ~ /^MB/ ? 1048576 : $3 ~ /^KB/ ? 1024 : 1)}' <<< "$about")"; real="$(wc -c < "$WV/v.mp4" | tr -d " ")"
     awk -v e="$est" -v r="$real" 'BEGIN{exit !(e > r / 2 && e < r * 2)}' && pass "the estimate: $est of $real bytes" || fail "the estimate: $est, it became $real bytes"
     snap_region 0 0 "$VP_W" "$VP_H" "video-saved"
     [[ "$(head -c 8 "$WV/v.mp4" | tail -c 4)" == ftyp ]] && pass "an .mp4" || fail "no .mp4: $(/bin/ls -l "$WV")"
@@ -92,12 +92,13 @@ info "--- 4. PNG frames"
 aw_click FORMAT_3; aw_click STILL_2; wv_x; n=$(( V_MS * 30 / 1000 )); mkdir "$WV/p"
 pick_folder() { aw_click OK; wait_for 0.8 "the folder dialog"; key ctrl+l; wait_for 0.4 "the path field"; type_text "$1"; key Return; wait_for 0.8 "in it"; key Return; }
 is "only the bar, unless asked" "$(aw_v SHOWIT)" 0; aw_click SHOWIT
+aw_click STILL_0 # (all of the waiting: the Mac is done with the short one before STOP is pressed)
 pick_folder "$WV/p"; wait_for 0.3 "begun"; aw_read; is "it works" "$(aw_v WORKING)" 1; is "SHOW THE PICTURE is on" "$(aw_v SHOWIT)" -1
 aw_box PICT; px=$BX; py=$BY; pw=$BW; ph=$BH; (( pw > 100 && ph > 60 )) && pass "the picture has $pw x $ph" || fail "no picture: $px $py $pw $ph"
 screenshot "video-picture"; snap_region "$px" "$py" "$pw" "$ph" "video-with-picture"; a="$SNAP_RESULT"; aw_click SHOWIT; wait_for 0.6 "only the bar"; snap_region "$px" "$py" "$pw" "$ph" "video-bar-only"; assert_regions_differ "$a" "$SNAP_RESULT" "the picture goes, the choices are back"; aw_read
 is "it works on" "$(aw_v WORKING)" 1; aw_click CANCEL; wait_for 0.4 "stopped"; aw_read
 is "STOP: back to the choices" "$(aw_v WORKING) $AW_ID" "0 SAVE_VIDEO"; is "and nothing is left" "$(/bin/ls "$WV/p" | wc -l | tr -d ' ')" 0
-pick_folder "$WV/p"; wv_done; got="$(/bin/ls "$WV/p"/*/*.png 2>/dev/null | wc -l | tr -d ' ')"
+aw_click STILL_2; pick_folder "$WV/p"; wv_done; got="$(/bin/ls "$WV/p"/*/*.png 2>/dev/null | wc -l | tr -d ' ')"
 (( got >= n - 1 && got <= n + 1 )) && pass "$got files" || fail "$got files, not $n"
 [[ "$(/bin/ls "$WV/p"/*/ | head -1)" == 00001.png ]] && pass "the first is 00001.png" || fail "the first is not 00001.png"
 

@@ -2,7 +2,7 @@
 # =============================================================================
 # walkthrough-video-none.sh - QA test: SAVE VIDEO on a computer without ffmpeg (WALK_FFMPEG=NONE)
 #   Linux: only PNG FRAMES, and it says why; Windows / macOS: MP4 by the system's own encoder, WEBM + GIF greyed
-# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE CANVAS_RECORDING=FALSE WALK_AREA=0 WALK_FPS=30 WALK_COUNTDOWN=0 WALK_LIVE=0 WALK_FFMPEG=NONE WALK_VIDEO_FORMAT=0 WALK_VIDEO_SIZE=0 WALK_VIDEO_STILL=1
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE CANVAS_RECORDING=FALSE WALK_AREA=0 WALK_FPS=30 WALK_COUNTDOWN=0 WALK_LIVE=0 WALK_ZOOM=OFF|2.5|0.8|1.0|4|NEEDED WALK_FFMPEG=NONE WALK_VIDEO_FORMAT=0 WALK_VIDEO_SIZE=0 WALK_VIDEO_STILL=1
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 source "$DRAW_ROOT/QA/art-window-lib.sh"

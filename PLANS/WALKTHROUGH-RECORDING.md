@@ -118,3 +118,11 @@ get soft there. Next: fonts, colors, lines and smooth edges of the bubbles and b
 (`CFG.WALK_BUBBLE_LOOK$`); the keys' boxes, ring and pen bar `CFG.WALK_KEYS_LOOK$`; own styles in `<data>/WALKTHROUGH-STYLES/*.look`.
 Drawn by `native/walk_box.h` (distances to a shape: smooth = how much of the pixel it covers, sharp = dots on the box's own grid).
 Later: bold / colored words inside a bubble.
+
+## Zooms (Rick's seven answers, 2026-12-28; mockup: https://claude.ai/artifact/4Q9uSitFtnzU2n7djGs6Vw)
+
+One row ZOOM; by themselves for new recordings, a button for old ones; from strokes and three clicks or more in one place; at a bubble
+out only when its box or its point is not in view; bubbles and keys keep their size on top; the view stands still round the whole
+drawing; a ZOOM tab beside OPTIONS and LOOK. ON, 2.5 x, glide 0.8 s, stays 1 s, together 4 s, OUT IF NEEDED.
+`TOOLS/WALK-ZOOM` (`WLZ_`), `CFG.WALK_ZOOM$`. A bubble that stays while it is near stands beside the same thing, wherever that is in the view.
+The same day: the pointer is DRAW's own cursor (J and I lines, `WALK.BI`), and SAVE VIDEO beeps when it is done.

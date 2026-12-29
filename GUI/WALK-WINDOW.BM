@@ -15,11 +15,11 @@ FUNCTION WLW_load% (path AS STRING)
         n = n + 1: i = j + 1
     LOOP
     REDIM WLW_MS(1 TO _MAX(1, n)) AS LONG, WLW_K(1 TO _MAX(1, n)) AS INTEGER, WLW_A(1 TO _MAX(1, n)) AS LONG, WLW_B(1 TO _MAX(1, n)) AS LONG, WLW_T(1 TO _MAX(1, n)) AS STRING
-    i = 1
+    i = 1: WALKO_cursors_free
     DO
         j = INSTR(i, t, CHR$(10)): IF j = 0 THEN EXIT DO
         l = MID$(t, i, j - i): i = j + 1: e = INSTR(l, " ")
-        IF e > 1 _ANDALSO e < LEN(l) THEN WLW.n = WLW.n + 1: WLW_MS(WLW.n) = WALKO_word&(l, 1): WALKO_parse MID$(l, e + 1), WLW_K(WLW.n), WLW_A(WLW.n), WLW_B(WLW.n), WLW_T(WLW.n)
+        IF e > 1 _ANDALSO e < LEN(l) THEN WLW.n = WLW.n + 1: WLW_MS(WLW.n) = WALKO_word&(l, 1): WALKO_parse MID$(l, e + 1), WLW_K(WLW.n), WLW_A(WLW.n), WLW_B(WLW.n), WLW_T(WLW.n): IF WLW_K(WLW.n) = 73 THEN WALKO_cursor_add WLW_T(WLW.n): WLW_T(WLW.n) = "" ' (I: a cursor's picture)
     LOOP
     WALKO_new WLW_S: WLW.at = 1: WLW.t = 0: WLW.shownAt = 0: WLW.rev = -1: WLW.fsel = 0: WLW.z0 = 0: WLW.zms = 0: WLW.sx = -1
     i = wlk_seek&(0) ' (the pictures' size is known from the first one on)
@@ -28,8 +28,9 @@ FUNCTION WLW_load% (path AS STRING)
 END FUNCTION
 
 SUB WLW_free ()
+    WALKO_cursors_free
     wlk_play_close
-    SAFE_FREEIMAGE WLW.comp: SAFE_FREEIMAGE WLW.ovl: SAFE_FREEIMAGE WLW.lanes: SAFE_FREEIMAGE WLW.laneT
+    SAFE_FREEIMAGE WLW.comp: SAFE_FREEIMAGE WLW.raw: WLW.raw = 0: SAFE_FREEIMAGE WLW.ovl: SAFE_FREEIMAGE WLW.lanes: SAFE_FREEIMAGE WLW.laneT
     WLW.lanes = 0: WLW.laneT = 0: WLW.lwas = "": WLE_clear: WLW.comp = 0: WLW.ovl = 0: WLW.was = "": WLW.n = 0
     ERASE WLW_T
 END SUB
@@ -48,9 +49,10 @@ END SUB
 
 ''
 ' The finished picture at v ms of the play into WLW.comp (as large as recorded). FALSE = there is none.
-' marks = for the player: bubbles without words too, the picked one's outline.
+' marks = for the player: bubbles without words too, the picked one's outline. Only a part of it where a zoom is
+' (WLZ, WALK-ZOOM); what is on top keeps its size.
 FUNCTION WLW_compose% (v AS LONG, marks AS INTEGER)
-    DIM f AS LONG, w AS LONG, h AS LONG, m AS _MEM, ms AS LONG
+    DIM f AS LONG, w AS LONG, h AS LONG, m AS _MEM, m2 AS _MEM, ms AS LONG, s AS WALKO_OBJ
     ms = WLV_at&(v): f = wlk_seek&(ms): IF f < 0 THEN EXIT FUNCTION
     w = wlk_info&(5): h = wlk_info&(6)
     IF WLW.comp < -1 THEN IF _WIDTH(WLW.comp) <> w _ORELSE _HEIGHT(WLW.comp) <> h THEN SAFE_FREEIMAGE WLW.comp: WLW.comp = 0
@@ -58,26 +60,71 @@ FUNCTION WLW_compose% (v AS LONG, marks AS INTEGER)
         WLW.comp = _NEWIMAGE(w, h, 32)
         IF WLW.comp >= -1 THEN EXIT FUNCTION
     END IF
-    m = _MEMIMAGE(WLW.comp): wlk_pic m.OFFSET, w, h: _MEMFREE m: WLW.frame = f
+    WLW_view v: m = _MEMIMAGE(WLW.comp)
+    IF WLZ.isNear THEN
+        IF WLW.raw < -1 THEN IF _WIDTH(WLW.raw) <> w _ORELSE _HEIGHT(WLW.raw) <> h THEN SAFE_FREEIMAGE WLW.raw: WLW.raw = 0
+        IF WLW.raw >= -1 THEN WLW.raw = _NEWIMAGE(w, h, 32)
+        IF WLW.raw >= -1 THEN _MEMFREE m: EXIT FUNCTION
+        m2 = _MEMIMAGE(WLW.raw): wlk_pic m2.OFFSET, w, h
+        wlk_view m.OFFSET, w, h, m2.OFFSET, w, h, WLZ.x, WLZ.y, WLZ.w, h / WLZ.k: _MEMFREE m2
+    ELSE
+        wlk_pic m.OFFSET, w, h
+    END IF
+    _MEMFREE m: WLW.frame = f
     WLW_state ms
     _BLEND WLW.comp
     WLE_paint WLW.comp, v, marks
-    IF marks THEN WLW_picked v
-    WALKO_paint WLW.comp, WLW_S, ms, CFG.WALK_SHOW%
+    IF marks THEN WLW_picked v: IF WLW.whole THEN WLW_frame v
+    s = WLW_S
+    IF WLZ.isNear THEN s.x = WLZ_x&(s.x): s.y = WLZ_y&(s.y): s.rx = WLZ_x&(s.rx): s.ry = WLZ_y&(s.ry): IF s.x < -40 _ORELSE s.y < -40 _ORELSE s.x > w + 40 _ORELSE s.y > h + 40 THEN s.onIt = FALSE
+    WALKO_paint WLW.comp, s, ms, CFG.WALK_SHOW%
     WLW_compose% = TRUE
 END FUNCTION
 
 ''
+' WLZ = what is seen at v ms of the play; ALL OF IT: everything.
+SUB WLW_view (v AS LONG)
+    IF WLW.whole THEN WLZ_all ELSE WLZ_look v
+END SUB
+''
+' What the video shows, on all of the picture: the picked zoom's frame, else where it is at v.
+SUB WLW_frame_at (v AS LONG, r AS WLZ_VIEW_OBJ)
+    DIM i AS LONG
+    i = WLE_SEL: IF i > 0 THEN IF WLE(i).kind <> WLE_ZOOM THEN i = 0
+    IF i THEN WLZ_rect r, WLE(i).zoom, WLE(i).px, WLE(i).py ELSE WLZ_look v: r = WLZ: WLZ_all
+END SUB
+SUB WLW_frame (v AS LONG)
+    DIM r AS WLZ_VIEW_OBJ, d AS LONG, w AS LONG, h AS LONG, x0 AS LONG, y0 AS LONG, x1 AS LONG, y1 AS LONG, k AS INTEGER, i AS INTEGER, c AS _UNSIGNED LONG, x AS LONG, y AS LONG
+    WLW_frame_at v, r: IF r.isNear = 0 THEN EXIT SUB
+    w = _WIDTH(WLW.comp): h = _HEIGHT(WLW.comp): k = WALKO_unit%(h): c = _RGB32(51, 214, 214)
+    x0 = CLNG(r.x): y0 = CLNG(r.y): x1 = CLNG(r.x + r.w) - 1: y1 = CLNG(r.y + h / r.k) - 1
+    d = _DEST: _DEST WLW.comp
+    IF y0 > 0 THEN LINE (0, 0)-(w - 1, y0 - 1), _RGBA32(0, 0, 0, 115), BF
+    IF y1 < h - 1 THEN LINE (0, y1 + 1)-(w - 1, h - 1), _RGBA32(0, 0, 0, 115), BF
+    IF x0 > 0 THEN LINE (0, y0)-(x0 - 1, y1), _RGBA32(0, 0, 0, 115), BF
+    IF x1 < w - 1 THEN LINE (x1 + 1, y0)-(w - 1, y1), _RGBA32(0, 0, 0, 115), BF
+    FOR i = 0 TO 2 * k - 1: LINE (x0 + i, y0 + i)-(x1 - i, y1 - i), c, B: NEXT i
+    IF WLE_SEL > 0 THEN
+        FOR i = 0 TO 3 ' (its corners: how near)
+            x = _IIF(i AND 1, x1 - 4 * k, x0 + 4 * k): y = _IIF(i AND 2, y1 - 4 * k, y0 + 4 * k)
+            LINE (x - 4 * k, y - 4 * k)-(x + 4 * k, y + 4 * k), _RGB32(0, 0, 0), BF: LINE (x - 3 * k, y - 3 * k)-(x + 3 * k, y + 3 * k), c, BF
+        NEXT i
+    END IF
+    _DEST d
+END SUB
+
+''
 ' The picked bubble's outline, and the handle on what it points at.
 SUB WLW_picked (v AS LONG)
-    DIM w AS LONG, h AS LONG, k AS INTEGER, d AS LONG, i AS LONG
+    DIM w AS LONG, h AS LONG, k AS INTEGER, d AS LONG, i AS LONG, bx AS LONG, by AS LONG, px AS LONG, py AS LONG
     i = WLE_SEL: IF i < 1 _ORELSE i > WLE_N THEN EXIT SUB
     IF WLE_letters&(i, v) < 0 THEN EXIT SUB
     k = WALKO_unit%(_HEIGHT(WLW.comp)): WLE_box i, _HEIGHT(WLW.comp), w, h
+    WLZ_bubble i, w, h, bx, by: px = WLZ_x&(WLE(i).px): py = WLZ_y&(WLE(i).py)
     d = _DEST: _DEST WLW.comp
-    LINE (WLE(i).bx - 2 * k, WLE(i).by - 2 * k)-(WLE(i).bx + w + 2 * k, WLE(i).by + h + 2 * k), _RGB32(255, 214, 72), B
-    LINE (WLE(i).px - 4 * k, WLE(i).py - 4 * k)-(WLE(i).px + 4 * k, WLE(i).py + 4 * k), _RGB32(0, 0, 0), BF
-    LINE (WLE(i).px - 3 * k, WLE(i).py - 3 * k)-(WLE(i).px + 3 * k, WLE(i).py + 3 * k), _RGB32(255, 214, 72), BF
+    LINE (bx - 2 * k, by - 2 * k)-(bx + w + 2 * k, by + h + 2 * k), _RGB32(255, 214, 72), B
+    LINE (px - 4 * k, py - 4 * k)-(px + 4 * k, py + 4 * k), _RGB32(0, 0, 0), BF
+    LINE (px - 3 * k, py - 3 * k)-(px + 3 * k, py + 3 * k), _RGB32(255, 214, 72), BF
     _DEST d
 END SUB
 
@@ -88,7 +135,9 @@ FUNCTION WLW_key$ (v AS LONG)
     ms = WLV_at&(v)
     k = WLE_sig$(v) + STR$(wlk_seek&(ms)): WLW_state ms
     k = k + STR$(CFG.WALK_SHOW%) + WALKO_sig$(WLW_S, ms, CFG.WALK_SHOW%)
-    IF CFG.WALK_SHOW% AND WALKO_POINTER THEN k = k + STR$(WLW_S.x) + STR$(WLW_S.y) + STR$(WLW_S.b) + STR$(WLW_S.pen) + _IIF(ms - WLW_S.ringT < WALKO_RING, STR$(ms), "")
+    IF CFG.WALK_SHOW% AND WALKO_POINTER THEN k = k + STR$(WLW_S.x) + STR$(WLW_S.y) + STR$(WLW_S.cur) + STR$(WLW_S.b) + STR$(WLW_S.pen) + _IIF(ms - WLW_S.ringT < WALKO_RING, STR$(ms), "")
+    WLW_view v: IF WLZ.isNear THEN k = k + "Z" + STR$(CLNG(WLZ.x * 8)) + STR$(CLNG(WLZ.y * 8)) + STR$(CLNG(WLZ.w * 8))
+    IF WLW.whole THEN k = k + "A" + STR$(WLZ_at&(ms)) + _IIF(WLE_SEL = 0, STR$(v), "")
     WLW_key$ = k
 END FUNCTION
 
@@ -121,7 +170,7 @@ END SUB
 
 FUNCTION WLW_html$ ()
     DIM h AS STRING, r AS STRING
-    r = "<div show-if='SEL = 0'><div class='sec'>ON TOP OF IT</div>"
+    r = "<div show-if='SEL = 0 OR SEL = 5'><div class='sec'>ON TOP OF IT</div>"
     r = r + ARTW_row$("SHOW", ARTW_check$("S_POINTER", "POINTER", "WHERE THE MOUSE IS, WITH A RING AT EACH CLICK", "") + ARTW_check$("S_KEYS", "KEYS", "SHORTCUTS AND THE COMMAND THEY RAN", ""), "", "")
     r = r + ARTW_row$("", ARTW_check$("S_MOUSE", "BUTTONS", "WHICH MOUSE BUTTON IS HELD, AND THE WHEEL", "") + ARTW_check$("S_PEN", "PEN", "HOW HARD THE PEN PRESSES, WHERE ONE WAS USED", ""), "", "")
     r = r + ARTW_row$("PLACE", ARTW_seg$("P_Y", "0|1", "TOP|BOTTOM", "OF THE CANVAS", "") + "<span class='un'></span>" + ARTW_seg$("P_X", "0|1", "LEFT|RIGHT", "OF THE CANVAS", ""), "", "")
@@ -134,17 +183,96 @@ FUNCTION WLW_html$ ()
     r = r + "<div show-if='SEL = 2'><div class='sec'>PAUSE</div>" + ARTW_row$("LASTS", "<input type='range' name='LASTS' min='2' max='150' status='HOW LONG THE PICTURE STANDS STILL'><span style='width: 32px; text-align: right;'>{LASTSTEXT}</span>", "", "") + "</div>"
     r = r + "<div show-if='SEL = 3'><div class='sec'>CUT OUT</div><div class='sum'>{CUTTEXT}</div><div class='sum'>REMOVE BRINGS IT BACK</div></div>"
     r = r + "<div show-if='SEL = 4'><div class='sec'>FASTER</div>" + ARTW_seg_row$("SPEED", "SPEED", "2|4|8|16", "2 X|4 X|8 X|16 X", "HOW MANY TIMES AS FAST", "", "") + "</div>"
-    r = "<div class='row' style='margin-top: 0;'>" + ARTW_seg$("TAB", "0|1", "OPTIONS|LOOK", "WHAT IS SHOWN, AND THE PICKED BUBBLE, PAUSE OR CUT|FONT, COLORS, LINE AND SHAPE OF BUBBLES, KEYS AND MOUSE", "") + "</div><div show-if='VAL(TAB) = 0'>" + r + "</div><div show-if='VAL(TAB) = 1' class='looks'>" + WLW_look_html$ + "</div>"
+    r = "<div class='row' style='margin-top: 0;'>" + ARTW_seg$("TAB", "0|1|2", "OPTIONS|LOOK|ZOOM", "WHAT IS SHOWN, AND THE PICKED BUBBLE, PAUSE OR CUT|FONT, COLORS, LINE AND SHAPE OF BUBBLES, KEYS AND MOUSE|THE PICTURE MOVES IN ON WHAT IS DRAWN, AND THE PICKED ZOOM", "") + "</div><div show-if='VAL(TAB) = 0'>" + r + "</div><div show-if='VAL(TAB) = 1' class='looks'>" + WLW_look_html$ + "</div><div show-if='VAL(TAB) = 2'>" + WLW_zoom_html$ + "</div>"
     h = "<style>" + ARTW_css$ + " .view { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; margin-right: 10px; } #SHOWN { flex: 1 1 0; min-height: 0; background: #000000; }" + _
         " .play { display: flex; flex-direction: row; align-items: center; margin-top: 5px; flex: 0 0 auto; } .play button { flex: 0 0 52px; padding: 2px 0; margin-right: 6px; } .play input { flex: 1 1 0; min-width: 0; } .play .tm { flex: 0 0 112px; text-align: right; }" + _
-        " .opts { flex: 0 0 272px; width: 272px; display: flex; flex-direction: column; overflow-y: auto; } .opts .sec { margin-top: 2px; } .opts .sec + .row { margin-top: 2px; } .looks .row { margin: 0; min-height: 19px; } .looks .row > .nm { flex: 0 0 56px; } .looks .chip { flex: 0 0 15px; width: 15px; height: 13px; padding: 0; margin: 0 0 0 3px; } .looks input[type=color] { flex: 0 0 44px; width: 44px; margin-right: 6px; } .looks .val { width: 30px; margin-right: 6px; text-align: right; } .looks .file { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; margin-left: 6px; } .opts textarea { width: 100%; height: 62px; margin: 3px 0; } #LANES { flex: 0 0 74px; height: 74px; margin-top: 5px; border: 0; padding: 0; } .tools { display: flex; flex-direction: row; margin-top: 4px; flex: 0 0 auto; } .tools button { flex: 1 1 0; padding: 2px 0; margin-right: 4px; } .tline { display: flex; flex-direction: row; align-items: center; margin-top: 4px; flex: 0 0 auto; } .tline > button { flex: 0 0 24px; padding: 1px 0; margin-right: 3px; } .tline #ZOOMALL { flex: 0 0 34px; } .tline .tl { flex: 0 0 auto; margin-right: 6px; }</style>"
+        " .opts { flex: 0 0 272px; width: 272px; display: flex; flex-direction: column; overflow-y: auto; } .opts .sec { margin-top: 2px; } .opts .sec + .row { margin-top: 2px; } .looks .row { margin: 0; min-height: 19px; } .looks .row > .nm { flex: 0 0 56px; } .looks .chip { flex: 0 0 15px; width: 15px; height: 13px; padding: 0; margin: 0 0 0 3px; } .looks input[type=color] { flex: 0 0 44px; width: 44px; margin-right: 6px; } .opts .val { width: 30px; margin-right: 6px; text-align: right; } .looks .file { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; margin-left: 6px; } .opts textarea { width: 100%; height: 62px; margin: 3px 0; } #LANES { flex: 0 0 85px; height: 85px; margin-top: 5px; border: 0; padding: 0; } .tools { display: flex; flex-direction: row; margin-top: 4px; flex: 0 0 auto; } .tools button { flex: 1 1 0; padding: 2px 0; margin-right: 4px; } .tline { display: flex; flex-direction: row; align-items: center; margin-top: 4px; flex: 0 0 auto; } .tline > button { flex: 0 0 24px; padding: 1px 0; margin-right: 3px; } .tline #ZOOMALL { flex: 0 0 34px; } .tline .tl { flex: 0 0 auto; margin-right: 6px; }</style>"
     h = h + "<style>" + FXW_button_css$("VIDEO", DLG_BTN_PRIMARY) + "</style>"
-    WLW_html$ = h + "<form id='WALKTHROUGH'><div class='main'><div class='view'><div id='SHOWN'></div><div class='play'><button id='PLAY' status='PLAY / PAUSE (SPACE)'>{IIF(PLAYING = 1, 'PAUSE', 'PLAY')}</button><input type='range' id='SEEK' name='SEEK' min='0' max='1000' value='0' status='WHERE IT IS: DRAG'><span class='tm'>{TIMETEXT}</span></div><canvas id='LANES' name='LANES' width='400' height='74' style='width: auto; height: 74px;' status='CLICK: GO THERE. DRAG IN THE TIME ROW: MARK A PART. DRAG A BUBBLE OR A PAUSE, OR ITS END. WHEEL: ZOOM, SHIFT + WHEEL: MOVE'></canvas>" + _
-        "<div class='tline'><span class='tl'>ZOOM</span><button id='ZOOMOUT' status='SHOWS MORE OF THE TIME ( - )'>-</button><button id='ZOOMIN' status='SHOWS LESS OF IT, NEARER ( + ). THE WHEEL DOES IT TOO, WHERE THE MOUSE IS'>+</button><button id='ZOOMALL' status='ALL OF IT ( 0 )'>ALL</button><span class='tl' style='margin-left: 12px;'>SNAP</span>" + ARTW_seg$("SNAP", "0|1|2", "OFF|SAME ROW|ALL ROWS", "DRAG FREELY|WHAT YOU DRAG STICKS TO THE ENDS OF ITS NEIGHBOURS IN THE SAME ROW|... TO ANYTHING NEAR IT: BUBBLES, PAUSES, CUTS, KEYS, CLICKS", "") + "</div>" + _
-        "<div class='tools'><button id='ADDB' status='A SPEECH BUBBLE HERE'>+ BUBBLE</button><button id='ADDP' status='THE PICTURE STANDS STILL HERE FOR A WHILE'>+ PAUSE</button><button id='ADDC' enable-if='MARKED = 1' status='TAKES THE MARKED PART OUT (DRAG IN THE TIME ROW TO MARK ONE)'>CUT</button><button id='ADDF' enable-if='MARKED = 1' status='PLAYS THE MARKED PART FASTER'>FASTER</button><button id='REMOVE' enable-if='SEL > 0' status='THE PICKED BUBBLE, PAUSE, CUT OR FASTER PART (DELETE)'>REMOVE</button></div></div><div class='opts'>" + r + "</div></div>" + _
-        ARTW_foot2$("DONE", "CLOSE IT. THE RECORDING STAYS WHERE IT IS", "ERR = ''", "RESET", "AS IT WAS WHEN DRAW WAS NEW: WHAT IS ON TOP, OR THE LOOK THAT IS SHOWN", "", "DELETE...", "THIS RECORDING. IT ASKS FIRST", "SPACE PLAYS. ARROWS: THE PICKED ONE A FRAME, ELSE A PICTURE (SHIFT 10 FRAMES, CTRL+SHIFT A SECOND)") + _
+    WLW_html$ = h + "<form id='WALKTHROUGH'><div class='main'><div class='view'><div id='SHOWN'></div><div class='play'><button id='PLAY' status='PLAY / PAUSE (SPACE)'>{IIF(PLAYING = 1, 'PAUSE', 'PLAY')}</button><input type='range' id='SEEK' name='SEEK' min='0' max='1000' value='0' status='WHERE IT IS: DRAG'><span class='tm'>{TIMETEXT}</span></div><canvas id='LANES' name='LANES' width='400' height='85' style='width: auto; height: 85px;' status='CLICK: GO THERE. DRAG IN THE TIME ROW: MARK A PART. DRAG A BUBBLE, A PAUSE OR A ZOOM, OR ITS END. WHEEL: ZOOM, SHIFT + WHEEL: MOVE'></canvas>" + _
+        "<div class='tline'><span class='tl'>TIME LINE</span><button id='ZOOMOUT' status='SHOWS MORE OF THE TIME ( - )'>-</button><button id='ZOOMIN' status='SHOWS LESS OF IT, NEARER ( + ). THE WHEEL DOES IT TOO, WHERE THE MOUSE IS'>+</button><button id='ZOOMALL' status='ALL OF IT ( 0 )'>ALL</button><span class='tl' style='margin-left: 12px;'>SNAP</span>" + ARTW_seg$("SNAP", "0|1|2", "OFF|SAME ROW|ALL ROWS", "DRAG FREELY|WHAT YOU DRAG STICKS TO THE ENDS OF ITS NEIGHBOURS IN THE SAME ROW|... TO ANYTHING NEAR IT: BUBBLES, PAUSES, CUTS, KEYS, CLICKS", "") + "</div>" + _
+        "<div class='tools'><button id='ADDB' status='A SPEECH BUBBLE HERE'>+ BUBBLE</button><button id='ADDP' status='THE PICTURE STANDS STILL HERE FOR A WHILE'>+ PAUSE</button><button id='ADDZ' status='NEARER HERE, ROUND THE POINTER. INSIDE A ZOOM: ON TO ANOTHER PLACE (A PAN)'>+ ZOOM</button><button id='ADDC' enable-if='MARKED = 1' status='TAKES THE MARKED PART OUT (DRAG IN THE TIME ROW TO MARK ONE)'>CUT</button><button id='ADDF' enable-if='MARKED = 1' status='PLAYS THE MARKED PART FASTER'>FASTER</button><button id='REMOVE' enable-if='SEL > 0' status='THE PICKED BUBBLE, PAUSE, ZOOM, CUT OR FASTER PART (DELETE)'>REMOVE</button></div></div><div class='opts'>" + r + "</div></div>" + _
+        ARTW_foot2$("DONE", "CLOSE IT. THE RECORDING STAYS WHERE IT IS", "ERR = ''", "RESET", "AS IT WAS WHEN DRAW WAS NEW: WHAT IS ON TOP, THE LOOK THAT IS SHOWN, OR THE ZOOMS", "", "DELETE...", "THIS RECORDING. IT ASKS FIRST", "SPACE PLAYS. ARROWS: THE PICKED ONE A FRAME, ELSE A PICTURE (SHIFT 10 FRAMES, CTRL+SHIFT A SECOND)") + _
         "<input type='hidden' name='PLAYING' value='1'><input type='hidden' name='TIMETEXT' value=''><input type='hidden' name='SUM1' value=''><input type='hidden' name='SUM2' value=''><input type='hidden' name='SEL' value='0'><input type='hidden' name='MARKED' value='0'><input type='hidden' name='STAYSTEXT' value=''><input type='hidden' name='LASTSTEXT' value=''><input type='hidden' name='CUTTEXT' value=''></form>"
 END FUNCTION
+
+''
+' The ZOOM tab: what is shown here, how the ones made by themselves are, the picked one.
+FUNCTION WLW_zoom_html$ ()
+    DIM r AS STRING
+    r = ARTW_row$("VIEW", ARTW_seg$("ZVIEW", "0|1", "THE VIDEO|ALL OF IT", "WHAT THE VIDEO WILL SHOW|THE WHOLE PICTURE, WITH A FRAME ROUND WHAT THE VIDEO SHOWS: DRAG IT, OR ITS CORNERS", ""), "", "")
+    r = r + "<div class='sec'>ZOOMS ON WHAT IS DRAWN</div>" + ARTW_row$("BY ITSELF", ARTW_seg$("ZAUTO", "ON|OFF", "ON|OFF", "NEW RECORDINGS GET THEM|NEW RECORDINGS GET NONE", ""), "", "")
+    r = r + ARTW_row$("HERE", "<button id='ZMAKE' class='first' status='ONE WHEREVER SOMETHING IS DRAWN IN THIS RECORDING / ONLY THE ONES MADE BY HAND STAY'>{IIF(ZHERE = 1, 'TAKE THEM AWAY', 'MAKE THEM HERE')}</button><span class='file' style='margin-left: 6px;'>{ZCOUNT}</span>", "", "")
+    r = r + ARTW_row$("NEAR", "<input type='range' name='ZNEAR' min='15' max='50' status='HOW NEAR AT MOST. WHAT IS DRAWN IS ALWAYS IN VIEW AS A WHOLE'><span class='val'>{ZT1}</span>", "", "")
+    r = r + ARTW_row$("GLIDE", "<input type='range' name='ZGLIDE' min='0' max='25' status='HOW LONG THE WAY IN, OUT OR ACROSS TAKES. 0 = AT ONCE'><span class='val'>{ZT2}</span>", "", "")
+    r = r + ARTW_row$("STAYS", "<input type='range' name='ZSTAY' min='0' max='50' status='HOW LONG IT STAYS NEAR WHEN THE DRAWING IS DONE'><span class='val'>{ZT3}</span>", "", "")
+    r = r + ARTW_row$("TOGETHER", "<input type='range' name='ZGAP' min='1' max='15' status='STROKES NOT FURTHER APART THAN THIS SHARE ONE ZOOM'><span class='val'>{ZT4}</span>", "", "")
+    r = r + ARTW_row$("A BUBBLE", ARTW_seg$("ZBUB", "NEEDED|ALWAYS|STAY", "OUT IF NEEDED|OUT|STAY", "ALL OF THE PICTURE WHERE A BUBBLE, OR WHAT IT POINTS AT, IS NOT IN VIEW|ALL OF THE PICTURE WHENEVER A BUBBLE COMES|A BUBBLE CHANGES NOTHING", ""), "", "")
+    r = r + "<div show-if='SEL = 5'><div class='sec'>THIS ZOOM</div>" + ARTW_row$("ITS ZOOM", "<input type='range' name='ZITS' min='120' max='800' status='HOW NEAR THIS ONE IS'><span class='val'>{ZT5}</span>", "", "") + "<div class='sum'>{ZTEXT}</div><div class='sum'>DRAG THE FRAME ON THE PICTURE, OR ITS CORNERS</div></div>"
+    r = r + "<div show-if='SEL <> 5'><div class='sum' style='margin-top: 6px;'>PRESS ONE IN THE ZOOM ROW TO CHANGE IT</div></div>"
+    WLW_zoom_html$ = r + "<input type='hidden' name='ZHERE' value='0'><input type='hidden' name='ZCOUNT' value=''><input type='hidden' name='ZTEXT' value=''><input type='hidden' name='ZT1' value=''><input type='hidden' name='ZT2' value=''><input type='hidden' name='ZT3' value=''><input type='hidden' name='ZT4' value=''><input type='hidden' name='ZT5' value=''>"
+END FUNCTION
+
+''
+' The ZOOM tab's controls: what was changed there goes into the settings (this recording's, and the next ones'),
+' other settings: they show them. The same for the picked one's own.
+SUB WLW_zoom_values ()
+    DIM t AS STRING, i AS LONG, n AS LONG
+    t = "|" + WLZ_tenth$(VAL(UX_get$("ZNEAR"))) + "|" + WLZ_tenth$(VAL(UX_get$("ZGLIDE"))) + "|" + WLZ_tenth$(VAL(UX_get$("ZSTAY"))) + "|" + UX_get$("ZGAP") + "|" + UX_get$("ZBUB")
+    IF LEN(WLW.zwant) > 0 _ANDALSO WLW.zwant = WLW_zset$ THEN
+        IF t <> WLW.zwant THEN
+            IF CLAY_since#(WLW.editT) > 1 THEN WLE_remember
+            WLW.editT = TIMER(.001): WLE_ZSET = WLZ_clean$("ON" + t): CFG.WALK_ZOOM$ = WLZ_clean$(UX_get$("ZAUTO") + t): WLW.zwant = WLW_zset$: WLE_REV = WLE_REV + 1
+        ELSEIF UX_get$("ZAUTO") <> EXPL_item$(CFG.WALK_ZOOM$, 1) THEN
+            CFG.WALK_ZOOM$ = WLZ_clean$(UX_get$("ZAUTO") + MID$(CFG.WALK_ZOOM$, INSTR(CFG.WALK_ZOOM$, "|")))
+        END IF
+        WLW.whole = (UX_get$("TAB") = "2" _ANDALSO UX_get$("ZVIEW") = "1")
+    ELSE
+        WLW.zwant = WLW_zset$
+        ARTW_put "ZNEAR", _TOSTR$(WLZ_tenths&(WLE_ZSET, 2)): ARTW_put "ZGLIDE", _TOSTR$(WLZ_tenths&(WLE_ZSET, 3)): ARTW_put "ZSTAY", _TOSTR$(WLZ_tenths&(WLE_ZSET, 4)): ARTW_put "ZGAP", EXPL_item$(WLE_ZSET, 5)
+        ARTW_put "ZBUB", EXPL_item$(WLE_ZSET, 6): ARTW_put "ZAUTO", EXPL_item$(CFG.WALK_ZOOM$, 1)
+    END IF
+    ARTW_put "ZT1", EXPL_item$(WLE_ZSET, 2) + " X": ARTW_put "ZT2", EXPL_item$(WLE_ZSET, 3) + " S": ARTW_put "ZT3", EXPL_item$(WLE_ZSET, 4) + " S": ARTW_put "ZT4", EXPL_item$(WLE_ZSET, 5) + " S"
+    FOR i = 1 TO WLE_N: n = n - (WLE(i).kind = WLE_ZOOM): NEXT i
+    ARTW_put "ZCOUNT", _TOSTR$(n) + _IIF(n = 1, " ZOOM", " ZOOMS"): ARTW_put "ZHERE", _IIF(WLE_AUTO, "1", "0")
+    i = WLE_SEL: IF i > 0 THEN IF WLE(i).kind <> WLE_ZOOM THEN i = 0
+    IF i = 0 THEN WLW.zsel = 0: EXIT SUB
+    n = VAL(UX_get$("ZITS"))
+    IF WLW.zsel = WLE(i).zoom _ANDALSO n <> WLE(i).zoom THEN
+        IF CLAY_since#(WLW.editT) > 1 THEN WLE_remember
+        WLW.editT = TIMER(.001): WLZ_own i: WLE(i).zoom = n: WLE_REV = WLE_REV + 1
+    ELSEIF n <> WLE(i).zoom THEN
+        ARTW_put "ZITS", _TOSTR$(WLE(i).zoom)
+    END IF
+    WLW.zsel = WLE(i).zoom
+    ARTW_put "ZT5", WLW_times$(WLE(i).zoom) + " X": ARTW_put "ZTEXT", ARTW_secs$(WLE(i).shown) + " S, FROM " + ARTW_clock$(WLE(i).v) + " ON" + _IIF(WLE(i).own, "", ". MADE BY ITSELF")
+END SUB
+FUNCTION WLW_zset$ () ' (without ON / OFF)
+    WLW_zset$ = MID$(WLE_ZSET, INSTR(WLE_ZSET, "|"))
+END FUNCTION
+FUNCTION WLW_times$ (z AS LONG) ' 250 = 2.5
+    WLW_times$ = _TOSTR$(z \ 100) + "." + _TOSTR$((z MOD 100) \ 10)
+END FUNCTION
+
+''
+' The plan, and the zooms that are made by themselves; what is picked or dragged stays it.
+SUB WLW_replan ()
+    DIM i AS LONG
+    i = WLE_SEL: WLV_plan 0, FALSE, 0: WLZ_auto: WLV_plan 0, FALSE, 0
+    IF WLE_SEL <> i THEN
+        IF WLW.fsel = i THEN WLW.fsel = WLE_SEL
+        IF WLW.gi = i THEN WLW.gi = WLE_SEL
+    END IF
+    WLW.rev = WLE_REV
+END SUB
+
+''
+' Zoom i is picked: its settings, the whole picture with its frame.
+SUB WLW_zoom_pick (i AS LONG)
+    DIM g AS LONG
+    WLE_SEL = i: WLW.fsel = 0: WLW.zsel = 0: ARTW_put "TAB", "2": ARTW_put "ZVIEW", "1": WLW.whole = TRUE
+    g = _MIN(WLZ_glide&, WLE(i).shown \ 2)
+    IF ARTW.t < WLE(i).v _ORELSE ARTW.t >= WLE(i).v + WLE(i).shown THEN ARTW.t = WLE(i).v + g
+END SUB
 
 ''
 ' The LOOK tab: whose, a style, then its parts, a label column at the left.
@@ -298,7 +426,7 @@ SUB WLW_take_values ()
 END SUB
 
 SUB WLW_begin_file ()
-    WLV_plan 0, FALSE, 0: WLW.rev = WLE_REV
+    WLW_replan: WLW.zwant = ""
     ARTW.clock = TRUE: ARTW.span = _MAX(1, WLV_SPAN): ARTW.t = _MIN(ARTW.span, WLW.shownAt): ARTW.playing = (WLW.shownAt = 0)
     WLW_sums
 END SUB
@@ -312,7 +440,7 @@ END SUB
 ' =============================================================================
 
 SUB WLW_store () ' into the recording's file
-    IF WLE_keep%(WLW.path) = 0 THEN DRAW_error "WALKTHROUGH", "The bubbles, pauses and cuts could not be kept: this file cannot be written: " + WLW.path
+    IF WLE_keep%(WLW.path) = 0 THEN DRAW_error "WALKTHROUGH", "The bubbles, pauses, zooms and cuts could not be kept: this file cannot be written: " + WLW.path
 END SUB
 
 SUB WLW_edit (what AS STRING)
@@ -328,12 +456,17 @@ SUB WLW_edit (what AS STRING)
                 IF WLW_S.onIt THEN WLE_place n, WLW_S.x, WLW_S.y, WALKO_unit%(wlk_info&(6)) ELSE WLE_place n, wlk_info&(5) \ 2, wlk_info&(6) \ 2, WALKO_unit%(wlk_info&(6))
             END IF
         CASE "ADDP": n = WLE_add&(WLE_PAUSE, t, 2000)
+        CASE "ADDZ"
+            WLW_state t: IF WLW_S.onIt THEN n = WLZ_add&(t, _MAX(0, _MIN(wlk_info&(5), WLW_S.x)), _MAX(0, _MIN(wlk_info&(6), WLW_S.y))) ELSE n = WLZ_add&(t, wlk_info&(5) \ 2, wlk_info&(6) \ 2)
+            WLE_REV = WLE_REV + 1
+            IF n = 0 THEN DRAW_error "WALKTHROUGH", "There is no room for a zoom here.": UX_use UXW.frm: EXIT SUB
         CASE "ADDC": n = WLE_add&(WLE_CUT, WLE_MARK, WLE_MARK_D): WLE_MARK_D = 0
         CASE "ADDF": n = WLE_add&(WLE_FAST, WLE_MARK, WLE_MARK_D): WLE_MARK_D = 0
-        CASE "REMOVE": WLE_delete WLE_SEL
+        CASE "REMOVE": WLZ_own WLE_SEL: WLE_delete WLE_SEL
     END SELECT
-    WLE_SEL = n: WLW.fsel = 0
-    WLV_plan 0, FALSE, 0
+    WLE_SEL = n: WLW.fsel = 0: WLW.gi = 0
+    WLW_replan: n = WLE_SEL: IF what = "ADDZ" _ANDALSO n > 0 THEN WLW_zoom_pick n: EXIT SUB
+    IF n > 0 _ANDALSO UX_get$("TAB") = "2" THEN ARTW_put "TAB", "0"
     IF n > 0 _ANDALSO what <> "ADDP" THEN ARTW.t = WLE(n).v
     IF what = "ADDB" _ANDALSO n > 0 THEN ARTW_put "TAB", "0": WLW_item_values: UXW_focus "TXT"
 END SUB
@@ -387,7 +520,7 @@ FUNCTION WLW_lane_v& (x AS LONG, w AS LONG)
     WLW_lane_v& = _MAX(0, _MIN(WLV_SPAN, CLNG(WLW.z0 + (x - WLW_LABEL) / _MAX(1, w - WLW_LABEL - 4) * WLW_zoomed#)))
 END FUNCTION
 FUNCTION WLW_lane_of% (kind AS INTEGER) ' its row
-    WLW_lane_of% = VAL(EXPL_item$("3|4|5|5", kind))
+    WLW_lane_of% = VAL(EXPL_item$("3|4|5|5|6", kind))
 END FUNCTION
 ''
 ' The time line f times as near, the moment v stays where it is. f 0 = all of it.
@@ -442,13 +575,14 @@ END SUB
 ''
 ' n frames of the video on or back: the picked one, or, with none picked, the play.
 SUB WLW_nudge (n AS LONG)
-    DIM f AS DOUBLE, i AS LONG
+    DIM f AS DOUBLE, i AS LONG, lo AS LONG, hi AS LONG
     f = 1000 / WLV_fps%(WLV_MP4): i = WLE_SEL: ARTW.playing = FALSE
     IF i < 1 THEN ARTW.t = _MAX(0, _MIN(WLV_SPAN, CLNG((CLNG(ARTW.t / f) + n) * f))): EXIT SUB
     IF CLAY_since#(WLW.editT) > 1 THEN WLE_remember ' (one step back for a run of them)
     WLW.editT = TIMER(.001)
-    WLE(i).t = _MAX(0, _MIN(WLW.ms - _IIF(WLE(i).kind >= WLE_CUT, WLE(i).d, 0), CLNG((CLNG(WLE(i).t / f) + n) * f))): WLE_REV = WLE_REV + 1
-    WLV_plan 0, FALSE, 0: WLW.rev = WLE_REV: ARTW.span = _MAX(1, WLV_SPAN): ARTW.t = _MIN(ARTW.span, WLE(i).v)
+    WLZ_own i: IF WLE(i).kind = WLE_ZOOM THEN WLZ_room i, lo, hi ELSE hi = WLW.ms
+    WLE(i).t = _MAX(lo, _MIN(hi - _IIF(WLE(i).kind >= WLE_CUT, WLE(i).d, 0), CLNG((CLNG(WLE(i).t / f) + n) * f))): WLE_REV = WLE_REV + 1
+    WLW_replan: ARTW.span = _MAX(1, WLV_SPAN): ARTW.t = _MIN(ARTW.span, WLE(WLE_SEL).v)
 END SUB
 
 ''
@@ -459,7 +593,7 @@ SUB WLW_lane_span (i AS LONG, w AS LONG, x1 AS LONG, x2 AS LONG)
 END SUB
 
 ''
-' The time line: rows TIME (the marked part), KEYS, MOUSE + pen, BUBBLES, PAUSES, CUTS + faster parts.
+' The time line: rows TIME (the marked part), KEYS, MOUSE + pen, BUBBLES, PAUSES, CUTS + faster parts, ZOOM.
 SUB WLW_lanes ()
     DIM w AS LONG, h AS LONG, d AS LONG, i AS LONG, x1 AS LONG, x2 AS LONG, y AS LONG, k AS STRING, fg AS _UNSIGNED LONG, dimC AS _UNSIGNED LONG, c AS _UNSIGNED LONG, downAt AS LONG, modAt AS LONG, stepS AS LONG, t AS STRING, v AS DOUBLE, f AS DOUBLE
     w = UX_box&("LANES", 2): h = UX_box&("LANES", 3): IF w < 100 _ORELSE h < 20 THEN EXIT SUB
@@ -472,7 +606,7 @@ SUB WLW_lanes ()
     IF k <> WLW.lwas THEN
         WLW.lwas = k: fg = THEME.DIALOG_label_fg~&: dimC = THEME.DIALOG_divider~&
         _DEST WLW.lanes: CLS , THEME.DIALOG_bg~&: _FONT _IIF(STATUS_FONT& > 0, STATUS_FONT&, 8): _PRINTMODE _KEEPBACKGROUND
-        FOR i = 0 TO 5
+        FOR i = 0 TO 6
             y = i * WLW_LANE_H + 1
             LINE (WLW_LABEL, y)-(w - 1, y + WLW_LANE_H - 2), _RGB32(0, 0, 0), BF
         NEXT i
@@ -511,11 +645,12 @@ SUB WLW_lanes ()
                 CASE WLE_BUBBLE: c = _RGB32(48, 110, 62): t = WLE_flat$(WLE(i).txt)
                 CASE WLE_PAUSE: c = _RGB32(160, 100, 30)
                 CASE WLE_CUT: c = _RGB32(230, 60, 60)
+                CASE WLE_ZOOM: c = _IIF(WLE(i).own, _RGB32(30, 140, 140), _RGB32(28, 96, 96)): t = WLW_times$(WLE(i).zoom) + " X"
                 CASE ELSE: c = _RGB32(40, 100, 140): t = _TOSTR$(WLE(i).speed) + " X"
             END SELECT
             IF WLE(i).kind = WLE_CUT _ORELSE WLE(i).shown > 0 THEN
                 LINE (x1, y)-(x2, y + WLW_LANE_H - 2), c, BF
-                IF WLE(i).kind = WLE_BUBBLE THEN LINE (x1, y)-(x1, y + WLW_LANE_H - 2), _RGB32(0, 0, 0) ' (two in a row stay two)
+                IF WLE(i).kind = WLE_BUBBLE _ORELSE WLE(i).kind = WLE_ZOOM THEN LINE (x1, y)-(x1, y + WLW_LANE_H - 2), _RGB32(0, 0, 0) ' (two in a row stay two)
                 x1 = _MAX(x1, WLW_LABEL - 2)
                 DO WHILE LEN(t) > 0 _ANDALSO _PRINTWIDTH(t) > x2 - x1 - 3: t = LEFT$(t, LEN(t) - 1): LOOP
                 IF LEN(t) THEN COLOR _RGB32(255, 255, 255): _UPRINTSTRING (x1 + 3, y), t
@@ -526,7 +661,7 @@ SUB WLW_lanes ()
             LINE (x1 - 1, y - 1)-(_MIN(w - 1, x2 + 1), y + WLW_LANE_H - 1), _RGB32(255, 214, 72), B
         END IF
         LINE (0, 0)-(WLW_LABEL - 1, h - 1), THEME.DIALOG_bg~&, BF ' (over what begins before the part shown)
-        FOR i = 0 TO 5: COLOR fg: _UPRINTSTRING (0, i * WLW_LANE_H + 1), EXPL_item$("TIME|KEYS|MOUSE|BUBBLES|PAUSES|CUTS", i + 1): NEXT i
+        FOR i = 0 TO 6: COLOR fg: _UPRINTSTRING (0, i * WLW_LANE_H + 1), EXPL_item$("TIME|KEYS|MOUSE|BUBBLES|PAUSES|CUTS|ZOOM", i + 1): NEXT i
         LINE (WLW_LABEL, WLW_BAR_Y)-(w - 1, WLW_BAR_Y + 4), _RGB32(0, 0, 0), BF
         x1 = WLW_LABEL + CLNG(WLW.z0 / _MAX(1, WLV_SPAN) * (w - WLW_LABEL)): x2 = x1 + CLNG(WLW_zoomed# / _MAX(1, WLV_SPAN) * (w - WLW_LABEL))
         LINE (x1, WLW_BAR_Y)-(_MIN(w - 1, _MAX(x2 - 1, x1 + 5)), WLW_BAR_Y + 4), _IIF(WLW.zms > 0, _RGB32(141, 141, 236), dimC), BF
@@ -542,7 +677,7 @@ END SUB
 ''
 ' The mouse on the time line and on the picture.
 SUB WLW_mouse (ctx AS DIALOG_CTX)
-    DIM b AS INTEGER, x AS INTEGER, y AS INTEGER, w AS LONG, lane AS INTEGER, i AS LONG, x1 AS LONG, x2 AS LONG, v AS LONG, px AS LONG, py AS LONG, bw AS LONG, bh AS LONG, k AS INTEGER, qx AS INTEGER, qy AS INTEGER, xs AS LONG, xe AS LONG
+    DIM b AS INTEGER, x AS INTEGER, y AS INTEGER, w AS LONG, lane AS INTEGER, i AS LONG, x1 AS LONG, x2 AS LONG, v AS LONG, px AS LONG, py AS LONG, bw AS LONG, bh AS LONG, k AS INTEGER, qx AS INTEGER, qy AS INTEGER, xs AS LONG, xe AS LONG, r AS WLZ_VIEW_OBJ
     b = -(ctx.mb1raw <> 0 _ANDALSO ctx.inputArmed <> 0)
     w = UX_box&("LANES", 2): x = ctx.mx - 1 - UX_box&("LANES", 0): y = ctx.my - UXW.th - UX_box&("LANES", 1)
     k = WALKO_unit%(wlk_info&(6))
@@ -558,9 +693,10 @@ SUB WLW_mouse (ctx AS DIALOG_CTX)
                     WLW_lane_span i, w, x1, x2
                     IF x >= x1 - 2 _ANDALSO x <= x2 + 2 THEN
                         WLW.gi = i: WLW.grab = WLW_G_ITEM: WLW.gdy = v - WLE(i).v
-                        IF WLE(i).kind = WLE_CUT _ORELSE WLE(i).kind = WLE_FAST THEN WLW.grab = 7 ELSE IF x >= x2 - 3 _ANDALSO x2 - x1 > 9 THEN WLW.grab = WLW_G_END
+                        IF WLE(i).kind = WLE_CUT _ORELSE WLE(i).kind = WLE_FAST THEN WLW.grab = 7 ELSE IF x >= x2 - 3 _ANDALSO x2 - x1 > 9 THEN WLW.grab = WLW_G_END ELSE IF x <= x1 + 3 _ANDALSO x2 - x1 > 15 _ANDALSO WLE(i).kind = WLE_ZOOM THEN WLW.grab = WLW_G_START
                         IF i <> WLE_SEL THEN
                             WLE_SEL = i: WLW.fsel = 0
+                            IF WLE(i).kind = WLE_ZOOM THEN WLW_zoom_pick i ELSE IF UX_get$("TAB") = "2" THEN ARTW_put "TAB", "0"
                             IF WLE(i).kind = WLE_BUBBLE _ANDALSO (ARTW.t < WLE(i).v _ORELSE ARTW.t >= WLE(i).v + WLE(i).shown) THEN ARTW.t = WLE(i).v
                         END IF
                         ARTW.playing = FALSE: EXIT FOR
@@ -574,20 +710,32 @@ SUB WLW_mouse (ctx AS DIALOG_CTX)
             END IF
         ELSEIF ARTW_over%(ctx, "SHOWN", x, y) THEN
             v = CLNG(ARTW.t): i = WLE_SEL
-            IF i > 0 THEN IF WLE_letters&(i, v) >= 0 _ANDALSO ABS(px - WLE(i).px) <= 6 * k _ANDALSO ABS(py - WLE(i).py) <= 6 * k THEN WLW.grab = WLW_G_POINT: WLW.gi = i
+            IF i > 0 THEN IF WLE_letters&(i, v) >= 0 _ANDALSO ABS(px - WLZ_x&(WLE(i).px)) <= 6 * k _ANDALSO ABS(py - WLZ_y&(WLE(i).py)) <= 6 * k THEN WLW.grab = WLW_G_POINT: WLW.gi = i
             FOR i = WLE_N TO 1 STEP -1
                 IF WLW.grab THEN EXIT FOR
                 IF WLE_letters&(i, v) >= 0 THEN
-                    WLE_box i, wlk_info&(6), bw, bh
-                    IF px >= WLE(i).bx _ANDALSO py >= WLE(i).by _ANDALSO px < WLE(i).bx + bw _ANDALSO py < WLE(i).by + bh THEN
-                        WLW.grab = WLW_G_BUBBLE: WLW.gi = i: WLW.gdx = px - WLE(i).bx: WLW.gdy = py - WLE(i).by: ARTW.playing = FALSE
-                        IF i <> WLE_SEL THEN WLE_SEL = i: WLW.fsel = 0
+                    WLE_box i, wlk_info&(6), bw, bh: WLZ_bubble i, bw, bh, x1, x2
+                    IF px >= x1 _ANDALSO py >= x2 _ANDALSO px < x1 + bw _ANDALSO py < x2 + bh THEN
+                        WLW.grab = WLW_G_BUBBLE: WLW.gi = i: WLW.gdx = px - x1: WLW.gdy = py - x2: ARTW.playing = FALSE
+                        IF i <> WLE_SEL THEN WLE_SEL = i: WLW.fsel = 0: IF UX_get$("TAB") = "2" THEN ARTW_put "TAB", "0"
                     END IF
                 END IF
             NEXT i
+            IF WLW.grab = 0 _ANDALSO WLW.whole <> 0 THEN ' (the frame round what the video shows)
+                WLW_frame_at v, r: i = WLE_SEL: x1 = CLNG(r.x + r.w): x2 = CLNG(r.y + wlk_info&(6) / r.k)
+                IF r.isNear _ANDALSO px >= r.x - 4 * k _ANDALSO py >= r.y - 4 * k _ANDALSO px <= x1 + 4 * k _ANDALSO py <= x2 + 4 * k THEN
+                    IF i = 0 THEN i = WLZ_at&(WLV_at&(v)): IF i THEN WLW_zoom_pick i: ARTW.t = v
+                    IF i > 0 THEN
+                        ARTW.playing = FALSE: WLW.gi = i: WLW.grab = WLW_G_FRAME: WLW.gdx = CLNG(px - r.x - r.w / 2): WLW.gdy = CLNG(py - r.y - (x2 - r.y) / 2)
+                        IF (px < r.x + 10 * k _ORELSE px > x1 - 10 * k) _ANDALSO (py < r.y + 10 * k _ORELSE py > x2 - 10 * k) THEN ' (a corner: the one across stays)
+                            WLW.grab = WLW_G_CORNER: WLW.gdx = _IIF(px < r.x + 10 * k, x1, CLNG(r.x)): WLW.gdy = _IIF(py < r.y + 10 * k, x2, CLNG(r.y))
+                        END IF
+                    END IF
+                END IF
+            END IF
             IF WLW.grab = 0 THEN WLE_SEL = 0
         END IF
-        IF WLW.grab >= WLW_G_ITEM _ANDALSO WLW.grab <= WLW_G_POINT THEN WLE_remember
+        IF (WLW.grab >= WLW_G_ITEM _ANDALSO WLW.grab <= WLW_G_POINT) _ORELSE WLW.grab >= WLW_G_CORNER THEN WLE_remember
     ELSEIF b <> 0 _ANDALSO WLW.grab > 0 THEN
         IF WLW.zms > 0 _ANDALSO WLW.grab <= WLW_G_END _ANDALSO WLW.moved THEN ' (past its ends: it goes along)
             IF x > w - 4 THEN WLW_scroll WLW.z0 + WLW.zms / 60 ELSE IF x < WLW_LABEL THEN WLW_scroll WLW.z0 - WLW.zms / 60
@@ -601,27 +749,37 @@ SUB WLW_mouse (ctx AS DIALOG_CTX)
             CASE WLW_G_MARK
                 IF ABS(x - WLW.gdx) > 2 THEN WLW.moved = TRUE
                 IF WLW.moved THEN v = WLW_snap&(v, 0, 0, w): ARTW.t = v: x1 = WLV_at&(_MIN(v, WLW.gdy)): x2 = WLV_at&(_MAX(v, WLW.gdy)): WLE_MARK = x1: WLE_MARK_D = _MAX(0, x2 - x1)
-            CASE WLW_G_ITEM
+            CASE WLW_G_ITEM, WLW_G_END, WLW_G_START
                 IF ABS(x - WLW.gdx) > 2 THEN WLW.moved = TRUE
-                IF WLW.moved THEN ' (its place in a play without it: the pause it makes would push itself along)
+                IF WLE(i).kind = WLE_ZOOM THEN
+                    IF WLW.moved THEN WLW_zoom_drag i, v, w
+                ELSEIF WLW.grab = WLW_G_END THEN
+                    x2 = WLW_snap&(v, WLW_lane_of%(WLE(i).kind), i, w)
+                    x1 = _MAX(_IIF(WLE(i).kind = WLE_BUBBLE, 1000, 200), _IIF(WLW.sx >= 0, x2 - WLE(i).v, ((v - WLE(i).v) \ 100) * 100))
+                    IF x1 <> WLE(i).d THEN WLE(i).d = x1: WLE_REV = WLE_REV + 1: WLW.fsel = 0
+                ELSEIF WLW.moved THEN ' (its place in a play without it: the pause it makes would push itself along)
                     bw = WLE(i).shown - WLE_waits&(i) ' (how long it is there without the waiting it makes: its other end)
-                    WLV_plan 0, FALSE, i: v = v - WLW.gdy
+                    WLV_plan 0, FALSE, i: v = v - WLW.gdy ' (WLW_play plans it anew, with the zooms)
                     xs = WLW_snap&(v, WLW_lane_of%(WLE(i).kind), i, w): bh = WLW.sx
                     IF bw > 0 THEN xe = WLW_snap&(v + bw, WLW_lane_of%(WLE(i).kind), i, w) - bw: IF WLW.sx < 0 _ORELSE (bh >= 0 _ANDALSO ABS(xs - v) <= ABS(xe - v)) THEN WLW.sx = bh ELSE xs = xe
                     x1 = WLV_at&(_MAX(0, _MIN(WLV_SPAN, xs)))
                     IF x1 <> WLE(i).t THEN WLE(i).t = x1
                     WLE_REV = WLE_REV + 1: WLV_plan 0, FALSE, 0: ARTW.t = WLE(i).v: IF WLW.sx >= 0 THEN WLW.sx = _IIF(xs = xe, WLE(i).v + WLE(i).shown, WLE(i).v)
                 END IF
-            CASE WLW_G_END
-                x2 = WLW_snap&(v, WLW_lane_of%(WLE(i).kind), i, w)
-                x1 = _MAX(_IIF(WLE(i).kind = WLE_BUBBLE, 1000, 200), _IIF(WLW.sx >= 0, x2 - WLE(i).v, ((v - WLE(i).v) \ 100) * 100))
-                IF x1 <> WLE(i).d THEN WLE(i).d = x1: WLE_REV = WLE_REV + 1: WLW.fsel = 0
+            CASE WLW_G_FRAME
+                bw = wlk_info&(5) / (2 * WLE(i).zoom / 100): bh = wlk_info&(6) / (2 * WLE(i).zoom / 100)
+                px = _MAX(bw, _MIN(wlk_info&(5) - bw, px - WLW.gdx)): py = _MAX(bh, _MIN(wlk_info&(6) - bh, py - WLW.gdy))
+                IF ABS(px - WLE(i).px) + ABS(py - WLE(i).py) > _IIF(WLW.moved, 0, k * 2) THEN WLW.moved = TRUE: WLZ_own i: WLE(i).px = px: WLE(i).py = py: WLE_REV = WLE_REV + 1
+            CASE WLW_G_CORNER
+                bw = _MAX(ABS(px - WLW.gdx), ABS(py - WLW.gdy) * wlk_info&(5) / wlk_info&(6)): bw = _MAX(wlk_info&(5) * 100 / WLZ_NEAREST, _MIN(wlk_info&(5) / 1.2, bw))
+                xs = CLNG(wlk_info&(5) * 100 / bw): bh = CLNG(bw * wlk_info&(6) / wlk_info&(5))
+                IF xs <> WLE(i).zoom THEN WLZ_own i: WLE(i).zoom = xs: WLE(i).px = WLW.gdx + SGN(px - WLW.gdx) * bw \ 2: WLE(i).py = WLW.gdy + SGN(py - WLW.gdy) * bh \ 2: WLE_REV = WLE_REV + 1
             CASE WLW_G_BUBBLE
                 WLE_box i, wlk_info&(6), bw, bh
-                px = _MAX(0, _MIN(wlk_info&(5) - bw, px - WLW.gdx)): py = _MAX(0, _MIN(wlk_info&(6) - bh, py - WLW.gdy))
+                px = _MAX(0, _MIN(wlk_info&(5) - bw, WLZ_px&(px - WLW.gdx))): py = _MAX(0, _MIN(wlk_info&(6) - bh, WLZ_py&(py - WLW.gdy)))
                 IF px <> WLE(i).bx _ORELSE py <> WLE(i).by THEN WLE(i).bx = px: WLE(i).by = py: WLE_REV = WLE_REV + 1
             CASE WLW_G_POINT
-                px = _MAX(0, _MIN(wlk_info&(5) - 1, px)): py = _MAX(0, _MIN(wlk_info&(6) - 1, py))
+                px = _MAX(0, _MIN(wlk_info&(5) - 1, WLZ_px&(px))): py = _MAX(0, _MIN(wlk_info&(6) - 1, WLZ_py&(py)))
                 IF px <> WLE(i).px _ORELSE py <> WLE(i).py THEN WLE(i).px = px: WLE(i).py = py: WLE_REV = WLE_REV + 1
         END SELECT
     ELSEIF b = 0 _ANDALSO WLW.grab > 0 THEN
@@ -632,15 +790,37 @@ SUB WLW_mouse (ctx AS DIALOG_CTX)
 END SUB
 
 ''
-' QA: the marked part ... the bubbles' looks (;look;look), then every item: kind t d v shown px py bx by text, and the picture's place in the window
+' Zoom i dragged on the time line, all of it or an end, to v ms of the play: not into its neighbours made by hand.
+SUB WLW_zoom_drag (i AS LONG, v AS LONG, w AS LONG)
+    DIM lo AS LONG, hi AS LONG, a AS LONG, b AS LONG, d AS LONG
+    WLZ_room i, lo, hi: a = WLE(i).t: b = a + WLE(i).d: d = WLE(i).d
+    SELECT CASE WLW.grab
+        CASE WLW_G_ITEM: a = _MAX(lo, _MIN(hi - d, WLW_rec_at&(WLW_snap&(v - WLW.gdy, 6, i, w)))): b = a + d
+        CASE WLW_G_END: b = _MAX(a + WLZ_SHORT, _MIN(hi, WLW_rec_at&(WLW_snap&(v, 6, i, w))))
+        CASE ELSE: a = _MAX(lo, _MIN(b - WLZ_SHORT, WLW_rec_at&(WLW_snap&(v, 6, i, w))))
+    END SELECT
+    IF a = WLE(i).t _ANDALSO b - a = d THEN EXIT SUB
+    WLZ_own i: WLE(i).t = a: WLE(i).d = b - a: WLE_REV = WLE_REV + 1
+    WLW_replan: IF WLW.grab <> WLW_G_END THEN ARTW.t = WLE(WLW.gi).v
+END SUB
+''
+' The recording's moment at v: where the picture waits, one end of the waiting or the other.
+FUNCTION WLW_rec_at& (v AS LONG)
+    DIM t AS LONG, a AS LONG, b AS LONG
+    t = WLV_at&(_MAX(0, _MIN(WLV_SPAN, v))): a = WLV_of&(t): b = WLV_of&(t + 1)
+    WLW_rec_at& = t - (b - a > 40 _ANDALSO v > (a + b) \ 2)
+END FUNCTION
+
+''
+' QA: the marked part ... the bubbles' looks (;look;look), then every item: kind t d v shown px py bx by text (a zoom: how near, own), and the picture's place in the window
 FUNCTION WLW_qa$ ()
     DIM i AS LONG, r AS STRING
-    r = _TOSTR$(WLE_MARK) + WLE_num$(WLE_MARK_D) + WLE_num$(WLW.gx) + WLE_num$(WLW.gy) + WLE_num$(CLNG(WLW.gs * 1000)) + WLE_num$(CLNG(WLW.z0)) + WLE_num$(CLNG(WLW.zms)) + WLE_num$(CFG.WALK_SNAP%) + " "
+    r = _TOSTR$(WLE_MARK) + WLE_num$(WLE_MARK_D) + WLE_num$(WLW.gx) + WLE_num$(WLW.gy) + WLE_num$(CLNG(WLW.gs * 1000)) + WLE_num$(CLNG(WLW.z0)) + WLE_num$(CLNG(WLW.zms)) + WLE_num$(CFG.WALK_SNAP%) + WLE_num$(CLNG(WLZ.x)) + WLE_num$(CLNG(WLZ.y)) + WLE_num$(CLNG(WLZ.k * 100)) + WLE_num$(WLW_S.cur) + " "
     FOR i = 1 TO WLE_N
         IF WLE(i).kind = WLE_BUBBLE THEN r = r + ";" + WLE(i).look
     NEXT i
     FOR i = 1 TO WLE_N
-        r = r + "~" + _TOSTR$(WLE(i).kind) + WLE_num$(WLE(i).t) + WLE_num$(WLE(i).d) + WLE_num$(WLE(i).v) + WLE_num$(WLE(i).shown) + WLE_num$(WLE(i).px) + WLE_num$(WLE(i).py) + WLE_num$(WLE(i).bx) + WLE_num$(WLE(i).by) + " " + WLE_flat$(WLE(i).txt)
+        r = r + "~" + _TOSTR$(WLE(i).kind) + WLE_num$(WLE(i).t) + WLE_num$(WLE(i).d) + WLE_num$(WLE(i).v) + WLE_num$(WLE(i).shown) + WLE_num$(WLE(i).px) + WLE_num$(WLE(i).py) + WLE_num$(WLE(i).bx) + WLE_num$(WLE(i).by) + _IIF(WLE(i).kind = WLE_ZOOM, WLE_num$(WLE(i).zoom) + WLE_num$(WLE(i).own), " " + WLE_flat$(WLE(i).txt))
     NEXT i
     WLW_qa$ = r
 END FUNCTION
@@ -685,7 +865,7 @@ FUNCTION WLW_play% ()
     IF UXW.frm = 0 THEN _DEST d: EXIT FUNCTION
     z.minW = _MIN(ctx.w, 560): z.minH = _MIN(ctx.h, 300)
     ARTW_start: UXW.keysq = TRUE
-    WLW_put_values: WLW_begin_file: WLW.lwant = "": WLW.haloWas = "": ARTW_put "TAB", "0": ARTW_put "FOR", _TOSTR$(WLW.lfor)
+    WLW.whole = FALSE: WLW_put_values: WLW_begin_file: WLW.lwant = "": WLW.haloWas = "": ARTW_put "TAB", "0": ARTW_put "FOR", _TOSTR$(WLW.lfor)
     DO
         DIALOG_poll_mouse ctx
         sizing = UXW_sizing%(z, ctx)
@@ -717,9 +897,12 @@ FUNCTION WLW_play% ()
         SELECT CASE hit
             CASE "OK": UXW.ok = TRUE
             CASE "VIDEO": WLW_play% = TRUE: ctx.done = TRUE
-            CASE "PLAY": ARTW_play_click
+            CASE "PLAY": ARTW_play_click: ARTW_put "ZVIEW", "0"
+            CASE "ZMAKE": WLE_remember: WLE_AUTO = _NEGATE WLE_AUTO: WLE_OFF = "": WLE_REV = WLE_REV + 1
             CASE "RESET"
-                IF UX_get$("TAB") = "1" THEN
+                IF UX_get$("TAB") = "2" THEN
+                    WLE_remember: CFG.WALK_ZOOM$ = WLZ_SET: WLE_ZSET = WLZ_SET: WLW.zwant = "": WLE_REV = WLE_REV + 1
+                ELSEIF UX_get$("TAB") = "1" THEN
                     WLW_look_set WLL_style$("DRAW", WLW.lfor = 2), TRUE
                     IF WLW.lfor = 2 THEN CFG.WALK_HALO$ = WALKO_HALO
                 ELSE
@@ -728,7 +911,7 @@ FUNCTION WLW_play% ()
             CASE "ZOOMIN": WLW_zoom 2, ARTW.t
             CASE "ZOOMOUT": WLW_zoom .5, ARTW.t
             CASE "ZOOMALL": WLW_zoom 0, 0
-            CASE "ADDB", "ADDP", "ADDC", "ADDF", "REMOVE": WLW_edit hit
+            CASE "ADDB", "ADDP", "ADDZ", "ADDC", "ADDF", "REMOVE": WLW_edit hit
             CASE "FOLDER": IF PATHS_open_in_file_manager%(PATHS_parent_dir$(WLW.path)) = 0 THEN STATUS_flash "THE FOLDER COULD NOT BE OPENED"
             CASE "OTHER"
                 WLW_store: ARTW.playing = FALSE: f = WLW_ask$: UX_use UXW.frm
@@ -761,7 +944,8 @@ FUNCTION WLW_play% ()
             WLW_mouse ctx
             WLW_item_values
             WLW_look_values
-            IF WLW.rev <> WLE_REV THEN WLV_plan 0, FALSE, 0: WLW.rev = WLE_REV: ARTW.span = _MAX(1, WLV_SPAN): ARTW.t = _MIN(ARTW.t, ARTW.span)
+            WLW_zoom_values
+            IF WLW.rev <> WLE_REV THEN WLW_replan: ARTW.span = _MAX(1, WLV_SPAN): ARTW.t = _MIN(ARTW.t, ARTW.span)
             i = ARTW_player% ' (the slider and the time follow; WLW_draw sees what changed)
             WLW_take_values
             WLE_FULL = (WLE_SEL > 0 _ANDALSO ARTW.playing = 0)
@@ -775,9 +959,9 @@ FUNCTION WLW_play% ()
         WALKO_words WLW_S, WLV_at&(CLNG(ARTW.t)), qk, qd
         ARTW.qx = _TOSTR$(WLW.frame) + STR$(CLNG(ARTW.t)) + STR$(WLV_SPAN) + STR$(WALKO.w) + STR$(WALKO.x) + STR$(WALKO.y) + STR$(WLL_NOW.fk) + STR$(CLNG(WLW.took * 10)) + " |" + UCASE$(qk) + "|" + qd + "|" + WLW_qa$
         IF ARTW.playing THEN ARTW.qx = "" ' (it changes every frame: the dump is for a still)
-        ARTW_dump ctx, "WALKTHROUGH", (ctx.done = 0), "S_POINTER|S_KEYS|S_MOUSE|S_PEN|P_X|P_Y|TAB|FOR|LOOKTEXT|OWNED|HALO|HALO_C|HALO_S|HALO_R|TIMETEXT|SUM1|SUM2|SEL|MARKED|TXT|STAYS|TYPES|HOLDS|LASTS|SPEED|SNAP", "S_POINTER|S_KEYS|S_MOUSE|S_PEN|P_X_0|P_X_1|P_Y_0|P_Y_1|TAB_0|TAB_1|FOR_0|FOR_1|FOR_2|ST1_DRAW|ST1_PAPER|ST1_C=64|ST2_COMIC|ST2_NOTE|ST2_CAPTION|ST2_NO_BOX|SO1_O1|SO1_O2|STYLE_SAVE|STYLE_DELETE|FO1_DRAW|FO1_VGA|FO1_C64|FO2_HAND|FO2_PLAIN|FO2_FILE|LSIZE|ALIGN_LEFT|ALIGN_CENTER|INK|INK_FF4D6D|FILL|FILL_FFFFFF|EDGE|EDGE_FF4D6D|SOLID|WIDE|SH1_ROUND|SH1_PILL|SH2_CLOUD|SH2_NOTE|SH2_NONE|TIP_LINE|TIP_NONE|SHADOW_SOFT|SHADOW_HARD|HALO_NONE|HALO_SPOT|HALO_C|HALO_S|HALO_R|EDGES_SHARP|EDGES_SMOOTH|VIDEO|OTHER|FOLDER|SNAP_0|SNAP_1|SNAP_2|ZOOMIN|ZOOMOUT|ZOOMALL|LANES|ADDB|ADDP|ADDC|ADDF|REMOVE|TXT|STAYS|TYPES_0|TYPES_3|HOLDS_0|HOLDS_1|HOLDS_2|LASTS|SPEED_2|SPEED_8"
+        ARTW_dump ctx, "WALKTHROUGH", (ctx.done = 0), "S_POINTER|S_KEYS|S_MOUSE|S_PEN|P_X|P_Y|TAB|FOR|LOOKTEXT|OWNED|HALO|HALO_C|HALO_S|HALO_R|TIMETEXT|SUM1|SUM2|SEL|MARKED|TXT|STAYS|TYPES|HOLDS|LASTS|SPEED|SNAP|ZVIEW|ZAUTO|ZHERE|ZCOUNT|ZNEAR|ZGLIDE|ZSTAY|ZGAP|ZBUB|ZITS|ZTEXT", "S_POINTER|S_KEYS|S_MOUSE|S_PEN|P_X_0|P_X_1|P_Y_0|P_Y_1|TAB_0|TAB_1|TAB_2|ZVIEW_0|ZVIEW_1|ZAUTO_ON|ZAUTO_OFF|ZMAKE|ZNEAR|ZGLIDE|ZSTAY|ZGAP|ZBUB_NEEDED|ZBUB_ALWAYS|ZBUB_STAY|ZITS|ADDZ|SHOWN|FOR_0|FOR_1|FOR_2|ST1_DRAW|ST1_PAPER|ST1_C=64|ST2_COMIC|ST2_NOTE|ST2_CAPTION|ST2_NO_BOX|SO1_O1|SO1_O2|STYLE_SAVE|STYLE_DELETE|FO1_DRAW|FO1_VGA|FO1_C64|FO2_HAND|FO2_PLAIN|FO2_FILE|LSIZE|ALIGN_LEFT|ALIGN_CENTER|INK|INK_FF4D6D|FILL|FILL_FFFFFF|EDGE|EDGE_FF4D6D|SOLID|WIDE|SH1_ROUND|SH1_PILL|SH2_CLOUD|SH2_NOTE|SH2_NONE|TIP_LINE|TIP_NONE|SHADOW_SOFT|SHADOW_HARD|HALO_NONE|HALO_SPOT|HALO_C|HALO_S|HALO_R|EDGES_SHARP|EDGES_SMOOTH|VIDEO|OTHER|FOLDER|SNAP_0|SNAP_1|SNAP_2|ZOOMIN|ZOOMOUT|ZOOMALL|LANES|ADDB|ADDP|ADDC|ADDF|REMOVE|TXT|STAYS|TYPES_0|TYPES_3|HOLDS_0|HOLDS_1|HOLDS_2|LASTS|SPEED_2|SPEED_8"
     LOOP UNTIL ctx.done
-    WLW.shownAt = CLNG(ARTW.t): WLE_FULL = FALSE
+    WLW.shownAt = CLNG(ARTW.t): WLE_FULL = FALSE: WLW.whole = FALSE
     IF WLW.gone = 0 THEN WLW_store
     ARTW_end
     UXW_close ctx
@@ -799,7 +983,7 @@ FUNCTION WLW_video_html$ ()
     r = r + ARTW_seg_row$("PART", "PART", "0|1", "ALL|MARKED PART", "FROM THE START TO THE END|WHAT IS MARKED ON THE TIME LINE (DRAG IN ITS TIME ROW)", _IIF(WLE_MARK_D > 0, "00", "01"), w)
     r = r + ARTW_row$("SOUND", ARTW_seg$("SOUND", "0|1", "NONE|SOUND FILE...", "NO SOUND|MUSIC OR A VOICE UNDER IT, FROM ITS START. PRESS AGAIN FOR ANOTHER ONE", "") + "<span style='flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; margin-left: 6px;'>{SNDTEXT}</span>", w + " AND VAL(FORMAT) < 2", "")
     r = "<div show-if='WORKING <> 1 OR SHOWIT = 0'>" + r + "</div><div id='PICT' style='flex: 1 1 0; min-height: 0;' show-if='WORKING = 1 AND SHOWIT <> 0'></div>"
-    r = r + "<div class='sec'>IT BECOMES</div><div class='sum'>{SUM1}</div><div class='sum'>{SUM2}</div><div class='sum'>{SUM3}</div><progress value='{DONE}' max='1000' style='width: 100%; height: 10px; margin-top: 4px;' show-if='WORKING = 1'></progress><div style='margin-top: 7px;'>" + ARTW_check$("SHOWIT", "SHOW THE PICTURE WHILE IT IS MADE", "ONLY THE BAR IS FASTER. CAN BE CHANGED WHILE IT WORKS", "WORKING <> 2") + "</div>"
+    r = r + "<div class='sec'>IT BECOMES</div><div class='sum'>{SUM1}</div><div class='sum'>{SUM2}</div><div class='sum'>{SUM3}</div><progress value='{DONE}' max='1000' style='width: 100%; height: 10px; margin-top: 4px;' show-if='WORKING = 1'></progress><div style='margin-top: 7px;'>" + ARTW_check$("SHOWIT", "SHOW THE PICTURE WHILE IT IS MADE", "ONLY THE BAR IS FASTER. CAN BE CHANGED WHILE IT WORKS", "WORKING <> 2") + ARTW_check$("BEEP", "BEEP WHEN IT IS DONE", "THREE NOTES, WITH DRAW'S OWN SOUNDS OFF TOO. CAN BE CHANGED WHILE IT WORKS", "WORKING <> 2") + "</div>"
     WLW_video_html$ = "<style>" + ARTW_css$ + " .opts { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; } .row > .nm { flex: 0 0 76px; }</style><form id='SAVE_VIDEO'><div class='main'><div class='opts'>" + r + "</div></div>" + _
         ARTW_foot2$("{IIF(WORKING = 2, 'DONE', 'SAVE...')}", "ASKS WHERE, THEN MAKES IT", "WORKING <> 1", "{IIF(WORKING = 2, 'SHOW THE FOLDER', 'RESET')}", "AS IT WAS WHEN DRAW WAS NEW", "WORKING <> 1", "{IIF(WORKING = 1, 'STOP', IIF(WORKING = 2, 'CLOSE', 'CANCEL'))}", "BACK TO THE PLAYER (ESC)", "THE RECORDING STAYS: SAVE IT AGAIN IN ANOTHER WAY AT ANY TIME") + _
         "<input type='hidden' name='WORKING' value='0'><input type='hidden' name='DONE' value='0'><input type='hidden' name='SUM1' value=''><input type='hidden' name='SUM2' value=''><input type='hidden' name='SUM3' value=''><input type='hidden' name='SNDTEXT' value=''></form>"
@@ -820,7 +1004,7 @@ SUB WLW_video_put ()
     IF WLV_maker%(CFG.WALK_VIDEO_FORMAT%) = 0 THEN CFG.WALK_VIDEO_FORMAT% = WLV_PNG
     ARTW_put "FORMAT", _TOSTR$(CFG.WALK_VIDEO_FORMAT%): ARTW_put "SIZE", _TOSTR$(CFG.WALK_VIDEO_SIZE%)
     ARTW_put "PART", "0": ARTW_put "QUALITY", _TOSTR$(CFG.WALK_VIDEO_QUALITY%): ARTW_put "STILL", _TOSTR$(CFG.WALK_VIDEO_STILL%)
-    ARTW_put "SOUND", _IIF(LEN(WLV_SND_FILE), "1", "0"): ARTW_put "SHOWIT", _IIF(CFG.WALK_VIDEO_SHOW%, "-1", "0")
+    ARTW_put "SOUND", _IIF(LEN(WLV_SND_FILE), "1", "0"): ARTW_put "SHOWIT", _IIF(CFG.WALK_VIDEO_SHOW%, "-1", "0"): ARTW_put "BEEP", _IIF(CFG.WALK_VIDEO_BEEP%, "-1", "0")
 END SUB
 
 ''
@@ -919,12 +1103,21 @@ SUB WLW_video_show (ctx AS DIALOG_CTX, ovl AS LONG)
 END SUB
 
 ''
+' BEEP: it is done, or (low) it could not be made. Asked for in the window, so it sounds with DRAW's own sounds off
+' too; not in a test.
+SUB WLW_beep (ok AS INTEGER)
+    IF CFG.WALK_VIDEO_BEEP% = 0 THEN EXIT SUB
+    WLW.beeps = WLW.beeps + 1: IF LEN(QASYNC_PATH) THEN EXIT SUB
+    IF ok THEN SOUND 659, 2: SOUND 784, 2: SOUND 1047, 5 ELSE SOUND 196, 6
+END SUB
+
+''
 ' The window: what it becomes, then the work with a bar. A stopped one leaves nothing behind.
 SUB WLW_video ()
     DIM ctx AS DIALOG_CTX, hit AS STRING, d AS LONG, f AS STRING, planned AS INTEGER, part AS INTEGER, folder AS STRING, guess AS DOUBLE, secs AS DOUBLE
     DIM quiet AS INTEGER, mx AS INTEGER, my AS INTEGER, shownT AS DOUBLE, ovl AS LONG
     d = _DEST: WLV_TRIED = ""
-    UXW_open ctx, WLW_video_html$, 470, 352, "SAVE VIDEO"
+    UXW_open ctx, WLW_video_html$, 470, 370, "SAVE VIDEO"
     IF UXW.frm = 0 THEN _DEST d: EXIT SUB
     ARTW_start: ARTW.playing = FALSE: planned = -1
     WLW_video_put
@@ -936,7 +1129,7 @@ SUB WLW_video ()
         LOOP
         IF UXW.ok THEN hit = "OK": UXW.ok = FALSE
         IF hit = "CANCEL" THEN ctx.done = TRUE
-        CFG.WALK_VIDEO_SHOW% = ARTW_on%("SHOWIT")
+        CFG.WALK_VIDEO_SHOW% = ARTW_on%("SHOWIT"): CFG.WALK_VIDEO_BEEP% = ARTW_on%("BEEP")
         quiet = FALSE
         IF WLV.state = 1 _ANDALSO WLV.trying = 0 THEN
             ' Drawing DRAW's window costs more than the video: twice a second is enough for the bar.
@@ -949,18 +1142,18 @@ SUB WLW_video ()
             END IF
             IF WLV.state = 2 THEN
                 f = WLV.path: folder = _IIF(WLV.fmt = WLV_PNG, f, PATHS_parent_dir$(f)): WLV_free
-                ARTW_put "WORKING", "2"
+                ARTW_put "WORKING", "2": WLW_beep TRUE
                 ARTW_put "SUM1", UX_html_text$("SAVED: " + MID$(f, _INSTRREV(f, PATHS_sep$) + 1))
                 ARTW_put "SUM2", _TOSTR$(WLV.w) + " X " + _TOSTR$(WLV.h) + ", " + ARTW_clock$(WLV_SPAN) + ", " + _IIF(WLV.fmt = WLV_PNG, _TOSTR$(WLV.n) + " FILES", UCASE$(FD_FS_format_size$(WLV_bytes#(f)))): ARTW_put "SUM3", ""
             ELSEIF WLV.state = -1 THEN
-                f = WLV.bad: WLV_free: DRAW_error "SAVE VIDEO", f
+                WLW_beep FALSE: f = WLV.bad: WLV_free: DRAW_error "SAVE VIDEO", f
                 UX_use UXW.frm: ARTW_put "WORKING", "0": planned = -1
             END IF
         ELSEIF UX_get$("WORKING") = "2" THEN
             IF hit = "OK" THEN ctx.done = TRUE: ctx.result = TRUE
             IF hit = "RESET" THEN IF PATHS_open_in_file_manager%(folder) = 0 THEN STATUS_flash "THE FOLDER COULD NOT BE OPENED"
         ELSE
-            IF hit = "RESET" THEN CFG.WALK_VIDEO_FORMAT% = 0: CFG.WALK_VIDEO_SIZE% = 3: CFG.WALK_VIDEO_QUALITY% = 1: CFG.WALK_VIDEO_STILL% = 1: CFG.WALK_VIDEO_SHOW% = FALSE: WLV_SND_FILE = "": WLW_video_put
+            IF hit = "RESET" THEN CFG.WALK_VIDEO_FORMAT% = 0: CFG.WALK_VIDEO_SIZE% = 3: CFG.WALK_VIDEO_QUALITY% = 1: CFG.WALK_VIDEO_STILL% = 1: CFG.WALK_VIDEO_SHOW% = FALSE: CFG.WALK_VIDEO_BEEP% = TRUE: WLV_SND_FILE = "": WLW_video_put
             CFG.WALK_VIDEO_FORMAT% = VAL(UX_get$("FORMAT")): CFG.WALK_VIDEO_SIZE% = VAL(UX_get$("SIZE")): CFG.WALK_VIDEO_QUALITY% = VAL(UX_get$("QUALITY")): CFG.WALK_VIDEO_STILL% = VAL(UX_get$("STILL"))
             part = VAL(UX_get$("PART"))
             IF hit = "SOUND_0" THEN WLV_SND_FILE = "": ARTW_put "SOUND", "0"
@@ -989,8 +1182,8 @@ SUB WLW_video ()
                 WLW_video_show ctx, ovl: shownT = TIMER(.001)
             END IF
         END IF
-        ARTW.qx = _TOSTR$(_IIF(WLV.trying, 0, WLV.state)) + STR$(WLV_SPAN) + STR$(WLV_SN) + STR$(WLV.how)
-        ARTW_dump ctx, "SAVE_VIDEO", (ctx.done = 0), "FORMAT|SIZE|QUALITY|STILL|PART|WORKING|SUM3|SOUND|SNDTEXT|SHOWIT", "SHOWIT|PICT|SOUND_0|SOUND_1|FORMAT_0|FORMAT_1|FORMAT_2|FORMAT_3|SIZE_0|SIZE_1|SIZE_2|SIZE_3|QUALITY_0|QUALITY_1|QUALITY_2|STILL_0|STILL_1|STILL_2|PART_0|PART_1"
+        ARTW.qx = _TOSTR$(_IIF(WLV.trying, 0, WLV.state)) + STR$(WLV_SPAN) + STR$(WLV_SN) + STR$(WLV.how) + STR$(WLW.beeps)
+        ARTW_dump ctx, "SAVE_VIDEO", (ctx.done = 0), "FORMAT|SIZE|QUALITY|STILL|PART|WORKING|SUM3|SOUND|SNDTEXT|SHOWIT|BEEP", "SHOWIT|BEEP|PICT|SOUND_0|SOUND_1|FORMAT_0|FORMAT_1|FORMAT_2|FORMAT_3|SIZE_0|SIZE_1|SIZE_2|SIZE_3|QUALITY_0|QUALITY_1|QUALITY_2|STILL_0|STILL_1|STILL_2|PART_0|PART_1"
     LOOP UNTIL ctx.done
     SAFE_FREEIMAGE ovl
     WLV_free

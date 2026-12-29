@@ -160,6 +160,7 @@ the middle, the recording is there up to its last second.
 picture back or on, `Home` / `End` to its ends, and the bar can be dragged. Pull the window's corner
 to make it larger.
 
+The pointer looks as it did while you worked: the brush, the bucket, the hand ... (older recordings show an arrow).
 What you did is drawn on top of the picture, not into it, so you can change it whenever you like:
 
 | Row | What it does |
@@ -187,7 +188,7 @@ another day: it is kept in the recording.
 pause along its row to move it, or its right end to make it last longer.
 
 **Zooming in:** turn the wheel over the time line and it grows where the mouse is; `Shift`+wheel, or the
-bar under the rows, moves along. `+`, `-` and `0` (all of it), or the ZOOM row at the right, do the same.
+bar under the rows, moves along. `+`, `-` and `0` (all of it), or the buttons under it, do the same.
 
 **SNAP:** what you drag sticks to its neighbors when it comes near, and a yellow line shows where. SAME ROW looks only
 at its own row, ALL ROWS also at keys, clicks, cuts and the marked part, OFF at nothing.
@@ -198,7 +199,7 @@ at its own row, ALL ROWS also at keys, clicks, cuts and the marked part, OFF at 
 | `Shift` + `Left` / `Right` | 10 frames |
 | `Ctrl` + `Shift` + `Left` / `Right` | one second's frames |
 
-With nothing picked the same keys move the play line.
+A zoom moves with them, too. With nothing picked the same keys move the play line.
 
 | Row of a bubble | What it does |
 |-----|--------------|
@@ -207,6 +208,39 @@ With nothing picked the same keys move the play line.
 | HOLD | does the picture wait? NO: it goes on. TYPING: it waits until the words are there. ALWAYS: as long as the bubble shows |
 
 A bubble without words shows only in the player, not in a video.
+
+### Zooms: nearer where you draw
+
+DRAW's window is large and what you draw is small. So the picture moves in while you draw, and out again
+afterwards. **New recordings do this by themselves**: every stroke gets a zoom, and so do three clicks or more in one
+place. Strokes soon after one another and near each other share one, and the picture stands still round all of
+them. What you do in a window, a menu or a panel never moves it. The bubbles, the pointer and the boxes for keys keep their size.
+
+They are blocks in the **ZOOM** row of the time line. Where two of them touch, the picture glides from one place to
+the other (a pan). Press one and the **ZOOM** tab opens, with **ALL OF IT**: the whole picture, and a frame round what the video shows.
+
+| To | Do this |
+|-----|--------------|
+| look at another place | drag the frame |
+| go nearer, or less near | drag a corner of the frame, or ITS ZOOM |
+| begin or end it at another time | drag the block, its start or its end; the arrow keys move it, too |
+| make one | **+ ZOOM**: here, round the pointer. Inside a zoom the picture goes on from there to a new place |
+| take one away | **REMOVE** (`Delete`) |
+
+A zoom you changed is yours: it stays as it is, and none is made by itself where you moved or removed one.
+
+| Row of the ZOOM tab | What it does |
+|-----|--------------|
+| VIEW | THE VIDEO, or ALL OF IT with the frame |
+| BY ITSELF | do new recordings get zooms? |
+| HERE | MAKE THEM HERE, for a recording that has none (all those you made before there were zooms), or TAKE THEM AWAY: your own stay |
+| NEAR | how near at most. A wide drawing is shown less near, so all of it is in view |
+| GLIDE | how long the way in, out or across takes |
+| STAYS | how long it stays near when the drawing is done |
+| TOGETHER | strokes not further apart than this share one zoom |
+| A BUBBLE | OUT IF NEEDED: all of the picture where the bubble, or what it points at, is not in view. OUT: for every bubble. STAY: a bubble changes nothing |
+
+The settings are for this recording and the next new ones. `Ctrl+Z` takes a change back, RESET brings DRAW's own.
 
 ### How it looks
 
@@ -249,7 +283,7 @@ line color of KEYS + MOUSE. `Ctrl+Z` takes a change to a bubble back; RESET sets
 Under IT BECOMES stands about how large the file will be and how long it takes: DRAW tries it with short bits from ten
 places of the recording, a few seconds after each change.
 
-While it works a bar shows how far it is, how much is written and how long is left. **SHOW THE PICTURE WHILE IT IS MADE** puts the picture it is at into the window; off, it is done sooner. You can switch it while it works. **STOP** ends it and leaves nothing behind. The
+While it works a bar shows how far it is, how much is written and how long is left. **SHOW THE PICTURE WHILE IT IS MADE** puts the picture it is at into the window; off, it is done sooner. You can switch it while it works. **BEEP WHEN IT IS DONE** plays three notes at the end, so you can do something else meanwhile. **STOP** ends it and leaves nothing behind. The
 recording stays as it is, so you can save it again in another way.
 
 DRAW uses [ffmpeg](https://ffmpeg.org) when it is on your computer. Without it, Windows and macOS make the MP4

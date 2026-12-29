@@ -32,6 +32,11 @@ TYPE WLW_OBJ
     fsel  AS LONG    ' the one whose values are in the form, 0 = none
     shownAt AS LONG  ' where the player was when its window closed
     gone  AS INTEGER ' TRUE: the file was deleted
+    raw   AS LONG    ' image: the recorded picture, when only a part of it is seen (WALK-ZOOM)
+    whole AS INTEGER ' TRUE: all of it is shown, a frame round what the video shows
+    zwant AS STRING  ' the zoom settings the ZOOM tab shows
+    zsel  AS INTEGER ' ... and the picked one's zoom
+    beeps AS INTEGER ' QA: how often it was done with a beep
     editT AS DOUBLE  ' when a value was changed last
     z0    AS DOUBLE  ' the time line shows zms of the play (0 = all of it), from z0 on
     zms   AS DOUBLE
@@ -49,8 +54,11 @@ CONST WLW_G_BUBBLE = 5 ' on the picture: the bubble, the point it shows at
 CONST WLW_G_POINT = 6
 CONST WLW_LABEL = 46 ' px of the time line for the words at its left
 CONST WLW_LANE_H = 11
-CONST WLW_BAR_Y = 69 ' the bar under the rows, for the part shown
+CONST WLW_BAR_Y = 80 ' the bar under the rows, for the part shown
 CONST WLW_G_BAR = 8
+CONST WLW_G_CORNER = 9 ' ALL OF IT: the frame's corner (how near), the frame
+CONST WLW_G_FRAME = 10
+CONST WLW_G_START = 11 ' a zoom's start on the time line
 CONST WLW_ZMIN = 500 ' ms, as near as it gets
 CONST WLW_STICK = 6 ' px near a neighbour that catch
 DIM SHARED WLW AS WLW_OBJ

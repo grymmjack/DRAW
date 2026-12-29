@@ -202,17 +202,52 @@ SUB WALK_input ()
     IF x <> WALK.mx _ORELSE y <> WALK.my THEN WALK.mx = x: WALK.my = y: WALK_note "P " + _TOSTR$(x) + " " + _TOSTR$(y)
     IF PEN_tablet_active% THEN p = _MAX(0, _MIN(1000, PD_pressure! * 1000)) ELSE p = 0
     IF p <> WALK.pen THEN WALK.pen = p: WALK_note "T" + STR$(p)
+    IF WALK.live _ANDALSO WALK.paused = 0 _ANDALSO WALK.held = 0 THEN WALK_cursor
     WALK_mods
     WALK_keys
 END SUB
 
 ''
+' The pointer as DRAW shows it now (GUI/POINTER): the J lines, each picture once.
+SUB WALK_cursor ()
+    DIM n AS INTEGER, id AS INTEGER, fl AS INTEGER, k AS INTEGER
+    IF DIALOG_DEPTH = 0 _ANDALSO POINTER.HIDDEN = 0 THEN
+        SELECT CASE _TRIM$(POINTER.PREV_SYS_CURSOR$)
+            CASE "HWCUR"
+                id = POINTER.PREV_HW_CURSOR_ID%: fl = POINTER.PREV_HW_CURSOR_FLIP%: IF id < 0 _ORELSE id > CURSOR_COUNT THEN EXIT SUB
+                n = id * 4 + (fl AND 3) + 1
+            CASE "": n = -1
+            CASE "TEXT": n = -2
+            CASE "CROSSHAIR": n = -3
+            CASE CHR$(1): EXIT SUB ' (it is set again in a moment)
+        END SELECT
+    END IF
+    IF n = WALK.cur THEN EXIT SUB
+    IF n > 0 _ANDALSO INSTR(";" + WALK.curs, ";" + _TOSTR$(n) + ";") = 0 THEN
+        IF CURSORS(id).img& >= -1 THEN EXIT SUB
+        k = _MAX(1, SCRN.displayScale%)
+        $IF MAC THEN
+            k = _MAX(1, CINT(k / _MAX(.1, MOUSE_MAC_SCALE!))) ' ([macOS] a dot of it is a point of the screen)
+        $END IF
+        WALK_note "I " + _TOSTR$(n) + WALKO_cursor_text$(CURSORS(id).img&, CURSORS(id).hotspot_pos_x%, CURSORS(id).hotspot_pos_y%, fl, k)
+        WALK.curs = WALK.curs + _TOSTR$(n) + ";"
+    END IF
+    WALK.cur = n: WALK_note "J " + _TOSTR$(n)
+END SUB
+
+''
 ' The buttons and the wheel of this pass, from who read them (the main loop, a dialog).
 SUB WALK_mouse (b1 AS INTEGER, b2 AS INTEGER, b3 AS INTEGER)
-    DIM b AS INTEGER
+    DIM b AS INTEGER, o AS INTEGER
     IF WALK.live = 0 _ANDALSO CFG.WALK_LIVE% = 0 THEN EXIT SUB
     WALK_input
     b = _IIF(b1 <> 0, 1, 0) + _IIF(b2 <> 0, 2, 0) + _IIF(b3 <> 0, 4, 0)
+    IF b <> 0 _ANDALSO WALK.mb = 0 THEN ' (for the zoom: WALK-ZOOM)
+        o = (DIALOG_DEPTH > 0 _ORELSE CMD_PALETTE.visible% <> 0 _ORELSE MENU_BAR.openMenu% >= 0)
+        IF o = 0 THEN o = POPUP_any_open%
+        IF o = 0 THEN o = (REGION_hit_test%(MOUSE.RAW_X%, MOUSE.RAW_Y%) <> REGION_CANVAS)
+        IF (o <> 0) <> (WALK.onUi <> 0) THEN WALK.onUi = o: WALK_note _IIF(o, "O 1", "O 0")
+    END IF
     IF b <> WALK.mb THEN WALK.mb = b: WALK_note "B" + STR$(b)
 END SUB
 
@@ -389,7 +424,7 @@ SUB WALK_start ()
     lf = CHR$(10): w.strip = WALK.strip: WALK = w: IF CFG.WALK_LIVE% = 0 THEN WALKO_new WALK_INP
     PATHS_ensure_dir WALK_dir$
     WALK.path = WALK_dir$ + PATHS_sep$ + "WALK-" + MID$(DATE$, 7) + MID$(DATE$, 1, 2) + MID$(DATE$, 4, 2) + "-" + MID$(TIME$, 1, 2) + MID$(TIME$, 4, 2) + MID$(TIME$, 7, 2) + ".walk"
-    h = "APP=DRAW " + APP_VERSION$ + lf + "DATE=" + DATE$ + " " + TIME$ + lf + "FPS=" + _TOSTR$(CFG.WALK_FPS%) + lf + "SCALE=" + _TOSTR$(SCRN.displayScale%) + lf + "AREA=" + _TOSTR$(CFG.WALK_AREA%) + lf + CHR$(0)
+    h = "APP=DRAW " + APP_VERSION$ + lf + "DATE=" + DATE$ + " " + TIME$ + lf + "FPS=" + _TOSTR$(CFG.WALK_FPS%) + lf + "SCALE=" + _TOSTR$(SCRN.displayScale%) + lf + "AREA=" + _TOSTR$(CFG.WALK_AREA%) + lf + "ZOOM=1" + lf + CHR$(0)
     IF wlk_open&(WALK.path + CHR$(0), h) = 0 THEN CRASH_notice "WALKTHROUGH", "The recording could not start: " + WALK.path + " cannot be written.", 10, CRASH_NOTE_ERROR: EXIT SUB
     WALK_keys_init
     FOR i = 1 TO WALK_KN: WALK_KD(i) = 1: NEXT i ' (what is held as it starts is not part of it)

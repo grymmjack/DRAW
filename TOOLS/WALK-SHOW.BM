@@ -15,7 +15,7 @@ SUB WALKO_parse (t AS STRING, kind AS INTEGER, a AS LONG, b AS LONG, txt AS STRI
     kind = ASC(t): a = 0: b = 0: txt = LTRIM$(MID$(t, 2)) ' ("P-4 20": the first recordings have no blank before a minus)
     SELECT CASE CHR$(kind)
         CASE "P", "N": a = WALKO_word&(txt, 1): b = WALKO_word&(txt, 2): txt = ""
-        CASE "B", "W", "T", "H", "M": a = VAL(txt): txt = ""
+        CASE "B", "W", "T", "H", "M", "O", "J": a = VAL(txt): txt = ""
         CASE "A": a = VAL(txt): txt = MID$(txt, INSTR(txt, "|") + 1)
     END SELECT
 END SUB
@@ -51,6 +51,7 @@ SUB WALKO_feed (s AS WALKO_OBJ, ms AS LONG, kind AS INTEGER, a AS LONG, b AS LON
         CASE "M"
             IF a AND NOT s.mods THEN s.modT = ms
             s.mods = a
+        CASE "J": s.cur = a
         CASE "T": s.pen = a: IF a > 0 THEN s.hasPen = TRUE
         CASE "K"
             IF txt = s.ink _ANDALSO ms - s.keyT < WALKO_STAY THEN s.n = s.n + 1 ELSE s.n = 1
@@ -235,8 +236,7 @@ SUB WALKO_paint (dst AS LONG, s AS WALKO_OBJ, ms AS LONG, mask AS INTEGER)
         WALKO_halo_put dst, s.x, s.y
         IF ms - s.ringT < WALKO_RING THEN WALKO_circle dst, s.rx, s.ry, 6 + (ms - s.ringT) / WALKO_RING * 14, k
         IF s.pen > 0 THEN WALKO_circle dst, s.x, s.y, 5 + s.pen / 90, k ELSE IF s.b THEN WALKO_circle dst, s.x, s.y, 6, k
-        WALKO_arrow_make
-        _PUTIMAGE (s.x, s.y)-(s.x + 12 * k - 1, s.y + 19 * k - 1), WALKO.arrow, dst
+        WALKO_cursor_put dst, s.x, s.y, s.cur, k
     END IF
     _DEST d
 END SUB
@@ -265,6 +265,75 @@ FUNCTION WALKO_halo_clean$ (t AS STRING) ' (from the .cfg)
     NEXT i
     WALKO_halo_clean$ = _IIF(UCASE$(EXPL_item$(t, 1)) = "SPOT", "SPOT|", "NONE|") + c + "|" + _TOSTR$(_MAX(5, _MIN(100, VAL(EXPL_item$(t, 3))))) + "|" + _TOSTR$(_MAX(10, _MIN(120, VAL(EXPL_item$(t, 4)))))
 END FUNCTION
+
+''
+' The pointer itself: DRAW's own cursor, or one that every system has, k px a dot.
+SUB WALKO_cursor_put (dst AS LONG, x AS LONG, y AS LONG, cur AS INTEGER, k AS INTEGER)
+    DIM i AS INTEGER, c AS WALKO_CUR_OBJ, w AS LONG, h AS LONG, q AS _UNSIGNED LONG
+    IF cur = -1 THEN EXIT SUB
+    IF cur > 0 _ANDALSO cur <= WALKO_CURS THEN
+        c = WALKO_CUR(cur)
+        IF c.img < -1 THEN
+            w = _WIDTH(c.img) * c.k: h = _HEIGHT(c.img) * c.k
+            _PUTIMAGE (x - c.hx * c.k, y - c.hy * c.k)-(x - c.hx * c.k + w - 1, y - c.hy * c.k + h - 1), c.img, dst
+            EXIT SUB
+        END IF
+    END IF
+    IF cur = -2 _ORELSE cur = -3 THEN
+        FOR i = 1 TO 0 STEP -1 ' (black round white)
+            q = _IIF(i, _RGB32(0, 0, 0), _RGB32(255, 255, 255))
+            IF cur = -3 THEN
+                LINE (x - (8 + i) * k, y - i * k)-(x + (9 + i) * k - 1, y + (1 + i) * k - 1), q, BF
+                LINE (x - i * k, y - (8 + i) * k)-(x + (1 + i) * k - 1, y + (9 + i) * k - 1), q, BF
+            ELSE
+                LINE (x - i * k, y - (7 + i) * k)-(x + (1 + i) * k - 1, y + (8 + i) * k - 1), q, BF
+                LINE (x - (2 + i) * k, y - (7 + i) * k)-(x + (3 + i) * k - 1, y - (6 - i) * k - 1), q, BF
+                LINE (x - (2 + i) * k, y + (7 - i) * k)-(x + (3 + i) * k - 1, y + (8 + i) * k - 1), q, BF
+            END IF
+        NEXT i
+        IF cur = -2 THEN LINE (x, y - 7 * k)-(x + k - 1, y + 8 * k - 1), q, BF
+        EXIT SUB
+    END IF
+    WALKO_arrow_make
+    _PUTIMAGE (x, y)-(x + 12 * k - 1, y + 19 * k - 1), WALKO.arrow, dst
+END SUB
+
+''
+' A cursor's picture as text (WALK.BI's I line, from its size on), turned over as it is shown: fl 1 across, 2 down.
+FUNCTION WALKO_cursor_text$ (img AS LONG, hotX AS INTEGER, hotY AS INTEGER, fl AS INTEGER, k AS INTEGER)
+    DIM w AS INTEGER, h AS INTEGER, x AS INTEGER, y AS INTEGER, s AS LONG, r AS STRING, c AS _UNSIGNED LONG, was AS _UNSIGNED LONG, n AS INTEGER
+    w = _WIDTH(img): h = _HEIGHT(img): s = _SOURCE: _SOURCE img
+    r = STR$(w) + STR$(h) + WLE_num$(_IIF(fl AND 1, w - 1 - hotX, hotX)) + WLE_num$(_IIF(fl AND 2, h - 1 - hotY, hotY)) + STR$(k) + " "
+    FOR y = 0 TO h - 1: FOR x = 0 TO w - 1
+        c = POINT(_IIF(fl AND 1, w - 1 - x, x), _IIF(fl AND 2, h - 1 - y, y)): IF _ALPHA32(c) = 0 THEN c = 0
+        IF n > 0 _ANDALSO (c <> was _ORELSE n = 255) THEN r = r + WALKO_run$(n, was): n = 0
+        was = c: n = n + 1
+    NEXT x: NEXT y
+    _SOURCE s: WALKO_cursor_text$ = r + WALKO_run$(n, was)
+END FUNCTION
+FUNCTION WALKO_run$ (n AS INTEGER, c AS _UNSIGNED LONG)
+    WALKO_run$ = RIGHT$("0" + HEX$(n), 2) + RIGHT$("0" + HEX$(_RED32(c)), 2) + RIGHT$("0" + HEX$(_GREEN32(c)), 2) + RIGHT$("0" + HEX$(_BLUE32(c)), 2) + RIGHT$("0" + HEX$(_ALPHA32(c)), 2)
+END FUNCTION
+''
+' ... and back: "n w h hx hy k RUNS" into WALKO_CUR(n).
+SUB WALKO_cursor_add (t AS STRING)
+    DIM n AS LONG, w AS LONG, h AS LONG, i AS LONG, p AS LONG, d AS LONG, m AS LONG, c AS _UNSIGNED LONG
+    n = WALKO_word&(t, 1): w = WALKO_word&(t, 2): h = WALKO_word&(t, 3)
+    IF n < 1 _ORELSE n > WALKO_CURS _ORELSE w < 1 _ORELSE h < 1 _ORELSE w > 256 _ORELSE h > 256 THEN EXIT SUB
+    SAFE_FREEIMAGE WALKO_CUR(n).img: WALKO_CUR(n).img = _NEWIMAGE(w, h, 32): IF WALKO_CUR(n).img >= -1 THEN EXIT SUB
+    WALKO_CUR(n).hx = WALKO_word&(t, 4): WALKO_CUR(n).hy = WALKO_word&(t, 5): WALKO_CUR(n).k = _MAX(1, _MIN(16, WALKO_word&(t, 6)))
+    d = _DEST: _DEST WALKO_CUR(n).img: _DONTBLEND: i = _INSTRREV(t, " ") + 1
+    DO WHILE i + 9 <= LEN(t) _ANDALSO p < w * h
+        c = _RGBA32(VAL("&H" + MID$(t, i + 2, 2)), VAL("&H" + MID$(t, i + 4, 2)), VAL("&H" + MID$(t, i + 6, 2)), VAL("&H" + MID$(t, i + 8, 2)))
+        FOR m = 1 TO VAL("&H" + MID$(t, i, 2)): PSET (p MOD w, p \ w), c: p = p + 1: NEXT m
+        i = i + 10
+    LOOP
+    _BLEND: _DEST d
+END SUB
+SUB WALKO_cursors_free ()
+    DIM i AS INTEGER
+    FOR i = 1 TO WALKO_CURS: SAFE_FREEIMAGE WALKO_CUR(i).img: WALKO_CUR(i).img = 0: NEXT i
+END SUB
 
 SUB WALKO_arrow_make ()
     DIM y AS INTEGER, x AS INTEGER, t AS STRING, w AS STRING, d AS LONG
