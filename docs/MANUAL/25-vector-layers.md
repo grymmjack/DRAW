@@ -121,7 +121,7 @@ On one page, to print: [Stroke, fill and style](../stroke-fill-cheatsheet.pdf).
 - With objects selected, any colour you pick goes to them: FG to the strokes, BG to the fills.
 - **Fill** (`F`): a click fills an object with BG, a right-click with FG, `Shift`+click colours the stroke. It lays [gradients and patterns from the Drawer](#gradient-and-pattern-bins) too. **Picker** (`I`) takes both colours from an object.
 - **`Ctrl+Shift+Wheel` over a stroke** changes its width, a pixel a tick, with any tool. Down to 0 it is NONE; up again it comes back. Over the outline of an object without a stroke it starts one, in FG. Over one of several selected objects, all of them change. Everywhere else the keys do what they always did.
-- **VECT → FILL AND STROKE** opens the panel with everything: colours, gradient stops, width, ends, joins, dashes, corners, opacity. Only the value you change goes to the selected objects; the rest of their styles stay.
+- **VECT → FILL AND STROKE**, or a right-click on the Direct Select button (the white arrow) in the toolbox, opens the panel with everything: colours, gradient stops, width, ends, joins, dashes, corners, opacity. Only the value you change goes to the selected objects; the rest of their styles stay.
 - `Ctrl+Shift+C` / `Ctrl+Shift+V` **copy and paste a style**. It is CSS text, so it can also come from or go to a web page.
 - A closed shape's stroke lies **on the outline, outside or inside** it: ALIGN in the panel, or **VECT → STROKE**. An open line keeps the setting until you close it. With hard pixels every side is equally thick: WIDTH 1 OUTSIDE is the ring of pixels just around the shape, INSIDE the shape's own edge pixels.
 - **VECT → STYLE → SET DEFAULT FROM SELECTION** makes new objects in this document look like the selected one. **SAVE DEFAULT AS GLOBAL** does it for all documents.
@@ -388,7 +388,7 @@ A **slice** is a named box on the canvas that is exported as its own picture, fo
 2. Double-click a slice to name it.
 3. **File → EXPORT SLICES...** writes a file for each. `--export-slices DIR` does the same from the command line.
 
-While the Slice tool is on, the **SLICES** panel shows how many there are and which are selected. Click a row to select a slice (`Ctrl` adds, `Shift` takes all between), then set its name, X, Y, W, H, **FORMAT** (PNG, JPG, GIF, BMP, TGA, QOI) and **SCALE** (1 to 16 times). With several selected, a change goes to all of them. **View → Panels → Layer Properties** shows or hides it.
+While the Slice tool is on, the **SLICES** panel shows how many there are and which are selected. Click a row to select a slice (`Ctrl` adds, `Shift` takes all between), then set its name, X, Y, W, H, **FORMAT** (PNG, JPG, GIF, BMP, TGA, QOI) and **SCALE** (1 to 16 times). With several selected, a change goes to all of them. Right-click the Slice button in the toolbox to show or hide it (**View → Panels → Layer Properties** does, too).
 
 **Divide.** Right-click a slice and choose **DIVIDE INTO COLUMNS...**, **ROWS...** or **A GRID...**. Type a number (`4`, or `4 x 2` for a grid) for that many equal pieces, or a size (`16px`) for as many of that size as fit. All selected slices are cut at once.
 

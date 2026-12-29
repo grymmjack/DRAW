@@ -19,6 +19,10 @@ TYPE MOUSE_OBJ
     WIN_Y             AS INTEGER
     UNSNAPPED_X       AS INTEGER ' Canvas X before grid snap (for fill, picker, etc.)
     UNSNAPPED_Y       AS INTEGER ' Canvas Y before grid snap (for fill, picker, etc.)
+    FREE_X            AS INTEGER ' Canvas X, snapped, before it was kept on the canvas (+ apron); HELD_X: after. What is drawn round the pointer asks MOUSE_seen_x%
+    FREE_Y            AS INTEGER
+    HELD_X            AS INTEGER
+    HELD_Y            AS INTEGER
     FX                AS DOUBLE  ' Canvas X with the sub-pixel part (Pen Control smoothing)
     FY                AS DOUBLE
     CON_X             AS INTEGER

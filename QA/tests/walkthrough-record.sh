@@ -55,7 +55,7 @@ click $(( DX + 20 )) $(( DY - 25 )); wait_for 0.5 "a dab"; wk_read
 
 info "--- 4. what is private"
 key ctrl+o; wait_for 1.0 "OPEN"; key Escape; wait_for 0.8 "closed"
-aw_cmd "About DRAW"; key Escape; wait_for 0.6 "closed"
+aw_cmd "Palette Picker: Fore"; key Escape; wait_for 0.6 "closed"
 dk_park; key question; wait_for 0.8 "the palette"; type_text "zqj"; wait_for 0.5 "typed"; key Escape; wait_for 0.6 "closed"
 wk_read; wk_is "nothing is held any more" "$W_HELD" 0
 

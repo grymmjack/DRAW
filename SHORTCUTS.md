@@ -478,6 +478,7 @@ The manual's [Ch. 25](docs/MANUAL/25-vector-layers.md) has the whole story. On a
 | Input | Action |
 |-------|--------|
 | `L-Drag` a node, handle or curve | Move it / bend the curve |
+| `R-Click` its toolbox button | FILL AND STROKE: show / hide |
 | `Alt+L-Click` / `Alt+L-Drag` a node | Make it a corner / pull its handles out |
 | `Alt+L-Click` · `Alt+Shift+L-Click` a piece of a smart shape (pill segment, pie slice, bevel) | Pick that piece · one more, or one less |
 | `Ins` / `Del`, `Backspace` | Insert / delete a node (the curve is refitted) |
@@ -552,6 +553,7 @@ The manual's [Ch. 25](docs/MANUAL/25-vector-layers.md) has the whole story. On a
 | `L-Drag` a slice / handle · `Arrows` · `Shift+Arrows` | Move / resize · nudge · nudge further |
 | `Dbl-Click` · `R-Click` · `Del` | Rename · menu · delete |
 | `R-Click` a slice | Its menu: rename, divide into columns / rows / a grid, a folder for each group, export |
+| `R-Click` its toolbox button | SLICES panel: show / hide (with another tool: take the Slice tool and show it) |
 | SLICES panel | Select in the list; name, X, Y, W, H, format, scale, folder, export folder |
 
 ### Guides + rulers (View → Guides + Rulers)

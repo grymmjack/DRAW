@@ -6,6 +6,7 @@
 #   2. a value turned goes to the object, one undo step; undo shows in the form
 #   3. fill NONE > LINEAR makes a gradient with a row a stop; + STOP / X / REVERSE
 #   4. two objects selected: one change goes to both, the other values stay
+#   5. right-click on the Direct Select button shows / hides it
 # QA-OPTIONS: WORKSPACE=default TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE GRID_SNAP=FALSE LAYER_PROPS_PANEL=TRUE DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
@@ -76,5 +77,9 @@ press TAB3; turn WIDTH scroll_up; w "$(wid 1) $(wid 2)" "4.5 4.5" "a width goes 
 w "$(fill 1) $(fill 2)" "FFFF0000 -" "their fills stay"
 undo; w "$(wid 1) $(wid 2)" "2 4" "one undo for both"
 screenshot "vector-fill-stroke-two"
+# the Direct Select button, right-clicked: the panel away and back, the tool as it was
+rc() { read -r BX BY BW BH <<< "$(awk '$1=="BTN" && $2=="toolbox" && $4==30 || $1=="BTN" && $2=="toolbox" && $5==30 {print $7, $8, $9, $10}' "$VX_DUMP" | head -1)"; [[ -n "$BW" ]] || { fail "no Direct Select button"; return; }; right_click $(( BX + BW / 2 )) $(( BY + BH / 2 )); wait_for 0.6 "right-click"; vx_settle; }
+vis() { dk_p layerprops; echo "$P_SHOWN" | tr -d -; }
+w "$(vis)" 1 "the panel shows"; rc; w "$(vis)" 0 "right-click on the Direct Select button: it goes"; rc; w "$(vis)" 1 "again: it is back"
 assert_no_crash
 vx_done

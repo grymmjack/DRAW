@@ -104,7 +104,7 @@ steps_of() { # NAME: the steps listed under action NAME
 }
 pcmd() { dk_park; key question; wait_for 1.0 "command palette"; type_text "$1"; wait_for 0.6 "filtered"; key Return; wait_for 1.0 "$1"; dk_park; dk_settle; }
 pick_scale() { # VALUE: the handle menu's Scale row (20 Auto, 20+k = kx)
-    local ry rh
+    ry= rh=
     dk_settle
     if ! dk_grab_point actions; then fail "actions has no handle"; return 1; fi
     right_click "$GX" "$GY"; wait_for 0.6 "the handle menu"; dk_settle
@@ -443,7 +443,7 @@ else
     info "DRAW display scale $AP_DS: 1x is the Auto size - the 1x surface / title bar checks do not apply"
 fi
 pick_scale 23; for i in 1 2 3 4 5 6 7 8 9 10; do dk_settle; dk_p actions; (( P_HH > HH0 )) && break; sleep 0.2; done # ([macOS] its size came a moment later)
-title_h && (( P_HH > HH0 )) && pass "Scale 3x: so does its title bar ($HH0 -> $P_HH px)" || fail "Scale 3x: title bar $HH0 -> $P_HH px (tab w $P_TW)"
+title_h && (( P_HH > HH0 )) && pass "Scale 3x: so does its title bar ($HH0 -> $P_HH px)" || fail "Scale 3x: title bar $HH0 -> $P_HH px (tab w $P_TW); saved '$(grep '^ACTIONS_PANEL_SCALE' "$QA_CFG")', $(grep -m1 '^DMENU ' "$DK_DUMP"), at $GX,$GY picked $MX+12,$ry+$rh"
 screenshot "actions-palette-3x"
 pick_scale 20
 dk_move_expect actions float

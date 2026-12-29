@@ -18,7 +18,9 @@ aw_read() {
     done
     AW_ON=0; read -r _ AW_ID AW_ON AW_OK AW_ZOOM AW_SPLIT AW_PLAY AW_SPAN <<< "$(head -1 <<< "$AW")"; AW_ON=${AW_ON:-0}
 }
-aw_wait() { local i; for i in $(seq 1 40); do aw_read; [[ "$AW_ID" == "$1" && "$AW_ON" == 1 ]] && return 0; sleep 0.15; done; fail "$1: its window did not open"; return 1; }
+aw_wait() { local i; for i in $(seq 1 40); do aw_read; [[ "$AW_ID" == "$1" && "$AW_ON" == 1 ]] && { aw_fits; return 0; }; sleep 0.15; done; fail "$1: its window did not open"; return 1; }
+# (said only when it is wrong: a window with a scrollbar round all of it, RECORD A WALKTHROUGH 2026-12-29)
+aw_fits() { local o; o=$(sed -n "s/^ARTWO *//p" <<< "$AW"); (( ${o:-0} == 0 )) || fail "$AW_ID: $o px of it do not fit in its window"; }
 aw_v() { sed -n "s/^ARTWV $1=//p" <<< "$AW"; }
 aw_s() { sed -n "s/^ARTWS $1 //p" <<< "$AW"; }
 aw_err() { sed -n "s/^ARTWE //p" <<< "$AW"; }
