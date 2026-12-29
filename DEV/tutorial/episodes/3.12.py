@@ -5,7 +5,7 @@ WHITE, BLACK = 31, 0
 TOP = (380, 84)
 SIDE = (1880, 760)
 ROW = (1180, 420)
-LOW = (900, 1130)
+LOW = (900, 1262)
 LEARN = ['A key on a value', 'DRAW fills in the rest', 'Make a ghost vanish', 'The keys on the X-sheet']
 NEXT = ['Turn a photo into pixel art', 'Live effects, shadow and glow']
 

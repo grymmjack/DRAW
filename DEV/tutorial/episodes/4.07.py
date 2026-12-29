@@ -55,8 +55,7 @@ def film(d):
     d.say('**Three.** The LIGHT of the windows, on ADD. It leaves the house and falls on the *street*: a group lets it PASS THROUGH.', at=L('LIGHT'), box=ROW); d.click(L('LIGHT')); d.wait(.4); d.move(d.layer_bar('blend')); d.wheel(False, 4, .3); d.wait(2)
     d.say('Set the group to NORMAL, and the light stays inside.', at=L('HOUSE'), box=ROW); d.click(L('HOUSE')); d.wait(.4); d.move(d.layer_bar('blend')); d.wheel(False, 1); d.wait(2); d.wheel(True, 1); d.wait(1.2)
     d.say('**Four.** A live effect on a group changes everything in it. EFFECTS > LIVE EFFECTS: HUE SATURATION.', box=TOP, tail=False); d.menu('effects', 'LIVE EFFECTS...'); d.wait(1); d.effect('HUE SATURATION'); d.wait(1)
-    for l in open(d.dump, encoding='latin-1'):
-        if l.startswith(('LPPB', 'LPPV')): print(l.strip()[:120])
-    d.wait(1)
+    d.say('Pull HUE: walls, roof, door and light turn together.', at=d.props('I_HUE'), box=TOP); d.stroke([d.props('I_HUE', .5), d.props('I_HUE', .12), d.props('I_HUE', .7)], 2.6); d.wait(1.8)
     d.say('**Five.** `Alt`+drag a row: a *copy* of that lamp.', at=L('LAMP 3'), box=ROW); d.click(L('LAMP 3')); a = L('LAMP 3'); b = L('LAMP 1'); d.stroke([a, (b[0], b[1] + 8)], 1.2, holding=('Alt_L',)); d.wait(1.6)
+    d.say('It lies exactly on the first one. `V`, and drag it to its own place.', box=TOP, tail=False); d.key('v'); d.stroke([p(168, 66), p(146, 66)], 1.2); d.wait(1.4)
     d.say('Small tricks. In a picture with forty layers, they are the whole difference.', box=TOP, tail=False); d.key('b'); d.move(p(100, 122)); d.wait(3)
