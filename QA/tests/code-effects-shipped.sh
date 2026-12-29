@@ -58,7 +58,10 @@ fs_build() { # REL - compile one effect in its folder (the kit is ../FX-KIT.*)
     ( cd "$FS_DIR/fx/$d" && timeout -k 5 600 "$QB" -w -x -o "$FS_DIR/bin/$n" "$n.draw.bas" >"$FS_DIR/bin/$n.log" 2>&1 )
 }
 export -f fs_build; export FS_DIR QB
-printf '%s\n' "${FS_LIST[@]}" | xargs -P 4 -I{} bash -c 'fs_build "$@"' _ {}
+# [macOS] one at a time, a second apart: QB64-PE gives back the program before when two compiles end and
+# start in the same second (#848, DEV/UPSTREAM.md) - TERRAIN was another effect, 2026-12-29
+if [[ "$(uname)" == Darwin ]]; then for f in "${FS_LIST[@]}"; do fs_build "$f"; sleep 1.1; done
+else printf '%s\n' "${FS_LIST[@]}" | xargs -P 4 -I{} bash -c 'fs_build "$@"' _ {}; fi
 
 for f in "${FS_LIST[@]}"; do
     n=$(basename "$f" .draw.bas)
