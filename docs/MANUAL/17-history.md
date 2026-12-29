@@ -165,9 +165,9 @@ What you did is drawn on top of the picture, not into it, so you can change it w
 | Row | What it does |
 |-----|--------------|
 | SHOW | POINTER with a ring at each click, KEYS with the command they ran (also `Ctrl`, `Shift` or `Alt` held by itself, and the tool you pick in the toolbox), mouse BUTTONS and wheel, PEN pressure (when one was used) |
-| PLACE, SIZE | which corner of the canvas they are in, and how large |
-| SOLID | how much of the picture shows through |
-| LOOK | DRAW, PAPER or C=64 |
+| PLACE | which corner of the canvas they are in |
+
+How they look is on the LOOK tab beside it: see *How it looks* below.
 
 ### Bubbles, pauses and cuts
 
@@ -204,10 +204,33 @@ With nothing picked the same keys move the play line.
 |-----|--------------|
 | STAYS | how long it shows, its typing included |
 | TYPES | letter by letter: SLOW, NORMAL or FAST, or AT ONCE |
-| SHAPE | BOX or ROUND |
 | HOLD | does the picture wait? NO: it goes on. TYPING: it waits until the words are there. ALWAYS: as long as the bubble shows |
 
 A bubble without words shows only in the player, not in a video.
+
+### How it looks
+
+The **LOOK** tab at the right of the player sets the font, colors and shape of the bubbles, and of the boxes for
+keys, mouse and pen. **FOR** says whose look it is: THIS BUBBLE (the picked one; with none picked, the next new
+one), ALL BUBBLES (only what you change goes to each of them) or KEYS + MOUSE.
+
+| Row | What it does |
+|-----|--------------|
+| STYLE | everything at once: DRAW, PAPER, C=64, COMIC (a cloud with dots, for a thought), NOTE (a sticky note), CAPTION, NO BOX (only letters with a line round them) |
+| SAVE AS A STYLE... | keeps this look under a name, for every recording. It then has a button of its own under OWN; DELETE... takes it away again, bubbles that have it keep it |
+| FONT | pixel letters: DRAW, 8 X 8, VGA, C=64. Normal ones: HAND, PLAIN, or FILE... for any .ttf or .otf font |
+| LETTERS | how large, in pixels of a picture 1080 high: a video looks the same at 720P and at 4K |
+| ALIGN | the lines of the words: LEFT, CENTER or RIGHT |
+| TEXT, FILL, LINE | their colors. The square opens the color window with your palette, the small ones are quick picks |
+| SOLID | how much of the picture shows through the fill |
+| WIDTH | how thick the line is; 0 = no line |
+| SHAPE | BOX, ROUND, PILL, CLOUD, NOTE or NONE |
+| TIP | how it points: a WEDGE, a LINE, DOTS, or NONE |
+| SHADOW | NONE, HARD or SOFT |
+| EDGES | SHARP is made of dots like DRAW's own window, SMOOTH is anti-aliased. A pixel font starts sharp, a normal one smooth |
+
+A new bubble looks like the last one you changed. The ring at a click and the bar for the pen's pressure take the
+line color of KEYS + MOUSE. `Ctrl+Z` takes a change to a bubble back; RESET sets the look that is shown back to DRAW's own.
 
 ### Saving a video
 

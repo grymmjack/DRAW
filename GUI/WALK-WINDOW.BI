@@ -38,6 +38,8 @@ TYPE WLW_OBJ
     zms   AS DOUBLE
     zt    AS DOUBLE  ' where the play stood when it was drawn last (it follows only when that moved)
     sx    AS LONG    ' where a dragged one sticks to a neighbour (ms of the play), -1 = nowhere
+    lfor  AS INTEGER ' the LOOK tab is about: 0 the picked bubble (none: the next new one), 1 all bubbles, 2 keys + mouse
+    lwant AS STRING  ' the look its controls show
 END TYPE
 CONST WLW_G_SEEK = 1
 CONST WLW_G_MARK = 2

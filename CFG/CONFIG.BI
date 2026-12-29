@@ -773,9 +773,8 @@ TYPE DRAW_CONFIG
     WALK_ALL_KEYS                   AS INTEGER        ' ... TRUE: the letters that are typed are kept too
     WALK_SHOW                       AS INTEGER        ' what is shown on a walkthrough: 1 pointer + 2 keys + 4 mouse buttons + 8 pen (TOOLS/WALK-SHOW)
     WALK_PLACE                      AS INTEGER        ' ... in which corner of the canvas: 1 right + 2 bottom
-    WALK_SIZE                       AS INTEGER        ' ... 0 small, 1 medium, 2 large
-    WALK_SOLID                      AS INTEGER        ' ... how solid it is, percent (20 - 100)
-    WALK_LOOK                       AS INTEGER        ' ... 0 DRAW, 1 PAPER, 2 C=64
+    WALK_KEYS_LOOK                  AS STRING         ' ... how its boxes for keys, mouse and pen look (TOOLS/WALK-LOOK.BI)
+    WALK_BUBBLE_LOOK                AS STRING         ' ... how the next new speech bubble looks
     WALK_SNAP                       AS INTEGER        ' its time line: what is dragged sticks to its neighbours - 0 no, 1 in the same row, 2 in all
     WALK_LIVE                       AS INTEGER        ' ... on DRAW's own window too: 0 off, 1 keys, 2 keys + pen, 3 all
     WALK_VIDEO_FORMAT               AS INTEGER        ' SAVE VIDEO: 0 = MP4, 1 = WEBM, 2 = GIF, 3 = PNG frames

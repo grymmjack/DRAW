@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <thread>
 #include <vector>
 
 namespace wbx {
@@ -77,15 +78,18 @@ struct body {
     }
 };
 // every dot of the picture within x0 y0 - x1 y1, on the grid of gx gy: f(center x, center y, put) puts a color and
-// how much of it. First tile(center, how far its corners are) for each 16 x 16 or so: 1 = nothing there, 2 = done.
+// how much of it. First tile(center, how away its corners are) for each 16 x 16 or so: 1 = nothing there, 2 = done.
 template <class T, class F> void each(uint32_t *p, int w, int h, float x0, float y0, float x1, float y1, float gx, float gy, T tile, F f) {
     const int k = L.smooth ? 1 : std::max(1, L.dot), t = k * std::max(1, 16 / k), ox = ((int)gx % k + k) % k - k, oy = ((int)gy % k + k) % k - k;
     const int xe = (int)std::min((float)w, std::ceil(x1)), ye = (int)std::min((float)h, std::ceil(y1));
-    for (int ty = oy + std::max(0, (int)y0 - oy) / k * k; ty < ye; ty += t) for (int tx = ox + std::max(0, (int)x0 - ox) / k * k; tx < xe; tx += t) {
+    const int first = oy + std::max(0, (int)y0 - oy) / k * k, n = (x1 - x0) * (y1 - y0) > 400000.f ? std::min(6, (int)std::thread::hardware_concurrency()) : 1;
+    auto rows = [&](int from) { for (int ty = first + from * t; ty < ye; ty += t * std::max(1, n)) for (int tx = ox + std::max(0, (int)x0 - ox) / k * k; tx < xe; tx += t) {
         auto fill = [&](int x, int y, int n, uint32_t c, float a) { if (a > 0.f) for (int j = std::max(0, y); j < std::min(h, y + n); j++) for (int i = std::max(0, x); i < std::min(w, x + n); i++) over(p[(size_t)j * w + i], c, a); };
         if (tile(tx + t * .5f, ty + t * .5f, t * .7072f, [&](uint32_t c, float a) { fill(tx, ty, t, c, a); })) continue;
         for (int y = ty; y < ty + t; y += k) for (int x = tx; x < tx + t; x += k) f(x + k * .5f, y + k * .5f, [&](uint32_t c, float a) { fill(x, y, k, c, a); });
-    }
+    } };
+    std::vector<std::thread> th; for (int i = 1; i < n; i++) th.emplace_back(rows, i);
+    rows(0); for (auto &x : th) x.join();
 }
 }
 
@@ -100,13 +104,13 @@ inline void wbx_box(intptr_t to, int32_t pw, int32_t ph, int32_t x, int32_t y, i
     const float x0 = std::min((float)x, b.tip ? (float)tx : x) - m, y0 = std::min((float)y, b.tip ? (float)ty : y) - m, x1 = std::max((float)x + w, b.tip ? (float)tx : x) + m, y1 = std::max((float)y + h, b.tip ? (float)ty : y) + m;
     const bool lone = L.shape == NONE;
     const float half = std::max(L.line, 1.4f * u) / 2, fx = b.x + b.w - b.fold, fy = b.y + b.h - b.fold;
-    each(p, pw, ph, x0, y0, x1, y1, (float)x, (float)y, [&](float px, float py, float far, auto put) {
-        if (b.at(px, py, L.line) < -far - 1 && !(b.fold > 0 && px + far > fx && py + far > fy)) { put(L.fill, L.solid / 100.f); return true; }
-        if (b.at(px, py, 0) < far + 1) return false;
-        if (b.tip && L.tip == LINE && seg(px, py, b.ex, b.ey, (float)tx, (float)ty) < far + 3 * u + half) return false;
+    each(p, pw, ph, x0, y0, x1, y1, (float)x, (float)y, [&](float px, float py, float away, auto put) {
+        if (b.at(px, py, L.line) < -away - 1 && !(b.fold > 0 && px + away > fx && py + away > fy)) { put(L.fill, L.solid / 100.f); return true; }
+        if (b.at(px, py, 0) < away + 1) return false;
+        if (b.tip && L.tip == LINE && seg(px, py, b.ex, b.ey, (float)tx, (float)ty) < away + 3 * u + half) return false;
         if (!L.shadow) return true;
         float s = b.at(px - off, py - off, 0); if (b.tip && L.tip == LINE) s = std::min(s, seg(px - off, py - off, b.ex, b.ey, (float)tx, (float)ty) - half);
-        return s > far + blur + 1;
+        return s > away + blur + 1;
     }, [&](float px, float py, auto put) {
         const float d = b.at(px, py, 0), f = L.line > 0 ? cover(b.at(px, py, L.line)) : cover(d), o = std::max(f, cover(d));
         const float t = b.tip && L.tip == LINE ? cover(std::min(seg(px, py, b.ex, b.ey, (float)tx, (float)ty) - half, std::hypot(px - tx, py - ty) - 2.5f * u)) : 0.f;
@@ -131,13 +135,13 @@ inline void wbx_text(intptr_t to, int32_t pw, int32_t ph, int32_t x, int32_t y, 
     using namespace wbx; if (sw < 1 || sh < 1 || k < 1) return;
     uint32_t *p = (uint32_t *)to; const uint32_t *s = (const uint32_t *)from;
     if (line > 0) {
-        // how far every px round them is from the nearest letter (Felzenszwalb + Huttenlocher, two passes)
-        const int m = (int)line + 2, w = sw * k + 2 * m, h = sh * k + 2 * m; const float far = 1e12f; std::vector<float> g((size_t)w * h, far);
+        // how away every px round them is from the nearest letter (Felzenszwalb + Huttenlocher, two passes)
+        const int m = (int)line + 2, w = sw * k + 2 * m, h = sh * k + 2 * m; const float away = 1e12f; std::vector<float> g((size_t)w * h, away);
         for (int j = 0; j < sh * k; j++) for (int i = 0; i < sw * k; i++) if ((s[(size_t)(j / k) * sp + i / k] & 255) > 127) g[(size_t)(j + m) * w + i + m] = 0;
         std::vector<float> f(std::max(w, h)), z(f.size() + 1); std::vector<int> v(f.size());
         auto pass = [&](float *a, int n, int st) { for (int i = 0; i < n; i++) f[i] = a[(size_t)i * st];
-            int q = 0; v[0] = 0; z[0] = -far; z[1] = far;
-            for (int i = 1; i < n; i++) { float t; while ((t = ((f[i] + (float)i * i) - (f[v[q]] + (float)v[q] * v[q])) / (2.f * (i - v[q]))) <= z[q] && q > 0) q--; if (t <= z[q]) { v[0] = i; z[0] = -far; z[1] = far; q = 0; continue; } v[++q] = i; z[q] = t; z[q + 1] = far; }
+            int q = 0; v[0] = 0; z[0] = -away; z[1] = away;
+            for (int i = 1; i < n; i++) { float t; while ((t = ((f[i] + (float)i * i) - (f[v[q]] + (float)v[q] * v[q])) / (2.f * (i - v[q]))) <= z[q] && q > 0) q--; if (t <= z[q]) { v[0] = i; z[0] = -away; z[1] = away; q = 0; continue; } v[++q] = i; z[q] = t; z[q + 1] = away; }
             for (int i = 0, c = 0; i < n; i++) { while (z[c + 1] < i) c++; a[(size_t)i * st] = (float)(i - v[c]) * (i - v[c]) + f[v[c]]; } };
         for (int i = 0; i < w; i++) pass(&g[i], h, w);
         for (int j = 0; j < h; j++) pass(&g[(size_t)j * w], w, 1);

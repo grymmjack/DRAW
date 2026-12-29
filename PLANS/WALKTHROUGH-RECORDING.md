@@ -111,3 +111,10 @@ get soft there. Next: fonts, colors, lines and smooth edges of the bubbles and b
   big letters above in 2 x 3 blocks on teletext pages.
 - **The rest of anti-aliasing**: `AA-EVERYWHERE.md` is finished; nothing known is left.
 - **Teletext letters**: the fonts Teletext / Teletext Double (`DEV/teletext/font.py`); big letters on pages as sixels.
+
+## Looks (Rick's seven answers, 2026-12-28; mockup: https://claude.ai/artifact/CFmW7EpKLHhQCWCueW1ceo)
+
+`TOOLS/WALK-LOOK` (`WLL_`): a look is one line of text, twelve parts (`WALK-LOOK.BI`). A new bubble = the last one that was changed
+(`CFG.WALK_BUBBLE_LOOK$`); the keys' boxes, ring and pen bar `CFG.WALK_KEYS_LOOK$`; own styles in `<data>/WALKTHROUGH-STYLES/*.look`.
+Drawn by `native/walk_box.h` (distances to a shape: smooth = how much of the pixel it covers, sharp = dots on the box's own grid).
+Later: bold / colored words inside a bubble.

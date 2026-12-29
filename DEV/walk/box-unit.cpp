@@ -1,5 +1,5 @@
 // DEV/walk/box-unit.cpp - native/walk_box.h: every shape, tip, line, shadow and edge
-//   g++ -std=c++17 -O2 -Wall -o /tmp/wbx DEV/walk/box-unit.cpp && /tmp/wbx [PICTURE.ppm]
+//   g++ -std=c++17 -O2 -Wall -pthread -o /tmp/wbx DEV/walk/box-unit.cpp && /tmp/wbx [PICTURE.ppm]
 #include "../../native/walk_box.h"
 #include <chrono>
 #include <cstdio>

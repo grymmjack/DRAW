@@ -11,7 +11,8 @@ $INCLUDEONCE
 '
 ' Kept as text, a line each:
 '   V 1                                         its version, so nothing at all is a choice too
-'   B t d types shape holds px py bx by|text    a bubble: shown d ms, points at px py, its corner at bx by (px of the picture)
+'   B t d types 0 holds px py bx by|text        a bubble: shown d ms, points at px py, its corner at bx by (px of the picture)
+'   L look                                      ... how it looks (WALK-LOOK.BI)
 '   P t d                                       a pause
 '   C t d    F t d speed                        d ms of the recording cut out / played faster
 '   M t d                                       the marked part
@@ -28,7 +29,7 @@ TYPE WLE_OBJ
     t     AS LONG
     d     AS LONG
     types AS INTEGER ' 0 slow, 1 normal, 2 fast, 3 at once
-    shape AS INTEGER ' 0 box, 1 round
+    look  AS STRING  ' WALK-LOOK.BI
     holds AS INTEGER ' the picture: 0 goes on, 1 waits while it types, 2 waits as long as it shows
     px    AS LONG
     py    AS LONG
@@ -45,7 +46,6 @@ DIM SHARED WLE_SEL AS LONG   ' the one picked in the player, 0 = none
 DIM SHARED WLE_MARK AS LONG, WLE_MARK_D AS LONG ' the marked part (ms of the recording), WLE_MARK_D 0 = none
 DIM SHARED WLE_REV AS LONG   ' goes up with every change
 DIM SHARED WLE_KEPT AS STRING ' what is in the file
-DIM SHARED WLE_IMG AS LONG
 DIM SHARED WLE_FULL AS INTEGER ' TRUE: the picked bubble shows all its words (it is being changed)
 DIM SHARED WLE_U(1 TO 50) AS STRING, WLE_UN AS INTEGER ' what Ctrl+Z goes back to
 

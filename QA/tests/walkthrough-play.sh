@@ -4,11 +4,11 @@
 #   1. KEYS ON THE SCREEN: a key shows in the canvas's corner and goes again; recorded with it on, it is
 #      not in the recording
 #   2. STOP opens the recording: it plays; the arrows step, Home / End jump
-#   3. at Ctrl+Z the keys box shows it, at Ctrl + wheel that; KEYS off, PLACE, LOOK, SIZE and SOLID each change the picture
+#   3. at Ctrl+Z the keys box shows it, at Ctrl + wheel that; KEYS off, PLACE each change the picture (the look: walkthrough-look.sh)
 #   4. RESET; DONE keeps the settings for the next time
 #   5. OPEN... by its path; a file that is none is refused; DELETE... asks and deletes
 # Dump <dump>.artw: ARTWX frame ms length  boxes w x y scale  tenths-of-a-ms |keys|command (only while it stands still)
-# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE ANTIALIAS=FALSE CANVAS_RECORDING=FALSE WALK_AREA=0 WALK_FPS=30 WALK_COUNTDOWN=0 WALK_LIVE=0 WALK_SHOW=15 WALK_PLACE=2 WALK_SIZE=1 WALK_SOLID=75 WALK_LOOK=0
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE ANTIALIAS=FALSE CANVAS_RECORDING=FALSE WALK_AREA=0 WALK_FPS=30 WALK_COUNTDOWN=0 WALK_LIVE=0 WALK_SHOW=15 WALK_PLACE=2 WALK_KEYS_LOOK=DRAW|24|CENTER|FFFFFF|2B2B2B|8D8DEC|3|75|BOX|WEDGE|NONE|SHARP WALK_BUBBLE_LOOK=DRAW|24|LEFT|FFEC8B|2B2B2B|8D8DEC|3|100|BOX|WEDGE|NONE|SMOOTH
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 source "$DRAW_ROOT/QA/art-window-lib.sh"
@@ -55,18 +55,12 @@ wp_shot "keys-on-again"; assert_regions_same "$a" "$SNAP_RESULT" "KEYS on again"
 wp_x; (( X_X > 280 && X_X < 400 )) && pass "the boxes are in the canvas's corner: $X_X" || fail "the boxes are at $X_X"
 x0=$X_X; aw_click P_X_1; wp_x; (( X_X > x0 )) && pass "RIGHT: from $x0 to $X_X" || fail "RIGHT: $x0, $X_X"
 y0=$X_Y; aw_click P_Y_0; wp_x; (( X_Y < y0 )) && pass "TOP: from $y0 to $X_Y" || fail "TOP: $y0, $X_Y"
-k0=$X_K; aw_click SIZE_2; wp_x; (( X_K > k0 )) && pass "LARGE: $k0 to $X_K" || fail "LARGE: $k0, $X_K"
-wp_shot "large"; a="$SNAP_RESULT"; aw_click LOOK_2; wp_shot "c64"; assert_regions_differ "$a" "$SNAP_RESULT" "the C=64 look"
-a="$SNAP_RESULT"; aw_box SOLID; click $(( BX + 8 )) $(( BY + BH / 2 )); wait_for 0.4 "thin"; aw_read
-(( $(aw_v SOLID) < 40 )) && pass "SOLID $(aw_v SOLID)" || fail "SOLID $(aw_v SOLID)"
-wp_shot "thin"; assert_regions_differ "$a" "$SNAP_RESULT" "less solid"
-
-for (( i = 0; i < 60; i++ )); do wp_x; [[ "$X_INK" == "CTRL+WHEEL "* ]] && break; key Right; wait_for 0.12 "on"; done
+for (( i = 0; i < 160; i++ )); do wp_x; [[ "$X_INK" == "CTRL+WHEEL "* ]] && break; key Right; wait_for 0.12 "on"; done; info "at $X_T of $X_LEN"
 is "the wheel with Ctrl" "$X_INK / $X_DID" "CTRL+WHEEL UP / Increase Brush Size"; wp_shot "wheel"
 
 info "--- 4. RESET, and it is remembered"
-aw_click RESET; is "RESET" "$(aw_v S_KEYS)$(aw_v S_PEN) $(aw_v P_X)$(aw_v P_Y) $(aw_v SIZE) $(aw_v SOLID) $(aw_v LOOK)" "11 01 1 75 0"
-aw_click LOOK_1; aw_click OK; wait_for 0.5 "closed"
+aw_click RESET; is "RESET" "$(aw_v S_KEYS)$(aw_v S_PEN) $(aw_v P_X)$(aw_v P_Y)" "11 01"
+aw_click P_X_1; aw_click OK; wait_for 0.5 "closed"
 file="$(/bin/ls "$XDG_DATA_HOME"/DRAW/WALKTHROUGHS/WALK-*.walk 2>/dev/null | tail -1)"
 [[ -n "$file" ]] || { dk_park; dk_settle; file="$(sed -n 's/^WALK .*|//p' "$DK_DUMP" | tr -d '\r')"; }
 python3 -I "$DRAW_ROOT/QA/fixtures/walk-look.py" "$file" --has=8D8DEC > "$WP_DIR/look.txt"
@@ -77,7 +71,7 @@ info "--- 5. OPEN..., DELETE..."
 mkdir "$WP_DIR/bad"; echo "no walkthrough" > "$WP_DIR/bad/bad.walk"
 wp_open() { aw_cmd "Walkthrough: Open"; wait_for 0.8 "the file dialog"; aw_open_file "$1"; }
 wp_open "$WP_DIR/bad"; bx_wait "*WALKTHROUGH*"; key Return; bx_gone
-wp_open "$(dirname "$file")"; aw_wait WALKTHROUGH; is "it remembers the look" "$(aw_v LOOK)" 1
+wp_open "$(dirname "$file")"; aw_wait WALKTHROUGH; is "it remembers PLACE" "$(aw_v P_X)" 1
 aw_click CANCEL; bx_wait "*"; key d; wait_for 0.8 "deleted"
 [[ -f "$file" ]] && fail "it is still there" || pass "DELETE... deleted it"
 aw_read; is "the window is closed" "$AW_ON" 0

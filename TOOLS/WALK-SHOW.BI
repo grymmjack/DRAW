@@ -41,16 +41,12 @@ TYPE WALKO_OBJ
     ch     AS LONG
 END TYPE
 TYPE WALKO_BOX_OBJ
-    img  AS LONG    ' the boxes at 1:1, w x h of it used
+    img  AS LONG    ' the boxes, w x h px of the picture, m px round them (a shadow's room)
     w    AS INTEGER
     h    AS INTEGER
+    m    AS INTEGER
     arrow AS LONG   ' the pointer's picture
-    ring AS LONG
-    fnt  AS LONG    ' the look's font, and which it is
-    look AS INTEGER
     x    AS LONG    ' where the boxes go
     y    AS LONG
-    k    AS INTEGER ' how many px one of theirs is
 END TYPE
 DIM SHARED WALKO AS WALKO_BOX_OBJ
-WALKO.look = -1

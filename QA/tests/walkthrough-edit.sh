@@ -10,7 +10,7 @@
 #   6. all of it is in the file when it is opened again
 #   7. SAVE VIDEO's PART = MARKED PART writes only that
 # Dump <dump>.artw, ARTWX after the third |: mark markD gx gy scale*1000 ~kind t d v shown px py bx by text
-# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE ANTIALIAS=FALSE CANVAS_RECORDING=FALSE WALK_AREA=0 WALK_FPS=30 WALK_COUNTDOWN=0 WALK_LIVE=0 WALK_SHOW=15 WALK_PLACE=2 WALK_SIZE=1 WALK_SOLID=75 WALK_LOOK=0 WALK_SNAP=0 WALK_VIDEO_FORMAT=3 WALK_VIDEO_SIZE=2 WALK_VIDEO_STILL=0
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE ANTIALIAS=FALSE CANVAS_RECORDING=FALSE WALK_AREA=0 WALK_FPS=30 WALK_COUNTDOWN=0 WALK_LIVE=0 WALK_SHOW=15 WALK_PLACE=2 WALK_KEYS_LOOK=DRAW|24|CENTER|FFFFFF|2B2B2B|8D8DEC|3|75|BOX|WEDGE|NONE|SHARP WALK_BUBBLE_LOOK=DRAW|24|LEFT|FFEC8B|2B2B2B|8D8DEC|3|100|BOX|WEDGE|NONE|SMOOTH WALK_SNAP=0 WALK_VIDEO_FORMAT=3 WALK_VIDEO_SIZE=2 WALK_VIDEO_STILL=0
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 source "$DRAW_ROOT/QA/art-window-lib.sh"
@@ -70,7 +70,6 @@ info "--- 3. how long"
 l1=$X_LEN; aw_click HOLDS_0; we_x; is "HOLD NO: as long as it was recorded" "$X_LEN" "$len0"
 aw_click HOLDS_2; we_i 1; is "ALWAYS: longer by all of it" $(( X_LEN - len0 )) "$I_S"
 aw_click TYPES_3; aw_click HOLDS_1; we_x; near "AT ONCE types in no time" $(( X_LEN - len0 )) 20 40
-aw_click SHAPE_1; aw_shot "bubble-round"
 aw_click HOLDS_2; we_i 1; d0=$I_D; we_lane $(( I_V + I_S )); drag $(( LX - 1 )) "$(LY 3)" $(( LX + 40 )) "$(LY 3)"; wait_for 0.4 "longer"; we_i 1
 (( I_D > d0 + 300 )) && pass "its end dragged: $d0 -> $I_D ms" || fail "its end: $d0 -> $I_D"
 aw_click HOLDS_1

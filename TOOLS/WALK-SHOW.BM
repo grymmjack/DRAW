@@ -102,117 +102,110 @@ FUNCTION WALKO_sig$ (s AS WALKO_OBJ, ms AS LONG, mask AS INTEGER)
     IF mask AND WALKO_KEYS THEN WALKO_words s, ms, t, u: t = t + "|" + u
     IF mask AND WALKO_MOUSE THEN t = t + "|" + _TOSTR$(WALKO_buttons%(s, ms)) + "," + _TOSTR$(WALKO_wheel%(s, ms))
     IF (mask AND WALKO_PEN) <> 0 _ANDALSO s.hasPen THEN t = t + "|P" + _TOSTR$(s.pen \ 10)
-    WALKO_sig$ = t + "|" + _TOSTR$(CFG.WALK_PLACE%) + _TOSTR$(CFG.WALK_SIZE%) + _TOSTR$(CFG.WALK_LOOK%) + "," + _TOSTR$(CFG.WALK_SOLID%) + STR$(s.cx) + STR$(s.cy) + STR$(s.cw) + STR$(s.ch)
+    WALKO_sig$ = t + "|" + _TOSTR$(CFG.WALK_PLACE%) + CFG.WALK_KEYS_LOOK$ + STR$(s.cx) + STR$(s.cy) + STR$(s.cw) + STR$(s.ch)
 END FUNCTION
 
 ''
-' The look: its colors (bg with how solid it is), its font.
-SUB WALKO_look (bg AS _UNSIGNED LONG, ink AS _UNSIGNED LONG, edge AS _UNSIGNED LONG)
-    DIM a AS INTEGER, f AS STRING
-    a = CINT(CFG.WALK_SOLID% * 2.55)
-    SELECT CASE CFG.WALK_LOOK%
-        CASE 1: bg = _RGBA32(255, 248, 220, a): ink = _RGB32(34, 34, 34): edge = ink ' PAPER
-        CASE 2: bg = _RGBA32(64, 49, 141, a): ink = _RGB32(165, 154, 255): edge = ink ' C=64
-        CASE ELSE: bg = _RGBA32(68, 68, 68, a): ink = _RGB32(255, 255, 255): edge = _RGB32(141, 141, 236)
-    END SELECT
-    IF WALKO.look = CFG.WALK_LOOK% _ANDALSO WALKO.fnt <> 0 THEN EXIT SUB
-    IF WALKO.fnt > 32 _ANDALSO WALKO.look = 2 THEN
-        IF WALKO.img < -1 THEN _FONT 8, WALKO.img ' (a font still set on a picture can't be freed)
-        _FREEFONT WALKO.fnt
-    END IF
-    WALKO.look = CFG.WALK_LOOK%: WALKO.fnt = 0
-    IF WALKO.look = 2 THEN f = "ASSETS/FONTS/COMPUTERS/C64_Pro_v1.0-STYLE.ttf": IF _FILEEXISTS(f) THEN WALKO.fnt = _LOADFONT(f, 8, "DONTBLEND")
-    IF WALKO.look = 1 THEN WALKO.fnt = 8
-    IF WALKO.fnt <= 0 THEN WALKO.fnt = _IIF(STATUS_FONT& > 0, STATUS_FONT&, 8)
-END SUB
-
-''
-' How many px of a picture h high one px of the boxes is.
+' px of a picture h high for one px of what is drawn for a person to take hold of (handles, how far apart).
 FUNCTION WALKO_unit% (h AS LONG)
-    WALKO_unit% = _MAX(1, CINT(h / 360 * WALKO_size!(CFG.WALK_SIZE%)))
-END FUNCTION
-FUNCTION WALKO_size! (i AS INTEGER)
-    WALKO_size! = 1
-    IF i = 0 THEN WALKO_size! = .67
-    IF i = 2 THEN WALKO_size! = 1.4
+    WALKO_unit% = _MAX(1, CINT(h / 360))
 END FUNCTION
 
 ''
-' The boxes of a state, drawn at 1:1 into WALKO.img (w x h; w = 0: nothing to show), and where they go in a
-' picture pw x ph.
+' The boxes of a state into WALKO.img (w x h; w = 0: nothing to show), and where they go in a picture pw x ph.
+' Too wide for the canvas: smaller letters.
 SUB WALKO_boxes (s AS WALKO_OBJ, ms AS LONG, mask AS INTEGER, pw AS LONG, ph AS LONG)
-    DIM d AS LONG, bg AS _UNSIGNED LONG, ink AS _UNSIGNED LONG, edge AS _UNSIGNED LONG, x AS INTEGER, w AS INTEGER, h AS INTEGER, fh AS INTEGER, i AS INTEGER, j AS INTEGER, t AS STRING, u AS STRING, b AS INTEGER, ax AS LONG, ay AS LONG, aw AS LONG, ah AS LONG, m AS INTEGER, at AS INTEGER
-    WALKO_look bg, ink, edge
-    IF WALKO.img >= -1 THEN WALKO.img = _NEWIMAGE(480, 48, 32)
-    d = _DEST: _DEST WALKO.img: _DONTBLEND: CLS , _RGBA32(0, 0, 0, 0): _BLEND
-    _FONT WALKO.fnt: _PRINTMODE _KEEPBACKGROUND
-    fh = _FONTHEIGHT: h = fh * 2 + 7
-    FOR i = 0 TO 2
-        j = _IIF(CFG.WALK_PLACE% AND 1, 2 - i, i) ' (at the right: the other way round, so the mouse stays in the corner)
-        w = 0
-        SELECT CASE j
-            CASE 0
-                IF mask AND WALKO_MOUSE THEN
-                    b = WALKO_buttons%(s, ms): t = "MOUSE": m = WALKO_wheel%(s, ms)
-                    IF b AND 1 THEN t = "LEFT" ELSE IF b AND 2 THEN t = "RIGHT" ELSE IF b AND 4 THEN t = "MIDDLE" ELSE IF m THEN t = _IIF(m < 0, "WHEEL UP", "WHEEL DOWN")
-                    w = _PRINTWIDTH("WHEEL DOWN") + 10 ' (the longest: the box never changes its width)
-                    WALKO_panel x, w, h, bg, edge
-                    at = x + (w - 21) \ 2
-                    WALKO_button at, 4, 7, fh - 2, b AND 1, ink: WALKO_button at + 7, 4, 7, fh - 2, b AND 4, ink: WALKO_button at + 14, 4, 7, fh - 2, b AND 2, ink
-                    IF m THEN ' an arrow each side, the wheel lit
-                        LINE (at + 9, 5)-(at + 11, 4 + fh - 4), ink, BF
-                        FOR ay = 0 TO 3
-                            ax = _IIF(m < 0, 5 + ay, 4 + fh - 4 - ay)
-                            LINE (at - 8 - ay, ax)-(at - 8 + ay, ax), ink: LINE (at + 28 - ay, ax)-(at + 28 + ay, ax), ink
-                        NEXT ay
-                    END IF
-                    COLOR ink: _UPRINTSTRING (x + (w - _PRINTWIDTH(t)) \ 2, fh + 4), t
-                END IF
-            CASE 1
-                IF (mask AND WALKO_PEN) <> 0 _ANDALSO s.hasPen THEN
-                    t = "PEN " + _TOSTR$(s.pen \ 10) + "%": w = _PRINTWIDTH("PEN 100%") + 10
-                    WALKO_panel x, w, h, bg, edge
-                    COLOR ink: _UPRINTSTRING (x + 5, 3), t
-                    LINE (x + 5, fh + 6)-(x + w - 6, fh + 9), ink, B
-                    IF s.pen > 0 THEN LINE (x + 5, fh + 6)-(x + 5 + CINT((w - 11) * s.pen / 1000), fh + 9), _RGB32(255, 77, 109), BF
-                END IF
-            CASE 2
-                t = "": u = "": IF mask AND WALKO_KEYS THEN WALKO_words s, ms, t, u
-                IF LEN(t + u) THEN
-                    t = UCASE$(WALKO_key_text$(t)): u = UCASE$(u)
-                    IF INSTR(u, " (") THEN u = LEFT$(u, INSTR(u, " (") - 1)
-                    w = _MIN(260, _MAX(_PRINTWIDTH(t), _PRINTWIDTH(u))) + 12
-                    WALKO_panel x, w, h, bg, edge
-                    COLOR ink
-                    IF LEN(t) = 0 _ORELSE LEN(u) = 0 THEN
-                        _UPRINTSTRING (x + 6, (h - fh) \ 2), t + u
-                    ELSE
-                        _UPRINTSTRING (x + 6, 3), t: _UPRINTSTRING (x + 6, fh + 4), u
-                    END IF
-                END IF
-        END SELECT
-        IF w THEN x = x + w + 3
-    NEXT i
-    _DEST d
-    WALKO.w = _MAX(0, x - 3): WALKO.h = h
-    WALKO.k = WALKO_unit%(ph)
+    DIM d AS LONG, i AS INTEGER, j AS INTEGER, t AS STRING, u AS STRING, b AS INTEGER, ax AS LONG, ay AS LONG, aw AS LONG, ah AS LONG, m AS INTEGER, at AS LONG, x AS LONG, y AS LONG, h AS LONG, th AS LONG, rx AS LONG, ry AS LONG, uk AS LONG, bw AS LONG, bh AS LONG, gap AS LONG, wh AS INTEGER, sz AS DOUBLE, me AS _MEM, iw AS LONG, ih AS LONG
+    DIM w(0 TO 2) AS LONG, tx(0 TO 2) AS STRING, un(0 TO 2) AS STRING
     ax = 0: ay = 0: aw = pw: ah = ph
     IF s.cw > 200 _ANDALSO s.ch > 120 _ANDALSO s.cx + s.cw <= pw _ANDALSO s.cy + s.ch <= ph THEN ax = s.cx: ay = s.cy: aw = s.cw: ah = s.ch
-    DO WHILE WALKO.k > 1 _ANDALSO (WALKO.w + 10) * WALKO.k > aw: WALKO.k = WALKO.k - 1: LOOP
-    m = 5 * WALKO.k
-    WALKO.x = _IIF(CFG.WALK_PLACE% AND 1, ax + aw - m - WALKO.w * WALKO.k, ax + m)
-    WALKO.y = _IIF(CFG.WALK_PLACE% AND 2, ay + ah - m - WALKO.h * WALKO.k, ay + m)
+    IF mask AND WALKO_MOUSE THEN
+        b = WALKO_buttons%(s, ms): wh = WALKO_wheel%(s, ms): un(0) = "MOUSE"
+        IF b AND 1 THEN un(0) = "LEFT" ELSE IF b AND 2 THEN un(0) = "RIGHT" ELSE IF b AND 4 THEN un(0) = "MIDDLE" ELSE IF wh THEN un(0) = _IIF(wh < 0, "WHEEL UP", "WHEEL DOWN")
+    END IF
+    IF (mask AND WALKO_PEN) <> 0 _ANDALSO s.hasPen THEN tx(1) = "PEN " + _TOSTR$(s.pen \ 10) + "%"
+    IF mask AND WALKO_KEYS THEN
+        WALKO_words s, ms, t, u
+        IF INSTR(u, " (") THEN u = LEFT$(u, INSTR(u, " (") - 1)
+        tx(2) = UCASE$(WALKO_key_text$(t)): un(2) = UCASE$(u)
+    END IF
+    d = _DEST: sz = ph: WALKO.w = 0
+    DO
+        WLL_use CFG.WALK_KEYS_LOOK$, INT(sz)
+        uk = _MAX(1, CLNG(WLL_NOW.u)): th = WLL_NOW.fh * WLL_NOW.fk: bh = 2 * th + uk
+        WLL_room bh, rx, ry: h = WLL_up&(bh + 2 * _MAX(ry - 2 * uk, 1)): ry = (h - bh) \ 2: gap = WLL_up&(3 * uk)
+        _DEST WLL_NOW.img: _FONT WLL_NOW.fnt: x = 0
+        FOR j = 0 TO 2
+            w(j) = 0
+            IF LEN(tx(j) + un(j)) THEN
+                IF j = 0 THEN w(0) = WLL_width&("WHEEL DOWN") ELSE IF j = 1 THEN w(1) = WLL_width&("PEN 100%") ELSE w(2) = _MAX(WLL_width&(tx(2)), WLL_width&(un(2)))
+                w(j) = WLL_up&(w(j) * WLL_NOW.fk + 2 * rx): x = x + w(j) + gap ' (the longest there can be: a box never changes its width)
+            END IF
+        NEXT j
+        _FONT 8: _DEST d
+        IF x = 0 THEN EXIT SUB
+        m = _MAX(2, ph \ 72)
+        IF x - gap <= aw - 2 * m _ORELSE sz < 200 THEN EXIT DO
+        sz = sz * _MAX(.5, _MIN(.95, (aw - 2 * m) / (x - gap)))
+    LOOP
+    WALKO.w = x - gap: WALKO.h = h: WALKO.m = 4 + _IIF(WLL.shadow, CINT(10 * WLL_NOW.u), 0)
+    iw = WALKO.w + 2 * WALKO.m: ih = h + 2 * WALKO.m
+    IF WALKO.img < -1 THEN IF _WIDTH(WALKO.img) <> iw _ORELSE _HEIGHT(WALKO.img) <> ih THEN SAFE_FREEIMAGE WALKO.img: WALKO.img = 0
+    IF WALKO.img >= -1 THEN WALKO.img = _NEWIMAGE(iw, ih, 32): IF WALKO.img >= -1 THEN WALKO.w = 0: EXIT SUB
+    _DEST WALKO.img: _DONTBLEND: CLS , _RGBA32(0, 0, 0, 0)
+    me = _MEMIMAGE(WALKO.img): x = WALKO.m: y = WALKO.m
+    FOR i = 0 TO 2
+        j = _IIF(CFG.WALK_PLACE% AND 1, 2 - i, i) ' (at the right: the other way round, so the mouse stays in the corner)
+        IF w(j) THEN
+            wbx_box me.OFFSET, iw, ih, x, y, w(j), h, 0, 0, 0
+            SELECT CASE j
+                CASE 0
+                    bw = 7 * uk: bh = th - 2 * uk: at = x + (w(0) - 3 * bw) \ 2: ay = y + ry + uk
+                    WALKO_button at, ay, bw + uk, bh, b AND 1, uk: WALKO_button at + bw, ay, bw + uk, bh, b AND 4, uk: WALKO_button at + 2 * bw, ay, bw + uk, bh, b AND 2, uk
+                    IF wh THEN ' an arrow each side, the wheel lit
+                        LINE (at + bw + 2 * uk, ay + 2 * uk)-(at + 2 * bw - uk - 1, ay + bh - 2 * uk - 1), WLL.ink, BF
+                        FOR ax = 0 TO 3
+                            bw = ay + uk * _IIF(wh < 0, 1 + ax, 4 - ax)
+                            LINE (at - (8 + ax) * uk, bw)-(at - (7 - ax) * uk - 1, bw + uk - 1), WLL.ink, BF: LINE (at + (29 - ax) * uk, bw)-(at + (30 + ax) * uk - 1, bw + uk - 1), WLL.ink, BF
+                        NEXT ax
+                    END IF
+                    WALKO_say me, iw, ih, x, y + ry + th + uk, w(j), un(0)
+                CASE 1
+                    WALKO_say me, iw, ih, x, y + ry, w(j), tx(1)
+                    ay = y + ry + th + 2 * uk: bw = w(1) - 2 * rx: LINE (x + rx, ay)-(x + rx + bw - 1, ay + 4 * uk - 1), WLL.ink, BF
+                    LINE (x + rx + uk, ay + uk)-(x + rx + bw - uk - 1, ay + 3 * uk - 1), _IIF(WLL.shape = 5, _RGB32(0, 0, 0), WLL.fill), BF
+                    IF s.pen > 0 THEN LINE (x + rx, ay)-(x + rx + CLNG((bw - 1) * s.pen / 1000), ay + 4 * uk - 1), WALKO_accent~&, BF
+                CASE 2
+                    IF LEN(tx(2)) = 0 _ORELSE LEN(un(2)) = 0 THEN
+                        WALKO_say me, iw, ih, x, y + (h - th) \ 2, w(j), tx(2) + un(2)
+                    ELSE
+                        WALKO_say me, iw, ih, x, y + ry, w(j), tx(2): WALKO_say me, iw, ih, x, y + ry + th + uk, w(j), un(2)
+                    END IF
+            END SELECT
+            x = x + w(j) + gap
+        END IF
+    NEXT i
+    _MEMFREE me: _BLEND: _DEST d
+    IF s.cw > 200 _ANDALSO s.ch > 120 _ANDALSO s.cx + s.cw <= pw _ANDALSO s.cy + s.ch <= ph THEN ax = s.cx: ay = s.cy ELSE ax = 0: ay = 0
+    WALKO.x = _IIF(CFG.WALK_PLACE% AND 1, ax + aw - m - WALKO.w, ax + m)
+    WALKO.y = _IIF(CFG.WALK_PLACE% AND 2, ay + ah - m - WALKO.h, ay + m)
 END SUB
-
-SUB WALKO_panel (x AS INTEGER, w AS INTEGER, h AS INTEGER, bg AS _UNSIGNED LONG, edge AS _UNSIGNED LONG)
-    _DONTBLEND
-    LINE (x, 0)-(x + w - 1, h - 1), bg, BF
-    LINE (x, 0)-(x + w - 1, h - 1), edge, B
-    _BLEND
+SUB WALKO_say (me AS _MEM, iw AS LONG, ih AS LONG, x AS LONG, y AS LONG, w AS LONG, t AS STRING) ' a line in the middle of a box w wide
+    DIM d AS LONG, tw AS LONG
+    DIM l(1 TO 1) AS STRING
+    d = _DEST: _DEST WLL_NOW.img: _FONT WLL_NOW.fnt: tw = WLL_width&(t): _FONT 8: _DEST d
+    l(1) = t: WLL_letters me, iw, ih, x + WLL_dots&((w - tw * WLL_NOW.fk) / 2), y, l(), 1, tw, 0, LEN(t)
 END SUB
-SUB WALKO_button (x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, isDown AS INTEGER, ink AS _UNSIGNED LONG)
-    IF isDown THEN LINE (x, y)-(x + w - 1, y + h - 1), ink, BF ELSE LINE (x, y)-(x + w - 1, y + h - 1), ink, B
+SUB WALKO_button (x AS LONG, y AS LONG, w AS LONG, h AS LONG, isDown AS INTEGER, uk AS LONG)
+    DIM i AS LONG
+    IF isDown THEN LINE (x, y)-(x + w - 1, y + h - 1), WLL.ink, BF: EXIT SUB
+    FOR i = 0 TO uk - 1: LINE (x + i, y + i)-(x + w - 1 - i, y + h - 1 - i), WLL.ink, B: NEXT i
 END SUB
+''
+' The color of the click's ring and the pen's bar: the line's, where there is none the letters'. (WLL = the keys' look)
+FUNCTION WALKO_accent~& ()
+    WALKO_accent~& = _IIF(WLL.wide = 0 _ORELSE WLL.shape = 5, WLL.ink, WLL.edge)
+END FUNCTION
 
 ''
 ' "Ctrl+Shift+Z" with room round the plus signs (a "+" that is the key itself stays).
@@ -225,35 +218,32 @@ FUNCTION WALKO_key_text$ (t AS STRING)
 END FUNCTION
 
 SUB WALKO_put_boxes (dst AS LONG)
-    IF WALKO.w < 1 THEN EXIT SUB
-    _PUTIMAGE (WALKO.x, WALKO.y)-(WALKO.x + WALKO.w * WALKO.k - 1, WALKO.y + WALKO.h * WALKO.k - 1), WALKO.img, dst, (0, 0)-(WALKO.w - 1, WALKO.h - 1)
+    IF WALKO.w > 0 THEN _PUTIMAGE (WALKO.x - WALKO.m, WALKO.y - WALKO.m), WALKO.img, dst
 END SUB
 
 ''
-' A state at ms onto a picture (32 bit): the rings, the boxes, the pointer over all.
+' A state at ms onto a picture (32 bit): the boxes, the rings, the pointer over all.
 SUB WALKO_paint (dst AS LONG, s AS WALKO_OBJ, ms AS LONG, mask AS INTEGER)
-    DIM k AS INTEGER, d AS LONG, r AS INTEGER
+    DIM k AS INTEGER, d AS LONG
     d = _DEST
     k = _MAX(1, CINT(_HEIGHT(dst) / 540))
     WALKO_boxes s, ms, mask, _WIDTH(dst), _HEIGHT(dst)
     _DEST dst: _BLEND
     WALKO_put_boxes dst
     IF (mask AND WALKO_POINTER) <> 0 _ANDALSO s.onIt THEN
-        IF ms - s.ringT < WALKO_RING THEN WALKO_circle dst, s.rx, s.ry, 6 + CINT((ms - s.ringT) / WALKO_RING * 14), k, _IIF(s.rb = 2, _RGB32(120, 200, 255), _RGB32(255, 236, 139))
-        IF s.pen > 0 THEN r = 5 + s.pen \ 90: WALKO_circle dst, s.x, s.y, r, k, _RGB32(255, 77, 109) ELSE IF s.b THEN WALKO_circle dst, s.x, s.y, 6, k, _IIF(s.b = 2, _RGB32(120, 200, 255), _RGB32(255, 236, 139))
+        WLL_use CFG.WALK_KEYS_LOOK$, _HEIGHT(dst)
+        IF ms - s.ringT < WALKO_RING THEN WALKO_circle dst, s.rx, s.ry, 6 + (ms - s.ringT) / WALKO_RING * 14, k
+        IF s.pen > 0 THEN WALKO_circle dst, s.x, s.y, 5 + s.pen / 90, k ELSE IF s.b THEN WALKO_circle dst, s.x, s.y, 6, k
         WALKO_arrow_make
         _PUTIMAGE (s.x, s.y)-(s.x + 12 * k - 1, s.y + 19 * k - 1), WALKO.arrow, dst
     END IF
     _DEST d
 END SUB
 
-SUB WALKO_circle (dst AS LONG, x AS LONG, y AS LONG, r AS INTEGER, k AS INTEGER, c AS _UNSIGNED LONG)
-    DIM d AS LONG
-    IF WALKO.ring >= -1 THEN WALKO.ring = _NEWIMAGE(64, 64, 32)
-    d = _DEST: _DEST WALKO.ring: _DONTBLEND: CLS , _RGBA32(0, 0, 0, 0)
-    CIRCLE (31, 31), r + 1, _RGBA32(0, 0, 0, 120): CIRCLE (31, 31), r, c: _BLEND ' (it stays on the picture: a black square otherwise)
-    _DEST d
-    _PUTIMAGE (x - 31 * k, y - 31 * k)-(x + 33 * k - 1, y + 33 * k - 1), WALKO.ring, dst
+SUB WALKO_circle (dst AS LONG, x AS LONG, y AS LONG, r AS SINGLE, k AS INTEGER)
+    DIM m AS _MEM
+    wbx_look 0, 0, 0, WLL.smooth, k, k, 0, 0, 0, 100
+    m = _MEMIMAGE(dst): wbx_ring m.OFFSET, _WIDTH(dst), _HEIGHT(dst), x, y, r * k, 1.5 * k, WALKO_accent~&: _MEMFREE m
 END SUB
 
 SUB WALKO_arrow_make ()

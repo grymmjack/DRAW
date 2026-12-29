@@ -15,7 +15,7 @@ FUNCTION WLE_text$ ()
     lf = CHR$(10): r = "V 1" + lf
     FOR i = 1 TO WLE_N
         SELECT CASE WLE(i).kind
-            CASE WLE_BUBBLE: r = r + "B" + STR$(WLE(i).t) + STR$(WLE(i).d) + STR$(WLE(i).types) + STR$(WLE(i).shape) + STR$(WLE(i).holds) + WLE_num$(WLE(i).px) + WLE_num$(WLE(i).py) + WLE_num$(WLE(i).bx) + WLE_num$(WLE(i).by) + "|" + WLE_flat$(WLE(i).txt) + lf
+            CASE WLE_BUBBLE: r = r + "B" + STR$(WLE(i).t) + STR$(WLE(i).d) + STR$(WLE(i).types) + " 0" + STR$(WLE(i).holds) + WLE_num$(WLE(i).px) + WLE_num$(WLE(i).py) + WLE_num$(WLE(i).bx) + WLE_num$(WLE(i).by) + "|" + WLE_flat$(WLE(i).txt) + lf + "L " + WLE(i).look + lf
             CASE WLE_PAUSE: r = r + "P" + STR$(WLE(i).t) + STR$(WLE(i).d) + lf
             CASE WLE_CUT: r = r + "C" + STR$(WLE(i).t) + STR$(WLE(i).d) + lf
             CASE WLE_FAST: r = r + "F" + STR$(WLE(i).t) + STR$(WLE(i).d) + STR$(WLE(i).speed) + lf
@@ -65,9 +65,10 @@ SUB WLE_read (t AS STRING)
         SELECT CASE LEFT$(l, 1)
             CASE "B"
                 n = WLE_add&(WLE_BUBBLE, WALKO_word&(w, 1), WALKO_word&(w, 2)): IF n = 0 THEN EXIT DO
-                WLE(n).types = WALKO_word&(w, 3): WLE(n).shape = WALKO_word&(w, 4): WLE(n).holds = WALKO_word&(w, 5)
+                WLE(n).types = WALKO_word&(w, 3): WLE(n).look = _IIF(WALKO_word&(w, 4), WLL_OLD_ROUND, WLL_OLD): WLE(n).holds = WALKO_word&(w, 5)
                 WLE(n).px = WALKO_word&(w, 6): WLE(n).py = WALKO_word&(w, 7): WLE(n).bx = WALKO_word&(w, 8): WLE(n).by = WALKO_word&(w, 9)
                 IF e THEN WLE(n).txt = WLE_unflat$(MID$(l, e + 3))
+            CASE "L": IF WLE_N > 0 THEN IF WLE(WLE_N).kind = WLE_BUBBLE THEN WLE(WLE_N).look = WLL_clean$(MID$(l, 3), WLL_OLD)
             CASE "P": n = WLE_add&(WLE_PAUSE, WALKO_word&(w, 1), WALKO_word&(w, 2))
             CASE "C": n = WLE_add&(WLE_CUT, WALKO_word&(w, 1), WALKO_word&(w, 2))
             CASE "F": n = WLE_add&(WLE_FAST, WALKO_word&(w, 1), WALKO_word&(w, 2)): IF n THEN WLE(n).speed = _MAX(2, WALKO_word&(w, 3))
@@ -83,7 +84,7 @@ FUNCTION WLE_add& (kind AS INTEGER, t AS LONG, d AS LONG)
     DIM z AS WLE_OBJ
     IF WLE_N >= WLE_MAX THEN EXIT FUNCTION
     WLE_N = WLE_N + 1: IF WLE_N > UBOUND(WLE) THEN REDIM _PRESERVE WLE(1 TO WLE_N * 2) AS WLE_OBJ
-    z.kind = kind: z.t = _MAX(0, t): z.d = _MAX(1, d): z.types = 1: z.holds = 1: z.speed = 4
+    z.kind = kind: z.t = _MAX(0, t): z.d = _MAX(1, d): z.types = 1: z.holds = 1: z.speed = 4: z.look = CFG.WALK_BUBBLE_LOOK$
     WLE(WLE_N) = z: WLE_REV = WLE_REV + 1: WLE_add& = WLE_N
 END FUNCTION
 SUB WLE_delete (n AS LONG)
@@ -263,47 +264,6 @@ SUB WLE_place (i AS LONG, x AS LONG, y AS LONG, k AS INTEGER)
 END SUB
 
 ''
-' Its words in lines of at most WLE_WIDE letters' room, and the box they need (px of the box, font set).
-SUB WLE_wrap (t AS STRING, l() AS STRING, n AS INTEGER, w AS INTEGER, h AS INTEGER)
-    DIM i AS LONG, p AS LONG, u AS STRING, wd AS STRING, m AS INTEGER, c AS STRING, r AS STRING
-    u = t: IF LEN(u) = 0 THEN u = "..."
-    n = 0: w = 24: m = 150: REDIM l(1 TO 40) AS STRING: u = u + CHR$(10): r = ""
-    FOR i = 1 TO LEN(u)
-        c = MID$(u, i, 1)
-        IF c = " " _ORELSE c = CHR$(10) THEN
-            IF _PRINTWIDTH(r + wd) > m _ANDALSO LEN(r) > 0 THEN GOSUB full
-            r = r + wd + _IIF(c = " ", " ", ""): wd = ""
-            IF c = CHR$(10) THEN GOSUB full
-        ELSE
-            wd = wd + c
-            IF _PRINTWIDTH(wd) > m THEN
-                IF LEN(r) THEN GOSUB full
-                r = LEFT$(wd, LEN(wd) - 1): wd = c: GOSUB full ' (one long word is broken)
-            END IF
-        END IF
-    NEXT i
-    w = w + 14: h = n * (_FONTHEIGHT + 1) + 9
-    EXIT SUB
-    full:
-    IF n < 40 THEN n = n + 1: l(n) = r: p = _PRINTWIDTH(RTRIM$(r)): IF p > w THEN w = p
-    r = ""
-    RETURN
-END SUB
-
-''
-' Bubble i's box in a picture ph high (px of it).
-SUB WLE_box (i AS LONG, ph AS LONG, w AS LONG, h AS LONG)
-    DIM n AS INTEGER, bw AS INTEGER, bh AS INTEGER, d AS LONG, k AS INTEGER, a AS _UNSIGNED LONG, b AS _UNSIGNED LONG, c AS _UNSIGNED LONG
-    REDIM q(1 TO 1) AS STRING
-    WALKO_look a, b, c
-    d = _DEST: IF WLE_IMG >= -1 THEN WLE_IMG = _NEWIMAGE(16, 16, 32)
-    _DEST WLE_IMG: _FONT WALKO.fnt
-    WLE_wrap WLE(i).txt, q(), n, bw, bh
-    _FONT 8: _DEST d
-    k = WALKO_unit%(ph): w = bw * k: h = bh * k
-END SUB
-
-''
 ' Is bubble i seen at v, and how many of its letters?
 FUNCTION WLE_letters& (i AS LONG, v AS LONG)
     WLE_letters& = -1
@@ -321,68 +281,3 @@ FUNCTION WLE_sig$ (v AS LONG)
     NEXT i
     WLE_sig$ = r + "B" + STR$(WLE_REV)
 END FUNCTION
-
-''
-' The bubbles at v onto a picture. all = the ones without words too (the player).
-SUB WLE_paint (dst AS LONG, v AS LONG, all AS INTEGER)
-    DIM i AS LONG, n AS LONG
-    FOR i = 1 TO WLE_N
-        n = WLE_letters&(i, v)
-        IF n >= 0 THEN IF all <> 0 _ORELSE LEN(WLE(i).txt) > 0 THEN WLE_draw_one dst, i, n
-    NEXT i
-END SUB
-
-SUB WLE_draw_one (dst AS LONG, i AS LONG, n AS LONG)
-    DIM k AS INTEGER, d AS LONG, bg AS _UNSIGNED LONG, ink AS _UNSIGNED LONG, edge AS _UNSIGNED LONG, bw AS INTEGER, bh AS INTEGER, ln AS INTEGER, x0 AS LONG, y0 AS LONG, x1 AS LONG, y1 AS LONG, bx AS INTEGER, by AS INTEGER, px AS INTEGER, py AS INTEGER, j AS INTEGER, cx AS INTEGER, cy AS INTEGER, rest AS LONG, side AS INTEGER, dx AS LONG, dy AS LONG
-    REDIM l(1 TO 1) AS STRING
-    k = WALKO_unit%(_HEIGHT(dst)): d = _DEST
-    WALKO_look bg, ink, edge
-    IF WLE_IMG >= -1 THEN WLE_IMG = _NEWIMAGE(16, 16, 32)
-    _DEST WLE_IMG: _FONT WALKO.fnt
-    WLE_wrap WLE(i).txt, l(), ln, bw, bh
-    _FONT 8
-    ' the part of the picture it takes, the point it shows at with it (in its own px)
-    dx = CLNG((WLE(i).px - WLE(i).bx) / k): dy = CLNG((WLE(i).py - WLE(i).by) / k)
-    x0 = _MIN(0, dx) - 2: y0 = _MIN(0, dy) - 2: x1 = _MAX(bw, dx) + 2: y1 = _MAX(bh, dy) + 2
-    IF x1 - x0 > 4000 _ORELSE y1 - y0 > 4000 THEN _DEST d: EXIT SUB
-    _DEST d: IF _WIDTH(WLE_IMG) <> x1 - x0 + 1 _ORELSE _HEIGHT(WLE_IMG) <> y1 - y0 + 1 THEN SAFE_FREEIMAGE WLE_IMG: WLE_IMG = _NEWIMAGE(x1 - x0 + 1, y1 - y0 + 1, 32)
-    _DEST WLE_IMG: _DONTBLEND: CLS , _RGBA32(0, 0, 0, 0)
-    bx = -x0: by = -y0: px = dx - x0: py = dy - y0
-    ' which side the tip leaves from: where the point is farthest out
-    side = 0: j = 3
-    IF -dy > j THEN side = 1: j = -dy
-    IF dy - bh > j THEN side = 2: j = dy - bh
-    IF -dx > j THEN side = 3: j = -dx
-    IF dx - bw > j THEN side = 4: j = dx - bw
-    cx = _MAX(bx + 11, _MIN(bx + bw - 12, px)): cy = _MAX(by + 9, _MIN(by + bh - 10, py))
-    IF side = 1 THEN cy = by
-    IF side = 2 THEN cy = by + bh - 1
-    IF side = 3 THEN cx = bx
-    IF side = 4 THEN cx = bx + bw - 1
-    WLE_shape bx, by, bw, bh, WLE(i).shape, edge
-    WLE_shape bx + 1, by + 1, bw - 2, bh - 2, WLE(i).shape, bg
-    IF side THEN ' (a wedge, its two edges, no line where it leaves the box)
-        FOR j = -4 TO 4
-            IF side <= 2 THEN LINE (cx + j, cy)-(px, py), bg: LINE (cx + j, cy)-(px + 1, py), bg ELSE LINE (cx, cy + j)-(px, py), bg: LINE (cx, cy + j)-(px, py + 1), bg
-        NEXT j
-        IF side <= 2 THEN LINE (cx - 5, cy)-(px, py), edge: LINE (cx + 5, cy)-(px, py), edge ELSE LINE (cx, cy - 5)-(px, py), edge: LINE (cx, cy + 5)-(px, py), edge
-    END IF
-    _BLEND: _FONT WALKO.fnt: _PRINTMODE _KEEPBACKGROUND: COLOR ink
-    rest = n: IF LEN(WLE(i).txt) = 0 THEN rest = 3
-    FOR j = 1 TO ln
-        IF rest <= 0 THEN EXIT FOR
-        _UPRINTSTRING (bx + 7, by + 5 + (j - 1) * (_FONTHEIGHT + 1)), LEFT$(l(j), rest)
-        rest = rest - LEN(l(j)) - _IIF(RIGHT$(l(j), 1) = " ", 0, 1)
-    NEXT j
-    _FONT 8
-    _DEST d
-    _PUTIMAGE (WLE(i).bx + x0 * k, WLE(i).by + y0 * k)-(WLE(i).bx + (x1 + 1) * k - 1, WLE(i).by + (y1 + 1) * k - 1), WLE_IMG, dst
-END SUB
-
-SUB WLE_shape (x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, rounded AS INTEGER, c AS _UNSIGNED LONG)
-    DIM r AS INTEGER, i AS INTEGER
-    FOR r = 0 TO h - 1
-        i = 0: IF rounded THEN i = VAL(EXPL_item$("6|4|3|2|1|1|0", _MIN(6, _MIN(r, h - 1 - r)) + 1))
-        LINE (x + i, y + r)-(x + w - 1 - i, y + r), c
-    NEXT r
-END SUB

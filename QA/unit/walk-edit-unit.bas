@@ -12,10 +12,11 @@ TYPE WLW_OBJ
     ms AS LONG
     n AS LONG
 END TYPE
-TYPE WALKO_BOX_OBJ
-    fnt AS LONG
+TYPE CFG_OBJ
+    WALK_BUBBLE_LOOK AS STRING
 END TYPE
-DIM SHARED WLW AS WLW_OBJ, WALKO AS WALKO_BOX_OBJ
+CONST WLL_OLD = "OLD|1", WLL_OLD_ROUND = "OLD|2"
+DIM SHARED WLW AS WLW_OBJ, CFG AS CFG_OBJ
 DIM SHARED WLW_MS(1 TO 10) AS LONG, WLW_K(1 TO 10) AS INTEGER, WLW_A(1 TO 10) AS LONG, WLW_B(1 TO 10) AS LONG, FR(0 TO 9) AS LONG, FRN AS LONG
 '$INCLUDE:'../../TOOLS/WALK-EDIT.BI'
 DIM n AS LONG, i AS LONG, t AS STRING, bad AS LONG
@@ -75,12 +76,12 @@ WLV_plan 1, 0, 0
 check "a bubble that begins in the still time", plan$, "0-2500 3000-10000"
 
 WLE_clear
-n = WLE_add&(WLE_BUBBLE, 1200, 3000): WLE(n).txt = "Two" + CHR$(10) + "lines | and \n": WLE(n).bx = 40: WLE(n).by = 50: WLE(n).px = 60: WLE(n).py = 70: WLE(n).shape = 1
+n = WLE_add&(WLE_BUBBLE, 1200, 3000): WLE(n).txt = "Two" + CHR$(10) + "lines | and \n": WLE(n).bx = 40: WLE(n).by = 50: WLE(n).px = 60: WLE(n).py = 70: WLE(n).look = "A|B"
 n = WLE_add&(WLE_CUT, 100, 200): n = WLE_add&(WLE_FAST, 500, 100): WLE(n).speed = 8: WLE_MARK = 7: WLE_MARK_D = 9
 t = WLE_text$: WLE_read t
 check "kept as text and read again", WLE_text$, t
 check "the words", WLE(1).txt, "Two" + CHR$(10) + "lines | and \n"
-check "its numbers", STR$(WLE(1).bx) + STR$(WLE(1).py) + STR$(WLE(1).shape) + STR$(WLE(3).speed) + STR$(WLE_MARK_D), " 40 70 1 8 9"
+check "its numbers", STR$(WLE(1).bx) + STR$(WLE(1).py) + " " + WLE(1).look + STR$(WLE(3).speed) + STR$(WLE_MARK_D), " 40 70 A|B 8 9"
 WLE_remember: WLE_delete 1: check "deleted", STR$(WLE_N), " 2"
 IF WLE_undo% THEN check "Ctrl+Z", STR$(WLE_N) + WLE(1).txt, " 3Two" + CHR$(10) + "lines | and \n" ELSE check "Ctrl+Z", "none", ""
 
@@ -107,6 +108,8 @@ FOR i = 1 TO 400
 NEXT i
 check "400 mixtures", STR$(bad), " 0"
 
+WLE_read "B 5 1000 1 1 1 1 2 3 4|round" + CHR$(10) + "B 9 1000 1 0 1 1 2 3 4|box" + CHR$(10)
+check "from before there were looks", WLE(1).look + " " + WLE(2).look + " " + WLE(2).txt, "OLD|2 OLD|1 box"
 PRINT PASSES; "passed,"; FAILS; "failed"
 SYSTEM _IIF(FAILS > 0, 1, 0)
 
@@ -148,9 +151,9 @@ END FUNCTION
 FUNCTION WALKO_unit% (h AS LONG)
     WALKO_unit% = _MAX(1, h \ 360)
 END FUNCTION
-SUB WALKO_look (a AS _UNSIGNED LONG, b AS _UNSIGNED LONG, c AS _UNSIGNED LONG)
-    a = 1: b = 1: c = 1: WALKO.fnt = 8
-END SUB
+FUNCTION WLL_clean$ (t AS STRING, dflt AS STRING)
+    WLL_clean$ = _IIF(LEN(t), t, dflt)
+END FUNCTION
 FUNCTION EXPL_item$ (lst AS STRING, i AS INTEGER)
     DIM t AS STRING, n AS INTEGER, p AS INTEGER
     t = lst + "|"
@@ -160,7 +163,4 @@ FUNCTION EXPL_item$ (lst AS STRING, i AS INTEGER)
         t = MID$(t, p + 1)
     NEXT n
 END FUNCTION
-SUB SAFE_FREEIMAGE (h AS LONG)
-    IF h < -1 THEN _FREEIMAGE h
-END SUB
 '$INCLUDE:'../../TOOLS/WALK-EDIT.BM'
