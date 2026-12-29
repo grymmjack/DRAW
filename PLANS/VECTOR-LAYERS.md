@@ -495,7 +495,6 @@ At most 64 lanes a layer. Pasting frames in another DRAW window brings the pixel
 
 ## Left out on purpose
 
-- Live effects on a vector layer: depend on the shader layers spec, not built yet.
 - OBJ / GLB / Constructor thumbnails: need the software 3D backend of another spec.
 - Filters, masks, text on path, markers, mesh gradients (the spec's own "out of scope").
 - Potrace's code is never read or ported (GPL): the trace is written from the paper.

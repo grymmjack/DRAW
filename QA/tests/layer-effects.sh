@@ -36,6 +36,12 @@ vx_run d --option "CODE_QB64PE=$QB" "$VX/in.png" --effect DITHER --effect INVERT
 [[ "$(vx_rc d)" == 0 && "$(vx_px "$VX/d.png" 5,5)" == 00000000 && "$(vx_box "$VX/d.png")" == "$(vx_box "$VX/in.png")" && "$(vx_px "$VX/d.png" 24,20 25,20 26,20 27,20)" != "379BCDFF 379BCDFF 379BCDFF 379BCDFF" ]] && pass "a code effect, then a shader" || fail "DITHER: rc $(vx_rc d) $(vx_px "$VX/d.png" 24,20 25,20 26,20 27,20) $(vx_said d)"
 USERPROFILE="$VX/home/q" vx_run q --option CODE_QB64PE=/nowhere/qb64pe "$VX/in.png" --effect DITHER --export "$VX/q.png"; [[ "$(vx_rc q)" != 0 && "$(cat "$VX/q.out")" == *"live effect DITHER"* ]] && pass "no compiler: said" || fail "no compiler: rc $(vx_rc q) $(cat "$VX/q.out")"
 info "--- panel ---"
+# behind --vector-svg / --rip / --model the effect is for that layer (it went to the empty one under it)
+echo "<svg xmlns='http://www.w3.org/2000/svg' width='64' height='48'><rect x='10' y='10' width='20' height='20' fill='#ff0000'/></svg>" > "$VX/v.svg"
+vx_run v1 "${VX_NEW[@]}" --vector-svg "$VX/v.svg" --effect INVERT --export "$VX/v1.png" & vx_run v2 "${VX_NEW[@]}" --effect INVERT --vector-svg "$VX/v.svg" --export "$VX/v2.png" & vx_run v3 "${VX_NEW[@]}" --model "$DRAW_ROOT/SAMPLES/3D/HOUSE.obj" --export "$VX/v3.png" & wait
+vx_run v4 "${VX_NEW[@]}" --model "$DRAW_ROOT/SAMPLES/3D/HOUSE.obj" --effect INVERT --export "$VX/v4.png"
+is "$(vx_px "$VX/v1.png" 20,20)" "00FFFFFF" "--vector-svg, then --effect: on the vector layer"; is "$(vx_px "$VX/v2.png" 20,20)" "FF0000FF" "--effect first: not on it"
+DF=$(magick compare -metric AE "$VX/v3.png" "$VX/v4.png" null: 2>&1 | sed 's/[ (.].*//'); (( $(vx_colors "$VX/v3.png") > 1 && DF > 20 )) && pass "--model, then --effect: on the model ($DF pixels)" || fail "--model, then --effect: $DF pixels, $(vx_colors "$VX/v3.png") colors, $(vx_said v3)"
 DRAW_EXTRA_ARGS="$VX/in.png --effect INVERT --effect STROKE"; draw_launch 15; DRAW_EXTRA_ARGS=""
 wait_for 1.5 "launched"; assert_no_crash; key ctrl+0; wait_for 0.6 "fit"; vx_settle; screenshot "fx-start"
 is "$(names)" "1INVERT 1STROKE" "two effects"; is "$(n 7)" 2 "the panel has the top one"

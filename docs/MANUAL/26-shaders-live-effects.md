@@ -166,7 +166,7 @@ DRAW art.png --effect STROKE --effect-set COLOR=#FFFFFF --effect "DROP SHADOW" -
 DRAW --new vga --shader PLASMA --shader-set TIME=2.5 --export plasma.png
 ```
 
-`--effect` takes an effect, a style, a code effect or a `.frag` file, as often as you like. `--effect-set` changes the last one: `MIX=`, `BLEND=` or one of its settings. In a document with frames, `MIX@1=0` and `MIX@12=100` are keys on frames 1 and 12; so with any other setting that can have keys.
+`--effect` takes an effect, a style, a code effect or a `.frag` file, as often as you like. The order counts: behind `--vector-svg`, `--rip` or `--model` it is for the layer that one makes. `--effect-set` changes the last one: `MIX=`, `BLEND=` or one of its settings. In a document with frames, `MIX@1=0` and `MIX@12=100` are keys on frames 1 and 12; so with any other setting that can have keys.
 
 ## Good to know
 

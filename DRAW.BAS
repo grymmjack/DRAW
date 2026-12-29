@@ -533,6 +533,7 @@ DO
     IF LEN(L3D_CLI) THEN L3D_cli_apply ' --model (TOOLS/LAYER-3D)
     IF LEN(RIPL_CLI) THEN RIPL_cli_apply ' --rip (TOOLS/RIP-LAYER)
     IF LEN(VECX_CLI_SVG) THEN VECX_cli_apply ' --vector-svg (TOOLS/VECTOR-RUN)
+    IF LEN(SHD_CLI_LATE) THEN SWAP SHD_CLI, SHD_CLI_LATE: SHD_cli_apply ' (the shaders + effects named after one of those three)
 
     ' --export-qb64 <path>: the command-line document (if any) has loaded by now.
     ' Export a standalone QB64 project to <path> and exit — no dialog, no alert
