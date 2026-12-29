@@ -143,7 +143,7 @@ hard you pressed the pen.
 | RECORD | WHOLE WINDOW, or CANVAS ONLY: what is between the panels |
 | FRAMES / S | the most pictures a second. Nothing is kept while nothing changes |
 | COUNT DOWN | time to get ready. `Esc` stops it |
-| SHOW LIVE | your keys (and pen, and mouse buttons) on your own screen too, for a live stream. Also **View > WALKTHROUGH > KEYS ON THE SCREEN**, without recording |
+| SHOW LIVE | your keys (and pen, and mouse buttons) on your own screen too, for a live stream. They go when the recording stops; the next one shows them again. **View > WALKTHROUGH > KEYS ON THE SCREEN** turns them on or off for now, also without recording |
 | FILE WINDOWS | HOLD THE PICTURE: while OPEN or SAVE is up nothing is recorded, so your folders and file names stay yours |
 | TYPED TEXT | SHORTCUTS ONLY: letters you type into a text or a window are not kept as keys. What you see on the canvas is |
 
