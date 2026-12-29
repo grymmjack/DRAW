@@ -45,5 +45,10 @@ aw_open_file "$one"; played "File > Open"; done_
 info "--- 4. no picture"
 vx_run ex "$file" --export "$VX/no.png"; is "--export: exit code" "$(vx_rc ex)" 1; [[ -f "$VX/no.png" ]] && fail "it wrote a picture" || pass "no picture is written: $(vx_said ex)"
 echo "no walkthrough" > "$one/bad.walk"; native_path "$one/bad.walk" > "$DK_DUMP.drop"; hover "$DX" "$DY"; bx_wait "*WALKTHROUGH*"; key Return; bx_gone
+
+info "--- 5. the one that is being recorded: it is stopped first, then played"
+key ctrl+alt+w; aw_wait WALK_RECORD; aw_click OK; wait_for 0.6 "it records"; key b; drag $(( DX - 30 )) $(( DY + 30 )) $(( DX + 30 )) $(( DY + 34 )); wait_real 0.5 "a stroke"
+now="$(sed -n 's/^WALK .*|//p' "$DK_DUMP" | tr -d '\r')"; is "it records" "$(sed -n 's/^WALK //p' "$DK_DUMP" | cut -d' ' -f1)" 1
+echo "$now" > "$DK_DUMP.drop"; hover "$DX" "$DY"; wait_for 1.2 "dropped"; played "the running one"; done_; dk_park; dk_settle; is "it is stopped" "$(sed -n 's/^WALK //p' "$DK_DUMP" | cut -d' ' -f1)" 0
 assert_no_crash
 vx_done
