@@ -1,5 +1,6 @@
 // BEVEL - raised edges: light on one side, shade on the other
 // DRAW starter shader. (c) 2026 grymmjack - MIT License
+//$ANTIALIAS OFF
 uniform int SIZE;       //$INPUT min=1 max=12 value=2 label="SIZE" title="HOW WIDE THE EDGE IS"
 uniform float ANGLE;    //$INPUT min=0 max=360 step=5 value=135 label="ANGLE" title="WHERE THE LIGHT COMES FROM: 0 RIGHT, 90 ABOVE"
 uniform vec3 LIGHT;     //$INPUT value=#FFFFFF label="LIGHT" title="THE LIT EDGE"

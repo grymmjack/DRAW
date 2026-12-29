@@ -1,5 +1,6 @@
 // GLITCH - torn lines and shifted color
 // DRAW starter shader. (c) 2026 grymmjack - MIT License
+//$ANTIALIAS OFF
 uniform float AMOUNT;   //$INPUT min=0 max=64 step=1 value=12 label="AMOUNT" title="HOW FAR LINES JUMP"
 uniform float SHARE;    //$INPUT min=0 max=100 step=1 value=25 label="SHARE" title="HOW MANY OF THEM"
 uniform float HEIGHT;   //$INPUT min=1 max=32 step=1 value=5 label="HEIGHT" title="HOW TALL A TEAR IS"

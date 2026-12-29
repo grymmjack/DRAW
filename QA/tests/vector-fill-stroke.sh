@@ -68,6 +68,9 @@ pt() { grep -m1 '^VECP 1 0 ' "$VX_DUMP" | cut -d' ' -f7-10; }
 row() { click $(( LP_X + LP_W / 2 )) $(( LP_Y + 26 + 20 * $1 )); wait_for 0.4 "layer row $1"; vx_settle; }
 row 1; k b; c 200 100; k m; vn_at 194 94; X0=$AX; Y0=$AY; vn_at 210 110; drag $X0 $Y0 $AX $AY; wait_for 0.4 "marquee"; k ctrl+b; row 0; k v; c 40 60
 press TAB1; press F_BRUSH; P="$(pt)"; w "$(v F_KIND) $P" "BRUSH 1 0 0 1" "FROM BRUSH: the custom brush in tiles"; screenshot "vector-fill-stroke-brush"
+# the two buttons of the FROM row: whole, one beside or under the other, inside the panel
+box F_TAKE && { X1=$BX Y1=$BY W1=$BW H1=$BH; }; box F_BRUSH; dk_p layerprops
+(( W1 >= 38 && BW >= 34 && (BY >= Y1 + H1 || BX >= X1 + W1) && X1 + W1 <= P_X + P_W && BX + BW <= P_X + P_W )) && pass "DRAWER and BRUSH are whole and beside or under each other" || fail "FROM's buttons: $X1 $Y1 $W1 $H1 / $BX $BY $BW $BH in $P_X $P_W"
 press F_PFLIPX; w "$(pt)" "-1 0 0 1" "FLIP X"
 press F_PFLIPY; w "$(pt)" "-1 0 0 -1" "FLIP Y"
 undo; undo; undo; w "$(v F_KIND) $(v F_COLOR)" "FLAT #FF0000" "three undos: the flat red"

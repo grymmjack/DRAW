@@ -33,7 +33,8 @@ screenshot "vector-origin-corner"
 grep -q '^VECS 1 ' "$VX_DUMP" && pass "the handles stay rotate + skew" || fail "$(grep '^VECS' "$VX_DUMP")"
 
 hd 2; vn_at 100 100; CX=$AX; CY=$AY   # the top right handle a quarter turn clockwise round the corner
-with_mods shift drag $HX $HY $(( CX - (HY - CY) )) $(( CY + (HX - CX) )); wait_for 0.6 "turned"; vx_settle
+vn_at 200 200; ZX=$(( AX - CX )); ZY=$(( AY - CY )) # (--new vga: its pixels are shown taller than wide, so a quarter turn of the canvas is none on the screen)
+with_mods shift drag $HX $HY $(( CX - (HY - CY) * ZX / ZY )) $(( CY + (HX - CX) * ZY / ZX )); wait_for 0.6 "turned"; vx_settle
 wbox 1 "100 100 140 140" "a quarter turn round the corner"; ow "1 100 100 1" "the origin stays there"
 undo; wbox 1 "100 60 140 100" "undo"; ow "1 100 100 1" "... the origin too"
 hd 1; vn_at 100 60; A=$AX; vn_at 120 60; drag $HX $HY $(( HX + AX - A )) $HY; wait_for 0.6 "skewed"; vx_settle

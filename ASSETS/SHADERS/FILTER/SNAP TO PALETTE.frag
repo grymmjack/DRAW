@@ -1,5 +1,6 @@
 // SNAP TO PALETTE - only the palette's colors: put it on top of a stack
 // DRAW starter shader. (c) 2026 grymmjack - MIT License
+//$ANTIALIAS OFF
 uniform float DITHER;   //$INPUT min=0 max=100 step=1 value=0 label="DITHER" title="MIXES COLORS THE PALETTE DOES NOT HAVE"
 uniform bool HARD;      //$INPUT value=1 label="HARD EDGE" title="NO HALF CLEAR PIXELS"
 float bayer(vec2 p) { // 4 x 4 ordered dither, 0 - 1

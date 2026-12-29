@@ -17,3 +17,5 @@ Measured: 17 of 60 back-to-back compiles of small programs wrong, 0 of 60 with a
 (`$IF MAC`). A QA test or script that compiles twice in a row on the Mac: `sleep 1.1` first.
 8 compiles showed nothing once - sample 30. Reported 2026-12-18: QB64-PE #848 (https://github.com/QB64-Phoenix-Edition/QB64pe/issues/848); when it is fixed the wait can go.
 Related: [[mouse-late-drain-dropped-notches]]
+
+Seen again 2026-12-29: `code-effects-shipped` compiled four effects at once on the Mac - STONE WALL was BRUSHED METAL (the same count of changed pixels gave it away). One at a time there now, 1.1 s apart.

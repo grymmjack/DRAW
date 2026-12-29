@@ -10,5 +10,5 @@ vec4 at(vec2 p) { // the pixel at p (in pixels), clear outside
 
 void main() {
     vec4 m = texture2D(MAP, vUv); vec2 o = (m.rg - 0.5) * 2.0 * m.a * vec2(ACROSS, UP);
-    gl_FragColor = at(gl_FragCoord.xy - floor(o + 0.5));
+    gl_FragColor = at(gl_FragCoord.xy - (DRAW_AA == 1 ? o : floor(o + 0.5)));
 }

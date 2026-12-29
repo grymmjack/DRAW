@@ -16,6 +16,6 @@ vec4 over(vec4 a, vec4 b) { // a over b, straight alpha
 
 void main() {
     vec2 p = gl_FragCoord.xy; float a = radians(ANGLE), s = 0.0; vec2 d = vec2(cos(a), sin(a));
-    for (int i = 1; i <= int(DISTANCE); i++) if (at(p - floor(d * float(i) + 0.5)).a > 0.5) { s = FADE ? 1.0 - float(i) / (DISTANCE + 1.0) : 1.0; break; }
+    for (int i = 1; i <= int(DISTANCE); i++) if (at(p - (DRAW_AA == 1 ? d * float(i) : floor(d * float(i) + 0.5))).a > 0.5) { s = FADE ? 1.0 - float(i) / (DISTANCE + 1.0) : 1.0; break; }
     gl_FragColor = over(at(p), vec4(COLOR, s * OPACITY / 100.0));
 }

@@ -117,3 +117,14 @@ END TYPE
 DIM SHARED FILL_DITHER AS FILL_DITHER_OBJ
 DIM SHARED FILL_PRESET(1 TO 9) AS STRING ' "mode,amount%,ox,oy,rotation,scaleX%,scaleY%,originX,originY" or ""
 
+' Anti-aliasing: a scaled / turned tile read smoothly, soft shape edges (native/tile_soft.h)
+CONST FILL_ADJ_SOFT_PSET = 1 ' FILL_ADJ_soft_put: a whole pixel replaces what is there (patterns, gradients)
+DECLARE LIBRARY "../native/tile_soft"
+    FUNCTION tls_need& (BYVAL w AS LONG, BYVAL h AS LONG, BYVAL bw AS LONG, BYVAL bh AS LONG, BYVAL deg AS SINGLE)
+    SUB tls_set (BYVAL px AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG, BYVAL stride AS LONG, BYVAL bw AS LONG, BYVAL bh AS LONG, BYVAL deg AS SINGLE, BYVAL fx AS LONG, BYVAL fy AS LONG, BYVAL pal AS LONG)
+    SUB tls_ink (BYVAL c AS _UNSIGNED LONG)
+    SUB tls_poly (BYVAL xs AS _OFFSET, BYVAL ys AS _OFFSET, BYVAL n AS LONG)
+    FUNCTION tls_poly_cover! (BYVAL x AS SINGLE, BYVAL y AS SINGLE)
+    FUNCTION tls_px~& (BYVAL x AS SINGLE, BYVAL y AS SINGLE)
+    FUNCTION tls_cover! ()
+END DECLARE

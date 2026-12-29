@@ -72,7 +72,18 @@ Task AAEV, branch `aa-everywhere`. Rick 2026-12-27: "go with your picks, start o
    effect once with AA on (in-between colors there), once off (none, and the same picture as the build
    before), once with PALETTE ONLY (no color outside the palette).
 
+8. **Fill adjustment, live effects, shader layers.** (Done 2026-12-29, Rick: "the brush adjust and rotating and
+   so on do not AA - also the code and live effects do not".) F8: turned / scaled brush and pattern tiles and
+   the ellipse / polygon outline (`native/tile_soft.h` `tls_`, `FILL_ADJ_soft_brush`). Shaders: 4 x 4 places a
+   pixel (`shp_soft`, `shp_full` in `native/shader_pass.h`), key `ANTIALIAS` in the values, no key = hard (older
+   pictures); `//$ANTIALIAS OFF | OWN` in the file. A vector object's pattern, not only its brush, is soft when
+   its layer is. TERRAIN, STONE WALL and DIAMOND PLATE got the box (not said = off). The other shipped code
+   effects were looked at one by one: they are soft by themselves or about colors.
+   QA `aa-fill-adjust.sh`, `aa-live-effects.sh`.
+
 ## Found on the way
+
+- PALETTE ONLY did not count for a live effect or shader layer on the command line either: `AA_tick` before the job.
 
 - The Line tool's plain 1 px line skipped AA unless a selection or a paint mode was active: fixed in step 1.
 - The SQUARE brush's slanted strokes, lines and outlines stayed hard with AA on (the sweep test): the square

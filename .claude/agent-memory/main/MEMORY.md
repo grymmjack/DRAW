@@ -197,3 +197,5 @@
 - [QA on a Retina Mac](qa-mac-retina-focus.md) — [macOS] scale 1 pin, `QA-DISPLAY-SCALE: 2`, focus after a command-line DRAW
 - [Walkthrough zooms + cursors](walkthrough-zoom-cursors.md) — old recordings show an arrow; the brush cursor art is an arrow too, test with the bucket
 - [macOS: clicks in the window corner](macos-window-corner-clicks.md) — the bottom-right ~20 points are the resize zone, DRAW never gets the click
+- [QB64-PE without a window](qb64pe-hidden-window-batch-run.md) — $SCREENHIDE to the end: what works, what raises errors, GL needs the window
+- [--new vga is stretched](qa-new-vga-is-stretched.md) — TRUE PIXEL SHAPE: a screen quarter turn is none on the canvas; scale test drags

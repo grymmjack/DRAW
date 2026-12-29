@@ -180,6 +180,7 @@ SCREEN_DEFERRED_H&      = 0
 ' Divides _DESKTOPWIDTH/_HEIGHT for SCREEN_desktop_w&/h& - 1.0 unless the opt-in
 ' Linux LINUX_HIDPI_SCALE detection sets it (SCREEN_init). The Windows DPI factor it
 ' used to hold is gone: QB64-PE #786 reports the desktop in true pixels.
+DIM SHARED SCREEN_NO_DISPLAY AS INTEGER ' TRUE: no X / Wayland display answers (or DRAW_HEADLESS): a window must never be asked for
 DIM SHARED SCREEN_DPI_DIVISOR AS SINGLE
 SCREEN_DPI_DIVISOR! = 1.0
 

@@ -1,5 +1,6 @@
 // GLASS - what is under the layer, blurred and tinted in its shape
 // DRAW starter shader. (c) 2026 grymmjack - MIT License
+//$ANTIALIAS OFF
 uniform float SIZE;     //$INPUT min=1 max=12 step=1 value=5 label="BLUR" title="HOW BLURRED IT IS"
 uniform vec3 TINT;      //$INPUT value=#FFFFFF label="TINT" title="ITS TINT"
 uniform float AMOUNT;   //$INPUT min=0 max=100 step=1 value=25 label="AMOUNT" title="HOW MUCH TINT"

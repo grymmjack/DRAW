@@ -1,5 +1,6 @@
 // HUE SATURATION - turns the colors around the wheel
 // DRAW starter shader. (c) 2026 grymmjack - MIT License
+//$ANTIALIAS OFF
 uniform float HUE;      //$INPUT min=-180 max=180 step=1 value=0 label="HUE" title="DEGREES AROUND THE COLOR WHEEL"
 uniform float SATURATION; //$INPUT min=0 max=300 step=5 value=100 label="SATURATION" title="0 IS GREY, 100 AS IT IS"
 uniform float BRIGHT;   //$INPUT min=-100 max=100 step=1 value=0 label="BRIGHT" title="LIGHTER OR DARKER"

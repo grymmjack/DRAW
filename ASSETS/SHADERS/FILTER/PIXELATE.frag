@@ -1,5 +1,6 @@
 // PIXELATE - bigger pixels
 // DRAW starter shader. (c) 2026 grymmjack - MIT License
+//$ANTIALIAS OFF
 uniform int SIZE;       //$INPUT min=1 max=64 value=4 label="SIZE" title="HOW BIG A PIXEL IS"
 uniform bool MIDDLE;    //$INPUT value=1 label="MIDDLE" title="THE COLOR IN ITS MIDDLE, NOT THE AVERAGE"
 void main() {

@@ -1,5 +1,6 @@
 // OLD SCREEN - one phosphor color and dither, like an old computer
 // DRAW starter shader. (c) 2026 grymmjack - MIT License
+//$ANTIALIAS OFF
 uniform int SCREEN;     //$INPUT choices="GREEN,AMBER,WHITE,GAME BOY" value=0 label="SCREEN" title="WHICH ONE"
 uniform float LINES;    //$INPUT min=0 max=100 step=1 value=30 label="LINES" title="HOW DARK EVERY OTHER LINE IS"
 float bayer(vec2 p) { // 4 x 4 ordered dither, 0 - 1

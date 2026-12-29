@@ -1,5 +1,6 @@
 // EDGES - only the lines between colors
 // DRAW starter shader. (c) 2026 grymmjack - MIT License
+//$ANTIALIAS OFF
 uniform vec3 INK;       //$INPUT value=#000000 label="INK" title="THE LINES"
 uniform vec3 PAPER;     //$INPUT value=#FFFFFF label="PAPER" title="THE REST"
 uniform float LIMIT;    //$INPUT min=1 max=100 step=1 value=20 label="LIMIT" title="HOW DIFFERENT COLORS HAVE TO BE"

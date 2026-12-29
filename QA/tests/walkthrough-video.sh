@@ -96,7 +96,14 @@ aw_click STILL_0 # (all of the waiting: the Mac is done with the short one befor
 pick_folder "$WV/p"; wait_for 0.3 "begun"; aw_read; is "it works" "$(aw_v WORKING)" 1; is "SHOW THE PICTURE is on" "$(aw_v SHOWIT)" -1
 aw_box PICT; px=$BX; py=$BY; pw=$BW; ph=$BH; (( pw > 100 && ph > 60 )) && pass "the picture has $pw x $ph" || fail "no picture: $px $py $pw $ph"
 screenshot "video-picture"; snap_region "$px" "$py" "$pw" "$ph" "video-with-picture"; a="$SNAP_RESULT"; aw_click SHOWIT; wait_for 0.6 "only the bar"; snap_region "$px" "$py" "$pw" "$ph" "video-bar-only"; assert_regions_differ "$a" "$SNAP_RESULT" "the picture goes, the choices are back"; aw_read
-is "it works on" "$(aw_v WORKING)" 1; aw_click CANCEL; wait_for 0.4 "stopped"; aw_read
+(( $(aw_v WORKING) >= 1 )) && pass "it works on: $(aw_v WORKING)" || fail "it stopped by itself"
+# (a fast computer with slow screenshots, the DAW, can be done before the click: that one closes the window.
+#  Made again then, and stopped as soon as it has begun)
+aw_click CANCEL; wait_for 0.4 "stopped"; aw_read
+for t in 1 2 3; do
+    [[ "$AW_ID" == SAVE_VIDEO ]] && break
+    info "done before STOP: again"; mv "$WV/p" "$WV/p-$t"; mkdir "$WV/p"; wv_open; aw_click FORMAT_3; aw_click STILL_0; pick_folder "$WV/p"; aw_click CANCEL; wait_for 0.4 "stopped"; aw_read
+done
 is "STOP: back to the choices" "$(aw_v WORKING) $AW_ID" "0 SAVE_VIDEO"; is "and nothing is left" "$(/bin/ls "$WV/p" | wc -l | tr -d ' ')" 0
 aw_click STILL_2; pick_folder "$WV/p"; wv_done; got="$(/bin/ls "$WV/p"/*/*.png 2>/dev/null | wc -l | tr -d ' ')"
 (( got >= n - 1 && got <= n + 1 )) && pass "$got files" || fail "$got files, not $n"

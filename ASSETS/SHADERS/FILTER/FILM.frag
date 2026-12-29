@@ -1,5 +1,6 @@
 // FILM - grain, wear and movement of a film print
 // DRAW starter shader. (c) 2026 grymmjack - MIT License
+//$ANTIALIAS OFF
 uniform float GRAIN;     //$INPUT min=0 max=100 step=1 value=35 label="GRAIN" title="HOW MUCH GRAIN"
 uniform float SIZE;      //$INPUT min=1 max=8 step=0.1 value=1.6 label="GRAIN SIZE" title="HOW BIG A CLUMP IS, IN PIXELS"
 uniform float COLORGR;   //$INPUT min=0 max=100 step=1 value=35 label="COLOR GRAIN" title="0: GRAY GRAIN, 100: EVERY COLOR LAYER HAS ITS OWN"

@@ -22,6 +22,10 @@ reg add "HKCU\Software\Classes\.draw" /ve /d "DRAW.Project" /f >nul 2>&1
 reg add "HKCU\Software\Classes\DRAW.Project" /ve /d "DRAW Project File" /f >nul 2>&1
 reg add "HKCU\Software\Classes\DRAW.Project\DefaultIcon" /ve /d "\"%DRAW_DIR%\ASSETS\ICONS\icon.ico\"" /f >nul 2>&1
 reg add "HKCU\Software\Classes\DRAW.Project\shell\open\command" /ve /d "\"%DRAW_DIR%\DRAW.exe\" \"%%1\"" /f >nul 2>&1
+reg add "HKCU\Software\Classes\.walk" /ve /d "DRAW.Walkthrough" /f >nul 2>&1
+reg add "HKCU\Software\Classes\DRAW.Walkthrough" /ve /d "DRAW Walkthrough Recording" /f >nul 2>&1
+reg add "HKCU\Software\Classes\DRAW.Walkthrough\DefaultIcon" /ve /d "\"%DRAW_DIR%\ASSETS\ICONS\icon.ico\"" /f >nul 2>&1
+reg add "HKCU\Software\Classes\DRAW.Walkthrough\shell\open\command" /ve /d "\"%DRAW_DIR%\DRAW.exe\" \"%%1\"" /f >nul 2>&1
 
 REM --- Create Start Menu shortcut ---
 echo   Creating Start Menu shortcut...
@@ -57,6 +61,8 @@ goto :eof
 echo Uninstalling DRAW...
 reg delete "HKCU\Software\Classes\.draw" /f >nul 2>&1
 reg delete "HKCU\Software\Classes\DRAW.Project" /f >nul 2>&1
+reg delete "HKCU\Software\Classes\.walk" /f >nul 2>&1
+reg delete "HKCU\Software\Classes\DRAW.Walkthrough" /f >nul 2>&1
 del "%APPDATA%\Microsoft\Windows\Start Menu\Programs\DRAW.lnk" >nul 2>&1
 ie4uinit.exe -show >nul 2>&1
 echo Done. DRAW has been uninstalled.

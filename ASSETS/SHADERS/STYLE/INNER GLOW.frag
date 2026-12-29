@@ -1,5 +1,6 @@
 // INNER GLOW - light from its edges inwards
 // DRAW starter shader. (c) 2026 grymmjack - MIT License
+//$ANTIALIAS OFF
 uniform float SIZE;     //$INPUT min=1 max=24 step=1 value=6 label="SIZE" title="HOW FAR IT REACHES"
 uniform vec3 COLOR;     //$INPUT value=#FFF0A0 label="COLOR" title="ITS COLOR"
 uniform float POWER;    //$INPUT min=0 max=300 step=5 value=120 label="POWER" title="HOW STRONG IT IS"

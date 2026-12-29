@@ -1,5 +1,6 @@
 // GRADIENT MAP - dark to light becomes three colors
 // DRAW starter shader. (c) 2026 grymmjack - MIT License
+//$ANTIALIAS OFF
 uniform vec3 DARK;      //$INPUT value=#1A1040 label="DARK" title="FOR WHAT IS DARK"
 uniform vec3 MIDDLE;    //$INPUT value=#E03070 label="MIDDLE" title="FOR WHAT IS IN BETWEEN"
 uniform vec3 LIGHT;     //$INPUT value=#FFF0B0 label="LIGHT" title="FOR WHAT IS LIGHT"

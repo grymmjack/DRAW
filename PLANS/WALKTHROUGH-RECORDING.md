@@ -126,3 +126,4 @@ out only when its box or its point is not in view; bubbles and keys keep their s
 drawing; a ZOOM tab beside OPTIONS and LOOK. ON, 2.5 x, glide 0.8 s, stays 1 s, together 4 s, OUT IF NEEDED.
 `TOOLS/WALK-ZOOM` (`WLZ_`), `CFG.WALK_ZOOM$`. A bubble that stays while it is near stands beside the same thing, wherever that is in the view.
 The same day: the pointer is DRAW's own cursor (J and I lines, `WALK.BI`), and SAVE VIDEO beeps when it is done.
+A `.walk` opens in the player from any way to open a file (2026-12-29): `WALK_took%`, QA `walkthrough-file.sh`.

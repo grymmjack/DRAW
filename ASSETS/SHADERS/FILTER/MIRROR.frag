@@ -1,5 +1,6 @@
 // MIRROR - one half onto the other
 // DRAW starter shader. (c) 2026 grymmjack - MIT License
+//$ANTIALIAS OFF
 uniform int WAY;        //$INPUT choices="LEFT TO RIGHT,RIGHT TO LEFT,TOP TO BOTTOM,BOTTOM TO TOP,FOUR WAYS" value=0 label="WAY" title="WHICH HALF IS KEPT"
 uniform float WHERE;    //$INPUT min=0 max=1 step=0.01 value=0.5 label="WHERE" title="WHERE THE MIRROR IS"
 vec4 at(vec2 p) { // the pixel at p (in pixels), clear outside

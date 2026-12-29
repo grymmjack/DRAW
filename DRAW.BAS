@@ -57,7 +57,7 @@ $END IF
 ' this point a human can actually see and dismiss things. Deliberately keyed on
 ' "is a window up?" rather than a devmode/CLI-flag check — a curated list of
 ' mode names silently rots as new modes are added, and takes the wrong branch.
-screen_shown = TRUE
+screen_shown = TRUE ' (a run that only writes files too: an error in it is reported, not its end - its boxes never open)
 
 ' The window was already revealed inside SCREEN_init (it must be shown before the
 ' _DESKTOPWIDTH auto-detect query; see the _SCREENSHOW there). It starts hidden
@@ -67,7 +67,7 @@ screen_shown = TRUE
 ' Window-visibility-dependent ops, deferred here from SCREEN_init: center the
 ' final-size window, then apply fullscreen if configured. (_SCREENMOVE raises
 ' ERR 5 on a hidden window, so it can't run during the early part of SCREEN_init.)
-_SCREENMOVE _MIDDLE
+IF CLI_no_window% = 0 THEN _SCREENMOVE _MIDDLE
 ' Alt+Enter fullscreen behaves like every other QB64-PE app, locked to a single mode:
 ' _STRETCH with _SMOOTH (antialiased) so upscaled UI text is smooth, not blocky/jagged.
 ' NOTE: _SQUAREPIXELS and _SMOOTH are MUTUALLY EXCLUSIVE on some displays (confirmed on
@@ -77,7 +77,7 @@ _SCREENMOVE _MIDDLE
 ' Alt+Enter combo; the View > Fullscreen menu toggles _FULLSCREEN directly and is not
 ' bound by it. See the DRAW.BAS main loop for the per-frame CFG.FULLSCREEN% sync.
 _ALLOWFULLSCREEN _STRETCH, _SMOOTH
-IF CFG.FULLSCREEN% THEN _FULLSCREEN _STRETCH, _SMOOTH
+IF CFG.FULLSCREEN% <> 0 _ANDALSO CLI_no_window% = 0 THEN _FULLSCREEN _STRETCH, _SMOOTH
 
 ' THEME.BI (included above) runs at include-time and resets all THEME.* fields to
 ' compiled-in defaults, clobbering the values set by THEME_load inside SCREEN_init
@@ -471,7 +471,9 @@ DO
     ' Interactive placement is reserved for File -> Import Image only.
     IF CMDLINE_FIRST_FRAME% AND CMDLINE_PENDING_FILE$ <> "" THEN
         CMDLINE_FIRST_FRAME% = FALSE
-        IF ANIM_SEQ_CLI _ANDALSO ANIM_SEQ_import%(CMDLINE_PENDING_FILE$) THEN
+        IF WALK_took%(CMDLINE_PENDING_FILE$) THEN
+            ' a walkthrough: played over the empty document (TOOLS/WALK)
+        ELSEIF ANIM_SEQ_CLI _ANDALSO ANIM_SEQ_import%(CMDLINE_PENDING_FILE$) THEN
             ' --sequence: name_0001.png and its numbered siblings as frames (Animation 5.4), untitled
             SOUND_play SND_NEW_FILE
         ELSEIF FILE_ASE_is_aseprite_file%(CMDLINE_PENDING_FILE$) THEN
@@ -531,6 +533,7 @@ DO
     IF LEN(L3D_CLI) THEN L3D_cli_apply ' --model (TOOLS/LAYER-3D)
     IF LEN(RIPL_CLI) THEN RIPL_cli_apply ' --rip (TOOLS/RIP-LAYER)
     IF LEN(VECX_CLI_SVG) THEN VECX_cli_apply ' --vector-svg (TOOLS/VECTOR-RUN)
+    IF LEN(SHD_CLI_LATE) THEN SWAP SHD_CLI, SHD_CLI_LATE: SHD_cli_apply ' (the shaders + effects named after one of those three)
 
     ' --export-qb64 <path>: the command-line document (if any) has loaded by now.
     ' Export a standalone QB64 project to <path> and exit — no dialog, no alert
@@ -702,6 +705,7 @@ DO
     ' MOUSE.RAW_X/Y already holds the settled drop point by now (a prior MOUSE_input_handler
     ' pumped _MOUSEINPUT). DROP_tick sets the dirty flags when it dispatches.
     DROP_tick
+    WALK_open_next ' a .walk that was opened: its player (TOOLS/WALK)
     IF AI_FAIL_PENDING% THEN
         AI_FAIL_PENDING% = FALSE
         AI_JOB_report_failure

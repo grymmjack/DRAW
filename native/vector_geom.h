@@ -720,7 +720,7 @@ inline void vg_tile(const char *px, int32_t w, int32_t h, int32_t alpha) {
     if (alpha < 255) for (size_t i = 0; i < p.lut.size(); i++) p.lut[i] = (p.lut[i] & 0xFFFFFFu) | ((p.lut[i] >> 24) * alpha + 127) / 255 << 24;
 }
 // The tiles just given (and laid with vg_grad_m) mix their pixels where they do not lie on whole
-// ones: a turned brush with soft edges.
+// ones: a turned or scaled pattern / brush with soft edges, when the layer is anti-aliased.
 inline void vg_soft() {
     vgeom::Paint &p = vgeom::st().paint;
     const double *m = p.m; double det = m[0] * m[3] - m[1] * m[2];

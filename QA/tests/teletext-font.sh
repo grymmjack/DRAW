@@ -14,16 +14,16 @@ W="Ag9@"
 # the letters of a picture as rows of 0 / 1 (what stands out from its top left pixel), and how many colors it has
 cat > "$VX/look.py" <<'E2'
 import sys
-from PIL import Image
-im = Image.open(sys.argv[1]).convert('RGBA'); w, h = im.size
-bg = im.getpixel((0, 0)); bg = (0, 0, 0, 0) if bg[3] == 0 else bg
-px = [[p if p[3] else (0, 0, 0, 0) for p in (im.getpixel((x, y)) for x in range(w))] for y in range(h)]
+w, h = int(sys.argv[2]), int(sys.argv[3]); d = open(sys.argv[1], 'rb').read()
+get = lambda x, y: tuple(d[(y * w + x) * 4:(y * w + x) * 4 + 4])
+bg = get(0, 0); bg = (0, 0, 0, 0) if bg[3] == 0 else bg
+px = [[p if p[3] else (0, 0, 0, 0) for p in (get(x, y) for x in range(w))] for y in range(h)]
 on = [(x, y) for y in range(h) for x in range(w) if px[y][x] != bg]
 if not on: print('empty'); sys.exit()
 x0, x1 = min(x for x, y in on), max(x for x, y in on); y0, y1 = min(y for x, y in on), max(y for x, y in on)
 print(x1 - x0 + 1, y1 - y0 + 1, len({px[y][x] for x, y in on}), '/'.join(''.join('1' if px[y][x] != bg else '0' for x in range(x0, x1 + 1)) for y in range(y0, y1 + 1)))
 E2
-look() { uv run -q --with pillow python -I "$VX/look.py" "$1"; }
+look() { magick "$1" -depth 8 "rgba:$VX/look.raw"; python3 "$VX/look.py" "$VX/look.raw" $(magick "$1" -format "%w %h" info:); } # (plain python: the DAW has no uv)
 draw_quit; draw_settle; rm -f "$VX_DUMP"
 # (a .draw keeps the Text bar's font: made with one, it opens with it)
 page() { vx_run "$1" --new vga --option FONT_DEFAULT_FONT="$2" --option FONT_DEFAULT_SIZE=$3 --export "$VX/$1.draw"; F="$VX/$1.draw"; }

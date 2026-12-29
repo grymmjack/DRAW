@@ -1,5 +1,6 @@
 // HOLOGRAM - a ghost made of lines
 // DRAW starter shader. (c) 2026 grymmjack - MIT License
+//$ANTIALIAS OFF
 uniform vec3 COLOR;     //$INPUT value=#40E0FF label="COLOR" title="ITS LIGHT"
 uniform float LINES;    //$INPUT min=2 max=16 step=1 value=3 label="LINES" title="PIXELS FROM LINE TO LINE"
 uniform float SPEED;    //$INPUT min=-60 max=60 step=1 value=12 label="SPEED" title="HOW FAST THEY RUN"
