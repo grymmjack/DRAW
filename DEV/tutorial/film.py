@@ -165,6 +165,23 @@ class Film:
             if p[:2] == ['P', name]: return list(map(int, p[4:8]))
         raise SystemExit(f'film: no panel {name}')
 
+    def title(self, panel, fx=.4):
+        """A panel's title bar (or its upper edge), docked or floating: a drag moves it, a right-click has its menu."""
+        for l in open(self.dump, encoding='latin-1'):
+            p = l.split()
+            if p[:2] == ['P', panel]:
+                q = list(map(int, p[2:])); b = q[2:6] if q[0] else q[8:12] if q[7] and q[10] else None
+                if b: return (round((b[0] + b[2] * fx) * self.k), (b[1] + 8) * self.k)
+        raise SystemExit(f'film: no panel {panel} is open')
+
+    def panel_menu(self, item):
+        """A row of a panel's open right-click menu by its number (GUI/DOCK-MENU: 1 left edge, 2 right edge, 5 to its title, 6 float, 20 AUTO, 22 2x, 23 3x, 24 4x ...)."""
+        y0 = next(int(l.split()[5]) for l in open(self.dump, encoding='latin-1') if l.startswith('DMENU '))
+        for l in open(self.dump, encoding='latin-1'):
+            r = l.split()
+            if r[:1] == ['DMENUR'] and r[2] == str(item): return ((int(r[6]) + 30) * self.k, (y0 + int(r[3]) + 6) * self.k)
+        raise SystemExit(f'film: no row {item} in the menu')
+
     def layer_bar(self, part, at=.5):
         """The bar over the rows of the Layers panel: 'blend', 'eye', 'lock', 'opacity' (at = 0 .. 1)."""
         w, y, h, bx, bw, ex, lx, sx, sw = map(int, self.state('LPBAR')[:9])
@@ -563,6 +580,20 @@ class Film:
             for p in rows:
                 if p[:2] == [key, name]: return self._mid(tuple(map(int, p[2:6])), fx, fy)
         raise SystemExit(f'film: no {name} in the open window')
+
+    TABS = 'GENERAL GRID PALETTE PANELS AUDIO FONTS APPEARANCE DIRS BROWSER ANIMATION PEN TEXTMODE CODE VECTOR'.split()
+
+    def setting(self, name, fx=.5, fy=.5):
+        """SETTINGS: a tab by its name in TABS ('tab:PANELS'), a button of its foot ('btn:OK'), or a control by its key in DRAW.cfg, wheeled into view."""
+        for _ in range(40):
+            rows = [l.split() for l in open(self.dump + '.settings', encoding='latin-1')]
+            want = ['SETTAB', str(self.TABS.index(name[4:]))] if name[:4] == 'tab:' else ['SETBTN', name[4:]] if name[:4] == 'btn:' else ['SETTMB', name]
+            clip = next(r for r in rows if r[0] == 'SETCLIP')
+            for r in rows:
+                if r[:2] == want and (want[0] != 'SETTMB' or int(r[3]) + int(r[5]) <= int(clip[2]) and int(r[3]) >= int(clip[1])): return self._mid(tuple(map(int, r[2:6])), fx, fy)
+            t = next(r for r in rows if r[:2] == ['SETTAB', '0']); down = not any(r[:2] == want and int(r[3]) < int(clip[1]) for r in rows)
+            self.move(((int(t[2]) + int(t[4]) + 12) * self.k, (int(clip[1]) + int(clip[2])) / 2 * self.k)); self.wheel(not down, 1); time.sleep(.35)
+        raise SystemExit(f'film: no {name} in SETTINGS')
 
     def modem(self, name, fx=.5, fy=.5):
         """A button of the MODEM PREVIEW, or its SEEK bar."""
@@ -1051,8 +1082,8 @@ def bubbles_into(path, d):
     assert best[0] < 150
     ms = lambda t: max(0, min(length, round(t * 1000 - best[1])))
     x = ['V 1']
-    # how much shorter a to b is for the parts that play faster
-    gone = lambda a, b: round(sum(max(0, min(b, ms(f1)) - max(a, ms(f0))) * (1 - 1 / s) for f0, f1, s in d.fasts))
+    # how much shorter a to b is for the parts that play faster, and for what is cut out of it
+    gone = lambda a, b: round(sum(max(0, min(b, ms(f1)) - max(a, ms(f0))) * (1 - 1 / s) for f0, f1, s in d.fasts + [(f0, f1, 1e9) for f0, f1 in d.cuts]))
     u = size[1] / 1080
     for t, text, (px, py), box, end, tail in d.bubbles:
         rows = wrap(plain(text), 34); words = text; a, b = ms(t), ms(end)
