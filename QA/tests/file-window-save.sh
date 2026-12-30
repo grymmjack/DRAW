@@ -48,9 +48,9 @@ fw_is FLWK 2 "that file is there: REPLACE IT"; fw_is FLWH "THERE IS A FILE WITH 
 screenshot "replace"
 fw_click KEEP; fw_gone && pass "CANCEL closes it"
 cmp -s "$A/there.png" "$FW_DIR/keep.png" && pass "the file is as it was" || fail "the file changed"
-key ctrl+shift+s; fw_open "Save As again"; fw_go "$A"; fw_file there.png; fw_click REPLACE; fw_gone; wait_for 1.0 "saved"
-cmp -s "$A/there.png" "$FW_DIR/keep.png" && fail "REPLACE IT did not write" || pass "REPLACE IT writes it"
 rec_no() { bx_read; [[ "$BX_ON" == 1 && "$BX_TITLE" == "CANVAS RECORDING" ]] && { key Escape; bx_gone; }; return 0; } # (a .draw asks about its recording)
+key ctrl+shift+s; fw_open "Save As again"; fw_go "$A"; fw_file there.png; fw_click REPLACE; fw_gone; wait_for 1.0 "the question about the recording"; rec_no; wait_for 1.0 "saved" # (it is asked first, then the file is written)
+cmp -s "$A/there.png" "$FW_DIR/keep.png" && fail "REPLACE IT did not write" || pass "REPLACE IT writes it"
 rec_no
 assert_no_crash
 

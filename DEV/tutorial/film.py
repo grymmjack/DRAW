@@ -546,7 +546,7 @@ class Film:
 
     def _window(self):
         """True while one of the windows of win() is open."""
-        for ext in ('.fxw', '.artw', '.palimg', '.export', '.clw', '.cvw', '.kit', '.sauce'):
+        for ext in ('.fxw', '.artw', '.palimg', '.export', '.clw', '.cvw', '.kit', '.sauce', '.codefx'):
             try: r = open(self.dump + ext, encoding='latin-1').readline().split()
             except OSError: continue
             if len(r) > 2 and r[2 if ext == '.artw' else 1] != '0': return True
@@ -555,7 +555,7 @@ class Film:
     def win(self, name, fx=.5, fy=.5, of=None):
         """A control of an open window by its name in the window's dump (OK, TO, ROW0, DITHER ...): effect windows, EXPORT,
         LOAD FROM LOSPEC, CREATE FROM IMAGE, the color window, RESIZE IMAGE WITH CONTENT, BLEND LAST EFFECT."""
-        for ext, key in (('.fxw', 'FXWB'), ('.artw', 'ARTWC'), ('.palimg', 'PFIB'), ('.export', 'EXPDB'), ('.clw', 'CLWB'), ('.cvw', 'CVWB'), ('.kit', 'KITB'), ('.sauce', 'SAUCEC'), ('.trace', 'CFXB')):
+        for ext, key in (('.fxw', 'FXWB'), ('.artw', 'ARTWC'), ('.palimg', 'PFIB'), ('.export', 'EXPDB'), ('.clw', 'CLWB'), ('.cvw', 'CVWB'), ('.kit', 'KITB'), ('.sauce', 'SAUCEC'), ('.trace', 'CFXB'), ('.codefx', 'CFXB')):
             if of and ext != of: continue  # (the color window over another one)
             try: rows = [l.split() for l in open(self.dump + ext, encoding='latin-1')]
             except OSError: continue
@@ -856,12 +856,32 @@ class Film:
         """Tab i of VAPORWAVE's form: SKY, LAND, FLOOR, FX."""
         a = list(map(int, self._lines('LPP')[0][2:4])); return round(a[0] * self.k + (101, 208, 334, 95)[i]), round(a[1] * self.k + (198, 198, 198, 239)[i])
 
-    def slide(self, n, v, lo, hi, secs=.9, step=1):
+    def pull(self, n, v, lo, hi, secs=.9, step=1):
         """A slider of the form, pulled to v; the wheel does the last steps."""
         at = lambda k: self.props(n, .03 + .94 * (k - lo) / (hi - lo)); self.stroke([at(float(self.value(n))), at(v)], secs); time.sleep(.5)
         for _ in range(3):
             c = round(float(self.value(n)))
             if abs(c - v) >= step: self.wheel(c < v, round(abs(v - c) / step)); time.sleep(.5)
+
+    def mid(self, key, n=None, fx=.5, fy=.5):
+        """The middle of the box a dump line gives: mid('DSPE'), mid('DSPB', 7) (the line whose first word is 7)."""
+        l = next(x for x in self._lines(key) if n is None or x[1] == str(n)); i = 1 if n is None else 2; return self._mid(tuple(map(int, l[i:i + 4])), fx, fy)
+
+    def seek(self, n):
+        """Scrolls the form in LAYER PROPERTIES until control n can be seen."""
+        a = list(map(int, self._lines('LPP')[0][2:6])); self.move(((a[0] + 30) * self.k, (a[1] + a[3] - 40) * self.k))
+        for _ in range(20):
+            y = self.props(n)[1] / self.k
+            if a[1] + 80 < y < a[1] + a[3] - 14: return
+            self.wheel(y < a[1] + 80, 1); time.sleep(.25)
+
+    def shown(self, most=60):
+        """Until a code effect's window has made its preview (the first time an effect is used it is built first)."""
+        time.sleep(.6)
+        for _ in range(most * 2):
+            t = open(self.dump + '.codefx', encoding='latin-1').read()
+            if 'CFXJ 0' in t and 'CFXS PREVIEW' in t: return
+            time.sleep(.5)
 
     def grip(self, box):
         """The lower right handle of the box of what is selected: 4 of DRAW's pixels outside of it, at any zoom."""

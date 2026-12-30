@@ -7,7 +7,7 @@ Every window here is a UX form (`draw-gui-sdk.md`). Each writes a QA dump beside
 |---|---|---|---|
 | `GUI/UX-WINDOW` (`UXW_`) | what a modal window made of one UX form shares; its lists | | `enter-in-dialogs.sh`, `enter-value.sh` |
 | `GUI/BOX-WINDOW` (`BOXW_`) | message, question, one value, longer text | `.box` | `box-window.sh` |
-| `GUI/FILE-WINDOW` (`FLW_`) | OPEN / SAVE / CHOOSE A FOLDER | `.flw` | `file-window-open.sh`, `file-window-save.sh`, `browser-icons.sh` |
+| `GUI/FILE-WINDOW` (`FLW_`) | OPEN / SAVE / CHOOSE A FOLDER | `.flw` | `file-window-open.sh`, `file-window-save.sh`, `browser-icons.sh`, `code-layer-new-name.sh` (OPEN with a NAME: set `FLW_FRESH` to what a new name makes, before `DRAW_open_file$`; the answer may be a file that is not there yet) |
 | `GUI/BROWSER-FORM` (`BRF_`) | the same form inside the BROWSER panel | `.brf` | `browser-panel.sh`, `browser-place.sh` |
 | `GUI/COLOR-WINDOW` (`CLW_`) | CHOOSE A COLOR, and the COLOR MIXER panel | `.clw`, `CMIX` / `CMXM` / `CMXB` / `CMXN` | `color-window.sh`, `color-mixer-panel.sh` |
 | `GUI/ART-WINDOW` (`ARTW_`) | a picture at the left, options at the right | `.artw` | `ansi-import.sh`, `ansi-export.sh`, `anim-ansimation-*.sh`, `anim-take-*.sh`, `textmode-transition.sh` |
