@@ -45,12 +45,24 @@ def scene():
 
 
 def play(d):
-    d.show(d.copy('SAMPLES/CODE-LAYERS/BALLDROP-DEMO.draw'), 0); t = time.time(); d.wait(30); return t
+    with d.cut():  # (DRAW runs the program again for its 240 frames, about a minute: the sheet is empty until then)
+        d.key('Escape', 2, .4); d.wait(.3); d.open(d.copy('SAMPLES/CODE-LAYERS/BALLDROP-DEMO.draw')); d.wait(1.5)
+        if d._up('.box', 'BOX 1'): d.key('Return')
+        d.drawn(300); d.wait(1); d.key('KP_Decimal'); d.wait(.6); d.key('h'); d.key('Home'); d.wait(.5); d.key('space', gap=.1); d.tell('alone')
+    d.state('ANIMFS'); t = time.time(); d.wait(30); return t
 
 
 def sound(d, at, path):
     from film import mix
-    return mix([(at(WHEN['demo']), os.path.join(os.path.dirname(__file__), '../../../SAMPLES/CODE-LAYERS/BALLDROP-DEMO.ogg'), 0, 30, 1, .01, 1)], path)
+    return mix([(at(WHEN['demo']) - .2, os.path.join(os.path.dirname(__file__), '../../../SAMPLES/CODE-LAYERS/BALLDROP-DEMO.ogg'), 0, 30, 1, .01, 1)], path)
+
+
+def high(d):  # LAYER PROPERTIES' upper edge up to 361 (or the places below are wrong); again when the drag did not take
+    for _ in range(5):
+        y = int(d._lines('LPP')[0][3])
+        if 118 < y < 122: return
+        d.stroke([(2395, y * d.k - 1), (2395, 361)], .6); d.wait(.9)
+    raise SystemExit(f'film: LAYER PROPERTIES starts at {y}')
 
 
 def film(d):
@@ -63,7 +75,7 @@ def film(d):
         d.click(d.head('PRESET')); d.wait(.9); x, y, w, h = map(int, next(l[2:6] for l in d._lines('LPPX') if l[1] == 'LIST')); d.click(((x + w * .4) * d.k, (y + h * ((n + .5) / 18)) * d.k)); d.wait(2.4)
     def ready():
         with d.cut(): d.drawn()
-    def tall(): d.stroke([(2430, 678), (2430, 362)], .5); d.wait(.6)
+    def tall(): high(d)
     d.say('`Ctrl+O`, the folder SAMPLES/CODE-LAYERS, ==BALLDROP==`.draw.bas`.', box=TOP, tail=False); d.code('BALLDROP.draw.bas'); d.hush()
     with d.cut(): d.drawn(); tall(); d.click((2320, 1300)); d.move((1950, 1180)); d.wait(1)
     d.say('New Year, in *one* code layer: a city, a ball, a countdown, fireworks. There is no picture in it. A program works out every spark.', at=d.px(230, 60), box=TOP); d.wait(1.6)

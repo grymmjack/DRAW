@@ -35,6 +35,14 @@ def before(d):
     d.new_image('128'); d.wait(.6); d.move((2000, 1150))
 
 
+def high(d):  # LAYER PROPERTIES' upper edge up to 361 (or the places below are wrong); again when the drag did not take
+    for _ in range(5):
+        y = int(d._lines('LPP')[0][3])
+        if 118 < y < 122: return
+        d.stroke([(2395, y * d.k - 1), (2395, 361)], .6); d.wait(.9)
+    raise SystemExit(f'film: LAYER PROPERTIES starts at {y}')
+
+
 def film(d):
     o, x = d.props, d.xcell; L = {'CLOCK': 1000}  # (its first lane)
     rows = lambda: [p for p in d._lines('ANIMXSLN') if p[1] == d._slot(N)]
@@ -42,9 +50,10 @@ def film(d):
     def frame(f): d.click(x('#', f)); d.wait(.5)
     def to(n, v, lo, hi, step=1, secs=.9):  # (a slider to v, the wheel does the last steps)
         f = lambda k: o(n, .03 + .94 * (k - lo) / (hi - lo)); d.stroke([f(float(d.value(n))), f(v)], secs); d.wait(.5)
-        for _ in range(3):
+        for _ in range(6):
             c = round((v - float(d.value(n))) / step)
-            if c: d.wheel(c > 0, abs(c), .04); d.wait(.5)
+            if not c: break
+            d.wheel(c > 0, abs(c), .04); d.wait(.8)
         if abs(float(d.value(n)) - v) > 1e-6: raise SystemExit(f'film: {n} is {d.value(n)}, not {v}')
     def lane(n):  # a click on its diamond, and which lane that made
         have = {p[2] for p in rows()}; d.click(d.diamond(n)); d.wait(.9); L[n] = int(next(p[2] for p in rows() if p[2] not in have))
@@ -60,7 +69,7 @@ def film(d):
     d.say('LAYER > NEW LAYER OF KIND > NEW CODE LAYER: ==BALLDROP==`.draw.bas`.', box=TOP, tail=False); d.menu('layer', 'NEW LAYER OF KIND', 'NEW CODE LAYER'); d.pick_name(d.home + '/show', 'BALLDROP.draw.bas'); d.hush()
     with d.cut():
         d.drawn(); d.key('KP_Insert') if d.state('ANIMLB')[0] == '0' else None; d.wait(1); d.key('KP_Up') if d.state('ANIMXS')[1] == '0' else None; d.wait(.6)
-        d.stroke([(2430, 678), (2430, 362)], .5); d.wait(.5); d.taller(5); d.stroke([(625, 111), (455, 111)], .4); d.wait(.5); d.key('KP_End'); d.move((2000, 1300)); d.wait(.6)
+        high(d); d.taller(5); d.stroke([(625, 111), (455, 111)], .4); d.wait(.5); d.key('KP_End'); d.move((2000, 1300)); d.wait(.6)
     d.say('Frame 1. The ==CLOCK== is seconds from midnight: 3 *before*. A click on its ==diamond== makes that a key.', at=d.diamond('CLOCK'), box=SIDE); to('CLOCK', -3, -60, 120, .05, 1.3); d.click(d.diamond('CLOCK')); d.wait(1)
     d.say('The last frame, `9` on the number pad. 79 tenths of a second later: 4.9. It makes its key by itself.', at=o('CLOCK'), box=SIDE); d.key('KP_Prior'); d.wait(.7); to('CLOCK', 4.9, -60, 120, .05, 1.3); redraw()
     d.say('DRAW ran the program once for *each* frame. Two keys, and it is New Year.', box=SIDE, tail=False); play(8.2)
@@ -95,4 +104,4 @@ def film(d):
 
 def sound(d, at, path):
     from film import mix
-    t = at(WHEN['show']); return mix([(t + i * 8, d.home + '/sound.keep', 0, 8, 1, .01, .3) for i in (0, 1)], path)
+    t = at(WHEN["show"]) - .3; return mix([(t + i * 8, d.home + '/sound.keep', 0, 8, 1, .01, .3) for i in (0, 1)], path)
