@@ -35,6 +35,8 @@ aw_click SHOW_A; aw_box FACES; click $(( BX + 40 )) $(( BY + 2 + 13 * 3 + 6 )); 
 scroll_down $(( BX + 40 )) $(( BY + 60 )); wait_for 0.3 "wheel"; T=$TOP; R=$ROW; td; is "$TOP $ROW" "$(( T + 3 )) $R" "the wheel scrolls it, the picked one stays"
 FV="$(aw_v ISFAV)"; key F2; wait_for 0.3 "F2"; aw_read; [[ "$(aw_v ISFAV)" != "$FV" ]] && pass "F2: a favorite" || fail "F2: $(aw_v ISFAV)"; FAVF=$FACE
 aw_click SHOW_F; td; is "$N $FACE" "1 $FAVF" "FAVORITES has it"; aw_click FAV; td; is "$N" 0 "not any more"; aw_click SHOW_A
+aw_box FIND; click $(( BX + 20 )) $(( BY + BH / 2 )); wait_for 0.2 "FIND"; aw_read; FV="$(aw_v ISFAV)"; key F2; wait_for 0.3 "F2"; aw_read
+[[ "$(aw_v ISFAV)" != "$FV" ]] && pass "F2 with the caret in FIND" || fail "F2 in FIND: $(aw_v ISFAV)"; key F2; wait_for 0.3 "F2"
 aw_click ANYONE; td; pass "RANDOM: row $ROW"; F1=$FACE
 
 info "--- presets ---"

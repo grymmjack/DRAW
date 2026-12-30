@@ -75,8 +75,9 @@ class Film:
     def px(self, x, y):
         """Where the canvas pixel x, y is (its middle)."""
         z = int(self.state('VIEW')[0]) / 100; ox, oy = map(int, self.state('CVORG')[:2])
-        k = self.k
-        return (round((ox + (x + .5) * z) * k), round((oy + (y + .5) * z) * k))
+        k = self.k; tall = int(self.state('CANVR')[3]) * int(self.state('CANVAS')[0]) / int(self.state('CANVAS')[1]) / max(1, int(self.state('CANVR')[2]))  # (a true pixel shape: an ANSI page is 4 : 3)
+        if abs(tall - 1) < .03: tall = 1
+        return (round((ox + (x + .5) * z) * k), round((oy + (y + .5) * z * tall) * k))
 
     def tool(self, name, panel='toolbox'):
         """The middle of a button, by its name in the dump (brush, dot, eraser, cmd:958 ...)."""
@@ -335,12 +336,55 @@ class Film:
     def font(self, folder, name, gap=.35):
         """A font from the Text bar's list, by the keys: a letter to the folder, Right, a letter to the font (as the list calls it), Enter."""
         self.click(self.text_bar()); time.sleep(.9)
-        for want, then in ((folder, 'Right'), (name, 'Return')):
+        for want, then in ((folder, 'Right'), (name, 'Return')) if folder else ((name, 'Return'),):
             for _ in range(90):
                 self.key(want[0].lower(), gap=gap)
                 if any(l.startswith('TBDDK ') and l.strip().split(' ', 6)[-1].upper() == want.upper() for l in open(self.dump, encoding='latin-1')): break
             else: raise SystemExit(f'film: no {want} in the font list')
             time.sleep(.8); self.key(then); time.sleep(.8)
+
+    def glyph(self, n):
+        """Character n of the Character Map (its 16 x 16 grid; CMAPV is the A)."""
+        x, y, w, h = map(int, self.state('CMAPV')[:4]); return self._mid((x + (n % 16 - 1) * (w + 1), y + (n // 16 - 4) * (h + 1), w, h))
+
+    def cell(self, c, r, half=None):
+        """A cell of the TEXTMODE layer in hand (half: 0 its upper half, 1 its lower one)."""
+        t = next((list(map(int, l.split()[1:])) for l in open(self.dump, encoding='latin-1') if l.startswith('TMHG ')), None)
+        if not t: raise SystemExit('film: no TEXTMODE layer in hand')
+        return self.px(t[5] + (c + .5) * t[3] - .5, t[6] + (r + (.5 if half is None else .25 + .5 * half)) * t[4] - .5)
+
+    def txp(self, code, fx=.5, fy=.5, tab=None):
+        """A control of the TEXTMODE panel by its code in the dump (KIND, TDF, FRAME, TAB:BLOCK ...), its tab clicked first if tab is given; wheeled into view."""
+        if tab and self.state('TXP')[-1].strip('|') != tab: self.click(self.txp('TAB:' + tab)); time.sleep(.6)
+        for _ in range(40):
+            v = list(map(int, self.state('TXP')[:11]))
+            for l in open(self.dump, encoding='latin-1'):
+                p = l.split('|')[0].split()
+                if p and p[0] == 'TXPC' and p[10] == code:
+                    if p[6] == '-1': return self._surf(18, int(p[2]) + int(p[4]) * fx, int(p[3]) + int(p[5]) * fy)
+                    self.move(self._surf(18, v[1] + v[3] / 2, v[7] + v[8] / 2)); self.wheel(int(p[3]) < v[7]); time.sleep(.2); break
+            else: raise SystemExit(f'film: no {code} in the TEXTMODE panel')
+        raise SystemExit(f'film: {code} does not come into view')
+
+    def roomy(self):
+        """The TEXTMODE workspace without its Character Map and Preview: 80 x 25 cells fit at 50 % then. The Text tool stays."""
+        self.key('ctrl+m'); time.sleep(.8); self.click((2130, 45)); time.sleep(.6); self.double_click(self.tool('hand')); time.sleep(.6); self.key('t'); time.sleep(.5)
+
+    def ansi(self, page, name='PAGE'):
+        """Opens an 80 x 25 page made here (for before()), the Text tool in hand: page = {(col, row): (character 0-255, color + 16 * background)}."""
+        body = b''.join(bytes(page.get((c, r), (32, 7))) for r in range(25) for c in range(80)); at = os.path.join(self.home, name); os.makedirs(at, exist_ok=True)
+        sauce = b'SAUCE00' + b' ' * 75 + b'20260303' + struct.pack('<I', len(body)) + bytes([5, 40]) + bytes(8) + bytes([0, 4]) + b'IBM VGA'.ljust(22, b'\0')
+        open(os.path.join(at, name + '.bin'), 'wb').write(body + b'\x1a' + sauce); self.open(os.path.join(at, name + '.bin')); time.sleep(1); self.fit(); self.key('t'); time.sleep(.5)
+
+    def pick(self, at, row):
+        """A dropdown whose list is DRAW's own (the TEXTMODE panel's KIND, BSET ...): opened at that place, its row 0 ... clicked."""
+        try: os.remove(self.dump + '.modal')
+        except OSError: pass
+        self.click(at); time.sleep(1)
+        for l in open(self.dump + '.modal', encoding='latin-1'):
+            p = l.split()
+            if p[:2] == ['ROW', str(row)]: self.click(self._mid(p[3:7] if len(p) > 6 and not p[2].isdigit() else p[2:6])); time.sleep(.6); return
+        raise SystemExit(f'film: no row {row} in the list')
 
     def text_btn(self, name):
         """A button of the Text bar (TEXT_BTN_ in GUI/TEXT-BAR.BI)."""
@@ -374,7 +418,7 @@ class Film:
     def win(self, name, fx=.5, fy=.5, of=None):
         """A control of an open window by its name in the window's dump (OK, TO, ROW0, DITHER ...): effect windows, EXPORT,
         LOAD FROM LOSPEC, CREATE FROM IMAGE, the color window, RESIZE IMAGE WITH CONTENT, BLEND LAST EFFECT."""
-        for ext, key in (('.fxw', 'FXWB'), ('.artw', 'ARTWC'), ('.palimg', 'PFIB'), ('.export', 'EXPDB'), ('.clw', 'CLWB'), ('.cvw', 'CVWB'), ('.kit', 'KITB')):
+        for ext, key in (('.fxw', 'FXWB'), ('.artw', 'ARTWC'), ('.palimg', 'PFIB'), ('.export', 'EXPDB'), ('.clw', 'CLWB'), ('.cvw', 'CVWB'), ('.kit', 'KITB'), ('.sauce', 'SAUCEC')):
             if of and ext != of: continue  # (the color window over another one)
             try: rows = [l.split() for l in open(self.dump + ext, encoding='latin-1')]
             except OSError: continue

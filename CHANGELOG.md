@@ -8,6 +8,7 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 - **Three keys for text** (manual Ch. 7): `T` takes the font in the Text bar, `Shift+T` the tiny one, `Ctrl+T` your own font file (a middle-click on the Text button loads it). They all did the same. Your own font files stay in the list after a restart, so a document that uses one looks right.
 - **The retouch tools are in the Default toolbox**, two rows at the bottom.
+- Fixed: THEDRAW FONTS: `F2` (favorite) did nothing while the caret was in FIND or WORDS.
 - Fixed: a click on the current color did nothing to letters you had just selected. Two letters in a row could not get the same color.
 - Fixed: on a small screen (1366 x 768, 1280 x 800) DRAW started with a huge toolbox, no Layers panel and no Edit Bar. The workspaces that come with DRAW now fit their panels to the window.
 - **Formatting in a walkthrough's bubbles** (manual Ch. 17): `` `Ctrl+N` `` shows key caps, and there are `**bold**`, `*light*`, `__underlined__`, `==marked==`, `~~struck~~` and `[colors]{red}`, crisp in the pixel looks and smooth in the others. The LOOK tab's PART gives each of them a font, size, colors, shape and lines of its own.

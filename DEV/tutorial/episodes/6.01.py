@@ -3,7 +3,7 @@ from PIL import Image, ImageDraw
 TITLE = '6.01 - Letters with style'
 TOP = (1000, 300)
 SIDE = (1880, 620)
-LOW = (380, 1130)
+LOW = (380, 1000)
 LEARN = ['Select letters', 'A color for each', 'Outline and shadow', 'Bold and italic', 'Room between letters', 'Keep it as a style']
 NEXT = ['The font collection', 'Write on your picture', 'Ramps and color schemes']
 COLORS = dict(R='#c20000', O='#e06a00', G='#ffa500', Y='#fff080', D='#201038', P='#603060', B='#101028')
@@ -49,7 +49,7 @@ def film(d):
     d.say('Every letter can have a **look of its own**. `T`, a size, a click, a word.', at=d.tool('text'), box=(420, 380)); d.key('t'); d.wait(.8); size(d, 16); d.wait(.6); d.click(d.chip(31)); d.click(p(26, 14)); d.wait(.4); d.type('SUNSET', 130); d.wait(1)
     d.say('A double-click takes a word, three a line, four *everything*.', at=p(60, 26), box=SIDE); d.double_click(p(60, 26)); d.wait(1.6)
     d.say('Letter by letter: `Home`, then `Shift+Right`. A click on a color, and only this letter has it.', at=d.chip(23), box=LOW); d.key('Home'); d.wait(.4); d.key('shift+Right'); d.wait(.7); d.click(d.chip(23)); d.wait(1)
-    d.say('The next one, and the next: [red]{red}, [orange]{orange}, [yellow]{yellow}.', box=SIDE, tail=False)
+    d.say('The next one, and the next: [red]{red}, [orange]{#FF8800}, [yellow]{#FFF080}.', box=SIDE, tail=False)
     for c in (22, 20, 21, 30, 30):
         d.key('Right'); d.key('shift+Right'); d.wait(.35); d.click(d.chip(c)); d.wait(.35)
     d.key('End'); d.wait(1.2)
@@ -63,5 +63,5 @@ def film(d):
     d.say('While you type, `Ctrl+Z` steps back through *the text* only. The picture is not touched.', box=SIDE, tail=False); d.key('ctrl+z', 2, .7); d.wait(.6); d.key('ctrl+y', 2, .7); d.wait(1)
     d.say('Move through the word: the bar always shows the letter the cursor is at.', at=d.text_btn('SYNC'), box=TOP); d.key('Home'); d.wait(.6); d.key('Right', 5, .7); d.wait(.8)
     d.say('Such a look is worth keeping. **S** on the bar, a name, and it is a *style*.', at=d.text_btn('SAVE'), box=TOP); d.click(d.text_btn('SAVE')); d.wait(1); d.key('ctrl+a'); d.type('Dusk', 100); d.wait(.6); d.key('Return'); d.wait(1); d.key('Escape'); d.wait(.6)
-    d.say('Another word. DUSK from the list of styles, and it looks the same.', at=d.text_btn('STYLE'), box=TOP); d.click(d.text_btn('STYLE')); d.wait(1); d.key('d'); d.wait(.4); d.key('d'); d.wait(.4); d.key('Return'); d.wait(.6); d.click(p(40, 54)); d.wait(.4); d.type('RADIO', 130); d.wait(.8); d.key('Escape')
+    d.say('Another word. DUSK from the list of styles, and it looks the same.', at=d.text_btn('STYLE'), box=TOP); d.click(d.text_btn('STYLE')); d.wait(1); d.key('d'); d.wait(.4); d.key('d'); d.wait(.4); d.key('Return'); d.wait(.6); d.click(p(46, 63)); d.wait(.4); d.type('RADIO', 130); d.wait(.8); d.key('Escape')
     d.say('Two words, one style. The next poster is *half done* already.', box=SIDE, tail=False); d.move(p(140, 92)); d.wait(3)
