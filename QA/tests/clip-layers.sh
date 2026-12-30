@@ -78,6 +78,11 @@ else
     [[ "$C_MODE" == REV && "$C_CELS" == ".14321" ]] && pass "Ctrl+Z: back to REV" || fail "undo mode: $(cl_s)"
     cl_key ctrl+y; cl_read
     [[ "$C_MODE" == LOOP ]] && pass "Ctrl+Y: LOOP again" || fail "redo mode: $(cl_s)"
+    # the panel's five chips (LOOP had the number of Move Brush's CANCEL and did nothing)
+    for cm in "4 REV" "3 HOLD" "2 ONCE" "1 PING" "0 LOOP"; do
+        cl_tap 2 "${cm% *}" 5; cl_read
+        [[ "$C_MODE" == "${cm#* }" ]] && pass "the ${cm#* } chip" || fail "the ${cm#* } chip: $(cl_s)"
+    done
 
     # -- the panel's boxes (rows 3 IN OUT, 4 START EVERY, 5 X Y; slots 2 and 3) --
     cl_set 3 2 3 C_IN;    cl_expect "..1234" 6 6 0 "IN 3 (typed): ..1234"

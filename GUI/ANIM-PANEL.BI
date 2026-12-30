@@ -66,7 +66,7 @@ CONST ANIMP_CTL_EXP0   = 39 ' + 0 GIF, + 1 APNG, + 2 BAS
 ' RESET STAMP CANCEL. The boxes are ANIMP_MV_BOX0 + MVB_BOX_* (ANIMP_box_*).
 CONST ANIMP_CTL_MVPATH0 = 42 ' + 0 LINE, + 1 DRAWN, + 2 LIVE
 CONST ANIMP_CTL_MVEASE0 = 45 ' + 0 NONE, + 1 IN, + 2 OUT, + 3 BOTH
-CONST ANIMP_CTL_MVBTN0  = 49 ' + 0 PLAY, + 1 RESET, + 2 STAMP, + 3 CANCEL
+CONST ANIMP_CTL_MVBTN0  = 76 ' + 0 PLAY, + 1 RESET, + 2 STAMP, + 3 CANCEL
 ' Clip layers (TOOLS/CLIP): while the current layer is a clip layer (and Move
 ' Brush is off) the rows under the nav row show the clip's settings: mode
 ' chips / FRAMES IN OUT / CEL START EVERY / POSITION X Y boxes / FLIP X FLIP Y
@@ -79,7 +79,7 @@ CONST ANIMP_CTL_CLCUE0  = 67 ' the sound list row: + 0 <, + 1 >, + 2 X (remove i
 CONST ANIMP_CTL_CLLANE0 = 70 ' phase 3: the LANE row: + 0 <, + 1 > (pick the lane)
 CONST ANIMP_CTL_CLKEY0  = 72 ' the KEYS row: + 0 KEY, + 1 DEL, + 2 the ease
 CONST ANIMP_CTL_CLMOD   = 75 ' the MOD row's chip (OFF SINE TRIANGLE SQUARE SAW NOISE)
-CONST ANIMP_CTL_COUNT  = 76
+CONST ANIMP_CTL_COUNT  = 80
 CONST ANIMP_MV_ROWS    = 10
 CONST ANIMP_MV_BOX0    = 20 ' number box vr of MVB box j = ANIMP_MV_BOX0 + j
 CONST ANIMP_CL_BOX0    = 40 ' number box vr of clip box j (1 IN, 2 OUT, 3 START, 4 EVERY, 5 X, 6 Y) = ANIMP_CL_BOX0 + j

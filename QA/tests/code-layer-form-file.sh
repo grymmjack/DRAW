@@ -8,7 +8,9 @@
 #     (LPPV lines: MODE from a segmented group, LEVEL, DEPTH)
 #   - show-if: the DEPTH row is hidden while MODE is GREEN (no LPPB DEPTH)
 #   - a click on the RED segment: MODE=RED, the program runs again with it
-#     (the fixture writes what it got to seen.txt) and DEPTH shows
+#     (the fixture writes what it got to seen.txt) and DEPTH shows; GREEN again:
+#     DEPTH is gone (RmlUi keeps the box a hidden element had: a tab's keyframe
+#     diamonds stayed beside the next tab's rows)
 #   - the wheel over LEVEL (the value keys work in a form of your own too)
 #   - duo.html edited while DRAW runs: the panel makes the form again (a new
 #     input shows) and keeps the layer's values
@@ -130,6 +132,11 @@ click $(( PX + PW * 3 / 4 )) $(( SY - SH / 2 - 4 )); wait_for 0.8 "RED clicked"
 cf_seen '^MODE=RED LEVEL=60 DEPTH=3' && pass "the RED segment: the program ran again with MODE=RED" || fail "after RED: $(cf_s)"
 [[ -n "$(cf_line 'LPPB DEPTH')" ]] && pass "show-if: DEPTH shows with MODE=RED" || fail "DEPTH still hidden: [$(cf_line 'LPPB DEPTH')]"
 screenshot "code-layer-form-file-red"
+click $(( PX + PW / 4 )) $(( SY - SH / 2 - 4 )); wait_for 0.8 "GREEN clicked"
+cf_seen '^MODE=GREEN ' || fail "after GREEN: $(cf_s)"
+[[ -z "$(cf_line 'LPPB DEPTH')" ]] && pass "back to GREEN: the row that was shown has no place in the panel any more" || fail "DEPTH was shown once and keeps its place: [$(cf_line 'LPPB DEPTH')]"
+click $(( PX + PW * 3 / 4 )) $(( SY - SH / 2 - 4 )); wait_for 0.8 "RED again"
+cf_seen '^MODE=RED ' || fail "RED again: $(cf_s)"
 
 # -- the value keys in a form of its own --
 read -r _ _ SX SY SW SH <<< "$(cf_line 'LPPB LEVEL')"

@@ -20,7 +20,7 @@ Needs: Xvfb, openbox, xdotool, ffmpeg, scrot, xclip, python-xlib and pillow (or 
   FILM_REHEARSE=1       play it without a video: a sheet with the screen at the end of each bubble, its words
                         below (OUT_DIR/TITLE.png)
 """
-import importlib.util, math, os, random, re, shutil, signal, struct, subprocess, sys, tempfile, time
+import importlib.util, math, os, random, re, runpy, shutil, signal, struct, subprocess, sys, tempfile, time
 
 from cards import card
 
@@ -138,7 +138,7 @@ class Film:
         return self._mid(tuple(map(int, self.state('PALNAME')[:4])), fx=.3)
 
     def type(self, text, gap=90):
-        subprocess.run(['xdotool', 'type', '--delay', str(gap), text], env=self.env, check=True); time.sleep(.3)
+        subprocess.run(['xdotool', 'type', '--delay', str(gap), '--', text], env=self.env, check=True); time.sleep(.3)
 
     def run(self, command):
         """The command palette: ?, its name, Enter."""
@@ -188,7 +188,8 @@ class Film:
         new = isinstance(named[0], str)
         if new: self.new_image(named[0])
         for i, (name, img) in enumerate(named[new:]):
-            if i == 0 and not new: self.picture(img, name.lower())
+            if i == 0 and not new:
+                if img: self.picture(img, name.lower())  # (None: it is open already)
             else:
                 n = self._layers(); self.key('ctrl+a'); time.sleep(.2)  # (all selected: the picture goes to 0, 0 and not to the middle of the view)
                 for _ in range(4):  # (now and then the clipboard is not ready)
@@ -229,27 +230,36 @@ class Film:
         row = None
         for level, n in enumerate(names[1:]):
             time.sleep(.5); seen = None
-            for _ in range(60):
+            for _ in range(120):
                 at = None
                 for l in open(self.dump, encoding='latin-1'):
                     p = l.rstrip('\n').split(' ', 13)
-                    if p[0] == 'MROW' and p[1] == str(level) and p[13].upper().startswith(n): at = (round((int(p[4]) + 30) * self.k), round((int(p[5]) + 5) * self.k)); break
-                if not at and _ < 20:
-                    if _ % 6 == 5 and row: self.move((row[0] + _, row[1]))
+                    if p[0] == 'MROW' and p[1] == str(level) and p[13].upper().startswith(n): label = p[13]; at = (round((int(p[4]) + 30) * self.k), round((int(p[5]) + 5) * self.k)); break
+                if not at and _ < 70:
+                    if _ % 12 == 11 and row: self.move((row[0] + _, row[1]))
                     time.sleep(.1); continue  # (a flyout on a busy machine)
                 if at and seen != at and _ and level == 0: seen = at; time.sleep(.2); continue  # (it scrolled: until the row stands still)
                 if not at or 12 * self.k < at[1] < 1440 - (6 if level else 46) * self.k: break
                 self.move((at[0], 720)); self.wheel(at[1] < 720, 1, .12); time.sleep(.12)  # (a menu longer than the screen)
             if not at: print(''.join(l for l in open(self.dump, encoding='latin-1') if l[:4] == 'MROW')); raise SystemExit(f'film: no {n} in the menu {names[0]}')
             if row: self.move((at[0], row[1]))  # (sideways into the second menu first: a slanted way over the rows closes it)
-            self.move(at) if level < len(names) - 2 else self.click(at)
+            self.move(at)
+            for t in range(24):  # (until this row is the lit one: a flyout passed on the way may still be the open one)
+                if self._lit(level, n): break
+                time.sleep(.1)
+                if t in (9, 17): self.move((at[0] + 40, at[1])) if not row else (self.move(row), time.sleep(.5), self.move((at[0], row[1])), self.move(at))
+            if level == len(names) - 2: self.click(at)
             row = at
         time.sleep(.4)
         if len(names) > 1:  # (a row with a box switches and the menu stays)
             for _ in range(10):  # (first some time: Esc after the menu has closed by itself would end what it began)
-                if not any(l.startswith('MROW ') for l in open(self.dump, encoding='latin-1')): break
+                if not any(l.startswith('MROW ') for l in open(self.dump, encoding='latin-1')) or self._window(): break  # (a window holds the menu's dump: Esc would close it)
                 time.sleep(.5)
-                if _ > 2: self.key('Escape')
+                if _ in (2, 4): self.move((row[0] + 3 - _, row[1]))  # (an idle DRAW does not write its dump again: the menu may be gone long since)
+                if _ > 6 and '...' not in label: self.key("Escape")  # (ANIMATED GIF...: its window is on the way)
+
+    def _lit(self, level, n):
+        return any(p[0] == 'MROW' and p[1] == str(level) and p[11] != '0' and p[13].upper().startswith(n) for p in (l.rstrip('\n').split(' ', 13) for l in open(self.dump, encoding='latin-1')) if len(p) > 13)
 
     def box(self, name, level=0):
         """The box of a row in the open menu (a click there switches it, the menu stays)."""
@@ -320,8 +330,119 @@ class Film:
         x, y, w, h, sc = map(int, self.state('ANIMP')[2:7]); l = list(map(int, self.state('ANIMPL')[:15])); pad, span = l[12], l[13] - 2 * l[12]
         if what in ('nav', 'loop'):
             of = 5 if what == 'nav' else 4; cw = (span - 2 * (of - 1)) // of; nx, ny = pad + n * (cw + 2) + cw / 2, l[0] if what == 'nav' else l[7]
+        elif what[:-1] in ('before', 'after', 'opacity'): nx, ny = (l[9] if what[-1] == '-' else l[10]) + l[11] / 2, int(self.state('ANIMPL')[17 + ('before', 'after', 'opacity').index(what[:-1])])
         else: nx, ny = (l[9] if what[-1] == '-' else l[10]) + l[11] / 2, l[1 + ('w', 'h', 'gutter', 'margin', 'fps', 'hold').index(what[:-1])]
         return round((x + nx * sc / 100) * self.k), round((y + (ny + l[8] / 2) * sc / 100) * self.k)
+
+    MROWS = dict(PATH=1, FRAMES=2, MOVE=3, TURN=4, SIZE=5, OPACITY=6, TINT=7, EVERY=8, EASE=9, MOVEBTN=10, MODE=2, IN=3, CEL=4, XY=5, FLIP=6, SOURCE=7, SOUND=8)
+
+    def mrow(self, row, box=None, chip=None, of=3):
+        """The Animation panel's rows for MOVE BRUSH and for a clip layer (MROWS): number box 1-3 (3 = the right one), or chip 0 ... of so many."""
+        x, y, w, h, sc = map(int, self.state('ANIMP')[2:7]); l = list(map(int, self.state('ANIMPL')[:15])); m = list(map(int, self.state('ANIMPM'))); pad, span = l[12], l[13] - 2 * l[12]
+        if row == 'SOUND': c = list(map(int, self.state('ANIMPC'))); nx = c[9 + 2 * chip] + c[10 + 2 * chip] / 2
+        elif chip is not None: cw = (span - 2 * (of - 1)) // of; nx = pad + chip * (cw + 2) + cw / 2
+        elif box: nx = m[-5 + box] + m[-1] / 2
+        else: nx = pad + 12
+        return round((x + nx * sc / 100) * self.k), round((y + (m[self.MROWS[row]] + l[8] / 2) * sc / 100) * self.k)
+
+    def mput(self, row, box, v):
+        """A number typed into one of these boxes."""
+        self.double_click(self.mrow(row, box)); time.sleep(.5); self.key('ctrl+a'); self.type(str(v), 110); time.sleep(.2); self.key('Return'); time.sleep(.5)
+
+    # ----- frames: the X-sheet and its lanes -----
+    LANES = dict(X=1, Y=2, SCALEX=3, SCALEY=4, ROTATE=5, OPACITY=6, TINT=7, PIVOTX=8, PIVOTY=9, VOLUME=10, PAN=11, BLEND=12, BLUR=13, PIXELATE=14, INVERT=15, NOISE=16)
+    XITEMS = dict(VALUE=31000, LINEAR=31001, EASE_IN=31002, EASE_OUT=31003, EASE_BOTH=31004, STEP=31005, DELETE=31010, ADDKEY=31011, NOMOD=31020, SINE=31021,
+                  TRIANGLE=31022, SQUARE=31023, SAW=31024, NOISE=31025, REMOVE=31030, AMOUNT=31040, PERIOD=31041)
+
+    def sheet(self, size, count, fps, *named, name='scene', cols=None):
+        """sheet((48, 48), 8, 8, ('WALK', [image, None, ...]), ('SKY', image)): an animation of these layers, the first one the
+        lowest (for before() or with d.cut()). One image = the same on every frame."""
+        from PIL import Image, PngImagePlugin
+        w, h = size; cols = cols or math.ceil(math.sqrt(count)); rows = -(-count // cols); out = []
+        for n, pics in named:
+            page = Image.new('RGBA', (w * cols, h * rows))
+            for i in range(count):
+                p = pics if not isinstance(pics, (list, tuple)) else pics[i] if i < len(pics) else None
+                if p: page.paste(p, (i % cols * w, i // cols * h))
+            out.append((n, page))
+        path = os.path.join(self.home, 'sheet-' + name, name + '.png'); os.makedirs(os.path.dirname(path), exist_ok=True)
+        info = PngImagePlugin.PngInfo(); info.add(b'drAn', struct.pack('<10h', 1, w, h, 0, 0, count, 1, fps, 0, 0)); out[0][1].save(path, pnginfo=info)
+        self.open(path); time.sleep(.6); self.layers((out[0][0], None), *out[1:])
+
+    def _lines(self, key):
+        return [l.split() for l in open(self.dump, encoding='latin-1') if l.startswith(key + ' ')]
+
+    def _slot(self, name):
+        for l in open(self.dump, encoding='latin-1'):
+            p = l.rstrip('\n').split(' ', 3)
+            if p[0] == 'LAYERN' and p[3].strip().upper() == name.upper(): return p[1]
+        raise SystemExit(f'film: no layer {name}')
+
+    def _xs(self): return list(map(int, self.state('ANIMXS')))
+
+    def taller(self, rows):
+        """The X-sheet's lower edge dragged down by so many layer rows (up with a minus)."""
+        l = list(map(int, self.state('ANIMLB'))); x, y = (l[1] + l[3]) // 2 * self.k, (l[7] - 1) * self.k
+        self.stroke([(x, y), (x, y + rows * self._xs()[16] * self.k)], .8); time.sleep(.5)
+
+    def _xf(self, f, fx=.5):
+        p = self.state('ANIMXSF')
+        for i in range(0, len(p) - 2, 3):
+            if int(p[i]) == f: return int(p[i + 1]) + int(p[i + 2]) * fx
+        raise SystemExit(f'film: frame {f} is not in the X-sheet')
+
+    def xcell(self, name, f, fx=.5):
+        """The cell of a layer and a frame in the X-sheet; name = '#' the frame numbers, 'HOLD', 'TAGS', 'NOTES', 'SOUND'."""
+        a = self._xs(); rh, lh = a[7], a[16]
+        if name == '#': y = a[3] + 1 + rh / 2
+        elif name == 'HOLD': y = a[3] + 1 + rh + a[14] * lh + rh / 2
+        elif name in ('TAGS', 'NOTES', 'SOUND'): y = int(self.state({'TAGS': 'ANIMXST', 'NOTES': 'ANIMXSN', 'SOUND': 'ANIMXSS'}[name])[0]) + rh / 2
+        else: y = next((int(p[3]) for p in self._lines('ANIMXSR') if p[2] == self._slot(name)), -1) + lh / 2
+        if y < 0: raise SystemExit(f'film: {name} is out of view in the X-sheet')
+        return round(self._xf(f, fx) * self.k), round(y * self.k)
+
+    def xname(self, name, part='name'):
+        """A layer's row at the left of the X-sheet: 'name', 'eye', 'dot' (records), 'arrow' (its lanes)."""
+        a = self._xs(); y = self.xcell(name, a[10])[1]
+        if part == 'arrow': x = next(int(p[3]) for p in self._lines('ANIMXSLO') if p[1] == self._slot(name)) + 4
+        else: x = {'eye': a[2] + 6, 'dot': a[2] + 27, 'name': a[2] + 60}[part]
+        return round(x * self.k), y
+
+    def xlane(self, name, lane, f, fx=.5):
+        """A place in the row of a layer's lane: LANES, or its number."""
+        a = self._xs(); L = str(self.LANES.get(lane, lane))
+        for p in self._lines('ANIMXSLN'):
+            if p[1] == self._slot(name) and p[2] == L: return round(self._xf(f, fx) * self.k), round((int(p[3]) + a[16] / 2) * self.k)
+        raise SystemExit(f'film: {name} shows no lane {lane}')
+
+    def xitem(self, v):
+        """An item of the X-sheet's open menu: XITEMS, or its number."""
+        v = str(self.XITEMS.get(v, v))
+        for _ in range(20):
+            for p in self._lines('ANIMXLM'):
+                for i in range(4, len(p) - 1, 2):
+                    if p[i] == v: return round((int(p[1]) + int(p[3]) * .4) * self.k), round((int(p[i + 1]) + 6) * self.k)
+            time.sleep(.1)
+        raise SystemExit(f'film: no item {v} in the menu: {self._lines("ANIMXLM")}')
+
+    def lane(self, name, lane, f=1):
+        """+ LANE > lane: its first key is on frame f."""
+        a = self._xs(); y = next((int(p[2]) for p in self._lines('ANIMXSLA') if p[1] == self._slot(name)), None)
+        if y is None: raise SystemExit(f'film: the lanes of {name} are closed')
+        self.click((round(self._xf(f) * self.k), round((y + a[16] / 2) * self.k))); time.sleep(.5)
+        self.click(self.xitem(31100 + self.LANES[lane] if lane in self.LANES else lane)); time.sleep(.6)
+
+    def xkey(self, name, lane, f, v=None, menu=None):
+        """A key on frame f of a lane (double-click), its value typed, an item of its menu (EASE_IN ...)."""
+        at = self.xlane(name, lane, f); L = str(self.LANES.get(lane, lane)); have = lambda: any(p[1] == self._slot(name) and p[2] == L and any(q.split(':')[0] == str(f - 1) for q in p[7:]) for p in self._lines('ANIMXSLN'))
+        if not have(): self.double_click(at); time.sleep(.6)
+        if v is not None: self.double_click(at); time.sleep(.7); self.key('ctrl+a'); self.type(str(v), 120); time.sleep(.3); self.key('Return'); time.sleep(.6)
+        if menu: self.right_click(at); time.sleep(.6); self.click(self.xitem(menu)); time.sleep(.6)
+
+    def pane(self, x, y, k=0):
+        """The pixel x, y of the frame in pane k of the lightbox."""
+        p = list(map(int, self.state('ANIMLBP')))[2 + k * 5:7 + k * 5]; w, h = map(int, self.state('ANIM')[3:5])
+        return round((p[1] + (x + .5) * p[3] / w) * self.k), round((p[2] + (y + .5) * p[4] / h) * self.k)
 
     def found(self):
         """The Pixel Art Analyzer's picked place: x1, y1, x2, y2."""
@@ -420,6 +541,14 @@ class Film:
             if r[:1] == ['DMENUR'] and r[2] == str(101 + names.index(name)): self.click(((int(r[6]) + 30) * self.k, (int(r[3]) + 5) * self.k)); return
         raise SystemExit(f'film: no preset {name}')
 
+    def _window(self):
+        """True while one of the windows of win() is open."""
+        for ext in ('.fxw', '.artw', '.palimg', '.export', '.clw', '.cvw', '.kit', '.sauce'):
+            try: r = open(self.dump + ext, encoding='latin-1').readline().split()
+            except OSError: continue
+            if len(r) > 2 and r[2 if ext == '.artw' else 1] != '0': return True
+        return False
+
     def win(self, name, fx=.5, fy=.5, of=None):
         """A control of an open window by its name in the window's dump (OK, TO, ROW0, DITHER ...): effect windows, EXPORT,
         LOAD FROM LOSPEC, CREATE FROM IMAGE, the color window, RESIZE IMAGE WITH CONTENT, BLEND LAST EFFECT."""
@@ -431,6 +560,13 @@ class Film:
             for p in rows:
                 if p[:2] == [key, name]: return self._mid(tuple(map(int, p[2:6])), fx, fy)
         raise SystemExit(f'film: no {name} in the open window')
+
+    def modem(self, name, fx=.5, fy=.5):
+        """A button of the MODEM PREVIEW, or its SEEK bar."""
+        for l in open(self.dump, encoding='latin-1'):
+            p = l.split()
+            if p[:2] == ['MODEMB', name]: return self._mid(tuple(map(int, p[2:6])), fx, fy)
+        raise SystemExit(f'film: no {name} in the modem preview')
 
     def conv(self, name, fx=.5, fy=.5):
         """A control of CONVERT TO ANSI ... (TC_qa_name$ in GUI/TEXTCONV: K:ANSI P:NEXT G:80X25 W:1 S:SATURATION V:CONTRAST BK:HALVES VW:0 PV CONVERT), wheeled into view."""
@@ -510,19 +646,35 @@ class Film:
             if p[0] == 'SWATMC' and p[1] in ids and l.split(' ', 7)[7].strip().upper() == chip: return self._mid(tuple(map(int, p[3:7])))
         raise SystemExit(f'film: no {what} in SWATCHES')
 
+    def answer(self, n):
+        """Button n (0 ...) of the open question."""
+        for _ in range(80):  # (it may still be on its way)
+            if self._up('.box', 'BOX 1'):
+                for l in open(self.dump + '.box', encoding='latin-1'):
+                    p = l.split()
+                    if p[:2] == ['BOXC', f'B{n}']: return self._mid(tuple(map(int, p[2:6])))
+            time.sleep(.1)
+        raise SystemExit(f'film: no button {n}')
+
     def _dont_save(self):
-        if self._up('.box', 'BOX 1'): self.key('d'); time.sleep(.9)
+        if self._up('.box', 'BOX 1') and not self._up('.box', 'BOX 1 THIS IS AN ANSIMATION'): self.key('d'); time.sleep(.9)
 
     def open(self, path):
         """File > Open: the first file of its folder; what was drawn is not kept."""
-        self.key('alt+o' if path.endswith('.draw') else 'ctrl+o'); time.sleep(1); self._dont_save(); self.file_window()
-        at = os.path.dirname(path)
-        for _ in range(3):
-            self.key('ctrl+l'); time.sleep(.5); subprocess.run(['xdotool', 'type', '--delay', '12', at], env=self.env, check=True); time.sleep(.6); self.key('Return')
+        self.key('alt+o' if path.endswith(('.draw', '.tti', '.obj', '.glb')) else 'ctrl+o'); time.sleep(1)
+        for _ in range(60):  # (a busy machine: the question or the file window)
+            if self._up('.box', 'BOX 1') or self._files_up(): break
+            time.sleep(.1)
+        self._dont_save(); self.pick_file(path); time.sleep(1); self._dont_save()
+
+    def pick_file(self, path):
+        """In the file window that is open (or on its way): the first file of path's folder."""
+        self.file_window(); at = os.path.dirname(path)
+        for _ in range(5):
+            self.key('ctrl+l'); time.sleep(.5); subprocess.run(['xdotool', 'type', '--delay', '12', '--', at], env=self.env, check=True); time.sleep(.6); self.key('Return')
             if self._listing(at): break
         else: raise SystemExit(f'film: the file window did not go to {at}')
         for k in ('Home', 'Return'): self.key(k); time.sleep(.6)
-        time.sleep(1); self._dont_save()
 
     def _listing(self, at):
         """Whether the file window shows this folder (it has 4 seconds for it)."""
@@ -532,6 +684,31 @@ class Film:
                 if any(l.startswith('FLWP ') and l.split(None, 1)[1].strip().rstrip('/') == at.rstrip('/') for l in open(self.dump + '.flw', encoding='latin-1')): return True
             except (OSError, IndexError): pass
         return False
+
+    def pick_name(self, folder, name):
+        """In the file window that is open: this folder of the repository, wheeled until the file is seen, and a double-click on it."""
+        self.file_window(); at = os.path.join(ROOT, folder)
+        for _ in range(5):
+            self.key('ctrl+l'); time.sleep(.5); subprocess.run(['xdotool', 'type', '--delay', '12', '--', at], env=self.env, check=True); time.sleep(.6); self.key('Return')
+            if self._listing(at): break
+        for _ in range(60):
+            rows = [l.rstrip('\n').split(' ', 6) for l in open(self.dump + '.flw', encoding='latin-1') if l.startswith('FLWI ')]; r = next((p for p in rows if p[6].strip() == name), None)
+            if r: time.sleep(.4); self.double_click(self._mid(tuple(map(int, r[2:6])), .3)); time.sleep(.8); return
+            if rows: self.move(self._mid(tuple(map(int, rows[len(rows) // 2][2:6])), .3)); self.wheel(False, 2, .1)
+            time.sleep(.3)
+        raise SystemExit(f'film: no {name} in {folder}')
+
+    def copy(self, path, name=None):
+        """A sample of the repository in a folder of its own (for open() and pick_file()); gives its new place."""
+        to = os.path.join(self.home, 'copy-' + (name or os.path.basename(path)), name or os.path.basename(path)); os.makedirs(os.path.dirname(to), exist_ok=True); shutil.copy(os.path.join(ROOT, path), to); return to
+
+    def episode(self, n):
+        """Another episode's names (its before(), its pictures)."""
+        return runpy.run_path(os.path.join(ROOT, 'DEV/tutorial/episodes', n + '.py'))
+
+    def _files_up(self):
+        try: return open(self.dump + '.flw', encoding='latin-1').readline().split()[1:2] == ['1']
+        except OSError: return False
 
     def file_window(self):
         """Waits until OPEN or SAVE AS is there (a busy machine takes a while)."""
@@ -558,6 +735,7 @@ class Film:
     def show(self, path, secs):
         """A picture alone, full screen, for secs; its frames play from the first one. How it got there is cut out."""
         with self.cut():
+            self.key('Escape', 2, .4); time.sleep(.3)  # (a player or a preview that is still open)
             self.open(path); self.key('KP_Decimal'); time.sleep(.6); self.key('h'); self.key('Home'); time.sleep(.5); self.key('space', gap=.1)
         self.state('ANIMFS'); time.sleep(secs)
 
@@ -641,6 +819,12 @@ class Film:
         self._button(button, False); time.sleep(.2)
         if carry: self._key('keyup', 'space')
         for k in reversed(holding): self._key('keyup', k); time.sleep(.1)
+
+    def alt_drag(self, a, b, secs=1.2, key='alt'):
+        """A drag in which Alt goes down on the way (a vector object: a copy; Alt before it would pick the one underneath)."""
+        m = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+        self.move(a); time.sleep(.2); self._button(1, True); time.sleep(.15); self.glide([a, m], secs / 2); self._key('keydown', key); time.sleep(.25)
+        self.glide([m, b], secs / 2); time.sleep(.2); self._button(1, False); time.sleep(.15); self._key('keyup', key); time.sleep(.5)
 
     def _key(self, what, k): subprocess.run(['xdotool', what, KEYS.get(k, k)], env=self.env, check=True)
 

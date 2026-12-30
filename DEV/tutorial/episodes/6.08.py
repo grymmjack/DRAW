@@ -64,6 +64,8 @@ def film(d):
     d.say('Or by its number: U+..., 2603, and there is the *snowman*.', at=t('CODE'), box=TOP); d.click(c(18, 20)); d.wait(.3); d.click(t('CODE')); d.wait(.9); d.type('2603', 160); d.key('Return'); d.wait(1); color('1c2848')
     for a in (18, 58): d.click(c(a, 20)); d.wait(.2); d.click(sheet(3)); d.wait(.4)
     d.wait(.6)
+    d.hush(); d.move(c(30, 23))
+    with d.near(c(18, 20), 3): d.wait(1.6)
     d.say('File > SAVE AS, and the name ends in ==.utf8ans==.', box=TOP, tail=False); at = os.path.join(d.home, 'unicode'); os.makedirs(at, exist_ok=True); f = os.path.join(at, 'sunset.utf8ans'); d.key('ctrl+shift+s'); d.save_as(f, 14); d.wait(1.2); d.hush()
     with d.cut(): d.picture(Image.open(terminal(d, f)).convert('RGB'), 'terminal')
     d.say('And this is a terminal. `cat sunset.utf8ans`, nothing more. *No picture file, only text.*', box=(420, 110), tail=False); d.move((2300, 1000)); d.wait(4)

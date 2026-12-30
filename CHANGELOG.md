@@ -8,6 +8,9 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 - **Three keys for text** (manual Ch. 7): `T` takes the font in the Text bar, `Shift+T` the tiny one, `Ctrl+T` your own font file (a middle-click on the Text button loads it). They all did the same. Your own font files stay in the list after a restart, so a document that uses one looks right.
 - **The retouch tools are in the Default toolbox**, two rows at the bottom.
+- Fixed: `Ctrl+O` did not list teletext pages (`.tti`, `.t42`, `.ep1`) and 3D models (`.obj`, `.glb`, `.gltf`, `.bld`). FILE > OPEN did.
+- Fixed: the LOOP button for a clip layer (Animation panel) did nothing; only the menu's MODE: LOOP worked.
+- Fixed: in LAYER PROPERTIES, the keyframe diamonds of one tab stayed beside the rows of the next.
 - Fixed: a wide symbol (snowflake, scissors) on a UNICODE layer with no color behind it had a black second half over a layer below.
 - Fixed: a walkthrough's key strip said "COMMAND 3429" for a click on a button of the TEXTMODE panel. It shows the click only.
 - Fixed: Save As wrote `title.petmate` as `title.petmate.ans`. `.petmate`, `.utf8ans` and `.xbin` are in its list now, and in the one of Export Selection.

@@ -56,4 +56,4 @@ def film(d):
     d.wait(.6)
     d.say('They are characters like the rest: click, and type over them.', at=c(33, 8), box=TOP); d.click(c(30, 8)); d.wait(.3); d.click(t('PAL15')); d.right_click(t('PAL1')); d.type('Plant one more tree?', 100); d.wait(1)
     d.say('Too many keys to remember? HELP on the DRAW tab has every one, and it stays open while you work.', at=t('TAB:DRAW'), box=TOP); d.click(t('HELP', tab='DRAW')); d.wait(.8); d.move((1240, 1180)); d.wait(3); d.click(t('HELP')); d.wait(.8)
-    d.say('A menu, a window, a question. Only the *program* is missing.', box=LOW, tail=False); d.move((2300, 1000)); d.wait(2.5)
+    d.say('A menu, a window, a question. Only the *program* is missing.', box=TOP, tail=False); d.move((2300, 1000)); d.wait(2.5)
