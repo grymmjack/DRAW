@@ -106,6 +106,30 @@ class Film:
             if p[:2] == ['PSURF', str(panel)]: s, ox, oy = float(p[3]) / self.k, int(p[4]), int(p[5]); x, y = ox + (x - ox) * s, oy + (y - oy) * s
         return round(x * self.k), round(y * self.k)
 
+    def act(self, name, part='name'):
+        """The ACTIONS panel: a row by its name (part: on, dlg = the boxes before it, fold, name), or one of its buttons ('btn:STOP' REC PLAY 'NEW SET' 'NEW ACTION' DELETE RENAME)."""
+        a = list(map(int, self.state('ACTP')[:14]))
+        if name[:4] == 'btn:':
+            n = 'STOP REC PLAY NEW SET NEW ACTION DELETE RENAME'.replace('NEW ', 'NEW-').split().index(name[4:].replace(' ', '-')) + 1
+            r = next(list(map(int, p[2:5])) for p in map(str.split, open(self.dump, encoding='latin-1')) if p[:2] == ['ACTPB', str(n)]); return self._surf(15, r[0] + r[2] / 2, r[1] + a[5] / 2 + 1)
+        for l in open(self.dump, encoding='latin-1'):
+            p = l.rstrip('\n').split(' ', 8)
+            if p[0] == 'ACTPR' and p[8].upper().startswith(name.upper()):
+                return self._surf(15, a[1] + {'on': 9, 'dlg': 21, 'fold': 33 + int(p[3]) * 10}.get(part, 60 + int(p[3]) * 10), a[12] + 1 + (int(p[1]) - 1 - a[8]) * a[5] + a[5] / 2)
+        raise SystemExit(f'film: no {name} in ACTIONS')
+
+    def insp(self, name, fx=.3):
+        """The INSPECTOR: a tab ('tab:HISTORY'), a button ('btn:SAVE .BAS'), or a row in sight by a piece of it (the last such row)."""
+        L = [l.rstrip('\n') for l in open(self.dump, encoding='latin-1')]; c = list(map(int, self.state('CODEV')[:15]))
+        if name[:4] == 'tab:':
+            b = next(l for l in L if l.startswith('INSPT ') and f'|{name[4:]}|' in l).split('|')[0].split(); x, y, w, h = map(int, b[2:6]); return self._surf(21, x + w / 2, y + h / 2)
+        if name == 'fold': x, y, w, h = map(int, self.state('INSPD')[:4]); return self._surf(21, x + w / 2, y + h / 2)  # (the line that folds the facts at its left)
+        if name[:4] == 'btn:':
+            n = next(l for l in L if l.startswith('INSPB ') and '|' + name[4:] in l).split()[1]; b = next(l.split() for l in L if l.startswith(f'CODEVB {n} ')); return self._surf(21, int(b[2]) + int(b[4]) / 2, int(b[3]) + 5)
+        r = [int(l.split()[1]) for l in L if l.startswith('CODEVR ') and name in l]; r = [i for i in r if c[8] < i <= c[8] + c[6]]
+        if not r: raise SystemExit(f'film: no {name} in the INSPECTOR')
+        return self._surf(21, c[1] + c[3] * fx, c[11] + (r[-1] - 1 - c[8]) * c[5] + c[5] / 2)
+
     def bin(self, n):
         """Bin n (1 ...) of the Drawer."""
         f = list(map(int, self.state('DRAWERL')[:12])); cols = f[0]; x, y, w, h, gx, gy = f[6:12]; n -= 1
@@ -205,6 +229,17 @@ class Film:
             if r[:1] == ['DMENUR'] and r[2] == str(item): return ((int(r[6]) + 30) * self.k, (int(r[3]) + 6) * self.k)
         raise SystemExit(f'film: no row {item} in the menu')
 
+    def preview(self, fx=.5, fy=.5):
+        """A place in the Preview's window (0 .. 1 of it); a name instead = a row of its open right-click menu: 'FIT' 'SMOOTH' 'FOLLOW' 'BOX', a zoom like 400, 'BLACK' ..."""
+        if isinstance(fx, str) or fx > 1:
+            want = {'FIT': 1, 'SMOOTH': 2, 'FOLLOW': 3, 'BOX': 4}.get(fx, fx)
+            return self._mid(self._line('.modal', f'ROW {want}')[1:5], .3)
+        return self._mid(tuple(map(int, self.state('PVW')[1:5])), fx, fy)
+
+    def redbox(self):
+        """The middle of the red box in the Preview: the part that the canvas shows."""
+        a = list(map(int, self.state('PVVB')[1:5])); return round((a[0] + a[2]) / 2 * self.k), round((a[1] + a[3]) / 2 * self.k)
+
     def layer_bar(self, part, at=.5):
         """The bar over the rows of the Layers panel: 'blend', 'eye', 'lock', 'opacity' (at = 0 .. 1)."""
         w, y, h, bx, bw, ex, lx, sx, sw = map(int, self.state('LPBAR')[:9])
@@ -297,6 +332,13 @@ class Film:
                 time.sleep(.5)
                 if _ in (2, 4): self.move((row[0] + 3 - _, row[1]))  # (an idle DRAW does not write its dump again: the menu may be gone long since)
                 if _ > 6 and '...' not in label: self.key("Escape")  # (ANIMATED GIF...: its window is on the way)
+
+    def menu_row(self, n):
+        """A row of the open menu by the start of its name, only to point at it."""
+        for l in open(self.dump, encoding='latin-1'):
+            p = l.rstrip('\n').split(' ', 13)
+            if p[0] == 'MROW' and p[13].upper().startswith(n): return round((int(p[4]) + 30) * self.k), round((int(p[5]) + 5) * self.k)
+        raise SystemExit(f'film: no {n} in the open menu')
 
     def _lit(self, level, n):
         return any(p[0] == 'MROW' and p[1] == str(level) and p[11] != '0' and p[13].upper().startswith(n) for p in (l.rstrip('\n').split(' ', 13) for l in open(self.dump, encoding='latin-1')) if len(p) > 13)
@@ -1134,6 +1176,18 @@ def bubbles_into(path, d):
     x.append('A OFF|2.5|0.8|1.0|4|STAY')
     t = ('\n'.join(x) + '\n').encode('latin-1', 'replace')
     with open(path, 'ab') as f: f.write(b'X' + struct.pack('<I', len(t)) + t)
+    types = [(ms(b[0]), len(plain(b[1])) * 40) for b in d.bubbles]
+    return lambda t: (ms(t) - gone(0, ms(t)) + sum(n for a, n in types if a < ms(t))) / 1000  # (a moment of the filming -> the second of the video)
+
+
+def mix(parts, path):
+    """One .wav for under a film: parts = (at, file, from, seconds, gain, fade in, fade out), all in seconds; gain also as an ffmpeg expression of t (the film's time)."""
+    a = ['ffmpeg', '-nostdin', '-loglevel', 'error', '-y']; f = []
+    for i, (at, src, off, secs, gain, fin, fout) in enumerate(parts):
+        a += ['-ss', f'{off:.3f}', '-t', f'{secs:.3f}', '-i', src]
+        f.append(f'[{i}:a]aformat=sample_rates=48000:channel_layouts=stereo,afade=t=in:d={max(.01, fin)},afade=t=out:st={max(0, secs - fout):.3f}:d={max(.01, fout)},adelay={max(0, round(at * 1000))}:all=1,volume=eval=frame:volume=\'{gain}\'[s{i}]')
+    f.append(''.join(f'[s{i}]' for i in range(len(parts))) + f'amix=inputs={len(parts)}:duration=longest:normalize=0,alimiter=limit=0.9[o]')
+    subprocess.run(a + ['-filter_complex', ';'.join(f), '-map', '[o]', path], check=True); return path
 
 
 def look_sheet(d, path):
@@ -1156,7 +1210,7 @@ def main():
     draw = os.environ.get('DRAW_BIN', './DRAW.run')
     env = {k: v for k, v in os.environ.items() if k in ('PATH', 'LANG', 'LD_LIBRARY_PATH')}
     r, w = os.pipe()
-    env.update(HOME=home, XDG_CONFIG_HOME=home + '/.config', XDG_DATA_HOME=home + '/.local/share', XDG_CACHE_HOME=home + '/.cache', DRAW_NO_SPLASH='1', DRAW_TODAY='03-03-2026')  # (no holiday's icon in the menu bar)
+    env.update(HOME=home, XDG_CONFIG_HOME=home + '/.config', XDG_DATA_HOME=home + '/.local/share', XDG_CACHE_HOME=home + '/.cache', DRAW_NO_SPLASH='1', DRAW_TODAY='03-03-2026', PULSE_SERVER='unix:/nonexistent', PIPEWIRE_REMOTE='/nonexistent', ALSA_CONFIG_PATH='/dev/null')  # (no holiday's icon in the menu bar)
     opts = sum((['--option', f'{k}={v}'] for k, v in {**OPTIONS, **getattr(ep, 'OPTIONS', {})}.items()), [])
     try:
         running.append(subprocess.Popen(['Xvfb', '-displayfd', str(w), '-screen', '0', f'{W}x{H}x24'], pass_fds=[w], env=env, stderr=subprocess.DEVNULL)); os.close(w)
@@ -1209,8 +1263,8 @@ def main():
             except subprocess.TimeoutExpired: p.kill()
         if os.environ.get('FILM_KEEP'): print('film: the profile is', home)
         elif REHEARSE: shutil.rmtree(home, ignore_errors=True)
-    bubbles_into(walk, d)
-    env.pop('DISPLAY'); t = time.time(); sound = getattr(ep, 'SOUND', '')
+    at = bubbles_into(walk, d)
+    env.pop('DISPLAY'); t = time.time(); sound = ep.sound(d, at, os.path.join(home, 'sound.wav')) if hasattr(ep, 'sound') else getattr(ep, 'SOUND', '')  # (sound(): it makes one that fits the film, see mix())
     p = subprocess.run([draw, walk, '--option', 'WALK_VIDEO_SIZE=2', '--option', 'WALK_VIDEO_STILL=0', '--option', 'WALK_VIDEO_FADE=2', '--export-walkthrough', os.path.join(out, ep.TITLE + '.mp4'),
                         *(['--walkthrough-sound', os.path.join(ROOT, sound)] if sound else [])], cwd=ROOT, env=env, capture_output=True, text=True)
     print((p.stdout + p.stderr).strip()); print(f'film: the video took {time.time() - t:.0f} s')
