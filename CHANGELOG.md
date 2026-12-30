@@ -23,6 +23,7 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - Fixed: *Cut to New Layer* (`Ctrl+Alt+X`) is one step to undo. It was two, and the first `Ctrl+Z` left the hole.
 - Fixed: a picture you open (`.png`, `.draw`, Aseprite, PSD) is zoomed to fit between the bars, as a new one is. Its top and bottom used to lie under them, and a new animation's small sheet lay at 100% in the middle.
 - Fixed: after a crop or a canvas resize the picture is fitted between the bars. Its foot could lie under the palette strip.
+- Fixed: walking through the frames of a code layer could put a key on every frame. A slider with a fine step (BALLDROP's CLOCK) gave its value back slightly off, `-2.9` as `-2.899998`. For the same reason, a preset with such a value was not the chosen one any more.
 - Fixed: ANNOTATE's Redact lets go when you click the marquee's button, as it does for `M`. It pixelated the next box you selected.
 - Fixed: the arrow keys change a shape while you drag it with `Shift` held, and no longer push the view away at the same time.
 - Fixed: a picture opened after a layer was turned, moved or scaled took over the margins of that layer: paint landed beside the pointer, and a PNG with frames ended DRAW ("Memory region out of range"). All openers and NEW clear the layers in one place now.
