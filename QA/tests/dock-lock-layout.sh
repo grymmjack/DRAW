@@ -30,6 +30,30 @@ dk_grab_point drawer && dk_point edge-left && dk_drag "$GX" "$GY" "$TX" "$TY"
 dk_park; dk_settle
 if [[ "$(dk_tree)" == "$T0" ]]; then pass "locked: dragging the drawer's handle left the layout as it was"; else fail "locked, yet the layout changed: [$T0] -> [$(dk_tree)]"; fi
 
+# with the brush in hand: a press on the layers panel's header is no stroke. Let
+# through to the canvas it was one: the panels hid for it (2026-12-30)
+key b; sleep 0.2
+dk_park; dk_settle
+if dk_grab_point layers; then
+    dk_p layers
+    LX=$P_X; LY=$(( P_Y + 14 )); LW=$P_W; LH=60
+    dk_point float
+    snap_region "$LX" "$LY" "$LW" "$LH" "layers-idle"; L0="$SNAP_RESULT"
+    snap_region $(( TX - 30 )) $(( TY - 30 )) 60 60 "canvas-idle"; C0="$SNAP_RESULT"
+    mouse_down "$GX" "$GY"; qa_frames 2 0.2
+    for i in 1 2 3 4 5 6; do hover $(( GX + (TX - GX) * i / 6 )) $(( GY + (TY - GY) * i / 6 )); qa_frames 2 0.1; done
+    qa_frames 3 0.3
+    snap_region "$LX" "$LY" "$LW" "$LH" "layers-held"; L1="$SNAP_RESULT"
+    mouse_up; qa_frames 3 0.5
+    dk_park; dk_settle
+    snap_region $(( TX - 30 )) $(( TY - 30 )) 60 60 "canvas-after"; C1="$SNAP_RESULT"
+    assert_regions_same "$L0" "$L1" "locked: the layers panel stays in view while its header is dragged"
+    assert_regions_same "$C0" "$C1" "locked: the drag over the canvas painted nothing"
+    if [[ "$(dk_tree)" == "$T0" ]]; then pass "locked: the layers panel stayed docked"; else fail "locked, yet the layout changed: [$T0] -> [$(dk_tree)]"; fi
+else
+    fail "the layers panel has no handle"
+fi
+
 # the floating Preview's title drag: it stays put
 read -r _ _ PX PY PW PH _ <<< "$(grep '^WIN preview ' "$DK_DUMP")"
 if [[ -n "$PX" ]]; then

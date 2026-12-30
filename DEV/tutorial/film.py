@@ -170,16 +170,39 @@ class Film:
         for l in open(self.dump, encoding='latin-1'):
             p = l.split()
             if p[:2] == ['P', panel]:
-                q = list(map(int, p[2:])); b = q[2:6] if q[0] else q[8:12] if q[7] and q[10] else None
-                if b: return (round((b[0] + b[2] * fx) * self.k), (b[1] + 8) * self.k)
+                b = list(map(int, p[14:18]))
+                if b[2]: return self._mid(b, fx)
         raise SystemExit(f'film: no panel {panel} is open')
+
+    def dock_tab(self, panel):
+        """The tab of a panel that shares its place with others; a + behind the name = the free part of that line."""
+        for l in open(self.dump, encoding='latin-1'):
+            p = l.split()
+            if p[:2] == ['P', panel.rstrip('+')]:
+                b = list(map(int, p[14:20])); return ((b[0] + b[2] - 30 if panel[-1] == '+' else b[4] + b[5] / 2) * self.k, (b[1] + b[3] / 2) * self.k)
+
+    def workflow(self, name):
+        """One of the workspace buttons over the toolbox, by the name on it."""
+        for l in open(self.dump, encoding='latin-1'):
+            p = l.split()
+            if p[:1] == ['WF']: ox, oy = int(p[3]), int(p[4])
+            if p[:1] == ['WFB'] and ' '.join(p[8:]).startswith(name): return ((ox + int(p[2]) + int(p[4]) / 2) * self.k, (oy + int(p[3]) + int(p[5]) / 2) * self.k)
+        raise SystemExit(f'film: no workspace button {name}')
+
+    def bars(self, name, fx=.5, fy=.5, row=0):
+        """CUSTOMIZE TOOLBARS: a control by its name in the dump (tab1-tab5 search add remove div showdiv colsup reset done), 'av0' / 'ls0' + row = a row in view."""
+        at = None
+        for l in open(self.dump, encoding='latin-1'):
+            p = l.split()
+            if p[:2] == ['TBC', name]: at = self._mid(tuple(map(int, p[2:6])), fx, fy + row)
+        if at: return at
+        raise SystemExit(f'film: no {name} in CUSTOMIZE TOOLBARS')
 
     def panel_menu(self, item):
         """A row of a panel's open right-click menu by its number (GUI/DOCK-MENU: 1 left edge, 2 right edge, 5 to its title, 6 float, 20 AUTO, 22 2x, 23 3x, 24 4x ...)."""
-        y0 = next(int(l.split()[5]) for l in open(self.dump, encoding='latin-1') if l.startswith('DMENU '))
         for l in open(self.dump, encoding='latin-1'):
             r = l.split()
-            if r[:1] == ['DMENUR'] and r[2] == str(item): return ((int(r[6]) + 30) * self.k, (y0 + int(r[3]) + 6) * self.k)
+            if r[:1] == ['DMENUR'] and r[2] == str(item): return ((int(r[6]) + 30) * self.k, (int(r[3]) + 6) * self.k)
         raise SystemExit(f'film: no row {item} in the menu')
 
     def layer_bar(self, part, at=.5):
@@ -572,7 +595,7 @@ class Film:
     def win(self, name, fx=.5, fy=.5, of=None):
         """A control of an open window by its name in the window's dump (OK, TO, ROW0, DITHER ...): effect windows, EXPORT,
         LOAD FROM LOSPEC, CREATE FROM IMAGE, the color window, RESIZE IMAGE WITH CONTENT, BLEND LAST EFFECT."""
-        for ext, key in (('.fxw', 'FXWB'), ('.artw', 'ARTWC'), ('.palimg', 'PFIB'), ('.export', 'EXPDB'), ('.clw', 'CLWB'), ('.cvw', 'CVWB'), ('.kit', 'KITB'), ('.sauce', 'SAUCEC'), ('.trace', 'CFXB'), ('.codefx', 'CFXB'), ('.expl', 'EXPLC'), ('.legal', 'SLC')):
+        for ext, key in (('.fxw', 'FXWB'), ('.artw', 'ARTWC'), ('.palimg', 'PFIB'), ('.export', 'EXPDB'), ('.clw', 'CLWB'), ('.cvw', 'CVWB'), ('.kit', 'KITB'), ('.sauce', 'SAUCEC'), ('.trace', 'CFXB'), ('.codefx', 'CFXB'), ('.expl', 'EXPLC'), ('.legal', 'SLC'), ('.ctl', 'CTLB')):
             if of and ext != of: continue  # (the color window over another one)
             try: rows = [l.split() for l in open(self.dump + ext, encoding='latin-1')]
             except OSError: continue
@@ -580,6 +603,16 @@ class Film:
             for p in rows:
                 if p[:2] == [key, name]: return self._mid(tuple(map(int, p[2:6])), fx, fy)
         raise SystemExit(f'film: no {name} in the open window')
+
+    def keyrow(self, name, fx=.5, fy=.5):
+        """CUSTOMIZE CONTROLS: the key of the row called so, in sight (fx 10 = its SET, far to the right: 'SET' as fx)."""
+        for l in open(self.dump + '.ctl', encoding='latin-1'):
+            p = l.rstrip('\n').split('|')
+            if l[:5] == 'CTLR ' and p[1] == name:
+                x, y, w, h = map(int, p[3].split())
+                if fx == 'SET': r = self._line('.ctl', 'CTLB ROWS'); return self._mid((int(r[1]) + int(r[3]) - 28, y, 1, h))
+                return self._mid((x, y, w, h), fx, fy)
+        raise SystemExit(f'film: no row {name} in CUSTOMIZE CONTROLS')
 
     TABS = 'GENERAL GRID PALETTE PANELS AUDIO FONTS APPEARANCE DIRS BROWSER ANIMATION PEN TEXTMODE CODE VECTOR'.split()
 
