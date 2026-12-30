@@ -45,7 +45,10 @@ def night():
     return im
 
 
-def before(d): d.layers(('NIGHT', night())); d.wait(.6); d.move((2000, 1150))
+def before(d):
+    m = os.path.join(d.home, 'mine'); os.makedirs(m, exist_ok=True); f = os.path.join(m, 'FIRST')  # (so its window opens in this folder, not in the computer's own)
+    if not os.path.exists(f + '.draw.bas'): d.menu('layer', 'NEW LAYER OF KIND', 'NEW CODE LAYER'); d.wait(.8); d.fresh(f); d.wait(3)
+    d.layers(('NIGHT', night())); d.wait(.6); d.move((2000, 1150))
 
 
 def film(d):
@@ -61,14 +64,14 @@ def film(d):
         t = cards.code(f, 'STAR.draw.bas', [(l.split(" ' an error")[0])[:73] for l in L[a:b]], [i - a for i in new], a + 1, bad=[i - a for i in bad])
         d.hush()
         with d.cut(): d.key('Escape'); (d.menu('file', 'SAVE AS'), d.wait(1), d.save_as(doc)) if n[0] == 1 else d.key('ctrl+s'); d.wait(1.2)
-        d.show(f, .3); d.say(text, box=(1250, 900), tail=False); d.wait(max(.5, min(t, 9) - 3)); d.wait(secs); d.hush()
+        d.show(f, .3); d.say(text, box=(1500, 1130), tail=False); d.wait(max(.5, min(t, 9) - 3)); d.wait(secs); d.hush()
         with d.cut(): d.key('Escape'); d.wait(.5); d.open(doc); d.wait(1.5); d.drawn()
     d.say('This one is for you if you know a little *BASIC*. LAYER > NEW LAYER OF KIND > ==NEW CODE LAYER==.', box=TOP, tail=False); d.menu('layer', 'NEW LAYER OF KIND', 'NEW CODE LAYER'); d.wait(.8)
     d.say('Not a file that is there, but a *new* name: `STAR`.', box=LOW, tail=False); d.fresh(os.path.join(home, 'STAR')); d.wait(.5); d.drawn()
     d.say('DRAW has written a program for you, and it works: it draws a white frame.', at=d.px(319, 100), box=TOP); d.wait(1.6)
     L = src(); editor(L, at("'$DRAW:LAYER"), at('SYSTEM 0') + 1, [], 'And it opened it in your editor. A line that says what it is, an empty picture, *your part*, and the picture saved.')
     i = at('LINE (0, 0)'); L = L[:i] + STAR + L[i + 1:]; editor(L, at('_NEWIMAGE', L), at('SYSTEM 0', L) + 1, range(i, i + len(STAR)), 'The line with the white frame goes. Nine lines instead: a star of *points* tips, filled.')
-    d.say('Save it in the editor. DRAW sees that, and draws the layer again *by itself*.', at=d.layer('STAR', 'button') if 0 else d.layer('STAR'), box=TOP); d.wait(.6); write(L); d.wait(1.5); d.drawn(); d.wait(1.8)
+    d.say('Save it in the editor. DRAW sees that, and draws the layer again *by itself*.', at=d.layer('STAR'), box=TOP); d.wait(.6); write(L); d.wait(1.5); d.drawn(); d.wait(1.8)
     j = at("'$DRAW:LAYER", L) + 1; L = L[:j] + ['\'$UX:INPUT POINTS RANGE 3 24 5 1 "POINTS"'] + L[j:]; k = at('points = 5', L); L[k] = 'points = VAL(ENVIRON$("DRAW_POINTS")): c~& = _RGB32(255, 210, 60)'
     editor(L, j - 1, at('PAINT (', L) + 1, (j, k), 'A ==slider== is one line: its name, from 3 to 24, starting at 5. And the program asks for the value.')
     d.say('Save, and there it is. Pull it: the program is not built again, it only *runs* again.', at=d.layer('STAR'), box=TOP); write(L); d.wait(1.5); d.drawn(); d.wait(.6)
@@ -79,4 +82,9 @@ def film(d):
     d.say('One field more, and one color fits every sky.', at=o('INK'), box=TOP); d.wait(1.5)
     k = at('PAINT (', L); good = L[k]; L[k] = 'PAINTT (160, 100), c~&' ; editor(L, j - 1, k + 1, (), 'Everybody mistypes. PAINT with one T too many, and saved.', bad=(k,), secs=1.5)
     write(L); d.wait(2.5)
-    print(d._lines('CLAY')); print(d._lines('LAYERN'))
+    red = (2482, d.layer('STAR')[1])
+    d.say('The star stays, but its button is *red*. Rest the pointer on it: the line, and what is wrong.', at=red, box=TOP); d.move(red); d.wait(3)
+    L[k] = good; d.say('Mend it, save, and it is white again.', at=red, box=TOP); d.move((2000, 1150)); write(L); d.wait(2); d.drawn(); d.wait(1)
+    d.say('And everything of DRAW works on your own layer: ==RANDOM==, GO.', at=d.head('GO'), box=TOP)
+    for _ in range(4): d.click(d.head('GO')); d.wait(1.5)
+    d.say('SAVE keeps the one you like, for the next picture.', at=d.head('SAVE'), box=TOP); d.wait(2)

@@ -54,5 +54,5 @@ def film(d):
     with d.cut(): d.rename('PLASMA', 'TUBE')
     d.say('In an *animation* each frame has its own time: the background moves in your GIF too.', at=d.px(120, 120), box=TOP); d.wait(1)
     d.say('Enough? Click the grid, then LAYER > ==RASTERIZE CODE LAYER==. It stops, and is ordinary pixels.', at=d.layer('GRID'), box=TOP); d.click(d.layer('GRID')); d.wait(.4); d.menu('layer', 'RASTERIZE CODE LAYER'); d.wait(1.5)
-    d.say('So you can paint on it: `B`, a large round brush, and a moon.', at=d.px(35, 32), box=LOW); d.key('b'); d.wait(.3); d.key('bracketright', 14, .06); d.click(d.chip(30)); d.wait(.3); d.stroke([d.px(34, 30), d.px(36, 31)], .6); d.wait(1.5)
+    d.say('So you can paint on it: `B`, a large round brush, and a moon.', at=d.px(35, 32), box=LOW); d.key('b'); d.wait(.3); d.click(d.bar(26)); d.key('bracketright', 14, .06); d.click(d.chip(30)); d.wait(.3); d.stroke([d.px(34, 30), d.px(36, 31)], .6); d.wait(1.5)
     d.say('The colors and the tube above still work on it, moon and all.', at=d.px(35, 32), box=LOW); d.wait(1.5)

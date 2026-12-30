@@ -555,7 +555,7 @@ class Film:
     def win(self, name, fx=.5, fy=.5, of=None):
         """A control of an open window by its name in the window's dump (OK, TO, ROW0, DITHER ...): effect windows, EXPORT,
         LOAD FROM LOSPEC, CREATE FROM IMAGE, the color window, RESIZE IMAGE WITH CONTENT, BLEND LAST EFFECT."""
-        for ext, key in (('.fxw', 'FXWB'), ('.artw', 'ARTWC'), ('.palimg', 'PFIB'), ('.export', 'EXPDB'), ('.clw', 'CLWB'), ('.cvw', 'CVWB'), ('.kit', 'KITB'), ('.sauce', 'SAUCEC'), ('.trace', 'CFXB'), ('.codefx', 'CFXB')):
+        for ext, key in (('.fxw', 'FXWB'), ('.artw', 'ARTWC'), ('.palimg', 'PFIB'), ('.export', 'EXPDB'), ('.clw', 'CLWB'), ('.cvw', 'CVWB'), ('.kit', 'KITB'), ('.sauce', 'SAUCEC'), ('.trace', 'CFXB'), ('.codefx', 'CFXB'), ('.expl', 'EXPLC'), ('.legal', 'SLC')):
             if of and ext != of: continue  # (the color window over another one)
             try: rows = [l.split() for l in open(self.dump + ext, encoding='latin-1')]
             except OSError: continue
@@ -742,9 +742,34 @@ class Film:
             time.sleep(.1)
         raise SystemExit('film: NEW CODE LAYER is still open')
 
-    def flw(self, name):
-        """The middle of a field of the file window (FLWC NAME x y w h)."""
-        p = next(l.split() for l in open(self.dump + '.flw', encoding='latin-1') if l.startswith(f'FLWC {name} ')); return self._mid(list(map(int, p[2:6])))
+    def flw(self, name, of='.flw', fx=.5, fy=.5):
+        """A field of the file window (FLWC NAME x y w h), or of='.brf' of the BROWSER panel."""
+        p = next(l.split() for l in open(self.dump + of, encoding='latin-1') if l.startswith(f'FLWC {name} ')); return self._mid(list(map(int, p[2:6])), fx, fy)
+
+    def file(self, name, of='.flw', fx=.3, fy=.5):
+        """A file or folder in its list, by name (it has to be in view)."""
+        for l in open(self.dump + of, encoding='latin-1'):
+            p = l.rstrip('\n').split(' ', 6)
+            if p[0] == 'FLWI' and p[6].strip() == name: return self._mid(tuple(map(int, p[2:6])), fx, fy)
+        raise SystemExit(f'film: no {name} in the list')
+
+    def place(self, name, of='.flw'):
+        """One of the places at its left, by its label."""
+        for l in open(self.dump + of, encoding='latin-1'):
+            p = l.rstrip('\n').split(' ', 5)
+            if p[0] == 'FLWL' and p[5].split('|')[0].strip().upper() == name.upper(): return self._mid(tuple(map(int, p[1:5])), .4)
+        raise SystemExit(f'film: no place {name}')
+
+    def tile(self, name):
+        """EXPORT: a machine's tile (SYSTEMS, QB, USER), wheeled into view between the tabs and the list of formats."""
+        for _ in range(40):
+            l = open(self.dump + '.export', encoding='latin-1').read().splitlines(); b = {p[1]: list(map(int, p[2:6])) for p in (x.split() for x in l) if p and p[0] == 'EXPDB' and len(p) > 5}
+            r = next((list(map(int, x.split('|')[0].split()[2:6])) for x in l if x.startswith('EXPDT') and x.split('|')[1].strip() == name), None)
+            if not r: raise SystemExit(f'film: no machine {name}')
+            top = b['TAB_COMMON'][1] + b['TAB_COMMON'][3]; low = b['FMT'][1]
+            if top + 8 < r[1] + r[3] / 2 < low - 8: return self._mid(tuple(r))
+            self.move(self._mid((b['TAB_COMMON'][0], top, 80, 80))); self.wheel(r[1] < top, 1, .12); time.sleep(.25)
+        raise SystemExit(f'film: {name} does not come into view')
 
     def open_one(self, path):
         """A file of DRAW's own (SAMPLES/...): a copy of it, alone in a folder."""
@@ -885,7 +910,7 @@ class Film:
 
     def seek(self, n):
         """Scrolls the form in LAYER PROPERTIES until control n can be seen."""
-        a = list(map(int, self._lines('LPP')[0][2:6])); self.move(((a[0] + 30) * self.k, (a[1] + a[3] - 40) * self.k))
+        a = list(map(int, self._lines('LPP')[0][2:6])); self.move(((a[0] + 18) * self.k, (a[1] + a[3] - 40) * self.k))
         for _ in range(20):
             y = self.props(n)[1] / self.k
             if a[1] + 80 < y < a[1] + a[3] - 14: return

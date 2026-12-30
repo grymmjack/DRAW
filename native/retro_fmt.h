@@ -64,6 +64,7 @@ static struct {
     rfm_px view; rfm_s data, err, said, opts;
     std::vector<std::pair<rfm_s, rfm_s>> more; rfm_s side; // files that belong beside it (extension, bytes); where the one being read is, without its extension
     std::vector<rfm_box> clash; int lost; // colors of the picture that are not in what it became
+    int bg; // the file's own screen-wide background, a color of its machine (-1: none)
 } rfm;
 
 static rfm_s rfm_opt(const rfm_s &o, const char *k, const char *d) {
@@ -487,7 +488,7 @@ static void rfm_clash_box(int32_t i, int32_t *x, int32_t *y, int32_t *w, int32_t
 
 // A file's bytes -> rfm_preview (rfm_w x rfm_h). ext: ".koa". FALSE: it is none of these.
 static int32_t rfm_decode(const char *bytes, int32_t n, const char *ext) {
-    rfm_s d(bytes, n), e, id; for (const char *p = ext; *p; p++) e += (char)tolower((unsigned char)*p); rfm.err.clear(); rfm.clash.clear(); rfm.said.clear(); rfm.f = -1;
+    rfm_s d(bytes, n), e, id; for (const char *p = ext; *p; p++) e += (char)tolower((unsigned char)*p); rfm.err.clear(); rfm.clash.clear(); rfm.said.clear(); rfm.f = -1; rfm.bg = -1;
     auto load = [&](int a) { return n > 2 && ((uint8_t)d[0] | (uint8_t)d[1] << 8) == a; }; auto is = [&](const char *l) { rfm_s t = rfm_s(" ") + l + " "; return t.find(" " + e + " ") != rfm_s::npos; };
     if (is(".hgr .dhgr .dhr .a2fc .lgr .dlgr .hbin") && n > 4) { int len = (uint8_t)d[2] | (uint8_t)d[3] << 8; if (len == n - 4 && (len == 8192 || len == 8184 || len == 16384 || len == 1024 || len == 2048)) { d.erase(0, 4); n = len; } }
     id = rfx_which(d, e);
@@ -506,8 +507,9 @@ static int32_t rfm_decode(const char *bytes, int32_t n, const char *ext) {
     if (id == "C64-HBM") { memcpy(r.bmp, u.data(), 8000); memset(r.scr, 0x10, 1000); rfm_c64_show(f, r); return 1; }
     if (id == "C64-ART") { memcpy(r.bmp, u.data(), 8000); memcpy(r.scr, u.data() + 8000, 1000); rfm_c64_show(f, r); return 1; }
     if (id == "C64-DOODLE") { memcpy(r.scr, u.data(), 1000); memcpy(r.bmp, u.data() + 1024, 8000); rfm_c64_show(f, r); return 1; }
-    size_t c = 0; if (f.sys[5] == 'M') { if (id == "C64-OCP") { r.bg = u[9001] & 15; c = 9016; } else if (id == "C64-MC-PRG") { r.bg = u[RFM_VIEW_END] & 15; u.erase(0, 0x2000 - 0x0801); c = 9000; } else { if (u.size() < 10001) return 0; r.bg = u[10000] & 15; c = 9000; } memcpy(r.col, u.data() + c, 1000); } else u.erase(0, 0x2000 - 0x0801);
+    size_t c = 0; if (f.sys[5] == 'M') { if (id == "C64-OCP") { r.bg = u[9001] & 15; c = 9016; } else if (id == "C64-MC-PRG") { r.bg = u[RFM_VIEW_END] & 15; u.erase(0, 0x2000 - 0x0801); c = 9000; } else { if (u.size() < 10001) return 0; r.bg = u[10000] & 15; c = 9000; } memcpy(r.col, u.data() + c, 1000); rfm.bg = r.bg; } else u.erase(0, 0x2000 - 0x0801);
     memcpy(r.bmp, u.data(), 8000); memcpy(r.scr, u.data() + 8000, 1000); rfm_c64_show(f, r); return 1;
 }
 static int32_t rfm_knows(const char *ext) { rfm_s e = " "; for (const char *p = ext; *p; p++) e += (char)tolower((unsigned char)*p); return e.size() > 2 && (" .hgr .dhgr .dhr .a2fc .lgr .dlgr .hbin .shr .sh .pic .3200 .sh3 .mac .pntg .pnt .macp .koa .kla .koala .gg .ocp .mpi .mpic .ami .art .aas .dd .ddp .hbm .hpi .fgs .prg " + rfm_s(RFX_EXTS) + " ").find(e + " ") != rfm_s::npos; } // may a file named so be one of these
+static int32_t rfm_decoded_bg() { return rfm.f < 0 ? -1 : rfm.bg; }
 static const char *rfm_decoded() { return rfm.f < 0 ? "" : rfm_at(rfm.f).id; }

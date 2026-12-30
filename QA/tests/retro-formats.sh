@@ -18,6 +18,7 @@ rt() { # EXT SIZE CANVAS: out, in again, out again: the same bytes
 rt hgr 8192 280x192; rt koa 10003 320x200; rt art 9009 320x200; rt shr 32768 320x200
 printf 'x' > "$VX/n.koa"; vx_run n "$VX/n.koa" --export "$VX/n.png"; [[ "$(vx_rc n)" != 0 || ! -s "$VX/n.png" ]] && pass "a .koa that is none" || fail "a broken .koa opened"
 vx_run s "$VX/a.koa" --export "$VX/s.draw"; grep -aq 'SYSTEM=C=64 MULTICOLOR' "$VX/s.draw" && pass "its document is a C=64 MULTICOLOR one" || fail "no system in the document"
+vx_run k "$DRAW_ROOT/SAMPLES/SYSTEMS/C64/WATERFALL.koa" --export "$VX/k.draw"; is "$(grep -ao 'BG_PEN=[0-9]*' "$VX/k.draw" | head -1)" "BG_PEN=$(( $(tail -c 1 "$DRAW_ROOT/SAMPLES/SYSTEMS/C64/WATERFALL.koa" | od -An -tu1) & 15 ))" "the background is the file's own (its cells are no clashes)"
 vx_run d --export-set FORMAT=C64-MC-PRG "$VX/in.png" --export "$VX/d.d64"; is "$(vx_rc d) $(qa_fsize "$VX/d.d64")" "0 174848" "a disk image"
 is "$(dd if="$VX/d.d64" bs=1 skip=91392 count=3 2>/dev/null | od -An -tx1 | tr -d ' \n')" "120141" "its directory track"
 vx_run e --export-set CLASH=STOP --export-set DITHER=FS "$VX/in.png" --export "$VX/e.art"; is "$(vx_rc e) $([[ -e "$VX/e.art" ]] && echo file)" "1 " "CLASH=STOP: $(vx_said e)"
