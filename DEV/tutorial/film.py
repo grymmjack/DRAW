@@ -730,6 +730,22 @@ class Film:
             time.sleep(.1)
         raise SystemExit('film: SAVE AS is still open')
 
+    def fresh(self, path):
+        """In NEW CODE LAYER's window: the folder (cut out), then a new name in NAME, and MAKE IT."""
+        self.file_window(); at = os.path.dirname(path)
+        with self.cut():
+            self.key('ctrl+l'); time.sleep(.5); self.type(at, 12); time.sleep(.6); self.key('Return')
+            if not self._listing(at): raise SystemExit(f'film: the file window did not go to {at}')
+        self.click(self.flw('NAME')); self.type(os.path.basename(path), 90); time.sleep(1.4); self.click(self.flw('OK'))
+        for _ in range(60):
+            if self._up('.flw', 'FLW 0'): return
+            time.sleep(.1)
+        raise SystemExit('film: NEW CODE LAYER is still open')
+
+    def flw(self, name):
+        """The middle of a field of the file window (FLWC NAME x y w h)."""
+        p = next(l.split() for l in open(self.dump + '.flw', encoding='latin-1') if l.startswith(f'FLWC {name} ')); return self._mid(list(map(int, p[2:6])))
+
     def open_one(self, path):
         """A file of DRAW's own (SAMPLES/...): a copy of it, alone in a folder."""
         at = os.path.join(self.home, 'open-' + os.path.splitext(os.path.basename(path))[0].replace(' ', '-')); os.makedirs(at, exist_ok=True)

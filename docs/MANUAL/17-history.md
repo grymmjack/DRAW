@@ -169,7 +169,7 @@ What you did is drawn on top of the picture, not into it, so you can change it w
 | Row | What it does |
 |-----|--------------|
 | SHOW | POINTER with a ring at each click, KEYS with the command they ran (also `Ctrl`, `Shift` or `Alt` held by itself, and the tool you pick in the toolbox), mouse BUTTONS and wheel, PEN pressure (when one was used) |
-| PLACE | which corner of the canvas they are in |
+| PLACE | which corner of the canvas they are in. Where a bubble stands there, they move beside it |
 
 How they look is on the LOOK tab beside it: see *How it looks* below.
 

@@ -224,13 +224,49 @@ SUB WALKO_put_boxes (dst AS LONG)
 END SUB
 
 ''
+' The boxes out of the way of the bubbles: beside one, else above or below it, inside the canvas. They need
+' the room a shortcut takes, so they do not jump when a key is pressed. No room: they stay in their corner.
+SUB WALKO_aside (s AS WALKO_OBJ, pw AS LONG, ph AS LONG)
+    DIM ax AS LONG, ay AS LONG, aw AS LONG, ah AS LONG, m AS LONG, room AS LONG, i AS INTEGER, j AS INTEGER, atRight AS INTEGER, x AS LONG, y AS LONG, x0 AS LONG
+    IF WALKO.w <= 0 _ORELSE WALKO_TAKEN_N = 0 THEN EXIT SUB
+    ax = 0: ay = 0: aw = pw: ah = ph
+    IF s.cw > 200 _ANDALSO s.ch > 120 _ANDALSO s.cx + s.cw <= pw _ANDALSO s.cy + s.ch <= ph THEN ax = s.cx: ay = s.cy: aw = s.cw: ah = s.ch
+    m = _MAX(2, ph \ 72): room = _MIN(_MAX(WALKO.w, aw * 3 \ 10), aw - 2 * m): atRight = CFG.WALK_PLACE% AND 1
+    x0 = WALKO.x: IF atRight THEN x0 = WALKO.x + WALKO.w - room
+    IF WALKO_free%(x0, WALKO.y, room, WALKO.h, m \ 2) THEN EXIT SUB
+    FOR j = 0 TO 3
+        FOR i = 1 TO WALKO_TAKEN_N
+            x = x0: y = WALKO.y
+            SELECT CASE j
+                CASE 0, 1: IF (j = 0) = (atRight = 0) THEN x = WALKO_TAKEN(i).x + WALKO_TAKEN(i).w + m ELSE x = WALKO_TAKEN(i).x - m - room
+                CASE 2: y = WALKO_TAKEN(i).y - m - WALKO.h
+                CASE 3: y = WALKO_TAKEN(i).y + WALKO_TAKEN(i).h + m
+            END SELECT
+            IF x >= ax _ANDALSO y >= ay _ANDALSO x + room <= ax + aw _ANDALSO y + WALKO.h <= ay + ah THEN
+                IF WALKO_free%(x, y, room, WALKO.h, m \ 2) THEN
+                    WALKO.x = x: WALKO.y = y: IF atRight THEN WALKO.x = x + room - WALKO.w
+                    EXIT SUB
+                END IF
+            END IF
+        NEXT i
+    NEXT j
+END SUB
+FUNCTION WALKO_free% (x AS LONG, y AS LONG, w AS LONG, h AS LONG, m AS LONG) ' no bubble there, nor m px beside it
+    DIM i AS INTEGER
+    FOR i = 1 TO WALKO_TAKEN_N
+        IF x < WALKO_TAKEN(i).x + WALKO_TAKEN(i).w + m _ANDALSO x + w > WALKO_TAKEN(i).x - m _ANDALSO y < WALKO_TAKEN(i).y + WALKO_TAKEN(i).h + m _ANDALSO y + h > WALKO_TAKEN(i).y - m THEN EXIT FUNCTION
+    NEXT i
+    WALKO_free% = TRUE
+END FUNCTION
+
+''
 ' A state at ms onto a picture (32 bit): the boxes, the rings, the pointer over all.
 SUB WALKO_paint (dst AS LONG, s AS WALKO_OBJ, ms AS LONG, mask AS INTEGER)
     DIM k AS INTEGER, d AS LONG
     IF s.cur = WALKO_ALONE THEN WALKO.w = 0: EXIT SUB
     d = _DEST
     k = _MAX(1, CINT(_HEIGHT(dst) / 540))
-    WALKO_boxes s, ms, mask, _WIDTH(dst), _HEIGHT(dst)
+    WALKO_boxes s, ms, mask, _WIDTH(dst), _HEIGHT(dst): WALKO_aside s, _WIDTH(dst), _HEIGHT(dst)
     _DEST dst: _BLEND
     WALKO_put_boxes dst
     IF (mask AND WALKO_POINTER) <> 0 _ANDALSO s.onIt THEN

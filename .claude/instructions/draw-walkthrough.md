@@ -27,6 +27,8 @@ episode = a Python file, `cards.py` its first and last screen).
   turn it into the recording's and back. Unit `QA/unit/walk-edit-unit.bas`, QA `walkthrough-edit.sh`.
 - Time line `WLW_lanes` / `WLW_mouse`; its zoom / snap / arrows `WLW_zoom` / `WLW_snap&` / `WLW_nudge` (`WALK_SNAP`). QA
   `walkthrough-timeline.sh`.
+- **The keys' boxes never cover a bubble's words**: `WLE_paint` lists the bubbles it drew (`WALKO_TAKEN`), `WALKO_aside`
+  puts the boxes beside, above or below them. So paint the bubbles first. Test `walkthrough-edit.sh`.
 - **Looks** of bubbles and the keys' boxes = `TOOLS/WALK-LOOK` (`WLL_`): a look = one line of text with twelve parts, then up to
   seven for the marks (`WLL_BASE`, `WLL_PARTS`), left out where they are as `WLL_auto$` makes them;
   call `WLL_use look, ph` before anything is measured or drawn. `CFG.WALK_KEYS_LOOK$` / `WALK_BUBBLE_LOOK$`, own styles
