@@ -343,8 +343,9 @@ class Film:
             else: raise SystemExit(f'film: no {want} in the font list')
             time.sleep(.8); self.key(then); time.sleep(.8)
 
-    def glyph(self, n):
-        """Character n of the Character Map (its 16 x 16 grid; CMAPV is the A)."""
+    def glyph(self, n, a=65):
+        """Character n of the Character Map (its 16 x 16 grid; CMAPV is the A, number a: 17 in PETSCII)."""
+        n += 65 - a
         x, y, w, h = map(int, self.state('CMAPV')[:4]); return self._mid((x + (n % 16 - 1) * (w + 1), y + (n // 16 - 4) * (h + 1), w, h))
 
     def cell(self, c, r, half=None):
@@ -356,11 +357,13 @@ class Film:
     def txp(self, code, fx=.5, fy=.5, tab=None):
         """A control of the TEXTMODE panel by its code in the dump (KIND, TDF, FRAME, TAB:BLOCK ...), its tab clicked first if tab is given; wheeled into view."""
         if tab and self.state('TXP')[-1].strip('|') != tab: self.click(self.txp('TAB:' + tab)); time.sleep(.6)
-        for _ in range(40):
+        was = None
+        for _ in range(60):
             v = list(map(int, self.state('TXP')[:11]))
             for l in open(self.dump, encoding='latin-1'):
                 p = l.split('|')[0].split()
                 if p and p[0] == 'TXPC' and p[10] == code:
+                    if p[6] == '-1' and was != p[2:6]: was = p[2:6]; time.sleep(.25); break
                     if p[6] == '-1': return self._surf(18, int(p[2]) + int(p[4]) * fx, int(p[3]) + int(p[5]) * fy)
                     self.move(self._surf(18, v[1] + v[3] / 2, v[7] + v[8] / 2)); self.wheel(int(p[3]) < v[7]); time.sleep(.2); break
             else: raise SystemExit(f'film: no {code} in the TEXTMODE panel')
@@ -370,11 +373,13 @@ class Film:
         """The TEXTMODE workspace without its Character Map and Preview: 80 x 25 cells fit at 50 % then. The Text tool stays."""
         self.key('ctrl+m'); time.sleep(.8); self.click((2130, 45)); time.sleep(.6); self.double_click(self.tool('hand')); time.sleep(.6); self.key('t'); time.sleep(.5)
 
-    def ansi(self, page, name='PAGE'):
-        """Opens an 80 x 25 page made here (for before()), the Text tool in hand: page = {(col, row): (character 0-255, color + 16 * background)}."""
-        body = b''.join(bytes(page.get((c, r), (32, 7))) for r in range(25) for c in range(80)); at = os.path.join(self.home, name); os.makedirs(at, exist_ok=True)
-        sauce = b'SAUCE00' + b' ' * 75 + b'20260303' + struct.pack('<I', len(body)) + bytes([5, 40]) + bytes(8) + bytes([0, 4]) + b'IBM VGA'.ljust(22, b'\0')
-        open(os.path.join(at, name + '.bin'), 'wb').write(body + b'\x1a' + sauce); self.open(os.path.join(at, name + '.bin')); time.sleep(1); self.fit(); self.key('t'); time.sleep(.5)
+    def ansi(self, page, name='PAGE', cols=80, rows=25):
+        """Opens a page of 80 x 25 (cols x rows) cells made here (for before()), the Text tool in hand: page = {(col, row): (character 0-255, color + 16 * background)}."""
+        body = b''.join(bytes(page.get((c, r), (32, 7))) for r in range(rows) for c in range(cols)); at = os.path.join(self.home, name); os.makedirs(at, exist_ok=True)
+        sauce = b'SAUCE00' + b' ' * 75 + b'20260303' + struct.pack('<I', len(body)) + bytes([5, cols // 2]) + bytes(8) + bytes([0, 4]) + b'IBM VGA'.ljust(22, b'\0')
+        open(os.path.join(at, name + '.bin'), 'wb').write(body + b'\x1a' + sauce); self.open(os.path.join(at, name + '.bin')); time.sleep(1)
+        if any(l.startswith('WIN preview') for l in open(self.dump, encoding='latin-1')): self.roomy()
+        else: self.fit(); self.key('t'); time.sleep(.5)
 
     def pick(self, at, row):
         """A dropdown whose list is DRAW's own (the TEXTMODE panel's KIND, BSET ...): opened at that place, its row 0 ... clicked."""
@@ -426,6 +431,16 @@ class Film:
             for p in rows:
                 if p[:2] == [key, name]: return self._mid(tuple(map(int, p[2:6])), fx, fy)
         raise SystemExit(f'film: no {name} in the open window')
+
+    def conv(self, name, fx=.5, fy=.5):
+        """A control of CONVERT TO ANSI ... (TC_qa_name$ in GUI/TEXTCONV: K:ANSI P:NEXT G:80X25 W:1 S:SATURATION V:CONTRAST BK:HALVES VW:0 PV CONVERT), wheeled into view."""
+        for _ in range(12):
+            l = [x.split() for x in open(self.dump + '.tconv', encoding='latin-1')]; off = next((int(x[2]) for x in l if x[:2] == ['TCH', name]), 0)
+            if not off: break
+            r = next(x for x in l if x[0] == 'TCR'); self.move(self._mid(tuple(map(int, r[1:5])), .97, .5)); self.wheel(off < 0, 1); time.sleep(.5)
+        for x in l:
+            if x[:2] == ['TCC', name]: return self._mid(tuple(map(int, x[2:6])), fx, fy)
+        raise SystemExit(f'film: no {name} in CONVERT TO')
 
     def slide(self, name, a, b, secs=1.2):
         """A slider of an open window, pulled from a to b (0 .. 1)."""

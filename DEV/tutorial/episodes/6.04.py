@@ -1,8 +1,9 @@
 """EP6.04: a BBS welcome screen: ANSI 80 x 25, typing, colors by keys, shades, F-key sets, half blocks, moon and skyline, SAUCE, an .ans file."""
 import os
+from PIL import Image
 TITLE = '6.04 - ANSI art, your first screen'
-RIGHT = (1950, 420)
-LOW = (1000, 1180)
+RIGHT = (1000, 180)
+LOW = (1310, 1205)
 LEARN = ['Start an ANSI screen', 'Type anywhere', 'Colors by the keys', 'Shades on F-keys', 'Paint half blocks', 'Save an .ans file']
 NEXT = ['Blocks, stamps, windows', 'Shade like an ANSI artist', 'A picture becomes text']
 COLORS = dict(N='#000000', Y='#ffff55', G='#0000aa', R='#ff5555', B='#0000aa', W='#aaaaaa')
@@ -25,7 +26,7 @@ NNNNNNNNNNNNNNNN
 NNNNNNNNNNNWWWWN""".split()
 
 
-def before(d): pass
+def before(d): d.picture(Image.new('RGBA', (320, 200), '#101028'), 'PAGE')
 
 
 def film(d):
@@ -51,9 +52,9 @@ def film(d):
     d.say('Some people are still up. Yellow, the Dot, and a few *windows*.', at=c(28, 15), box=LOW); d.click(t('PAL14')); d.click(d.tool('dot')); d.wait(.4)
     for a, b in ((28, 15), (30, 18), (3, 19), (11, 16), (36, 18), (40, 20), (47, 20), (55, 17), (57, 21), (66, 19), (74, 16), (77, 20), (19, 21)): d.click(c(a, b, 1))
     d.wait(.6)
-    d.say('`T`, a click, and your name at the bottom.', at=c(68, 24), box=(1000, 130)); d.key('t'); d.wait(.4); d.click(c(68, 24)); d.wait(.4); d.click(t('PAL7')); d.right_click(t('PAL0')); d.type('ART BY ANNA', 120); d.wait(.8)
+    d.say('`T`, a click, and your name at the bottom.', at=c(68, 24), box=(1000, 180)); d.key('t'); d.wait(.4); d.click(c(68, 24)); d.wait(.4); d.click(t('PAL7')); d.right_click(t('PAL0')); d.type('ART BY ANNA', 120); d.wait(.8)
     d.say('EDIT SAUCE on the PAGE tab: the label on the back of an ANSI. A title, who made it, the group.', at=t('TAB:PAGE'), box=RIGHT); d.click(t('SAUCE', tab='PAGE')); d.wait(1.2)
     for n, v in (('TITLE', 'Midnight BBS'), ('AUTHOR', 'Anna'), ('GROUP', 'Night Owls')): d.click(w(n)); d.type(v, 90); d.wait(.3)
     d.wait(1); d.click(w('OK')); d.wait(.9)
-    d.say('File > SAVE AS, a name that ends in ==.ans==, and any BBS in the world can show it.', box=(1000, 130), tail=False); at = os.path.join(d.home, 'welcome'); os.makedirs(at, exist_ok=True); d.key('ctrl+shift+s'); d.save_as(os.path.join(at, 'welcome.ans'), 14); d.wait(1.4)
+    d.say('File > SAVE AS, a name that ends in ==.ans==, and any BBS in the world can show it.', box=(1000, 180), tail=False); at = os.path.join(d.home, 'welcome'); os.makedirs(at, exist_ok=True); d.key('ctrl+shift+s'); d.save_as(os.path.join(at, 'welcome.ans'), 14); d.wait(1.4)
     d.say('Letters, colors, and not a single pixel in the file. *Welcome to the scene.*', box=LOW, tail=False); d.move((2300, 1000)); d.wait(3)

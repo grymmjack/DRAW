@@ -8,6 +8,9 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 - **Three keys for text** (manual Ch. 7): `T` takes the font in the Text bar, `Shift+T` the tiny one, `Ctrl+T` your own font file (a middle-click on the Text button loads it). They all did the same. Your own font files stay in the list after a restart, so a document that uses one looks right.
 - **The retouch tools are in the Default toolbox**, two rows at the bottom.
+- Fixed: a wide symbol (snowflake, scissors) on a UNICODE layer with no color behind it had a black second half over a layer below.
+- Fixed: a walkthrough's key strip said "COMMAND 3429" for a click on a button of the TEXTMODE panel. It shows the click only.
+- Fixed: Save As wrote `title.petmate` as `title.petmate.ans`. `.petmate`, `.utf8ans` and `.xbin` are in its list now, and in the one of Export Selection.
 - Fixed: THEDRAW FONTS: `F2` (favorite) did nothing while the caret was in FIND or WORDS.
 - Fixed: a click on the current color did nothing to letters you had just selected. Two letters in a row could not get the same color.
 - Fixed: on a small screen (1366 x 768, 1280 x 800) DRAW started with a huge toolbox, no Layers panel and no Edit Bar. The workspaces that come with DRAW now fit their panels to the window.
