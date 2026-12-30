@@ -21,7 +21,7 @@ sum() { cksum < "$1"; }
 
 info "--- killed half-way ---"
 cp "$BIG" "$SK/kill/doc.draw"; A="$(sum "$SK/kill/doc.draw")"
-( cd "$DRAW_ROOT" && XDG_CONFIG_HOME="$SK/home/c" XDG_DATA_HOME="$SK/home/d" XDG_CACHE_HOME="$SK/home/h" exec "$DRAW_BIN" --config "$DRAW_ROOT/QA/DRAW.qa.cfg" "$BIG" --export "$SK/kill/doc.draw" ) </dev/null >"$SK/kill.txt" 2>&1 &
+( cd "$DRAW_ROOT" && XDG_CONFIG_HOME="$SK/home/c" APPDATA="$SK/home/c" XDG_DATA_HOME="$SK/home/d" XDG_CACHE_HOME="$SK/home/h" LOCALAPPDATA="$SK/home/h" exec "$DRAW_BIN" --config "$DRAW_ROOT/QA/DRAW.qa.cfg" "$BIG" --export "$SK/kill/doc.draw" ) </dev/null >"$SK/kill.txt" 2>&1 &
 P=$!; HIT=0
 for i in $(seq 1 1500); do [[ -e "$SK/kill/doc.draw.tmp.png" ]] && { HIT=1; break; }; sleep 0.02; done
 sleep 0.1; kill -9 $P 2>/dev/null; wait $P 2>/dev/null
@@ -31,7 +31,7 @@ sleep 0.1; kill -9 $P 2>/dev/null; wait $P 2>/dev/null
 if [[ "$(uname)" == Linux ]] && unshare -rm true 2>/dev/null; then
     info "--- a full disk ---"
     mkdir "$SK/full"
-    R="$(cd "$DRAW_ROOT" && XDG_CONFIG_HOME="$SK/home/c2" XDG_DATA_HOME="$SK/home/d2" XDG_CACHE_HOME="$SK/home/h2" timeout 60 unshare -rm bash -c '
+    R="$(cd "$DRAW_ROOT" && XDG_CONFIG_HOME="$SK/home/c2" APPDATA="$SK/home/c2" XDG_DATA_HOME="$SK/home/d2" XDG_CACHE_HOME="$SK/home/h2" LOCALAPPDATA="$SK/home/h2" timeout 60 unshare -rm bash -c '
         mount -t tmpfs -o size=40m x "$1"; cp "$2" "$1/doc.draw"
         "$3" --config "$4" "$2" --export "$1/doc.draw" </dev/null 2>&1 | grep -a FAILED; echo "RC ${PIPESTATUS[0]}"
         cmp -s "$2" "$1/doc.draw" && echo SAME; ls -A "$1" | wc -l' _ "$SK/full" "$BIG" "$DRAW_BIN" "$DRAW_ROOT/QA/DRAW.qa.cfg" | tr '\n' ' ')"

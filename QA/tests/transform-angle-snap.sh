@@ -12,7 +12,7 @@ source "$DRAW_ROOT/QA/vector-lib.sh"
 vn_helpers; vt_helpers
 info "=== Transform: angles ==="
 draw_quit; draw_settle; rm -f "$VX_DUMP"
-DRAW_EXTRA_ARGS="--new vga"; draw_launch 15; DRAW_EXTRA_ARGS=""
+DRAW_EXTRA_ARGS="--new vga --new-set TRUE_PIXEL_SHAPE=0"; draw_launch 15; DRAW_EXTRA_ARGS=""
 wait_for 1.5 "launched"; key ctrl+0; wait_for 0.6 "fit"; vx_settle
 k b; m 110 70 190 110; m 190 70 110 110
 k m; m 100 60 200 120
@@ -34,7 +34,7 @@ assert_no_crash
 
 info "--- the angles in Settings"
 draw_quit; draw_settle; rm -f "$VX_DUMP"
-DRAW_EXTRA_ARGS="--new vga --option ANGLE_SNAP_PIXEL_ART=FALSE --option ANGLE_SNAP_DEGREES=45"; draw_launch 15; DRAW_EXTRA_ARGS=""
+DRAW_EXTRA_ARGS="--new vga --new-set TRUE_PIXEL_SHAPE=0 --option ANGLE_SNAP_PIXEL_ART=FALSE --option ANGLE_SNAP_DEGREES=45"; draw_launch 15; DRAW_EXTRA_ARGS=""
 wait_for 1.5 "launched"; key ctrl+0; wait_for 0.6 "fit"; vx_settle
 k b; m 110 70 190 110; k m; m 100 60 160 120
 start perspective; read -r X1 Y1 X2 _ _ Y2 _ <<< "$(q)"

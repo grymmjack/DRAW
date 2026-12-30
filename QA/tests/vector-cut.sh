@@ -30,7 +30,7 @@ stroke() { local b=$1 p n=0; shift; for p in "$@"; do at ${p%,*} ${p#*,}
 sel() { local x=$(( (${1%,*} + ${2%,*}) / 2 )) y=$(( (${1#*,} + ${2#*,}) / 2 )); stroke ${3:-1} "$1" "$x,$y" "$2" "$2"; }   # drag x,y x,y [button]
 HOLD=""
 draw_quit; draw_settle; rm -f "$VX_DUMP"
-DRAW_EXTRA_ARGS="--new vga --vector-svg $VX/a.svg"; draw_launch 15; DRAW_EXTRA_ARGS=""
+DRAW_EXTRA_ARGS="--new vga --new-set TRUE_PIXEL_SHAPE=0 --vector-svg $VX/a.svg"; draw_launch 15; DRAW_EXTRA_ARGS=""
 wait_for 1.5 "launched"; key ctrl+0; wait_for 0.6 "fit"; vx_settle
 N0=$(vx_objs); K0="$(kinds)"; B0="$(box 1)"; info "objects: $N0 ($K0), disc $B0"; vx_obj 1 >&2
 

@@ -35,7 +35,15 @@ def first(home):
     open(exe, 'w').write(f'''#!/bin/bash
 export HOME={home0}
 [[ $1 == --paint* ]] || exec {real} "$@" --engine klein
-{real} "$@" || {real} "$@" --seed 1 || {real} "$@" --seed 2  # (klein now and then gives the hole back as it was)
+while [[ $# -gt 0 ]]; do A+=("$1"); [[ $1 == --output-to ]] && dir=$2; [[ $1 == --name ]] && name=$2; shift; done
+for n in 0 1 2 3 4 5 6 7; do  # (klein now and then gives the hole back as it was, or paints a new tyre into it: a dark pixel tells)
+    X=(); (( n )) && X=(--seed $n)
+    {real} "${{A[@]}}" "${{X[@]}}" || continue
+    new=$(ls -t "$dir/$name"*.png | head -n1); low=$(magick "$new" -background '#64be5a' -flatten -colorspace gray -format '%[fx:100*minima]' info:); echo "try $n: darkest $low" >> {at}/tries.log
+    [[ ${{low%.*}} -ge 40 ]] && exit 0
+    mv "$new" {at}/bad-$n.png
+done
+exit 1
 '''); os.chmod(exe, 0o755)
     cfg = os.path.join(home, '.config/DRAW'); os.makedirs(cfg, exist_ok=True)
     open(cfg + '/DRAW.ai.cfg', 'w').write(f'[TOOL]\nNAME=pixelmon\nEXE={exe}\nDIR={at}\nARGS="{{prompt}}" --cutout --size {{sw}}x{{sh}} --seed {{seed}} --output-to {{outdir}} --name {{outname}} --no-open\n\n'

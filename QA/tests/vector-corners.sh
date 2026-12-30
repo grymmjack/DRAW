@@ -26,7 +26,7 @@ pull() { # OBJ NODE DX DY: drag that corner's handle
     local x y; read -r _ _ _ x y <<< "$(grep "^VECNC $1 $2 " "$VX_DUMP")"; [[ -n "$x" ]] || { fail "no corner handle $1 $2"; return; }
     drag $x $y $(( x + $3 )) $(( y + $4 )); wait_for 0.6 "corner"; vx_settle; }
 draw_quit; draw_settle; rm -f "$VX_DUMP"
-DRAW_EXTRA_ARGS="--new vga --vector-svg $VX/a.svg"; draw_launch 15; DRAW_EXTRA_ARGS=""
+DRAW_EXTRA_ARGS="--new vga --new-set TRUE_PIXEL_SHAPE=0 --vector-svg $VX/a.svg"; draw_launch 15; DRAW_EXTRA_ARGS=""
 wait_for 1.5 "launched"; key ctrl+0; wait_for 0.6 "fit"; vx_settle
 [[ "$(vx_objs)" == 3 ]] || { fail "the SVG's 3 objects: $(vx_vec)"; vx_done; return 0 2>/dev/null || exit 0; }
 k a; c 150 40; w "$(nsel) $(nc)" "2.2 1" "a corner selected has a handle"; screenshot "vector-corner-handle"

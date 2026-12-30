@@ -22,7 +22,7 @@ cat > "$VX/a.svg" <<'S'
 </svg>
 S
 draw_quit; draw_settle; rm -f "$VX_DUMP"
-DRAW_EXTRA_ARGS="--new vga --vector-svg $VX/a.svg"; draw_launch 15; DRAW_EXTRA_ARGS=""
+DRAW_EXTRA_ARGS="--new vga --new-set TRUE_PIXEL_SHAPE=0 --vector-svg $VX/a.svg"; draw_launch 15; DRAW_EXTRA_ARGS=""
 wait_for 1.5 "launched"; key ctrl+0; wait_for 0.6 "fit"; vx_settle
 is() { [[ "$1" == $2 ]] && pass "$3: ${1:-none}" || { fail "$3: '$1', wanted '$2'"; screenshot "vector-convert-fail"; }; }
 cell() { local l; l=$(grep -m1 "^TMCR $2 " "$VX_DUMP"); l="${l#*|}"; echo "${l:$(( $1 * 4 )):4}"; }

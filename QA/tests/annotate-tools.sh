@@ -4,13 +4,14 @@
 # fixture, fit 1:1, canvas origin at viewport 202,51 in the Annotate layout:
 # measured with its 1-column toolbox, 2026-10-07).
 #   x + drag   Redact pixelates the box at once
-#              (M and C after it: a selection, a crop box; nothing pixelated)
+#              (M, the marquee's button and C after it: a selection, a crop box;
+#              nothing pixelated)
 #   n + click  Numbered callout; Ctrl+Z removes it again
 #   a + drag   Arrow (line with an arrowhead)
 #   Ctrl+S     quick-saves a PNG into CAPTURE_SAVE_DIR (no dialog)
 #   h + drag   Highlighter (yellow brush on a 45% Normal "Highlight" layer)
 #   Ctrl+Enter Done: back to the document and workspace from before
-# QA-OPTIONS: WORKSPACE=default CAPTURE_BACKEND=COMMAND CAPTURE_COMMAND=QA/fixtures/fake-capture.sh CAPTURE_DELAY=0 CAPTURE_HIDE_DRAW=FALSE CAPTURE_WORKSPACE=annotate CAPTURE_SAVE_DIR=QA/results/annotate-shots
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt CAPTURE_BACKEND=COMMAND CAPTURE_COMMAND=QA/fixtures/fake-capture.sh CAPTURE_DELAY=0 CAPTURE_HIDE_DRAW=FALSE CAPTURE_WORKSPACE=annotate CAPTURE_SAVE_DIR=QA/results/annotate-shots
 # =============================================================================
 
 info "=== Annotate tools Test ==="
@@ -77,6 +78,19 @@ wait_for 0.4 "deselected"
 park_mouse
 snap_region $(( OX + 400 )) $(( OY + 180 )) 80 80 "disarm-m"; D2="$SNAP_RESULT"
 assert_regions_same "$D1" "$D2" "M after Redact only selects"
+key x
+wait_for 0.3 "redact armed"
+read -r _ _ _ _ _ _ BX BY BW BH <<< "$(grep -m1 -E '^BTN [A-Za-z]+ [0-9]+ 1 [0-9]+ marquee ' "$DRAW_ROOT/QA/.dock-dump.txt")"
+[[ -n "$BW" ]] || fail "no BTN line for the marquee"
+click $(( BX + BW / 2 )) $(( BY + BH / 2 ))
+wait_for 0.5 "marquee button"
+slow_drag $(cv 400 180) $(cv 480 260)
+wait_for 0.4 "selected"
+key ctrl+d
+wait_for 0.4 "deselected"
+park_mouse
+snap_region $(( OX + 400 )) $(( OY + 180 )) 80 80 "disarm-button"; D4="$SNAP_RESULT"
+assert_regions_same "$D1" "$D4" "the marquee's button after Redact only selects"
 key x
 wait_for 0.3 "redact armed"
 key c
