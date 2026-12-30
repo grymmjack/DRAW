@@ -832,6 +832,41 @@ class Film:
         """The box of the selected object, in canvas pixels."""
         time.sleep(.3); return next(o[2] for o in self.objects() if o[3])
 
+    def pop(self, k, y, x=55):
+        """A row of a right-click menu that is open: k = 0 the menu, 1 its submenu; y = how far below its top, in DRAW's pixels."""
+        a = [int(v) for v in self._lines('POPUP')[k][2:6]]; self.click(((a[0] + x) * self.k, (a[1] + y) * self.k)); time.sleep(.9)
+
+    # -- code layers: their form in LAYER PROPERTIES
+    def drawn(self, most=90):
+        """Until the program of a code layer has drawn all its frames."""
+        time.sleep(2)
+        for _ in range(most * 2):
+            time.sleep(.5); l = self._lines('CLAYJ')
+            if not l or l[0][1] == '0': return
+
+    def code(self, name, folder='SAMPLES/CODE-LAYERS'):
+        """Ctrl+O: a code layer as a document of its own."""
+        self.key('ctrl+o'); self._dont_save(); self.pick_name(folder, name)
+
+    def head(self, name, fx=.5):
+        """The rows over the form: PRESET, SAVE, REN, DEL, AMOUNT, GO."""
+        return self._mid(next(l[2:6] for l in self._lines('LPPX') if l[1] == name), fx)
+
+    def tab(self, i):
+        """Tab i of VAPORWAVE's form: SKY, LAND, FLOOR, FX."""
+        a = list(map(int, self._lines('LPP')[0][2:4])); return round(a[0] * self.k + (101, 208, 334, 95)[i]), round(a[1] * self.k + (198, 198, 198, 239)[i])
+
+    def slide(self, n, v, lo, hi, secs=.9, step=1):
+        """A slider of the form, pulled to v; the wheel does the last steps."""
+        at = lambda k: self.props(n, .03 + .94 * (k - lo) / (hi - lo)); self.stroke([at(float(self.value(n))), at(v)], secs); time.sleep(.5)
+        for _ in range(3):
+            c = round(float(self.value(n)))
+            if abs(c - v) >= step: self.wheel(c < v, round(abs(v - c) / step)); time.sleep(.5)
+
+    def grip(self, box):
+        """The lower right handle of the box of what is selected: 4 of DRAW's pixels outside of it, at any zoom."""
+        a, b = self.px(box[2], box[3]), self.px(box[2] + 1, box[3] + 1); return tuple(round(u - (v - u) / 2 + 4 * self.k) for u, v in zip(a, b))
+
     def node(self, o, n, h=0):
         """A node of object o in view; h = its handle 1 or 2, 'ring' = the ring inside its corner."""
         for l in self._lines('VECNC' if h == 'ring' else 'VECNH' if h else 'VECN'):

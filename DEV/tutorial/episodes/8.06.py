@@ -47,12 +47,18 @@ def film(d):
     p = d.px
     def pop(k, y): a = [int(v) for v in d._lines('POPUP')[k][2:6]]; d.click(((a[0] + 55) * d.k, (a[1] + y) * d.k)); d.wait(.9)
     def trace(): d.right_click(d.layer('LAYER 1')); d.wait(.8); pop(0, 79); pop(1, 9); d.wait(1.6)
+    def line(x, s=1.1): a = d.win('PREVIEW'); d.stroke([a, (a[0] + x, a[1])], s)
     d.say('A page to color, 247 pixels wide. Every line is stairs. Right-click its layer: ==TURN IT INTO== > VECTOR: TRACE BITMAP.', at=d.layer('LAYER 1'), box=(1300, 500)); trace()
-    d.say('On the left of the line what it was, on the right what it will be. Pull the line. For ink: ==OUTLINE==.', at=d.win('PREVIEW'), box=(400, 1190)); d.click(d.win('c_MODE', .1)); d.wait(1.5); a = d.win('PREVIEW'); line = lambda x, s=1.1: d.stroke([a, (a[0] + x, a[1])], s); line(-480); d.wait(.6); d.stroke([(a[0] - 480, a[1]), a], .9); d.wait(.4); d.click(d.win('OK')); d.wait(2)
+    d.say('On the left of the line what it was, on the right what it will be. Pull the line. For ink: ==OUTLINE==.', at=d.win('PREVIEW'), box=(400, 1190)); d.click(d.win('c_MODE', .1)); d.wait(1.5); a = d.win('PREVIEW'); line(-480); d.wait(.6); d.stroke([(a[0] - 480, a[1]), a], .9); d.wait(.4); d.click(d.win('OK')); d.wait(2)
     d.say('A vector layer over the old one. All the ink is one *shape*: `V`, a click on a line, a right-click on a color.', at=p(87, 62), box=LOW); d.key('v'); d.wait(.3); o = ink(d); d.click(p(*o)); d.wait(.7); d.right_click(d.chip(2)); d.wait(1.2); d.key('Escape'); d.wait(.6); d.hush()
     with d.cut(): d.picture(sprite(), 'SPRITE'); d.wait(.8); d.move((2000, 1150))
     d.say('A sprite, 16 by 16. The same way, and the mode ==PIXEL ART==.', at=p(12, 12), box=LOW); trace(); d.click(d.win('c_MODE', .9)); d.wait(1.2); a = d.win('PREVIEW'); line(-460); d.wait(1); d.click(d.win('OK')); d.wait(1.5)
-    d.say('`Ctrl+A`, `Shift`, and pull its corner. Five times as big, and *not one* stair.', at=p(60, 60), box=LOW); d.key('v'); d.wait(.3); d.key('ctrl+a'); d.wait(.6); b = d.objects()[0][2]; e = p(b[2] + 1, b[3] + 1); d.stroke([e, p(b[0] + 72, b[1] + 69)], 1.4, holding=('shift',)); d.wait(.8); d.key('Escape'); d.wait(1.4); d.hush()
+    d.say('`Ctrl+A`, `Shift`, and pull its corner. Five times as big, and *not one* stair.', at=p(60, 60), box=LOW); d.key('v'); d.wait(.3); d.key('ctrl+a'); d.wait(.6);
+    for _ in range(2):  # a busy machine can lose the press
+        o = [x[2] for x in d.objects()]; b = (min(x[0] for x in o), min(x[1] for x in o), max(x[2] for x in o), max(x[3] for x in o))
+        if b[2] > 40: break
+        d.stroke([d.grip(b), p(b[0] + 72, b[1] + 69)], 1.4, holding=('shift',)); d.wait(.8)
+    d.key('Escape'); d.wait(1.4); d.hush()
     with d.cut(): d.open_one('SAMPLES/COLOR-TEST/PHOTOS/LANDSCAPE-BALLOON.jpg'); d.wait(1.5); d.move((2000, 1150))
     d.say('A photo has too many colors for that. The preset ==POSTER 6 COLORS==: large, flat pieces.', at=d.layer('LAYER 1'), box=(1300, 500)); trace(); d.click(d.win('PRESET')); d.wait(.8); q = d.win('PRESET'); d.click((q[0], q[1] + 240)); d.wait(3); a = d.win('PREVIEW'); line(-420); d.wait(1); d.click(d.win('OK')); d.wait(3)
     d.say('Every piece is an object. A click on the sky with `V`, a right-click on a color, and once more: *evening*.', at=p(200, 80), box=LOW); d.key('v'); d.wait(.3); d.click(p(200, 80)); d.wait(.9); d.right_click(d.chip(21)); d.wait(1); d.click(p(640, 90)); d.wait(.7); d.right_click(d.chip(30)); d.wait(1.2); d.key('Escape'); d.wait(.8)
