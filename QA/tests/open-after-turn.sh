@@ -34,7 +34,9 @@ vx_relaunch "$OA/start.png"
 park_mouse; key greater greater; wait_for 0.8 "turned twice"; vx_settle
 pick one one.png; is "$(canvas)" "64 48" "the picture is open"
 key b; wait_for 0.3 "brush"; click $(vx_xy 3 40); wait_for 0.5 "a dot"; vx_settle
-park_mouse; key ctrl+shift+s; fw_open "SAVE AS"; fw_go "$OA/out"; fw_type ".PNG"; fw_click NAME; key ctrl+a; type_text "out.png"; fw_click OK; fw_gone; wait_for 1.0 "saved"
+park_mouse; key ctrl+shift+s; fw_open "SAVE AS"; fw_go "$OA/out"; fw_type ".PNG"; fw_click NAME; key ctrl+a; type_text "out.png"; fw_click OK; fw_gone; wait_for 0.5 "asked"
+bx_read; [[ "$BX_ON" == 1 ]] && { key Escape; bx_gone; } # (KEEP THIS DOCUMENT'S CANVAS RECORDING?)
+wait_for 1.0 "saved"
 if [[ -f "$OA/out/out.png" ]]; then
     IFS=' ' read -r A B C <<< "$(vx_px "$OA/out/out.png" 3,40 60,4 32,24)"
     [[ "$A" != AA0000FF && "$A" == *FF ]] && pass "the dot is where the pointer was: $A" || fail "at the pointer: $A"
