@@ -1,6 +1,7 @@
 - [QA build must be in the repo](qa-draw-bin-in-repo.md) — a test build in the scratchpad dies at startup (no ASSETS), QA says window 0x0
 - [Work on main](work-on-main.md) — since 2026-11-23 commit / push straight to main; theme-edit retired (PR #161)
 - **[NEVER an error dialog - PERMANENT](feedback-no-error-dialogs.md) — every program traps its errors (ON ERROR); untrappable runtime alerts are prevented by guarding first; never cause them (don't kill a display a run still uses) (2026-10-11)**
+- **[Few jobs on this machine](feedback-few-jobs-on-ricks-machine.md) — at most 2 QA workers at once (`-j 2`, nice), nothing beside them; Rick works here too
 - **[Test scope - HARD RULE, ENFORCED](feedback-test-scope.md) — run ONLY tests that materially touch the change (new test + seams, <= 5); QA/draw-qa.sh refuses Claude runs > 5 files without QA_BROAD_OK=1, set only after Rick says yes to count + ETA (6th reminder 2026-12-11)**
 - [Test the RIGHT branch](feedback-qa-right-branch.md) — before a full / farm run check branch + commit and say them; `farm-check.sh qa` refuses another one (`QA_OTHER_REF=1` = meant); build on Windows before a merge into main
 - **[Overnight / at-work QA lanes](feedback-overnight-qa-resources.md) — "going to bed" / "going to work" = his screen + farm: onscreen + offscreen + farm hosts at once; suites sharded 5-6 lanes when asked; queue in background, never idle-wait (2026-11-17)**

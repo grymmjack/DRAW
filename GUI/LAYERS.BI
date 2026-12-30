@@ -279,6 +279,8 @@ COMPOSITE_RESULT_VALID% = FALSE
 ' MULTI_SELECT_LAYERS(i): TRUE if layer i is selected (1-based, matches LAYERS array)
 ' MULTI_SELECT_COUNT: number of selected layers (invariant: always >= 1)
 DIM SHARED MULTI_SELECT_LAYERS(1 TO MAX_LAYERS) AS INTEGER
+' LAYERS_merge_visible: with MERGE_PICK_ON it merges the layers of MERGE_PICK, not the visible ones (MERGE SELECTED, a redo)
+DIM SHARED MERGE_PICK(1 TO MAX_LAYERS) AS INTEGER, MERGE_PICK_ON AS INTEGER
 ' A change of opacity on one of several selected layers (LAYERS_user_opacity)
 DIM SHARED LAYER_OP_BASE(1 TO MAX_LAYERS) AS INTEGER ' what each had when the slider was taken
 DIM SHARED LAYER_OP_FOR  AS INTEGER                  ' the layer whose slider is held, 0 = none

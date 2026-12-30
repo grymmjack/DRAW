@@ -91,6 +91,7 @@ arrays, and `QA/unit/qb-gfx-unit.bas` compares SCREEN 1 only at widths of 4, 8, 
 | ID | What is wrong | Ours | Upstream | Take it out when |
 |---|---|---|---|---|
 | `poppler-mask` | [Linux] poppler's cairo output (GNOME's PDF viewer, `pdftocairo`) paints a stroked line solid when a soft mask is set; a fill or a form gets the mask. Ghostscript is right (seen 2026-12-24) | [`TOOLS/VECTOR-PDF.BM:poppler's cairo viewers forget`](../TOOLS/VECTOR-PDF.BM): a faded stroke goes in a form | not filed | [`vector-fade-files.sh`](../QA/tests/vector-fade-files.sh) passes without it; harmless to keep |
+| `rmlui-slider-float` | RmlUi's `input type=range` counts in single precision: with min -60 and step 0.05 its change event gives -2.9 back as -2.899998 (6.3, seen 2026-12-30) | [`includes/QB64_GJ_LIB/UX/native/ux_events.cpp:data-binding-override-value`](../includes/QB64_GJ_LIB/UX/native/ux_events.cpp), `Listener::ProcessEvent`: the event carries the step's own number | not filed | [`code-layer-slider-steps.sh`](../QA/tests/code-layer-slider-steps.sh) passes without it; harmless to keep |
 
 ## Code tied to QB64-PE's insides
 

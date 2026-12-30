@@ -15,3 +15,5 @@ metadata:
 - `DEV/farm-check.sh` is read by bash while it runs: edit a copy and `mv` it over.
 
 **Why:** hours went into telling these from bugs. **How to apply:** a farm-only failure is checked here first, then against this list. See [[qa-harness-toolkit]].
+
+[Linux] titan and the full suite (2026-12-30): `-j 4` put its 8 threads at load 22, a test of 130 s took 772 s and ran into the 240-300 s limits - its failures were noise. `farm-check.sh qa` there runs one test at a time (12 h for all). The full suite belongs on the local machine: `-j 8`, about 40 min for half of it, with nothing else going on.

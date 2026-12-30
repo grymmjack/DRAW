@@ -2374,9 +2374,17 @@ END SUB
 
 
 ''
-' Merge all visible layers into a new layer
+' Does LAYERS_merge_visible take layer i?
+FUNCTION LAYERS_merge_picked% (i AS INTEGER)
+    IF LAYERS(i%).imgHandle& = 0 THEN EXIT FUNCTION
+    LAYERS_merge_picked% = (_IIF(MERGE_PICK_ON, MERGE_PICK(i%), LAYERS(i%).visible%) <> 0)
+END FUNCTION
+
+''
+' Merge all visible layers (or those of MERGE_PICK) into a new layer
 ' 
 SUB LAYERS_merge_visible ()
+    DIM mvWasInProgress AS INTEGER
     DIM newIndex  AS INTEGER
     DIM i         AS INTEGER, z AS INTEGER
     DIM oldDest   AS LONG
@@ -2388,7 +2396,7 @@ SUB LAYERS_merge_visible ()
     sortCount% = 0
     FOR z% = 1 TO LAYER_COUNT%
         FOR i% = 1 TO MAX_LAYERS
-            IF LAYERS(i%).imgHandle& <> 0 AND LAYERS(i%).visible% AND LAYERS(i%).zIndex% = z% THEN
+            IF LAYERS_merge_picked%(i%) _ANDALSO LAYERS(i%).zIndex% = z% THEN
                 sortCount% = sortCount% + 1
                 sortedLayers%(sortCount%) = i%
                 EXIT FOR
@@ -2416,13 +2424,14 @@ SUB LAYERS_merge_visible ()
     HISTORY_record_layer_merge_visible sortedLayers%(), sortCount%, 0
 
     ' Suppress history auto-saves from LAYERS_new% and LAYERS_delete
+    mvWasInProgress% = HISTORY_IN_PROGRESS% ' (TRUE in a redo: it goes on after this)
     HISTORY_IN_PROGRESS% = TRUE
 
     ' Create new layer for merged result
     newIndex% = LAYERS_new%
     IF newIndex% = 0 THEN
         ' Rollback: remove the history record we just saved
-        IF HISTORY.current% > 0 THEN
+        IF NOT mvWasInProgress% _ANDALSO HISTORY.current% > 0 THEN
             DIM mvRbIdx AS INTEGER
             mvRbIdx% = HISTORY.current%
             DIM mvRbSlt AS INTEGER : mvRbSlt% = HISTORY_MV_SLOT(mvRbIdx%)
@@ -2432,16 +2441,16 @@ SUB LAYERS_merge_visible ()
             HISTORY.count% = HISTORY.count% - 1
             HISTORY.current% = HISTORY.current% - 1
         END IF
-        HISTORY_IN_PROGRESS% = FALSE
+        HISTORY_IN_PROGRESS% = mvWasInProgress%
         EXIT SUB
     END IF
 
     ' Update the history record with the actual merged result slot.
     ' HISTORY_record_layer_merge_visible can decline, leaving nothing to stamp.
-    IF HISTORY_LAST_RECORD% >= 1 THEN
+    IF NOT mvWasInProgress% _ANDALSO HISTORY_LAST_RECORD% >= 1 THEN
         HISTORY_RECORDS(HISTORY_LAST_RECORD%).slotIndex% = newIndex%
     END IF
-    HISTORY_merge_update_result_id LAYERS(newIndex%).historyId&
+    IF NOT mvWasInProgress% THEN HISTORY_merge_update_result_id LAYERS(newIndex%).historyId&
     
     LAYERS(newIndex%).label = "Merged"
     
@@ -2518,7 +2527,7 @@ SUB LAYERS_merge_visible ()
         END IF
     NEXT i%
 
-    HISTORY_IN_PROGRESS% = FALSE
+    HISTORY_IN_PROGRESS% = mvWasInProgress%
     
     ' Select the merged layer
     LAYERS_select newIndex%
@@ -6864,6 +6873,14 @@ SUB LAYERS_merge_group (groupIdx AS INTEGER)
         EXIT SUB
     END IF
 
+    ' Text gets its pixels before the snapshot, as in LAYERS_merge_down (BUG-80)
+    FOR i% = 1 TO childCount%
+        IF LAYERS(childBuf%(i%)).layerType% = LAYER_TYPE_TEXT _ANDALSO LAYERS(childBuf%(i%)).textDataIdx% > 0 THEN
+            TEXT_LAYER_ensure_apron childBuf%(i%)
+            TEXT_LAYER_render LAYERS(childBuf%(i%)).textDataIdx%, LAYERS(childBuf%(i%)).imgHandle&, LAYERS(childBuf%(i%)).apronW%, LAYERS(childBuf%(i%)).apronH%
+        END IF
+    NEXT i%
+
     ' Record history BEFORE performing the merge (snapshot all children + group header)
     IF NOT HISTORY_IN_PROGRESS% THEN
         HISTORY_record_merge_group grpSlot%, childBuf%(), childCount%
@@ -6883,11 +6900,14 @@ SUB LAYERS_merge_group (groupIdx AS INTEGER)
         cIdx% = childBuf%(i%)
         IF LAYERS(cIdx%).layerType% = LAYER_TYPE_GROUP THEN _CONTINUE
         IF LAYERS(cIdx%).imgHandle& < -1 AND LAYERS(cIdx%).visible% THEN
-            IF LAYERS(cIdx%).layerType% = LAYER_TYPE_TEXT AND LAYERS(cIdx%).textDataIdx% > 0 THEN
-                TEXT_LAYER_render cIdx%, LAYERS(cIdx%).imgHandle&, LAYERS(cIdx%).apronW%, LAYERS(cIdx%).apronH%
-            END IF
             IF LAYERS(cIdx%).blendMode% <> BLEND_NORMAL THEN
-                LAYER_blend_composite tempImg&, LAYERS(cIdx%).imgHandle&, LAYERS(cIdx%).blendMode%, LAYERS(cIdx%).opacity%
+                DIM mrgReg AS LONG
+                mrgReg& = _NEWIMAGE(SCRN.canvasW&, SCRN.canvasH&, 32) ' (what lies on the canvas: the layer may have an apron)
+                _DONTBLEND mrgReg&
+                _PUTIMAGE (-LAYERS(cIdx%).apronW%, -LAYERS(cIdx%).apronH%), LAYERS(cIdx%).imgHandle&, mrgReg&
+                _BLEND mrgReg&
+                LAYER_blend_composite tempImg&, mrgReg&, LAYERS(cIdx%).blendMode%, LAYERS(cIdx%).opacity%
+                SAFE_FREEIMAGE mrgReg&
             ELSEIF LAYERS(cIdx%).opacity% < 255 THEN
                 DIM tempChild AS LONG
                 tempChild& = _COPYIMAGE(LAYERS(cIdx%).imgHandle&, 32)
