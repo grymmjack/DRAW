@@ -98,7 +98,7 @@ SCREEN_apply_window_size_limits
 ' before the GUI ever shows; every one of those has already exited by this line, so
 ' the editor itself never needs the console. On [Windows] that console is a SEPARATE
 ' visible window that looked to end users like a stray debug window (tester report).
-' Keep it only in developer mode (--developer / DRAW_DEVELOPER=1 / CFG.DEVELOPER_MODE)
+' Keep it only in developer mode (--developer / CFG.DEVELOPER_MODE)
 ' for live _LOG* output. Guard with "= 0" not "NOT" — NOT is bitwise (gotcha #19), and a
 ' config-stored DEVELOPER_MODE=1 would make "IF NOT" wrongly keep the console.
 IF CFG.DEVELOPER_MODE% = 0 THEN _CONSOLE OFF
@@ -1086,6 +1086,7 @@ DO
     WS_tick ' a workspace's [START] runs once the new chrome has been laid out
     CAP_tick ' DRAW --capture, a few frames after startup
     ANN_tick ' annotate Redact/Callout modes (GUI/ANNOTATE)
+    SYMBOL_tick ' an original was changed: its instances follow (GUI/SYMBOL)
     CREC_tick ' canvas recording: a settled new history state becomes a frame (TOOLS/CANVAS-REC)
     TAKE_tick ' RECORD TAKE: a TEXTMODE layer's changed cells become an event (TOOLS/TAKE)
     PERF_stop PERF_POST_INPUT

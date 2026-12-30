@@ -787,6 +787,7 @@ SUB CMD_init ()
     CMD_register "Soundtrack... (animation: sounds that play with the frames; with sound already, on a new track)", "", CMD_CAT_EDIT, ANIM_ACT_SOUNDTRACK
     CMD_register "Remove Soundtrack (animation)", "", CMD_CAT_EDIT, ANIM_ACT_SOUND_REMOVE
     CMD_register "Full-Screen Preview (the frames playing)", "Num .", CMD_CAT_VIEW, ANIM_ACT_FULLSCREEN
+    CMD_register "Picture Full Screen (nothing else on the screen)", "", CMD_CAT_VIEW, ANIM_FS_ACT_PICTURE
     CMD_register "Modem Preview (the art coming in at a modem's speed: text art, RIP, sixel, teletext)", "Num .", CMD_CAT_VIEW, MODEM_ACT_SHOW
     CMD_register "Export Animated GIF... (the frames)", "", CMD_CAT_FILE, ANIM_ACT_EXPORT_GIF
     CMD_register "Animation Export Scale 1x / 2x / 4x", "", CMD_CAT_FILE, ANIM_ACT_EXPORT_SCALE
@@ -850,8 +851,8 @@ SUB CMD_init ()
     ' ========== ASSISTANTS ==========
     CMD_register "Constrain H/V", "Hold Shift", CMD_CAT_ASSIST, 1201
     CMD_register "Angle Snap", "Ctrl+Shift", CMD_CAT_ASSIST, 1202
-    CMD_register "Draw Square/Circle", "Hold Ctrl", CMD_CAT_ASSIST, 1203
-    CMD_register "Draw from Center", "Hold Shift (center)", CMD_CAT_ASSIST, 1204
+    CMD_register "Draw Square/Circle", "Hold Shift", CMD_CAT_ASSIST, 1203
+    CMD_register "Draw from Center", "Hold Ctrl", CMD_CAT_ASSIST, 1204
     CMD_register "Clone Mode (Move)", "Hold Alt", CMD_CAT_ASSIST, 1205
     CMD_register "Temp Color Picker", "Hold Alt", CMD_CAT_ASSIST, 1206
     
@@ -1372,42 +1373,15 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             GUI_NEEDS_REDRAW% = TRUE
         CASE 112                                                                         ' Marquee
             SOUND_play SND_SELECTION
+            ANN_REDACT_ARMED = FALSE ' (Redact picks this tool and arms itself after: M alone selects)
             KEYBOARD_tools "m"
         CASE 117                                                                         ' Magic Wand
             SOUND_play SND_SELECTION
             KEYBOARD_tools "w"
         CASE 113 : KEYBOARD_tools "v"                                                    ' Move
         CASE 114 : KEYBOARD_tools "t"                                                    ' Text
-        CASE 115                                                                         ' Text Tiny5
-            PREVIOUS_TOOL%   = CURRENT_TOOL%
-            CURRENT_TOOL%    = TOOL_TEXT
-            TEXT.USE_CUSTOM  = FALSE
-            TEXT.USE_TINY5   = TRUE
-            TEXT.CHAR_WIDTH  = 5
-            TEXT.LINE_HEIGHT = 6
-            TEXT_reset
-            GUI_NEEDS_REDRAW% = TRUE
-        CASE 116                                                                         ' Text Custom (Ctrl+T)
-            PREVIOUS_TOOL% = CURRENT_TOOL%
-            CURRENT_TOOL%  = TOOL_TEXT
-            TOOLS_reset_all FALSE
-            IF TEXT.CUSTOM_FONT_HANDLE > 0 THEN
-                TEXT.USE_CUSTOM = TRUE
-                TEXT.USE_TINY5  = FALSE
-                DIM tcft_old_font AS LONG
-                tcft_old_font& = _FONT
-                _FONT TEXT.CUSTOM_FONT_HANDLE
-                TEXT.CHAR_WIDTH  = _PRINTWIDTH("A")
-                TEXT.LINE_HEIGHT = _FONTHEIGHT + 2
-                _FONT tcft_old_font&
-            ELSE
-                TEXT.USE_CUSTOM  = FALSE
-                TEXT.USE_TINY5   = FALSE
-                TEXT.CHAR_WIDTH  = 8
-                TEXT.LINE_HEIGHT = 13
-            END IF
-            TEXT_reset
-            GUI_NEEDS_REDRAW% = TRUE
+        CASE 115: TEXT_use_tiny5                                                         ' Text, the tiny font (Shift+T)
+        CASE 116: TEXT_use_own ""                                                         ' Text, the font of your own (Ctrl+T)
         CASE 118                                                                         ' Eraser Tool
             PREVIOUS_TOOL% = CURRENT_TOOL%
             CURRENT_TOOL%  = TOOL_ERASER
@@ -1498,7 +1472,7 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             IF LAYER_COUNT% >= CFG.NUM_LAYERS% THEN
                 LAYERS_show_max_alert
             ELSEIF CURRENT_LAYER% > 0 THEN
-                ' Save workspace undo for the compound operation
+                HISTORY_begin_group ' (the hole and the new layer: one step back)
                 CLIPBOARD_cut
                 DIM ctnl_idx AS INTEGER
                 ctnl_idx% = LAYERS_new%
@@ -1514,6 +1488,7 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
                         INVALIDATE_layers
                     END IF
                 END IF
+                HISTORY_end_group
             END IF
         CASE 321                                                                         ' Copy to New Layer
             SOUND_play SND_CLIPBOARD
@@ -2002,6 +1977,8 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             ANIM_SND_action action_id%
         CASE 2539 ' ANIM > Full-Screen Preview (Num ., TOOLS/ANIM-FS)
             MODEM_preview ANIM_has_frames%
+        CASE ANIM_FS_ACT_PICTURE ' VIEW > PICTURE FULL SCREEN (TOOLS/ANIM-FS)
+            MODEM_preview -1
         CASE 4010 ' VIEW > MODEM PREVIEW (MODEM_ACT_SHOW, TOOLS/MODEM)
             MODEM_preview 0
         CASE 2532, 2533, 2534, 2535, 2536, 2537, 2538, 2599 ' ANIM > Export Animated GIF... / Export Scale / PNG Sequence... / Sprite Sheet... / APNG... / ANSIMATION... (TOOLS/ANIM-EXPORT)
@@ -3312,6 +3289,7 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             CLIPBOARD_paste pipX%, pipY%
             CLIPBOARD_IN_PLACE = 0
         CASE 313                     ' Fill with FG
+            IF CURRENT_TOOL% = TOOL_BEZIER _ANDALSO BEZIER.STATE <> BEZIER_STATE_IDLE THEN BEZIER_undo_step: EXIT SUB ' (a curve being made: its last point)
             IF RTCH_loop_back% THEN FRAME_IDLE% = FALSE: EXIT SUB ' (HEAL's outline: its last piece)
             SOUND_play SND_FILL
             IF CURRENT_LAYER% > 0 THEN
@@ -5787,7 +5765,7 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
                     SHELL _DONTWAIT "xdg-open " + CHR$(34) + manualPath$ + CHR$(34)
                 $END IF
             ELSE
-                ERR_info "Manual PDF not found. Run 'make manual' to generate DRAW-Manual.pdf"
+                LOSPEC_open_in_browser "https://github.com/grymmjack/DRAW/blob/main/docs/MANUAL.md" ' (no PDF beside DRAW)
             END IF
         CASE 1609 ' Pixel Art Analyzer
             MENUBAR_close_all
@@ -5796,9 +5774,9 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             WALK_flip
             PIXEL_ANALYZER_show
         CASE 1604 ' GitHub
-            SHELL "xdg-open https://github.com/grymmjack/DRAW &"
+            LOSPEC_open_in_browser "https://github.com/grymmjack/DRAW"
         CASE 1605 ' Issue tracker
-            SHELL "xdg-open https://github.com/grymmjack/DRAW/issues &"
+            LOSPEC_open_in_browser "https://github.com/grymmjack/DRAW/issues"
         CASE 1606 ' Credits
             POINTER_hide_for_dialog
             DIM creditsMsg AS STRING
@@ -6042,6 +6020,7 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             GUI_NEEDS_REDRAW% = TRUE
             FRAME_IDLE%       = FALSE
         CASE 8105                      ' / Toggle grid alignment mode (corner / center)
+            IF RTCH_cloning% THEN EXIT SUB ' (there / sets the source to 100%)
             IF GRID.ALIGN_MODE% = GRID_ALIGN_CORNER THEN
                 GRID.ALIGN_MODE% = GRID_ALIGN_CENTER
             ELSE

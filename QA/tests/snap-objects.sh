@@ -30,7 +30,7 @@ cat > "$VX/a.svg" <<'S'
 </svg>
 S
 draw_quit; draw_settle; rm -f "$VX_DUMP"
-DRAW_EXTRA_ARGS="--new vga --vector-svg $VX/a.svg"; draw_launch 15; DRAW_EXTRA_ARGS=""
+DRAW_EXTRA_ARGS="--new vga --new-set TRUE_PIXEL_SHAPE=0 --vector-svg $VX/a.svg"; draw_launch 15; DRAW_EXTRA_ARGS=""
 wait_for 1.5 "launched"; assert_no_crash; key ctrl+0; wait_for 0.6 "fit"; vx_settle
 
 info "--- 1: what is in reach ---"

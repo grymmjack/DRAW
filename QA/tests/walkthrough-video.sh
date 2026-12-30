@@ -42,6 +42,7 @@ wv_open; snap_region 0 0 "$VP_W" "$VP_H" "video-window"
 wv_x; short=$V_MS; (( long - short > 2000 )) && pass "SHORTEN: $long ms become $short" || fail "SHORTEN: $long ms, $short"
 aw_click STILL_2; wv_x; (( V_MS < short )) && pass "CUT OUT: $V_MS" || fail "CUT OUT: $V_MS, SHORTEN $short"
 aw_click STILL_0; wv_x; is "KEEP" "$V_MS" "$long"; aw_click STILL_1
+aw_click FADES_2; is "FADES: at cuts too" "$(aw_v FADES)" 2; wv_x; is "it is as long as before" "$V_MS" "$short"; aw_click FADES_0
 info "$(aw_s 1) / $(aw_s 2)"
 size() { awk '{print $1, $3 + 0}' <<< "$(aw_s 1)"; }
 aw_click SIZE_2; full="$(size)"; aw_click SIZE_3; sharp="$(size)"; info "SHARP: $sharp"; read -r w h <<< "$sharp"; read -r fw fh <<< "$full"

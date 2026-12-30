@@ -23,14 +23,17 @@ only remembers *which* workspace you were in, so it reopens there.
 
 ### Built-in workspaces
 
+The workspaces that come with DRAW fit their panels to your window: below 900 pixels of height every panel has its automatic size, below 1200 the toolbox is smaller than on a big screen. A size you set yourself (right-click a panel, **Scale**) stays as you set it.
+
 | Workspace | What it is |
 | --- | --- |
-| **Default** | The stock layout DRAW starts in (file `default-2.workspace`, once called Default 2): the workflow buttons, a 4-column toolbox (with MyPaint, Capture Screen, New from AI and Anti-Aliasing buttons; every built-in workspace but Annotate has these buttons, in this order), organizer and Drawer on the left with the edit bar beside them; Layers and the advanced bar on the right; Tool Options and the Text Bar on top. **Leave Workspace** comes back here. |
+| **Default** | The stock layout DRAW starts in (file `default-2.workspace`, once called Default 2): the workflow buttons, a 4-column toolbox (with MyPaint, Capture Screen, New from AI and Anti-Aliasing buttons; every built-in workspace but Annotate has these buttons, in this order; below them the eight retouch tools), organizer and Drawer on the left with the edit bar beside them; Layers and the advanced bar on the right; Tool Options and the Text Bar on top. **Leave Workspace** comes back here. |
 | *(plain Default)* | The no-overlay base every workspace builds on (`BASED_ON=default`), not listed. `WORKSPACE_HOME=default` in `DRAW.cfg` lists it as **Default** again and makes it home (the workspace above is then **Default 2**). Moving or resizing panels in it starts a workspace of your own (see below). |
 | **Simple** | Everyday drawing: the toolbox in 2 columns, File / Edit / View / Help menus, no advanced bar or power panels. |
 | **Animate** | Frame-by-frame animation: the lightbox (strip, transport bar, the frames before and after side by side) with onion skin and the frame grid, and the Animation panel; the character map, 3D color space and browser are put away. On a picture without frames, `Num +` makes frames and the lightbox opens on them. |
 | **Sprite** | One sprite or a short loop: the Preview (showing the current frame), the Animation panel, the Drawer and Swatches; the frame grid on, no lightbox or onion skin; the Brush; no EFFECTS / AUDIO menus. |
 | **Scene** | A scene of clips and layers: Big Frame + X-sheet (the lightbox as one large pane, the X-sheet under it), the Animation panel, the Drawer and the layers; onion skin off; the Move tool; every menu. |
+| **TEXTMODE** | Text art: the TEXTMODE panel, the character map, Layers and the Preview, with the Text Bar on top. |
 | **RIP** | RIPscrip pictures for a BBS: RIP Button, RIP Region and RIP Select in the toolbox, the RIP panel open. |
 | **Teletext** | Teletext pages: Sixel Pencil, Show Codes and Place Code in the toolbox, the TELETEXT panel open. |
 | **3D** | 3D layers: Rotate, Scale, Orbit Camera and Add Light in the toolbox, the 3D panel open. |
@@ -77,8 +80,8 @@ that session. To make them part of the workspace, save the layout (below).
 ![Workflow buttons](images/ch22-workflow-buttons.png)
 
 The workflow buttons are a panel of their own, docked above the toolbox at its
-width. It has one button per workspace - by default **SPRITE**, **ANIMATE**,
-**SCENE** and **ANNOTATE**. Click one to switch to that workspace; it lights
+width. It has one button per workspace - in the Default workspace **DEFAULT**,
+**ANIMATE**, **TABLET**, **DPAINT**, **PHOTOSHOP** and **VH**. Click one to switch to that workspace; it lights
 while you are in it. Click the lit one again to go back to Default.
 
 Like any panel you can drag it by its handle to another column or edge, float
@@ -96,9 +99,9 @@ Right-click a button to change the buttons:
   (right-click between the buttons).
 
 The command palette has **Workflow Button 1** to **8** (type `workflow button 2`).
-The buttons are the same in every workspace: they are saved
-in `DRAW.cfg` as `WORKFLOW_BUTTONS=sprite,animate,scene,annotate` (and
-`WORKFLOW_BAR=1` or `0`). A button's label is the workspace's `SHORT=` name, or
+Each workspace has its own buttons: they are saved in its file as
+`WORKFLOW_BUTTONS=default-2,animate,tablet` (and `WORKFLOW_BAR=1` or `0`);
+the same keys in `DRAW.cfg` are for the plain Default. A button's label is the workspace's `SHORT=` name, or
 its name when it has none.
 
 ### Arranging and saving a layout
@@ -117,7 +120,7 @@ The pointer turns into a ↔ arrow over the edge. The panel snaps as you drag:
 
 When you let go, the new size is saved:
 - **In a workspace:** into that workspace. A built-in gets your own copy, which **RESET** in the configurator removes.
-- **In Default:** DRAW switches to the **Current** workspace and keeps it there (see [The Current workspace](#the-current-workspace)). Default itself keeps the stock layout.
+  That goes for **Default** too: it is a workspace like the others (see [Getting the stock layout back](#getting-the-stock-layout-back)).
 
 Everything in the toolbox column follows its width:
 - **Toolbox buttons:** more columns are added when the buttons don't fit the window height. A 1-column toolbox of 28 tools in a short window becomes 2 columns.
@@ -151,7 +154,7 @@ Pressure and Browser windows.
 | **Drag a tab strip past its tabs** | Moves the whole group (every tab) |
 | **Click the chevron**, or **double-click a title** | Collapses the slot to its title strip; its height goes to the others |
 | **Click a collapsed title** | Opens it again (click one of its tabs to open on that tab) |
-| **Double-click a floating panel's title** | Docks it back where it was |
+| **Double-click a floating panel's title** | Docks it back where it was (the panels of the dock; Swatches and other plain floating windows stay) |
 | **Drag a floating panel's right or bottom edge, or its corner** | Resizes it; a bar adds icon columns as it gets wider |
 | **Right-click a handle** | Move to Left Edge / Move to Right Edge, Dock Along the Top / Bottom, Collapse to Title / Expand, Float / Dock Back, Reset Arrangement, and Scale (Auto or 1×–8×) on the Animation, Color Mixer, color picker, 3D Color Space, Pen Control, Swatches and Text Bar panels; **Close** on every panel but the Text Bar |
 | **Click a panel's [x]** | Closes it: a floating panel has one at the right end of its title bar or grip, a tabbed or collapsed slot at the end of its title strip (it closes the tab showing). It turns red under the pointer, like the Color Mixer's. **View → Panels** brings any panel back (Organizer and Drawer are there for that too) |
@@ -228,42 +231,28 @@ toolbox's column last) so the canvas keeps some room. Nothing is changed in
 your arrangement; widen the window and they come back.
 
 **Reset Arrangement** (right-click any handle) returns to the classic layout,
-where each panel's side follows View → Layout and `Ctrl+Shift+Click`.
+with each panel docked on its own usual side.
 
 Arrangements save like widths: into the active workspace (a built-in gets your
-copy). **Default always keeps the stock layout**: the first time you move, dock,
-float or resize a panel there, DRAW keeps the layout in the **Current** workspace
-and switches to it - nothing to name (see
-[The Current workspace](#the-current-workspace)). Switching tabs or collapsing a
-slot in Default is not saved.
-Set `STOCK_DEFAULT_LAYOUT=0` in `DRAW.cfg` to have Default keep your changes
-(`DOCK_*` keys) instead. In a workspace file arrangements are the `[DOCK]` and
-`[FLOAT]` sections (see [Workspace files](#workspace-files)).
+copy). In a workspace file they are the `[DOCK]` and `[FLOAT]` sections (see
+[Workspace files](#workspace-files)).
 
-### The Current workspace
+### Getting the stock layout back
 
-**Current** is always listed right under **Default** in **View → Workspace ▸**
-and the switcher. It is where changes made in Default go: move, dock, float or
-resize a panel, change a column count or customize the toolbars while in Default,
-and DRAW switches to Current with the change in it. Default itself never changes,
-so you can always go back to the stock layout and return to Current later. Once
-you are in Current, every change is saved into it straight away
-(`current.workspace` in your workspaces folder).
+**Default** is a workspace too: move, dock, float or resize a panel in it, or
+customize its toolbars, and your own copy of Default keeps the change. To go
+back to how DRAW came: **View → Workspace → Configure Workspaces…**, pick
+**DEFAULT**, press **AS SHIPPED**.
 
-**On exit**, if Current is the workspace you are in and it changed during the
-session, DRAW offers to keep it under a name (SAVE YOUR WORKSPACE):
+To keep Default as it is, make a workspace of your own first: **View → Workspace →
+Save Current Layout As…**. Your changes then go into that one.
 
-- **SAVE** keeps it under the **NAME** you type, then DRAW quits. If the name is
-  taken by one of yours, SAVE asks you to press it again to replace it.
-- **DON'T SAVE** quits. Current is kept either way.
-- **BACK TO DRAW** (or `Esc`): DRAW does not quit.
-- **DRAW STARTS IN IT FROM NOW ON** (ticked): the saved workspace is the one DRAW
-  opens with. Without it, DRAW starts in Current, as you left it.
-- **DON'T ASK ME AGAIN** turns the question off (`WORKSPACE_SAVE_PROMPT=0` in
-  `DRAW.cfg`).
-
-You can switch to any workspace and come back to yours later. "Current" and
-"Default" are reserved names.
+**Current** in the workspace list is for the plain Default
+(`WORKSPACE_HOME=default` in `DRAW.cfg`). That one always keeps the stock layout:
+a change made in it goes into Current, DRAW switches there, and on exit it offers
+to keep Current under a name (`WORKSPACE_SAVE_PROMPT=0` turns the question off,
+`STOCK_DEFAULT_LAYOUT=0` lets the plain Default keep your changes itself).
+"Current" and "Default" are reserved names.
 
 **A workspace remembers its whole layout.** Inside a workspace, everything you
 change about the panels is saved into that workspace straight away, whether
@@ -324,8 +313,8 @@ buttons and menus exist, the keys, and the starting options.
   are changes: SAVE, DON'T SAVE or STAY HERE.
 
 Editing a built-in and saving makes **your own copy** in your workspaces
-folder. It wins over the built-in until you press AS SHIPPED. Default is not editable,
-since it means "no overlay": DUPLICATE it to start one of your own.
+folder. It wins over the built-in until you press AS SHIPPED. The plain Default
+is not editable, since it means "no overlay": DUPLICATE it to start one of your own.
 
 ### Customizing toolbars
 
@@ -384,12 +373,11 @@ Toolbars is showing, the toolbox and bars don't run anything when clicked:
 Close the window and the buttons work normally again.
 
 **Changes are saved into a workspace**, never into `DRAW.cfg`:
-- In a workspace, every change is saved into it at once. A built-in workspace
-  gets your own copy. The window shows **SAVES TO:** and the workspace name.
-- In Default, the first change goes into the **Current** workspace (Default plus
-  your layout and the change), which DRAW switches to - nothing to name.
+- Every change is saved at once into the workspace you are in, **Default** too. A
+  built-in workspace gets your own copy. The window shows **SAVES TO:** and the workspace name.
 
-Switching back to Default puts the stock toolbox and bars back.
+**AS SHIPPED** in **Configure Workspaces…** puts a built-in workspace's own
+toolbox and bars back.
 
 **The same buttons in every workspace.** View → Workspace → **Same Buttons in
 Every Workspace** (also in the command palette) takes the toolbox, edit bar,
@@ -403,7 +391,7 @@ workspace. Turn it off and each workspace shows its own buttons again. The
 shared lists stay in `DRAW.cfg` for next time, but turning it back on takes
 the buttons on screen at that moment.
 
-A workspace built around special buttons can opt out: View → **Keep This
+A workspace built around special buttons can opt out: View → Workspace → **Keep This
 Workspace's Own Buttons** (a checkmark; it saves `OWN_BUTTONS=TRUE` into the
 workspace's `[TOOLBOX]`). It then shows its own buttons (or the stock ones if
 it names none) while every other workspace shows the shared set, and
@@ -515,7 +503,7 @@ with each side from the `*_DOCK` keys.
 | `[CHROME]` docks | `TOOLBOX_DOCK` `LAYER_PANEL_DOCK` `EDIT_BAR_DOCK` `ADVANCED_BAR_DOCK` `CHARMAP_DOCK` |
 | `[DOCK]` / `[FLOAT]` panels | `toolbox organizer drawer layers editbar advbar charmap preview colormixer advcolorpicker colorspace3d pen browser` |
 | Toolbox buttons | `move hand zoom crop marquee marquee-free marquee-poly marquee-ellipse wand picker text eraser dot brush spray fill line polygon polygon-filled save bezier rect rect-filled export-sel smart-shapes ellipse ellipse-filled open` |
-| Menu roots | `FILE EDIT VIEW SELECT TOOLS BRUSH LAYER PALETTE IMAGE EFFECTS AI HELP AUDIO` |
+| Menu roots | `FILE EDIT VIEW SELECT TOOLS BRUSH LAYER PALETTE IMAGE EFFECTS VECT AI ANIM HELP AUDIO` |
 | Edit bar | `undo redo cut copy copy-merged paste paste-in-place cut-to-layer copy-to-layer clear fill-fg fill-bg stroke flip-h flip-v scale-down scale-up rotate-cw rotate-ccw smart-guides smart-guides-snap edge-mode flip-canvas-h flip-canvas-v` |
 | Advanced bar | `preview edit-bar char-map char-grid char-grid-snap tile-mode grid-cell-fill grid-brush-size fill-adjust brush-edges angle-snap grayscale ref-on ref-load ref-clear ref-adjust align-left align-center align-right align-top align-middle align-bottom distribute-h distribute-v` |
 | Organizer | `color-mixer canvas-ops brush-size pattern-mode palette-ops transform-ops gradient-mode symmetry grid grid-snap color-mode` |
@@ -564,7 +552,7 @@ changes, it is set aside in DRAW's cache (no "discard changes?" question), and
 | `A` | **Arrow**: a line with an arrowhead that stays on for every line until you pick another tool. `S` / `E` while dragging change the caps. |
 | `T` | Text |
 | `H` | **Highlighter**: a yellow brush on a "Highlight" layer at 45% opacity (created the first time), so it shows on light and dark art alike |
-| `X` | **Redact**: drag a box; it is pixelated as soon as you let go. One undo step per box. |
+| `X` | **Redact**: drag a box; it is pixelated as soon as you let go, in blocks too large to read. One undo step per box. |
 | `N` / `Shift+N` | **Numbered callout**: each click places a filled circle with the next number, in the FG color. `Shift+N` restarts at 1. |
 | `C` | Crop (to the selection, or interactive) |
 | `V` | Move |
@@ -572,7 +560,7 @@ changes, it is set aside in DRAW's cache (no "discard changes?" question), and
 | `Ctrl+S` | **Quick save** a PNG to the screenshots folder, no dialog. The first save is named `DRAW-YYYYMMDD-HHMMSS.png`; later saves overwrite it. |
 | `Ctrl+Enter` | **Done**: quick save + copy to the clipboard + go back to the document and workspace you had before the capture. When DRAW was started by `DRAW --capture`, Done **closes DRAW** instead (Shottr-style) |
 
-These tools are also under **Tools → Annotate** and in the command palette
+These tools are also under **Tools → Annotate (WIP)** and in the command palette
 (`Annotate:`), so they work in any workspace.
 
 ### Capture settings (Settings → General → Screen Capture)

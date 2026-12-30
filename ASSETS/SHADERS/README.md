@@ -3,8 +3,8 @@
 A shader is a small GLSL program that the graphics card runs once for every pixel. DRAW uses fragment
 shaders (GLSL 1.20) in two places:
 
-    a shader layer    Layer > NEW SHADER LAYER: the shader draws the layer
-    a live effect     Effects > ADD LIVE EFFECT...: the shader changes a layer's picture
+    a shader layer    LAYER > NEW LAYER OF KIND > NEW SHADER LAYER: the shader draws the layer
+    a live effect     EFFECTS > LIVE EFFECTS...: the shader changes a layer's picture
 
 The full GLSL language, function by function:
 
@@ -36,6 +36,10 @@ The full GLSL language, function by function:
     sampler2D                  another layer. For MAP, "uniform int MAPSet;" is 1 when one is picked
 
 `label=` is its name, `title=` its tooltip.
+
+The AA checkbox (soft edges) is DRAW's own: it draws the shader at sixteen places in each pixel. A line
+`//$ANTIALIAS OFF` in the file takes the checkbox away (blurs, pixel effects). `//$ANTIALIAS OWN` keeps it, and
+the shader makes the soft edges itself: `DRAW_AA` is 1 while the box is on.
 
 ## What DRAW gives every shader
 

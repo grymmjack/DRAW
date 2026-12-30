@@ -1,7 +1,7 @@
 # Tool Options bar — draft plan (2026-11-19)
 
 Rick: "we can save some more room having options for each tool like photoshop - a context
-sensitive bar". Draft for review; nothing is built yet beyond the rename.
+sensitive bar". Status: **built** (see Status below); this was the draft.
 
 ## The idea
 

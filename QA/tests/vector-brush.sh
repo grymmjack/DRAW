@@ -22,7 +22,7 @@ nn() { vx_objs; }
 count() { k a; c $2 $3; grep -c "^VECN $1 " "$VX_DUMP"; }
 wave() { awk -v y=$1 'BEGIN{for (x = 20; x <= 220; x += 4) printf "%d,%d ", x, y + 25 * sin(x / 16)}'; }
 draw_quit; draw_settle; rm -f "$VX_DUMP"
-DRAW_EXTRA_ARGS="--new vga --vector-svg $VX/a.svg"; draw_launch 15; DRAW_EXTRA_ARGS=""
+DRAW_EXTRA_ARGS="--new vga --new-set TRUE_PIXEL_SHAPE=0 --vector-svg $VX/a.svg"; draw_launch 15; DRAW_EXTRA_ARGS=""
 wait_for 1.5 "launched"; key ctrl+0; wait_for 0.6 "fit"; vx_settle
 chip 4; right_click $CHX $CHY; wait_for 0.5 "BG"; vx_settle
 k b; grep -q '^SELBARC 238 ' "$VX_DUMP" && pass "the bar has SMOOTHING" || fail "no SMOOTHING on the bar"

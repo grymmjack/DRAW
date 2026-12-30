@@ -49,6 +49,7 @@ SUB CREC_clear_frames ()
     REDIM CREC_FD(1 TO 1) AS STRING, CREC_LB(1 TO 1) AS STRING
     CREC.pending = TRUE: CREC.pendingT = TIMER(.001) ' the picture as it is now is the new frame 1
     CREC.prevCur = HISTORY.current: CREC.prevCnt = HISTORY.count: CREC.prevTxt = TEXT_UNDO_SEQ: CREC.prevRen = CLAY_RENDERS
+    CREC_IN = 0: CREC_OUT = 0
 END SUB
 
 ''
@@ -91,7 +92,7 @@ SUB CREC_trim_before (f AS LONG)
         CREC_FD(j) = CREC_FD(i): CREC_LB(j) = CREC_LB(i)
     NEXT i
     FOR i = j + 1 TO CREC.n: CREC_FD(i) = "": CREC_LB(i) = "": NEXT i
-    CREC.n = j
+    CREC.n = j: CREC_IN = 0: CREC_OUT = 0
     CREC.thinned = 0 ' (the merged frames were the oldest: gone with them)
     nb = 0
     FOR i = 1 TO CREC.n: nb = nb + LEN(CREC_FD(i)): NEXT i
@@ -322,6 +323,7 @@ SUB CREC_thin ()
         _LOGINFO "CREC_thin: merged" + STR$(merged) + " frame pairs -" + STR$(CREC.n) + " frames," + STR$(CREC.bytes \ 1024) + " KB"
         IF merged = 0 THEN EXIT FOR
     NEXT pass
+    CREC_IN = 0: CREC_OUT = 0 ' (the frames have other numbers now)
 END SUB
 
 ' -----------------------------------------------------------------------------
@@ -522,6 +524,91 @@ END FUNCTION
 ' -----------------------------------------------------------------------------
 
 ''
+' The part that is exported and played: frames a to b.
+SUB CREC_range (a AS LONG, b AS LONG)
+    a = _MAX(1, _MIN(CREC_IN, CREC.n))
+    b = CREC.n: IF CREC_OUT > 0 THEN b = _MAX(a, _MIN(CREC_OUT, CREC.n))
+END SUB
+
+FUNCTION CREC_part_n& () ' how many frames that is
+    DIM a AS LONG, b AS LONG
+    CREC_range a, b
+    CREC_part_n& = b - a + 1
+END FUNCTION
+
+''
+' Is frame f, in a part that begins at a, a whole picture (its first one, or another canvas size)?
+FUNCTION CREC_is_whole% (f AS LONG, a AS LONG)
+    IF f = a THEN CREC_is_whole% = TRUE: EXIT FUNCTION
+    CREC_is_whole% = (CREC_CW(f) <> CREC_CW(f - 1) _ORELSE CREC_CH(f) <> CREC_CH(f - 1))
+END FUNCTION
+
+' ----- the video: TOOLS/WALK-VIDEO writes it (ffmpeg, or the system's encoder), its pictures come from here -----
+
+''
+' Starts path (.mp4 / .webm); WLV_step does the work, WLV.state says how it stands, WLV.bad what went wrong.
+' The last frame shows CREC_LOOP_HOLD s, as in the other files.
+FUNCTION CREC_video_start% (path AS STRING, fps AS INTEGER, sc AS INTEGER)
+    DIM a AS LONG, b AS LONG, f AS LONG, mw AS LONG, mh AS LONG, x AS LONG, y AS LONG, od AS LONG, ck AS LONG
+    WLV_free
+    CREC_range a, b
+    FOR f = a TO b: mw = _MAX(mw, CREC_CW(f) * sc): mh = _MAX(mh, CREC_CH(f) * sc): NEXT f
+    WLV.src = 1: WLV.trying = 0: WLV.bytes = 0: WLV.path = path: WLV.q = 2: WLV.enc = 0: WLV.bad = "": WLV.state = -1
+    WLV.fmt = _IIF(LCASE$(RIGHT$(path, 5)) = ".webm", WLV_WEBM, WLV_MP4)
+    WLV.how = WLV_maker%(WLV.fmt)
+    IF WLV.how = 0 THEN WLV.bad = _IIF(WLV.fmt = WLV_WEBM, "A .webm", "A video") + " needs ffmpeg, which is not here.": EXIT FUNCTION
+    WLV.w = mw + mw MOD 2: WLV.h = mh + mh MOD 2 ' (H.264 wants even)
+    IF WLV.w > CREC_VID_MAX _ORELSE WLV.h > CREC_VID_MAX THEN WLV.bad = "Too large for a video at" + STR$(sc) + "x: " + _TOSTR$(mw) + " x " + _TOSTR$(mh) + ".": EXIT FUNCTION
+    CREC_VID_DUP = _MAX(1, -INT(-10 / _MAX(1, fps))) ' (players stumble over 1 picture a second: each is shown twice, three times ...)
+    WLV.fps = fps * CREC_VID_DUP
+    WLV.n = (b - a) * CREC_VID_DUP + CREC_LOOP_HOLD * WLV.fps: WLV.whole = WLV.n
+    CREC_VID_A = a: CREC_VID_B = b: CREC_VID_SC = sc: CREC_VID_F = 0
+    WLV.img = _NEWIMAGE(WLV.w, WLV.h, 32): CREC_VID_CK = _NEWIMAGE(WLV.w, WLV.h, 32)
+    IF WLV.img >= -1 _ORELSE CREC_VID_CK >= -1 THEN WLV.bad = "There is not enough memory for the pictures.": EXIT FUNCTION
+    ' a video has no transparency: the checkers show, as in the viewer
+    ck = _MAX(8, WLV.h \ 45): od = _DEST: _DEST CREC_VID_CK: CLS , _RGB32(204, 204, 204)
+    FOR y = 0 TO WLV.h \ ck
+        FOR x = 1 - y MOD 2 TO WLV.w \ ck STEP 2: LINE (x * ck, y * ck)-(x * ck + ck - 1, y * ck + ck - 1), _RGB32(153, 153, 153), BF: NEXT x
+    NEXT y
+    _DEST od
+    WLV.part = LEFT$(path, LEN(path) - LEN(WLV_ext$(WLV.fmt)) - 1) + ".part." + WLV_ext$(WLV.fmt)
+    CREC_video_start% = WLV_begin%
+END FUNCTION
+
+''
+' Picture k of the video into WLV.img.
+SUB CREC_video_pic (k AS LONG)
+    DIM f AS LONG, w AS LONG, h AS LONG, od AS LONG
+    f = _MIN(CREC_VID_B, CREC_VID_A + k \ CREC_VID_DUP)
+    IF f = CREC_VID_F THEN EXIT SUB
+    IF f < CREC_VID_F THEN SAFE_FREEIMAGE CREC_VID_IMG: CREC_VID_IMG = 0: CREC_VID_F = 0 ' (another encoder begins again)
+    DO WHILE CREC_VID_F < f: CREC_VID_F = CREC_VID_F + 1: CREC_step CREC_VID_IMG, CREC_VID_F: LOOP
+    w = CREC_CW(f) * CREC_VID_SC: h = CREC_CH(f) * CREC_VID_SC
+    IF w + 1 = WLV.w THEN w = WLV.w ' (the one row that makes it even is no black line)
+    IF h + 1 = WLV.h THEN h = WLV.h
+    od = _DEST: _DEST WLV.img: CLS , _RGB32(0, 0, 0): _DEST od
+    _PUTIMAGE (0, 0)-(w - 1, h - 1), CREC_VID_CK, WLV.img, (0, 0)-(w - 1, h - 1)
+    IF w MOD CREC_VID_SC <> 0 _ORELSE h MOD CREC_VID_SC <> 0 THEN _PUTIMAGE (0, 0)-(w - 1, h - 1), CREC_VID_IMG, WLV.img
+    _PUTIMAGE (0, 0)-(CREC_CW(f) * CREC_VID_SC - 1, CREC_CH(f) * CREC_VID_SC - 1), CREC_VID_IMG, WLV.img
+END SUB
+
+SUB CREC_video_free ()
+    SAFE_FREEIMAGE CREC_VID_IMG: SAFE_FREEIMAGE CREC_VID_CK: CREC_VID_IMG = 0: CREC_VID_CK = 0: CREC_VID_F = 0
+END SUB
+
+''
+' The whole video at once (the command line). TRUE on success, else CYCX_LAST_ERROR$.
+FUNCTION CREC_export_video% (path AS STRING, fps AS INTEGER, sc AS INTEGER)
+    CYCX_LAST_ERROR$ = ""
+    IF CREC.n < 1 THEN CYCX_LAST_ERROR$ = "nothing is recorded": EXIT FUNCTION
+    IF CREC_video_start%(path, fps, sc) THEN
+        DO WHILE WLV.state = 1: WLV_step 200: _DELAY .002: LOOP
+    END IF
+    IF WLV.state = 2 THEN CREC_export_video% = TRUE ELSE CYCX_LAST_ERROR$ = WLV.bad
+    WLV_free
+END FUNCTION
+
+''
 ' img scaled sc x, nearest (a new image; sc = 1 copies).
 FUNCTION CREC_scaled& (img AS LONG, sc AS INTEGER)
     DIM r AS LONG, od AS LONG
@@ -538,21 +625,22 @@ END FUNCTION
 ' replacing what was there), fps frames a second, the last held 2 s, played once.
 ' Scaled sc x. TRUE on success, else CYCX_LAST_ERROR$.
 FUNCTION CREC_export_apng% (path AS STRING, fps AS INTEGER, sc AS INTEGER, plays AS LONG)
-    DIM f AS LONG, mw AS LONG, mh AS LONG, sq AS LONG, ff AS INTEGER, img AS LONG, sImg AS LONG, full AS LONG
+    DIM p1 AS LONG, p2 AS LONG, pic AS LONG, f AS LONG, mw AS LONG, mh AS LONG, sq AS LONG, ff AS INTEGER, img AS LONG, sImg AS LONG, full AS LONG
     DIM fc AS STRING, z AS STRING, piece AS STRING, x AS LONG, y AS LONG, od AS LONG, m AS _MEM, raw AS STRING, row AS STRING, j AS LONG
     CREC_export_apng% = FALSE
     CYCX_LAST_ERROR$ = ""
     IF CREC.n < 1 THEN CYCX_LAST_ERROR$ = "nothing is recorded": EXIT FUNCTION
-    FOR f = 1 TO CREC.n: mw = _MAX(mw, CREC_CW(f)): mh = _MAX(mh, CREC_CH(f)): NEXT f
+    CREC_range p1, p2
+    FOR f = p1 TO p2: mw = _MAX(mw, CREC_CW(f)): mh = _MAX(mh, CREC_CH(f)): NEXT f
     IF _FILEEXISTS(path) THEN KILL path
     ff = FREEFILE
     OPEN path FOR BINARY AS #ff
     piece = CHR$(137) + "PNG" + CHR$(13) + CHR$(10) + CHR$(26) + CHR$(10)
     piece = piece + PNG_make_chunk$("IHDR", PNG_uint32_be$(mw * sc) + PNG_uint32_be$(mh * sc) + CHR$(8) + CHR$(6) + CHR$(0) + CHR$(0) + CHR$(0))
-    piece = piece + PNG_make_chunk$("acTL", PNG_uint32_be$(CREC.n) + PNG_uint32_be$(plays)) ' (plays: 0 = forever)
+    piece = piece + PNG_make_chunk$("acTL", PNG_uint32_be$(p2 - p1 + 1) + PNG_uint32_be$(plays)) ' (plays: 0 = forever)
     PUT #ff, , piece
-    FOR f = 1 TO CREC.n
-        IF f = 1 _ORELSE CREC_CW(f) <> CREC_CW(f - 1) _ORELSE CREC_CH(f) <> CREC_CH(f - 1) THEN
+    FOR f = p1 TO p2
+        IF CREC_is_whole%(f, p1) THEN
             ' a whole frame: the APNG canvas (the largest size), this one at the top left
             full = _NEWIMAGE(mw, mh, 32)
             od = _DEST: _DEST full: CLS , _RGBA32(0, 0, 0, 0): _DEST od
@@ -561,8 +649,13 @@ FUNCTION CREC_export_apng% (path AS STRING, fps AS INTEGER, sc AS INTEGER, plays
             img = _NEWIMAGE(CREC_FW(f), CREC_FH(f), 32): full = 0
             x = CREC_FX(f): y = CREC_FY(f)
         END IF
-        raw = _INFLATE$(CREC_FD(f), CREC_FW(f) * CREC_FH(f) * 4)
-        IF LEN(raw) = CREC_FW(f) * CREC_FH(f) * 4 THEN
+        IF f = p1 _ANDALSO p1 > 1 THEN ' (trimmed: what all the frames before it made)
+            FOR j = 1 TO p1: CREC_step pic, j: NEXT j
+            _DONTBLEND pic: _PUTIMAGE (0, 0), pic, full: SAFE_FREEIMAGE pic: raw = ""
+        ELSE
+            raw = _INFLATE$(CREC_FD(f), CREC_FW(f) * CREC_FH(f) * 4)
+        END IF
+        IF LEN(raw) > 0 _ANDALSO LEN(raw) = CREC_FW(f) * CREC_FH(f) * 4 THEN
             m = _MEMIMAGE(img): row = SPACE$(CREC_FW(f) * 4)
             FOR j = 0 TO CREC_FH(f) - 1
                 row = MID$(raw, j * CREC_FW(f) * 4 + 1, CREC_FW(f) * 4)
@@ -574,10 +667,10 @@ FUNCTION CREC_export_apng% (path AS STRING, fps AS INTEGER, sc AS INTEGER, plays
         z = ANIM_png_zdata$(img)
         ' frame control: rect, delay 1 / fps (the last: 2 s), dispose none, blend source
         fc = PNG_uint32_be$(sq) + PNG_uint32_be$(_WIDTH(img)) + PNG_uint32_be$(_HEIGHT(img)) + PNG_uint32_be$(x * sc) + PNG_uint32_be$(y * sc)
-        IF f = CREC.n THEN fc = fc + ANIM_be16$(2) + ANIM_be16$(1) ELSE fc = fc + ANIM_be16$(1) + ANIM_be16$(fps)
+        IF f = p2 THEN fc = fc + ANIM_be16$(2) + ANIM_be16$(1) ELSE fc = fc + ANIM_be16$(1) + ANIM_be16$(fps)
         fc = fc + CHR$(0) + CHR$(0)
         piece = PNG_make_chunk$("fcTL", fc): sq = sq + 1
-        IF f = 1 THEN
+        IF f = p1 THEN
             piece = piece + PNG_make_chunk$("IDAT", z)
         ELSE
             piece = piece + PNG_make_chunk$("fdAT", PNG_uint32_be$(sq) + z): sq = sq + 1
@@ -589,7 +682,7 @@ FUNCTION CREC_export_apng% (path AS STRING, fps AS INTEGER, sc AS INTEGER, plays
     PUT #ff, , piece
     CLOSE #ff
     IF _FILEEXISTS(path) = 0 THEN CYCX_LAST_ERROR$ = "could not write " + path: EXIT FUNCTION
-    _LOGINFO "CREC_export_apng: " + path + " -" + STR$(CREC.n) + " frames at" + STR$(fps) + " fps"
+    _LOGINFO "CREC_export_apng: " + path + " -" + STR$(p2 - p1 + 1) + " frames at" + STR$(fps) + " fps"
     CREC_export_apng% = TRUE
 END FUNCTION
 
@@ -636,24 +729,28 @@ END FUNCTION
 ' sc x. TRUE on success, else CYCX_LAST_ERROR$.
 FUNCTION CREC_export_gif% (path AS STRING, fps AS INTEGER, sc AS INTEGER, plays AS LONG)
     DIM hist(0 TO 32767) AS LONG, sR(0 TO 32767) AS DOUBLE, sG(0 TO 32767) AS DOUBLE, sB(0 TO 32767) AS DOUBLE, mcMap(0 TO 32767) AS INTEGER
-    DIM f AS LONG, mw AS LONG, mh AS LONG, img AS LONG, m AS _MEM, j AS LONG, i AS LONG, v AS _UNSIGNED LONG, b AS LONG
+    DIM p1 AS LONG, p2 AS LONG, y1 AS LONG, y2 AS LONG, x1 AS LONG, x2 AS LONG, f AS LONG, mw AS LONG, mh AS LONG, img AS LONG, m AS _MEM, j AS LONG, i AS LONG, v AS _UNSIGNED LONG, b AS LONG
     DIM hasT AS INTEGER, exact AS INTEGER, nCol AS INTEGER, transIdx AS INTEGER, bits AS INTEGER, minCode AS INTEGER, e AS INTEGER
     DIM gct AS STRING, piece AS STRING, ff AS INTEGER, cs AS LONG, whole AS INTEGER, x AS LONG, y AS LONG, w AS LONG, h AS LONG
     CREC_export_gif% = FALSE
     CYCX_LAST_ERROR$ = ""
     IF CREC.n < 1 THEN CYCX_LAST_ERROR$ = "nothing is recorded": EXIT FUNCTION
-    FOR f = 1 TO CREC.n: mw = _MAX(mw, CREC_CW(f)): mh = _MAX(mh, CREC_CH(f)): NEXT f
+    CREC_range p1, p2
+    FOR f = p1 TO p2: mw = _MAX(mw, CREC_CW(f)): mh = _MAX(mh, CREC_CH(f)): NEXT f
     IF mw * sc > 65535 _ORELSE mh * sc > 65535 THEN CYCX_LAST_ERROR$ = "too large for GIF at" + STR$(sc) + "x": EXIT FUNCTION
 
     ' -- the colours: every pixel ever shown is in some frame's rect --
     ANIM_GH_clear
     exact = TRUE
     img = 0
-    FOR f = 1 TO CREC.n
+    FOR f = 1 TO p2
         CREC_step img, f
+        x1 = CREC_FX(f): x2 = x1 + CREC_FW(f) - 1: y1 = CREC_FY(f): y2 = y1 + CREC_FH(f) - 1
+        IF f = p1 THEN x1 = 0: x2 = _WIDTH(img) - 1: y1 = 0: y2 = _HEIGHT(img) - 1 ' (trimmed: all that shows as it starts)
+        IF f < p1 THEN y2 = y1 - 1
         m = _MEMIMAGE(img)
-        FOR j = CREC_FY(f) TO CREC_FY(f) + CREC_FH(f) - 1
-            FOR i = CREC_FX(f) TO CREC_FX(f) + CREC_FW(f) - 1
+        FOR j = y1 TO y2
+            FOR i = x1 TO x2
                 v = _MEMGET(m, m.OFFSET + (j * _WIDTH(img) + i) * 4, _UNSIGNED LONG)
                 IF v < &H80000000~& THEN
                     hasT = TRUE
@@ -697,18 +794,16 @@ FUNCTION CREC_export_gif% (path AS STRING, fps AS INTEGER, sc AS INTEGER, plays 
     IF plays <> 1 THEN piece = piece + CHR$(&H21) + CHR$(&HFF) + CHR$(11) + "NETSCAPE2.0" + CHR$(3) + CHR$(1) + GIF_le16$(_IIF(plays < 1, 0, _MIN(plays - 1, 65535))) + CHR$(0)
     PUT #ff, , piece
     img = 0
-    FOR f = 1 TO CREC.n
+    FOR f = 1 TO p1 - 1: CREC_step img, f: NEXT f
+    FOR f = p1 TO p2
         CREC_step img, f
-        whole = (hasT _ORELSE f = 1)
-        IF f > 1 THEN
-            IF CREC_CW(f) <> CREC_CW(f - 1) _ORELSE CREC_CH(f) <> CREC_CH(f - 1) THEN whole = TRUE
-        END IF
+        whole = hasT: IF whole = 0 THEN whole = CREC_is_whole%(f, p1)
         IF whole THEN
             x = 0: y = 0: w = _WIDTH(img): h = _HEIGHT(img)
         ELSE
             x = CREC_FX(f): y = CREC_FY(f): w = CREC_FW(f): h = CREC_FH(f)
         END IF
-        piece = GIF_gce$(_IIF(f = CREC.n, 200, cs), transIdx, _IIF(hasT, 2, 1))
+        piece = GIF_gce$(_IIF(f = p2, 200, cs), transIdx, _IIF(hasT, 2, 1))
         piece = piece + CHR$(&H2C) + GIF_le16$(x * sc) + GIF_le16$(y * sc) + GIF_le16$(w * sc) + GIF_le16$(h * sc) + CHR$(0)
         piece = piece + CHR$(minCode) + GIF_subblocks$(GIF_lzw$(CREC_gif_index$(img, x, y, w, h, sc, transIdx, exact, mcMap()), minCode))
         PUT #ff, , piece
@@ -719,7 +814,7 @@ FUNCTION CREC_export_gif% (path AS STRING, fps AS INTEGER, sc AS INTEGER, plays 
     CLOSE #ff
     IF _FILEEXISTS(path) = 0 THEN CYCX_LAST_ERROR$ = "could not write " + path: EXIT FUNCTION
     CREC_GIF_INFO = _TRIM$(STR$(nCol)) + " colours" + _IIF(exact, "", " (adaptive)")
-    _LOGINFO "CREC_export_gif: " + path + " -" + STR$(CREC.n) + " frames," + STR$(nCol) + " colours"
+    _LOGINFO "CREC_export_gif: " + path + " -" + STR$(p2 - p1 + 1) + " frames," + STR$(nCol) + " colours"
     CREC_export_gif% = TRUE
 END FUNCTION
 
@@ -765,15 +860,17 @@ SUB CREC_open_export (path AS STRING)
 END SUB
 
 FUNCTION CREC_export_pngs% (path AS STRING, sc AS INTEGER)
-    DIM f AS LONG, img AS LONG, sImg AS LONG, baseP AS STRING, nm AS STRING
+    DIM p1 AS LONG, p2 AS LONG, f AS LONG, img AS LONG, sImg AS LONG, baseP AS STRING, nm AS STRING
     CREC_export_pngs% = FALSE
     CYCX_LAST_ERROR$ = ""
     IF CREC.n < 1 THEN CYCX_LAST_ERROR$ = "nothing is recorded": EXIT FUNCTION
     baseP = ANIM_path_base$(path)
     img = 0
-    FOR f = 1 TO CREC.n
+    CREC_range p1, p2
+    FOR f = 1 TO p1 - 1: CREC_step img, f: NEXT f
+    FOR f = p1 TO p2
         CREC_step img, f
-        nm = CREC_png_name$(path, f)
+        nm = CREC_png_name$(path, f - p1 + 1)
         IF ANIM_is_document%(nm) THEN CYCX_LAST_ERROR$ = MID$(nm, _INSTRREV(nm, "/") + 1) + " is the open document": EXIT FOR
         IF sc > 1 THEN
             sImg = CREC_scaled&(img, sc)
@@ -786,7 +883,7 @@ FUNCTION CREC_export_pngs% (path AS STRING, sc AS INTEGER)
     NEXT f
     SAFE_FREEIMAGE img
     IF CYCX_LAST_ERROR$ <> "" THEN EXIT FUNCTION
-    _LOGINFO "CREC_export_pngs: " + baseP + "_*.png -" + STR$(CREC.n) + " files"
+    _LOGINFO "CREC_export_pngs: " + baseP + "_*.png -" + STR$(p2 - p1 + 1) + " files"
     CREC_export_pngs% = TRUE
 END FUNCTION
 
@@ -891,18 +988,20 @@ FUNCTION CREC_view_html$ ()
     r = "<style>" + ARTW_css$ + " #PIC { flex: 1 1 0; min-height: 40px; } .tr { display: flex; flex-direction: row; align-items: center; flex: 0 0 22px; height: 22px; } .tr.gap { margin-top: 5px; }" + _
         " .tr > button, .tr > .slot { flex: 1 1 0; min-width: 0; margin: 0 4px 0 0; padding: 2px 0; border-width: 1px; } .tr > .last { margin-right: 0; } .tr > .slot { border-width: 0; padding: 0; } .slot { display: flex; flex-direction: row; align-items: center; }" + _
         " .slot .ux-number { flex: 1 1 0; min-width: 0; margin-right: 4px; } #SIZE { flex: 1 1 0; } #SIZE button { flex: 1 1 0; padding: 2px 0; } .info { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; }" + _
-        " #SEEK { flex: 1 1 0; min-width: 0; } #LNS .ux-number { flex: 0 0 56px; width: 56px; margin: 0 6px 0 10px; } #LNS { display: flex; flex-direction: row; } .grow { flex: 1 1 0; }" + _
-        FXW_button_css$("PLAY", DLG_BTN_PRIMARY) + FXW_button_css$("APNG", DLG_BTN_ACCENT) + FXW_button_css$("GIF", DLG_BTN_ACCENT) + FXW_button_css$("PNGS", DLG_BTN_ACCENT) + FXW_button_css$("START", DLG_BTN_WARN) + FXW_button_css$("CLOSE", DLG_BTN_CANCEL) + "</style>"
+        " #SEEK { flex: 1 1 0; min-width: 0; } #TRIM { flex: 0 0 " + _TOSTR$(CREC_TRIM_FLAG + 1) + "px; height: " + _TOSTR$(CREC_TRIM_FLAG + 1) + "px; } #LNS .ux-number { flex: 0 0 56px; width: 56px; margin: 0 6px 0 10px; } #LNS { display: flex; flex-direction: row; } .grow { flex: 1 1 0; }" + _
+        FXW_button_css$("PLAY", DLG_BTN_PRIMARY) + FXW_button_css$("APNG", DLG_BTN_ACCENT) + FXW_button_css$("GIF", DLG_BTN_ACCENT) + FXW_button_css$("PNGS", DLG_BTN_ACCENT) + FXW_button_css$("VIDEO", DLG_BTN_ACCENT) + FXW_button_css$("START", DLG_BTN_WARN) + FXW_button_css$("CLOSE", DLG_BTN_CANCEL) + "</style>"
     r = r + "<form id='CANVAS_RECORDING'><div id='PIC'></div><div class='tr'><span class='info'>{INFO}</span><label id='OPENL' status='SHOWS THE FILE WHEN IT IS WRITTEN'><input type='checkbox' name='OPENIT'> " + CREC_OPEN_LABEL + "</label></div>"
+    r = r + "<div id='TRIM' status='TRIM: DRAG THE MARKERS (I / O = HERE), MIDDLE CLICK = ALL. PLAY AND EVERY EXPORT KEEP TO IT'></div>"
     r = r + "<div class='tr'><input type='range' id='SEEK' name='SEEK' min='1' max='" + _TOSTR$(_MAX(2, CREC.n)) + "' step='1' value='1' status='WHICH FRAME SHOWS: LEFT / RIGHT, HOME / END'></div>"
-    r = r + "<div class='tr gap'><button id='FIRST' status='THE FIRST FRAME (HOME)'>|&lt;</button><button id='PLAY' status='SPACE'>{IIF(PLAYING = 1, 'PAUSE', 'PLAY')}</button><button id='LAST' status='THE LAST FRAME (END)'>&gt;|</button>"
+    r = r + "<div class='tr gap'><button id='FIRST' status='THE FIRST FRAME, OR WHERE THE TRIM BEGINS (HOME)'>|&lt;</button><button id='PLAY' status='SPACE'>{IIF(PLAYING = 1, 'PAUSE', 'PLAY')}</button><button id='LAST' status='THE LAST FRAME, OR WHERE THE TRIM ENDS (END)'>&gt;|</button>"
     r = r + "<div class='slot'><input type='number' id='FPS' name='FPS' min='1' max='" + _TOSTR$(CREC_FPS_MAX) + "' step='1' value='" + _TOSTR$(CREC_FPS_DEFAULT) + "' status='FRAMES A SECOND, HERE AND IN THE FILES (A GIF HAS 50 AT MOST)'><span>FPS</span></div>"
     r = r + "<div class='slot last'>" + CREC_swap$(ARTW_seg$("SIZE", "1|2|4|8", "1X|2X|4X|8X", "THE FILES AT THE CANVAS'S SIZE|EVERY PIXEL 2 X 2 IN THE FILES|EVERY PIXEL 4 X 4 IN THE FILES|EVERY PIXEL 8 X 8 IN THE FILES", ""), "<div ", "<div id='SIZE' ") + "</div></div>"
     r = r + "<div class='tr gap'><label id='LOOPL' status='APNG AND GIF START AGAIN AT THE END'><input type='checkbox' name='LOOPIT'> " + CREC_LOOP_LABEL + "</label><div id='LNS'><input type='number' id='COUNT' name='COUNT' min='1' max='" + _TOSTR$(CREC_LOOP_MAX) + "' step='1' value='" + _TOSTR$(CREC_LOOP_DEFAULT) + "' status='HOW OFTEN IT PLAYS'></div>" + _
         ARTW_seg$("KIND", "T|F", "TIMES|FOREVER", "THAT MANY TIMES|IT NEVER STOPS", "") + "<span class='grow'></span><span>APNG + GIF</span></div>"
     r = r + "<div class='tr gap'><button id='APNG' status='AN ANIMATED PNG: EVERY COLOR'>EXPORT APNG</button><button id='GIF' status='AN ANIMATED GIF: 256 COLORS'>EXPORT GIF</button><button id='PNGS' status='A PNG A FRAME, NAME_0001.PNG ...'>EXPORT PNGS</button>" + _
+        "<button id='VIDEO' status='A VIDEO: .MP4, OR .WEBM WITH FFMPEG. CHECKERS WHERE NOTHING IS DRAWN'>{IIF(MAKING = 1, 'STOP', 'EXPORT VIDEO')}</button>" + _
         "<button id='START' status='THE FRAMES BEFORE THIS ONE ARE DROPPED (IT ASKS)'>START HERE</button><button id='CLOSE' class='last' status='ESC'>CLOSE</button></div>"
-    CREC_view_html$ = r + "<div class='say' style='margin-top: 6px;'>{HINT}</div><input type='hidden' name='HINT' value=''><input type='hidden' name='INFO' value=''><input type='hidden' name='PLAYING' value='0'></form>"
+    CREC_view_html$ = r + "<div class='say' style='margin-top: 6px;'>{HINT}</div><input type='hidden' name='HINT' value=''><input type='hidden' name='INFO' value=''><input type='hidden' name='PLAYING' value='0'><input type='hidden' name='MAKING' value='0'></form>"
 END FUNCTION
 
 ''
@@ -926,6 +1025,7 @@ SUB CREC_view_dialog ()
     DIM ctx AS DIALOG_CTX, img AS LONG, cur AS LONG, fi AS LONG, playing AS INTEGER, lastT AS DOUBLE, acc AS DOUBLE, t AS DOUBLE, fps AS INTEGER, sc AS INTEGER, snapK AS LONG, nSnap AS LONG, i AS LONG
     DIM playsDone AS LONG, holding AS INTEGER, holdT AS DOUBLE, plays AS LONG, d AS LONG, hit AS STRING, fpath AS STRING, ok AS INTEGER, info AS STRING, was AS STRING, now AS STRING, seekSet AS LONG, typed AS STRING, typedWas AS STRING
     DIM px AS INTEGER, py AS INTEGER, pw AS INTEGER, ph AS INTEGER, ovl AS LONG, ovlKey AS STRING, vbw AS LONG, vbh AS LONG, cx AS INTEGER, bh AS INTEGER, lnWas AS INTEGER, selIt AS INTEGER
+    DIM tA AS LONG, tB AS LONG, grab AS INTEGER, oldB AS INTEGER, partT AS STRING
     STATIC keepFps AS INTEGER ' (the rate the viewer had when it last closed, this run)
     IF keepFps < 1 THEN keepFps = CREC_FPS_DEFAULT
 
@@ -938,13 +1038,14 @@ SUB CREC_view_dialog ()
     d = _DEST
     UXW_open ctx, CREC_view_html$, _MIN(520, SCRN.w& - 16), _MAX(260, _MIN(460, SCRN.h& - 16)), "CANVAS RECORDING"
     IF UXW.frm = 0 THEN _DEST d: EXIT SUB
-    UXW.escq = TRUE
+    UXW.escq = TRUE: UXW.keysq = TRUE
     UX_set "FPS", _TOSTR$(keepFps): UX_set "SIZE", "1"
     CREC_view_loop_put
     ARTW_put "OPENIT", _IIF(CFG.CANVAS_RECORDING_OPEN_EXPORT%, "-1", "0")
     was = CREC_view_cfg$: lnWas = CFG.CANVAS_RECORDING_LOOP_COUNT%
-    fi = 1: cur = 0: img = 0
-    CREC_seek img, cur, 1, snapImg(), snapK
+    CREC_range tA, tB
+    fi = tA: cur = 0: img = 0
+    CREC_seek img, cur, fi, snapImg(), snapK
     lastT = TIMER(.001)
     DO
         UXW_input ctx
@@ -973,6 +1074,8 @@ SUB CREC_view_dialog ()
             CASE 19712: playing = FALSE: fi = fi + 1 ' Right
             CASE 18176: hit = "FIRST" ' Home
             CASE 20224: hit = "LAST" ' End
+            CASE 73, 105: playing = FALSE: CREC_trim_set 1, fi ' I
+            CASE 79, 111: playing = FALSE: CREC_trim_set 2, fi ' O
         END SELECT
         ' ----- values: the rate and the size are this window's, the rest DRAW.cfg's -----
         fps = _MAX(1, _MIN(CREC_FPS_MAX, GJ_val#(UX_get$("FPS")))): IF LEN(typed) = 0 THEN keepFps = fps
@@ -992,17 +1095,41 @@ SUB CREC_view_dialog ()
         END IF
         i = VAL(UX_get$("SEEK"))
         IF i <> seekSet THEN playing = FALSE: fi = i ' (dragged)
+        i = CREC_trim_mouse&(ctx, grab, oldB): IF i > 0 THEN playing = FALSE: fi = i
+        CREC_range tA, tB: partT = _TOSTR$(tB - tA + 1) + " frames"
+        IF WLV.state = 1 THEN
+            IF hit = "CLOSE" _ORELSE hit = "VIDEO" THEN
+                WLV_free: hit = "": STATUS_flash "THE VIDEO WAS STOPPED"
+            ELSE
+                WLV_step 40
+            END IF
+            IF hit <> "PLAY" _ANDALSO hit <> "FIRST" _ANDALSO hit <> "LAST" THEN hit = "" ' (one file at a time, and its frames stay as they are)
+            IF WLV.state = 2 THEN
+                fpath = WLV.path: WLV_free
+                CYCX_report TRUE, "recording video (" + _TOSTR$(CREC_VID_B - CREC_VID_A + 1) + " frames)", fpath
+                CREC_open_export fpath
+            ELSEIF WLV.state = -1 THEN
+                info = WLV.bad: WLV_free: UXD.inModal = TRUE: DRAW_error "EXPORT VIDEO", info: UXD.inModal = FALSE
+                UX_use UXW.frm: _DEST d
+            END IF
+        END IF
         SELECT CASE hit
             CASE "CLOSE": ctx.done = TRUE
-            CASE "FIRST": playing = FALSE: fi = 1
-            CASE "LAST": playing = FALSE: fi = CREC.n
-            CASE "PLAY": playing = _NEGATE playing: playsDone = 1: IF playing _ANDALSO fi >= CREC.n THEN fi = 1
+            CASE "FIRST": playing = FALSE: fi = tA
+            CASE "LAST": playing = FALSE: fi = tB
+            CASE "PLAY": playing = _NEGATE playing: playsDone = 1: IF playing _ANDALSO (fi >= tB _ORELSE fi < tA) THEN fi = tA
+            CASE "VIDEO"
+                playing = FALSE
+                fpath = CYCX_save_dialog$("Export Recording as a Video", _IIF(WLV_maker%(WLV_WEBM), "Video (*.mp4;*.webm)|*.mp4;*.webm", "Video (*.mp4)|*.mp4"), ".mp4")
+                IF fpath <> "" THEN
+                    IF CREC_video_start%(fpath, fps, sc) = 0 THEN info = WLV.bad: WLV_free: DRAW_error "EXPORT VIDEO", info
+                END IF
             CASE "APNG"
                 playing = FALSE
                 fpath = CYCX_save_dialog$("Export Recording as Animated PNG (APNG)", "APNG (*.png;*.apng)|*.png;*.apng", ".png")
                 IF fpath <> "" THEN
                     ok = CREC_export_apng%(fpath, fps, sc, CREC_cfg_plays&)
-                    CYCX_report ok, "recording (" + _TRIM$(STR$(CREC.n)) + " frames, " + _TRIM$(STR$(fps)) + " fps)", fpath
+                    CYCX_report ok, "recording (" + partT + ", " + _TRIM$(STR$(fps)) + " fps)", fpath
                     IF ok THEN CREC_open_export fpath
                 END IF
             CASE "GIF"
@@ -1010,7 +1137,7 @@ SUB CREC_view_dialog ()
                 fpath = CYCX_save_dialog$("Export Recording as Animated GIF", "GIF (*.gif)|*.gif", ".gif")
                 IF fpath <> "" THEN
                     ok = CREC_export_gif%(fpath, fps, sc, CREC_cfg_plays&)
-                    CYCX_report ok, "recording GIF (" + _TRIM$(STR$(CREC.n)) + " frames, " + _TRIM$(STR$(_MIN(fps, 50))) + " fps, " + CREC_GIF_INFO + ")", fpath
+                    CYCX_report ok, "recording GIF (" + partT + ", " + _TRIM$(STR$(_MIN(fps, 50))) + " fps, " + CREC_GIF_INFO + ")", fpath
                     IF ok THEN CREC_open_export fpath
                 END IF
             CASE "PNGS"
@@ -1018,7 +1145,7 @@ SUB CREC_view_dialog ()
                 fpath = CYCX_save_dialog$("Export Recording as PNG Sequence (name_0001.png ...)", "PNG (*.png)|*.png", ".png")
                 IF fpath <> "" THEN
                     ok = CREC_export_pngs%(fpath, sc)
-                    CYCX_report ok, "recording PNG sequence (" + _TRIM$(STR$(CREC.n)) + " files)", fpath
+                    CYCX_report ok, "recording PNG sequence (" + partT + ")", fpath
                     IF ok THEN CREC_open_export CREC_png_name$(fpath, 1)
                 END IF
             CASE "START" ' (Rick 2026-12-13: the frames before the one shown are dropped)
@@ -1027,6 +1154,7 @@ SUB CREC_view_dialog ()
                     STATUS_flash "Frame 1 already starts the recording"
                 ELSEIF DRAW_confirm%("Start Recording Here", "Drop the " + _TRIM$(STR$(fi - 1)) + " frames before frame " + _TRIM$(STR$(fi)) + "? Frame " + _TRIM$(STR$(fi)) + " becomes frame 1. Undo does not bring them back.", "!DROP THEM|CANCEL") THEN
                     CREC_trim_before fi
+                    CREC_range tA, tB
                     ' the scrub snapshots were of the old frames
                     FOR i = 1 TO UBOUND(snapImg): SAFE_FREEIMAGE snapImg(i): snapImg(i) = 0: NEXT i
                     SAFE_FREEIMAGE img: img = 0: cur = 0: fi = 1: ovlKey = ""
@@ -1043,12 +1171,12 @@ SUB CREC_view_dialog ()
         IF t < holdT THEN holdT = t
         IF playing THEN
             IF holding THEN
-                IF t - holdT >= CREC_LOOP_HOLD THEN fi = 1: holding = FALSE: playsDone = playsDone + 1: acc = 0
+                IF t - holdT >= CREC_LOOP_HOLD THEN fi = tA: holding = FALSE: playsDone = playsDone + 1: acc = 0
             ELSE
                 acc = acc + (t - lastT) * fps
                 IF acc >= 1 THEN fi = fi + INT(acc): acc = acc - INT(acc)
-                IF fi >= CREC.n THEN
-                    fi = CREC.n: acc = 0
+                IF fi >= tB THEN
+                    fi = tB: acc = 0
                     plays = CREC_cfg_plays&
                     IF plays = 0 _ORELSE playsDone < plays THEN holding = TRUE: holdT = t ELSE playing = FALSE
                 END IF
@@ -1061,9 +1189,10 @@ SUB CREC_view_dialog ()
         CREC_seek img, cur, fi, snapImg(), snapK
         IF fi <> seekSet THEN seekSet = fi: UX_set "SEEK", _TOSTR$(fi)
         ARTW_put "PLAYING", _IIF(playing, "1", "0")
-        now = "FRAME " + _TOSTR$(fi) + " / " + _TOSTR$(CREC.n) + "  " + UCASE$(CREC_LB(fi))
+        now = "FRAME " + _TOSTR$(fi) + " / " + _TOSTR$(CREC.n) + _IIF(tA > 1 _ORELSE tB < CREC.n, "  TRIM " + _TOSTR$(tA) + " - " + _TOSTR$(tB), "") + "  " + UCASE$(CREC_LB(fi))
         IF CREC.thinned > 0 THEN now = now + "  (" + _TOSTR$(CREC.thinned) + " MERGED)"
-        ARTW_put "INFO", UXW_u8$(now)
+        IF WLV.state = 1 THEN now = "MAKING THE VIDEO: " + _TOSTR$(INT(100 * WLV.k / _MAX(1, WLV.n))) + " %"
+        ARTW_put "INFO", UXW_u8$(now): ARTW_put "MAKING", _IIF(WLV.state = 1, "1", "0")
 
         ' ===== RENDER: the picture itself at window resolution, put over the form =====
         UXW_draw ctx
@@ -1071,14 +1200,17 @@ SUB CREC_view_dialog ()
         LINE (px, py)-(px + pw - 1, py + ph - 1), THEME.DIALOG_preview_bg~&, BF
         vbw = CLNG((ctx.x + px + pw) * ctx.fs) - CLNG((ctx.x + px) * ctx.fs)
         vbh = CLNG((ctx.y + py + ph) * ctx.fs) - CLNG((ctx.y + py) * ctx.fs)
+        CREC_trim_draw tA, tB
         now = STR$(cur) + STR$(img) + STR$(vbw) + STR$(vbh)
         IF ovlKey <> now THEN CREC_view_paint img, ovl, vbw, vbh, THEME.DIALOG_preview_bg~&, CLNG(8 * ctx.fs): ovlKey = now
         cx = CREC_vbox%("OPENL", 0): bh = CREC_vbox%("LOOPL", 1) + CREC_vbox%("LOOPL", 3) \ 2 - 10
         CREC_view_qa ctx, CREC_vbox%("FIRST", 2), CREC_vbox%("APNG", 2), CREC_vbox%("FIRST", 1), CREC_vbox%("APNG", 1), CINT(fi), py, pw, ph, fps, (typed = "FPS"), cx, STR$(bh) + STR$(ABS(CFG.CANVAS_RECORDING_LOOP%)) + STR$(CFG.CANVAS_RECORDING_LOOP_COUNT%) + STR$(ABS(CFG.CANVAS_RECORDING_LOOP_FOREVER%)) + STR$(ABS(typed = "COUNT")) + _
-            STR$(CREC_vbox%("COUNT", 0)) + STR$(CREC_vbox%("COUNT", 2)) + STR$(CREC_vbox%("KIND_T", 0)) + STR$(CREC_vbox%("KIND_T", 2)) + STR$(CREC_vbox%("KIND_F", 0)) + STR$(CREC_vbox%("KIND_F", 2)) + STR$(ABS(playing)) + STR$(playsDone) + STR$(sc)
+            STR$(CREC_vbox%("COUNT", 0)) + STR$(CREC_vbox%("COUNT", 2)) + STR$(CREC_vbox%("KIND_T", 0)) + STR$(CREC_vbox%("KIND_T", 2)) + STR$(CREC_vbox%("KIND_F", 0)) + STR$(CREC_vbox%("KIND_F", 2)) + STR$(ABS(playing)) + STR$(playsDone) + STR$(sc) + _
+            STR$(CREC_vbox%("TRIM", 1)) + STR$(CREC_trim_x&(tA)) + STR$(CREC_trim_x&(tB)) + STR$(tA) + STR$(tB) + STR$(WLV.state) + STR$(CREC_trim_x&(1)) + STR$(CREC_trim_x&(CREC.n))
         DIALOG_blit_over ctx, ovl, px, py
     LOOP UNTIL ctx.done
 
+    WLV_free
     SAFE_FREEIMAGE img
     SAFE_FREEIMAGE ovl
     FOR i = 1 TO UBOUND(snapImg): SAFE_FREEIMAGE snapImg(i): NEXT i
@@ -1086,6 +1218,61 @@ SUB CREC_view_dialog ()
     _DEST d
     GUI_NEEDS_REDRAW% = TRUE
     FRAME_IDLE% = FALSE
+END SUB
+
+''
+' Where frame f is on the slider: dialog px, the middle of its thumb (8 px, inside a line of 1).
+FUNCTION CREC_trim_x& (f AS LONG)
+    CREC_trim_x& = CREC_vbox%("SEEK", 0) + 5 + CLNG((f - 1) / _MAX(1, CREC.n - 1) * (CREC_vbox%("SEEK", 2) - 10))
+END FUNCTION
+
+''
+' The trim's start (which = 1) or end (2) at frame f; the other one makes way.
+SUB CREC_trim_set (which AS INTEGER, f AS LONG)
+    DIM a AS LONG, b AS LONG
+    CREC_range a, b
+    IF which = 1 THEN a = f: b = _MAX(a, b) ELSE b = f: a = _MIN(a, b)
+    CREC_IN = _IIF(a <= 1, 0, a): CREC_OUT = _IIF(b >= CREC.n, 0, b)
+END SUB
+
+''
+' The markers |\ and /| over the slider: dragged, a middle click = all of it. = the frame a dragged one is at, 0 = none is.
+FUNCTION CREC_trim_mouse& (ctx AS DIALOG_CTX, grab AS INTEGER, oldB AS INTEGER)
+    DIM b AS INTEGER, x AS INTEGER, y AS INTEGER, a AS LONG, z AS LONG, xa AS LONG, xz AS LONG, f AS LONG, onA AS INTEGER, onZ AS INTEGER
+    b = -(ctx.mb1raw <> 0 _ANDALSO ctx.inputArmed <> 0)
+    IF WLV.state <> 1 _ANDALSO ARTW_over%(ctx, "TRIM", x, y) THEN
+        IF ctx.justMid THEN CREC_IN = 0: CREC_OUT = 0
+        IF b <> 0 _ANDALSO oldB = 0 THEN
+            CREC_range a, z: xa = CREC_trim_x&(a): xz = CREC_trim_x&(z)
+            onA = (ctx.mx >= xa - 3 _ANDALSO ctx.mx <= xa + CREC_TRIM_FLAG + 1): onZ = (ctx.mx >= xz - CREC_TRIM_FLAG - 1 _ANDALSO ctx.mx <= xz + 3)
+            IF onA _ANDALSO onZ THEN ' (they lie over one another: the nearer line; at the same place the side that is pressed)
+                IF xa = xz THEN onA = (ctx.mx >= xa) ELSE onA = (ABS(ctx.mx - xa) <= ABS(ctx.mx - xz))
+                onZ = (onA = 0)
+            END IF
+            grab = _IIF(onA, 1, _IIF(onZ, 2, 0))
+        END IF
+    END IF
+    oldB = b
+    IF b = 0 THEN grab = 0
+    IF grab = 0 THEN EXIT FUNCTION
+    f = 1 + CLNG((ctx.mx - CREC_trim_x&(1)) / _MAX(1, CREC_trim_x&(CREC.n) - CREC_trim_x&(1)) * (CREC.n - 1))
+    f = _MAX(1, _MIN(CREC.n, f)): CREC_range a, z
+    f = _IIF(grab = 1, _MIN(f, z), _MAX(f, a)) ' (they do not push one another)
+    CREC_trim_set grab, f
+    CREC_trim_mouse& = f
+END FUNCTION
+
+SUB CREC_trim_draw (a AS LONG, z AS LONG)
+    DIM y AS INTEGER, y2 AS INTEGER, i AS INTEGER, xa AS LONG, xz AS LONG, c AS _UNSIGNED LONG, x0 AS LONG, x9 AS LONG
+    y = CREC_vbox%("TRIM", 1): y2 = CREC_vbox%("SEEK", 1) + CREC_vbox%("SEEK", 3) - 1: xa = CREC_trim_x&(a): xz = CREC_trim_x&(z)
+    x0 = CREC_vbox%("SEEK", 0): x9 = x0 + CREC_vbox%("SEEK", 2) - 1
+    IF a > 1 THEN LINE (x0, CREC_vbox%("SEEK", 1))-(xa - 1, y2), _RGBA32(0, 0, 0, 130), BF
+    IF z < CREC.n THEN LINE (xz + 1, CREC_vbox%("SEEK", 1))-(x9, y2), _RGBA32(0, 0, 0, 130), BF
+    c = _RGB32(255, 200, 70)
+    FOR i = 0 TO CREC_TRIM_FLAG - 1
+        LINE (xa, y + i)-(xa + i, y + i), c: LINE (xz - i, y + i)-(xz, y + i), c
+    NEXT i
+    LINE (xa, y)-(xa, y2), c: LINE (xz, y)-(xz, y2), c
 END SUB
 
 SUB CREC_view_loop_put ()

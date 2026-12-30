@@ -102,6 +102,25 @@ SUB LAYERS_init ()
     END IF
 END SUB
 
+''
+' Every layer slot empty, as at the start: each document that opens (.draw, picture, Aseprite,
+' PSD) and each new one begins with this. ONE list for all of them: the openers had a copy each,
+' and the plain PNG's forgot the apron - a layer that had been moved or turned left its margins
+' to the next document, which was then read outside of its picture (2026-12-29).
+SUB LAYERS_clear_all ()
+    DIM i AS INTEGER, blank AS DRAW_LAYER
+    blank.opacity = 255: blank.contentDirty = TRUE: blank.blendMode = BLEND_NORMAL: blank.layerType = LAYER_TYPE_IMAGE
+    blank.symbolScaleX = 1: blank.symbolScaleY = 1
+    FOR i = 1 TO MAX_LAYERS
+        SAFE_FREEIMAGE LAYERS(i).imgHandle&
+        SAFE_FREEIMAGE LAYERS(i).opacityCacheImg&
+        SAFE_FREEIMAGE LAYERS(i).apronCacheImg&
+        LAYERS(i) = blank
+        LAYERS(i).label = ""
+    NEXT i
+    LAYER_COUNT% = 0
+END SUB
+
 
 ''
 ' Allocate a stable runtime layer id for the unified history system.
@@ -2126,6 +2145,14 @@ FUNCTION LAYER_PANEL_alt_press% (inX AS INTEGER, inY AS INTEGER)
 END FUNCTION
 
 ''
+' Over the eye of a layer row? Alt+click there shows only that layer: Alt's eyedropper leaves it alone.
+FUNCTION LAYER_PANEL_over_eye% (inX AS INTEGER, inY AS INTEGER)
+    DIM li AS INTEGER
+    li = LAYER_PANEL_get_row_slot%(inX, inY)
+    IF li >= 1 THEN LAYER_PANEL_over_eye% = (LAYER_PANEL_icon_at%(li, PSURF_mx%(DP_LAYERS, inX) - LAYER_PANEL.panelX1%) = 1)
+END FUNCTION
+
+''
 ' That press, held: TRUE while the frame is its own.
 FUNCTION LAYER_PANEL_alt_hold% (inX AS INTEGER, inY AS INTEGER)
     DIM r AS INTEGER, px AS INTEGER, py AS INTEGER
@@ -3282,7 +3309,7 @@ SUB LAYER_PANEL_render ()
                         lkW% = _WIDTH(lkIcon&)
                         lkH% = _HEIGHT(lkIcon&)
                         _PUTIMAGE (rowX% + 11, drawY% + (LAYER_ROW_H% - lkH%) \ 2)-(rowX% + 11 + lkW% - 1, drawY% + (LAYER_ROW_H% - lkH%) \ 2 + lkH% - 1), lkIcon&, oldDest&
-                        IF THEMEED.started THEN THEMEED_seen oldDest&, lrKey, lrKey + ":LOCK", "OPACITY LOCK", rowX% + 11, drawY% + (LAYER_ROW_H% - lkH%) \ 2, lkW%, lkH%, THEMEED_layer_icon$("lock")
+                        IF THEMEED.started THEN THEMEED_seen oldDest&, lrKey, lrKey + ":LOCK", "ALPHA LOCK", rowX% + 11, drawY% + (LAYER_ROW_H% - lkH%) \ 2, lkW%, lkH%, THEMEED_layer_icon$("lock")
                     ELSE
                         ' Fallback to text (only show when locked)
                         IF LAYERS(layerIdx%).opacityLock% THEN
@@ -3957,7 +3984,7 @@ FUNCTION LAYER_PANEL_handle_click% (inX AS INTEGER, inY AS INTEGER, button AS IN
                                 DIM ri AS INTEGER
                                 FOR ri% = 1 TO MAX_LAYERS
                                     IF LAYERS(ri%).imgHandle& <> 0 THEN
-                                        LAYERS(ri%).visible% = ASC(MID$(LAYER_PANEL.savedVisibility, ri%, 1))
+                                        LAYERS(ri%).visible% = (ASC(MID$(LAYER_PANEL.savedVisibility, ri%, 1)) <> 0) ' (TRUE, not 1: NOT 1 is true as well, a group stayed hidden)
                                     END IF
                                 NEXT ri%
                                 LAYER_PANEL.soloLayer% = 0
@@ -3972,7 +3999,7 @@ FUNCTION LAYER_PANEL_handle_click% (inX AS INTEGER, inY AS INTEGER, button AS IN
                                         ELSE
                                             MID$(LAYER_PANEL.savedVisibility, si%, 1) = CHR$(0)
                                         END IF
-                                        IF si% = layerIdx% OR LAYERS_descends_from%(si%, layerIdx%) THEN
+                                        IF si% = layerIdx% OR LAYERS_descends_from%(si%, layerIdx%) OR LAYERS_descends_from%(layerIdx%, si%) THEN ' (and the groups it is in, or it would not show)
                                             ' Soloing a GROUP must keep its own
                                             ' children visible — hiding them
                                             ' leaves a visible group with no
@@ -4012,7 +4039,7 @@ FUNCTION LAYER_PANEL_handle_click% (inX AS INTEGER, inY AS INTEGER, button AS IN
                                 DIM ri2 AS INTEGER
                                 FOR ri2% = 1 TO MAX_LAYERS
                                     IF LAYERS(ri2%).imgHandle& <> 0 THEN
-                                        LAYERS(ri2%).visible% = ASC(MID$(LAYER_PANEL.savedVisibility, ri2%, 1))
+                                        LAYERS(ri2%).visible% = (ASC(MID$(LAYER_PANEL.savedVisibility, ri2%, 1)) <> 0) ' (TRUE, not 1: NOT 1 is true as well, a group stayed hidden)
                                     END IF
                                 NEXT ri2%
                                 LAYER_PANEL.soloLayer% = 0
@@ -4026,7 +4053,7 @@ FUNCTION LAYER_PANEL_handle_click% (inX AS INTEGER, inY AS INTEGER, button AS IN
                                         ELSE
                                             MID$(LAYER_PANEL.savedVisibility, si2%, 1) = CHR$(0)
                                         END IF
-                                        IF si2% = layerIdx% OR LAYERS_descends_from%(si2%, layerIdx%) THEN
+                                        IF si2% = layerIdx% OR LAYERS_descends_from%(si2%, layerIdx%) OR LAYERS_descends_from%(layerIdx%, si2%) THEN ' (and the groups it is in, or it would not show)
                                             LAYERS(si2%).visible% = TRUE
                                         ELSE
                                             LAYERS(si2%).visible% = FALSE
@@ -7240,7 +7267,7 @@ SUB LAYER_PANEL_ctx_menu_build (layerIdx AS INTEGER, itemCount AS INTEGER)
     POPUP_MENU_add itemCount%, "MERGE DOWN", "Ctrl+Alt+E", 705, _IIF(isGroup%, dis, 0)
     ' Action 711 = "Merge Selected Layers" (merges ONLY the multi-selected layers).
     ' NOT 706, which is Merge Visible / flatten (that pulled in the background layer too).
-    POPUP_MENU_add itemCount%, "MERGE SELECTED", "Ctrl+Alt+Shift+E", 711, _IIF(hasMultiSel%, 0, dis)
+    POPUP_MENU_add itemCount%, "MERGE SELECTED", "", 711, _IIF(hasMultiSel%, 0, dis)
     POPUP_MENU_rule itemCount%
 
     ' --- Code, vector, RIP, teletext, 3D, shader layers (TOOLS/CODE-LAYER-RUN): their own rows ---

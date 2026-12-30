@@ -42,7 +42,7 @@ and what to do when something goes wrong.
 ## Quick start
 
 1. Start DRAW.
-2. **File > Open** and pick `SAMPLES/CODE-LAYERS/SUNSET.draw.bas`.
+2. **FILE > OPEN...** (`Alt+O`) and pick `SAMPLES/CODE-LAYERS/SUNSET.draw.bas`.
 3. DRAW opens a new 320 x 200 picture with one code layer, **SUNSET**. Its code
    button (on the layer's row) turns while the program compiles and runs. A moment
    later the sunset is on the layer.
@@ -67,7 +67,7 @@ It becomes a code layer in the open picture.
 | `STARFIELD.draw.bas` | Twinkling stars on a **transparent** layer. Put it over your own sky. Click the code button to re-twinkle. | when saved |
 | `MANDELBROT.draw.bas` | The Mandelbrot set, smoothly coloured. Change `CX#`, `CY#` and `ZOOM#`, save, and it draws the new view. Opens at 480 x 320. | when saved |
 | `MAZE.draw.bas` | A new maze on every run. Its corridors are DRAW's **grid cells**: set the grid size first (it reads `DRAW_DO_GRD_W` / `DRAW_DO_GRD_H`). White walls, transparent floor. | `MANUAL`: click the button |
-| `SUNSET.draw.bas` | A gold-to-violet sky, a banded retro sun and three ranges of hills. Change `SEED` for other hills. **Inputs**: SUN HEIGHT, SUN SIZE, SUN GAPS and HILLS. Opens at 320 x 200. | when saved |
+| `SUNSET.draw.bas` | A gold-to-violet sky, a banded retro sun and three ranges of hills. Change `SEED` for other hills. **Inputs**: SUN HEIGHT, SUN SIZE, SUN GAPS and HILLS. Opens at 320 x 200. | every 2 seconds |
 | `RINGS.draw.bas` | Rings out from the middle: round, square or diamond, with a twist, a see-through gap and four palettes. Its form is **its own HTML file**, `RINGS.html` + `RINGS.css` beside it (see [A form of your own](#a-form-of-your-own)). It uses `DRAW-LAYER.BM`, a copy of which sits beside it. | when saved |
 | `KALEIDO.draw.bas` | A kaleidoscope: random shapes thrown into one wedge, then turned and mirrored around the middle. Its form (`KALEIDO.html` + `.css`): **tabs**, a segmented row, a seed with a NEW SEED button, a switch. | when saved |
 | `LIFE.draw.bas` | Conway's Game of Life and its cousins, run some generations from a random start, drawn as cells (coloured by age or neighbours). Its form: a dropdown of **grouped rules**, a number box with buttons, a radio group, a RESEED button. | when saved |
@@ -78,7 +78,7 @@ It becomes a code layer in the open picture.
 | `TILES.draw.bas` | Truchet tiles: arcs, mazes, bars, triangles, pies, dots, with a bias, two inks and a grid. Its form: the patterns are **pictures** (`<img>`, `TILES-IMAGES/`), a SHUFFLE button, grouped palettes. | when saved |
 | `WEAVE.draw.bas` | Woven cloth: warp and weft stripes in plain, twill, basket or satin - a tartan in a few stripes - rotated, shaded, fuzzy. Its form: WARP / WEFT / WEAVE **tabs**, colour fields, a segmented weave, a progress bar. | when saved |
 | `GRID.draw.bas` | A grid of any kind: square, graph paper, dots, brick, log paper, isometric (true or pixel 2:1), triangle, hex, polar, and a synthwave **perspective** floor (with a ceiling for a tunnel). Key SHIFT Y over the frames and the floor rolls. Its form: a **grouped KIND list**, controls that show only for their kind (`show-if`), colour fields. | when saved |
-| `VAPORWAVE.draw.bas` | A 1980s synthwave scene: a sunset or night sky with stars, a sun cut by bands, wireframe or solid mountains, palms, a glowing grid floor (grid, rays, rows or dots), **chrome lettering** and scanlines. Key SCROLL from 0 to the CELL size and the floor rolls. Its form: SKY / LAND / FLOOR / FX **tabs**, dropdowns, colour fields, a text field. | when saved |
+| `VAPORWAVE.draw.bas` | A 1980s synthwave scene: a sunset or night sky with stars, a sun cut by bands, wireframe or solid mountains, palms, a glowing grid floor (grid, rays, rows or dots), **chrome lettering** and scanlines. Key SCROLL from 0 to one step less than the CELL size (CELL 20 over 20 frames: 0 to 19) and the floor rolls without a stop. Its form: SKY / LAND / FLOOR / FX **tabs**, dropdowns, colour fields, a text field. | when saved |
 | `MOIRE.draw.bas` | Two sets of rings, stripes or squares laid over each other: a moire where they cross. It also **runs on its own with its form** (set `$LET STANDALONE = 1` at its top): build it and run it with no arguments, and a window shows the picture beside the same form (see [On its own, with its form](#on-its-own-with-its-form)). **Inputs**: SHAPE, SPACING, SPREAD, TURN, INK, PAPER, SOFT EDGES. Opens at 320 x 200. | when saved |
 | `GAMUT.draw.bas` | An arcade game's **title screen**: a big title (11 fonts, 5 styles, a wave, glow), a synthwave grid or stars or your own picture, an emblem, a high score table with you in it, lives, PRESS [KEY] TO START, marching invaders, a coin-op corner, credits, scanlines and curved glass. Its form (`GAMUT.html` + `.css`) uses **every control there is** - the comment at its top says where each one is: tabs, a tree, two tables, a menu and a right-click menu, a picture browser, lists of one and of many, a key field, file / folder / save fields, a meter, an accordion and the rest. Animated over frames, it moves. It also runs on its own with its form (`$LET STANDALONE = 1`). Opens at 480 x 360. | when saved |
 | `BALLDROP.draw.bas` | The **New Year's ball drop**: a countdown, a crystal or disco ball, a city that the fireworks light up, twelve kinds of shells with adjustable physics, a **show script** of your own, and a drone show that builds any **SVG logo**, dances and blows it up. Key **CLOCK** and the whole evening plays; it writes its own **soundtrack** for the X-sheet, and runs on its own as a live countdown. [`BALLDROP.md`](BALLDROP.md) is its guide, with a keyframe tutorial; `BALLDROP-DEMO.draw` is keyed and ready to play. Opens at 320 x 200. | when saved |
@@ -118,11 +118,11 @@ you keep drawing.
 
 ## Making a code layer
 
-There are four ways in.
+There are five ways in.
 
 | Way | Result |
 |-----|--------|
-| **Layer > NEW CODE LAYER...** | A file picker for `.draw.bas` files. Pick one, or **type a new name**: DRAW writes a starter program there from its template, adds the layer, and opens the new file in your editor. |
+| **Layer > NEW LAYER OF KIND > NEW CODE LAYER...** | A file picker for `.draw.bas` files. Pick one, or **type a new name**: DRAW writes a starter program there from its template, adds the layer, and opens the new file in your editor. |
 | **Drag** a `.draw.bas` file onto the canvas (or the layer panel) | A code layer in the open picture, at its canvas size. |
 | **File > Import Image** a `.draw.bas` file | The same: a code layer in the open picture. |
 | The **Browser** panel (View > Panels > BROWSER) | It lists `.draw.bas` files (under ALL SUPPORTED, or alone under CODE LAYERS). Double-click one: a **new picture** with it, as File > Open. Drag one onto the layer panel: a code layer in the open picture; onto the canvas: a new picture. |
@@ -158,12 +158,13 @@ the image.
 
 ## Writing a code layer program
 
-Here is the template DRAW uses for a new code layer, in full:
+Here is the template DRAW uses for a new code layer, without its opening comments:
 
 ```vb
 '$DRAW:LAYER
 $CONSOLE:ONLY
 DIM OUTPUT$, DO_CW&, DO_CH&, OUTPUT_IMAGE&
+ON ERROR GOTO LayerFailed ' an error ends the run with its message (DRAW shows it on the layer)
 OUTPUT$ = COMMAND$(1): IF OUTPUT$ = "" THEN OUTPUT$ = "OUTPUT.PNG"
 DO_CW& = VAL(COMMAND$(2)): IF DO_CW& < 1 THEN DO_CW& = 320
 DO_CH& = VAL(COMMAND$(3)): IF DO_CH& < 1 THEN DO_CH& = 200
@@ -176,6 +177,10 @@ LINE (0, 0)-(DO_CW& - 1, DO_CH& - 1), _RGB32(255, 255, 255), B
 
 _SAVEIMAGE OUTPUT$, OUTPUT_IMAGE&, "PNG"
 SYSTEM 0
+LayerFailed:
+_DEST _CONSOLE ' the message to the console (DRAW's log), not into the picture
+PRINT "ERROR"; ERR; "ON LINE"; _ERRORLINE; ": "; _ERRORMESSAGE$
+SYSTEM 1
 ```
 
 Line by line:
@@ -184,6 +189,7 @@ Line by line:
 |------|-----|
 | `'$DRAW:LAYER` | Marks the file as a code layer. Required. |
 | `$CONSOLE:ONLY` | No window. The program runs in the background and never pops up over DRAW. |
+| `ON ERROR GOTO LayerFailed` | An error ends the run with its message: the part after `LayerFailed:` prints it for DRAW's log. |
 | `OUTPUT$ = COMMAND$(1)` | The PNG DRAW wants. DRAW passes its path as the first argument. |
 | `DO_CW&`, `DO_CH&` | The canvas width and height, the second and third arguments. |
 | `_NEWIMAGE(DO_CW&, DO_CH&, 32)` | A 32-bit RGBA image the size of the canvas. Draw on this. |
@@ -210,7 +216,7 @@ to test it: it writes `OUTPUT.PNG` beside itself.
   see-through colour.
 - **Size.** An image bigger than the canvas is cropped; a smaller one sits at the top
   left. Use `DO_CW&` / `DO_CH&` and your layer will fit any canvas, including after
-  **Image > Canvas Size** (which redraws every code layer at the new size).
+  **IMAGE > RESIZE CANVAS...** (which redraws every code layer at the new size).
 - **Finish in time.** A compile or a run that takes longer than **Settings > CODE >
   TIME LIMIT** (120 seconds by default) is stopped.
 - **Watch names.** QB64-PE reserves many words. `DIM OUTPUT AS STRING` fails with
@@ -464,7 +470,7 @@ An input may not use the name of one of DRAW's own values (`DO_CW`, `DL_NAME` ..
   **OPEN PRESETS FOLDER**. Presets are `NAME=value` text files (`.uxp`) in DRAW's data
   folder, under `CODE-LAYERS/PRESETS/<program name>/`; presets work on any layer of the
   same program.
-- **Factory presets**: the samples come with presets of their own (4 to 9 each), shipped in
+- **Factory presets**: the samples come with presets of their own, shipped in
   `ASSETS/PRESETS/CODE-LAYERS/<form id>/`. The first time a form's presets are listed DRAW
   copies them into your presets folder, once per name: rename or delete one and it stays
   that way; presets a later DRAW adds still arrive. To ship presets with your own program,
@@ -545,7 +551,7 @@ to read it there, and a tutorial that builds one form from nothing.
 
 ### Inspecting a form
 
-While you write a form, **Inspect Form** (the command palette, or right-click the LAYER
+While you write a form, **INSPECT FORM...** (the command palette, or right-click the LAYER
 PROPERTIES panel) opens the **UX INSPECTOR** on it. In the CODE EFFECT dialog, **F12**
 inspects the form under the pointer.
 
@@ -617,7 +623,7 @@ current layer (greyed when the current layer is not a code layer).
 | **REFRESH CACHE** | Recompile and run (the same as clicking the button). |
 | **SHOW COMPILE LOG** | The compiler's and the program's output, the last failure on top. See [The compile log](#the-compile-log). |
 | **EMBED SOURCE** | Keep a copy of the program inside the `.draw` file. A tick shows it is on. |
-| **RASTERIZE CODE LAYER** | Turn it into an ordinary image layer you can paint on. Undoable with `Ctrl+Z`. |
+| **TURN IT INTO → PIXELS (RASTERIZE CODE)** | Turn it into an ordinary image layer you can paint on. Undoable with `Ctrl+Z`. |
 
 ### A code layer is read-only
 
@@ -669,7 +675,7 @@ beats it.
 - **One job at a time.** Several code layers wanting a redraw wait their turn.
 - **Compiled once.** The program is compiled into DRAW's cache folder, under a name
   made from a hash of its source (`~/.cache/DRAW/CODE/<hash>/` on Linux; run
-  `DRAW --dirs` for yours). `AUTO` and `EVERY` runs reuse it and compile again only when
+  `./DRAW.run --dirs` for yours). `AUTO` and `EVERY` runs reuse it and compile again only when
   the source changed. The button and REFRESH CACHE always recompile.
 - A small program compiles in a couple of seconds once QB64-PE has built its own
   libraries (the very first compile after installing QB64-PE takes longer).
@@ -747,7 +753,7 @@ Read a program before you trust it, the same as any program you download.
 
 ## Settings > CODE
 
-Settings > CODE has six sections.
+Settings > CODE has seven sections.
 
 | Section | Setting | `DRAW.cfg` key | Default | What it does |
 |---------|---------|----------------|---------|--------------|
@@ -755,8 +761,8 @@ Settings > CODE has six sections.
 | | EVERY (SECONDS) | `CODE_REFRESH_SECS` | 10 | EVERY's seconds. |
 | | TIME LIMIT (S) | `CODE_TIMEOUT` | 120 | Seconds a compile or a run may take before DRAW stops it. |
 | EMBED SOURCE IN THE .DRAW | EMBED | `CODE_EMBED` | `AUTO` | AUTO: always; MANUAL: only layers whose EMBED SOURCE is ticked. |
-| | only under a size, LIMIT (KB) | `CODE_EMBED_SIZE`, `CODE_EMBED_KB` | off, 1024 | AUTO embeds only sources smaller than the limit. |
-| | always on a network drive | `CODE_EMBED_NETWORK` | off | Always embed a source on a network file system. |
+| | NOT WHEN LARGER THAN THE LIMIT, LIMIT (KB) | `CODE_EMBED_SIZE`, `CODE_EMBED_KB` | off, 1024 | AUTO embeds only sources smaller than the limit. |
+| | ALWAYS WHEN ON A NETWORK DRIVE | `CODE_EMBED_NETWORK` | off | Always embed a source on a network file system. |
 | QB64-PE COMPILER | COMPILER | `CODE_QB64PE` | (found on its own) | The `qb64pe` program. |
 | | ENVIRONMENT | `CODE_COMPILER_ENV` | (none) | `NAME=VALUE;NAME=VALUE` set for the compile only. |
 | | ARGUMENTS | `CODE_COMPILER_ARGS` | (none) | Extra `qb64pe` arguments. DRAW always passes `-w -x -m -o`. |
@@ -765,7 +771,7 @@ Settings > CODE has six sections.
 | | EDITOR | `CODE_EDITOR` | (the system's text editor) | The editor program. A bare name (`code`) is looked up on the `PATH`. |
 | | ENVIRONMENT | `CODE_EDITOR_ENV` | (none) | `NAME=VALUE;NAME=VALUE` set for the editor only. |
 | | ARGUMENTS | `CODE_EDITOR_ARGS` | `"@S_FQPN@"` | The editor's command line. `@S_LINE@` is the line to open the file at (EDIT SVG SOURCE: the selected object's), for example `-g "@S_FQPN@":@S_LINE@` for VS Code. |
-| QB64 SOURCE CODE PANEL | FONT | `CODE_VIEW_FONT` | 8X8 | The font of View > QB64 SOURCE CODE ([chapter 17](../../docs/MANUAL/17-history.md)): QB64's own 8X8, 8X14 or 8X16, or FILE. Its SETTINGS button opens Settings here. |
+| INSPECTOR | FONT | `CODE_VIEW_FONT` | 8X8 | The font of the list in VIEW > PANELS > INSPECTOR ([chapter 17](../../docs/MANUAL/17-history.md)): QB64's own 8X8, 8X14 or 8X16, or FILE. Its SETTINGS button opens Settings here. |
 | | FONT FILE | `CODE_VIEW_FONT_FILE` | (none) | With FILE: a TTF / OTF font. One that will not load gives the 8X8. |
 | | SIZE | `CODE_VIEW_FONT_SIZE` | 12 | With FILE: its size (6-64). |
 | | AUTO-COLLAPSE LONG STEPS | `CODE_VIEW_FOLD` | ticked | A step of more than MORE THAN statements starts folded in the panel (its arrow opens it). |
@@ -818,6 +824,7 @@ Save in your editor, and with `AUTO` the layer redraws by itself.
 - scroll with the scrollbars, the mouse wheel, `Shift`+wheel (sideways), the arrow keys,
   `PgUp` / `PgDn`, `Home` / `End`;
 - **COPY** (or `Ctrl+C`) puts the whole log on the clipboard;
+- **FIND** (`Ctrl+F`) lights every place a word is in; `Enter` or `F3` goes to the next one, `Shift+F3` to the one before;
 - **OK**, `Enter` or `Esc` closes it.
 
 A compile error looks like:
@@ -916,7 +923,7 @@ long the last preview took.
 | NEW | A new effect of your own, copied from a template into your effects folder and opened in your text editor (Settings > CODE > TEXT EDITOR). |
 | EDIT | Open the picked effect in your text editor. One that came with DRAW is copied to your effects folder first, and the copy opens. Save it and the preview runs again. |
 | LOG | The last run's compile log and program output. |
-| Preview | The effect's result. The mouse wheel zooms, a middle-button drag pans, a middle click fits. **BEFORE** shows the picture without the effect. |
+| Preview | The effect's result. The mouse wheel zooms, a middle-button drag pans, a middle click fits. **BEFORE** shows the picture without the effect. **B**, **W**, **T** and **M** under the preview choose what you see it on: black, white, the transparency checks, or **merged** with the layers under this one. |
 | Controls (right) | The effect's own `'$UX:INPUT` form, the same controls as a code layer's [inputs](#inputs-the-layer-properties-panel). A change runs a new preview. |
 | PRESET, SAVE, DEL | The effect's presets. A preset named **DEFAULT** gives the values the effect opens with. |
 | OK (Enter) | Apply to the layer: one undo step. |
@@ -950,6 +957,9 @@ is a code layer program with these changes:
   applies the effect.
 - `DRAW_DO_CW` and `DRAW_DO_CH` are the picture's size, not the canvas's.
 - `'$UX:INPUT` lines make the controls, read as `DRAW_<NAME>`, as in a code layer.
+- A control named `ANTIALIAS` (`'$UX:INPUT ANTIALIAS CHECK TRUE "ANTI-ALIAS"`) starts as the
+  toolbox's AA button is. In the effects kit, use `FX_Cov!` for an edge: soft with the box on,
+  whole pixels with it off.
 
 Run by hand, the shipped effects and the template make a test picture, so you can try
 one without DRAW.
@@ -979,7 +989,7 @@ original in `FX_ORIG()`, and gives you DRAW's colours in `FX_FG~&` / `FX_BG~&`.
 | Kind | Routines |
 |------|----------|
 | Inputs | `FX_In$`, `FX_Text$`, `FX_Num!`, `FX_On%`, `FX_Color~&` (`#RRGGBB`, `FG`, `BG`) |
-| Numbers | `FX_Clamp!`, `FX_Smooth!` (smoothstep), `FX_C255&`, `FX_Hex~&` |
+| Numbers | `FX_Clamp!`, `FX_Cov!` (how much of a pixel an edge covers, by ANTI-ALIAS), `FX_Smooth!` (smoothstep), `FX_C255&`, `FX_Hex~&` |
 | Pixels | `FX_At~&` (the original, edges clamped), `FX_Sample~&` (smooth), `FX_Plot`, `FX_Put`, `FX_Dot`, `FX_LineAA` |
 | Colour | `FX_Mix~&`, `FX_Over~&`, `FX_Fade~&`, `FX_Lum!`, `FX_Shade~&`, `FX_Light~&`, `FX_Ramp~&` (a gradient through `"#hex #hex ..."`; in a loop make a table once with `FX_RampLut` and read it with `FX_RampAt~&`), `FX_HexOf$` |
 | Blending | `FX_Blend~&(under, over, mode$, amount)`: REPLACE, OVER, BEHIND, INSIDE, MULTIPLY, SCREEN, OVERLAY, DIFFERENCE, ADD, SOFT LIGHT (in a loop: `id% = FX_ModeId%(mode$)` once, then `FX_BlendId~&`) |
@@ -989,6 +999,8 @@ original in `FX_ORIG()`, and gives you DRAW's colours in `FX_FG~&` / `FX_BG~&`.
 
 The kit's copy in your folder is replaced when DRAW's changes. To change the kit,
 copy it under another name.
+
+An effect without the kit:
 
 ```basic
 '$DRAW:EFFECT
@@ -1004,8 +1016,7 @@ SYSTEM 0
 
 ### The shipped effects
 
-Each one also has factory presets (PRESET in the dialog). RENDER, SHAPE and TEXTURE replace the
-native effects of the same names, still in the EFFECTS menu marked (WIP). SHAPE effects work on
+Each one also has factory presets (PRESET in the dialog). SHAPE effects work on
 what is drawn on the layer: their glows, smoke, icicles... go into its see-through part.
 RENDER and TEXTURE effects end with MODE (how the result is laid on the picture: REPLACE,
 OVER, BEHIND, INSIDE, MULTIPLY, SCREEN, ...) and AMOUNT.

@@ -6,6 +6,45 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 ## Unreleased
 
+- **Three keys for text** (manual Ch. 7): `T` takes the font in the Text bar, `Shift+T` the tiny one, `Ctrl+T` your own font file (a middle-click on the Text button loads it). They all did the same. Your own font files stay in the list after a restart, so a document that uses one looks right.
+- **The retouch tools are in the Default toolbox**, two rows at the bottom.
+- Fixed: `Ctrl+O` did not list teletext pages (`.tti`, `.t42`, `.ep1`) and 3D models (`.obj`, `.glb`, `.gltf`, `.bld`). FILE > OPEN did.
+- Fixed: the LOOP button for a clip layer (Animation panel) did nothing; only the menu's MODE: LOOP worked.
+- Fixed: in LAYER PROPERTIES, the keyframe diamonds of one tab stayed beside the rows of the next.
+- Fixed: a wide symbol (snowflake, scissors) on a UNICODE layer with no color behind it had a black second half over a layer below.
+- Fixed: a walkthrough's key strip said "COMMAND 3429" for a click on a button of the TEXTMODE panel. It shows the click only.
+- Fixed: Save As wrote `title.petmate` as `title.petmate.ans`. `.petmate`, `.utf8ans` and `.xbin` are in its list now, and in the one of Export Selection.
+- Fixed: THEDRAW FONTS: `F2` (favorite) did nothing while the caret was in FIND or WORDS.
+- Fixed: a click on the current color did nothing to letters you had just selected. Two letters in a row could not get the same color.
+- Fixed: on a small screen (1366 x 768, 1280 x 800) DRAW started with a huge toolbox, no Layers panel and no Edit Bar. The workspaces that come with DRAW now fit their panels to the window.
+- **Formatting in a walkthrough's bubbles** (manual Ch. 17): `` `Ctrl+N` `` shows key caps, and there are `**bold**`, `*light*`, `__underlined__`, `==marked==`, `~~struck~~` and `[colors]{red}`, crisp in the pixel looks and smooth in the others. The LOOK tab's PART gives each of them a font, size, colors, shape and lines of its own.
+- Fixed: `Shift` while dragging the Line tool keeps the line level or upright, as the manual says. In handwriting and other fonts with long tails, a bubble cut the tails off its last line.
+- Fixed: `Shift`+click with the Move tool picked the wrong layer when the one you clicked had been moved or pasted.
+- Fixed: *Cut to New Layer* (`Ctrl+Alt+X`) is one step to undo. It was two, and the first `Ctrl+Z` left the hole.
+- Fixed: a picture you open (`.png`, `.draw`, Aseprite, PSD) is zoomed to fit between the bars, as a new one is. Its top and bottom used to lie under them, and a new animation's small sheet lay at 100% in the middle.
+- Fixed: after a crop or a canvas resize the picture is fitted between the bars. Its foot could lie under the palette strip.
+- Fixed: ANNOTATE's Redact lets go when you click the marquee's button, as it does for `M`. It pixelated the next box you selected.
+- Fixed: the arrow keys change a shape while you drag it with `Shift` held, and no longer push the view away at the same time.
+- Fixed: a picture opened after a layer was turned, moved or scaled took over the margins of that layer: paint landed beside the pointer, and a PNG with frames ended DRAW ("Memory region out of range"). All openers and NEW clear the layers in one place now.
+- Fixed: `Enter` in an open list (EXPORT, SETTINGS, the CODE EFFECT window) takes the row; it was the window's OK. `Esc` closes the list only.
+- Fixed: the Fill tool's STYLE BRUSH lays your custom brush in tiles with every click, as its tooltip says. Without ADJUST (`F8`) it filled a flat color.
+- Fixed: a custom brush stays in your hand when you resize, scale or crop the canvas.
+- A layer's lock is called ALPHA LOCK everywhere. The manual and the theme editor said Opacity Lock.
+- **View > PICTURE FULL SCREEN** (manual Ch. 11): your picture alone over the whole window, `Num .` on a plain picture. `H` hides the bar too, also in the full-screen preview of frames, which makes a slide show of them.
+- **A walkthrough's SAVE VIDEO has FADES** (manual Ch. 17): out of black at the start, into black at the end, and at your cuts if you like.
+- **The manual was checked against the program**: about 100 wrong keys, menu paths and numbers corrected, and animation has a chapter of its own (Ch. 28). The README, the shortcuts card and the notes for samples and developers were checked the same way.
+- **Filled polygons follow symmetry**, as lines, rectangles and ellipses do.
+- Fixed: a selection put together from several boxes, or drawn with the lasso, did not really move when you dragged it or used the arrow keys: only its outline did. Undo takes such a move back too.
+- Fixed: `Backspace` while drawing a curve takes back the last point. `A`, `D`, `L`, `W` and `Q` turn and move the light of a 3D cube or 3D text while you drag it, and no longer change the tool.
+- Fixed: COPY STYLE, SET DEFAULT STYLE and the FILL AND STROKE panel took an arrow's head for the arrow: pasted on a line, the line vanished. Now they take its line.
+- Fixed: HELP's links to the project page and the ABOUT link did nothing on Windows and macOS. HELP > MANUAL opens the manual on the web when the PDF is not there.
+- Fixed: with more than 100 tunes in the music folder, the ones past the 100th never played.
+- **The Linux download has its installer** (`INSTALL/install-linux.sh`), and every download has the license.
+- Fixed: the command palette had Shift (a square / circle) and Ctrl (from the center) the wrong way round, and the layer menu showed MERGE VISIBLE's key beside MERGE SELECTED.
+- Fixed: on a 2560 x 1440 screen, resizing DRAW's window made it taller than the screen, with the palette and the status bar below its edge.
+- **Canvas recording: EXPORT VIDEO and a trim** (manual Ch. 17). Two markers over the bar set where the exports begin and end (drag them, or `I` / `O`), for APNG, GIF, PNGS and the new VIDEO (`.mp4`, `.webm`). On the command line: `--export-recording art.mp4 --recording-range 5-40`.
+- **A walkthrough becomes a video from the command line**: `DRAW lesson.walk --export-walkthrough lesson.mp4` (manual Ch. 10), also with `--walkthrough-sound music.ogg`.
+- **SHOW LIVE's keys on the screen** go away when a walkthrough's recording stops.
 - **Saving a `.draw` or a PNG with layers never risks the file you had**: the new one is written beside it and takes its place only when all of it is there. A crash or a full disk half-way leaves the old one as it was, and a full disk no longer closes DRAW: it says SAVE FAILED and your work stays open.
 - **Image > Resize Canvas and Resize Image with Content ask on a picture with frames**: every FRAME, or the SHEET ONLY (manual Ch. 11). FRAMES gives each one the new size, lays the sheet out again, and code layers draw every frame at that size, several at a time behind a progress bar.
 - **Every value of a code layer can have keys**: + LANE and the diamonds stopped at the first 64.

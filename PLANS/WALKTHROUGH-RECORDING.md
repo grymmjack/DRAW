@@ -1,8 +1,8 @@
-# Walkthrough recording (being built, branch `walkthrough`)
+# Walkthrough recording
 
 Record the whole DRAW window with the pointer, clicks, keys and pen shown on top, add speech
 bubbles, and save a small video to share. For tutorials (see `PLANS/TUTORIAL/`). Asked for by Rick
-2026-12-28, "for the later bin"; mockup and Rick's answers come before any code.
+2026-12-28, "for the later bin". Status: **built**, steps 1-6, looks and zooms; open: the microphone.
 
 ## Rick's words
 

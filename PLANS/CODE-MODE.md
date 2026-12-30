@@ -1,5 +1,7 @@
 # CODE MODE — the QB64 SOURCE CODE panel
 
+Status: **built and in main**; since 2026-12-24 it is the HISTORY tab of the INSPECTOR (`PLANS/INSPECTOR.md`).
+
 Rick 2026-12-22: "one thing i'd love is a CODE MODE inspector - where it just keeps showing
 QB64PE source as the user draws statement by statement" (mockup: a `QB64 SOURCE CODE` panel
 under the canvas, COPY / CLEAR, `CIRCLE` / `PAINT` / `LINE` rows, the newest lit) - "line,

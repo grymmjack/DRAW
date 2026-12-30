@@ -1,5 +1,7 @@
 # DRAW Render-Order / Z-Order Inventory & Preview-Cursor Bug Diagnosis
 
+> **Snapshot of August 2026.** Line numbers and counts are out of date. What still holds is in `.claude/instructions/input-system.md` and `draw-zorder.md`.
+
 Code-derived from `OUTPUT/SCREEN.BM` (`SCREEN_render`, 3621 lines), `GUI/PREVIEW.BM`,
 `GUI/POINTER.BM`, `GUI/CURSOR.BM`, `GUI/CROSSHAIR.BM`, `GUI/TOOLTIP.BM`,
 `TOOLS/PICKER-LOUPE.BM` (loupe body lives in `GUI/PREVIEW.BM`), and `INPUT/MOUSE.BM` /

@@ -47,7 +47,7 @@ else
 fi
 # Phase 2b: poly-line/bezier thin-line guards route to AA; poly-fill feathers edges.
 if grep -qE 'OR CFG.ANTIALIAS%( OR [^ ]+)* THEN' "$DRAW_ROOT/TOOLS/BEZIER.BM" \
-   && grep -q 'PAINT_wu_line POLY_POINTS_X' "$DRAW_ROOT/INPUT/MOUSE.BM"; then
+   && grep -q 'PAINT_wu_line px(i), py(i)' "$DRAW_ROOT/TOOLS/POLY-FILL.BM"; then
     pass "phase 2b: bezier AA guard + poly-fill Wu-edge overlay present"
 else
     fail "phase 2b bezier guard or poly-fill edge overlay missing"

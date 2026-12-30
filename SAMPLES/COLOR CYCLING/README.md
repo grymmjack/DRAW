@@ -53,8 +53,8 @@ These files are generated. To rebuild them, run
 `DEV/tools/cycle-examples.py` and then calls DRAW's batch mode:
 
 ```bash
-DRAW scene.png --palette scene.gpl --cycle 27-42:16 --cycle 43-50:8 --export scene.draw
-DRAW scene.draw --export scene.bas      # also .gif, .lbm, or --export-anim scene-anim.gif
+./DRAW.run scene.png --palette scene.gpl --cycle 27-42:16 --cycle 43-50:8 --export scene.draw
+./DRAW.run scene.draw --export scene.bas      # also .gif, .lbm, or --export-anim scene-anim.gif
 ```
 
-How color cycling works in DRAW is covered in the manual: *Color & Palette > Color Cycling*.
+How color cycling works in DRAW: [the manual, chapter 3](../../docs/MANUAL/03-color-palette.md#color-cycling--animate-the-palette).

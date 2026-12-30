@@ -2,7 +2,7 @@
 
 Branch `animation`. Rick's sketch: `PLANS/ANIMATION.drawy` (export: `PLANS/DRAW ANIMATION FEATURE.PNG.png` / `.svg`).
 Requirements gathered 2026-11-07 with the Animation Field Kit (round 1: 31 questions, all answered).
-Open questions for round 2 are at the end.
+Status: **built and in main** (2026-11): the phases and the clip layers, lanes and personas of round 3. Rick's answers are in the tables below.
 
 ## The model: the canvas is the sprite sheet
 

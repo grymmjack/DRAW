@@ -784,6 +784,7 @@ TYPE DRAW_CONFIG
     WALK_VIDEO_QUALITY              AS INTEGER        ' SAVE VIDEO: 0 small, 1 good, 2 best
     WALK_VIDEO_STILL                AS INTEGER        ' SAVE VIDEO: where nothing happens for 2 seconds: 0 = keep it, 1 = one second of it, 2 = cut it out
     WALK_VIDEO_SHOW                 AS INTEGER        ' SAVE VIDEO: TRUE = its window shows the picture it is at (slower), FALSE = only the bar
+    WALK_VIDEO_FADE                 AS INTEGER        ' SAVE VIDEO: 0 = no fades, 1 = at the start and the end, 2 = at every cut too
     WALK_VIDEO_BEEP                 AS INTEGER        ' SAVE VIDEO: TRUE = a beep when it is done
     WALK_FFMPEG                     AS STRING         ' the ffmpeg SAVE VIDEO runs ("" = found on its own, NONE = as if there were none)
     MODEM_BAUD                      AS LONG           ' the modem preview's speed (0 = all at once; TOOLS/MODEM)

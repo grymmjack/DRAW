@@ -18,6 +18,7 @@ magick -size 48x32 gradient:red-blue "PNG32:$A/big.png"
 magick -size 16x16 xc:lime "PNG32:$A/apple.png"
 magick -size 20x10 xc:red "PNG32:$A/Banana.png"
 echo hello > "$A/notes.txt"; echo x > "$A/.secret.png"; fw_hide "$A/.secret.png"
+mkdir -p "$FW_DIR/kinds"; for k in page.tti pack.t42 cube.obj ship.glb; do echo x > "$FW_DIR/kinds/$k"; done
 touch -d '3 days ago' "$A/apple.png"; touch -d '40 days ago' "$A/Banana.png"
 OLD_XDG="${XDG_DATA_HOME-__unset__}"
 fw_home "$FW_DIR/home"; export XDG_DATA_HOME="$FW_DIR/data" DRAW_DATA_DIR="$FW_DIR/data/DRAW"
@@ -33,6 +34,11 @@ fw_is FLWP "$A" "Ctrl+L, a path, Enter: there"
 fw_has .secret.png && fail "a hidden file shows" || pass "hidden files stay hidden"
 fw_is FLWK 0 "nothing chosen: OPEN waits"
 screenshot "open-details"
+
+# ----- what Ctrl+O lists: teletext pages and 3D models, too -----
+fw_go "$FW_DIR/kinds"
+for k in page.tti pack.t42 cube.obj ship.glb; do fw_has $k && pass "$k is listed" || fail "$k is not listed"; done
+fw_go "$A"
 
 # ----- a file, its preview -----
 fw_file big.png

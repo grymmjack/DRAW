@@ -33,7 +33,7 @@ By Rick Christy ([grymmjack](https://github.com/grymmjack)) · [github.com/grymm
 2. **[Ch. 02  🖌️ Core Drawing Fundamentals](MANUAL/02-drawing-fundamentals.md)**  
     Brush, dot, lines, shapes, polygons, fills, spray and eraser.
 3. **[Ch. 03  🎨 Color & Palette Mastery](MANUAL/03-color-palette.md)**  
-    FG/BG, color picker, mixer, 64 built-in palettes, the Swatches panel, palette ops, color cycling.
+    FG/BG, color picker, mixer, 67 palettes, the Swatches panel, palette ops, color cycling.
 4. **[Ch. 04  📚 Layer System Deep Dive](MANUAL/04-layers.md)**  
     256 layers, opacity, 19 blend modes, groups, symbols.
 5. **[Ch. 05  ✂️ Selection & Clipboard](MANUAL/05-selection-clipboard.md)**  
@@ -45,7 +45,7 @@ By Rick Christy ([grymmjack](https://github.com/grymmjack)) · [github.com/grymm
 8. **[Ch. 08  📐 Grid, Symmetry & Drawing Aids](MANUAL/08-grid-symmetry.md)**  
     4 grid geometries, 3 symmetry modes, angle snap, crosshair.
 9. **[Ch. 09  🪄 Custom Brushes & Drawer Panel](MANUAL/09-brushes-drawer.md)**  
-    Capture, transform, recolor, 30-slot drawer, dithering.
+    Capture, transform, recolor, 96-slot drawer, dithering.
 10. **[Ch. 10  💾 File I/O & Export](MANUAL/10-file-io.md)**  
     Open/save, the `.draw` format, 9 export formats, color cycling formats (QB64, GIF, LBM), sprite extraction.
 11. **[Ch. 11  🖥️ Canvas & View Controls](MANUAL/11-canvas-view.md)**  
@@ -59,7 +59,7 @@ By Rick Christy ([grymmjack](https://github.com/grymmjack)) · [github.com/grymm
 15. **[Ch. 15  🖼️ Reference Image & Import](MANUAL/15-reference-import.md)**  
     Tracing, oversized image import, Aseprite/PSD support.
 16. **[Ch. 16  ⌨️ Keyboard Shortcuts & Command Palette](MANUAL/16-shortcuts.md)**  
-    200+ commands at your fingertips.
+    Finding any command, the keys you hold, changing keys, other programs' keys.
 17. **[Ch. 17  ↩️ Undo, Redo & History](MANUAL/17-history.md)**  
     The unified history system, text-local undo, fearless experimentation.
 18. **[Ch. 18  🎓 Real-World Pixel Art Workflows](MANUAL/18-workflows.md)**  
@@ -67,8 +67,7 @@ By Rick Christy ([grymmjack](https://github.com/grymmjack)) · [github.com/grymm
 19. **[Ch. 19  💡 Tips, Tricks & Advanced Techniques](MANUAL/19-tips.md)**  
     10 time-savers, advanced layer techniques.
 20. **[Ch. 20  📋 Appendix — Quick Reference](MANUAL/20-appendix.md)**  
-    Full cheat sheet, 64 palettes, 19 blend modes.
-
+    The everyday keys, 67 palettes, 19 blend modes.
 21. **[Ch. 21  🤖 AI Image Generation](MANUAL/21-ai-generation.md)**  
     Optional and off by default. External generators, prompts, styles, batches.
 22. **[Ch. 22  🧰 Workspaces & Screenshot Annotation](MANUAL/22-workspaces-capture.md)**  
@@ -78,11 +77,13 @@ By Rick Christy ([grymmjack](https://github.com/grymmjack)) · [github.com/grymm
 24. **[Ch. 24  🧾 Code Layer Forms](MANUAL/24-code-layer-forms.md)**  
     A code layer's controls in HTML + CSS: every control and attribute, expressions, buttons, styling, reading values in QB64-PE, presets, a from-scratch tutorial.
 25. **[Ch. 25  ✒️ Vector Layers](MANUAL/25-vector-layers.md)**  
-    Objects that stay editable: nodes, gradients, cutting, tracing, animation, SVG / PDF; the Slice, Transparency and Warp tools.
+    Objects that stay editable: nodes, gradients, cutting, tracing, animation, SVG / PDF; RIP, teletext and 3D layers; the Slice, Transparency and Warp tools.
 26. **[Ch. 26  ✨ Shaders and Live Effects](MANUAL/26-shaders-live-effects.md)**  
     Shadows, glows, strokes and filters that leave the layer's pixels alone, styles, and layers drawn by shaders.
 27. **[Ch. 27  📤 EXPORT and the Machine Formats](MANUAL/27-export-machine-formats.md)**  
-    One dialog for every file DRAW writes; Apple ][, IIGS, Mac and C=64 pictures, sprites and disks, with the color clashes marked.
+    One dialog for every file DRAW writes; pictures, sprites, disks and ROMs for old computers and consoles, with the color clashes marked.
+28. **[Ch. 28  🎞️ Animation](MANUAL/28-animation.md)**  
+    Frames, AnimBrush and Move Brush, clips, the X-sheet, keyframe lanes, recording and sound.
 
 </div>
 
@@ -90,9 +91,9 @@ By Rick Christy ([grymmjack](https://github.com/grymmjack)) · [github.com/grymm
 
 ## About this Manual
 
-This manual is the companion reference to the DRAW art editor. It mirrors the structure of the upcoming 55-episode video tutorial series and walks you from "I just installed DRAW" through real-world pixel-art workflows, advanced layer techniques, and the quirky touches that only DRAW offers — like exporting your artwork as runnable QB64 source code.
+This manual is the companion reference to the DRAW art editor. It walks you from "I just installed DRAW" through real-world pixel-art workflows, advanced layer techniques, and the quirky touches that only DRAW offers — like exporting your artwork as runnable QB64 source code.
 
-You can read it cover-to-cover, jump to any chapter from the [Table of Contents](#table-of-contents), or use it as a quick-reference once you know your way around. Every chapter ends with practical exercises and every keyboard shortcut you'll see in the manual is also listed in the [appendix](MANUAL/20-appendix.md) and the live, registry-generated [`SHORTCUTS.md`](../SHORTCUTS.md) (keyboard **and** mouse).
+You can read it cover-to-cover, jump to any chapter from the [Table of Contents](#table-of-contents), or use it as a quick-reference once you know your way around. The everyday keys are in the [appendix](MANUAL/20-appendix.md), and every key and mouse action is in [`SHORTCUTS.md`](../SHORTCUTS.md).
 
 ### Who this is for
 
@@ -105,7 +106,7 @@ You can read it cover-to-cover, jump to any chapter from the [Table of Contents]
 
 | Convention | Meaning |
 | --- | --- |
-| `Ctrl+S` | Press the keys together. On macOS, `Ctrl` is `⌘ Cmd` unless the manual says otherwise. |
+| `Ctrl+S` | Press the keys together. On macOS too it is `Ctrl`, not `⌘ Cmd`; `Alt` is `⌥ Option`. |
 | `B` | Press a single key (no modifier). |
 | `[ ]` | Brackets around a key reference (often used for brush size keys). |
 | **Click** / **Right-click** / **Middle-click** | Mouse buttons L / R / M. |
@@ -116,21 +117,6 @@ You can read it cover-to-cover, jump to any chapter from the [Table of Contents]
 | ⚠️ *Gotcha* | Something that commonly trips people up. |
 
 <div class="page-break"></div>
-
-## How this manual is organized
-
-```
-docs/
-├── MANUAL.md            ← this cover + master TOC
-└── MANUAL/
-    ├── 01-introduction.md       … 27-export-machine-formats.md
-    ├── SCREENSHOTS.md   ← capture checklist for missing visuals
-    └── images/          ← captured screenshots + placeholder.svg
-```
-
-If you are reading this on GitHub, every chapter link above will jump straight to the rendered chapter file. If you are reading offline in VS Code, open the Markdown preview (`Ctrl+Shift+V`) on this file and the entire manual is one click away.
-
----
 
 ## Contributing & feedback
 

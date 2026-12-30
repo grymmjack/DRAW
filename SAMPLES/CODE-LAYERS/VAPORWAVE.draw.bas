@@ -2,8 +2,9 @@
 '' a sun cut by bands, mountains (wireframe or solid), palm trees, a glowing grid floor
 '' running to the horizon, chrome lettering and scanlines. Its form is VAPORWAVE.html
 '' (with VAPORWAVE.css) beside this file, in four tabs: SKY, LAND, FLOOR and FX.
-'' With frames (ANIM), key SCROLL from 0 on the first frame to the CELL size on the
-'' last and the floor rolls toward you, round and round.
+'' With frames (ANIM), key SCROLL from 0 on the first frame to one step less than
+'' the CELL size on the last (CELL 20 over 20 frames: 0 to 19) and the floor rolls
+'' toward you, round and round.
 '' A colour is #RRGGBB; a colour it cannot read is left as the form's own.
 
 '''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''

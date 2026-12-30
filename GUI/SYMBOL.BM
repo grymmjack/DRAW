@@ -209,6 +209,7 @@ SUB SYMBOL_sync_children (parentIdx AS INTEGER)
     SYMBOL_find_children parentIdx%, children%(), count%
 
     DIM i AS INTEGER
+    SYMBOL_follow_box parentIdx%, children%(), count%
     FOR i% = 1 TO count%
         SYMBOL_render_child children%(i%)
     NEXT i%
@@ -217,8 +218,68 @@ SUB SYMBOL_sync_children (parentIdx AS INTEGER)
 END SUB
 
 ''
-' Sync all dirty symbol parents. Called by Layer → Sync Symbols command.
-' Also called after file load and undo/redo for correctness.
+' An instance stands where its content's top left is. When the original grew or shrank on a side,
+' that corner is another one: the instances' places are set so that what was there already stays where it is.
+' (The same size in another place = the original was moved: the instances stay.)
+SUB SYMBOL_follow_box (parentIdx AS INTEGER, children() AS INTEGER, count AS INTEGER)
+    DIM b AS SYM_BOX_OBJ, o AS SYM_BOX_OBJ, i AS INTEGER, c AS INTEGER, q AS INTEGER
+    DIM sx AS SINGLE, sy AS SINGLE, kx AS SINGLE, ky AS SINGLE, vx AS SINGLE, vy AS SINGLE, rx AS SINGLE, ry AS SINGLE
+    DIM ow AS INTEGER, oh AS INTEGER, nw AS INTEGER, nh AS INTEGER
+    LAYER_get_content_bounds parentIdx, b.x, b.y, b.w, b.ht
+    b.x = b.x - LAYERS(parentIdx).apronW%: b.y = b.y - LAYERS(parentIdx).apronH%
+    b.id = LAYERS(parentIdx).historyId&: b.h = SHD_hash#(LAYERS(parentIdx).imgHandle&)
+    o = SYM_BOX(parentIdx)
+    IF b.w < 1 THEN ' (all erased: the box it had counts for what is drawn next)
+        IF o.id = b.id THEN SYM_BOX(parentIdx).h = b.h
+        EXIT SUB
+    END IF
+    SYM_BOX(parentIdx) = b
+    IF o.id <> b.id _ORELSE o.w < 1 _ORELSE (o.w = b.w _ANDALSO o.ht = b.ht) THEN EXIT SUB
+    FOR i = 1 TO count
+        c = children(i)
+        sx = LAYERS(c).symbolScaleX!: IF sx = 0 THEN sx = 1
+        sy = LAYERS(c).symbolScaleY!: IF sy = 0 THEN sy = 1
+        ow = INT(ABS(sx) * o.w): oh = INT(ABS(sy) * o.ht): nw = INT(ABS(sx) * b.w): nh = INT(ABS(sy) * b.ht)
+        ' how far a point of the original is from the new corner, less from the old one
+        IF sx > 0 THEN kx = (o.x - b.x) * sx ELSE kx = (o.x + o.w - b.x - b.w) * sx
+        IF sy > 0 THEN ky = (o.y - b.y) * sy ELSE ky = (o.y + o.ht - b.y - b.ht) * sy
+        vx = (nw - ow) / 2 - kx: vy = (nh - oh) / 2 - ky ' the way of its middle, not turned yet (it turns round its middle)
+        rx = vx: ry = vy: q = LAYERS(c).symbolRotation%
+        IF q = 1 THEN rx = -vy: ry = vx
+        IF q = 2 THEN rx = -vx: ry = -vy
+        IF q = 3 THEN rx = vy: ry = -vx
+        LAYERS(c).symbolOffsetX% = LAYERS(c).symbolOffsetX% + _ROUND(rx - (nw - ow) / 2)
+        LAYERS(c).symbolOffsetY% = LAYERS(c).symbolOffsetY% + _ROUND(ry - (nh - oh) / 2)
+    NEXT i
+END SUB
+
+''
+' Another document: nothing is known about its originals.
+SUB SYMBOL_forget ()
+    DIM i AS INTEGER
+    FOR i = 1 TO MAX_LAYERS: SYM_BOX(i).id = 0: NEXT i
+    SYM_SEEN = ""
+END SUB
+
+''
+' Every frame: after a step (or its undo) the instances of a changed original are drawn again.
+SUB SYMBOL_tick ()
+    DIM i AS INTEGER, k AS STRING, isNew AS INTEGER, done AS INTEGER
+    IF MOUSE.B1% _ORELSE MOUSE.B2% _ORELSE MOVE.TRANSFORMING _ORELSE HISTORY.recording THEN EXIT SUB
+    k = CREC_sig$: isNew = (k <> SYM_SEEN): SYM_SEEN = k
+    FOR i = 1 TO MAX_LAYERS
+        IF LAYERS(i).imgHandle& < -1 _ANDALSO LAYERS(i).layerType% = LAYER_TYPE_SYMBOL_PARENT THEN
+            IF isNew _ORELSE LAYERS(i).symbolParentDirty% THEN
+                LAYERS(i).symbolParentDirty% = FALSE
+                IF SYM_BOX(i).id <> LAYERS(i).historyId& _ORELSE SYM_BOX(i).h <> SHD_hash#(LAYERS(i).imgHandle&) THEN SYMBOL_sync_children i: done = TRUE
+            END IF
+        END IF
+    NEXT i
+    IF done THEN BLEND_invalidate_cache: INVALIDATE_scene: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' Draw the instances of every symbol parent again: Layer → Sync Symbols, and after a file was opened.
 '
 SUB SYMBOL_sync_all ()
     DIM i      AS INTEGER
@@ -227,10 +288,8 @@ SUB SYMBOL_sync_all ()
     FOR i% = 1 TO MAX_LAYERS
         IF LAYERS(i%).imgHandle& <> 0 THEN
             IF LAYERS(i%).layerType% = LAYER_TYPE_SYMBOL_PARENT THEN
-                IF LAYERS(i%).symbolParentDirty% THEN
-                    SYMBOL_sync_children i%
-                    synced% = TRUE
-                END IF
+                SYMBOL_sync_children i%
+                synced% = TRUE
             END IF
         END IF
     NEXT i%
@@ -360,11 +419,14 @@ SUB SYMBOL_create_child (parentIdx AS INTEGER)
     ' Position at parent's content origin
     DIM bx AS INTEGER, by AS INTEGER, bw AS INTEGER, bh AS INTEGER
     LAYER_get_content_bounds parentIdx%, bx%, by%, bw%, bh%
-    LAYERS(newIdx%).symbolOffsetX% = bx%
-    LAYERS(newIdx%).symbolOffsetY% = by%
+    ' (the parent's buffer may have an apron - a pasted or moved layer -, the instance's is the canvas)
+    LAYERS(newIdx%).symbolOffsetX% = bx% - LAYERS(parentIdx%).apronW%
+    LAYERS(newIdx%).symbolOffsetY% = by% - LAYERS(parentIdx%).apronH%
 
     ' Render child content from parent
     SYMBOL_render_child newIdx%
+    DIM noKids(1 TO 1) AS INTEGER
+    SYMBOL_follow_box parentIdx%, noKids%(), 0
 
     IF NOT HISTORY_IN_PROGRESS% THEN
         HISTORY_record_layer_add LAYERS(newIdx%).historyId&, newIdx%, LAYERS(newIdx%).zIndex%, "Symbol Instance"

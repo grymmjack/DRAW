@@ -50,7 +50,7 @@ Both palettes show a title strip when docked (HISTORY / ACTIONS, with a fold tri
 
 ### The INSPECTOR — what a layer is made of
 
-**View > INSPECTOR** shows what the current layer is made of, and follows you from layer to layer. It docks in the bottom row under the canvas (beside the DRAW STRING panel) and is off until you turn it on. The **INSPECTOR button in the status bar**, left of the palette's name, turns it on and off too. The `<` on the divider folds the facts away, `>` brings them back. On the left are the facts: size, colors, what is selected. On the right is the source, colored as code.
+**View > PANELS > INSPECTOR** shows what the current layer is made of, and follows you from layer to layer. It docks in the bottom row under the canvas (beside the DRAW STRING panel) and is off until you turn it on. The **INSPECTOR button in the status bar**, left of the palette's name, turns it on and off too. The `<` on the divider folds the facts away, `>` brings them back. On the left are the facts: size, colors, what is selected. On the right is the source, colored as code.
 
 | Layer | Its tabs | Click |
 |---|---|---|
@@ -102,8 +102,10 @@ DRAW records how a picture comes together, so you can play it back as a time-lap
 - **It is on by default** and costs little: a frame is added only when a change is committed (a step, an undo, a redo), and only the part of the picture that changed is kept. Text you type counts too: while a text or TEXTMODE layer is being edited, each typing pause, undo or redo is a frame, so ANSI art records as you type it, not only when you finish editing.
 - **The REC badge** at the right of the status bar shows it: a red dot and *REC* while recording, *REC PAUSED* (grey) when paused, *REC OFF* when it is turned off. **Click** it to pause or resume recording for this document; **right-click** it to open the viewer. While paused, nothing is recorded; when you resume, everything that changed meanwhile becomes one frame.
 - **The recording is saved inside the `.draw`** (and inside a PNG saved with Ctrl+S), so it travels with the file. Older DRAWs open the file and simply ignore it. **Save As** asks whether to keep the recording in the new file; answer *No* to share a copy without it (later saves of that document leave it out too).
-- **View > Canvas Recording...** plays it: PLAY / PAUSE, step to the first or last frame, drag the bar to scrub, set the speed in the **FPS** field (1 - 240 frames a second: click it and type a number, then `Enter` or click elsewhere - `Esc` keeps the old one; the mouse wheel over it steps by 1, `Shift`+wheel by 10, a middle-click puts back 10; the viewer keeps it until DRAW closes). `Space` plays, `←` / `→` step, `Home` / `End` jump, `Esc` closes. **EXPORT APNG...** writes an animated PNG (each frame shown for the chosen speed, the last held two seconds); **EXPORT GIF...** writes an animated GIF the same way (GIF timing is in hundredths of a second, so it tops out at 50 frames a second; a picture with more than 256 colours gets the 256 that fit it best); **EXPORT PNGS...** writes every frame as `name_0001.png ...`. **1X | 2X | 4X | 8X** is how big the files are (pixel-sharp). Tick **OPEN AFTER EXPORT** and each export opens in the app your system uses for that kind of file (a PNG sequence opens its first file); DRAW remembers the box (it is also in Settings > General > Canvas Recording). The **LOOP** row sets how an exported APNG or GIF plays: unticked it plays once; tick **LOOP** and choose **FOREVER**, or **TIMES** with the number of times it plays (click the number and type 1 - 999, or use the wheel). PLAY in the viewer follows it too, holding the last frame two seconds before it starts again. DRAW remembers the row, and Settings > General > Canvas Recording has it as Loop Exports, Loop Forever and Loop Times.
-- **From the command line**, without opening a window you have to touch: `DRAW art.draw --export-recording art-timelapse.apng` (or `.gif`, or `.png` for a numbered sequence `art-timelapse_0001.png ...`); `--recording-fps N` sets the speed (default 10) and `--recording-scale 1|2|4|8` the size. DRAW prints `wrote PATH` or `FAILED PATH: why` and exits; a file with no recording fails with *the document has no canvas recording*.
+- **View > Canvas Recording...** plays it: PLAY / PAUSE, step to the first or last frame, drag the bar to scrub, set the speed in the **FPS** field (1 - 240 frames a second: click it and type a number, then `Enter` or click elsewhere - `Esc` keeps the old one; the mouse wheel over it steps by 1, `Shift`+wheel by 10, a middle-click puts back 10; the viewer keeps it until DRAW closes). `Space` plays, `←` / `→` step, `Home` / `End` jump, `Esc` closes. **EXPORT APNG...** writes an animated PNG (each frame shown for the chosen speed, the last held two seconds); **EXPORT GIF...** writes an animated GIF the same way (GIF timing is in hundredths of a second, so it tops out at 50 frames a second; a picture with more than 256 colours gets the 256 that fit it best); **EXPORT PNGS...** writes every frame as `name_0001.png ...`; **EXPORT VIDEO...** writes a video (below). **1X | 2X | 4X | 8X** is how big the files are (pixel-sharp). Tick **OPEN AFTER EXPORT** and each export opens in the app your system uses for that kind of file (a PNG sequence opens its first file); DRAW remembers the box (it is also in Settings > General > Canvas Recording). The **LOOP** row sets how an exported APNG or GIF plays: unticked it plays once; tick **LOOP** and choose **FOREVER**, or **TIMES** with the number of times it plays (click the number and type 1 - 999, or use the wheel). PLAY in the viewer follows it too, holding the last frame two seconds before it starts again. DRAW remembers the row, and Settings > General > Canvas Recording has it as Loop Exports, Loop Forever and Loop Times.
+- **Only a part of it (trim)**: the two markers over the bar say where the exports begin and end. Drag them, or press `I` (in) and `O` (out) at the frame shown. All four exports write only that part, PLAY keeps to it, and `Home` / `End` go to its ends. **Middle-click** the markers' strip to take the whole recording again. Nothing is deleted: the recording itself stays complete.
+- **EXPORT VIDEO...** writes an `.mp4`, or a `.webm` where [ffmpeg](https://ffmpeg.org) is installed, at the FPS and size chosen above, with the last frame held two seconds. Transparent parts show as a checkerboard, because a video has no transparency. While it works the button reads **STOP** (`Esc` does the same) and leaves no half-made file. On Windows and macOS an `.mp4` needs nothing else; on Linux DRAW needs ffmpeg for video.
+- **From the command line**, without opening a window you have to touch: `DRAW art.draw --export-recording art-timelapse.apng` (or `.gif`, `.mp4`, `.webm`, or `.png` for a numbered sequence `art-timelapse_0001.png ...`); `--recording-range 5-40` takes only frames 5 to 40 (`5-` = from 5 to the end); `--recording-fps N` sets the speed (default 10) and `--recording-scale 1|2|4|8` the size. DRAW prints `wrote PATH` or `FAILED PATH: why` and exits; a file with no recording fails with *the document has no canvas recording*.
 - **Edit > Canvas Recording > Restart Here...** starts the recording over: frame 1 becomes the picture as it is now and every frame before it is dropped (it asks first). Use it to build up the pieces of a picture with the recording on, then start the time-lapse once they are assembled. In the viewer, **START HERE** does the same afterwards: scrub to a frame, click it, and the frames before that one are dropped.
 - **Edit > Canvas Recording > Delete...** removes the document's recording (it asks first); recording then starts again from the picture as it is. **Edit > Canvas Recording > Pause** is the same as clicking the badge.
 - **If you don't want any record**, turn off **Edit > Canvas Recording > Record Canvas** (or Settings > General > Canvas Recording > *Record Canvas*): nothing more is recorded or written. *Recording Limit (MB)* caps a document's recording (default 64 MB); above it the oldest frames are merged in pairs, so the start and the end are always there.
@@ -167,7 +169,7 @@ What you did is drawn on top of the picture, not into it, so you can change it w
 | Row | What it does |
 |-----|--------------|
 | SHOW | POINTER with a ring at each click, KEYS with the command they ran (also `Ctrl`, `Shift` or `Alt` held by itself, and the tool you pick in the toolbox), mouse BUTTONS and wheel, PEN pressure (when one was used) |
-| PLACE | which corner of the canvas they are in |
+| PLACE | which corner of the canvas they are in. Where a bubble stands there, they move beside it |
 
 How they look is on the LOOK tab beside it: see *How it looks* below.
 
@@ -209,6 +211,22 @@ A zoom moves with them, too. With nothing picked the same keys move the play lin
 | HOLD | does the picture wait? NO: it goes on. TYPING: it waits until the words are there. ALWAYS: as long as the bubble shows |
 
 A bubble without words shows only in the player, not in a video.
+
+**Formatting:** marks in the words, as in Markdown, make parts of them stand out. They are not typed out and not
+counted, and each look of a bubble has its own way to show them.
+
+| You type | It shows |
+|-----|--------------|
+| `` `Ctrl+N` `` | a key cap for each key. Also good for `` `Click` `` |
+| `**words**` | bold |
+| `*words*` | light: white, or black on a light bubble |
+| `__words__` | underlined |
+| `==words==` | marked, as with a highlighter |
+| `~~words~~` | struck out |
+| `[words]{red}` | in a color: red, gold, green, blue, pink, gray, white, or any one as `[words]{#FF8800}` |
+
+How each of them looks is up to you: see *PART* under *How it looks*. They can stand one in the other: `[**both**]{green}`. A mark without its partner is an ordinary letter, and so is one
+after a `\`.
 
 ### Zooms: nearer where you draw
 
@@ -253,6 +271,7 @@ one), ALL BUBBLES (only what you change goes to each of them) or KEYS + MOUSE.
 |-----|--------------|
 | STYLE | everything at once: DRAW, PAPER, C=64, COMIC (a cloud with dots, for a thought), NOTE (a sticky note), CAPTION, NO BOX (only letters with a line round them) |
 | SAVE AS A STYLE... | keeps this look under a name, for every recording. It then has a button of its own under OWN; DELETE... takes it away again, bubbles that have it keep it |
+| PART | what the rows below are about: the BUBBLE, or one kind of formatting in its words. See below |
 | FONT | pixel letters: DRAW, 8 X 8, VGA, C=64. Normal ones: HAND, PLAIN, or FILE... for any .ttf or .otf font |
 | LETTERS | how large, in pixels of a picture 1080 high: a video looks the same at 720P and at 4K |
 | ALIGN | the lines of the words: LEFT, CENTER or RIGHT |
@@ -264,6 +283,20 @@ one), ALL BUBBLES (only what you change goes to each of them) or KEYS + MOUSE.
 | SHADOW | NONE, HARD or SOFT |
 | EDGES | SHARP is made of dots like DRAW's own window, SMOOTH is anti-aliased. A pixel font starts sharp, a normal one smooth |
 | POINTER | with KEYS + MOUSE: PLAIN, or a SPOT of color round the arrow so it is easy to find, with its own color, SOLID and SIZE |
+
+**PART: the formatting in the words.** KEYS, BOLD, LIGHT, UNDERLINE, MARKED and STRUCK have the same rows. TYPE IT shows
+how you write it. By itself each looks right for the bubble it is in, dark or light, pixel letters or smooth; a style
+you save keeps what you changed.
+
+| Row | What it does |
+|-----|--------------|
+| FONT, SIZE, WEIGHT | another font (SAME = that of the other words), 50 to 200 % as large, NORMAL or BOLD |
+| TEXT, FILL, LINE | the colors of the letters, of what is behind them and of the line round that. SAME = as the other words, NONE = nothing |
+| WIDTH | how thick the line is; of a key cap, how high its edge |
+| SHAPE | what is behind the words: BOX, ROUND, PILL or KEY CAP |
+| LINES | a line UNDER the letters or THROUGH them |
+
+**COLORS** says what `{red}`, `{gold}` and the other names stand for. RESET sets only the part that is shown back.
 
 A new bubble looks like the last one you changed. The ring at a click and the bar for the pen's pressure take the
 line color of KEYS + MOUSE. `Ctrl+Z` takes a change to a bubble back; RESET sets the look that is shown back to DRAW's own.
@@ -278,6 +311,7 @@ line color of KEYS + MOUSE. `Ctrl+Z` takes a change to a bubble back; RESET sets
 | SIZE | **SHARP**: every dot of DRAW's becomes 2 x 2 pixels, so small letters stay crisp, and the file is often the smallest. 720P or 1080P: it is made to fit, never enlarged; small letters get a little soft. AS RECORDED keeps every pixel of the window |
 | QUALITY | SMALL, GOOD or BEST (MP4 and WEBM) |
 | STILL TIME | where nothing happens for more than two seconds: KEEP it, SHORTEN it to one second, or CUT OUT. A bubble or a pause is never shortened |
+| FADES | **START + END**: the video comes out of black and goes into black, half a second each. **AT CUTS TOO**: also where you cut a part out |
 | PART | ALL, or only the MARKED PART of the time line |
 | SOUND | NONE, or a SOUND FILE under it: music, or a voice you recorded (`.wav`, `.mp3`, `.ogg`, `.flac`; MP4 and WEBM). It starts with the video and fades out where the video ends |
 

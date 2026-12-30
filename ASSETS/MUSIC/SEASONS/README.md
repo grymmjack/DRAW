@@ -21,10 +21,10 @@ Any music DRAW plays works: wav, ogg, mp3, flac, qoa, mod / s3m / xm / it, mid.
   to play. With none ticked, the holiday in season plays.
 - **AUDIO > SEASONAL MUSIC**, or a click on the holiday emoji in the menu bar,
   turns seasonal music on / off.
-- **PLAY IN SEASON** (on by default): while a holiday is in season and music is
+- **AUDIO > SEASONS > PLAY IN SEASON (WHEN MUSIC IS ON)** (on by default): while a holiday is in season and music is
   on, its music plays by itself. Clicking the emoji turns it off for that season.
 
-Settings > Audio has the same switches. `SEASONAL_MUSIC_DIR` in DRAW.cfg moves
+EDIT > SETTINGS... > AUDIO has the same switches. `SEASONAL_MUSIC_DIR` in DRAW.cfg moves
 the folder.
 
 ## Making a pack

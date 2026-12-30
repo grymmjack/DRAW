@@ -1,5 +1,7 @@
 # Personas: workflow buttons, Sprite / Scene workspaces, the ANIM menu split
 
+Status: **built** (`GUI/WORKFLOW`; tests `workflow-buttons.sh`, `workspace-sprite-scene.sh`, `anim-menu.sh`).
+
 PLANS/ANIMATION.md round 3, item 6 (2026-11-12). Rick's decision there: **workspaces are the
 personas** (no rename). Workspaces already switch menus (ROOTS= / HIDE_ITEMS=), keys,
 toolbars, panels and options; they ship Default, Current, Animate, Annotate and Simple; the

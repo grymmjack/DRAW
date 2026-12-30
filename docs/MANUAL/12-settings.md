@@ -1,14 +1,14 @@
 # Ch. 12  ⚙️ UI Customization & Settings
 
-> **What you'll learn:** How to configure DRAW to your taste — the thirteen-tab settings dialog, theming, panel docking, and the various ways `DRAW.cfg` works under the hood.
+> **What you'll learn:** How to configure DRAW to your taste — the fourteen-tab settings dialog, theming, panel docking, and the various ways `DRAW.cfg` works under the hood.
 
 ---
 
-## Settings Dialog — All 13 Tabs Explained
+## Settings Dialog — All 14 Tabs Explained
 
 > 🎯 **Goal:** Configure DRAW to your preferences.
 
-Open the settings dialog with `Ctrl+,` (comma) or `Edit → Settings`. The dialog has thirteen tabs covering every persistent option.
+Open the settings dialog with `Ctrl+,` (comma) or `Edit → Settings`. The dialog has fourteen tabs covering every persistent option.
 
 Every tab is drawn from a web page in `ASSETS/UI` (`settings-general.html`, `settings-grid.html`, ... `settings-code.html`). You can open one in a web browser to see or restyle it; each control's name is the `DRAW.cfg` key it sets. Over any slider, number box or dropdown the mouse wheel steps it (hold `Shift` for ten steps), and a middle-click puts it back to DRAW's default - a colour, a row of choices (such as the grid's square sizes) and a check box too. Each slider's value sits in a number box beside it: click it, erase and type as in any text box - the number is put in range (an FPS of 10 becomes the minimum 15, 200 the maximum 120) when you press `Enter` or leave the box, never while you type. Anywhere else the wheel scrolls the tab, and a click on the background takes the cursor out of a field. A tab always opens at its top. `Enter` is **OK** and `Esc` is **Cancel**. While you are typing in a field, `Enter` puts its value in and leaves the field (a second `Enter` is **OK**), `Esc` only leaves the field, and `Tab` moves to the next one.
 
@@ -62,7 +62,7 @@ take effect on the next launch.
 
 ### `DRAW.cfg`
 
-`DRAW.cfg` is a plain-text key/value file that lives next to the executable. You can hand-edit it any time. There are also **OS-specific** variants — `DRAW.linux.cfg`, `DRAW.macOS.cfg`, `DRAW.windows.cfg` — that override the base file when present.
+`DRAW.cfg` is a plain-text key/value file that lives in your system's config folder: `~/.config/DRAW/` on Linux, `~/Library/Application Support/DRAW/` on macOS, `%APPDATA%\DRAW\` on Windows. (Only a portable DRAW keeps it next to the executable.) You can hand-edit it any time. There are also **OS-specific** variants — `DRAW.linux.cfg`, `DRAW.macOS.cfg`, `DRAW.windows.cfg` — that override the base file when present.
 
 CLI flags:
 
@@ -96,7 +96,7 @@ Anything you can theme — UI palette, transform-overlay frame, smart-guide colo
 ### Display & Toolbar scale
 
 - **Display Scale** — 1× through 8×. Suits HiDPI monitors.
-- **Toolbar Scale** — 1× through 4×. Independent of display scale, so you can have small toolbar icons on a HiDPI display.
+- **Toolbar Scale** — 1× through 4×, `TOOLBAR_SCALE` in `DRAW.cfg` (0 = automatic). It has no control in Settings; there, use **Panel Scale**.
 - **Panel Scale** — the Animation, Color Mixer, Advanced Color Picker, 3D Color Space, Pen Control, Swatches, Preview and Browser panels, and the docked Toolbox, Organizer, Drawer, Layers, Edit Bar, Advanced Bar, PANELS Bar, I/O Bar, Character Map, Workflow Buttons, the text tool's bar, the Selection Bar, the MyPaint Brushes and MyPaint Brush Settings, Brushes, History and Actions, each have their own size: **Auto** (the default) follows the UI Scale, or fix one at 1× through 8× — that many screen pixels for each of the panel's pixels, so 1× is as small and sharp as your screen draws. Every panel also takes half steps (1.5×, 2.5× … 7.5×); at a half step the panel is smoothed (bicubic) so text stays even — except the artwork in the Preview window and its loupe, which keep hard pixels; set `PANEL_HALF_FILTER=SHARP` for crisper edges or `NEAREST` for hard pixels. Right-click the panel's title bar (a docked panel's handle) → **Scale**, or Settings → Panels → Panel Scale. **Set All** at the top of Panel Scale sets every panel at once (Auto, or 1×–8× in half steps). A panel whose Auto is bigger or smaller than the UI Scale — the Toolbox, Organizer and Drawer follow the toolbar ratios, the Preview and Browser their own — keeps that proportion: with the UI Scale at 2 and the Toolbox's Auto at 4, Set All 2 gives the Toolbox 4 and the rest 2 (half steps, 1×–8×). The box shows the value the panels match, or **Mixed** while they differ. The command palette's **Panel Scale Settings** opens Settings right at this section.
 - **Top/Bottom Docks** — how wide the rows docked along the top and bottom of the canvas area are: **Between Side Docks** (the default; they fill the space between the left and right columns) or **Full Width** (they span the window, and the side columns sit between them). Saved with the arrangement and in workspaces.
 - **Handle Dwell (ms)** — how long the pointer has to rest on a docked panel's drag handle before its grip or outline shows (default 300; 0 shows it at once). Passing over the handles on the way to the menus no longer flashes them. The handle drags whether its grip shows yet or not. `PANEL_HANDLE_DWELL` in `DRAW.cfg`.
@@ -126,7 +126,7 @@ Anything you can theme — UI palette, transform-overlay frame, smart-guide colo
 | Drawer | (Organizer / View menu) |
 | Color Mixer | View → Panels → Color Mixer |
 
-Each can be docked **left or right** by `Ctrl+Shift`+clicking on the panel itself.
+Each can be docked **left or right** by dragging its handle to that side.
 
 Beyond left and right, panels can be **stacked** in one column, **tabbed**,
 **collapsed** to their title, **floated** in their own window and docked back.
@@ -146,10 +146,10 @@ stacking, tabbing and floating panels](22-workspaces-capture.md#moving-stacking-
 ### UI master toggles
 
 - `F11` — toggle **all** UI (canvas-only mode); a second `F11` puts back exactly what was showing, in a workspace too.
-- `Ctrl+F11` — keep only the menu bar.
+- `Ctrl+F11` — hide or show the menu bar.
 - `F10` — toggle the status bar.
 
-DRAW also supports **auto-hide** while drawing: panels fade out so they don't obscure your work, then return when the cursor leaves the canvas.
+DRAW also supports **auto-hide** while drawing: a panel you draw over hides so it doesn't obscure your work, then returns when you let go of the mouse button.
 
 ### Workspaces
 

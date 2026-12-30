@@ -4,8 +4,8 @@ Branch `system-rules`. Research 2026-12-13 (Rick: "clone multipaint and see if w
 make some of our systems have rules and attributes and things that make them more
 authentic"; "also we could check grafx2 ... which has attribute constraints as well").
 
-Status: **research + plan, no code yet.** The decisions in section 8 go to Rick first
-(the field kit); the phases in section 7 follow from his answers.
+Status: **steps 1-5 of section 8b are built and in main** (`CORE/SYSRULES*`, `GUI/SYSLEGAL`), the exports of
+step 8 came with the EXPORT dialog (`PLANS/EXPORT-DIALOG.md`). Not built: rules for NES / Genesis (6), Apple ][ hires (7).
 
 ## 1. What DRAW has today
 

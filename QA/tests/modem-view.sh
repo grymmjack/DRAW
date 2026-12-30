@@ -50,6 +50,6 @@ md_press CLOSE; is "$(md_l MODEM)" "" "CLOSE"; assert_no_crash
 
 info "--- too big to send ---"
 draw_quit; draw_settle; magick -size 700x500 xc:red "PNG32:${QA_TMP:-/tmp}/modem-$$.png"; DRAW_EXTRA_ARGS="${QA_TMP:-/tmp}/modem-$$.png"; draw_launch 15; DRAW_EXTRA_ARGS=""
-wait_for 1.5 "launched"; park_mouse; key KP_Decimal; wait_for 0.6 "Num ."; is "$(md_l MODEM)" "" "a 700 x 500 picture: it stays shut"; screenshot "modem-why-not"
+wait_for 1.5 "launched"; park_mouse; key KP_Decimal; wait_for 0.6 "Num ."; is "$(md_l MODEM)" "" "a 700 x 500 picture: no modem"; [[ -n "$(md_l ANIMFS)" ]] && pass "it is shown full screen as it is" || fail "nothing opened"; key m; wait_for 0.5 "M"; screenshot "modem-why-not"; is "$(md_l MODEM)" "" "M there: it says why"; key Escape; wait_for 0.4 "closed"; is "$(md_l ANIMFS)" "" "Esc closes it"
 assert_no_crash
 rm -f "$R" "$A" "${QA_TMP:-/tmp}/modem-$$.png"

@@ -8,7 +8,7 @@
 
 > 🎯 **Goal:** Improve pixel art quality with automated analysis.
 
-**Image → Pixel Art Analyzer** looks at the whole picture (in the lightbox: the frame you are on) and opens a window: the picture with every place it found marked in a color, and a list.
+**Help → Pixel Art Analyzer** looks at the whole picture (in the lightbox: the frame you are on) and opens a window: the picture with every place it found marked in a color, and a list.
 
 | Kind | What it finds |
 | --- | --- |
@@ -35,7 +35,7 @@ It is a second pair of eyes, not a judge: an island can be a highlight you put t
 
 > 🎨 **Try it — before/after cleanup**
 > 1. Open a sprite that you know is rough.
-> 2. Run `Image → Pixel Art Analyzer`.
+> 2. Run `Help → Pixel Art Analyzer`.
 > 3. Press `9`, then `2`: only the islands. Go to the first, fix it, open the analyzer again.
 > 4. Then the jaggies (`1`), fat pixels (`4`) and banding (`3`).
 > 5. Save before-and-after copies for your portfolio.

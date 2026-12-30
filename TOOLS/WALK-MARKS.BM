@@ -1,0 +1,107 @@
+$INCLUDEONCE
+' =============================================================================
+' TOOLS/WALK-MARKS.BM - the marks in a bubble's words. See WALK-MARKS.BI.
+' =============================================================================
+
+''
+' t without its marks -> p; s has two letters for each of p's: what it is (WLM_KEY + ...), its color
+' (0 none, 1 - 7 of WLM_COLORS, from 8 on WLM_OWN).
+SUB WLM_parse (t AS STRING, p AS STRING, s AS STRING)
+    p = "": s = "": WLM_part t, 0, 0, p, s
+END SUB
+FUNCTION WLM_plain$ (t AS STRING)
+    DIM p AS STRING, s AS STRING
+    WLM_parse t, p, s: WLM_plain$ = p
+END FUNCTION
+
+SUB WLM_part (t AS STRING, flags AS INTEGER, col AS INTEGER, p AS STRING, s AS STRING)
+    DIM i AS LONG, j AS LONG, k AS LONG, c AS STRING, m AS STRING, f AS INTEGER, n AS INTEGER
+    i = 1
+    DO WHILE i <= LEN(t)
+        c = MID$(t, i, 1): m = "": f = 0
+        SELECT CASE c
+            CASE "\"
+                IF i < LEN(t) _ANDALSO INSTR("\`*_~=[]{}", MID$(t, i + 1, 1)) > 0 THEN i = i + 1: c = MID$(t, i, 1)
+            CASE "`"
+                j = WLM_key_end&(t, i)
+                IF j THEN
+                    m = MID$(t, i + 1, j - i - 1): IF m = "\`" THEN m = "`"
+                    WLM_keys m, flags, col, p, s: i = j + 1: _CONTINUE
+                END IF
+            CASE "*": IF MID$(t, i, 2) = "**" THEN m = "**": f = WLM_BOLD ELSE m = "*": f = WLM_LIGHT
+            CASE "_": IF MID$(t, i, 2) = "__" THEN m = "__": f = WLM_UNDER
+            CASE "=": IF MID$(t, i, 2) = "==" THEN m = "==": f = WLM_MARKED
+            CASE "~": IF MID$(t, i, 2) = "~~" THEN m = "~~": f = WLM_STRUCK
+            CASE "["
+                j = WLM_end&(t, i + 1, "]"): k = 0: IF j > i + 1 _ANDALSO MID$(t, j + 1, 1) = "{" THEN k = INSTR(j + 2, t, "}")
+                IF k THEN
+                    n = WLM_color%(MID$(t, j + 2, k - j - 2))
+                    IF n THEN WLM_part MID$(t, i + 1, j - i - 1), flags, n, p, s: i = k + 1: _CONTINUE
+                END IF
+        END SELECT
+        IF f THEN ' (it opens before a letter and after none: 2*3*4 stays as it is)
+            j = 0: IF WLM_letter%(t, i - 1) = 0 _ANDALSO INSTR(" " + CHR$(10), MID$(t, i + LEN(m), 1)) = 0 THEN j = WLM_end&(t, i + LEN(m), m)
+            IF j > i + LEN(m) THEN WLM_part MID$(t, i + LEN(m), j - i - LEN(m)), flags OR f, col, p, s: i = j + LEN(m): _CONTINUE
+            IF LEN(m) = 2 THEN p = p + c: s = s + CHR$(flags) + CHR$(col): i = i + 1 ' (both of them are letters)
+        END IF
+        p = p + c: s = s + CHR$(flags) + CHR$(col): i = i + 1
+    LOOP
+END SUB
+FUNCTION WLM_letter% (t AS STRING, i AS LONG) ' is there a letter or a digit at i
+    DIM c AS INTEGER
+    IF i < 1 _ORELSE i > LEN(t) THEN EXIT FUNCTION
+    c = ASC(t, i): WLM_letter% = (c >= 48 AND c <= 57) OR (c >= 65 AND c <= 90) OR (c >= 97 AND c <= 122) OR (c >= 128)
+END FUNCTION
+FUNCTION WLM_key_end& (t AS STRING, i AS LONG) ' the ` that ends the key which begins at i, 0 = it is none
+    DIM j AS LONG
+    IF MID$(t, i + 1, 3) = "\``" THEN WLM_key_end& = i + 3: EXIT FUNCTION
+    j = INSTR(i + 1, t, "`"): IF j < i + 2 THEN EXIT FUNCTION
+    IF INSTR(MID$(t, i, j - i), CHR$(10)) > 0 _ORELSE MID$(t, i + 1, 1) = " " _ORELSE MID$(t, j - 1, 1) = " " THEN EXIT FUNCTION
+    WLM_key_end& = j
+END FUNCTION
+FUNCTION WLM_end& (t AS STRING, from AS LONG, m AS STRING) ' where m closes what begins at from, 0 = nowhere
+    DIM i AS LONG, j AS LONG
+    i = from
+    DO WHILE i <= LEN(t)
+        SELECT CASE MID$(t, i, 1)
+            CASE "\": i = i + 2: _CONTINUE
+            CASE "`": j = WLM_key_end&(t, i): IF j THEN i = j + 1: _CONTINUE
+        END SELECT
+        IF MID$(t, i, LEN(m)) = m THEN
+            IF m = "]" THEN WLM_end& = i: EXIT FUNCTION
+            IF m = "*" _ANDALSO MID$(t, i, 2) = "**" _ANDALSO MID$(t, i, 3) <> "***" THEN i = i + 2: _CONTINUE ' (a bold part inside)
+            IF LEN(m) = 2 _ANDALSO MID$(t, i + 2, 1) = LEFT$(m, 1) THEN i = i + 1: _CONTINUE ' (***: the last two)
+            IF i > from _ANDALSO INSTR(" " + CHR$(10), MID$(t, i - 1, 1)) = 0 _ANDALSO WLM_letter%(t, i + LEN(m)) = 0 THEN WLM_end& = i: EXIT FUNCTION
+        END IF
+        i = i + 1
+    LOOP
+END FUNCTION
+SUB WLM_keys (k AS STRING, flags AS INTEGER, col AS INTEGER, p AS STRING, s AS STRING) ' Ctrl+Shift+Z: three, a + between them
+    DIM i AS LONG, j AS LONG, f AS INTEGER, w AS STRING
+    i = 1
+    DO WHILE i <= LEN(k)
+        j = INSTR(i + 1, k, "+"): IF j = 0 _ORELSE j = LEN(k) THEN j = LEN(k) + 1
+        w = MID$(k, i, j - i): f = flags OR WLM_KEY
+        IF LEN(s) THEN f = f OR ((ASC(s, LEN(s) - 1) AND WLM_TURN) XOR WLM_TURN)
+        FOR i = 1 TO LEN(w): p = p + MID$(w, i, 1): s = s + CHR$(f) + CHR$(col): NEXT i
+        IF j < LEN(k) THEN p = p + "+": s = s + CHR$(flags) + CHR$(col)
+        i = j + 1
+    LOOP
+END SUB
+FUNCTION WLM_color% (nm AS STRING) ' 0 = no color has this name
+    DIM i AS INTEGER, c AS _UNSIGNED LONG, h AS STRING
+    FOR i = 1 TO 7
+        IF EXPL_item$(WLM_COLORS, i) = LCASE$(nm) THEN WLM_color% = i: EXIT FUNCTION
+    NEXT i
+    IF LCASE$(nm) = "grey" THEN WLM_color% = 6: EXIT FUNCTION
+    IF LEN(nm) <> 7 _ORELSE LEFT$(nm, 1) <> "#" THEN EXIT FUNCTION
+    h = UCASE$(MID$(nm, 2))
+    FOR i = 1 TO 6: IF INSTR("0123456789ABCDEF", MID$(h, i, 1)) = 0 THEN EXIT FUNCTION
+    NEXT i
+    c = VAL("&H" + h + "&") OR &HFF000000
+    FOR i = 8 TO 7 + WLM_OWN_N
+        IF WLM_OWN(i) = c THEN WLM_color% = i: EXIT FUNCTION
+    NEXT i
+    IF WLM_OWN_N < 193 THEN WLM_OWN_N = WLM_OWN_N + 1
+    WLM_OWN(7 + WLM_OWN_N) = c: WLM_color% = 7 + WLM_OWN_N
+END FUNCTION

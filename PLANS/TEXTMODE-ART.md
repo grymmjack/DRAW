@@ -1,6 +1,6 @@
 # TEXTMODE ART — free-cursor cell editing in the Text tool
 
-Rick's spec: `TEXTMODE ART.md` (repo root). Branch `textmode-art`. Checklist: `.claude/TASKS.md`.
+Status: **built**, branch `textmode-art` is in main. Rick's spec was `TEXTMODE ART.md` in the repo root (git history).
 
 PabloDraw / Moebius-style editing: a grid of character cells, a cursor that goes anywhere, typing
 that overwrites, rows / columns inserted and deleted under the cursor, rectangular blocks that

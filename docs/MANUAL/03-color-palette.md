@@ -13,15 +13,17 @@ The palette strip (along the bottom of the screen unless you move it) is the fas
 | Action | Key / mouse |
 | --- | --- |
 | Swap FG and BG | `X` |
-| Reset to white FG / black BG | *Palette menu → Default Colors* |
+| Reset to white FG / black BG | *Default Colors* in the command palette (`?`) |
 | Set BG to transparent | `Shift+Delete` |
 | Transparency grid's colors back to default | Middle-click the **X** chip in the status bar |
 | Scroll the palette strip | Mouse wheel over strip |
 | Fast-scroll 32 colors at a time | `Shift` + Mouse wheel |
 | Strip size: max rows, max columns, chip height, chip width | Right-click a blank part of the strip (no color) |
-| Move the strip to the bottom, top, left or right edge | Right-click a blank part of the strip → **Edge** (or *Settings → General → Palette Strip → Strip Edge*) |
-| Temporary FG eyedropper (any tool) | `Alt`+Left-click on canvas |
-| Temporary BG eyedropper (any tool) | `Alt`+Right-click on canvas |
+| Move the strip to the bottom, top, left or right edge | Right-click a blank part of the strip → **Edge** (or *Settings → Palette → Strip Edge*) |
+| Temporary FG eyedropper (drawing tools) | `Alt`+Left-click on canvas |
+| Temporary BG eyedropper (drawing tools) | `Alt`+Right-click on canvas |
+
+With the Move tool `Alt`+drag copies, and with a selection tool it takes away from the selection.
 
 **The strip on another edge.** Along the **top** the strip sits under the menu bar, with the palette name at its right end, and the docks and canvas start below it. On the **left** or **right** it is the bottom strip turned sideways: a column the height of the window (under the menu bar, down to the status bar), the palette dropdown at the top and the chips filling columns from the top down. Its size settings turn with it: *max rows* becomes the number of chip columns, and the up / down buttons scroll it. The side docks lay out beside it. Where the strip sits is saved in DRAW.cfg (`PALETTE_STRIP_EDGE`) and kept per workspace.
 
@@ -142,7 +144,7 @@ Light mixes additively, so on a screen blue + yellow makes gray. Paint mixes *su
 
 > 🎯 **Goal:** Switch, browse, and manage palettes.
 
-DRAW ships with **67 palettes** in [GIMP's `.gpl` format](https://docs.gimp.org/en/gimp-concepts-palettes.html). They live under `ASSETS/PALETTES/` and include classics — **NES**, **PICO-8**, **Commodore 64**, **Game Boy**, **Endesga 32/64**, **DawnBringer 16/32**, **AAP-64**, **Sweetie 16**, **Resurrect 64**, **CGA**, **EGA**, **VGA**, **Amiga**, **MSX** — plus many more.
+DRAW ships with **67 palettes** in [GIMP's `.gpl` format](https://docs.gimp.org/en/gimp-concepts-palettes.html). They live under `ASSETS/PALETTES/` and include classics — **NES**, **PICO-8**, **Commodore 64**, **Game Boy**, **Endesga 32/64**, **DawnBringer 16/32**, **PICO-8 Secret**, **Shovel Knight NES**, **CGA**, **EGA**, **VGA**, **Amiga**, **MSX** — plus many more.
 
 **$COLOR:32** is for QB64-PE programmers: 256 of the color names QB64-PE knows, sorted by family (grays, browns, reds, oranges and yellows, greens, blues, purples) and dark to light in each. Every color in the file carries its name exactly as QB64-PE spells it, so with `$COLOR:32` at the top of your program you can write `LINE (0, 0)-(99, 99), CornflowerBlue, BF`. QB64-PE has 14 more names than a palette has places. They are nearly the same as a color that is there, and are listed with their values at the top of `ASSETS/PALETTES/$COLOR-32 (256).GPL`.
 
@@ -318,7 +320,7 @@ A swatch works like an entry in an indexed palette: its pixels belong to it. Cha
 
 Undo and redo, and opening the color panels or the Preview, keep Palette Ops on. Other commands, switching tools, `Esc`, and right-clicking the Organizer button turn it off.
 
-When you first enter Palette Ops, DRAW automatically creates a **`[DOCUMENT]` palette** that snapshots the current state. This means experimentation is safe — you can hop back to the original palette at any time without losing your remapping.
+When you enter Palette Ops, the visible layers first take the nearest colors of the current palette (one undo step). With your first color change, DRAW automatically creates a **`[DOCUMENT]` palette** that holds the changed colors. This means experimentation is safe — you can hop back to the original palette at any time without losing your remapping.
 
 > 🎨 **Try it — colorway exploration**
 > 1. Open a finished sprite.

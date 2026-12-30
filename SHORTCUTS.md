@@ -1,45 +1,21 @@
 # DRAW — Shortcuts (Keyboard + Mouse)
 
-> The single, canonical reference for every keyboard and mouse input in DRAW.
-> This supersedes the old `CHEATSHEET.md`.
->
-> **Visual version:** <https://grymmjack.github.io/DRAW/cheatsheet.html> — an interactive
-> full-keyboard cheatsheet of the default bindings (hold Shift / Ctrl / Alt to switch layers,
-> hover a key for everything it does, mouse diagram, searchable list). Source:
-> [`docs/cheatsheet.html`](docs/cheatsheet.html), published by GitHub Pages from `main`.
->
-> **Status:** hand-authored and **reconciled against a source-level extraction** of the
-> input tables (`INPUT/KEYBOARD.BM`, `INPUT/MOUSE.BM`, `INPUTS_register_all`, `CMD_init`,
-> `MENUBAR`). Once the input registry is complete (Phase 1), this file becomes generated
-> via `--dump-shortcuts`, so it can never drift. Full audit of registry coverage & gaps:
-> `PLANS/SHORTCUTS-INVENTORY.md`. Plan: `PLANS/CUSTOMIZABLE-SHORTCUTS.md`.
-
----
+Every key and mouse action in DRAW. On a picture of a keyboard: the
+[interactive cheatsheet](https://grymmjack.github.io/DRAW/cheatsheet.html). In DRAW, press `?` to find a command and its
+key. To change keys: **Edit → Customize Controls**.
 
 ## How to read this
 
-**Modifier notation**
-
-| Token | Meaning |
+| Written | Means |
 |-------|---------|
-| **`Primary`** | The platform command modifier. **Ctrl** on Windows/Linux; **⌘ Cmd** on macOS *(planned — see note)*. Written as `Ctrl` throughout today because QB64-PE does not yet expose ⌘ on macOS, so DRAW uses Ctrl on all platforms. |
-| `Ctrl` `Shift` `Alt` | Standard modifiers, held while pressing/clicking. |
-| `Hold X + …` | A **hold-key chord**: hold a *non-modifier* key (e.g. `F`, `E`, `W`, `G`, `L`, `R`, `Space`) and then click/press/drag. Easy to miss — see [Hold-Key Chords](#hold-key-chords). |
-| `A + B` | Press A and B together. |
-| `A, B` | Press A, then B (sequence). |
+| `Ctrl` `Shift` `Alt` | Held while you press or click. The same on every system: on macOS it is `Ctrl` too, not ⌘, and `Alt` is ⌥ Option (more: [notes for Mac users](INSTALL/MAC-USERS-README.md)) |
+| `Hold X + …` | Hold a letter key, then click, press or drag: see [Hold-Key Chords](#hold-key-chords) |
+| `A + B` · `A, B` | Together · one after the other |
+| `L-Click` `R-Click` `M-Click` | Left, right, middle button |
+| `Dbl-Click` `Drag` `Wheel` | Double-click, press and move, scroll |
 
-> **macOS note.** QB64-PE does not detect the ⌘ Command key on macOS, so DRAW maps
-> the `Primary` modifier to **Ctrl** on every platform today. `Ctrl+Click` is also
-> converted to right-click by macOS — DRAW compensates (e.g. it still sets the symmetry
-> center). See `MAC-USERS-README.md`. A future logical-`Primary` mapping (⌘ on macOS) is
-> tracked in the customizable-shortcuts plan and depends on toolchain support.
-
-**Mouse notation:** `L-Click` (left), `R-Click` (right), `M-Click` (middle),
-`Wheel` (scroll), `Drag`, `Dbl-Click`. Region matters — the same button does different
-things over the canvas vs. a panel; see [Mouse Reference](#mouse-reference).
-
-**Context:** some bindings only fire in a context (text editing, a transform overlay,
-Palette-Ops mode, over a specific panel). Context is noted in the row or section.
+The same button does different things over the canvas and over a panel, and some keys only work in one place: the
+section or the row says so.
 
 ---
 
@@ -59,15 +35,18 @@ Palette-Ops mode, over a specific panel). Context is noted in the row or section
 12. [Brush · Custom Brush · Spray](#brush--custom-brush--spray)
 13. [Transform · Move](#transform--move)
 14. [Image · Adjustments · Effects · CRT · AA](#image--adjustments--effects--crt--aa)
-15. [Panels · Docking](#panels--docking) · [Workspaces · Capture · Annotate](#workspaces--capture--annotate)
+15. [Panels · Docking](#panels--docking)
 16. [Animation](#animation)
 17. [Audio · Music](#audio--music)
 18. [Drag & Drop · Image Import](#drag--drop--image-import)
 19. [Menu Bar · Command Palette](#menu-bar--command-palette)
 20. [Mouse Reference](#mouse-reference)
 21. [Hold-Key Chords](#hold-key-chords)
-22. [Command Line](#command-line)
-23. [Appendix: internal behaviors](#appendix-internal-behaviors)
+22. [Workspaces · Capture · Annotate](#workspaces--capture--annotate)
+23. [Command Line](#command-line)
+24. [Pixel Art Analyzer](#pixel-art-analyzer)
+25. [Panels that hide by themselves](#panels-that-hide-by-themselves)
+26. [Generated binding index](#generated-binding-index)
 
 ---
 
@@ -77,10 +56,7 @@ Palette-Ops mode, over a specific panel). Context is noted in the row or section
 |------|--------|
 | `?` | Open/close the Command Palette (searchable command list) |
 | `Ctrl+,` | Open Settings dialog |
-| `Alt` (tap & release) | Open/close the menu bar |
 | `Alt+X` | Exit DRAW (prompts if unsaved) |
-| `Ctrl+Z` | Undo |
-| `Ctrl+Y` | Redo |
 | `Ctrl+Alt+N` | New Window — another isolated DRAW instance *(Settings → General → Allow Multiple Instances)* |
 | `Ctrl+Alt+K` | Cancel the running AI generation (aborts the batch) *(AI enabled)* |
 
@@ -165,8 +141,8 @@ Opens by itself when the `[SYSTEM]` chip turns the rules on for a picture that b
 
 > `.draw` files are PNG images with an embedded `drAw` chunk preserving layers, blend
 > modes, palette, tool state, reference image, and more. Standard image saves flatten
-> visible layers. Full menu list: File menu (New from Template, Open Aseprite/PSD, Import
-> ANSI, Export As, Export ANSI/Layer/Brush, Extract From/To Grid).
+> visible layers. Full menu list: File menu (New from Template, Open - Aseprite and PSD files
+> too -, Import ANSI, Export As, Export ANSI/Layer/Brush, Extract From/To Grid).
 
 ---
 
@@ -196,7 +172,7 @@ Opens by itself when the `[SYSTEM]` chip turns the rules on for a picture that b
 
 **Walkthrough** (View → WALKTHROUGH): `Ctrl+Alt+W` = RECORD..., again = stop · `Ctrl+Alt+B` = a speech bubble here (while it records) · `Click` PAUSE / BUBBLE / STOP at the right of the status bar while it records · in the player `Space` plays, `Left` / `Right` one picture back / on, `Home` / `End`, `Delete` removes the picked bubble / pause / cut, `Ctrl+Z` takes the last change back
 
-**Canvas recording** (time-lapse, Edit → Record Canvas): `Click` the REC badge in the status bar = pause / resume · `R-Click` it = the viewer. **View → Canvas Recording...**: `Space` play / pause · `←` / `→` step a frame · `Home` / `End` first / last frame · drag the bar to scrub · the FPS field: `Click` it and type a rate (1–240; `Enter` or a click elsewhere takes it, `Esc` keeps the old one), `Wheel` ±1, `Shift+Wheel` ±10, `M-Click` = 10 · EXPORT APNG / GIF / PNGS at 1–8x · OPEN AFTER EXPORT opens the file in your system's app for it (a PNG sequence: the first file; kept in DRAW.cfg) · LOOP [n] TIMES | FOREVER: tick LOOP and an exported APNG / GIF loops forever or plays n times (unticked: once); the count field types like FPS (1–999, `M-Click` = 3) and PLAY loops the same way, holding the last frame 2 s; kept in DRAW.cfg · START HERE drops the frames before the one shown (asks) · `Esc` closes. Edit → RESTART CANVAS RECORDING HERE... starts the recording over from the picture now (asks). Batch: `DRAW pic.draw --export-recording out.apng|out.gif|out.png [--recording-fps N] [--recording-scale 1|2|4|8] [--option CANVAS_RECORDING_LOOP=TRUE]`.
+**Canvas recording** (time-lapse, Edit → Record Canvas): `Click` the REC badge in the status bar = pause / resume · `R-Click` it = the viewer. **View → Canvas Recording...**: `Space` play / pause · `←` / `→` step a frame · `Home` / `End` first / last frame · `I` / `O` = the exported part begins / ends here (or drag the two markers over the bar; `M-Click` them = all of it) · drag the bar to scrub · the FPS field: `Click` it and type a rate (1–240; `Enter` or a click elsewhere takes it, `Esc` keeps the old one), `Wheel` ±1, `Shift+Wheel` ±10, `M-Click` = 10 · EXPORT APNG / GIF / PNGS / VIDEO at 1–8x (`Esc` stops a video) · OPEN AFTER EXPORT opens the file in your system's app for it (a PNG sequence: the first file; kept in DRAW.cfg) · LOOP [n] TIMES | FOREVER: tick LOOP and an exported APNG / GIF loops forever or plays n times (unticked: once); the count field types like FPS (1–999, `M-Click` = 3) and PLAY loops the same way, holding the last frame 2 s; kept in DRAW.cfg · START HERE drops the frames before the one shown (asks) · `Esc` closes. Edit → RESTART CANVAS RECORDING HERE... starts the recording over from the picture now (asks). Batch: `DRAW pic.draw --export-recording out.apng|out.gif|out.png|out.mp4|out.webm [--recording-range A-B] [--recording-fps N] [--recording-scale 1|2|4|8] [--option CANVAS_RECORDING_LOOP=TRUE]`.
 
 **Paste workflow:** select (`M`/`W`) → `Ctrl+C`/`Ctrl+X` → `Ctrl+V` (a new layer, same spot, Move in hand) → drag to reposition. `Ctrl+Z` removes the layer. To paste into the current layer: `Ctrl+Alt+V`, drag (`Alt+drag` stamps copies), `Enter` apply / `Esc` cancel.
 
@@ -242,7 +218,7 @@ Opens by itself when the `[SYSTEM]` chip turns the rules on for a picture that b
 | `Ctrl+0` | Reset zoom to 100% and center |
 | `Ctrl+Alt+0` | ACTUAL PIXELS: one picture pixel = one screen pixel |
 | Click **PX 15:32** in the status bar | TRUE PIXEL SHAPE on / off: the machine's pixel shape (only there when its pixels are not square) |
-| `Ctrl+=` | Zoom in (1→2→3→5→7.5→10→15→20→25→50→100→200→300…800%; below 25% only for canvases big enough to stay 100px+ on screen) |
+| `Ctrl+=` | Zoom in (1→2→3→5→7.5→10→15→20→25→50→100→200→300…3200%; below 25% only for canvases big enough to stay 100px+ on screen) |
 | `Ctrl+-` | Zoom out |
 | `Wheel` | Zoom in/out at cursor: 25, 50, 75, 100, 200%... both ways (not while drawing a stroke with Pen Control's MOUSE tab on WHEEL: then it turns the stroke's pressure) |
 | `Hold Z + 1…9` | Zoom preset 100 / 200 / 300 / 400 / 500 / 600 / 700 / 800 / 1600% |
@@ -253,7 +229,7 @@ Opens by itself when the `[SYSTEM]` chip turns the rules on for a picture that b
 | `Space + L-Drag` | Pan canvas |
 | `Dbl M-Click` | Reset zoom & pan |
 
-**Zoom snap levels:** 25, 50, 100, 200, 300, 400, 500, 600, 700, 800%.
+**Zoom levels:** whole hundreds from 100 to 3200%; below, 75 (wheel only), 50, 25, 20, 15, 10, 7.5, 5, 3, 2, 1%.
 **Display Scale (window size):** Settings (`Ctrl+,`) → Display → UI Scale (`0`=auto, `1`–`8`), or the command palette (`?`): Display Scale Up / Down / Reset.
 
 ---
@@ -271,6 +247,7 @@ Press a letter to select a tool. `Shift+letter` picks the filled/variant form.
 | `C` / `Shift+C` | Ellipse / Filled | Outline / filled |
 | `P` / `Shift+P` | Polygon / Filled | Outline / filled |
 | `Q` | Bezier | Cubic curves (drop anchors, drag handles) |
+| `S` | Smart Shapes | The shape used last; twice quickly = the next one |
 | `F` | Fill | Flood fill (`Shift` samples merged canvas; hold `W` / `G` / `F` + click fills on all layers) |
 | `K` | Spray | Spray paint |
 | `E` / `Hold E` | Eraser / temp Eraser | Tap = permanent; hold + click = while held; hold with no click = permanent too. With Dot or Spray, Hold E keeps the tool and erases its way (one dot per click, the spray pattern). `Shift`+drag with the Eraser erases every visible, unlocked layer the stroke crosses |
@@ -284,13 +261,13 @@ Press a letter to select a tool. `Shift+letter` picks the filled/variant form.
 | `Alt+W` | Warp | Push, twirl, pinch, bloat, mesh (on a marked TEXTMODE block: its drop shadow) |
 | `Alt+K` | Slice | Named boxes, each exported as a picture |
 | `Z` | Zoom | Click in / `Alt`+click out / drag region |
-| `T` / `Shift+T` / `Ctrl+T` | Text (VGA / Tiny5 / custom font) | |
+| `T` / `Shift+T` / `Ctrl+T` | Text (the bar's font / Tiny5 / your own font file) | |
 | Text tool on a vector layer | `Click` = a text object: type, `Ctrl+Enter` OK, `Esc` cancel. `Double-click` it (Move, Direct Select) = change its words | |
 | `?` | Command Palette | |
 
 > **MyPaint Brush** (Tools > MyPaint Brush - no letter yet): MyPaint's natural-media brushes, picked from **View > Panels > MyPaint Brushes**. Right-click its toolbox button: show / hide them. With the tool, `[` / `]` change the brush size as for any brush: the MyPaint brush is DRAW's brush size (1-101 px, its diameter; MYPAINT_SIZE_FROM_BRUSH). The command *MyPaint Brush: Size From Brush Size (on / off)* gives each brush its own radius again, then `[` / `]` step that (MYPAINT_SIZE, about 22% a step); L-Click paints FG, R-Click BG; one undo step per stroke. The palette: click a brush, `<` / `>` or the wheel over its top rows for the group, the wheel over the grid scrolls, LOAD / SAVE `.myb` (saved into MY BRUSHES). See manual chapter 9.
 
-> **Smart Shapes** and **3D Text** are on the toolbar's Smart Shapes flyout (long-press / right-click): Polygon, Pie/Donut, Rounded Rect, Tab, Pill, Pac-Man, 3D Dice, Bevel Rect, Arrow, 3D Text.
+> **Smart Shapes** and **3D Text** are on `S` and the toolbar's Smart Shapes flyout (long-press / right-click): Polygon, Pie/Donut, Rounded Rect, Tab, Pill, Pac-Man, 3D Dice, Bevel Rect, Arrow, 3D Text.
 
 > **Tool Options** (View > Panels > Tool Options; manual Ch. 02): the current tool's settings in a row above the canvas - every tool you stay in has some (the text tool's are the Text Bar, in the same place). Sliders: `L-Drag` / `L-Click` the track, `Wheel` (`Shift` ×10), `Double-Click` the value to type, `M-Click` or `Double-Click` the track to reset. `Wheel` off a slider scrolls a bar too short for its lines. Values set there stick for the next stroke / shape; keys while dragging change only that shape. Eraser **ALL LAYERS** makes smart erase the default (`Shift` then erases one layer); smart shapes **OUTLINE / FILLED** sets what a left-drag draws (R-Drag draws the other).
 
@@ -303,7 +280,7 @@ Press a letter to select a tool. `Shift+letter` picks the filled/variant form.
 ### Shape constraints (while dragging)
 | Tool | Modifier | Effect |
 |------|----------|--------|
-| Line / Rect / Ellipse | `Shift` | Constrain to H/V |
+| Line | `Shift` | Constrain to H/V |
 | Brush / Spray | `Shift` | Constrain to H/V axis |
 | Line / Polygon | `Ctrl+Shift` | Angle-snap + bypass grid snap |
 | Gradient drag (TEXTMODE GRADIENT, Fill STYLE GRADIENT / BANDS) | `Shift` / `Ctrl+Shift` | Constrain to H/V / angle-snap |
@@ -325,10 +302,10 @@ Press a letter to select a tool. `Shift+letter` picks the filled/variant form.
 `Ctrl+Shift` (hold while dragging/clicking) snaps to angle increments **and** bypasses grid snap. Increment set by `ANGLE_SNAP_DEGREES` in `DRAW.cfg` (default 45° → 8 directions; also 30/15/90°). Applies to Line, gradient drags, Polygon, Polygon-Filled, and Brush/Dot `Shift`+R-Click connecting lines.
 
 ### Line end caps (while dragging Line)
-`s` cycle start cap · `e` cycle end cap (none → arrow → diamond → circle → square → …).
+`s` cycle start cap · `e` cycle end cap (none → arrow → cube → dot).
 
 ### Smart Shapes (while dragging)
-`↑`/`↓` primary parameter · `←`/`→` secondary parameter · `Shift` constrain aspect · `Space` reposition without resizing · `Wheel` adjust primary.
+`↑`/`↓` primary parameter · `←`/`→` secondary parameter · `Shift` constrain aspect · `Space` reposition without resizing · `Wheel` tilt (dice, 3D text), bevel size, arrow head.
 **3D Dice/Text lighting:** `W`/`S` tilt · `A`/`D` (or `Q`/`E`) orbit · `=`/`-` push light · `Hold L + 0–9` intensity preset. **Dice type:** `4`/`6`/`8`/`0`/`1`/`2`/`3` = D4/D6/D8/D10/D12/D20/D30; L-drag wireframe (FG), R-drag solid (BG faces + FG wireframe).
 
 ---
@@ -346,7 +323,7 @@ Press a letter to select a tool. `Shift+letter` picks the filled/variant form.
 `L-Drag` create · `Shift+Drag` add (union) · `Alt+Drag` subtract · `Shift+Alt+Drag` intersect · drag corner/edge handle resize · drag inside move · `Click` away (no drag) deselects · hold `Space` while making any selection (rectangle, ellipse, freehand, polygon) to slide it without resizing; let go to carry on.
 
 ### Magic wand mouse
-`L-Click` select contiguous · `Shift+Click` add · `Alt+Click` subtract · `Shift+Alt+Click` intersect · `Hold E + Click` flood-erase to transparent · `Hold F + Click` flood-fill FG · `Hold W + Click` select from merged canvas.
+`L-Click` select contiguous · `Shift+Click` add · `Alt+Click` subtract · `Shift+Alt+Click` intersect · `Hold E + Click` flood-erase to transparent · `Hold F + Click` flood-fill FG · `Hold W + Click` select that color everywhere on the layer · `Hold Shift+W + Click` everywhere on all visible layers.
 
 ### Selection keyboard
 | Keys | Action |
@@ -397,15 +374,15 @@ Press a letter to select a tool. `Shift+letter` picks the filled/variant form.
 
 **Several layers selected:** the eye, the lock, the blend mode and the opacity of one of them change all of them. Equal opacities take the same value; different ones move together and keep their distance.
 
-`L-Click` select · `Ctrl/Shift+L-Click` add/remove from multi-selection · `L-Click fx` its live effects · `Shift+L-Click fx` them on / off · `R-Click` the layer menu · `Ctrl+L-Click thumbnail` selection from that layer · `Ctrl+Shift+L-Click thumbnail` add its pixels to the selection (already in: take them out) · `R-Click thumbnail` thumbnail size (Tiny / Small / Medium / Hide) and what it shows (Content / Canvas) · `Shift+R-Click` cycle blend mode · `Alt+L-Click eye` solo · `Click eye` toggle visibility · `Drag across eyes` swipe show/hide · `Click lock` opacity lock · `Click/Drag opacity bar` adjust · `Drag row` reorder · `Wheel` scroll list · `Wheel on opacity bar` adjust · `Esc` cancel drag · `Click triangle` collapse/expand group.
+`L-Click` select · `Ctrl/Shift+L-Click` add/remove from multi-selection · `L-Click fx` its live effects · `Shift+L-Click fx` them on / off · `R-Click` the layer menu · `Ctrl+L-Click thumbnail` selection from that layer · `Ctrl+Shift+L-Click thumbnail` add its pixels to the selection (already in: take them out) · `R-Click thumbnail` thumbnail size (Tiny / Small / Medium / Hide) and what it shows (Content / Canvas) · `Alt+L-Click eye` solo · `Click eye` toggle visibility · `Drag across eyes` swipe show/hide · `Click lock` alpha lock · `Click/Drag opacity bar` adjust · `Drag row` reorder · `Wheel` scroll list · `Wheel on opacity bar` adjust · `Esc` cancel drag · `Click triangle` collapse/expand group.
 
 **Layer bar** (under the title; right-click it: top / bottom / hide): `Click blend` the blend list · `Wheel on blend` next / previous mode, stops at the ends · `M-Click blend` NORMAL · `Click eye` hide the visible layers / show them again · `Click lock` lock all but the current layer / unlock all · `Click/Drag/Wheel opacity` the opacity of the current layer, or of all the selected ones · `1`…`0` with the pointer on the opacity slider: the layer's opacity 10–100 % (elsewhere: the paint opacity).
 
 **Live effects list** (LAYER PROPERTIES, pointer over it): `L-Click name` its settings · `Drag the grip` the order · `Wheel on MIX / BLEND` adjust · `R-Click` up / down / copy / delete · `Alt+Up` / `Alt+Down` move the picked one · `Del` take it off
 
-> 19 blend modes (Shift+R-Click a row to cycle). Groups have their own opacity/blend
+> 19 blend modes (the layer bar, or the row's menu). Groups have their own opacity/blend
 > (Pass-Through default) and can nest. Symbol layers link a parent to children (Layer
-> menu: Convert to Symbol, Add Instance, Sync, Rasterize, Detach, Select Parent).
+> menu: Convert to Symbol, Create Instance, Rasterize, Detach, Select Parent): paint on the parent and they follow).
 
 ---
 
@@ -587,7 +564,7 @@ With the Move tool, `L-Drag` a keyed object on any frame sets a position key the
 `L-Click swatch` set FG · `R-Click swatch` set BG (the FG/BG frames only mark a swatch that *is* the current color) · `R-Click blank strip area` (no color: the empty chip places, the gap left of the chips) → size menu: Max Rows (1–8) / Max Columns (16–256) / Chip Height / Chip Width (4–32) / Edge (Bottom / Top / Left / Right: where the strip docks; on a side it is a column, its rows turned into columns, the dropdown above the chips), each a submenu - hover a row, click a value; applies at once, kept per workspace (`Esc` / a click elsewhere closes) · `Wheel` scroll · `Shift+Wheel` fast scroll (32) · `Click ◄/►` (a side strip: ▲/▼) scroll · `Click palette name` switch-palette dropdown · letter keys (in picker) jump to palette · `L-Drag swatch` onto the apron (around the canvas) → the apron color (saved in the config); on a picture with a system (the menu bar's `[SYSTEM]` chip) → its border color. Onto a see-through part of the canvas → the transparency grid's squares it lands on (light or dark); with the grid off → the one color see-through parts show.
 
 ### Status-bar swatches
-`Click FG swatch` / `Click BG swatch` → open color picker.
+`L-Click` the FG / BG swatch → palette picker · `R-Click` / `M-Click` it → color window.
 
 ### Palette-Ops mode (toggle via organizer button)
 A swatch *is* its pixels: changing a swatch recolors every pixel of that color.
@@ -611,7 +588,7 @@ A swatch *is* its pixels: changing a swatch recolors every pixel of that color.
 | `:` (Shift+;) | Toggle the character grid |
 | `Ctrl+'` | Cycle geometry (Square → Diagonal → Isometric → Hex) |
 | `.` / `,` | Grid size +1 / −1 (uniform, 2–50px) |
-| `/` | Toggle alignment (Corner ↔ Center) |
+| `/` | Toggle alignment (Corner ↔ Center); with a custom brush: the brush as it was picked up |
 | `Ctrl+Shift+/` | Set grid size from brush; enable center align + snap |
 | `Hold G + →/←` | Grid **width** +1 / −1 |
 | `Hold G + ↓/↑` | Grid **height** +1 / −1 |
@@ -667,7 +644,7 @@ The bottom of the edit bar: ALL SNAPPING, then grid · guides · smart guides ·
 ### Text editing
 | Keys | Action |
 |------|--------|
-| `T` / `Shift+T` / `Ctrl+T` | Text: VGA / Tiny5 / custom font |
+| `T` / `Shift+T` / `Ctrl+T` | Text: the font in the Text bar / Tiny5 / your own font file (the last one used) |
 | Type | Enter text |
 | `Enter` | New line |
 | `Backspace` / `Delete` | Delete before / after cursor |
@@ -730,7 +707,7 @@ Turn on `[TEXTMODE]` on the Text bar, then click the canvas to make a cell-grid 
 `Ctrl+S` / `Ctrl+Shift+S` work while typing: File > Save / Save As (a text-art document saves back as text art). Bar: `[IMPORT]` .ans .asc .nfo .diz .bin .xb .tnd .seq · `[EXPORT]` .ans .asc .bin (with SAUCE), PETSCII .seq, a QB64 .bas that redraws the screen · `[EDITOR...]` opens the layer in an external editor (Moebius, PabloDraw ...: exported to the last `[EXPORT]` file, else a cache file; none set up yet: pick the program; several: pick from the list; right-click: the editors + ADD EDITOR..., right-click an editor: EDIT EDITOR... / DELETE; DRAW.cfg `TEXTMODE_EDITORS`) · `[EDIT SAUCE]` title / author / group / date / font / comments + iCE, 8 / 9 px, aspect · `CANVAS` 80X25 / 80X50 / 40X25 (each brings its font: _FONT 16 / _FONT 8, PETSCII its own) · `[CANVAS...]` any COLUMNS X ROWS (e.g. 160X100 for an XBIN, up to 400 x 2000), resized from the top left - cells past a new edge go, new ones are blank, the font is kept · `FONT` _FONT 16 / _FONT 8 / PETSCII, or any bitmap font from the font list · `[ICE COLOR]` · `[9PX]` · PETSCII `BG:` FREE (any BG per cell - illegal on a C=64) / ONE (one screen colour, $D021: picking a BG sets it) / ECM (4 screen colours $D021-$D024, 64 characters); the cells keep their own BG, so back to FREE loses nothing · `[SCREEN...]` (ONE / ECM) sets the screen colours.
 
 ### Fonts
-Middle-click the Text toolbar icon → load TTF/OTF. **TheDraw (TDF)** fonts: `[TDF]` text-bar button / Tools → TheDraw Font / palette `tdf`. Its window: type to find · `↑/↓` `PgUp/PgDn` go through the list while you type · `F2` favorite · `Enter` or a double-click uses it · `Esc` cancel. **CBF** (color bitmap) fonts chosen from the font dropdown. The bar's lists (font, size, style, TEXTMODE's): `↑/↓` · `Enter` · `Esc` · a letter · `→` into a font folder, `←` back.
+Middle-click the Text toolbar icon → load TTF/OTF (stays in the list; `Ctrl+T` comes back to it). **TheDraw (TDF)** fonts: `[TDF]` text-bar button / Tools → TheDraw Font / palette `tdf`. Its window: type to find · `↑/↓` `PgUp/PgDn` go through the list while you type · `F2` favorite · `Enter` or a double-click uses it · `Esc` cancel. **CBF** (color bitmap) fonts chosen from the font dropdown. The bar's lists (font, size, style, TEXTMODE's): `↑/↓` · `Enter` · `Esc` · a letter · `→` into a font folder, `←` back.
 
 ---
 
@@ -743,7 +720,7 @@ Middle-click the Text toolbar icon → load TTF/OTF. **TheDraw (TDF)** fonts: `[
 | Pen pressure | With a drawing tablet, pressure sets Brush / Eraser size and (optionally) opacity, and the mix brush's paint. **View → Panels → Pen Control** panel, PRESSURE tab: live meter, per-target lightest-touch sliders, curve |
 | Stroke smoothing | **View → Panels → Pen Control**, SMOOTHING tab: Smooth Position (String / Average / EMA / Inertia, Amount, Catch Up, guide line + ring) steadies Brush / Eraser strokes, mouse or pen; Smooth Pressure (Fixed / Hold / Average / EMA). SPEED tab: pressure gain from pen speed (Slow / Fast / Speed / Smooth) with a speed→gain graph. Command palette: *Pen Control: Toggle Smoothing / Next Smoothing Mode / More / Less Smoothing / Toggle Pressure Smoothing / Toggle Speed Scaling* (bindable) |
 | Mouse pressure | **View → Panels → Pen Control**, MOUSE tab: a made-up pressure for mouse strokes - OFF / FIXED (Level) / SPEED (slow = heavy; Light, Fast, Smooth, Fast = Heavy) / WHEEL - plus Taper In / Out (px). `Wheel` **while drawing** in WHEEL mode: up = harder, down = lighter (Step %; `Shift+Wheel` ×4). Command palette: *Pen Control: Next Mouse Expression Mode* (bindable) |
-| `Ctrl+Wheel` | Brush size presets (1/3/5/7) |
+| `Ctrl+Wheel` | Brush size − / + (1, 3, 5 … 101 px) |
 | `` ` `` | Toggle brush preview / cursor visibility |
 | `\` | Toggle brush shape / cursor shape |
 | `F6` | Toggle pixel-perfect mode |
@@ -801,7 +778,7 @@ L-Click spray FG · R-Click spray BG · `Shift` constrain axis · brush size set
 ## Panels · Docking
 
 ### Docking
-Panels move by dragging their title / handle into the dock tree (left, right, stacks, tabs, floating). The old `Ctrl+Shift+Click` side swap and View → Layout menu were removed in favor of docking.
+Panels move by dragging their title / handle into the dock tree (left, right, stacks, tabs, floating).
 
 **Arranging panels** — the *handle* is a panel's title strip, the layers header, or the thin grip that appears when you hover the top edge of the toolbox, organizer, drawer or a bar (the text tool's bar too).
 
@@ -834,7 +811,7 @@ Panels move by dragging their title / handle into the dock tree (left, right, st
 Arrangements save to the active workspace (or `DRAW.cfg` in Default); a workspace keeps them in `[DOCK]` / `[FLOAT]`.
 
 ### Customize Toolbars (View → Customize Toolbars…)
-Edits the toolbox, edit bar, advanced bar, PANELS bar and I/O bar: any tool or command, in any order, on any of them. Changes save into the active workspace (Default switches to Current).
+Edits the toolbox, edit bar, advanced bar, PANELS bar and I/O bar: any tool or command, in any order, on any of them. Changes save into the active workspace (Default too: its own copy).
 
 | Input | Action |
 | --- | --- |
@@ -875,7 +852,7 @@ One way to set a number in every panel, bar and Settings tab that has a slider o
 | `Dbl-Click` | Reset to the default | Type a value (`Enter` sets, `Esc` cancels) |
 | `L-Click` / `L-Drag` | Set it where you click / drag | — |
 
-Not yet on: the text bar (its wheel steps its dropdowns), the Color Mixer and 3D Color Space (middle-drag spins the solid), the Advanced Color Picker's quantize bar, the animation widget bar, the Resize and image-adjust dialogs.
+Not on: the text bar (its wheel steps its dropdowns), the Color Mixer and 3D Color Space (middle-drag spins the solid), the Advanced Color Picker's quantize bar, the animation widget bar, the Resize and image-adjust dialogs.
 
 ### MyPaint Brush Settings (View → Panels → MyPaint Brush Settings)
 A dock panel like Pen Control for the MyPaint brush in use: **SIZE** (the brush size; on top of the brush's own radius when Size From Brush Size is off), **OPAQUE**, **SHARP** (hardness), **GAIN** (pressure gain), **PIGMENT** (spectral paint mixing), **SMOOTH** (slow tracking), **PRESSURE** (what the mouse paints with; a pen uses its own) and **TWIST** (barrel rotation, for brushes that read it). OPAQUE…SMOOTH change the loaded brush until another is picked; **RESET** puts every setting back to the brush as made, **SAVE** writes the brush with them as a `.myb` in My Brushes. A sample stroke shows the brush as set. A yellow name = changed: `Dbl L-Click` it for the brush's own value. `Click` a number to type, `Enter` when done. **SHOW IT ALONG THE BOTTOM** / **IN A COLUMN** moves it.
@@ -919,17 +896,17 @@ Shows Frame, Onion Skin Tint, Clip Strokes...) show unchecked there and come bac
 | `Num +` | Add a frame: a copy of the last one (on a plain picture: the picture becomes frame 1, frame 2 goes beside it) |
 | `Shift+Num +` | Add a blank frame |
 | `Num 0` | Lightbox on / off (below) |
-| `Num *` | Lightbox panes: 3 → 5 → 7 |
+| `Num *` | Lightbox panes: 1 → 3 → 5 → 7 |
 | `Num 8` | X-sheet on / off: the lightbox's top band shows frames × layers (opens the lightbox from sheet view) |
 | `Num /` | Onion skin on / off (in the lightbox) |
-| `Num .` | Full-screen Preview: the frames playing over the whole window. Inside: `Space` / `Num Enter` play · pause, `←` / `→` step, `Home` / `End` first / last, click / drag the seek bar to scrub, `Wheel` zoom, double `M-Click` 100%, `M-Drag` pan, `Esc` / `Num .` close on the frame shown, `M` the modem preview |
+| `Num .` | Full-screen Preview: the frames playing over the whole window. Inside: `Space` / `Num Enter` play · pause, `←` / `→` step, `Home` / `End` first / last, click / drag the seek bar to scrub, `Wheel` zoom, double `M-Click` 100%, `M-Drag` pan, `Esc` / `Num .` close on the frame shown, `M` the modem preview, `H` hide / show the bar (nothing but the picture) |
+| `Num .` (no frames, a plain picture) | The picture full screen (also View > PICTURE FULL SCREEN): `H` hide / show the bar, `Wheel` zoom, `M-Drag` pan, `Esc` / `Num .` close |
 | `Num .` (no frames) | Modem Preview: text art, RIP and teletext layers or a 640 x 350 picture coming in at a modem's speed. Inside: `Space` play · pause, `←` / `→` one command, `Home` / `End`, `↑` / `↓` speed, `Z` compression, `L` loop, `W` whole, `C` code, `E` stop here and edit, `X` export, `M` back to the frames, `Wheel` zoom, `M-Drag` pan, `Esc` / `Num .` close |
 | `Ctrl+Z` / `Ctrl+Y` | Every frame operation, frame size / gutter / margin and FPS / hold change is one undo step |
 
-Main-row digits keep setting opacity; `Alt+Home` / `Alt+End` no longer flip.
+The digits above the letters still set the paint opacity.
 
-**ANIM menu** (since the personas work it fits on one screen: the everyday items on top, the
-rest in flyouts):
+**ANIM menu:**
 
 - **Top level:** Animation Panel · First / Previous / Next / Last Frame · Play · AnimPaint ·
   Soundtrack... (a WAV / OGG / MP3 / FLAC / MIDI that plays with the frames; see Soundtrack
@@ -1303,7 +1280,7 @@ Cut, Paste, Clear, Scale, Rotate, Transform, Effects and Merge Down onto a clip 
 (status bar). Frame ops leave it in place and move its IN / OUT with the frames. Below them:
 **SOURCE** `<` `>` (previous / next source) **RENAME LAYERS** (select the layers on it);
 **SOUND** `CEL START LOOP` (add a sound) and the sound list `<` `>` `X` (step / remove).
-Bake asks whether to keep the clip's sounds (`Enter` Yes / `Esc` No). Then the keyframe lanes:
+Bake asks whether to keep the clip's sounds (`Enter` KEEP / `Esc` NO SOUND). Then the keyframe lanes:
 **LANE** `<` `>` (X, Y, SCALE X / Y, ROTATE, OPACITY, TINT, PIVOT X / Y, VOLUME, PAN) and its
 value box - changing it keys the current frame; **KEYS** `KEY` `DEL` and the ease chip
 (LINEAR IN OUT IN-OUT HOLD); **MOD** chip (OFF SINE TRI SQUARE SAW NOISE) with AMOUNT,
@@ -1343,7 +1320,7 @@ Everything else is in the **Audio** menu: Sound FX toggle/volume/mute, Music tog
 ## Menu Bar · Command Palette
 
 ### Menu bar
-`Alt` (tap) open/close · `Ctrl+F11` toggle · `←`/`→` navigate menus (`→` also goes into a second menu, `←` / `Esc` come back) · `↑`/`↓` items · `A`-`Z` `0`-`9` the next row that starts with it · `Enter` execute · `Esc` close. The same keys work in every right-click menu, the palette list, the Swatches menus and the Color Picker's. Each item shows its hotkey. A box is on or off, and clicking it leaves the menu open; a round mark is the one in use. A second menu (`▶`: the menu bar's, a layer's, the palette strip's size menu, the Text bar's font folders) has an invisible half row above its first item and below its last: slipping onto it keeps the flyout open but selects nothing, and a click there does nothing.
+Click a menu to open it, then: `←`/`→` navigate menus (`→` also goes into a second menu, `←` / `Esc` come back) · `↑`/`↓` items · `A`-`Z` `0`-`9` the next row that starts with it · `Enter` execute · `Esc` close. `Ctrl+F11` hides and shows the bar. The same keys work in every right-click menu, the palette list, the Swatches menus and the Color Picker's. Each item shows its hotkey. A box is on or off, and clicking it leaves the menu open; a round mark is the one in use. A second menu (`▶`: the menu bar's, a layer's, the palette strip's size menu, the Text bar's font folders) has an invisible half row above its first item and below its last: slipping onto it keeps the flyout open but selects nothing, and a click there does nothing.
 
 ### Command Palette (`?`)
 Type to filter (subsequence/fuzzy) · `↑`/`↓` navigate · `Enter` execute · `Esc` close · `Backspace` delete char. **Smart case:** a lowercase query is case-insensitive; an ALL-CAPS query is a case-sensitive acronym match (e.g. `TDF` → the one TheDraw command).
@@ -1352,16 +1329,7 @@ Type to filter (subsequence/fuzzy) · `↑`/`↓` navigate · `Enter` execute ·
 
 ## Mouse Reference
 
-### Canvas (general)
-| Trigger | Action |
-|---------|--------|
-| `L-Click`/`Drag` | Draw/select with FG (tool-dependent) |
-| `R-Click` | Draw with BG (Brush/Dot/Line/Rect/Ellipse/Fill/Spray) |
-| `M-Click + Drag` | Pan |
-| `Dbl M-Click` | Reset zoom & pan |
-| `Wheel` | Zoom |
-| `Space + L-Drag` | Pan |
-| `Ctrl+L-Click` | Set symmetry center |
+Drawing with the two buttons: [Tools](#tools). Zoom and pan: [Zoom & pan](#zoom--pan). Panels: [Panels · Docking](#panels--docking).
 
 ### Rebindable mouse controls (Customize Controls)
 Open **Customize Controls** (command palette → "customize controls") and look under
@@ -1387,8 +1355,7 @@ every default.
 brush size by default, and is fully rebindable — **SET** on a tilt row, then *tilt the
 wheel* to capture the direction. DRAW reads the tilt from `_WHEEL(4)` on a typical mouse;
 if yours differs, set `MOUSE_TILT_WHEEL` (see `--options-list`) to the right wheel index
-(`0` disables tilt). *(Vertical-wheel zoom / brush-size and Alt-pick / Ctrl-symmetry
-rebinding are not yet exposed.)*
+(`0` disables tilt). The up / down wheel can be changed the same way; `Alt` to pick and `Ctrl` for the symmetry center can not.
 
 ### Per-tool (canvas)
 | Tool | Mouse |
@@ -1396,14 +1363,11 @@ rebinding are not yet exposed.)*
 | Zoom | L-Click in · **R-Click out** · `Alt`+L-Click out (if your WM doesn't grab Alt+click) · L-Drag zoom-to-region |
 | Picker | L/R-Click pick FG/BG · `Alt`+L/R-Click temporary pick (returns tool on Alt release) |
 | Dot | `Shift`+R-Click line from last point |
-| Marquee | drag handles resize · drag inside move · `Shift`/`Alt`/`Shift+Alt`+Drag add/subtract/intersect |
 | Move | drag handles scale · drag inside move · `Shift`+Click pick topmost layer |
-| Bezier | Click corner anchor · Click+Drag smooth anchor · `Backspace` remove last · `Enter` commit · `Esc` cancel · `H` handles |
-
-*(Layer panel, palette, drawer, preview, browser, toolbar mouse: see their sections above.)*
+| Bezier | Click corner anchor · Click+Drag smooth anchor · `Backspace` remove last · `Enter` commit · `Esc` cancel · `` ` `` handles |
 
 ### Toolbar button extras
-Text: L=VGA, R=Tiny5, M=load custom font. Open: L=open project, R=import image. Pan: M/Dbl-Click resets zoom+pan. Dot: Dbl-L-Click clears custom brush.
+Text: L=the bar's font, R=Tiny5, M=load a font file. Open: L=open project, R=import image. Pan: M/Dbl-Click resets zoom+pan. Dot: Dbl-L-Click clears custom brush.
 
 ---
 
@@ -1416,9 +1380,9 @@ Hold a **non-modifier** key, then click/press/drag. Easy to miss:
 | `F` | L/R-Click | Global fill (contiguous) with FG / BG across all visible layers |
 | `Shift+F` | L/R-Click | Replace-all global fill (FG / BG) |
 | `W` or `G` (Fill tool) | L/R-Click | The same global fill (`Shift` = replace-all); a `W` tap with the Fill tool still picks the Magic Wand, on release |
-| `E` | Click | Flood-erase contiguous pixels to transparent |
+| `E` (Magic Wand) | Click | Flood-erase contiguous pixels to transparent |
 | `E` | (as a tool) | Hold to erase, release to restore previous tool |
-| `W` | Click | Magic-wand from merged canvas |
+| `W` | Click | Magic-wand: that color everywhere on the layer (`Shift+W`: on all visible layers) |
 | `G` | Arrow | Resize grid width/height independently |
 | `L` | 0–9 | Smart-Shape 3D light intensity preset |
 | `R` | Click | Picker samples the reference image |
@@ -1479,29 +1443,14 @@ Frame + X-sheet, Animation panel + Drawer, Move tool, every menu.
 
 ## Command Line
 
-```bash
-./DRAW.run project.draw            # open a project
-./DRAW.run image.png               # load an image (import flow if larger than canvas)
-./DRAW.run --config DRAW.linux.cfg # specific config (-c)
-./DRAW.run --config-upgrade        # reconcile cfg with new defaults
-./DRAW.run --reset-defaults        # restore factory cfg
-./DRAW.run --options-list          # print every config option + default, then exit
-./DRAW.run --option KEY=VALUE      # override any config key for this run (repeatable; never saved)
-./DRAW.run --workspace annotate    # start in a workspace for this run
-./DRAW.run --workspaces            # list workspaces, then exit
-./DRAW.run logo.svg --export x.png # open vector art (.svg .rip), write .svg .pdf .eps .rip too
-./DRAW.run --export-slices DIR     # every slice of the document, in its own format
-./DRAW.run --thumbnail IN OUT.png  # one small picture, no window (--size N, default 256)
-./DRAW.run --capture               # capture the screen (hands off to a running DRAW)
-```
-
-Config priority: `--config` > OS-specific (`DRAW.macOS/linux/windows.cfg`) > `DRAW.cfg`.
+`DRAW --help` lists every option, `DRAW --options-list` every setting. The common ones are in the
+[README](README.MD#command-line).
 
 ---
 
 ## Pixel Art Analyzer
 
-In the Pixel Art Analyzer's window (Image → Pixel Art Analyzer):
+In the Pixel Art Analyzer's window (Help → Pixel Art Analyzer):
 
 | Keys | Action |
 |------|--------|
@@ -1515,39 +1464,24 @@ In the Pixel Art Analyzer's window (Image → Pixel Art Analyzer):
 | Wheel, drag on the picture | Zoom, move |
 | `Esc` | Close |
 
-------|--------|
-| `Esc` | Close |
-| `Space` | Toggle overlay |
-| `G` | Toggle grayscale |
-| `1`–`8` | Toggle individual detectors (jaggies / islands / banding / fat-pixels / dithering / contrast / value / noise) |
-| `0` / `9` | All detectors on / off |
-| `[` / `]` | Confidence threshold − / + |
-| `A` | Re-analyze |
-| `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | Zoom in / out / reset |
-
 ---
 
-## Appendix: internal behaviors
+## Panels that hide by themselves
 
-These are behaviors rather than user shortcuts, kept out of the tables above:
-
-- **Auto-hide:** UI panels hide while a tool is actively dragged over them; `Tab`/`F10`/`F11` manual toggles stay hidden until manually shown.
-- **Drag thresholds:** zoom-to-region needs an 8px drag; layer-panel drag shows a blue drop indicator; browser drag-to-canvas starts image import.
-- **Toolbar clicks** change the tool but do not draw on the canvas.
-- **macOS:** `Ctrl+Click` → right-click (DRAW compensates for symmetry center); ⌘ not detected by QB64-PE (see `MAC-USERS-README.md`).
+A panel hides while you draw over it and comes back after. One you hid with `Tab`, `F10` or `F11` stays hidden until
+you show it. A click in the toolbox never draws on the canvas under it.
 
 ---
 
 ## Generated binding index
 
-> **Auto-generated** from the live input registry by `DRAW --dump-shortcuts`
-> (regenerate with `DEV/tools/gen-shortcuts.sh`). Everything between the `BINDINGS` markers
-> is machine-written — to change it, edit the registry (`INPUT/INPUT.BM` → `INPUTS_register_all`),
-> not this file. The curated sections above stay hand-authored (the "augment" model).
+> What the program itself has registered, written by `DEV/tools/gen-shortcuts.sh` (from `DRAW --dump-shortcuts`).
+> Don't edit between the `BINDINGS` markers: change `INPUTS_register_all` in `INPUT/INPUT.BM` and run the script.
+> The sections above are written by hand.
 >
-> **Dispatch:** `central` = fired by the input dispatcher; `queried` = read live by its owner
-> (TEXTMODE's keys: `TM_hot%`) - both rebind in Customize Controls; `legacy` = a hard-wired
-> handler still owns the key (shown for reference).
+> **Dispatch** is for developers: `central` = the input dispatcher runs it; `queried` = its owner reads it live
+> (TEXTMODE's keys: `TM_hot%`); both can be changed in Customize Controls. `legacy` = other code runs it, and most of
+> those are only listed.
 
 <!-- BINDINGS:START -->
 <!-- GENERATED by `DRAW --dump-shortcuts` from the input registry (420 bindings).
@@ -1716,7 +1650,7 @@ These are behaviors rather than user shortcuts, kept out of the tables above:
 | `K` | Spray tool | central |
 | `O` | Bevel-rect outer style | central |
 | `Ctrl+P` | Command palette | central |
-| `Ctrl+T` | Text Tool (Custom Font) | central |
+| `Ctrl+T` | Text tool (your own font) | central |
 
 ### Selection
 
@@ -2053,10 +1987,3 @@ These are behaviors rather than user shortcuts, kept out of the tables above:
 
 
 <!-- BINDINGS:END -->
-
----
-
-<!-- Reconciled against source extraction (agents over KEYBOARD.BM / MOUSE.BM / INPUTS_register_all /
-     CMD_init / MENUBAR). Registry coverage + gap audit: PLANS/SHORTCUTS-INVENTORY.md.
-     A handful of UNCERTAIN keycode/collision items are listed there for manual confirm in Phase 1.
-     The "Generated binding index" section below is spliced by DEV/tools/gen-shortcuts.sh from --dump-shortcuts. -->

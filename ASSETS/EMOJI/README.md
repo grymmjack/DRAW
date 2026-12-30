@@ -15,7 +15,7 @@ taller than 10 is scaled down to fit.
 
 `SEASONAL-EMOJIS.DRAW` is the source drawing they were exported from.
 
-## The holiday emoji (the menu bar picks one at random each run)
+## The holiday emoji (the menu bar picks one at random each run; AUDIO > SEASONS: in season, always or none)
 
 | Holiday | Codepoints |
 |---------|------------|

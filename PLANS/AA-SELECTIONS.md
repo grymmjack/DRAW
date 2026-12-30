@@ -1,5 +1,7 @@
 # Antialiased selections + Selection Bar
 
+Status: **built**, tooltips and the MyPaint brushes of the last section too (`PLANS/MYPAINT.md`); its open boxes are old.
+
 Rick, 2026-11-17: "we need to have antialias be a global thing for selections too ... it will
 pay off by making draw truly flexible for me"; "for selection tools let's make a new panel too
 for selection properties (layout similar to text properties) where we can have feathering /

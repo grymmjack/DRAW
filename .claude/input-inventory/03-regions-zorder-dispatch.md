@@ -1,5 +1,7 @@
 # DRAW Input System — Regions, Z-Order & Dispatch (code-derived)
 
+> **Snapshot of August 2026.** Line numbers and counts are out of date. What still holds is in `.claude/instructions/input-system.md` and `draw-zorder.md`.
+
 Scope: `INPUT/INPUT.BI`, `INPUT/INPUT.BM`, and every `REGION_set_bounds` / `REGION_hit_test%` call site across the tree. Verified against code, **not** comments. Line refs are `file:line` at time of writing.
 
 > **Headline:** All 64 mouse/wheel/hover bindings are `dispatched = FALSE` (metadata only). **Zero mouse events fire through the modern dispatcher.** Only keyboard bindings with `dispatched = TRUE` reach `CMD_execute_action` via `INPUT_dispatch_frame`. Everything mouse-shaped is still owned by legacy `INPUT/MOUSE.BM`. The region table therefore feeds only: (a) `CTX_OVER_*` context bits, and (b) four "am I over any chrome?" boolean call sites. The rich z-order design is **wired but dormant**.

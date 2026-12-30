@@ -1,5 +1,7 @@
 # DRAW — Exhaustive Mouse Input Inventory
 
+> **Snapshot of August 2026.** Line numbers and counts are out of date. What still holds is in `.claude/instructions/input-system.md` and `draw-zorder.md`.
+
 **Source of truth for a mouse test suite.** Everything below is derived from the
 actual code logic in `INPUT/MOUSE.BM` (~5982 lines), `INPUT/MODIFIERS.BM`, and the
 GUI handlers they call. Comments in the source were treated as claims and verified

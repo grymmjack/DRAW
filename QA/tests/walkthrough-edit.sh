@@ -66,6 +66,14 @@ aw_shot "bubble-dragged"; assert_regions_differ "$a" "$SNAP_RESULT" "it shows th
 px0=$I_PX; bx1=$I_BX; we_px "$I_PX" "$I_PY"; drag "$VX" "$VY" $(( VX - 40 )) $(( VY + 10 )); wait_for 0.4 "dragged"; we_i 1
 (( I_PX < px0 - 20 && I_BX == bx1 )) && pass "its point: $px0 -> $I_PX" || fail "its point: $px0 -> $I_PX, box $bx1 -> $I_BX"
 
+# the keys' boxes: <w x y> of them, in px of the picture
+we_keys() { local w; aw_read; w="$(sed -n 's/^ARTWX //p' <<< "$AW")"; read -r _ _ _ K_W K_X K_Y _ <<< "${w%%|*}"; }
+we_keys; k0="$K_X $K_Y"; kx=$K_X; ky=$K_Y; (( K_W > 0 )) && pass "the mouse's box shows: $K_W wide, at $k0" || fail "no box of the mouse"
+we_px $(( I_BX + 20 )) $(( I_BY + 16 )); fx=$VX; fy=$VY; we_px $(( kx + 30 )) $(( ky + 10 )); drag "$fx" "$fy" "$VX" "$VY"; wait_for 0.4 "a bubble where the keys are"
+we_i 1; near "the bubble is there" "$I_BX" $(( kx + 10 )) $(( 12 * SC )); we_keys
+(( K_X > I_BX + 60 || K_Y < I_BY - 20 )) && pass "the keys step aside: $k0 -> $K_X $K_Y" || fail "the keys are on the bubble's words: $K_X $K_Y, bubble $I_BX $I_BY"
+aw_shot "keys-aside"; key ctrl+z; wait_for 0.4 "back"; we_i 1; we_keys; is "the bubble gone from there, they are in their corner" "$K_X $K_Y" "$k0"
+
 info "--- 3. how long"
 l1=$X_LEN; aw_click HOLDS_0; we_x; is "HOLD NO: as long as it was recorded" "$X_LEN" "$len0"
 aw_click HOLDS_2; we_i 1; is "ALWAYS: longer by all of it" $(( X_LEN - len0 )) "$I_S"

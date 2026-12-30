@@ -18,6 +18,8 @@ Specs: `PLANS/INSPECTOR.md`, `PLANS/CODE-MODE.md`. User docs: manual Ch. 17 ("Th
   0.4 s without a change. Rows are cut at `INSP_ROWS_MAX`.
 - A press on the canvas is remembered (`INSP_press`) for RIP, TELETEXT and TEXTMODE. RIP: `rip_tell&` runs
   the recording once and notes for each pixel the last command that drew it (`rip_who&`).
+- `native/rip_words.h` splits a RIP layer's commands. Dump `INSP` (panel), `INSPT` (tabs), `INSPF` (facts), `INSPB`
+  (buttons), helpers `QA/inspector-lib.sh`, QA `inspector*.sh`.
 - An AI layer's command + date: `AI_LAYER_CMD` / `_MADE`, the `drAI` chunk; paths through `INSP_home$`.
 
 ## CODE MODE
@@ -26,8 +28,8 @@ Specs: `PLANS/INSPECTOR.md`, `PLANS/CODE-MODE.md`. User docs: manual Ch. 17 ("Th
 
 - `GUI/CODE-VIEW.BI/BM` (`CODEV_`): a dock panel (`DP_CODEVIEW` 21, name `codeview`,
   `DP_H_FLEX`, docked in the bottom row by `DOCK_codeview_place` from `DOCK_build_default`),
-  `REGION_CODEVIEW` 46, actions 2962-2965 (`CODEV_ACT_PANEL` / `_COPY` / `_CLEAR` / `_ALL`,
-  not recorded by Actions), cfg `CODE_VIEW_PANEL` / `CODE_VIEW_PANEL_SCALE` (workspace keys).
+  `REGION_CODEVIEW` 46, actions 2962-2969 (`CODEV_ACT_*`: panel, copy, clear, all, exact, save,
+  settings, inspect; not recorded by Actions), cfg `CODE_VIEW_PANEL` / `CODE_VIEW_PANEL_SCALE` (workspace keys).
 - **The rows come from the undo history** (`HISTORY_RECORDS`, `HISTORY_PAYLOADS`), never from
   hooks in the tools: `CODEV_watch` (from `SCREEN_render`) rebuilds when a signature of count /
   current / sequences changes; `CODEV_lines$` writes one record's statements, cached per record
@@ -94,13 +96,11 @@ Specs: `PLANS/INSPECTOR.md`, `PLANS/CODE-MODE.md`. User docs: manual Ch. 17 ("Th
   OUTLINE` ([PANEL]); Theme Edit parts `CODEVL` (the list), `CODEVB:n` (buttons) and
   `CODEV:OUTLINE` (the outline on the canvas).
 
-## Ids that moved (2026-12-22)
+## Ids
 
-`DP_CODEVIEW` 21 went in after `DP_DRAWSTR` 20: the native panels moved up one
-(`DP_PREVIEW` 22 ... `DP_SWATCH` 29, `DP_COUNT` 29); `WZ_TBED` / `WZ_COUNT` are `DP_COUNT + 1`,
-`PSURF_N` is `DP_PREVIEW - 1`, and the smoothing slots `HSC_ADVCP_MENU` / `HSC_SWATCH_MENU` are
-`DP_COUNT + 1` / `+ 2` (they had clashed with `DP_MIXER`). Write new ids from the constants,
-never as numbers.
+A dock panel put in after `DP_DRAWSTR` moves every native panel's id up (`DP_PREVIEW` ... `DP_SWATCH`,
+`DP_COUNT`); `WZ_TBED`, `PSURF_N` and the smoothing slots `HSC_*` follow from them. Write ids from the
+constants, never as numbers.
 
 ## QA
 

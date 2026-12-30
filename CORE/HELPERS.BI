@@ -2,7 +2,7 @@
 ' DRAW - CORE/HELPERS.BI
 ' =============================================================================
 ' Cross-cutting helper utilities. Idiom unifications identified by the input
-' rearchitecture spec (PLANS/REARCHITECTURE.md §12). These collapse repeated
+' rearchitecture spec (PLANS/_/REARCHITECTURE.md §12). These collapse repeated
 ' patterns scattered across the codebase into single, well-tested helpers.
 '
 ' Categories:

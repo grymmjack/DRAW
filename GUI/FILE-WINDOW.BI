@@ -46,6 +46,7 @@ TYPE FLW_OBJ
     isOpen  AS INTEGER
     mode    AS INTEGER ' FLW_OPEN ...
     multi   AS INTEGER ' TRUE: several files may be opened
+    fresh   AS STRING  ' OPEN with a NAME too: what a new name makes ("A NEW PROGRAM"), "" = files that are there only
     cur     AS STRING  ' the folder it shows
     result  AS STRING
     count   AS LONG    ' files taken (FD_multiResults)
@@ -115,5 +116,6 @@ DIM SHARED FLW_TY_EXT(1 TO FLW_TY_MAX) AS STRING
 DIM SHARED FLW_BACK(1 TO FLW_HIST) AS STRING, FLW_FWD(1 TO FLW_HIST) AS STRING
 DIM SHARED FLW_CR(0 TO 99) AS STRING     ' the path's parts: where a click on each goes
 DIM SHARED FLW_ORD(0) AS STRING          ' what each file is sorted by
+DIM SHARED FLW_FRESH AS STRING           ' the next OPEN takes a new name (FLW.fresh); its answer may be a file that is not there yet
 DIM SHARED FLW_ANSWER AS STRING          ' the first file taken (the panel has FLW again by the time it is read)
 DIM SHARED FLW_RECENT(1 TO FLW_RECENT_MAX) AS STRING ' cfg RECENT_FOLDER_<n>

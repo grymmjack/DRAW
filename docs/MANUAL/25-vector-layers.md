@@ -32,7 +32,7 @@ This chapter also covers three tools that work on ordinary picture layers too:
 
 ## Making a vector layer
 
-- **Layer → NEW VECTOR LAYER**, or right-click the **+** button of the Layers panel, which lists every kind of layer.
+- **Layer → NEW LAYER OF KIND → NEW VECTOR LAYER**, or right-click the **+** button of the Layers panel, which lists every kind of layer.
 - **Open an `.svg`** (File → Open, drag and drop, the Image Browser). Its shapes become objects. A file with something DRAW cannot use as shapes opens as a flat picture.
 - **Trace** a picture ([below](#pixels-to-vectors-and-back)), or turn a text layer into outlines.
 
@@ -121,7 +121,7 @@ On one page, to print: [Stroke, fill and style](../stroke-fill-cheatsheet.pdf).
 - With objects selected, any colour you pick goes to them: FG to the strokes, BG to the fills.
 - **Fill** (`F`): a click fills an object with BG, a right-click with FG, `Shift`+click colours the stroke. It lays [gradients and patterns from the Drawer](#gradient-and-pattern-bins) too. **Picker** (`I`) takes both colours from an object.
 - **`Ctrl+Shift+Wheel` over a stroke** changes its width, a pixel a tick, with any tool. Down to 0 it is NONE; up again it comes back. Over the outline of an object without a stroke it starts one, in FG. Over one of several selected objects, all of them change. Everywhere else the keys do what they always did.
-- **VECT → FILL AND STROKE**, or a right-click on the Direct Select button (the white arrow) in the toolbox, opens the panel with everything: colours, gradient stops, width, ends, joins, dashes, corners, opacity. Only the value you change goes to the selected objects; the rest of their styles stay.
+- **VECT → FILL AND STROKE**, or a right-click on the Direct Select button (the white arrow) in the toolbox, shows or hides the panel with everything (it is there from the start, in LAYER PROPERTIES): colours, gradient stops, width, ends, joins, dashes, corners, opacity. Only the value you change goes to the selected objects; the rest of their styles stay.
 - `Ctrl+Shift+C` / `Ctrl+Shift+V` **copy and paste a style**. It is CSS text, so it can also come from or go to a web page.
 - A closed shape's stroke lies **on the outline, outside or inside** it: ALIGN in the panel, or **VECT → STROKE**. An open line keeps the setting until you close it. With hard pixels every side is equally thick: WIDTH 1 OUTSIDE is the ring of pixels just around the shape, INSIDE the shape's own edge pixels.
 - **VECT → STYLE → SET DEFAULT FROM SELECTION** makes new objects in this document look like the selected one. **SAVE DEFAULT AS GLOBAL** does it for all documents.
@@ -181,7 +181,7 @@ Plain SVG and PDF files, and OUTLINE STROKE, turn brushes along a line into one 
 
 ## Pixels to vectors and back
 
-- **TRACE BITMAP...** (VECT → CONVERT, or right-click a layer) makes shapes from a picture, with a before | after preview (**SEE IT ON**: black, white, checks or merged with the layers below) and presets. **RESET** puts the values back, a double-click on a name only that one:
+- **TRACE BITMAP...** (right-click a layer → TURN IT INTO; on a vector layer also VECT → CONVERT) makes shapes from a picture, with a before | after preview (**SEE IT ON**: black, white, checks or merged with the layers below) and presets. **RESET** puts the values back, a double-click on a name only that one:
 
   | Mode | Use it for |
   |---|---|
@@ -212,10 +212,10 @@ To move one object over many frames without drawing it again, give it **keys**:
 |---|---|
 | **.svg** | File → EXPORT SVG... writes the visible vector layers. **VECT → SVG → KEEP DRAW DATA IN SVG FILES** also keeps layers, smart shapes and node types, for opening in DRAW again. `Ctrl+C` puts the objects on the clipboard as SVG; SVG text can be pasted |
 | **.pdf** **.eps** | the whole document; vector layers stay shapes, others are pictures. EPS knows no transparency, so see-through colours are mixed with white |
-| **.rip** | RIPscrip, BBS vector graphics: File → Open makes a [RIP layer](#rip-layers) of one, with its commands as they are. **Layer → NEW VECTOR LAYER FROM SVG...** (`--vector-svg`) takes its shapes as objects instead; pattern fills go out again as patterns. **VECT → RIPSCRIP PREVIEW** shows the layers as a RIP terminal would. NEW IMAGE → SYSTEMS → RIPSCRIP sets the size and palette |
+| **.rip** | RIPscrip, BBS vector graphics: File → Open makes a [RIP layer](#rip-layers) of one, with its commands as they are. **Layer → NEW LAYER OF KIND → NEW VECTOR LAYER FROM SVG...** (`--vector-svg`) takes its shapes as objects instead; pattern fills go out again as patterns. **VECT → RIPSCRIP PREVIEW** shows the layers as a RIP terminal would. NEW IMAGE → SYSTEMS → RIPSCRIP sets the size and palette |
 | **.bas** | Export QB64 Project writes a vector layer as a SUB: its SVG, or `LINE` and `PSET` statements with hard pixels |
 
-**VECT → SVG → EDIT SVG SOURCE** opens the layer in the text editor from Settings → CODE. Each save redraws the layer; a mistake is reported and changes nothing. The [INSPECTOR](17-history.md) (**View → INSPECTOR**) lists the same source: click a row to select its object.
+**VECT → SVG → EDIT SVG SOURCE** opens the layer in the text editor from Settings → CODE. Each save redraws the layer; a mistake is reported and changes nothing. The [INSPECTOR](17-history.md) (**View → PANELS → INSPECTOR**) lists the same source: click a row to select its object.
 
 ![A selected rectangle, and its line lit in the SVG source below](images/ch25-svg-source.png)
 
@@ -231,7 +231,7 @@ DRAW --thumbnail logo.svg logo.png --size 128     # one small picture, no window
 
 RIPscrip is what bulletin boards sent to draw pictures over a modem: not pixels but commands, played one after another on a 640 x 350 screen with 16 colors. A **RIP layer** is such a recording. Every tool you use on it adds its commands at the end, and the layer shows exactly what a caller's terminal would.
 
-**Layer > NEW LAYER OF KIND > NEW RIP LAYER** makes an empty one, **NEW RIP LAYER FROM FILE...** takes a `.rip` with its commands as they are. Both need a 640 x 350 document (File > New > SYSTEMS > RIPSCRIP); in any other size the menu rows are grey.
+**Layer > NEW LAYER OF KIND > NEW RIP LAYER** makes an empty one, **NEW RIP LAYER FROM FILE...** takes a `.rip` with its commands as they are. Both need a 640 x 350 document (File > New > SYSTEMS > RIPSCRIP, which starts with a RIP layer); in any other size the menu rows are grey.
 
 | Tool | What is recorded |
 |---|---|
@@ -247,11 +247,11 @@ The RIP panel (where LAYER PROPERTIES is) shows the recording's size, its number
 
 ### Buttons and regions
 
-A RIP screen can be clicked. The **RIP** workspace (`Layer > RIP BUTTON TOOL`, `RIP REGION TOOL` in any other) puts three more tools in the toolbox:
+A RIP screen can be clicked. The **RIP** workspace (`Layer > RIP > RIP BUTTON TOOL`, `RIP REGION TOOL` in any other) puts three more tools in the toolbox:
 
 - **RIP Button**: drag a box and it is a button. FG is the color of its text, BG the button's. The panel sets its LABEL, what it SENDS to the BBS (`^M` is Enter), the KEY that presses it, and its LOOK.
 - **RIP Region**: drag a box over anything you drew and it can be clicked too.
-- **RIP Select** (`Layer > RIP SELECT TOOL`): click a button, a region or anything drawn to select it.
+- **RIP Select** (`Layer > RIP > RIP SELECT TOOL`): click a button, a region or anything drawn to select it.
 
 What you have just drawn is selected, so you can type what it SENDS right away. `Esc` lets go of it.
 
@@ -270,7 +270,7 @@ FLASH turns the colors while the mouse button is down, and CLEAR SCREEN wipes th
 
 ## Teletext layers
 
-Teletext is the text and picture service televisions showed from the 1970s on: pages of 40 x 25 cells in 8 colors. A cell is a letter or a block of 2 x 3 dots, its sixels. A **teletext layer** is such a page. It needs a 480 x 500 document: File > New > SYSTEMS > TELETEXT, then **Layer > NEW LAYER OF KIND > NEW TELETEXT LAYER**. A `.tti`, `.t42` or `.ep1` file opens as a document of its own, a layer a page. So do a `.bin` of 1000 codes and a short `.txt` with an edit.tf link in it.
+Teletext is the text and picture service televisions showed from the 1970s on: pages of 40 x 25 cells in 8 colors. A cell is a letter or a block of 2 x 3 dots, its sixels. A **teletext layer** is such a page. It needs a 480 x 500 document: File > New > SYSTEMS > TELETEXT, which starts with such a layer. **Layer > NEW LAYER OF KIND > NEW TELETEXT LAYER** adds more. A `.tti`, `.t42` or `.ep1` file opens as a document of its own, a layer a page. So do a `.bin` of 1000 codes and a short `.txt` with an edit.tf link in it.
 
 Teletext has one rule that makes it hard to draw: a color change is a *control code*, and the code takes up a cell. You do not have to think about it. Paint with any of the drawing tools and DRAW puts the codes where they fit, hiding most of them.
 
@@ -308,7 +308,7 @@ The **TELETEXT** workspace puts the Sixel Pencil, Show Codes and Place Code in t
 
 A **3D layer** is a small stage: models, lights and a camera, drawn as pixels. It is for placing and lighting models you already have and getting pixel art out of them, not for building models.
 
-- **Layer > NEW LAYER OF KIND > NEW 3D LAYER** starts with a light. **NEW 3D LAYER FROM A MODEL...** reads an `.obj` (with its `.mtl` and pictures), a `.glb`, a `.gltf`, or the model bu1ld0r exported beside a `.bld`. File > Open and dropping a file work too, and then the document is the model.
+- **Layer > NEW LAYER OF KIND > NEW 3D LAYER** starts with a light. **NEW 3D LAYER FROM MODEL...** reads an `.obj` (with its `.mtl` and pictures), a `.glb`, a `.gltf`, or the model bu1ld0r exported beside a `.bld`. File > Open and dropping a file work too, and then the document is the model.
 - The model is kept inside the `.draw`. While its file is still there DRAW watches it: save it again in your 3D program and the layer follows.
 - `SAMPLES/3D` has a house and a ship to try.
 
@@ -348,7 +348,7 @@ In a document with frames the panel has keys. **KEY HERE** remembers the selecte
 
 ### What comes out
 
-- **SHEET...** draws the scene from 4, 8 or 16 sides side by side into a sprite sheet.
+- **SHEET...** draws the scene from 4, 8 or 16 sides and saves a sprite sheet as a PNG, four pictures to a row.
 - **RASTERIZE** makes a plain picture layer, **TEXTMODE...** opens the converter for ANSI, ASCII and PETSCII.
 - Any export shows the layer as you see it. On the command line: `./DRAW.run --model ship.obj --3d-set VIEW=iso --3d-set BANDS=3 --export ship.png`.
 
@@ -364,7 +364,7 @@ The **Transparency tool** (`Alt+T`) fades objects, or a whole picture layer, fro
 
 **REMOVE** takes every fade of the selected objects, or only the held side's.
 
-On a picture layer the pixels underneath are kept, so the fade can be changed or removed later, even after saving. **Layer → APPLY TRANSPARENCY GRADIENT** makes it final. Flipping, scaling or filling the layer also does.
+On a picture layer the pixels underneath are kept, so the fade can be changed or removed later, even after saving. **Layer → TRANSPARENCY GRADIENT → APPLY TRANSPARENCY GRADIENT** makes it final. Flipping, scaling or filling the layer also does.
 
 ## Warp
 
@@ -386,7 +386,7 @@ A **slice** is a named box on the canvas that is exported as its own picture, fo
 
 1. Take the **Slice tool** (`Alt+K`) and drag a box, or use **TOOLS → SLICES** to make them from the frames, the grid or the selection.
 2. Double-click a slice to name it.
-3. **File → EXPORT SLICES...** writes a file for each. `--export-slices DIR` does the same from the command line.
+3. **File → EXPORT PART → EXPORT SLICES...** writes a file for each. `--export-slices DIR` does the same from the command line.
 
 While the Slice tool is on, the **SLICES** panel shows how many there are and which are selected. Click a row to select a slice (`Ctrl` adds, `Shift` takes all between), then set its name, X, Y, W, H, **FORMAT** (PNG, JPG, GIF, BMP, TGA, QOI) and **SCALE** (1 to 16 times). With several selected, a change goes to all of them. Right-click the Slice button in the toolbox to show or hide it (**View → Panels → Layer Properties** does, too).
 
@@ -396,7 +396,7 @@ While the Slice tool is on, the **SLICES** panel shows how many there are and wh
 
 > Example, a theme sheet: put each theme's layers in a group named `DEFAULT` and `DARK`, set the slices' FOLDER to `{group}/IMAGES/TOOLBOX` and the export folder to `ASSETS/THEMES`. **EXPORT ALL** writes every icon to its place.
 
-**Edit → SNAP TO SLICES** makes the shape tools, moves and new slices line up with the edges of the slices ([Guides + Rulers](06-transforms-adjustments.md#guides--rulers)).
+**Edit → SNAPPING → SNAP TO SLICES** makes the shape tools, moves and new slices line up with the edges of the slices ([Guides + Rulers](06-transforms-adjustments.md#guides--rulers)).
 
 Slices are saved in the `.draw`.
 

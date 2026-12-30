@@ -572,6 +572,7 @@ SUB EXPD_convert ()
     IF k = "IMG" THEN EXPD_shrink was
     EXPD.src = was
     IF NPM_kind_of%(EXPD_F_EXT(EXPD.fmt)) >= 0 THEN EXPD.res = EXPD_netpbm&(EXPD_F_EXT(EXPD.fmt), was)
+    IF EXPD_F_ID(EXPD.fmt) = "JPG" _ORELSE EXPD_F_ID(EXPD.fmt) = "GIF" THEN EXPD.res = EXPD_trip&(EXPD_F_EXT(EXPD.fmt), was)
     IF was >= -1 THEN EXPD.src = 0: EXPD.said = "THIS LAYER HAS NO PICTURE": EXPD_say: EXPD_show: EXIT SUB
     IF k = "RFM" THEN
         EXPD.ok = RFMT_convert%(was, EXPD_F_ID(EXPD.fmt), EXPD_opts$(EXPD_doc$))
@@ -851,6 +852,21 @@ FUNCTION EXPD_netpbm& (ext AS STRING, img AS LONG)
     EXPD_netpbm& = NPM_view&
 END FUNCTION
 
+' Picture img written as a file of extension ext and read back: what a format that loses colors makes of it
+' (the caller's to free; its size in EXPD.bytes). 0 = not.
+FUNCTION EXPD_trip& (ext AS STRING, img AS LONG)
+    DIM f AS STRING, n AS LONG, h AS INTEGER
+    EXPD.bytes = 0
+    IF img >= -1 THEN EXIT FUNCTION
+    f = PATHS_cache$("export-look-" + _TOSTR$(gj_getpid&) + ext): PATHS_ensure_dir PATHS_parent_dir$(f)
+    IF _FILEEXISTS(f) THEN KILL f
+    _SAVEIMAGE f, img
+    IF _FILEEXISTS(f) = 0 THEN EXIT FUNCTION
+    h = FREEFILE: OPEN f FOR BINARY ACCESS READ AS #h: EXPD.bytes = LOF(h): CLOSE #h
+    n = _LOADIMAGE(f, 32): KILL f
+    IF n < -1 THEN EXPD_trip& = n
+END FUNCTION
+
 ' A layer with a file of its own: it shows, and is no group and not the marks.
 FUNCTION EXPD_layer_out% (L AS INTEGER)
     IF LAYERS(L).imgHandle& >= -1 _ORELSE LAYERS(L).visible% = 0 _ORELSE LAYERS(L).layerType% = LAYER_TYPE_GROUP THEN EXIT FUNCTION
@@ -963,7 +979,15 @@ SUB EXPD_open ()
             IF k = 34304 THEN UXIN_open EXPD.frm, "EXPORT": _CONTINUE
             keep = UX_CUR: UX_use EXPD.frm: typing = UX_typing%: IF keep > 0 THEN UX_use keep
             ate = 0
-            IF k = 27 THEN
+            keep = UX_CUR: UX_use EXPD.frm
+            IF UX_drop_box&(2) > 0 THEN ' (an open list has the keys: Enter picks, Esc closes the list)
+                IF UXD_key%(EXPD.frm, k) = 0 _ANDALSO k = 27 THEN UX_use EXPD.frm: UX_drop_close
+                ate = TRUE
+            END IF
+            IF keep > 0 THEN UX_use keep
+            IF ate THEN
+                IF k = -13 THEN UXW_ENTER_DOWN = 0
+            ELSEIF k = 27 THEN
                 ctx.done = TRUE: ate = TRUE
             ELSEIF k = -13 THEN
                 UXW_ENTER_DOWN = 0

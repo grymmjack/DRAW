@@ -125,6 +125,7 @@ SUB FONT_LIST_scan ()
     ' alphabetical position rather than wherever the session happened to append
     ' them. See FONT_TDF_USED_FILE$ in FONT-LIST.BI.
     FONT_LIST_load_tdf_used
+    FONT_LIST_load_own ' (font files of the user's own: FONT_OWN_FILE$)
 
     ' Sort: bundled first, then alphabetical
     FONT_LIST_sort
@@ -2456,7 +2457,7 @@ END SUB
 ' Add (or reuse) a font-list entry for one TheDraw face.
 '
 ' TDF faces are NOT scanned into the list wholesale — the shipped corpus holds
-' 3757 of them against a FONT_LIST_MAX of 512. Instead the TDF browser calls
+' 3757 of them against FONT_LIST_MAX (512 then, 8192 now). Instead the TDF browser calls
 ' this when the user actually picks a face, so only faces in use occupy a slot.
 '
 ' Identity is a pseudo-path "TDF://<BUNDLE>/<face name>", not the display name:
@@ -3228,4 +3229,81 @@ FUNCTION FONT_count_ttf_range% (scanImg AS LONG, lo AS LONG, hi AS LONG)
         IF FONT_img_nonblank%(scanImg) THEN cnt = cnt + 1
     NEXT cp
     FONT_count_ttf_range% = cnt
+END FUNCTION
+
+
+''
+' The paths in FONT_OWN_FILE$ that are still there, each with a CHR$(10) after it.
+FUNCTION FONT_own_paths$ ()
+    DIM f AS INTEGER, l AS STRING, r AS STRING
+    IF _FILEEXISTS(FONT_OWN_FILE$) = 0 THEN EXIT FUNCTION
+    f = FREEFILE: OPEN FONT_OWN_FILE$ FOR INPUT AS #f
+    DO WHILE NOT EOF(f)
+        LINE INPUT #f, l
+        IF LEN(l) THEN IF _FILEEXISTS(l) THEN r = r + l + CHR$(10)
+    LOOP
+    CLOSE #f
+    FONT_own_paths$ = r
+END FUNCTION
+
+''
+' The font file used last with Ctrl+T or the Text button's middle-click, "" = none.
+FUNCTION FONT_own_last$ ()
+    DIM l AS STRING
+    l = FONT_own_paths$: IF LEN(l) = 0 THEN EXIT FUNCTION
+    l = LEFT$(l, LEN(l) - 1)
+    FONT_own_last$ = MID$(l, _INSTRREV(l, CHR$(10)) + 1)
+END FUNCTION
+
+''
+' The font files of the user's own into the list (from FONT_LIST_scan, before the sort).
+' One of a name that is taken is "NAME (2)": documents know a font by its name.
+SUB FONT_LIST_load_own ()
+    DIM l AS STRING, p AS STRING, e AS LONG, i AS INTEGER, n AS INTEGER, nm AS STRING
+    l = FONT_own_paths$
+    DO WHILE LEN(l)
+        e = INSTR(l, CHR$(10)): p = LEFT$(l, e - 1): l = MID$(l, e + 1)
+        IF FONT_LIST_find_file%(p) >= 0 _ORELSE FONT_LIST_COUNT% >= FONT_LIST_MAX THEN _CONTINUE
+        nm = FONT_LIST_extract_name$(p): n = 1
+        DO WHILE FONT_LIST_find_by_name%(_IIF(n = 1, nm, nm + " (" + _TOSTR$(n) + ")")) >= 0: n = n + 1: LOOP
+        i = FONT_LIST_COUNT%
+        FONT_LIST(i).path = p: FONT_LIST(i).displayName = _IIF(n = 1, nm, nm + " (" + _TOSTR$(n) + ")")
+        FONT_LIST_COUNT% = i + 1
+    LOOP
+END SUB
+
+''
+' The font of the list that is this file: the same path, or the same name and size
+' (DRAW's own are listed as "./ASSETS/..."). -1 = none.
+FUNCTION FONT_LIST_find_file% (p AS STRING)
+    DIM i AS INTEGER, r AS INTEGER, nm AS STRING, q AS STRING, f AS INTEGER, a AS _INTEGER64, b AS _INTEGER64
+    r = -1: nm = FONT_LIST_extract_name$(p)
+    FOR i = 0 TO FONT_LIST_COUNT% - 1
+        q = RTRIM$(FONT_LIST(i).path)
+        IF q = p THEN r = i: EXIT FOR
+        IF r < 0 _ANDALSO RTRIM$(FONT_LIST(i).displayName) = nm _ANDALSO _FILEEXISTS(q) _ANDALSO _FILEEXISTS(p) THEN
+            f = FREEFILE: OPEN p FOR BINARY ACCESS READ AS #f: a = LOF(f): CLOSE #f
+            f = FREEFILE: OPEN q FOR BINARY ACCESS READ AS #f: b = LOF(f): CLOSE #f
+            IF a = b THEN r = i
+        END IF
+    NEXT i
+    FONT_LIST_find_file% = r
+END FUNCTION
+
+''
+' A font file of the user's own: into the list if it is not there, and the last one used.
+' Its place in the list, -1 = it cannot be used.
+FUNCTION FONT_LIST_own% (p AS STRING)
+    DIM f AS INTEGER, l AS STRING, at AS LONG
+    FONT_LIST_own% = -1
+    IF LEN(p) = 0 _ORELSE LEN(p) > 260 _ORELSE _FILEEXISTS(p) = 0 THEN EXIT FUNCTION
+    l = CHR$(10) + FONT_own_paths$
+    at = INSTR(l, CHR$(10) + p + CHR$(10))
+    IF at THEN l = LEFT$(l, at) + MID$(l, at + LEN(p) + 2)
+    f = FREEFILE: OPEN FONT_OWN_FILE$ FOR OUTPUT AS #f
+    PRINT #f, MID$(l, 2) + p
+    CLOSE #f
+    FONT_LIST_scan
+    IF FONT_LIST_find_file%(p) < 0 THEN FONT_LIST_SCANNED% = FALSE: FONT_LIST_scan
+    FONT_LIST_own% = FONT_LIST_find_file%(p)
 END FUNCTION

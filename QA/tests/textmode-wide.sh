@@ -59,5 +59,13 @@ is "$(rowu 6)" "2701 . 2701 . 2701 . . .*" "the brush: three side by side"; scre
 txp_pick RES 0 && { key r; wait_for 0.4 "Rect"; drag $(px $(( CW * 3 + 1 )) $(( CH * 6 + 1 ))) $(px $(( CW * 3 + 5 )) $(( CH * 6 + 2 ))); wait_for 0.6 "over a right half"; dk_park; dk_settle; }
 is "$(rowu 6)" "2701 . . 25* 2701 . . .*" "painting on a right half: both halves go"; screenshot "wide-painted"
 k ctrl+z; is "$(rowu 6)" "2701 . 2701 . 2701 . . .*" "Ctrl+Z"
+info "--- on a layer over a colour, nothing behind it ---"
+k Escape; txp_pick RES 0; key b; wait_for 0.4 "Brush"
+for y in 9 10; do drag $(px 3 $(( CH * y + 3 ))) $(px $(( CW * 7 )) $(( CH * y + 3 ))); drag $(px 3 $(( CH * y + CH - 3 ))) $(px $(( CW * 7 )) $(( CH * y + CH - 3 ))); wait_for 0.5 "row $y filled"; done
+light() { snap_region $(px $(( CW * $1 )) $(( CH * $2 ))) "$CW" "$CH" "wide$1$2" >&2; magick "$SNAP_RESULT" -colorspace Gray -format '%[fx:int(mean*100)]' info:; }
+is "$(rowu 9)" "2588 2588 2588 2588 *" "full blocks"; L0="$(light 3 9)"
+txp_click NEWLAYER; key t; wait_for 0.4 "Text"; click $(px $(( CW * 2 + 2 )) $(( CH * 9 + 2 ))); wait_for 0.6 "row 9"; txc SHEET || txp_at SHEET; sheet
+is "$(rowu 9)" ". . 2701 . .*" "scissors on a layer of their own"; k Down Down; L1="$(light 3 9)"; screenshot "wide-over"
+(( L0 > 60 && L1 > L0 / 2 )) && pass "the colour shows behind both halves ($L0 -> $L1)" || fail "the second half is dark: $L0 -> $L1"
 assert_no_crash
 vx_done

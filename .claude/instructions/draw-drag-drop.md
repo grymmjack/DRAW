@@ -1,23 +1,22 @@
 # Drag-and-drop dispatch (`INPUT/DROP.BM`)
 
-Target-aware OS file-drop handling. Full design + code anchors:
-`PLANS/DRAG-DROP-PLAN.md`.
+What a file dropped on the window does, by where it lands. The original design: `PLANS/_/DRAG-DROP-PLAN.md`.
 
 ## Entry point
-`_ACCEPTFILEDROP` armed at `DRAW.BAS:258`. The main loop reads `_DROPPEDFILE$(1)` +
-`_FINISHDROP` and calls `DROP_handle_dropped_file(dropFile$)` (`DRAW.BAS:443` area). Only
+The main loop (DRAW.BAS) reads `_DROPPEDFILE$(1)` + `_FINISHDROP` and queues it with
+`DROP_queue_dropped_file`; `DROP_tick`, later in the frame, calls `DROP_handle_dropped_file`. Only
 file #1 is consumed — a multi-file OS drop discards the rest.
 
 ## The no-coordinates constraint
 QB64-PE's file-drop exposes **only the file list — no drop x/y**. `DROP_handle_dropped_file`
 reads `MOUSE.RAW_X%/RAW_Y%` at the drop frame (the cursor sits at the drop point) and
-hit-tests with `REGION_hit_test%` (`INPUT/INPUT.BM:736`). `MOUSE.RAW_X/Y` and region bounds
+hit-tests with `REGION_hit_test%`. `MOUSE.RAW_X/Y` and region bounds
 are both in **logical (pre-display-scale) pixels**, so they compare directly. If a platform
 ever reports a stale cursor position at drop time, target routing would be wrong — verify per
 OS. Shift state comes from `MODIFIERS.shift%`.
 
-## Settings: a RESULT per TARGET (2026-12-03)
-Settings > General > **Drag + Drop** (`SETTINGS_drag_drop_rows`, dropdown ids 70-73) and
+## Settings: a RESULT per TARGET
+SETTINGS > GENERAL > **DRAG + DROP** (`SETTINGS_drag_drop_rows`, dropdown ids 70-73) and
 `[DRAG_DROP]` in DRAW.cfg: `CFG.DROP_CANVAS` / `DROP_LAYER` / `DROP_MENUBAR` hold a `DROP_RES_*`
 (`CURRENT_WINDOW` 0, `NEW_WINDOW` 1, `NEW_LAYER` 2, `FLOAT` 3 - the canvas dropdown's order;
 the layer dropdown shows 2-3 as index 0-1), `CFG.DROP_BINS` a `DROP_BIN_*` (`APPEND` 0,
@@ -51,7 +50,6 @@ result (-1 = none: Drawer, other regions).
      verbatim `_DONTBLEND` stamp, one `HISTORY_record_layer_add`); larger → the importer
      (`IMAGE_IMPORT_load_file%`, which commits onto a new layer too).
    - any other region → interactive `IMAGE_IMPORT_load_file%`.
-   The old destructive canvas stamp (`DROP_place_on_current_layer`) is gone - FLOAT replaced it.
 
 ## Placement
 Fits + no Shift → top-left `(0,0)`. Shift → centred (`ANIM_CV_place`: the canvas, in the
@@ -62,8 +60,7 @@ wider / taller than `ANIM_CV_rect%`.
 ## `CANVAS_DIRTY%` after a drop
 `DROP_tick` forces a repaint with `SCENE_DIRTY%` / `GUI_NEEDS_REDRAW%` only. `CANVAS_DIRTY%` is
 also "unsaved changes" (every open prompt reads it), so each route that changes the document
-sets it (new layer, `.drawlayer`, float, clip, sound) and an open / a brush bin leaves it. It used
-to be set after every drop, so an open-here drop after any drop asked to save (2026-12-03).
+sets it (new layer, `.drawlayer`, float, clip, sound) and an open / a brush bin leaves it.
 
 ## Gotchas that bit / to respect
 - Undo: the float commits through the Move tool like a paste; new-layer place mirrors `LAYERXFER_add_layer%` (record the layer-add

@@ -22,7 +22,7 @@ Both need a graphics card driver with OpenGL 2.1, which nearly every computer ha
 A **live effect** changes how a layer looks. The pixels underneath stay as they are: keep painting, or keep typing on a text layer, and the effect follows.
 
 1. Pick a layer, or a group.
-2. **Effects → ADD LIVE EFFECT...** The LAYER PROPERTIES panel shows the layer's effects.
+2. **Effects → LIVE EFFECTS...** The LAYER PROPERTIES panel shows the layer's effects.
 3. Choose one from **ADD**. Its settings appear below.
 
 A layer with effects has an **fx** badge in the layer panel. Click it to open the effects, `Shift`+click it to turn them all off or on.
@@ -77,7 +77,7 @@ Six looks are ready under SAVED STYLES in the ADD list: FILM 35 MM, FILM SUPER 8
 
 ## Effects that change over the frames
 
-In a document with frames ([chapter 11](11-animation.md)), an effect's settings can change from frame to frame: a glow that grows, a picture that dissolves.
+In a document with frames ([chapter 28](28-animation.md)), an effect's settings can change from frame to frame: a glow that grows, a picture that dissolves.
 
 1. Go to the first frame and set the value.
 2. Click the **diamond** on its left in LAYER PROPERTIES. That is a **key**: this value on this frame.
@@ -101,7 +101,7 @@ A **style** is a saved set of effects. DRAW has NEON SIGN, STICKER, GAME TITLE, 
 
 ## Shader layers
 
-**Layer → NEW SHADER LAYER** makes a layer that a shader draws: PLASMA, CLOUDS, STARFIELD, FIRE, RASTER BARS, TUNNEL, WATER, SYNTH GRID and others. Pick which one in LAYER PROPERTIES and change its settings there.
+**Layer → NEW LAYER OF KIND → NEW SHADER LAYER** makes a layer that a shader draws: PLASMA, CLOUDS, STARFIELD, FIRE, RASTER BARS, TUNNEL, WATER, SYNTH GRID and others. Pick which one in LAYER PROPERTIES and change its settings there.
 
 - A setting that is a place (a center, a light) has a cross on the canvas. Drag it.
 - **LIVE** runs the shader while you work. In a document with frames each frame has its own time instead, so an export moves.

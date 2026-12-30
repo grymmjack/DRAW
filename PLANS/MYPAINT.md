@@ -1,5 +1,7 @@
 # MyPaint brushes
 
+Status: **built**, M4 - M6 of the checklist too (`TOOLS/MYPAINT`, `GUI/MYPAINT-PANEL`, `mypaint.sh`).
+
 Rick, 2026-11-17: "add my paint brush engine and brush load/save etc. with a palette to choose
 those brushes" - "for now i don't have a toolbox tool so just add to tools menu".
 

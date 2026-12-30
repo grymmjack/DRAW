@@ -22,7 +22,8 @@ BRANCH="main"
 RAW_BASE="https://raw.githubusercontent.com/${REPO}/${BRANCH}/docs/MANUAL/images"
 RAW_ASSETS="https://raw.githubusercontent.com/${REPO}/${BRANCH}/ASSETS"
 RAW_DOCS="https://raw.githubusercontent.com/${REPO}/${BRANCH}/docs"
-CHEATSHEET_URL="https://github.com/${REPO}/blob/${BRANCH}/CHEATSHEET.md"
+BLOB="https://github.com/${REPO}/blob/${BRANCH}" # any other file of the repo
+SHORTCUTS_URL="https://github.com/${REPO}/blob/${BRANCH}/SHORTCUTS.md"
 
 APP_VERSION=$(grep -m1 'APP_VERSION\$' "$(dirname "$0")/../_COMMON.BI" | sed 's/.*"\(.*\)".*/\1/')
 TODAY=$(date +%Y-%m-%d)
@@ -69,7 +70,7 @@ mapfile -t LINK_REWRITES < <(build_link_rewrites)
 #   - images/foo.png        → raw GitHub URL
 #   - MANUAL/images/foo.png → raw GitHub URL (used in MANUAL.md / Home)
 #   - ../ASSETS/foo.png     → raw GitHub URL
-#   - ../../CHEATSHEET.md   → absolute GitHub URL
+#   - ../../SHORTCUTS.md   → absolute GitHub URL
 #   - ../MANUAL.md          → Home
 #   - foo.md links          → foo  (no .md extension in wiki)
 #   - old slug links        → new formatted title links
@@ -81,11 +82,16 @@ rewrite_for_wiki() {
         -e "s|src=\"images/\([^\"]*\)\"|src=\"${RAW_BASE}/\1\"|g" \
         -e "s|](MANUAL/images/\([^)]*\))|](${RAW_DOCS}/MANUAL/images/\1)|g" \
         -e "s|src=\"MANUAL/images/\([^\"]*\)\"|src=\"${RAW_DOCS}/MANUAL/images/\1\"|g" \
+        -e "s|](../../ASSETS/\([^)]*\.\(png\|gif\|jpg\)\))|](${RAW_ASSETS}/\1)|g" \
+        -e "s|src=\"\.\./\.\./ASSETS/\([^\"]*\)\"|src=\"${RAW_ASSETS}/\1\"|g" \
         -e "s|](../ASSETS/\([^)]*\))|](${RAW_ASSETS}/\1)|g" \
         -e "s|src=\"\.\./ASSETS/\([^\"]*\)\"|src=\"${RAW_ASSETS}/\1\"|g" \
-        -e "s|](../../CHEATSHEET\.md)|](${CHEATSHEET_URL})|g" \
+        -e "s|](\.\./SHORTCUTS\.md|](${SHORTCUTS_URL}|g" \
+        -e "s|](../../SHORTCUTS\.md)|](${SHORTCUTS_URL})|g" \
         -e 's|](../MANUAL\.md)|](Home)|g' \
         "${LINK_REWRITES[@]}" \
+        -e "s|](../../\([^)]*\))|](${BLOB}/\1)|g" \
+        -e "s|](\.\./\([^)M][^)]*\))|](${BLOB}/docs/\1)|g" \
         -e 's|](\([^):]*\)\.md)|](\1)|g' \
         "$src" | \
     sed \

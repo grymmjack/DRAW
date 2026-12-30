@@ -30,22 +30,22 @@ You can also **drag a layer row** with the left mouse button to reorder. The pan
 > 🎨 **Try it — multi-layer sprite**
 > 1. Layer 1: scene/background.
 > 2. Layer 2: character outline.
-> 3. Layer 3: character base colors (with Opacity Lock — see below).
+> 3. Layer 3: character base colors (with Alpha Lock — see below).
 > 4. Layer 4: highlights and effects.
 
 <div class="page-break"></div>
 
-## Opacity, Visibility & Opacity Lock
+## Opacity, Visibility & Alpha Lock
 
 > 🎯 **Goal:** Control transparency and protect existing pixels.
 
 Each layer row has three persistent controls:
 
-- **Eye icon** — toggle visibility. **Alt+Click the eye** for **Solo mode**: hide every other layer. Drag horizontally across multiple eye icons to sweep the visibility state.
+- **Eye icon** — toggle visibility. **Alt+Click the eye** for **Solo mode**: hide every other layer. Press on one and drag up or down over the others to sweep the visibility state.
 - **Opacity bar** — drag, or hover and use the mouse wheel, for 0–100%.
-- **Lock icon** — **Opacity Lock**. When enabled, drawing tools can only modify pixels that are *already opaque*. Perfect for recoloring within a finalized silhouette without bleeding outside.
+- **Lock icon** — **Alpha Lock**. When enabled, drawing tools can only modify pixels that are *already opaque*. Perfect for recoloring within a finalized silhouette without bleeding outside.
 
-> 🎨 **Try it — opacity-locked recolor**
+> 🎨 **Try it — alpha-locked recolor**
 > 1. Draw a character on one layer (transparent background).
 > 2. Toggle the lock icon on that layer.
 > 3. Take a giant brush and slosh new color over the whole canvas. Notice it only paints inside the silhouette.
@@ -54,7 +54,7 @@ Each layer row has three persistent controls:
 
 `Ctrl`+click layers to select more than one. Then a change on any of them goes to all of them:
 
-- **Eye** and **Opacity Lock** — every selected layer becomes what the one you clicked becomes, also when they were mixed before.
+- **Eye** and **Alpha Lock** — every selected layer becomes what the one you clicked becomes, also when they were mixed before.
 - **Blend mode** — all of them take it.
 - **Opacity** — if they are all the same, they take the new value. If they differ, they go up or down together and keep their distance. You can drag past 0 or 100 % and back, and the distance is still there until you let go.
 
@@ -68,7 +68,7 @@ A bar under the panel's title holds the controls for the **current layer**, and 
 
 - **Blend mode** (the dropdown) — click it for the list, or use the mouse wheel on it: one mode a notch, stopping at NORMAL and at LUMINOSITY. A middle click is NORMAL again. (Settings → GENERAL → THE WHEEL GOES ROUND AT THE ENDS if you would rather have it go on at the other end. Both work the same on every blend mode list.)
 - **Eye** — hide every visible layer. Click it again to show those same layers again; a layer you had hidden before stays hidden.
-- **Lock** — Opacity Lock on every layer but the current one, so nothing else can be painted by accident. Click it again to unlock all layers.
+- **Lock** — Alpha Lock on every layer but the current one, so nothing else can be painted by accident. Click it again to unlock all layers.
 - **Opacity** (the slider) — click or drag along it, use the mouse wheel on it, or point at it and press `1` … `9`, `0` for 10 % … 100 % (anywhere else those keys set the paint opacity).
 
 **Right-click the bar** to put it **at the bottom** (over the buttons), back **at the top**, or **hide** it. With the bar hidden, **Show Layer Bar** is in the layer's right-click menu, under **This Panel**. It is also in **Settings → Panels → Layer Bar**, and `LAYER_PANEL_BAR=TOP|BOTTOM|OFF` in `DRAW.cfg`. The Command Palette has **Layer Opacity −10 % / +10 %**, **Show / Hide All Layers** and **Lock All Layers but the Current One / Unlock All**, to put on keys of your own.
@@ -129,7 +129,7 @@ Common pairings:
 - **Color** — apply hue and saturation while preserving the underlying luminosity. The classic photograph-tinting trick.
 - **Luminosity** — the inverse: apply brightness while preserving the underlying color.
 
-To cycle a layer's blend mode without opening the dropdown, **`Shift`+Right-click** on the layer row.
+To step through the blend modes without opening the dropdown, turn the **mouse wheel** over it in the layer bar.
 
 > 🎨 **Try it — three-layer lighting study**
 > 1. Base sprite on layer 1, Normal mode.
@@ -167,18 +167,18 @@ Groups can be nested arbitrarily and use a special **Pass Through** blend mode t
 
 ### Alignment & distribution
 
-DRAW provides nine alignment commands (Left/Center/Right × Top/Middle/Bottom) and two distribution commands (horizontal, vertical). Combined with multi-layer selection, this is the fastest way to lay out drawn objects in pleasing ways.
+DRAW provides six alignment commands (Left / Center H / Right and Top / Middle V / Bottom) and two distribution commands (horizontal, vertical). Combined with multi-layer selection, this is the fastest way to lay out drawn objects in pleasing ways.
 
 <div class="page-break"></div>
 
 ### Symbol Layers
 
-A **Symbol Parent** layer can have one or more **Symbol Children**. Drawing on the parent automatically syncs to every child — but each child can be **independently scaled and repositioned**. Use this for repeated elements like coins, enemies, tiles, or recurring UI components.
+A **Symbol Parent** (the original) can have any number of **instances**. Paint on the original, and when you let go every instance shows it - and an undo takes it back everywhere. Each instance has its **own place, size, flip and rotation** (Move tool, V). Use this for repeated elements like coins, enemies, tiles, or recurring UI components.
 
-When you finish a child or want to have a child no longer inherit changes from it's parent:
-
-- **Rasterize** — bake the child into a normal pixel layer (severs the link permanently).
-- **Detach** — break the sync but keep the child as an independent layer.
+- **Layer → Create Instance** puts one on a new layer above the original. **Select Parent** goes from an instance to its original.
+- **Detach Instance** makes an instance a layer of its own. It keeps what it shows and no longer follows.
+- **Rasterize Symbol** makes the original a normal layer again, and all its instances with it.
+- An instance itself can't be painted on. **Sync Symbols** draws all instances again; you should never need it.
 
 Create them via `Layer → New Symbol Layer` or `Layer → Convert to Symbol`.
 
@@ -192,7 +192,7 @@ A **code layer** is a layer whose picture is drawn by a small QB64-PE program �
 
 **Making one**
 
-- `Layer → New Code Layer...` — pick a `.draw.bas` file, or type a new name: DRAW writes a starter program from its template and opens it in your editor.
+- `Layer → New Layer of Kind → New Code Layer...` — pick a `.draw.bas` file, or type a new name: DRAW writes a starter program from its template and opens it in your editor.
 - **Drag** a `.draw.bas` file onto the canvas — it becomes a code layer in the open picture.
 - `File → Open` a `.draw.bas` file — a new picture, sized by the file's `'$DRAW:SIZE` line (or your New Image default), with the code layer on it.
 - `File → Import Image` a `.draw.bas` file — a code layer in the open picture.
@@ -244,9 +244,9 @@ The whole story — writing programs, every value DRAW passes, refresh, saving, 
 
 ### DRAW String Layers
 
-A **DRAW string layer** holds one QB64 `DRAW` command string — `C4 R10 D10 L10 U10` — and draws it with QB64-PE's own `DRAW`, inside DRAW: nothing to compile, nothing to trust, it redraws as you type. `Layer → New DRAW String Layer` (or the command palette) adds one, a star in the foreground colour from the middle of the canvas.
+A **DRAW string layer** holds one QB64 `DRAW` command string — `C4 R10 D10 L10 U10` — and draws it with QB64-PE's own `DRAW`, inside DRAW: nothing to compile, nothing to trust, it redraws as you type. `Layer → New Layer of Kind → New DRAW String Layer` (or the command palette) adds one, a star in the foreground colour from the middle of the canvas.
 
-**The DRAW String panel.** While a DRAW string layer is the current layer, a panel under the canvas shows its string as code (`View → DRAW String` turns it off and on):
+**The DRAW String panel.** While a DRAW string layer is the current layer, a panel under the canvas shows its string as code (`View → Panels → DRAW String` turns it off and on):
 
 - **Colours by kind**: moves (`U D L R E F G H M`), the prefixes `B` and `N`, pen state (`C S A TA`), paint (`P`), calls (`X`), numbers, and in an expression the quotes, `+`, `VARPTR$(...)` and comments. The colours are theme keys (`STRED_*`).
 - **Mistakes underlined**: a command QB64 would refuse gets a red zigzag line, and the line under the editor says what is wrong.
@@ -312,7 +312,7 @@ Middle-click any input to put it back to its first value. **RANDOM** (the panel'
 
 **Linked to a file.** A DRAW STRING can come from a file instead of living in the document: *Layer > DRAW STRING > LINK DRAW STRING TO A FILE...* picks a `.txt` or `.bas` file, or type its path into *LAYER PROPERTIES > SOURCE > FILE*. DRAW reads the file now and again whenever it changes (it looks twice a second), so you can write the string in your own editor and watch the canvas follow. In a `.txt` the lines are joined with spaces, and a line starting with `'` is a note. In a `.bas`, *WHICH* says which `DRAW` to use. A number picks the program's first, second, third `DRAW` (empty = the first); a name picks `DRAW HOUSE$`, or the string `CONST` or variable `HOUSE$` even if it is never drawn (the `$` may be left off). A `DRAW` built from pieces reads as it does for an import (see below), and its `VARPTR$` variables take the program's values. The status line says when the string was read again, or why it could not be (a missing file keeps the string as it was). The document keeps the last string read, so it still opens without the file. Clear *FILE* to keep the string in the document again. Linking is one undo step; reading the file again is not. On the command line: `--draw-string-set LINK=FILE` (and `LINK_DRAW=`).
 
-**Into a TEXTMODE layer.** *Layer > DRAW STRING > DRAW STRING INTO TEXTMODE* lays the current DRAW STRING layer's picture on the nearest TEXTMODE layer under it and turns it into half-blocks, the same way the drawing tools draw on a TEXTMODE layer. *PAINT WITH*, the character brush and the opacity lock apply as they do to a stroke, and a colour the cells already show still counts. A thin line becomes the halves it passes through, so draw with `S` (scale) for bolder lines. The whole change is one undo step. Afterwards the DRAW STRING layer is hidden (its picture is in the cells now) and the TEXTMODE layer is current. On the command line: `--textmode ansi --draw-string "..." --draw-string-textmode --export art.ans`.
+**Into a TEXTMODE layer.** *Layer > DRAW STRING > DRAW STRING INTO TEXTMODE* lays the current DRAW STRING layer's picture on the nearest TEXTMODE layer under it and turns it into half-blocks, the same way the drawing tools draw on a TEXTMODE layer. *PAINT WITH*, the character brush and the alpha lock apply as they do to a stroke, and a colour the cells already show still counts. A thin line becomes the halves it passes through, so draw with `S` (scale) for bolder lines. The whole change is one undo step. Afterwards the DRAW STRING layer is hidden (its picture is in the cells now) and the TEXTMODE layer is current. On the command line: `--textmode ansi --draw-string "..." --draw-string-textmode --export art.ans`.
 
 **Import from a program.** *File > QUICKBASIC > IMPORT DRAW STRINGS FROM A PROGRAM...* reads a `.bas` file and finds its `DRAW` statements. A menu offers them all as one layer, each as its own layer, or any one of them. A string built from pieces comes in when DRAW can work out every piece: literals, `+`, string variables and `CONST`s set earlier to plain values, `STR$`, `CHR$`, `LTRIM$` / `RTRIM$` / `_TRIM$`, and `VARPTR$(name)`. A `VARPTR$` becomes the layer's variable, holding the value the program gave it. A `PSET` / `PRESET (x, y)` before a `DRAW` sets where it starts. Otherwise each layer starts where the one before it left the pen, with that pen's colour, scale and angle, as the program would draw it. A program's first `DRAW` starts in the middle of its `SCREEN`. A `DRAW` that uses something DRAW cannot know (a value read from a file, a loop counter) is left out, and the status line says which and why. The whole import is one undo step. On the command line: `--draw-string-import FILE` (each its own layer) or `--draw-string-import-one FILE`.
 

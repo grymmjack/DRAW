@@ -128,9 +128,8 @@ reads it into a **local** and adopts it **after** `PALETTE_OPS_reset` (which cle
   `IF h >= -1 THEN h = _NEWIMAGE(...)` re-create check.
 - QA motion checks: two snaps exactly one loop period apart look identical (a 4-color range at
   10/s loops every 0.4 s) — space motion snaps ~0.15 s apart.
-- Open dialog used to make **any** opened file the Ctrl+S target (`CURRENT_DRW_FILENAME$`),
-  so saving after opening a GIF/LBM/BMP overwrote it with project data. Now only
-  `.draw`/`.png`; others set `CURRENT_FILENAME$` → companion `.draw`.
+- Only an opened `.draw` / `.png` becomes the Ctrl+S target (`CURRENT_DRW_FILENAME$`); a GIF / LBM /
+  BMP sets `CURRENT_FILENAME$` → a companion `.draw`. Else saving overwrote the GIF with project data.
 
 ## Help card
 

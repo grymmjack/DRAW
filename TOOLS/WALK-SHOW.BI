@@ -6,6 +6,7 @@ CONST WALKO_HALO = "NONE|FFEC8B|40|36" ' CFG.WALK_HALO: a spot of color round th
 ' video, and on DRAW's own window while you work (SHOW LIVE, TOOLS/WALK).
 ' The lines of input (WALK.BI's list) go through WALKO_feed into a state, WALKO_paint draws a state.
 ' =============================================================================
+CONST WALKO_ALONE = -4 ' WALKO_OBJ.cur: the picture alone, full screen (TOOLS/ANIM-FS, H): nothing is shown over it
 CONST WALKO_POINTER = 1 ' CFG.WALK_SHOW, bits
 CONST WALKO_KEYS = 2
 CONST WALKO_MOUSE = 4
@@ -52,6 +53,14 @@ TYPE WALKO_BOX_OBJ
     y    AS LONG
 END TYPE
 DIM SHARED WALKO AS WALKO_BOX_OBJ
+CONST WALKO_TAKES = 8
+TYPE WALKO_TAKEN_OBJ
+    x AS LONG
+    y AS LONG
+    w AS LONG
+    h AS LONG
+END TYPE
+DIM SHARED WALKO_TAKEN(1 TO WALKO_TAKES) AS WALKO_TAKEN_OBJ, WALKO_TAKEN_N AS INTEGER ' the bubbles in this picture (WLE_paint): the boxes stand beside them, never over their words
 CONST WALKO_CURS = 80
 TYPE WALKO_CUR_OBJ ' DRAW's own cursors, as the recording has them: image, hot spot, shown k times as large
     img AS LONG

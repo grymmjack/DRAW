@@ -18,8 +18,7 @@ Verify the manual sources exist:
 
 Do **not** hardcode a chapter count. The script globs `docs/MANUAL/*.md` and
 sorts by the `NN-` prefix, so chapters can be added or removed without touching
-it — as of manual revision 2026-08-02 there are 21, ending with
-`21-ai-generation.md`. Only `SCREENSHOTS.md` is skipped.
+it (28 on 2026-12-29, the last `28-animation.md`).
 
 If the cover or the chapter directory is missing, stop and report which. Do
 **not** attempt to regenerate them — that is a separate task.
@@ -37,7 +36,7 @@ with its stylesheet alongside it at `DEV/make-pdf-manual.css`. From the repo roo
 
 Default behaviour:
 
-- Concatenates `docs/MANUAL.md` + every `docs/MANUAL/NN-*.md` (sorted by NN prefix), skipping `SCREENSHOTS.md`.
+- Concatenates `docs/MANUAL.md` + every `docs/MANUAL/NN-*.md` (sorted by NN prefix).
 - Rewrites every Markdown image / link / `<img>` path to an absolute `file://` URL so that images resolve correctly inside the combined document.
 - Rewrites in-document Markdown links between chapter files to `#slug` anchors targeting the combined document.
 - Picks the best available rendering engine in this order: `weasyprint` → `wkhtmltopdf` → `xelatex` → `md-to-pdf` (npx, Puppeteer) → headless `google-chrome` / `chromium`.
@@ -70,11 +69,11 @@ The script prints `==> Wrote …/docs/DRAW-Manual.pdf` and then
 3. To inspect a page visually, find and render it rather than scrolling a viewer:
    ```bash
    for p in $(seq 1 $(pdfinfo DRAW-Manual.pdf | awk '/^Pages/{print $2}')); do
-       pdftotext -f $p -l $p DRAW-Manual.pdf - | grep -q "Chapter 21" && echo "page $p"
+       pdftotext -f $p -l $p DRAW-Manual.pdf - | grep -q "<a heading>" && echo "page $p"
    done
-   pdftoppm -f <page> -l <page> -r 70 -png DRAW-Manual.pdf /tmp/mpage
+   pdftoppm -f <page> -l <page> -r 70 -png DRAW-Manual.pdf <scratchpad>/mpage
    ```
-   Then read `/tmp/mpage-<page>.png`.
+   Then read `<scratchpad>/mpage-<page>.png`.
 4. Spot-check the cover (DRAW logo), the master TOC, a mid-document chapter
    heading, and the appendix.
 
@@ -105,14 +104,14 @@ The script will tell you which packages to install. Cheat sheet:
 with `git ls-files | grep DRAW-Manual`. It ships with the project, so a rebuild
 that is not committed leaves a stale PDF next to updated Markdown.
 
-Commit it whenever the manual sources change. It is a ~5 MB binary, so do not
+Commit it whenever the manual sources change. It is an 8 MB binary, so do not
 rebuild and commit it for unrelated work.
 
 ---
 
 ## Notes
 
-- The manual uses a chapter emoji per heading (🎬🖌️🎨📚✂️🔄📝📐🪄💾🖥️⚙️🔊🔍🖼️⌨️↩️🎓💡📋🤖). All five engines render emoji glyphs correctly when the system has Noto Color Emoji or Apple Color Emoji installed.
-- **Adding a chapter** takes three edits beyond the chapter file itself: the master TOC in `docs/MANUAL.md`, the directory listing further down that same file, and — if it introduces shortcuts — the keyboard summary in `docs/MANUAL/20-appendix.md`. The build script itself needs no change.
+- Every chapter heading has an emoji: the system needs Noto Color Emoji or Apple Color Emoji.
+- **Adding a chapter** takes two edits beyond the chapter file: the table of contents in `docs/MANUAL.md` and, if it brings shortcuts, the keyboard summary in `docs/MANUAL/20-appendix.md`. The build script needs no change.
 - Chapter-to-chapter Markdown links (e.g. `[Chapter 9](09-brushes-drawer.md)`) become in-document anchors so the PDF's TOC remains clickable.
-- Screenshot placeholders (`📸 **Screenshot needed**`) render as styled blockquotes and are tracked in [`docs/MANUAL/SCREENSHOTS.md`](../../../docs/MANUAL/SCREENSHOTS.md). When real screenshots replace them, no script change is required.
+- Pictures: `docs/MANUAL/images/chNN-what-it-shows.png`, taken with the DEFAULT theme, no tooltip in the way, only the panels it is about. Still wanted: the LEVELS window (Ch. 6), the drawer (9), a program made by the QB64 export (10), SETTINGS (12), a reference image under a drawing (15).

@@ -1,5 +1,7 @@
 # CODE LAYERS
 
+Status: **built** (`TOOLS/CODE-LAYER`, `TOOLS/CODE-LAYER-RUN`), the EFFECTS SDK too.
+
 A code layer lets us generate artwork on a layer that is procedurally created
 using QB64 PE source, and is compiled, rendering it's output to the code layer.
 

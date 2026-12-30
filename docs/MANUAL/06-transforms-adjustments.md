@@ -16,8 +16,8 @@ These are the no-dialog shortcuts you'll reach for hundreds of times a session.
 | Flip Vertical | `Ctrl+Shift+H` | ![flip-v](../../ASSETS/THEMES/DEFAULT/IMAGES/EDITBAR/eb-flip-vertical.png) |
 | Rotate 90° CW | `>` | ![rot-cw](../../ASSETS/THEMES/DEFAULT/IMAGES/EDITBAR/eb-rotate-cw.png) |
 | Rotate 90° CCW | `<` | ![rot-ccw](../../ASSETS/THEMES/DEFAULT/IMAGES/EDITBAR/eb-rotate-ccw.png) |
-| Scale Up 50% | `Ctrl+Shift+=` | ![scale-up](../../ASSETS/THEMES/DEFAULT/IMAGES/EDITBAR/eb-scale-up.png) |
-| Scale Down 50% | `Ctrl+Shift+-` | ![scale-down](../../ASSETS/THEMES/DEFAULT/IMAGES/EDITBAR/eb-scale-down.png) |
+| Scale Up (2×) | `PgUp` | ![scale-up](../../ASSETS/THEMES/DEFAULT/IMAGES/EDITBAR/eb-scale-up.png) |
+| Scale Down 50% | `PgDn` | ![scale-down](../../ASSETS/THEMES/DEFAULT/IMAGES/EDITBAR/eb-scale-down.png) |
 
 All of the above operate on the active selection if there is one, otherwise on the active layer (or the multi-selected layers). For canvas-level flips that move *every* layer at once, use the corresponding entries under the `Image` menu.
 
@@ -29,11 +29,11 @@ All of the above operate on the active selection if there is one, otherwise on t
 
 Open it with `Edit → TRANSFORM…` (or via the Command Palette). Note that **Transform is not a toolbar tool** — it's a temporary overlay you commit or cancel.
 
-The overlay supports five modes; switch between them with yhe menu bar items and use the corresponding hotkeys:
+The overlay supports five modes; switch between them with the menu bar items and use the corresponding hotkeys:
 
 1. **Scale** — drag handles. `Shift` locks aspect ratio.
 2. **Rotate** — drag *outside* the bounding box. `Shift` snaps to 15° increments; `Ctrl` snaps by the angle snap setup (Settings: **Snap Degrees**, or **Pixel Art Angles** - the same angles `Ctrl+Shift` lines use).
-3. **Shear** — drag the box edges to skew.
+3. **Shear** — drag a corner: the whole top or bottom edge slides along.
 4. **Distort** — drag each corner independently.
 5. **Perspective** — drag a corner. `Shift` moves the other corner of the same top / bottom edge the opposite way.
 
@@ -65,7 +65,7 @@ The **Move** tool (`V`, ![move](../../ASSETS/THEMES/DEFAULT/IMAGES/TOOLBOX/move.
 
 - **Drag** — move.
 - **Arrow keys** — nudge 1px (10px with `Shift`).
-- **Alt+Drag** — clone stamp; the original stays where it was and the dragged duplicate becomes a new layer.
+- **Alt+Drag** — clone stamp; the original stays where it was and the dragged duplicate is stamped on the same layer.
 - **Ctrl+Arrows** — move selection content 1px (`Ctrl+Shift+Arrows` for a larger step; hold `Alt` to clone). *(Ctrl+Arrows resizes only while placing an imported/pasted image.)*
 - **Shift+Click** — auto-select the topmost layer under the cursor.
 
@@ -77,8 +77,8 @@ When you move a layer, DRAW can render **Smart Guides** — temporary alignment 
 
 | Toggle | Shortcut |
 | --- | --- |
-| Show Smart Guides | *Grid menu* |
-| Snap to Smart Guides | *Grid menu* |
+| Show Smart Guides | *View → SMART GUIDES* |
+| Snap to Smart Guides | *Edit → SNAPPING → SNAP SMART GUIDES* |
 
 Smart-guide colors and opacity are themeable.
 
@@ -98,7 +98,7 @@ A **guide** is a line across the canvas that things snap to. Guides belong to th
 
 With the Move or Direct Select tool you can drag a guide (with the Slice tool, hold `Ctrl`); drop it on a ruler to delete it. **LOCK GUIDES** keeps them in place. **FROM SELECTION** and **FROM SLICES** put guides round what is there, and **SLICES FROM GUIDES** cuts the canvas along them.
 
-**Edit → SNAP TO GUIDES** and **SNAP TO SLICES** switch the snapping on and off.
+**Edit → SNAPPING → SNAP TO GUIDES** and **SNAP TO SLICES** switch the snapping on and off.
 
 ### The snapping buttons
 
@@ -136,10 +136,13 @@ DRAW has two flavors of adjustment: **dialog-based** (with live preview, scrolla
 
 - **Brightness / Contrast** — Change the values and intensities of colors.
 - **Hue / Saturation** — Rotate the colors on the color wheel and make them more or less colorful.
-- **Levels** — Black point, White point, Gamma.
-- **Color Balance** — Shadows / Midtones / Highlights.
+- **Levels** — Input Min / Max (what becomes black and white) and Output Min / Max. (Gamma is an effect of its own: EFFECTS → ADJUST.)
+- **Color Balance** — Red, Green and Blue, with **PRESERVE BLACKS**.
 - **Blur** — five types: **Box**, **Gaussian**, **Motion** (a streak along the angle), **Zoom** (out from the middle) and **Spin** (around the middle). **Radius** is how far it smears in pixels; for Zoom and Spin it is the smear at the corners, less toward the middle. The X-sheet's **BLUR**, **BLUR TYPE** and **BLUR ANGLE** lanes animate the same blurs per frame.
 - **Sharpen** — adjustable intensity.
+- **Posterize** — N levels, with optional dithering.
+- **Pixelate** — block size.
+- **Remove Background** — makes the background color transparent.
 
 Hover any slider and use the **mouse wheel** for fine control.
 
@@ -167,9 +170,6 @@ Every adjustment with values, and every effect of the EFFECTS menu, opens in the
 
 - **Invert** (RGB negative)
 - **Desaturate** (luminosity grayscale) (note you can use `Ctrl+Shift+Alt+G` to toggle Gray Scale Mode preview ON or OFF)
-- **Posterize** (N levels, with optional dithering)
-- **Pixelate** (block size)
-- **Remove Background**
 
 Every adjustment **preserves the alpha channel** and is undone in a single `Ctrl+Z`.
 
@@ -184,7 +184,7 @@ alpha where appropriate, and undo in a single `Ctrl+Z`.
 
 - **ADJUST →** Gamma, Sepia, Threshold, Colorize, Gradient Map, Solarize, Duotone / Tritone
 - **STYLIZE →** Glow, Film Grain, Vignette (black, or any **COLOR**), Outline / Stroke, Edge Detect (Sobel), Grow / Shrink (dilate / erode), Chromatic Aberration, **Emboss** (with a **Light Angle**), Wind
-- **LAYER FX →** **Drop Shadow** (Distance / **Angle** / Softness / Opacity), Perspective Shadow (Length / **Cast Angle**), **Bevel** (Height / Strength / **Light Angle** / Direction), Outer Glow, Inner Glow, Chrome / Metallic
+- **LAYER FX →** **Drop Shadow** (Distance / **Angle** / Softness / Opacity), Long Shadow (Length / **Angle** / Soften / Fade), **Bevel** (Height / Strength / **Light Angle** / Direction), Outer Glow, Inner Glow, Chrome / Metallic
 - **DISTORT →** Wave / Ripple, Twirl, Pinch / Bulge (spherize), Kaleidoscope (auto mandala)
 - **PIXELATE →** Crystallize, Stained Glass, Mosaic / Tessellate (**USE CUSTOM SIZE** gives tiles their own width and height), Extrude, Pointillize
 - **NOISE →** Add Noise, Median / Despeckle, Dust & Scratches
@@ -200,7 +200,7 @@ action and `Ctrl+F` keep the gradient's colors, also when you change the bin lat
 > effects such as Fire, Smoke, Icicles, Backlight) work best on a
 > **transparent layer** so there's room around the artwork — add one with
 > `Ctrl+Shift+N`. Effects that use a colour (Inner/Outer Glow,
-> Gradient Map, Duotone, Drop/Perspective Shadow) start with the current **FG / BG**
+> Gradient Map, Duotone, Drop/Long Shadow) start with the current **FG / BG**
 > colours; change them in the window.
 
 ### CODE EFFECT... (effects you write)

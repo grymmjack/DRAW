@@ -1,6 +1,6 @@
 # DRAW — History / Undo System
 
-DRAW uses a **unified history system** (`TOOLS/HISTORY.BI` / `HISTORY.BM`) for all Ctrl+Z/Y undo/redo. The old separate `UNDO` (pixel snapshots) and `WORKSPACE_UNDO` (structural layer ops) systems have been removed.
+DRAW uses a **unified history system** (`TOOLS/HISTORY.BI` / `HISTORY.BM`) for all Ctrl+Z/Y undo/redo. There is no other undo system; do not add one.
 
 ---
 
@@ -34,6 +34,14 @@ DRAW uses a **unified history system** (`TOOLS/HISTORY.BI` / `HISTORY.BM`) for a
 | `HISTORY_KIND_PALETTE` | 20 | Palette snapshot, before + after |
 | `HISTORY_KIND_ANIM_FRAMES` | 21 | Animation frame op / frame layout / timing: whole-sheet snapshots before + after (`TOOLS/ANIM-OPS`) |
 | `HISTORY_KIND_CLIP` | 22 | Clip layer setting / move / bake: `MKL$(len before) + before + after`, each `CLIP_state$` = layer type(2) + instance blob(20) (`TOOLS/CLIP`). A held Animation-panel drag merges into one record (`CLIP_KEY`, like `ANIM_OPS_record`'s pressKey) |
+| `HISTORY_KIND_LAYER_LANES` | 23 | A layer's / group's keyframe lanes (`TOOLS/LAYER-LANES`): `LL_state$` before + after |
+| `HISTORY_KIND_TEXTMODE` | 24 | A TEXTMODE layer's editing session (`TOOLS/TEXTMODE-EDIT`): its text data before + after |
+| `HISTORY_KIND_CODE` | 25 | A code layer of any kind (program, DRAW STRING, vector, RIP, teletext, 3D, shader): `CLAY_state$` before + after |
+| `HISTORY_KIND_SLICES` | 26 | The slices + guides (`TOOLS/SLICE`): their list before + after |
+| `HISTORY_KIND_FADE` | 27 | A picture layer's transparency gradient (`TOOLS/FADE`) |
+| `HISTORY_KIND_LAYER_FX` | 28 | A layer's live effects (`TOOLS/LAYER-FX`): `LFX_state$` before + after |
+
+**A new kind**: the CONST, its undo and redo in `HISTORY_undo` / `HISTORY_redo`, its save and load with the document, and its row in the HISTORY panel and CODE MODE (a kind with no writer shows as `' <label>`).
 
 ### Key Types
 
@@ -166,7 +174,7 @@ with the document.
 
 **Palette Ops** (`GUI/PALETTE-OPS.BM`): a palette edit that changes pixels is one history group: `HISTORY_record_palette` (`PALETTE_snapshot$` before/after) plus a `HISTORY_record_transform` for each changed layer.
 - **Live chip edit:** `PALETTE_OPS_edit_begin` / `_apply` / `_commit`. It commits on mouse up, and `HISTORY_undo` / `HISTORY_redo` call `PALETTE_OPS_edit_commit` first, so an open edit is always closed before history moves.
-- **Change color, delete:** `PALETTE_OPS_change_color`, `PALETTE_OPS_delete_flags` (marked or range). These existed before; `delete_flags` now covers both cases.
+- **Change color, delete:** `PALETTE_OPS_change_color`, `PALETTE_OPS_delete_flags` (marked or range).
 - **Ramp and multi-color remap:** `PALETTE_OPS_ramp` and `PALETTE_OPS_remap_layers`, which is one pass that remaps several colors.
 - **Palette-only records** (no pixels change): `PALETTE_OPS_apply_order` (reorders and marked-block moves) and `PALETTE_OPS_insert_color`.
 
@@ -197,7 +205,7 @@ Why:
 | Undo broken after Palette Random | `_DEST _CONSOLE` debug prints corrupted `_DEST` | Remove all `_DEST _CONSOLE`; use `_LOGINFO` |
 | Double history states per brush stroke | Missing `HISTORY_saved_this_frame%` check | Always check flag before recording |
 | Dead undo step after no-op selection click | Selection history pushed before mutation, even when state did not change | Stage selection first, then commit only if the post-mutation state differs |
-| Undo / redo made soft edges and translucent strokes darker and fainter each time | `HISTORY_apply_layer_snapshot` cleared the layer, then `_PUTIMAGE`'d the snapshot with blending on. With both images blending, QB64 composites onto the cleared black, so RGB is multiplied by alpha (126 at 50% came back as 63) | `_DONTBLEND` the layer around the `_PUTIMAGE` so the snapshot is copied exactly. **Rule: restoring pixels is a copy, never a composite.** The PNG-import fallback in `DRW.BM` had the same bug |
+| Undo / redo made soft edges and translucent strokes darker and fainter each time | `HISTORY_apply_layer_snapshot` cleared the layer, then `_PUTIMAGE`'d the snapshot with blending on. With both images blending, QB64 composites onto the cleared black, so RGB is multiplied by alpha (126 at 50% came back as 63) | `_DONTBLEND` the layer around the `_PUTIMAGE` so the snapshot is copied exactly. **Rule: restoring pixels is a copy, never a composite.** |
 | 50% Opacity strokes on empty pixels stored as dark gray | `STROKE_commit` lerped RGB toward the transparent backup pixel's black | Interpolate in premultiplied space, then un-premultiply (LONG math: products reach 65025) |
 
 ---

@@ -1,28 +1,30 @@
 # NEW IMAGE presets (`.nip`)
 
-The tiles on the **SYSTEMS** and **QB** tabs of File > New are the `.nip` files in this folder:
+The tiles on the **SYSTEMS** and **QB** tabs of FILE > NEW... are the `.nip` files in this folder:
 
 | Folder | Tab |
 |--------|-----|
 | `SYSTEMS/` | SYSTEMS: old computers and consoles |
 | `QB/` | QB: one per QBasic / QB64 `SCREEN` mode |
 
-Presets you SAVE in the dialog go to the **USER** tab instead. They are kept in your data folder (`~/.local/share/DRAW/NEW-IMAGE-PRESETS/` on Linux; `./DRAW --dirs` lists it) and use the same keys. A USER preset named `DEFAULT` opens first.
+From the command line, `./DRAW.run --new vga --new-set WIDTH=160` makes a document from a preset without the dialog.
+
+Presets you SAVE in the dialog go to the **USER** tab instead. They are kept in your data folder (`~/.local/share/DRAW/NEW-IMAGE-PRESETS/` on Linux; `./DRAW.run --dir-data` prints the data folder) and use the same keys. A USER preset named `DEFAULT` opens first.
 
 DRAW reads this folder again every time you switch to the tab, so an edit shows up without restarting DRAW.
 
 **Changing a tile from the dialog:** click the tile, change what you want, and press **SAVE** without changing the name. DRAW asks first:
 - **SAVE OVER** rewrites the tile's `.nip` file here. Its name, icon, notes, comments and line order stay. Only the values change, plus any setup option you set that the file didn't have.
-- **SAVE AS MINE** keeps the changes as a USER preset instead.
+- **MINE INSTEAD** keeps the changes as a USER preset instead.
 - **CANCEL** leaves everything alone.
 
 Type a different name before SAVE and it is saved as a USER preset, with no question.
 
 - **Order:** tiles appear in file-name order, so the number prefix (`03-APPLE-II-LORES.nip`) sets the position.
 - **Adding and removing:** a new file adds a tile; deleting a file removes its tile.
-- **Updates:** an installed release replaces `ASSETS/` on update, so SAVE OVER is lost then. For changes of your own, use SAVE AS MINE.
+- **Updates:** an installed release replaces `ASSETS/` on update, so SAVE OVER is lost then. For changes of your own, use MINE INSTEAD.
 
-> **Maintainers:** keep this file in step with the code. The canvas keys are read in `NEWIMG_nip_read%` (`GUI/NEW-IMAGE.BM`). The setup keys are the `NIO_add` lines in `NIO_init` (`GUI/NEW-IMAGE-OPTS.BM`): when you add one there, add it here too.
+> **Maintainers:** keep this file in step with the code. The canvas keys are read in `NEWIMG_nip_key%` (`GUI/NEW-IMAGE.BM`). The setup keys are the `NIO_add` lines in `NIO_init` (`GUI/NEW-IMAGE-OPTS.BM`): when you add one there, add it here too. A new SYSTEMS preset needs its `PIXEL_SHAPE=` unless the machine's pixels are square: measure it in an emulator.
 
 ---
 
@@ -79,7 +81,8 @@ The setup keys last while the picture made with them is open:
 | `BG` | colour | The background layer's colour. `00000000` = transparent. |
 | `FRAMES` | 1 - 4096 | Animation frames. More than 1 makes a sprite sheet of `WIDTH` x `HEIGHT` cells. |
 | `LAYERS` | 1 - the layer limit | How many layers to start with |
-| `PIXEL` | `1X1` / `2X1` | Pixel shape. `2X1` gives wide pixels (Apple ][, C=64 multicolor): a 2x1 brush on a 2x1 snapped grid. |
+| `PIXEL` | `1X1` / `2X1` | The pixels you draw with. `2X1` gives wide pixels (Apple ][, C=64 multicolor): a 2x1 brush on a 2x1 snapped grid. |
+| `PIXEL_SHAPE` | `W:H` | How wide : tall a pixel is on the machine's own screen (no key = square, `1:1`). FILE > EXPORT... and VIEW > TRUE PIXEL SHAPE use it. |
 | `PALETTE` | palette name | The palette, as the PALETTE drop-down lists it (the `.gpl` file name without `.gpl`, e.g. `EGA (16)`). Empty = keep the current palette. `*RANDOM*` = a different one each time. |
 | `GRID_SHOW` | `1` / `0` | Show the grid (the `GRID_W` x `GRID_H` one, **not** the pixel grid) |
 | `GRID_MODE` | `0` / `1` / `2` / `3` | Grid type: 0 square, 1 diagonal, 2 isometric, 3 hex |
@@ -193,12 +196,31 @@ Slot numbers are counted in the bins as they are loaded, so they depend on what 
 
 | Key | Values | What it does |
 |-----|--------|--------------|
-| `WORKSPACE` | workspace id | The workspace to switch to (panels, toolbox, menus, keys), e.g. `default`, `annotate` (`./DRAW --workspaces` lists them) |
+| `WORKSPACE` | workspace id | The workspace to switch to (panels, toolbox, menus, keys), e.g. `default`, `annotate` (`./DRAW.run --workspaces` lists them) |
 | `REF_IMAGE` | file path | A reference image to trace, fitted to the new canvas. An empty value clears the current one. |
 | `REF_SHOW` | `1` / `0` | Show the reference image |
 | `REF_OPACITY` | 5 - 100 | Reference image opacity, % |
+| `TRUE_PIXEL_SHAPE` | `1` / `0` | VIEW > TRUE PIXEL SHAPE: the canvas stretched to `PIXEL_SHAPE` (view only) |
 | `CRT` | `1` / `0` | The CRT effect (view only, never in the picture) |
 | `CRT_SETTINGS` | 13 values, comma-separated | The CRT dialog's settings, normally written by the dialog's SETTINGS... button. In order: intensity, scanlines 1/0, phosphor 1/0, vignette 1/0, tint (0 none, 1 amber, 2 green, 3 cool, 4 custom), tint amount, custom tint `RRGGBB`, scanline `RRGGBB`, vignette amount, vignette `RRGGBB`, scanline thickness, scanline gap, vertical scanlines 1/0 |
+
+### The machine's rules
+
+Which colors may stand together (`CORE/SYSRULES.BI` explains them). Copy them from a preset of a machine that works the same way.
+
+| Key | What it is |
+|-----|------------|
+| `SYSTEM` | The machine's name, as the edit bar shows it. Without it there are no rules. |
+| `SYSTEM_SHORT` | The short name, for a narrow bar |
+| `RULES` | `1` / `0`: the rules start on or off |
+| `CELL` | The color cell in canvas pixels, e.g. `8X8` |
+| `CELL_COLORS` | How many colors of its own a cell may hold |
+| `CELL_PENS` | Which palette entries those may be, e.g. `0-7` or `0,2,4-6` (none = all) |
+| `BRIGHT` | `8`: entries n and n + 8 are one color at two brightnesses, and a cell has one brightness (ZX Spectrum) |
+| `SHARED` | Colors of the whole screen that every cell may use too: `BG`, `BORDER`, `AUX` |
+| `BG_PEN`, `BORDER_PEN`, `AUX_PEN` | The palette entries of those |
+| `COLORS` | A machine without cells: how many colors on screen at once |
+| `LEVELS` | How many steps red, green and blue have (Atari ST 8, Amiga 16). None = a fixed palette. |
 
 ### Preview window
 

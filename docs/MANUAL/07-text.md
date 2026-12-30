@@ -12,11 +12,13 @@ Press `T` to grab the Text tool, then click on the canvas to drop a text caret. 
 
 ### Bundled fonts
 
-| Font | Shortcut | Description |
-| --- | --- | --- |
-| VGA | `T` | Classic 8×8 monospace — the iconic DOS look. |
-| Tiny5 | `Shift+T` | Minimal 5×5 — perfect for tight UI labels. |
-| Custom TTF / OTF | `Ctrl+T`, or Left-Click in the font dropdown | Load any vector font from disk. |
+| Keys | Font |
+| --- | --- |
+| `T` | The one in the Text bar's font list. |
+| `Shift+T` | **Tiny5**, letters 5 pixels high: for labels in a small picture. A size that is no multiple of 8 becomes 8. A right-click on the Text button does the same. |
+| `Ctrl+T` | A font file of your own, the one you used last. |
+
+**A font file of your own:** middle-click the Text button in the toolbox and pick a `.ttf` or `.otf` file. It stays in the font list, also after a restart. A file with the name of a font that is there already is listed as `NAME (2)`. Fonts in DRAW's data folder under `FONTS` are always in the list.
 
 **Teletext** and **Teletext Double** (in COMPUTERS) are the letters of DRAW's teletext pages for ordinary text layers. Use **Teletext** at size 20 and **Teletext Double** at 40, or a multiple, for clean pixels. They have the accented letters of all seven teletext languages, and the page graphics: open the Character Map for those.
 
@@ -124,7 +126,7 @@ Character Mode is for **ANSI / DOS / text-mode art**. Once enabled, the canvas i
 
 Open with `Ctrl+M` for a 16×16 grid of all 256 glyphs in the active font.
 
-- Click a glyph to insert it (or use it as a custom brush).
+- Click a glyph to type it with the Text tool in **Character Mode**. With any other tool it becomes the custom brush.
 - Dock the panel left or right.
 - Toggle Unicode / CP437 mapping from the **View menu → Charmap Unicode/CP437 Toggle** (or the command palette).
 - `Wheel` scrolls; `Ctrl+Wheel` zooms the cells (50%–400%).
@@ -163,7 +165,7 @@ The text systems in **File → New → SYSTEMS** (ANSI 80X25 / 80X50, C=64 and P
 
 ### More than one TEXTMODE layer
 
-**Layer → NEW TEXTMODE LAYER** (or **`[+ LAYER]`** on the Text bar, or **Layer → NEW TEXT LAYER** while TEXTMODE is on) adds an empty TEXTMODE layer above the current layer. It is on the same grid as the TEXTMODE layer you have: the same kind, size, font, 9PX, iCE colours, palette and SAUCE. The layer under it shows through every empty cell.
+**Layer → NEW LAYER OF KIND → NEW TEXTMODE LAYER** (or **`[+ LAYER]`** on the Text bar, or **Layer → NEW TEXT LAYER** while TEXTMODE is on) adds an empty TEXTMODE layer above the current layer. It is on the same grid as the TEXTMODE layer you have: the same kind, size, font, 9PX, iCE colours, palette and SAUCE. The layer under it shows through every empty cell.
 
 A click on the grid types on the **current** layer (the one picked in the Layers panel) when it is a TEXTMODE layer; otherwise it types on the topmost TEXTMODE layer under the pointer.
 
@@ -233,7 +235,7 @@ The fourth **KIND**, UNICODE, has two things the others lack: any color (each la
 
 A cell still has only two colors. Where a third comes in, the nearest of the two gives way.
 
-**KEYS** has the characters, in 32 pages of 256: `<` and `>` turn them, `U+...` finds one by its number or pasted. Click the page's name, or right-click `<` or `>`, for a list of all the pages. `-` and `+` (or `Ctrl+Wheel` over the characters) make them smaller and bigger; when they no longer all fit, the wheel moves through them. A click types it at the cursor and makes it the brush; a right-click only makes it the brush. A small dot is a character the page lacks. The glyphs come from GNU Unifont, drawn at the layer's cell size, wherever the layer's own font has none.
+**PAGE** has the characters, in 32 pages of 256: `<` and `>` turn them, `U+...` finds one by its number or pasted. Click the page's name, or right-click `<` or `>`, for a list of all the pages. `-` and `+` (or `Ctrl+Wheel` over the characters) make them smaller and bigger; when they no longer all fit, the wheel moves through them. While you type on the page (Text tool, cursor blinking), a click types it at the cursor and makes it the brush; otherwise a click, and always a right-click, only makes it the brush. A small dot is a character the page lacks. The glyphs come from GNU Unifont, drawn at the layer's cell size, wherever the layer's own font has none.
 
 **Symbols two cells wide.** Unifont draws many symbols (✂, ❄, Ⓐ, arrows, emoji) twice as wide as a letter. They take two cells and keep their whole drawing:
 
@@ -361,7 +363,7 @@ TEXTMODE layers are saved in `.draw` files like any other layer.
 
 An animation drawn on TEXTMODE layers can be exported as one animated ANSI file, as BBS ansimations were: a viewer plays it by printing it.
 
-1. Make the canvas a sprite sheet of frames (**ANIM → Frames → Create Frames from Grid**, or **File → New Animation**). Each frame must be a whole number of cells, at most **80 × 50**.
+1. Make the canvas a sprite sheet of frames (**ANIM → Set Up → Create Frames from Grid**, or **File → New Animation**). Each frame must be a whole number of cells, at most **80 × 50**.
 2. `Num +` adds a frame: every TEXTMODE layer gets a copy of its characters there, and typing, cursor keys, `Home` / `End`, and row and column commands stay inside the frame you are in. **CANVAS** and **FONT** on the Text bar set the size of a frame, for every frame at once; `Ctrl+Z` takes it back in one step.
 3. Draw the frames on TEXTMODE layers (ANSI or ASCII; PETSCII is not supported). Each frame is what you see: every visible TEXTMODE layer, stacked as in **What you see is what you save** above. Frame holds from the X-sheet are kept.
 4. **ANIM → EXPORT → ANSIMATION (TEXTMODE)...** (or the command palette: *Export ANSIMATION*). The window plays the frames at the left (**PLAY** / **PAUSE**, and a slider to go anywhere), and has:
@@ -374,7 +376,7 @@ An animation drawn on TEXTMODE layers can be exported as one animated ANSI file,
    - **PLAYER**: **HIDE THE CURSOR** hides the cursor while the animation plays, in terminals that support it (not in .BAS).
    - **PLAYER** for .BAS: **LOOP** plays the animation until you press Esc; when off, it plays once.
    - The summary shows the frames, the size in bytes and the play time, worked out for the options you have picked.
-4. **EXPORT** asks where to save. Enter exports and Esc cancels. **RESET** puts every option back to its default.
+5. **EXPORT** asks where to save. Enter exports and Esc cancels. **RESET** puts every option back to its default.
 
 Frames taller than 25 rows play on an 80 × 50 screen. The screen's bottom-right cell is never written (writing it would scroll an ANSI screen), and the summary says when a frame changes it.
 
@@ -386,7 +388,7 @@ From the command line: `DRAW art.draw --export-ansim out.ans` (or `.cast` / `.ba
 
 **ANIM → TRANSITION TO FRAMES (TEXTMODE)...** animates a window coming up the way DOS programs put up their dialogs. Draw the screen on one TEXTMODE layer and the window (a frame, a shadow) on a layer above it, pick the window's layer, and choose a **STYLE** (EXPLODE grows it from the middle, frame and shadow included; closing, it implodes), a direction, the **STEPS**, and whether to **SHOW** it opening, closing, or both with a **HOLD** between. The window plays it as you choose. The frames come in as a new document, ready for the X-sheet and EXPORT → ANSIMATION.
 
-**ANIM → IMPORT ANSIMATION...** goes the other way: it opens an animated `.ans` (one of DRAW's, or one from a BBS) as a new document of frames on one TEXTMODE layer, with the X-sheet holds from its timing.
+**ANIM → SET UP → IMPORT ANSIMATION...** goes the other way: it opens an animated `.ans` (one of DRAW's, or one from a BBS) as a new document of frames on one TEXTMODE layer, with the X-sheet holds from its timing.
 
 You do not have to know which files those are: when you open an `.ans` that draws over its own screen, DRAW says so and asks. **FRAMES** goes to the window below, **ONE PAGE** opens the screen it ends with as a normal TEXTMODE layer (`Num .` still plays the whole file).
 

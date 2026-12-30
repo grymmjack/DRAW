@@ -1,6 +1,8 @@
-# DRAW Input System — implementation guide
+# DRAW input system
 
-Quick reference for working with the new unified input dispatch system. Full design in [PLANS/REARCHITECTURE.md](../../PLANS/REARCHITECTURE.md).
+One table of bindings. `INPUTS_register_all` (INPUT/INPUT.BM) lists every key, click, wheel and hover binding. Each frame `INPUT_update_context` + `INPUT_detect_events` + `INPUT_dispatch_frame` turn what happened into `CMD_execute_action` calls.
+
+Where it stands: **the keyboard goes through the table** (nearly every key binding is `dispatched=TRUE`; what still polls itself is in `INPUT/KEYBOARD.BM`, which runs before the dispatcher). **The mouse does not**: its rows are `dispatched=FALSE`, there for the audit and for CUSTOMIZE CONTROLS; `INPUT/MOUSE.BM` owns every click (`draw-mouse.md`). The original design: `PLANS/_/REARCHITECTURE.md`.
 
 ## Files
 
@@ -8,12 +10,14 @@ Quick reference for working with the new unified input dispatch system. Full des
 |------|---------|
 | [INPUT/INPUT.BI](../../INPUT/INPUT.BI) | TYPEs (`INPUT_BIND`, `REGION_BOUNDS`, `INPUT_EVENT_OBJ`, `DETECTED_EVENT`) + CONSTs (`EVT_*`, `REGION_*`, `MOD_*`, `CTX_*`, `ZORDER_*`, `DEVICE_*`) + shared state |
 | [INPUT/INPUT.BM](../../INPUT/INPUT.BM) | `INPUTS_init`, `INPUTS_log`, `INPUT_register*`, `INPUT_update_context`, `INPUT_detect_events`, `INPUT_dispatch_frame`, `INPUT_audit`, `REGION_set_bounds/inactive/clear_all/hit_test`, `INPUTS_register_all` |
-| [INPUT/GAMEPAD.BM](../../INPUT/GAMEPAD.BM) | Stub for gamepad-as-mouse emulation |
+| [INPUT/GAMEPAD.BM](../../INPUT/GAMEPAD.BM) | Gamepad as a mouse: a stub, it does nothing yet |
 | [CORE/HELPERS.BI/BM](../../CORE/HELPERS.BI) | Cross-cutting utilities: `SAFE_FREEIMAGE`, `DEST/SOURCE/FONT_SAVE/RESTORE`, `PIXEL_DOUBLE_AXIS`, `SCENE_invalidate`, `MODS_NOW%`, `MODS_only%` |
 
 ## Common tasks
 
 ### Adding a new keyboard hotkey
+
+A symbol key's code depends on the modifiers (CLAUDE.md gotcha 27): with Shift it is the character typed (`Shift+'` = 34, `Shift+\` = 124).
 
 ```qb64
 ' In INPUTS_register_all (INPUT.BM):
@@ -28,7 +32,7 @@ Field meanings:
 - **forbidCtx**: bitmask of `CTX_*` flags that MUST NOT be set (always include `CTX_TEXT_ACTIVE` to disable while text-tool-typing)
 - **actionId**: integer matching a `CASE` in `CMD_execute_action` (existing CMD_register IDs from `GUI/COMMAND.BM`)
 - **dispatched**: `TRUE` = new dispatcher fires the action; `FALSE` = metadata only (legacy still owns)
-- **label**: shows up in audit / inputs.log / future palette
+- **label**: shows up in the audit, inputs.log and CUSTOMIZE CONTROLS
 
 Convention: every binding includes `CTX_TEXT_ACTIVE` in `forbidCtx` unless it specifically should fire during text entry.
 
@@ -54,13 +58,13 @@ CASE ACT_TOOLBAR_CLICK
 
 ### Adding a new GUI panel
 
-1. Add a `REGION_<NAME>` constant in [INPUT/INPUT.BI](../../INPUT/INPUT.BI) (range 28-63 reserved for future panels).
+1. Add a `REGION_<NAME>` constant in [INPUT/INPUT.BI](../../INPUT/INPUT.BI) (48-63 are free).
 2. At the top of the panel's render SUB, after the panel knows its bounds:
    ```qb64
-   REGION_set_bounds REGION_<NAME>, x, y, w, h, ZORDER_PANEL
+   REGION_set_bounds REGION_<NAME>, x, y, w, h, ZORDER_PANEL   (a floating one: ZORDER_FLOATING)
    ```
 3. If the panel can hide, the convention `SCREEN_render → REGION_clear_all → panel-render-skipped-when-hidden` handles inactivation automatically — nothing else to do.
-4. Add a `CTX_OVER_<NAME>` flag in [INPUT/INPUT.BI](../../INPUT/INPUT.BI) (bits 32-63).
+4. Add a `CTX_OVER_<NAME>` flag in [INPUT/INPUT.BI](../../INPUT/INPUT.BI) (bits 32-63; a small panel may share one, as most new ones share `CTX_OVER_TOOLBAR`).
 5. Wire it into `INPUT_update_context` (the `SELECT CASE hoverRegion%` block at the end).
 
 ### Adding a new context flag
@@ -68,26 +72,36 @@ CASE ACT_TOOLBAR_CLICK
 Reserve a bit in [INPUT/INPUT.BI](../../INPUT/INPUT.BI), set it in `INPUT_update_context` based on world state, then bindings can `requireCtx` or `forbidCtx` it.
 
 Bit layout:
-- **0-19**: subsystem/mode flags (text active, dialog open, etc.)
-- **20-31**: held-key chord initiators
-- **32-63**: cursor-region flags (auto-set from `REGION_hit_test` result)
+- **0-19**: subsystem/mode flags (text active, dialog open, etc.), all taken
+- **20-31**: held-key chord initiators; 29-31 are free
+- **32-63**: cursor-region flags (set from `REGION_hit_test%`)
+
+A bit past 14 needs the `&&` suffix on its constant. Declared but never set, so a binding must not rely on them: `CTX_FILE_DIALOG_OPEN`, `CTX_IMAGE_IMPORT_ACTIVE`, `CTX_SETTINGS_OPEN`, `CTX_POPUP_MENU_OPEN`, `CTX_TRANSFORM_ACTIVE` (a modal window reads its own keys before the dispatcher runs).
 
 ## Invariants — do NOT violate
 
 1. **Every visible panel MUST call `REGION_set_bounds` in its render SUB.** Hidden panels stay inactive via `REGION_clear_all` at top of `SCREEN_render`.
 2. **REGION_BOUNDS uses logical (pre-display-scale) pixels** to match `MOUSE.RAW_X/Y` coord space.
 3. **Action handlers may read `INPUT_EVENT` shared state** during dispatch only.
-4. **First-match-wins via registration order** — register panels in z-order from top (modals → popups → panels → canvas) so the natural priority matches user expectation. Z-order also breaks ties when multiple regions overlap.
+4. **First match wins, in registration order.** Where regions overlap, the highest z-order wins (`draw-zorder.md`).
 5. **Event-type CONST ranges are reserved** (1-9 KB, 10-29 mouse, 30-39 gamepad, 40-49 MIDI, 50-59 tablet, 60-69 touch) — don't renumber.
-7. **A main-loop `_KEYHIT` read calls `INPUT_keyhit_note`** (and a full drain ends with `INPUT_keyhit_sync`): that is how a key pressed and let go inside one frame still fires (R4-110, `.claude/input-inventory/02-keyboard.md`). A new main-loop drain must do the same; a modal dialog's own loop must not.
 6. **Don't add `_KEYDOWN(<code>)` polling outside `INPUT_detect_events`** unless implementing a legacy state machine (paint stroke, eraser hold-vs-tap). All new chords should go through the table.
+7. **A main-loop `_KEYHIT` read calls `INPUT_keyhit_note`**, and a full drain ends with `INPUT_keyhit_sync` (next section). A new main-loop drain must do the same; a modal dialog's own loop must not.
+8. **The legacy handler runs before the dispatcher.** A key in both places fires twice, unless the legacy side skips it: `INPUT_LETTER_DISPATCHED()` / `INPUT_DISPATCH_DEPTH` do that for plain letters only.
+
+## What the keyboard does behind your back
+
+- **A tap inside one frame.** `_KEYDOWN` is polled once a frame, so a key pressed and let go between two polls (a slow frame, xdotool's taps) is never seen down, while `_KEYHIT` keeps the whole sequence in order. `INPUT_keyhit_note` notes each press with the modifiers held at that point (`KEY_TAP_SEQ_MODS`); `INPUT_detect_taps` turns a noted key that is up into an `EVT_KEY_PRESS` with `deviceIdx = KEY_TAP_IDX`, run under `MODIFIERS_force`, so a fast Ctrl+Z is Undo and not the Z key. A press of a key that was down at the last poll (`KEY_POLLED_DOWN`) is auto-repeat, not a tap. The legacy `_KEYDOWN` handlers get no taps (arrows: `INPUT_arrow%` below). QA `key-tap-one-frame.sh`.
+- **After a native dialog** stale `_KEYDOWN` states come in: `MOUSE_cleanup_after_dialog` sets `KEYBOARD_SUPPRESS_FRAMES%` to 3, so a file name's letters are no hotkeys. `MODIFIERS_force_release` latches a modifier that is still held as up until it is really released (a "stuck Alt" after Ctrl+Alt+Shift+S).
+- **[macOS]** `_KEYDOWN` is unreliable for Option: Alt is tracked from `_KEYHIT` edges into `MAC_ALT_HELD%`.
+- **While Ctrl or Alt is held** the `INKEY$` / `_KEYHIT` buffers are drained and `keypress$` / `KEYHIT_CHAR$` cleared, so a control character can't pass for Esc, Z or Y.
+- **A chord key must not forbid its own held bit** (M, Z, E, F, W use `chordHeldNo*`): `INPUT_update_context` sets the bit in the same frame the key goes down.
 
 ## Developer mode
 
 Enable any of:
 - CLI: `./DRAW.run --developer` (or `--dev`)
 - CFG: set `DEVELOPER_MODE=TRUE` in your `DRAW.cfg`
-- Env: `DRAW_DEVELOPER=1` (planned, not yet wired)
 
 When active: `./inputs.log` is cleared on startup and receives:
 - `[INIT]` — startup details
@@ -96,21 +110,8 @@ When active: `./inputs.log` is cleared on startup and receives:
 - `[CONFLICT]` — pair of bindings that could match simultaneously
 - `[CONSISTENCY]` — region with degenerate or off-screen bounds (panel bug)
 - `[OVERFLOW]` — event queue overflow (>64 events in one frame — should never happen)
-- `[GAMEPAD]` — gamepad detection (stub for now)
 
-## Migration playbook for future sessions
-
-The branch state at last checkpoint (input-rearchitecture):
-- Phase 0 ✅ Infrastructure shipped
-- Phase 1a ✅ 88 keyboard bindings as `dispatched=FALSE` metadata
-- Phase 2 ✅ 14 of 18 GUI panels register regions
-- Phase 1b ⏳ Remaining KB bindings: brush size keys, Esc, Enter, arrow keys in special contexts, F-keys 4-9, opacity slider arrows
-- Phase 3 ⏳ Mouse event bindings (register every `MOUSE.B1/B2/B3` site as metadata)
-- Phase 4 ⏳ Resolve audit-reported conflicts after Phases 1b/3 surface them
-- Phase 5 ⏳ Apply `CORE/HELPERS` to existing code (216 `_FREEIMAGE` sites, 8+ `_DEST`/`_SOURCE` save-restore sites, 4 pixel-doubling loops, 50+ dirty-flag pairs)
-- Phase 7 ⏳ Continue updating CLAUDE.md as new patterns emerge
-- Phase 8 ⏳ Manual QA against [PLANS/TESTS/](../../PLANS/TESTS/)
-- Phase 9 ⏳ Merge to main
+## Moving a key into the table
 
 When converting `dispatched=FALSE` → `dispatched=TRUE`:
 1. Move the action body from its inline handler to a `CASE <actionId>` in `CMD_execute_action`
@@ -156,4 +157,4 @@ mode that already claims it.
 
 ## Arrow keys outside the table (`INPUT_arrow%`)
 
-The nudges (Move tool, selection, IMPORT IMAGE) poll the arrows in `INPUT/KEYBOARD`, so a tap that began and ended within one slow frame did nothing (2026-12-26). They ask `INPUT_arrow%(kc)` now, not `ANIM_keydown%`: it is also TRUE for one pass after `INPUT_detect_taps` found such a tap, if the modifiers it was made with are the ones held now (a Ctrl+arrow whose Ctrl is up again must not become a plain one). The caller keeps its own "down last frame" flag, which makes it one step. Use it for a new arrow nudge; not for keys that act while held. Test: `arrow-tap-slow-frame.sh`.
+The nudges (Move tool, selection, IMPORT IMAGE) poll the arrows in `INPUT/KEYBOARD`, so a tap that began and ended within one slow frame would do nothing. They ask `INPUT_arrow%(kc)`, not `ANIM_keydown%`: it is also TRUE for one pass after `INPUT_detect_taps` found such a tap, if the modifiers it was made with are the ones held now (a Ctrl+arrow whose Ctrl is up again must not become a plain one). The caller keeps its own "down last frame" flag, which makes it one step. Use it for a new arrow nudge; not for keys that act while held. Test: `arrow-tap-slow-frame.sh`.

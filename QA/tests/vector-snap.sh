@@ -17,7 +17,7 @@ cat > "$VX/a.svg" <<'S'
 S
 box() { vx_obj $1 | awk '{print $5, $6, $7, $8}'; }
 draw_quit; draw_settle; rm -f "$VX_DUMP"
-DRAW_EXTRA_ARGS="--new vga --vector-svg $VX/a.svg"; draw_launch 15; DRAW_EXTRA_ARGS=""
+DRAW_EXTRA_ARGS="--new vga --new-set TRUE_PIXEL_SHAPE=0 --vector-svg $VX/a.svg"; draw_launch 15; DRAW_EXTRA_ARGS=""
 wait_for 1.5 "launched"; key ctrl+0; wait_for 0.6 "fit"; vx_settle
 k v; at 40 50; A=$AX; B=$AY; at 118 53; mouse_down $A $B; sleep 0.1; hover $(( (A + AX) / 2 )) $B; sleep 0.1; hover $AX $AY; sleep 0.3
 screenshot "vector-snap-object"; mouse_up; wait_for 0.5 "dropped"; vx_settle
@@ -33,7 +33,7 @@ cat > "$VX/b.svg" <<'S'
 </svg>
 S
 draw_quit; draw_settle; rm -f "$VX_DUMP"
-DRAW_EXTRA_ARGS="--new vga --vector-svg $VX/b.svg"; draw_launch 15; DRAW_EXTRA_ARGS=""
+DRAW_EXTRA_ARGS="--new vga --new-set TRUE_PIXEL_SHAPE=0 --vector-svg $VX/b.svg"; draw_launch 15; DRAW_EXTRA_ARGS=""
 wait_for 1.5 "launched"; key ctrl+0; wait_for 0.6 "fit"; vx_settle
 k a; c 40 60; for i in 1 2 3; do c 60.2 41.1; [[ "$(nsel)" == 1.2 ]] && break; [[ $i == 3 ]] || warn "the node was not chosen, clicked again"; done
 w "$(nsel)" "1.2" "a node chosen"; W0="$(nodes 1)"; vx_cmd "snap selection"; vx_settle

@@ -19,6 +19,7 @@ END TYPE
 CONST WLL_OLD = "OLD|1", WLL_OLD_ROUND = "OLD|2"
 DIM SHARED WLW AS WLW_OBJ, CFG AS CFG_OBJ
 DIM SHARED WLW_MS(1 TO 40) AS LONG, WLW_K(1 TO 40) AS INTEGER, WLW_A(1 TO 40) AS LONG, WLW_B(1 TO 40) AS LONG, FR(0 TO 9) AS LONG, FRN AS LONG, WLW_T(1 TO 40) AS STRING, HEAD AS STRING
+'$INCLUDE:'../../TOOLS/WALK-MARKS.BI'
 '$INCLUDE:'../../TOOLS/WALK-EDIT.BI'
 '$INCLUDE:'../../TOOLS/WALK-ZOOM.BI'
 DIM n AS LONG, i AS LONG, t AS STRING, bad AS LONG, x AS DOUBLE, y AS DOUBLE
@@ -45,6 +46,10 @@ n = WLE_add&(WLE_CUT, 5000, 1000)
 WLV_plan 0, 0, 0
 check "a cut after it", plan$, "0-3000 3000x2000 3000-5000 6000-10000"
 check "a moment that is cut out", STR$(WLV_of&(5500)), " 7000"
+check "no fades", dark$(0), " 0 0 0 0 0"
+check "fades at the start and the end (at 0, 250, 3000, 7000, the end)", dark$(1), " 255 128 0 0 255"
+check "... and at the cut", dark$(2), " 255 128 0 255 255"
+check "... half way into it", STR$(WLV_dark%(6750, 2)) + STR$(WLV_dark%(7250, 2)) + STR$(WLV_dark%(6400, 2)), " 128 128 0"
 n = WLE_add&(WLE_FAST, 6000, 2000): WLE(n).speed = 4
 WLV_plan 0, 0, 0
 check "a faster part", plan$, "0-3000 3000x2000 3000-5000 6000-8000/500 8000-10000"
@@ -183,12 +188,44 @@ check "400 mixtures", STR$(bad), " 0"
 
 WLE_read "B 5 1000 1 1 1 1 2 3 4|round" + CHR$(10) + "B 9 1000 1 0 1 1 2 3 4|box" + CHR$(10)
 check "from before there were looks", WLE(1).look + " " + WLE(2).look + " " + WLE(2).txt, "OLD|2 OLD|1 box"
+' the marks in the words: every run as letters{flags,color}
+check "plain words", marks$("Press B."), "Press B.{0,0}"
+check "keys", marks$("Press `Ctrl+N`, or `F6`"), "Press {0,0}Ctrl{1,0}+{0,0}N{1,0}, or {0,0}F6{1,0}"
+check "the + key", marks$("`Ctrl++` `+`"), "Ctrl{1,0}+{0,0}+{1,0} {0,0}+{1,0}"
+check "keys side by side stay two", marks$("`A``B`"), "A{1,0}B{1,0}"
+check "the keys ` and \", marks$("`\``: x `\` y"), "`{1,0}: x {0,0}\{1,0} y{0,0}"
+check "bold, light, underlined, marked, struck", marks$("**a** *b* __c__ ==d== ~~e~~"), "a{2,0} {0,0}b{4,0} {0,0}c{8,0} {0,0}d{16,0} {0,0}e{32,0}"
+check "one in the other", marks$("**a *b* c**"), "a {2,0}b{6,0} c{2,0}"
+check "bold and light", marks$("***a***"), "a{6,0}"
+check "colors", marks$("[a]{red} [**b**]{Green} [c]{#ff8800} [d]{#FF8800}"), "a{0,1} {0,0}b{2,3} {0,0}c{0,8} {0,0}d{0,8}"
+check "... the color", HEX$(WLM_OWN(8)), "FFFF8800"
+check "no such color: as it is", marks$("[a]{mud} [b] {red}"), "[a]{mud} [b] {red}{0,0}"
+check "no partner: a letter", marks$("The ` key hides it. The \ key. The * key. a == b"), "The ` key hides it. The \ key. The * key. a == b{0,0}"
+check "between letters: letters", marks$("2*3*4 = a__b__c, **"), "2*3*4 = a__b__c, **{0,0}"
+check "after a \: a letter", marks$("\*a\* \`B\`"), "*a* `B`{0,0}"
+check "in a key nothing counts", marks$("**press `*` now**"), "press {2,0}*{3,0} now{2,0}"
+check "[ and ] as keys", marks$("`[` and `]`"), "[{1,0} and {0,0}]{1,0}"
+WLE_clear: n = WLE_add&(WLE_BUBBLE, 0, 1000): WLE(n).txt = "**ab** `C`": WLE(n).types = 0
+check "marks are not typed", STR$(WLE_typing&(n)), STR$(4000 \ 12)
+
 PRINT PASSES; "passed,"; FAILS; "failed"
 SYSTEM _IIF(FAILS > 0, 1, 0)
 
 SUB check (what AS STRING, got AS STRING, want AS STRING)
     IF got = want THEN PASSES = PASSES + 1 ELSE FAILS = FAILS + 1: PRINT "FAILED: "; what; ": "; got; " not "; want
 END SUB
+FUNCTION marks$ (t AS STRING)
+    DIM p AS STRING, s AS STRING, i AS LONG, r AS STRING
+    WLM_parse t, p, s
+    FOR i = 1 TO LEN(p)
+        r = r + MID$(p, i, 1)
+        IF i = LEN(p) _ORELSE MID$(s, 2 * i - 1, 2) <> MID$(s, 2 * i + 1, 2) THEN r = r + "{" + _TOSTR$(ASC(s, 2 * i - 1) AND 63) + "," + _TOSTR$(ASC(s, 2 * i)) + "}"
+    NEXT i
+    marks$ = r
+END FUNCTION
+FUNCTION dark$ (mode AS INTEGER)
+    dark$ = STR$(WLV_dark%(0, mode)) + STR$(WLV_dark%(250, mode)) + STR$(WLV_dark%(3000, mode)) + STR$(WLV_dark%(7000, mode)) + STR$(WLV_dark%(WLV_SPAN, mode))
+END FUNCTION
 FUNCTION plan$ ()
     DIM i AS LONG, r AS STRING
     FOR i = 1 TO WLV_SN
@@ -259,5 +296,6 @@ END FUNCTION
 FUNCTION view$
     view$ = _TOSTR$(CLNG(WLZ.x)) + STR$(CLNG(WLZ.y)) + STR$(CLNG(WLZ.k * 100))
 END FUNCTION
+'$INCLUDE:'../../TOOLS/WALK-MARKS.BM'
 '$INCLUDE:'../../TOOLS/WALK-EDIT.BM'
 '$INCLUDE:'../../TOOLS/WALK-ZOOM.BM'

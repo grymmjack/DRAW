@@ -9,7 +9,7 @@ and the design decisions: `PLANS/EXPORT-LAYERS.md`. QA: `QA/tests/export-layers.
 | Part | Files | Prefix | Job |
 |---|---|---|---|
 | Engine | `OUTPUT/EXPORT-LAYERS.BI/BM` | `EXPLX_` | An `EXPL_SPEC` in, files out. No GUI: the dialog, the CLI and QA all drive it. |
-| Dialog | `GUI/EXPORT-LAYERS.BI/BM` | `EXPL_` | Fills an `EXPL_SPEC`, then `EXPLX_run`. One UX form on `GUI/UX-WINDOW` (2026-12-25); the file also keeps the drawing helpers (`EXPL_group%`, `EXPL_check%`, `EXPL_button` ...) of dialogs that are not UX forms yet. |
+| Dialog | `GUI/EXPORT-LAYERS.BI/BM` | `EXPL_` | Fills an `EXPL_SPEC`, then `EXPLX_run`. One UX form on `GUI/UX-WINDOW`. |
 | CLI | `OUTPUT/BATCH.BI/BM` | `BATCH_EXPL_*` | `--export-layers DIR`, `--export-layers-preset NAME\|FILE`, `--export-layers-set KEY=VALUE` (repeatable). |
 | One-layer .draw | `TOOLS/DRW.BI/BM` | `DRW_ONLY_LAYER`, `DRW_saves%`, `DRW_save_layer` | The DRAW file type. |
 
@@ -93,7 +93,7 @@ updates them too. QB64 `PRINT #` writes CRLF on Linux as well, so read them with
 - PRESETS / RECENT are dropdowns: act on them only when `UXW_picking%` = 0 (the arrow keys change the
   value at each step while the list is open).
 - What is wrong is `ERR` (no folder, no layers, every file left out): EXPORT waits. Files already
-  there -> one Yes / No box. The window writes `.last.elp`; `EXPL_open` runs the export.
+  there -> one question before it writes. The window writes `.last.elp`; `EXPL_open` runs the export.
 
 ## QA dump (`<DOCK_DUMP>.expl`, while the dialog is up and once after it closes)
 

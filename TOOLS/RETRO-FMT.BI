@@ -36,6 +36,7 @@ DECLARE LIBRARY "../native/retro_fmt"
     SUB rfm_clash_box (BYVAL i AS LONG, x AS LONG, y AS LONG, w AS LONG, h AS LONG)
     FUNCTION rfm_decode& (b AS STRING, BYVAL n AS LONG, ext AS STRING)
     FUNCTION rfm_decoded$ ()
+    FUNCTION rfm_decoded_bg& () ' the file's background (C=64 multicolor, VIC-20), -1 = none
 END DECLARE
 
 ' The machine formats a file dialog lists. RFMT_FILTER_MAYBE: endings other programs use too - listed all the same (a

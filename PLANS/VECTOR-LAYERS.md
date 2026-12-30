@@ -1,8 +1,8 @@
 # Vector layers
 
 Rick's spec "DRAW vector layers spec" (Claude Doc, decisions settled 2026-12-16), built on branch
-`vector-layers` from 2026-12-22. The spec's text is at the end. Status: the checklist at the end of
-the design part.
+`vector-layers` from 2026-12-22. The spec's text is at the end. Status: **built and in main**; what was
+left out is under "Left out on purpose".
 
 ## Design
 

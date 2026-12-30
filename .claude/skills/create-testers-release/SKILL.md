@@ -60,8 +60,7 @@ gh run watch "$RUN" --exit-status        # run in the background; you are told w
 ```
 
 On failure: `gh run view "$RUN" --log-failed | tail -80`, report which OS failed and
-why. A Windows-only C++ failure in QB64-PE's own sources has happened before (see the
-`qoa_ma_vtable.cpp` patch step in the workflow).
+why. A Windows-only C++ failure in QB64-PE's own sources has happened before.
 
 ## Step 4 - Tester notes
 

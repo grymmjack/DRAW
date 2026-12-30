@@ -168,7 +168,7 @@ FUNCTION WLV_begin% ()
     SELECT CASE WLV.how
         CASE WLV_BY_FFMPEG: a = WLV_args$ + CHR$(0): ok = vdo_open_ffmpeg&(a, z, WLV.w, WLV.h)
             IF ok = 0 THEN WLV.bad = "ffmpeg did not start: " + WLV_ffmpeg$
-        CASE WLV_BY_OS: a = WLV.part + CHR$(0): s = WLV.snd + CHR$(0): ok = vdo_open_os&(a, z, WLV.w, WLV.h, WLV.fps, _MIN(60000000, WLV.w * WLV.h * WLV.fps * VAL(EXPL_item$("0.035|0.08|0.18", WLV.q + 1))), s)
+        CASE WLV_BY_OS: a = WLV.part + CHR$(0): s = WLV.snd + CHR$(0): ok = vdo_open_os&(a, z, WLV.w, WLV.h, WLV.fps, _MAX(_IIF(WLV.src, 3000000, 1), _MIN(60000000, WLV.w * WLV.h * WLV.fps * VAL(EXPL_item$("0.035|0.08|0.18", WLV.q + 1)))), s)
             IF ok = 0 THEN WLV.bad = "The system's own encoder did not start."
         CASE ELSE
             ok = TRUE: IF _DIREXISTS(WLV.path) = 0 THEN PATHS_ensure_dir WLV.path
@@ -240,10 +240,12 @@ END FUNCTION
 ''
 ' Picture k into WLV.img.
 SUB WLV_make (k AS LONG)
-    DIM ms AS LONG, j AS LONG, t AS STRING
+    DIM ms AS LONG, j AS LONG, t AS STRING, dk AS INTEGER, d AS LONG
+    IF WLV.src = 1 THEN WLV.made = k: CREC_video_pic k: EXIT SUB
     ms = INT(k * 1000# / WLV.fps): WLV.made = k
     IF WLV.n < WLV.whole THEN j = WLV.n \ 10: ms = INT((k \ j + .5) / 10 * WLV_SPAN + (k MOD j - j / 2) * 1000# / WLV.fps) ' (WLV_try%)
-    t = WLW_key$(ms): IF t = WLV.same THEN EXIT SUB
+    dk = WLV_dark%(ms, CFG.WALK_VIDEO_FADE%)
+    t = WLW_key$(ms) + "D" + _TOSTR$(dk): IF t = WLV.same THEN EXIT SUB
     WLV.same = t: WLV.copy = ""
     IF WLW_compose%(ms, FALSE) = 0 THEN EXIT SUB
     _DONTBLEND WLW.comp
@@ -253,6 +255,7 @@ SUB WLV_make (k AS LONG)
         WLV_shrink WLW.comp, WLV.img, _IIF(CFG.WALK_VIDEO_SIZE% = 3, WLV_dot%, 1)
     END IF
     _BLEND WLW.comp ' (else the ring round the next click is a black square)
+    IF dk THEN d = _DEST: _DEST WLV.img: _BLEND: LINE (0, 0)-(WLV.w - 1, WLV.h - 1), _RGBA32(0, 0, 0, dk), BF: _DEST d
 END SUB
 
 ''
@@ -334,6 +337,7 @@ SUB WLV_free ()
     IF WLV.state = 1 THEN WLV_tidy
     IF LEN(WLV.snd) THEN IF _FILEEXISTS(WLV.snd) THEN KILL WLV.snd
     WLV.snd = "": WLV.trying = FALSE
+    IF WLV.src = 1 THEN CREC_video_free: WLV.src = 0
     SAFE_FREEIMAGE WLV.img: WLV.img = 0: WLV.state = 0: WLV.copy = "": WLV.same = ""
 END SUB
 

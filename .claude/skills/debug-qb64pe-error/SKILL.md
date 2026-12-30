@@ -4,7 +4,8 @@ description: "Debug a QB64PE compilation or runtime problem using debugging help
 ---
 
 Debug this QB64PE compilation or runtime problem: {{error_or_description}}
-1. Use get_debugging_help with the error text
-2. Use enhance_qb64pe_code_for_debugging to add logging if needed
-3. Use validate_qb64pe_compatibility to check for QB64PE-incompatible patterns
+1. Run `mcp__qb64pe__lint` on the source: it knows the common QB64-PE traps
+2. Look up what the error or keyword means with `mcp__qb64pe__keyword_lookup`, `wiki_page` or `wiki_search`
+3. A run-time problem: `mcp__qb64pe__inject_logging`, then compile, run and read the log
+4. Fix it, compile again, and say what was wrong
 4. Use log_session_problem to record what was found and fixed

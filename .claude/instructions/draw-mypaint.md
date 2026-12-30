@@ -1,8 +1,6 @@
 # MyPaint brushes (TOOLS/MYPAINT, GUI/MYPAINT-PANEL, native/mypaint_draw.h)
 
-Rick, 2026-11-17: "add my paint brush engine and brush load/save etc. with a palette to
-choose those brushes" / "for now i don't have a toolbox tool so just add to tools menu".
-Plan and checklist: `PLANS/MYPAINT.md`. User docs: manual chapter 9 "MyPaint Brushes".
+Plan: `PLANS/MYPAINT.md`. User docs: manual chapter 9 "MyPaint Brushes".
 
 ## Pieces
 
@@ -36,10 +34,10 @@ Plan and checklist: `PLANS/MYPAINT.md`. User docs: manual chapter 9 "MyPaint Bru
 - **Colour**: FG (left) / BG (right) into the brush's HSV base values (`mp_set_color`).
 - **`[` / `]`** (actions 601 / 602) with the tool: `MYPAINT_size_step` - one brush size (`BRUSH_SIZE_increase` / `_decrease`) while it follows the brush size (`MYPAINT_SIZE_FROM_BRUSH=TRUE`, the default; Rick 2026-11-18 "the brush size should set the mypaint brush size too"), else `MYPAINT_SIZE` by 2. Reset Size (2686, `MYPAINT_size_reset`) sets the brush size nearest the file's diameter (`MYPAINT_file_size_index%`); the Settings SIZE slider is the brush-size index then. Action 2690 toggles following. Dump `MYPZ fromBrush brushPx radius*100 fileSizeIndex`.
 
-## Actions (2680-2686, `TOOLS/MYPAINT.BI`)
+## Actions (2680-2690, `TOOLS/MYPAINT.BI`, `GUI/MYPAINT-SET.BI`)
 
-TOOL (Tools > MyPaint Brush, also opens the palette), PANEL (View > Panels > MyPaint Brushes), LOAD, SAVE,
-BIGGER, SMALLER, RESET. Command palette names start "MyPaint" / "View: MyPaint Brushes".
+2680 the tool (Tools > MYPAINT BRUSH, also opens the palette), 2681 the palette (View > Panels), 2682 load, 2683 save,
+2684 / 2685 bigger / smaller, 2686 reset size, 2687 the settings panel, 2688 reset all settings, 2690 size follows the brush size. Command palette names start "MyPaint" / "View: MyPaint Brushes".
 
 ## Config `[MYPAINT]`
 
@@ -66,8 +64,7 @@ SIZE (`CFG.MYPAINT_SIZE`), OPAQUE / SHARP / GAIN / PIGMENT (`opaque` / `hardness
 PRESSURE (`CFG.MYPAINT_MOUSE_PRESSURE`, replaces the mouse's fixed 0.5 in `MYPAINT_stroke_step`),
 TWIST (`CFG.MYPAINT_TWIST` degrees -> native `mp_set_twist` turns = `barrel_rotation`, the last
 `stroke_to_2` arg). The file's values are captured by `MPS_capture` in `MYPAINT_load%` /
-`MYPAINT_save%` / `MYPAINT_init` and are each slider's reset. (`GUI/PANEL-SLIDER`, `PSL_`,
-is the brush palette's only now.) Test `mypaint-settings.sh`. Placed under DP_MYPAINT's column when an arrangement has none
+`MYPAINT_save%` / `MYPAINT_init` and are each slider's reset. Test `mypaint-settings.sh`. Placed under DP_MYPAINT's column when an arrangement has none
 (`DOCK_mypset_place`).
 
 - **Blank first stroke (fixed 2026-12-17).** libmypaint `malloc`s the brush and reads

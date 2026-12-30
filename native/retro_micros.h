@@ -159,7 +159,7 @@ static rfm_s rfu_vic(const rfm_fmt &f, const std::vector<rfm_c3> &src, const rfm
     int g[5][2] = {{0x9002, 20}, {0x9003, 25}, {0x9005, 0xCC}, {0x900E, 0}, {0x900F, bg << 4 | 8 | (bg < 8 ? bg : 0)}}; for (auto &q : g) k += rfu_b({0xA9, q[1], 0x8D, q[0] & 255, q[0] >> 8}); int at = 0x2000 + (int)k.size(); k += rfu_b({0x4C, at & 255, at >> 8});
     rfm_s d(2 + 0x3200 - 0x1201, 0); d[0] = 1; d[1] = 0x12; auto put = [&](int a, const rfm_s &s) { rfu_put(d, 2 + a - 0x1201, s); }; put(0x1201, rfu_b({0x0B, 0x12, 10, 0, 0x9E}) + "4621" + rfm_s(3, 0) + rfu_b({0x4C, 0, 0x20})); put(0x1210, "DRAWPIC"); put(0x1217, rfu_b({bg})); put(0x2000, k); put(0x2100, m); put(0x3100, col); return d;
 }
-static void rfu_vic_show(const rfm_fmt &f, const uint8_t *d) { const uint8_t *m = d + 2 + 0x2100 - 0x1201, *c = d + 2 + 0x3100 - 0x1201; int bg = d[2 + 0x1217 - 0x1201] & 15; rfm_show(f, [&](int x, int y) { int i = y / 16 * 20 + x / 8; return RFU_PVIC[m[256 + i * 16 + (y & 15)] >> (7 - (x & 7)) & 1 ? c[i] & 7 : bg]; }); }
+static void rfu_vic_show(const rfm_fmt &f, const uint8_t *d) { const uint8_t *m = d + 2 + 0x2100 - 0x1201, *c = d + 2 + 0x3100 - 0x1201; int bg = rfm.bg = d[2 + 0x1217 - 0x1201] & 15; rfm_show(f, [&](int x, int y) { int i = y / 16 * 20 + x / 8; return RFU_PVIC[m[256 + i * 16 + (y & 15)] >> (7 - (x & 7)) & 1 ? c[i] & 7 : bg]; }); }
 // ==== C=128, the 80 column chip ====
 static int rfu_vdc(int ega) { return (ega & 8 ? 1 : 0) | (ega & 1 ? 2 : 0) | (ega & 2 ? 4 : 0) | (ega & 4 ? 8 : 0); }
 static rfm_s rfu_c128(const rfm_fmt &f, const std::vector<rfm_c3> &src, const rfm_s &o) {

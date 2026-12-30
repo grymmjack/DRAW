@@ -1,114 +1,54 @@
-# GRD2DSET — Gradient File to DRAW .dset Converter
+# Photoshop and GIMP files to DRAW's Drawer
 
-A Python script that converts gradient files from popular graphics applications into DRAW's `.dset` format for use with the drawer panel.
+Two Python scripts that write `.dset` files, the Drawer's sets:
 
-## Requirements
-
-- Python 3.6+
-- [Pillow](https://pillow.readthedocs.io/) (optional, for PNG export)
-
-```bash
-pip install Pillow
-```
-
-## Supported Input Formats
-
-| Format | Extension | Source Application | Versions |
-|---|---|---|---|
-| Photoshop Gradients | `.grd` | Adobe Photoshop | v3 (pre-PS6) and v5 (PS6+) |
-| GIMP Gradient | `.ggr` | GIMP / Krita | All versions |
-
-### Color Space Support
-
-GRD files may contain stops defined in various color spaces. All are converted to RGB:
-
-| Color Space | GRD v3 | GRD v5 |
+| Script | Reads | Writes |
 |---|---|---|
-| RGB | ✓ | ✓ |
-| HSV / HSB | ✓ | ✓ |
-| CMYK | ✓ | ✓ |
-| Lab | ✓ | ✓ |
-| Grayscale | ✓ | ✓ |
-| Book/Spot Color | — | ✓ (fallback) |
-| Foreground/Background | ✓ (black/white) | ✓ (black/white) |
+| `grd2dset.py` | Photoshop gradients `.grd` (v3 and v5), GIMP / Krita gradients `.ggr` | gradient sets |
+| `pat2dset.py` | Photoshop patterns `.pat` | pattern sets (`-m brush` / `-m gradient`: the other kinds) |
 
-## Usage
+Python 3.6 or newer. `--png` also needs [Pillow](https://pillow.readthedocs.io/): `pip install Pillow`.
+
+To load a set in DRAW: right-click the Drawer, **LOAD DRAWER SET (.dset)**. To have it at every
+start: `DEFAULT_DSET_GRADIENTS_FILE=` (or `_PATTERNS_`, `_BRUSHES_`) in DRAW.cfg, with the path.
+
+## Gradients: grd2dset.py
 
 ```bash
-python3 grd2dset.py <input.grd|input.ggr> [options]
+python3 UTILS/grd2dset.py <input.grd|input.ggr> [options]
 ```
 
-### Options
-
-| Flag | Description | Default |
+| Option | What it does | Default |
 |---|---|---|
-| `-o DIR` | Output directory for `.dset` files | Same as input file |
-| `-l` | List gradients only (don't convert) | — |
-| `--png DIR` | Also export individual gradients as PNG files | — |
-| `--width N` | Ramp image width in pixels | 256 |
-| `--height N` | Ramp image height in pixels | 1 |
-
-### Examples
+| `-o DIR` | where the `.dset` files go | beside the input |
+| `-l` | only list the gradients | |
+| `--png DIR` | also write each gradient as a PNG | |
+| `--width N` | ramp width in pixels | 256 |
+| `--height N` | ramp height in pixels | 1 |
 
 ```bash
-# List gradients in a Photoshop .grd file
-python3 grd2dset.py "My Gradients.grd" -l
-
-# Convert a .grd file with default settings (256×1 ramp)
-python3 grd2dset.py "My Gradients.grd"
-
-# Convert with PNG previews for visual verification
-python3 grd2dset.py "My Gradients.grd" --png ./previews
-
-# Convert with a taller ramp (useful for visual inspection)
-python3 grd2dset.py "My Gradients.grd" --width 256 --height 16
-
-# Convert a GIMP gradient file
-python3 grd2dset.py fire.ggr -o ../ASSETS/DSETS
-
-# Convert and output to DRAW's DSETS directory
-python3 grd2dset.py "from-ps/Grymmjacks Essential Gradients.grd" -o ../ASSETS/DSETS
+python3 UTILS/grd2dset.py "My Gradients.grd" -l
+python3 UTILS/grd2dset.py "My Gradients.grd" --png ./previews
+python3 UTILS/grd2dset.py fire.ggr -o ASSETS/DSETS/GRADIENTS
 ```
 
-## What It Does
+- 30 gradients a file. Up to 30: `NAME.dset`; more: `NAME1.dset`, `NAME2.dset` ...
+- Each slot has the ramp as a picture and the gradient's own stops (up to 16), so DRAW can edit
+  it. Foreground and background stops stay FG and BG: they follow the colors you paint with.
+- Colors in RGB, HSB, CMYK, Lab and gray are turned into RGB, midpoints and transparency
+  are kept. Book (spot) colors come out black.
+- Noise gradients come out as gray placeholders.
 
-1. **Parses** the input gradient file, extracting color stops, transparency stops, and midpoints
-2. **Renders** each gradient as a horizontal ramp image (default 256×1 pixels)
-3. **Packs** up to 30 gradients per `.dset` file (matching DRAW's `DRAWER_SLOT_COUNT`)
-4. **Names** the output after the input file:
-   - 30 or fewer gradients → `filename.dset`
-   - More than 30 → `filename1.dset`, `filename2.dset`, etc.
-5. **Outputs** the `.dset` file(s) to the specified directory (or same as input)
+## Patterns: pat2dset.py
 
-### Gradient Rendering Details
-
-- Color stops are linearly interpolated with midpoint support
-- Transparency stops modulate the alpha channel independently
-- Midpoints shift the interpolation center between two stops (Photoshop-style)
-- Noise gradients (GRD v5 `ClNs` type) are exported as gray placeholders
-
-## Output Format
-
-The output `.dset` files use mode `3` (Gradient). See [MAKE-DSET-README.md](MAKE-DSET-README.md) for the full `.dset` binary format specification.
-
-## Using Converted Gradients in DRAW
-
-### Loading manually
-
-In DRAW, right-click the drawer panel and select **LOAD DRAWER SET (.dset)** to import.
-
-### Loading on startup via DRAW.cfg
-
-```ini
-DEFAULT_DSET_GRADIENTS_FILE=my-gradients.dset
+```bash
+python3 UTILS/pat2dset.py <input.pat> [-o DIR] [-m MODE] [-l] [--png DIR] [--max-size N] [--desaturate]
 ```
 
-## Where to Find Gradient Files
-
-- **Photoshop .grd**: Bundled with Photoshop, widely shared on sites like DeviantArt and Gumroad
-- **GIMP .ggr**: Included with GIMP and Krita installations (check `~/.local/share/krita/gradients/` or GIMP's `gradients/` directory)
+Patterns larger than `--max-size` (256 pixels) are left out. `--desaturate` makes them gray.
 
 ## Reference
 
-- [GRD format specification](https://www.selapa.net/swatches/gradients/fileformats.php)
-- [Adobe Actions descriptor format](http://www.adobe.com/devnet-apps/photoshop/fileformatashtml/#50577411_pgfId-1059252) (used by GRD v5)
+- [The file formats](../DEV/MAKE-DSET-README.md) of a `.dset`, and MAKE-DSET, which makes one from a folder of pictures
+- [GRD format](https://www.selapa.net/swatches/gradients/fileformats.php), [PAT format](https://www.selapa.net/swatches/patterns/fileformats.php)
+- [Adobe Actions descriptor format](http://www.adobe.com/devnet-apps/photoshop/fileformatashtml/#50577411_pgfId-1059252) (GRD v5 uses it)

@@ -81,7 +81,15 @@ if [[ -n "$F" ]]; then
     read -r _ _ x y w h _ <<< "$(grep -m1 "^EXPDB $F " "$XD")"; click $(( x + w / 2 )) $(( y + h / 2 )); key ctrl+a; type_text "named"; enter
     is "$(grep -m1 '^EXPD ' "$XD" | cut -c1-6)" "EXPD 1" "NAME, Enter: open"; fw_read; is "$FW_ON" 0 "no save window yet"
 else info "(no name box shown here)"; fi
-key Escape; wait_real 0.4 "closed"
+# a list that is open has the keys: Enter takes its row (it was EXPORT's OK, 2026-12-29), Esc closes the list only
+read -r _ _ x y w h _ <<< "$(grep -m1 "^EXPDB LAYERS_AS " "$XD")"
+if [[ "${w:-0}" -gt 0 ]]; then
+    click $(( x + w / 2 )) $(( y + h / 2 )); wait_real 0.4 "the list"; key Down; wait_real 0.3 "A FILE EACH"; enter "Enter in the list"
+    is "$(grep -m1 '^EXPD ' "$XD" | cut -c1-6)" "EXPD 1" "Enter in an open list: the window stays"; fw_read; is "$FW_ON" 0 "no save window"
+    is "$(grep -m1 '^EXPDV LAYERS_AS=' "$XD")" "EXPDV LAYERS_AS=FILES" "it takes the row"
+    click $(( x + w / 2 )) $(( y + h / 2 )); wait_real 0.4 "the list"; key Escape; wait_real 0.4 "Esc"; is "$(grep -m1 '^EXPD ' "$XD" | cut -c1-6)" "EXPD 1" "Esc closes the list only"
+else fail "no LAYERS AS in EXPORT"; fi
+key Escape; wait_real 0.4 "closed"; is "$(cat "$XD")" "EXPD 0" "Esc again: the window"
 
 assert_no_crash
 fx_own_data_end; vx_done

@@ -129,11 +129,44 @@ inline void wbx_box(intptr_t to, int32_t pw, int32_t ph, int32_t x, int32_t y, i
         }
     });
 }
+// The first and the last row + 1 of sh with something white in them (top, bottom); 0 0 = nothing.
+inline void wbx_rows(intptr_t from, int32_t sp, int32_t sw, int32_t sh, int32_t *top, int32_t *bottom) {
+    const uint32_t *s = (const uint32_t *)from; *top = *bottom = 0; bool any = false;
+    for (int j = 0; j < sh; j++) for (int i = 0; i < sw; i++) if ((s[(size_t)j * sp + i] & 255) > 127) { if (!any) *top = j; any = true; *bottom = j + 1; break; }
+}
+// What is behind some of the words: a box (0), a rounded one (1), a pill (2) or a key cap (3) x y w h, of dots of
+// dot px or smooth. u = what its corners are measured in; line px of the color edge round it, a key's: below it.
+// fill or edge 0 = none.
+inline void wbx_tag(intptr_t to, int32_t pw, int32_t ph, int32_t x, int32_t y, int32_t w, int32_t h, int32_t shape, int32_t smooth, int32_t dot, float u, uint32_t fill, uint32_t edge, float line) {
+    using namespace wbx; if (w < 1 || h < 1) return;
+    const look was = L; L.smooth = smooth; L.dot = dot;
+    const float half = std::min(w, h) / 2.f, r = shape == 0 ? 0.f : shape == 2 ? half : std::min(half, (shape == 3 ? 1.8f : 2.2f) * u);
+    auto at = [&](float px, float py, float X, float Y, float W, float H, float R) {
+        const float cx = std::fabs(px - X - W / 2) - W / 2, cy = std::fabs(py - Y - H / 2) - H / 2;
+        return std::hypot(std::max(cx + R, 0.f), std::max(cy + R, 0.f)) + std::min(std::max(cx + R, cy + R), 0.f) - R; };
+    if (!edge) line = 0;
+    each((uint32_t *)to, pw, ph, x - 1.f, y - 1.f, x + w + 1.f, y + h + 1.f, (float)x, (float)y, [](float, float, float, auto) { return false; }, [&](float px, float py, auto put) {
+        const float d = at(px, py, (float)x, (float)y, (float)w, (float)h, r), o = cover(d);
+        const float f = shape == 3 ? std::min(o, cover(at(px, py, (float)x, (float)y, (float)w, h - line, r))) : line > 0 ? cover(d + line) : o;
+        if (o <= 0) return;
+        const float e = edge ? o - f : 0.f, i = fill ? f : 0.f, a = e + i; if (a <= 0) return;
+        uint32_t c = 0xff000000u; for (int b = 0; b < 24; b += 8) c |= (uint32_t)((((edge >> b) & 255) * e + ((fill >> b) & 255) * i) / a + .5f) << b;
+        put(c, a); });
+    L = was;
+}
 // Letters, white on black in src (sw x sh of a picture sp px wide), k px each px of it, at x y; line > 0: so
-// many px of the edge color round them.
-inline void wbx_text(intptr_t to, int32_t pw, int32_t ph, int32_t x, int32_t y, intptr_t from, int32_t sp, int32_t sw, int32_t sh, int32_t k, uint32_t ink, float line) {
+// many px of the edge color round them. bold = so many px wider, to the right. ink 0 = only the line.
+inline void wbx_text(intptr_t to, int32_t pw, int32_t ph, int32_t x, int32_t y, intptr_t from, int32_t sp, int32_t sw, int32_t sh, int32_t k, uint32_t ink, float line, float bold) {
     using namespace wbx; if (sw < 1 || sh < 1 || k < 1) return;
-    uint32_t *p = (uint32_t *)to; const uint32_t *s = (const uint32_t *)from;
+    uint32_t *p = (uint32_t *)to; const uint32_t *s = (const uint32_t *)from; std::vector<uint32_t> fat;
+    if (bold > 0) {
+        const int w = sw * k, h = sh * k, n = (int)bold; const float part = bold - n; fat.assign((size_t)w * h, 0);
+        for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) {
+            uint32_t m = 0; for (int q = 0; q <= n && q <= i; q++) m = std::max(m, s[(size_t)(j / k) * sp + (i - q) / k] & 255);
+            if (i > n) m = std::max(m, (uint32_t)((s[(size_t)(j / k) * sp + (i - n - 1) / k] & 255) * part));
+            fat[(size_t)j * w + i] = m; }
+        s = fat.data(); sp = sw = w; sh = h; k = 1;
+    }
     if (line > 0) {
         // how away every px round them is from the nearest letter (Felzenszwalb + Huttenlocher, two passes)
         const int m = (int)line + 2, w = sw * k + 2 * m, h = sh * k + 2 * m; const float away = 1e12f; std::vector<float> g((size_t)w * h, away);
@@ -148,6 +181,7 @@ inline void wbx_text(intptr_t to, int32_t pw, int32_t ph, int32_t x, int32_t y, 
         for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) { const int X = x + i - m, Y = y + j - m; if (X < 0 || Y < 0 || X >= pw || Y >= ph) continue;
             const float d = std::sqrt(g[(size_t)j * w + i]) - line; over(p[(size_t)Y * pw + X], L.edge, L.smooth ? std::max(0.f, std::min(1.f, .5f - d)) : d <= .01f ? 1.f : 0.f); }
     }
+    if (!ink) return;
     for (int j = 0; j < sh * k; j++) { const int Y = y + j; if (Y < 0 || Y >= ph) continue;
         for (int i = 0; i < sw * k; i++) { const int X = x + i; if (X < 0 || X >= pw) continue; over(p[(size_t)Y * pw + X], ink, (float)(s[(size_t)(j / k) * sp + i / k] & 255) / 255.f); } }
 }

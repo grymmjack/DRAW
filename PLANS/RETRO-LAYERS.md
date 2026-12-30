@@ -1,7 +1,7 @@
 # RETRO LAYERS - RIPscrip, teletext, new-school text
 
 Branch `rip-teletext`. Specs: Rick's Claude Docs "RIP + teletext layers" and "RIPscrip versions /
-teletext levels" (2026-12-23). Checklist: R1-R4, T1-T6, U1-U4 in `.claude/TASKS.md`.
+teletext levels" (2026-12-23). Status: **built** (R1-R4, T1-T6, U1-U4).
 
 ## Decisions (Rick, 2026-12-23)
 

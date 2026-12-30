@@ -7,7 +7,7 @@
 # overlay" — neither key has ever opened help in current DRAW. `h` = Flip
 # Horizontal (action 315), `F1` = Drawer Brush Mode (action 8001). The
 # canonical replacement for "what hotkey does X?" lookup is the Command
-# Palette (`?` per CHEATSHEET line 27 and 1726, action 1703 via CMD_show_palette).
+# Palette (`?`, action 1703 via CMD_show_palette).
 # =============================================================================
 
 info "=== Command Palette (cheat sheet) Test ==="

@@ -1,7 +1,7 @@
 # DRAW STRING LAYERS
 
 Spec: the Claude Doc "DRAW string layer spec" (Rick, 2026-12-15). A layer that holds one
-QB64 `DRAW` command string and draws it - the string is the layer. Started 2026-12-21.
+QB64 `DRAW` command string and draws it - the string is the layer. Started 2026-12-21. Status: **all seven phases built** (tests `draw-string-*.sh`); the open boxes below are old.
 
 ## Build order (the spec's phases)
 

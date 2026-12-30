@@ -1,20 +1,19 @@
-# DRAW GUI SDK (branch `draw-gui-sdk`)
+# DRAW GUI SDK (`UX`)
 
-The plan, its 26 decisions and the milestone list are in `PLANS/DRAW GUI SDK.md`. This
-file is the working guide to what is built so far: M0 (spec, browser kit), M1 (the
-library) and M2 (code-layer inputs). Read the plan's section 2 (architecture) before
-changing the library / host split.
+For anything drawn from HTML + CSS in DRAW: the library `QB64_GJ_LIB/UX`, DRAW's host for it, LAYER PROPERTIES,
+the Settings pages. Decisions: `PLANS/DRAW GUI SDK.md` (read its section 2 before changing the library / host split).
+Modal windows made of a form are in `draw-windows.md`, controls inside panels (`PUX_`) in `draw-ui.md`.
 
 ## The pieces
 
 | Where | Prefix | What |
 |-------|--------|------|
-| `includes/QB64_GJ_LIB/UX/` (QB64_GJ_LIB branch `ux`) | `UX_` (BASIC), `uxr_` (C) | The library: forms written as HTML + CSS, converted on load to RmlUi's RML, drawn by RmlUi 6.3 into a QB64 image. **Nothing DRAW-specific** (decision 21) - paths, `.draw` chunks, theme keys and actions are the host's |
+| `includes/QB64_GJ_LIB/UX/` | `UX_` (BASIC), `uxr_` (C) | The library: forms written as HTML + CSS, converted on load to RmlUi's RML, drawn by RmlUi 6.3 into a QB64 image. **Nothing DRAW-specific** (decision 21) - paths, `.draw` chunks, theme keys and actions are the host's |
 | `UX/native/` | `uxr_` | C++: `ux_rml.cpp` (forms, render, input), `ux_convert.cpp` (HTML -> RML, the BASIC expression language), `ux_source.cpp` (`'$UX:` lines -> a default form), `ux_model.cpp` (values), `ux_events.cpp`, `ux_host.cpp` (asks), `ux_check.cpp`, `ux_sheet.cpp`. `rmlui/` is vendored from the fork `grymmjack/RmlUi` tag 6.3 (`vendor.sh`) - never hand-edit it |
 | `UX/UX.BI` / `UX.BM` | `UX_` | The BASIC API (table in `UX/README.md`) |
 | `UX/UX-HOST-DEFAULT.BM` | `UX_host_*` | The default host for a standalone program |
 | `GUI/UX-DRAW.BI/BM` | `UXD_` + `UX_host_*` | DRAW's host (the adapter): included **instead of** UX-HOST-DEFAULT.BM in `_ALL.BM` |
-| `GUI/LAYER-PROPS.BI/BM` | `LPP_`, `LPPR_` | The LAYER PROPERTIES dock panel (`DP_LAYERPROPS` 19): the current code layer's form |
+| `GUI/LAYER-PROPS.BI/BM` | `LPP_`, `LPPR_` | The LAYER PROPERTIES dock panel (`DP_LAYERPROPS`, action 2946): the current code layer's form |
 | `TOOLS/CODE-LAYER-RUN` | `CLAY_VALS(k)` | Each code layer's values (`NAME=value` lines), handed to its program |
 
 ## Building
@@ -26,7 +25,7 @@ MinGW. The library's own tests: `includes/QB64_GJ_LIB/UX/TEST/run.sh [NAME...]` 
 headless `$CONSOLE:ONLY` programs, exit code = failures; run them after any library
 change (they pass on Linux, macOS and Windows).
 
-## The library by itself (2026-12-20)
+## The library by itself
 
 `UX` is meant to be used without DRAW; keep it that way (`DEV/ux-purity-check.sh`, run by make).
 
@@ -50,13 +49,13 @@ change (they pass on Linux, macOS and Windows).
   `rgb()` / `rgba()` are rewritten there too (RmlUi reads alpha as 0..255).
 - **No attribute may start with `data-for-` / `data-if` / ...** for our own use: RmlUi takes it
   for a data binding (a dialog named like a value lost its backdrop).
-- **The scale** (`UX_set_scale`, 2026-12-20): the converter writes every CSS `px` as RmlUi's `dp`
+- **The scale** (`UX_set_scale`): the converter writes every CSS `px` as RmlUi's `dp`
   (`css_px_to_dp`) and each context's dp ratio is the scale; built-in QB64 fonts are drawn k times
   larger in `UX_font_add`, faces are dropped on a change. C++ that sets a length from the form's
   own numbers multiplies by `ui_scale` (window x= / y=, tooltip offset, thumbs); from the mouse
   or boxes it stays px. DRAW scales its whole window, so `GUI/UX-DRAW.BI` calls `UX_set_scale 1`
   (a `UX_SCALE` in the environment would grow forms twice).
-- **Themes** (`UX_theme%`, 2026-12-20): `UX/THEMES/*.css` are `--ux-*` sets, `UX_let` each one
+- **Themes** (`UX_theme%`): `UX/THEMES/*.css` are `--ux-*` sets, `UX_let` each one
   (comments stripped first), then `UX_restyle` reloads every open form from its stored
   src / dir / isText, draws it once (an on-mouseover= under a still mouse runs then) and puts its
   values back. They only reach a form through the default `UX_host_var$`; DRAW's answers from its
@@ -64,7 +63,7 @@ change (they pass on Linux, macOS and Windows).
   never even loaded. Mouse statements: `on-mouseover=` / `-out` / `-down` / `-up` / `-dblclick` /
   `-focus` / `-blur` are RmlUi `data-event-*`; the `hover` attribute (`data-hover`) gives
   `UX_EV_HOVER` ENTER / LEAVE from `ux_events_hover`. Tests `UX-STATES`, page `states.html`.
-- **Drawing only what changed** (2026-12-20): `uxr_form_render` turns the recorded command list
+- **Drawing only what changed:** `uxr_form_render` turns the recorded command list
   into items (`Render::items`: a key = geometry + texture **content** hashes + offset + scissor +
   transform + mask state, and a pixel box). RmlUi rebuilds untouched text with new handles, so
   keying on handles made the whole window dirty. Items that differ from the last frame give boxes
@@ -77,8 +76,7 @@ change (they pass on Linux, macOS and Windows).
   form each frame (it repaints its screen), but gets the raster savings. Never draw on a form's
   image: only the changed boxes are repainted.
 - [Windows] RmlUi keeps a drive as `C|/...` in its addresses; `doc_url` (`ux_rml.cpp`) makes
-  that, else every relative `<img>` of a form on a drive is missing (shipped broken until
-  2026-12-20: the tests did not look at the log - UX-CONTROLS does now).
+  that, else every relative `<img>` of a form on a drive is missing.
 
 ## The host contract (why `UX_host_*` exist)
 
@@ -145,7 +143,7 @@ and restore `UX_CUR`, so a panel never leaves another form current.
   box) -> `uxr_form_answer` (clamped, snapped). Each is a CHANGE at once (so one undo
   step). Double-clicks are timed in the capture phase on mousedown: a slider's track
   takes the press, so RmlUi's own `dblclick` never fires there.
-- **The widget hosts (M3)** follow the same ASK shape - a click queues an event, `UX_poll%`
+- **The widget hosts** follow the same ASK shape - a click queues an event, `UX_poll%`
   calls the host, `uxr_form_answer` sets the control (one CHANGE): COLOR's swatch ->
   `UX_host_pick_color$` (DRAW: `DRAW_pick_color&`), FILE / FOLDER's browse ->
   `UX_host_browse$(kind OPEN|SAVE|FOLDER, label, value, accept= patterns)` (DRAW:
@@ -180,7 +178,7 @@ and restore `UX_CUR`, so a panel never leaves another form current.
   `LPPV NAME=value`, `LPPB NAME x y w h` (viewport px - click targets), `LPPO NAME x y w h`
   (the value beside a slider), `LPPM` / `LPPN`, `LPPC preset amount count dropdown`,
   `LPPX ID x y w h` (the bar: PRESET SAVE REN DEL AMOUNT GO).
-- **The bar** (UX-31, Rick 2026-12-14): a second UX form (`LPP.bar`, `LPP_bar_html$` -
+- **The bar:** a second UX form (`LPP.bar`, `LPP_bar_html$` -
   markup, value keys on) over every form: PRESET dropdown (the preset the values are,
   `LPPR_CUR` via `LPPR_scan` after each commit / apply / sync - not per slider tick) +
   SAVE / REN / DEL (`LPPR_menu_do`, `LPPR_ACT_RENAME` = `NAME` the file), RANDOM
@@ -195,7 +193,7 @@ and restore `UX_CUR`, so a panel never leaves another form current.
   closes it (dump `LPPX LIST`). `--ux-accent-fg` is picked for contrast (`UXD_on_accent~&`).
   The qa-harness pins `LAYER_PROPS_PANEL=FALSE` so older layouts stay put; a test
   that needs it passes `--option LAYER_PROPS_PANEL=TRUE`.
-- **Presses it was given only** (2026-12-14/15): `LPP_frame` takes the mouse on a button
+- **Presses it was given only:** `LPP_frame` takes the mouse on a button
   that went down this frame (`pressed`, a STATIC `oldB`), and a LEFT press only when the
   mouse pipeline handed it over this frame (`LPP_click%` sets `LPP.gotPress`; MOUSE.BM
   calls it before `LPP_frame` runs). The dock menu acts on the press and closes in that
@@ -212,7 +210,7 @@ and restore `UX_CUR`, so a panel never leaves another form current.
   vars); the X-sheet shows the lanes (`CLAY_XL_BASE` ids, `ANIM_XL_*` dispatch on
   `CLAY_of%`). Dump `LPPK NAME state x y`. QA `code-layer-keys.sh`.
 
-## The UX INSPECTOR (M6)
+## The UX INSPECTOR
 
 Devtools for a UX form shown in DRAW. The library's `UX-INSPECT` (`UXI_`, test `UX-INSPECT`)
 is the inspector form + its logic (elements from `UX_tree$`, styles from `UX_el_props$`, a
@@ -230,13 +228,11 @@ made again (they are not saved). The hit test uses the tree's boxes (`UXI_at&`),
 Debugger is vendored and built but not used: it draws inside the form's own context, too small in
 a 236 px panel, and needs a font face DRAW's font engine does not give it.
 
-## Settings tabs in markup (M7)
+## Settings tabs in markup
 
 Settings tabs drawn from `ASSETS/UI/settings-<page>.html` by `GUI/SETTINGS-UX` (`SETUX_`):
-**every tab** (2026-12-20, branch `settings-ux`): ANIMATION was the first (2026-12-15), then AUDIO, PALETTE,
-APPEARANCE, FONTS & TEXT, DIRECTORIES, BROWSER, GRID & GUIDES, PEN CONTROL, TEXTMODE, CODE, PANELS, GENERAL.
-The bindings for the later tabs were generated from short specs (key, kind, clamp) - one `get$` and one
-`put` CASE per key, the same shape as the hand-written ones.
+**every tab**, 14 pages (`dirs` = DIRECTORIES).
+One `get$` and one `put` CASE per key.
 Each `SETTINGS_render_<tab>` calls `SETUX_page%(ctx, cx, cy, cw, contentH, "<page>")` first; FALSE
 (the page did not load - logged once per Settings open) falls through to the BASIC tab, which stays
 as the fallback. One form at a time: another tab's page closes the last one and loads fresh.
@@ -250,9 +246,9 @@ as the fallback. One form at a time: another tab's page closes the last one and 
   (exact compare: `#ff0000` would stay lowercase otherwise). `SETUX_push` writes back **only the
   keys the user changed since the last sync** (`SETUX.last` = the form's values at the last pull /
   push, from `SETUX_formv$`) and sets `pendingChanges`; every other key is then refreshed from the
-  config. Before this it wrote every key that differed, so a key derived from another (GRID_SQUARE
-  from the grid size, CODE_OPEN_WITH from CODE_EDITOR) went stale in the form and a later push wrote
-  the stale value back over the change. `SETUX_sig$` (all bound values) catches a
+  config. Writing every key that differs is wrong: a key derived from another (GRID_SQUARE
+  from the grid size, CODE_OPEN_WITH from CODE_EDITOR) goes stale in the form and is written
+  back over the change. `SETUX_sig$` (all bound values) catches a
   change from elsewhere - a button, a reset - and pulls again. OK / CANCEL / APPLY are Settings' own.
 - **Buttons**: `UX_EV_CLICK` -> `SETUX_button` by id (`LANE_DEFAULTS`, `SF2_CLEAR`); list each page's
   buttons in `SETUX_buttons$` too, for the QA boxes.
@@ -305,9 +301,8 @@ as the fallback. One form at a time: another tab's page closes the last one and 
   is `#00000000`); `SETUX_color` reads either. DRAW's colour picker returns opaque `#RRGGBB`; an
   alpha is typed.
 - **A value beside a slider** (`<output>{KEY}</output>`) needs a fixed width (`.row > output {
-  display: block; flex: 0 0 30px; text-align: right }`), or the slider shifts as digits come and go
-  (Rick 2026-12-20). The converter turns `<output>` into `span.ux-output` and, since then, rewrites
-  `output` in the page's CSS to match - before that the rule silently matched nothing.
+  display: block; flex: 0 0 30px; text-align: right }`), or the slider shifts as digits come and go.
+  The converter turns `<output>` into `span.ux-output` and rewrites `output` in the page's CSS to match.
 - **Height**: laid out at the content width and its own height (`form` box), which becomes the tab's
   `contentH` - it scrolls like the others.
 - **Theme**: `--ux-*` plus any theme key as `--theme-<key>` (the headings use
@@ -336,7 +331,7 @@ as the fallback. One form at a time: another tab's page closes the last one and 
   `CODE_QB64PE_NOTE` / `CODE_EDITOR_NOTE` (cached by path). CODE's VARS list is raw HTML from
   `SETUX_options$("CODE_VARS")` - in the UI font: "QB64 8" in a page draws at 2x the UI text at
   display scale 2.
-- **The frame** (2026-12-27): the tabs at the left and the foot (RESET ALL TO DEFAULT, hint, APPLY / OK /
+- **The frame:** the tabs at the left and the foot (RESET ALL TO DEFAULT, hint, APPLY / OK /
   CANCEL) are one UX form of their own in `GUI/SETTINGS` (`SETFR_open` / `_input` / `_click` / `_draw`,
   `SETFR_html$`); the page is drawn into the hole between them. A tab switches when the button goes up on
   it; APPLY opens the frame again (the theme may have changed). The scroll bar stays DRAW's own: it shows
@@ -369,9 +364,8 @@ as the fallback. One form at a time: another tab's page closes the last one and 
 ## Gotchas found building it
 
 - **The converter renames some tags**: `<output>` becomes `<span class="ux-output">`,
-  `<canvas>` a `div.ux-canvas`, and so on. CSS that names the original tag
-  (`output { }`) matches nothing - write `.ux-output`. (The converter does not rewrite
-  selectors yet.)
+  `<canvas>` a `div.ux-canvas`, and so on. Only `output` and `meter` are rewritten in
+  the page's CSS too; for the others write the class (`.ux-canvas`).
 - **RmlUi does not blockify flex items**: an inline element in a flex row ignores
   `width`. Give it `display: block`.
 - **RmlUi keeps flex items at their content size**: `flex: 0 1 8em` did not shrink. The

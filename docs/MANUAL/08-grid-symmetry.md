@@ -15,11 +15,11 @@
 | Toggle snap-to-grid | `;` (semicolon) |
 | Increase grid size (uniform W+H) | `.` |
 | Decrease grid size (uniform W+H) | `,` |
-| Toggle grid alignment (Corner ↔ Center) | `/` (slash) |
+| Toggle grid alignment (Corner ↔ Center) | `/` (slash; with a custom brush in hand it resets the brush instead) |
 | Cycle geometry mode | `Ctrl+'` |
 | Set grid size from brush / custom brush | `Ctrl+Shift+/` |
 
-Grid sizes range from 2 to 256 pixels per cell.
+`.` and `,` go from 2 to 50 pixels per cell; with `G` and the arrow keys (below) each side goes from 1 to 256.
 
 ### Independent axis sizing
 
@@ -47,14 +47,14 @@ Each geometry can be set to either **Corner alignment** (snap on intersections) 
 
 ### Grid Cell Fill
 
-When grid cell fill is enabled, the fill tool paints whole cells of the active geometry — squares for the square grid, diamonds and triangles for diagonal, and hexagons for hex.
+When grid cell fill is enabled, the fill tool paints whole cells of the active geometry — squares for the square grid, diamonds for diagonal, triangles for isometric, and hexagons for hex.
 
 `Ctrl+Shift` while drawing temporarily **bypasses snap**, so you can sketch freely without disabling the grid. All grid state is persisted in `.draw` files.
 
 <div class="page-break"></div>
 
 > 🎨 **Try it — isometric cube**
-> 1. `Ctrl+'` to switch to Isometric mode.
+> 1. `Ctrl+'` twice to switch from Square to Isometric mode.
 > 2. `;` to enable snap.
 > 3. Use the Polygon tool to outline the top, left, and right faces of a cube on three layers.
 > 4. Apply Multiply/Screen blend modes for top vs. side shading.
@@ -108,7 +108,7 @@ Hold `Ctrl+Shift` while drawing a Line, Polygon, Brush stroke, or Dot connecting
 - **Degree mode** — 15° / 30° / 45° / 90°.
 - **Pixel-art mode** — integer-ratio angles like 1:1, 2:1, 1:2, 3:1, etc., which produce visually clean stairsteps without the half-pixel artefacts of 30° / 60° lines.
 
-Choose the mode in `DRAW.cfg`. The same setup snaps rotations with `Ctrl`: Transform's rotate and the animation transform widget's knob.
+Choose the mode under **SNAP** in Tool Options or in *Edit → Snapping*. The same setup snaps rotations with `Ctrl`: Transform's rotate and the animation transform widget's knob.
 
 ### Crosshair Assistant
 

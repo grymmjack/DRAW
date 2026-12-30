@@ -12,16 +12,16 @@
 
 | Action | Shortcut |
 | --- | --- |
-| Zoom in/out continuously | `Ctrl`+Mouse wheel |
+| Zoom in/out at the pointer | Mouse wheel (`Ctrl`+wheel is the brush size) |
 | Zoom in / out 1 step | `Ctrl+=` / `Ctrl+-` |
 | Reset to 100% | `Ctrl+0` |
 | ACTUAL PIXELS (1:1 with the screen) | `Ctrl+Alt+0` |
 | Zoom to canonical level | Hold `Z` and press `1-8` for 100%-800%, `9` for 1600%, and `0` for 3200% |
 | Zoom tool | `Z` (![zoom](../../ASSETS/THEMES/DEFAULT/IMAGES/TOOLBOX/zoom.png)) |
 | Zoom to dragged region | `Z` then drag |
-| Zoom out (Zoom tool) | `Alt`+Click |
+| Zoom out (Zoom tool) | Right-click (`Alt`+Click too, where your window manager lets it through) |
 
-Zoom snaps to canonical levels: 25%, 50%, 75%, 100%, 200%, 300%, 400%, 600%, 800%, 1600%, 3200%
+Above 100%, zoom goes in whole hundreds up to 3200%. Below it, the wheel stops at 75%, 50% and 25%, then at smaller levels down to 1% for big canvases.
 
 **ACTUAL PIXELS** and DISPLAY SCALE: with the interface at 2x, 100% shows each picture pixel as 2 x 2 screen pixels; at 3x as 3 x 3. **View → ACTUAL PIXELS** goes to the zoom where one is one (50% at 2x, 33% at 3x); the status bar then says **1:1**. Zoomed out, the picture is always drawn at your screen's own resolution. With **ANTI-ALIASING** on it is averaged, which is smooth; with it off, single pixels are picked.
 
@@ -70,6 +70,22 @@ Independent zoom and pan inside the preview, plus **`Alt`+Click to color-pick** 
 
 <div class="page-break"></div>
 
+### Picture full screen
+
+**View > Picture Full Screen** shows your picture alone over the whole window, as large as it fits: for a look at the
+finished thing, or to show it to others. On a picture that is nothing for the modem preview (below) `Num .` does the
+same. In a document with animation frames the frames play, and `←` `→` step from one to the next: a row of frames is
+a slide show.
+
+| | |
+|---|---|
+| `H` | Hide the bar at the bottom too: nothing but the picture, and no mouse pointer. `H` shows it again |
+| `Wheel`, middle drag | Zoom, pan; middle double-click: 100% |
+| `Space` | Play / pause the frames |
+| `Esc` or `Num .` | Close |
+
+A walkthrough that is being recorded shows a picture without its bar as it is: no pointer and no key boxes over it.
+
 ### Modem preview
 
 **View > Modem Preview** (`Num .`, the numeric keypad's dot) shows your picture coming in over a
@@ -85,7 +101,7 @@ What it sends:
 - **RIP layers**: every RIPscrip command as it is drawn. An opened `.rip` is a RIP layer.
 - **Sixel pictures**: a `.six` / `.sixel` file you opened, one color of a six-row band after another.
 
-The menu row is grey for anything else. Turn a picture into one of these first: right-click its layer > CONVERT TO,
+The menu row is grey for anything else, and `Num .` shows the picture full screen. Turn a picture into one of these first: right-click its layer > CONVERT TO,
 Layer > NEW LAYER OF KIND, or File > EXPORT SIXEL and open the file.
 
 | In the preview | |
@@ -132,7 +148,7 @@ View menu shows the modem, and `M` there goes back to the frames.
   - Drag handles **inward** to trim the canvas to the selected region.
   - Drag handles **outward past a canvas edge** to **grow** the canvas in that direction — new pixels are transparent on all layers. This is a quick alternative to the canvas resize dialog when you just need to add space on one side.
   - Arrow keys nudge the crop box 1px; `Shift+Arrow` nudges 10px.
-- **Image → Canvas Resize…** — dialog with anchor selection and pixel/percent toggle.
+- **Image → Resize Canvas...** asks for the new size. The picture stays at the top left; to add room on another side, use the crop handles above.
 - **Image → Resize Image with Content** scales the picture itself, every layer, with hard pixels. Type the size in **PIXELS** or **PERCENT** (sums like `320*2` work), or press **X2** and **/2**. **KEEP SHAPE** changes width and height together. The new size shows beside the window, with a yellow frame for the size now.
 - **On a picture with frames** both ask first: **FRAMES** or **SHEET ONLY**.
   - **FRAMES**: type the new size of each frame. *Canvas Resize* keeps every drawing at its frame's top left (cut or with room around it), *Resize Image with Content* scales it. The sheet gets as many columns as fit, and code layers draw every frame again at the new size, several at a time behind a progress bar (`Esc` = the rest is drawn in the background). One undo step. Text in TEXTMODE layers keeps its character size, and keys on a vector layer's objects keep their numbers.

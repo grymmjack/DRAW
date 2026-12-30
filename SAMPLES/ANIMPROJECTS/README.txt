@@ -7,7 +7,7 @@ driven step by step (DEV/animscenes in the source tree), so every clip and lane 
 editable: open the project, click a clip layer and its settings are in the Animation panel.
 
 PLAY ONE
-  File > Open NAME/NAME.draw, then Num 0 (the lightbox) and Num Enter (play).
+  FILE > OPEN... NAME/NAME.draw, then Num 0 (the lightbox) and Num Enter (play).
   The X-sheet (Num 8) shows the acts as TAGS, the director's notes, the holds, and the
   soundtrack's two tracks (music + effects). The clips' own sounds play with them.
 
@@ -25,9 +25,10 @@ IN EACH FOLDER
   NAME-clips.txt     how it was built, in order: every clip with its settings, every lane
                      key (frame = value, ease 0 linear 1 in 2 out 3 in-out 4 hold), every
                      modulator, the shared sources, tags, notes, holds
-  NAME-pack.dset     its AnimBrush pack: Drawer > Load Set. Hover a bin to play it.
+  NAME-pack.dset     its AnimBrush pack: right-click the Drawer, LOAD DRAWER SET (.dset). Hover a
+                     bin to play it.
   NAME-pack.txt      what each bin is and how the project uses it
-  brushes/*.png      each brush as a strip with frame data (ANIM > AnimBrush > Load...)
+  brushes/*.png      each brush as a strip with frame data (ANIM > ANIMBRUSH > LOAD...)
   brushes/*.gif      the same as animated GIFs
   *.wav              the music and effects tracks, and the sounds the clips play - keep
                      them beside the .draw: DRAW finds them there by name
@@ -67,4 +68,4 @@ THE PROJECTS  (160x120, 12 fps, 64 frames)
              noise with their own seeds, OPACITY sine); a linked FARM sign.
 
 Every project also has a layout guide on top as a REFERENCE layer: you see it while you
-work, it is never exported. The backgrounds use Layer Same on Every Frame.
+work, it is never exported. The backgrounds use LAYER SAME ON EVERY FRAME (ANIM > SET UP).

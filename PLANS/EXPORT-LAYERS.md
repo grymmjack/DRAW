@@ -1,5 +1,7 @@
 # EXPORT LAYERS
 
+Status: **built** (end of this file); the dialog has since become a UX window.
+
 > Export each layer in your document as a separate image
 
 PRESET: [____________v] [SAVE] [DELETE]

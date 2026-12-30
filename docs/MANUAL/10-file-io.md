@@ -75,7 +75,7 @@ The dialog's icons are their own black-and-white images in the theme's `IMAGES/N
 Some SYSTEMS presets (the ZX Spectrum, for one) also bring the machine's **rules**: how many colours an 8×8 cell may hold, which ones share a brightness, the screen-wide background and border. Such a picture shows the system as a **[SYSTEM]** chip at the right of the menu bar (click it: the rules on / off; the title says *RULES OFF*), and the apron around the canvas shows the border colour.
 
 - **With the rules on**, every stroke keeps them as it lands: the colours you draw win, the colour you painted over is replaced across the cell, and anything the palette lacks (soft edges, opacity) snaps to it. Each layer is kept legal on its own; a clear pixel shows what is behind it, and that colour counts.
-- **View → SYSTEM CLASHES** outlines the cells of what you see that break the rules, whether they are on or off.
+- **View → SYSTEM CLASHES** outlines only the cells that break the rules, in what you see, whether the rules are on or off.
 - **Image → MAKE LEGAL FOR <SYSTEM>…** makes a picture keep the rules with the least change you can see. The dialog shows the picture **BEFORE** and **AFTER**, the cells that break the rules outlined in each, and how many pixels change. The palette the picture will use is under it. **LAYERS**: **CURRENT LAYER**, or **EACH LAYER** (every visible pixel layer, bottom to top, each counting what is behind it). **DITHER**: **NONE** (a colour the palette lacks becomes its nearest) or **ORDERED** (it is dithered 4×4 first, for photos and gradients). **OK** changes the layers in one undo step; **RESET** puts the choices back as they were when the window opened; **CANCEL** (`Esc`) leaves them. It opens by itself when you turn the rules on for a picture that breaks them, and after **File → Import Image** into such a picture.
 
 **Palette systems.** The Amstrad CPC, Atari ST, Amiga and Game Boy presets have no cells: the whole screen counts. The CPC shows 16 of its 27 colours at once, the ST LOW 16 of 512 (8 levels each of red, green and blue), the ST MEDIUM 4, the Amiga LORES 32 of 4096 (16 levels), the Workbench 4, the Game Boy its 4 shades.
@@ -92,8 +92,8 @@ Some SYSTEMS presets (the ZX Spectrum, for one) also bring the machine's **rules
 | Image (PNG / BMP / JPG / GIF) | `Ctrl+O` (a sprite sheet PNG with its `.json` frame data beside it - Aseprite, TexturePacker, DRAW - opens with its frames; otherwise ANIM → Set Up → Detect Frames slices it at its gaps) |
 | Netpbm (`.ppm` / `.pgm` / `.pbm` / `.pnm` / `.pam`) | `Ctrl+O` (see *Netpbm* below) |
 | Project (`.draw`) | `Alt+O` |
-| Aseprite (`.ase` / `.aseprite`) | File → Open Aseprite (two or more frames open as animation frames on a sheet, with their durations, tags and linked cels) |
-| Photoshop (`.psd`) | File → Open Photoshop |
+| Aseprite (`.ase` / `.aseprite`) | `Alt+O` (two or more frames open as animation frames on a sheet, with their durations, tags and linked cels) |
+| Photoshop (`.psd`) | `Alt+O` |
 | DeluxePaint (`.lbm` / `.iff`, ILBM or PBM) with cycle ranges | `Ctrl+O`, or File → Color Cycling → Open DeluxePaint / GrafX2 File |
 | GrafX2 GIF with cycle ranges | `Ctrl+O` (the ranges come along automatically) |
 | QuickBASIC BSAVE files (`.bsv`, `.put`, or any name), and `.bas` files with GET / PUT arrays in `DATA` | `Ctrl+O` (see *QuickBASIC formats* below) |
@@ -149,7 +149,7 @@ Drag a file from your desktop or file manager onto DRAW. Where you let go decide
 - Hold `Shift` while dropping to centre the picture on the canvas; without it, it goes to the top-left corner.
 - **Open file in current window** asks about unsaved changes first (SAVE, DON'T SAVE or stay), as Recent Files does.
 - A picture bigger than the canvas floats at its full size (drag it around); with **New layer from file** it opens the interactive Image Import instead.
-- Some files ignore the setting: a sound goes to the animation's X-sheet, a `.drawlayer` (a layer sent from another DRAW window) always becomes a new layer, and a project — `.draw`, Aseprite, DeluxePaint ILBM, ANSI — opens as the document rather than being placed. An animated GIF or APNG dropped on the canvas of a document with frames becomes a clip, and one dropped on a Drawer bin becomes an AnimBrush (Ch. 9).
+- Some files ignore the setting: a sound goes to the animation's X-sheet, a `.drawlayer` (a layer sent from another DRAW window) always becomes a new layer, and a project — `.draw`, Aseprite, DeluxePaint ILBM, ANSI — opens as the document rather than being placed. An animated GIF or APNG dropped on the canvas of a document with frames becomes a clip ([Ch. 28](28-animation.md#clip-layers---an-animbrush-that-keeps-playing)), and one dropped on a Drawer bin becomes an AnimBrush (Ch. 9).
 - In `DRAW.cfg`: `DROP_CANVAS=FLOAT|NEW_LAYER|CURRENT_WINDOW|NEW_WINDOW`, `DROP_BINS=APPEND|DROPPED_BIN`, `DROP_LAYER=NEW_LAYER|FLOAT`, `DROP_MENUBAR=NEW_WINDOW|CURRENT_WINDOW` (or `--option DROP_CANVAS=NEW_LAYER` for one run).
 
 ### DRAW asks first
@@ -175,7 +175,7 @@ These keys work in every box that asks something:
 | Save As… | `Ctrl+Shift+S` | Prompt for new name and format. |
 | Flatten & Save | `Ctrl+Alt+Shift+S` | Write the merged image back to the file you opened (or last saved), in the same format — no layers kept, no `.draw`. Asks for a name only for an untitled document, a `.draw` project, or a format DRAW cannot write (PSD, Aseprite, LBM, ANSI). |
 | Export Selection | `Ctrl+Alt+S` | Save just the selected region. On a TEXTMODE layer the selected cells (the block, or the cells under the marquee) can go out as text art — `.ans` is the default. |
-| Export Layer as PNG | Layer menu | One-click per-layer PNG. |
+| Export Layer… | File → EXPORT PART | The current layer as a picture of its own, PNG or another type. |
 | Export Layers… | File → EXPORT PART | Every layer as its own file, named after the layer — see *Export Layers* below. |
 | Export Brush as PNG | `F12` | Current custom brush. |
 | **EXPORT...** | `Alt+Shift+E` | Every format in one dialog, with a before / after preview and presets. Apple ][, IIGS, Mac and C=64 files too: [Ch. 27](27-export-machine-formats.md). |
@@ -199,7 +199,7 @@ The setting is in **Settings → General → Saving**, or `SAVE_DRAW_SIDECAR=TRU
 
 The **Recent Files** list holds up to 10 entries with quick-jump shortcuts `Alt+1` … `Alt+0`.
 
-`File → New from Template…` reads from `ASSETS/TEMPLATES/` and gives you a starter canvas with appropriate dimensions, palette, and grid for common targets (NES sprite, Game Boy tile, Lospec sheet, etc.).
+`File → New from Template…` reads from `ASSETS/TEMPLATES/` and gives you a starter canvas with appropriate dimensions, palette, and grid for common sizes (16x16 up to 1920x1080). For an old computer or console use the **SYSTEMS** tab of File → New.
 
 `ASSETS/TEMPLATES/ANIMATION/` holds animation starters - 16x16, 32x32, 64x64 and 128x128 with 8 blank frames, 320x200 with 4 - that open with their frames already set up, so the ANIM menu, the lightbox (`Num 0`) and the frame keys work straight away. On any other picture, `ANIM → Frames → Add Frame` (`Num +`) makes frames 1 and 2; until then the frame commands are greyed out.
 
@@ -273,11 +273,11 @@ From the command line: `DRAW ship.png --export ship.ppm --export-set PLAIN=1 --e
 
 ### QB64 Source Code Export
 
-The signature feature: export your artwork as a self-contained `.bas` program. The file declares a screen, sets pixels in order, and runs as a standalone QB64-PE compile. Open it, hit compile, and your sprite paints itself onto the screen. This is wonderful for:
+The signature feature: **File → EXPORT QB64 PROJECT…** (`Ctrl+Shift+Q`) writes your artwork as a `.bas` program and an `_ASSETS` folder beside it. Each layer becomes a `SUB`: lines, shapes and fills as QB64 statements, text with its font, and any other layer as a PNG the program loads. Open it, hit compile, and your picture paints itself onto the screen. For one file with nothing beside it, use **EXPORT…** (`Alt+Shift+E`) → **QB** → **QB64 PROGRAM**. This is wonderful for:
 
 - BASIC tutorials.
-- Embedding small graphics in QB64-PE programs without shipping image files.
-- Showing how a piece of pixel art was constructed pixel by pixel.
+- Embedding small graphics in QB64-PE programs (**QB64 PROGRAM** needs no image files).
+- Showing how a piece of pixel art was constructed step by step.
 
 <div align="center">
   <img src="images/ch04-symbol-layers.png" alt="Chapter 10 - QB64PE Project Export Source Code" style="max-width: 6.0in; width: 90%; height: auto;" />
@@ -381,12 +381,15 @@ DRAW --sequence frames/run_0001.png --export-anim run.gif   # a numbered PNG seq
 DRAW art.draw --export-recording art-timelapse.apng --recording-fps 8 --recording-scale 2   # the canvas recording (time-lapse)
 DRAW art.draw --export-recording art-timelapse.gif             # ... as an animated GIF (up to 50 fps)
 DRAW art.draw --export-recording art-timelapse.png             # ... as a PNG sequence, one file per frame
+DRAW art.draw --export-recording art-timelapse.mp4 --recording-range 5-40   # ... as a video, only frames 5 to 40
+DRAW lesson.walk --export-walkthrough lesson.mp4 --walkthrough-sound music.ogg   # a walkthrough as a video, with music
+DRAW lesson.walk --option WALK_VIDEO_FADE=2 --export-walkthrough lesson.mp4   # out of black, into black, and at its cuts
 DRAW photo.png --action "Default Actions/Gray Negative" --export out.png   # an Actions palette action first, then the export
 DRAW --action "My Set/Thumbnail" --batch-in shots --batch-out thumbs        # the action on every image in shots/, saved to thumbs/
 DRAW --action "Thumbnail" --batch-in shots --batch-format draw             # ... as .draw files, in shots/batch-out/
 ```
 
-`.gif` and `.bas` mean the frames only with `--export-anim` (with `--export` they are the color cycling formats); `.apng`, `.json` and `.sheet.bas` work with either flag, and `--export walk.png` writes the picture flattened. Each export prints one line - `wrote PATH (summary)` or `FAILED PATH: why` - and the exit status is 1 when any of them failed. `--export-recording` writes the document's canvas recording (History chapter) - `.apng`, `.gif` or a `.png` sequence; `--recording-fps` (default 10) and `--recording-scale` (1, 2, 4 or 8) go with it. `--tag NAME` limits the animated exports to that tag's frames (the sprite sheet still has every frame and lists the tags); a name the document doesn't have fails the run before anything is written. `--sequence` opens the file named with all its numbered siblings (`run_0001.png`, `run_0002.png` ... or `run1.png` ... `run10.png`) as frames, in number order; a file the same as the one before it becomes a held frame (ANIM → Set Up → Import PNG Sequence... does the same from the menu). A document with a soundtrack (ANIM → Soundtrack...) exports its BAS players with the sound copied beside them as `walk-sound.ogg` (named after the `.bas`), and the program plays it in step with the frames; keep the two together. `--action SET/NAME` (or just the action's name) plays an action from the Actions palette (History chapter) on the document before the exports; an action DRAW doesn't have fails the run and lists the ones it does. With `--batch-in DIR` it plays the action on every image in `DIR` instead (PNG, JPG, BMP, GIF, TGA, QOI, HDR, PCX, `.draw`; other files are skipped), saving each under the same name in `--batch-out` (default `DIR/batch-out`) as `--batch-format` (`png` by default, or `draw`, `gif`, `lbm` ... as `--export` takes them). A stop in the action does not wait in a batch.
+`.gif` and `.bas` mean the frames only with `--export-anim` (with `--export` they are the color cycling formats); `.apng`, `.json` and `.sheet.bas` work with either flag, and `--export walk.png` writes the picture flattened. Each export prints one line - `wrote PATH (summary)` or `FAILED PATH: why` - and the exit status is 1 when any of them failed. `--export-recording` writes the document's canvas recording (History chapter) - `.apng`, `.gif`, `.mp4`, `.webm` or a `.png` sequence; `--recording-fps` (default 10), `--recording-scale` (1, 2, 4 or 8) and `--recording-range A-B` go with it. `--export-walkthrough` makes the `.walk` you name into an `.mp4`, `.webm` or `.gif`, with its bubbles, cuts and zooms, as the player's SAVE VIDEO would; `--walkthrough-sound FILE` puts a sound under it, and `--option WALK_VIDEO_SIZE=1` (0 = 720P, 1 = 1080P, 2 = as recorded, 3 = sharp), `WALK_VIDEO_QUALITY=` and `WALK_VIDEO_STILL=` choose the rest. `--tag NAME` limits the animated exports to that tag's frames (the sprite sheet still has every frame and lists the tags); a name the document doesn't have fails the run before anything is written. `--sequence` opens the file named with all its numbered siblings (`run_0001.png`, `run_0002.png` ... or `run1.png` ... `run10.png`) as frames, in number order; a file the same as the one before it becomes a held frame (ANIM → Set Up → Import PNG Sequence... does the same from the menu). A document with a soundtrack (ANIM → Soundtrack...) exports its BAS players with the sound copied beside them as `walk-sound.ogg` (named after the `.bas`), and the program plays it in step with the frames; keep the two together. `--action SET/NAME` (or just the action's name) plays an action from the Actions palette (History chapter) on the document before the exports; an action DRAW doesn't have fails the run and lists the ones it does. With `--batch-in DIR` it plays the action on every image in `DIR` instead (PNG, JPG, BMP, GIF, TGA, QOI, HDR, PCX, `.draw`; other files are skipped), saving each under the same name in `--batch-out` (default `DIR/batch-out`) as `--batch-format` (`png` by default, or `draw`, `gif`, `lbm` ... as `--export` takes them). A stop in the action does not wait in a batch.
 
 These runs open no window, so nothing pops up while you work, and they also run on a server without a display. The exceptions are shader layers and live effects: they need the graphics card, so DRAW shows its window for a moment, and without a display it says so and stops (on a Linux server run those under Xvfb). `DRAW_WINDOW=1` in the environment brings the window back for every run.
 
@@ -539,7 +542,7 @@ The picture becomes **half-block** ANSI: each character shows two pixels, one ab
 
 A DOS file ends with a **SAUCE** record (its size and font). UTF-8 files have none, and every line ends with a color reset. A TEXTMODE layer goes out as UTF-8 the same way: Export As, a name ending in `.utf8ans`.
 
-### Sixel pictures (**File → EXPORT SIXEL…**)
+### Sixel pictures (**File → MORE EXPORTS → EXPORT SIXEL…**)
 
 Sixel is how terminals show real pixels: a DEC VT340 from 1987, and today xterm, foot, WezTerm, Windows Terminal, Konsole and others. `cat picture.six` shows the picture in the terminal.
 
@@ -552,7 +555,7 @@ Sixel is how terminals show real pixels: a DEC VT340 from 1987, and today xterm,
 
 Sixel files (`.six`, `.sixel`) open like any picture (**View → MODEM PREVIEW** then plays them as they came in), also when they sit in the middle of other terminal output. From the command line: `DRAW art.png --export art.six --export-set COLORS=16 --export-set SCALE=2`.
 
-> 💡 **Round-trip tip:** `PER-PIXEL` keeps every pixel but renders ~8× larger in a terminal/viewer; `1:1 8PX` maps 8×16-pixel blocks to one cell, so exported terminal art re-imports at its original size.
+> 💡 **Round-trip tip:** `1PX = 1 CELL` keeps every pixel but renders ~8× larger in a terminal/viewer; `1 CELL = 8PX` maps 8×16-pixel blocks to one cell, so exported terminal art re-imports at its original size.
 
 <div class="page-break"></div>
 
@@ -573,7 +576,7 @@ Sixel files (`.six`, `.sixel`) open like any picture (**View → MODEM PREVIEW**
 
 Under **WHAT IT MAKES** is how many files, the first name, and how many of them are there already and will be written over. **EXTRACT** writes them; then the same button opens the folder. `Esc` stops a long one. Your settings are kept in the `.draw` file.
 
-There is a related command, **Extract From Grid…**, which slices a regular grid (e.g., 16×16 cells) into named PNGs — perfect for tilesets — and **Extract To Layers From Grid…**, which slices a grid into named *layers* in a new project.
+There is a related command, **Extract From Grid…**, which slices a regular grid (e.g., 16×16 cells) into named PNGs — perfect for tilesets — and **Extract To Layers From Grid…**, which adds every cell as a named *layer* to the picture you have open. Both use the grid as it is set now, so set its size first.
 
 <div align="center">
   <img src="images/ch10-extract-images.png" alt="Chapter 10 - Extract Images" style="max-width: 5.0in; width: 80%; height: auto;" />
@@ -587,7 +590,7 @@ There is a related command, **Extract From Grid…**, which slices a regular gri
 
 ## Draw kits: share your brushes, palettes and presets
 
-A kit is one `.zip` with things of yours in it: palettes, brushes, patterns, gradients, fonts, text styles, themes and more. Find both commands in the Command Palette (`?`).
+A kit is one `.zip` with things of yours in it: palettes, brushes, patterns, gradients, fonts, text styles, themes and more. Use **File → INSTALL KIT…** and **File → MORE EXPORTS → EXPORT KIT…**, or the Command Palette (`?`).
 
 - **Export Kit** lists what you have, by kind. Tick a whole kind or open it and tick things; **FIND** narrows the list, and **ALL** / **NONE** then take only what is listed. Give the kit a name, and a picture if you like (**USE CANVAS** takes the one you have open).
 - **Install Kit** opens a kit and lists what is in it before anything is written. Something you already have waits for your choice: **OVERWRITE**, **SKIP** or **KEEP BOTH** (the new one gets a `(2)`). Untick what you do not want.

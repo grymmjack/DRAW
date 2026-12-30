@@ -262,18 +262,7 @@ SUB KEYBOARD_tools (keypress AS STRING)
             PREVIOUS_TOOL% = CURRENT_TOOL%
             CURRENT_TOOL%  = TOOL_TEXT
             TOOLS_reset_all FALSE           ' Reset all tools, preserve marquee selection
-            ' SHIFT+T = Tiny5 font, T = VGA default font (CTRL+T handled separately)
-            IF _KEYDOWN(KEY_LSHIFT&) OR _KEYDOWN(KEY_RSHIFT&) THEN
-                TEXT.USE_CUSTOM  = FALSE
-                TEXT.USE_TINY5   = TRUE
-                TEXT.CHAR_WIDTH  = 5
-                TEXT.LINE_HEIGHT = 6  ' 5px font + 1px gap
-            ELSE
-                TEXT.USE_CUSTOM  = FALSE
-                TEXT.USE_TINY5   = FALSE
-                TEXT.CHAR_WIDTH  = 8
-                TEXT.LINE_HEIGHT = 13 ' 8px font + larger gap for readability
-            END IF
+            ' (T: the font in the Text bar; Shift+T TEXT_use_tiny5, Ctrl+T TEXT_use_own: actions 115 / 116)
             TEXT_reset ' Reset text tool when switching to it
             GUI_NEEDS_REDRAW% = TRUE
         CASE CHR$(27)                      ' ESC key - reset poly line tool, cancel move, cancel layer drag, apply text, or clear selection
@@ -2229,11 +2218,11 @@ SUB KEYBOARD_handle_custom_brush ()
 
     SkipTransformKeys:
     
-    ' / key for resetting brush scale
+    ' / with CLONE in hand: its source at 100% (a custom brush: the binding of 1109, INPUT/INPUT)
     STATIC slashPressed AS INTEGER
-    IF (CUSTOM_BRUSH_is_active% _ORELSE RTCH_cloning%) _ANDALSO INPUT_key%(47) _ANDALSO BINDINGS_key_taken%(47) = 0 THEN ' (not when a keymap gave / to something)
+    IF RTCH_cloning% _ANDALSO INPUT_key%(47) _ANDALSO BINDINGS_key_taken%(47) = 0 THEN ' (not when a keymap gave / to something)
         IF NOT slashPressed% THEN
-            IF RTCH_clone_key%(1109) = 0 THEN CUSTOM_BRUSH_scale_reset
+            IF RTCH_clone_key%(1109) THEN GUI_NEEDS_REDRAW% = TRUE
             slashPressed% = TRUE
         END IF
     ELSE
@@ -2357,6 +2346,41 @@ END FUNCTION
 
 
 ''
+' Is a shape being dragged whose arrow keys change it (KEYBOARD_handle_shape_modifiers)?
+'
+FUNCTION KEYBOARD_shape_armed% ()
+    KEYBOARD_shape_armed% = FALSE
+    SELECT CASE CURRENT_TOOL%
+        CASE TOOL_RECT, TOOL_RECT_FILLED
+            KEYBOARD_shape_armed% = RECT_TOOL.DRAGGING
+        CASE TOOL_ELLIPSE, TOOL_ELLIPSE_FILLED
+            KEYBOARD_shape_armed% = ELLIPSE_TOOL.DRAGGING
+        CASE TOOL_LINE
+            KEYBOARD_shape_armed% = LINE_TOOL.DRAGGING
+        CASE TOOL_SS_POLYGON
+            KEYBOARD_shape_armed% = SS_POLYGON.DRAGGING
+        CASE TOOL_SS_PIE_DONUT
+            KEYBOARD_shape_armed% = SS_PIE_DONUT.DRAGGING
+        CASE TOOL_SS_ROUNDED_RECT
+            KEYBOARD_shape_armed% = SS_RR.DRAGGING
+        CASE TOOL_SS_TAB
+            KEYBOARD_shape_armed% = SS_TAB.DRAGGING
+        CASE TOOL_SS_PILL
+            KEYBOARD_shape_armed% = SS_PILL.DRAGGING
+        CASE TOOL_SS_PACMAN
+            KEYBOARD_shape_armed% = SS_PACMAN.DRAGGING
+        CASE TOOL_SS_3D_CUBE
+            KEYBOARD_shape_armed% = SS_CUBE.DRAGGING
+        CASE TOOL_SS_BEVEL_RECT
+            KEYBOARD_shape_armed% = SS_BEVEL.DRAGGING
+        CASE TOOL_SS_ARROW
+            KEYBOARD_shape_armed% = SS_ARROW.DRAGGING
+        CASE TOOL_SS_3D_TEXT
+            KEYBOARD_shape_armed% = SS_TEXT.DRAGGING
+    END SELECT
+END FUNCTION
+
+''
 ' Handle arrow key modifiers while RECT, ELLIPSE, or LINE tools are actively dragging.
 '
 ' While dragging:
@@ -2367,37 +2391,7 @@ END FUNCTION
 '   LINE:    Right/Left = +/- radial spokes from start point
 '
 SUB KEYBOARD_handle_shape_modifiers ()
-    DIM shapeArmed AS INTEGER
-    shapeArmed% = FALSE
-    SELECT CASE CURRENT_TOOL%
-        CASE TOOL_RECT, TOOL_RECT_FILLED
-            shapeArmed% = RECT_TOOL.DRAGGING
-        CASE TOOL_ELLIPSE, TOOL_ELLIPSE_FILLED
-            shapeArmed% = ELLIPSE_TOOL.DRAGGING
-        CASE TOOL_LINE
-            shapeArmed% = LINE_TOOL.DRAGGING
-        CASE TOOL_SS_POLYGON
-            shapeArmed% = SS_POLYGON.DRAGGING
-        CASE TOOL_SS_PIE_DONUT
-            shapeArmed% = SS_PIE_DONUT.DRAGGING
-        CASE TOOL_SS_ROUNDED_RECT
-            shapeArmed% = SS_RR.DRAGGING
-        CASE TOOL_SS_TAB
-            shapeArmed% = SS_TAB.DRAGGING
-        CASE TOOL_SS_PILL
-            shapeArmed% = SS_PILL.DRAGGING
-        CASE TOOL_SS_PACMAN
-            shapeArmed% = SS_PACMAN.DRAGGING
-        CASE TOOL_SS_3D_CUBE
-            shapeArmed% = SS_CUBE.DRAGGING
-        CASE TOOL_SS_BEVEL_RECT
-            shapeArmed% = SS_BEVEL.DRAGGING
-        CASE TOOL_SS_ARROW
-            shapeArmed% = SS_ARROW.DRAGGING
-        CASE TOOL_SS_3D_TEXT
-            shapeArmed% = SS_TEXT.DRAGGING
-    END SELECT
-    IF NOT shapeArmed% THEN EXIT SUB
+    IF KEYBOARD_shape_armed% = FALSE THEN EXIT SUB
 
     STATIC smRightPressed AS INTEGER, smLeftPressed AS INTEGER
     STATIC smDownPressed  AS INTEGER, smUpPressed   AS INTEGER
@@ -2935,18 +2929,10 @@ SUB KEYBOARD_handle_marquee_keys ()
     moveStep% = 1
     IF MODIFIERS.shift% THEN moveStep% = 10
 
-    IF marqKeyUpNow% AND NOT MARQUEE.KEY_UP_LAST THEN
-        MARQUEE.BOX.y = MARQUEE.BOX.y - moveStep%
-    END IF
-    IF marqKeyDownNow% AND NOT MARQUEE.KEY_DOWN_LAST THEN
-        MARQUEE.BOX.y = MARQUEE.BOX.y + moveStep%
-    END IF
-    IF marqKeyLeftNow% AND NOT MARQUEE.KEY_LEFT_LAST THEN
-        MARQUEE.BOX.x = MARQUEE.BOX.x - moveStep%
-    END IF
-    IF marqKeyRightNow% AND NOT MARQUEE.KEY_RIGHT_LAST THEN
-        MARQUEE.BOX.x = MARQUEE.BOX.x + moveStep%
-    END IF
+    IF marqKeyUpNow% AND NOT MARQUEE.KEY_UP_LAST THEN MARQUEE_nudge_box 0, -moveStep%
+    IF marqKeyDownNow% AND NOT MARQUEE.KEY_DOWN_LAST THEN MARQUEE_nudge_box 0, moveStep%
+    IF marqKeyLeftNow% AND NOT MARQUEE.KEY_LEFT_LAST THEN MARQUEE_nudge_box -moveStep%, 0
+    IF marqKeyRightNow% AND NOT MARQUEE.KEY_RIGHT_LAST THEN MARQUEE_nudge_box moveStep%, 0
 
     MARQUEE.KEY_UP_LAST    = marqKeyUpNow%
     MARQUEE.KEY_DOWN_LAST  = marqKeyDownNow%
@@ -3222,6 +3208,7 @@ FUNCTION KEYBOARD_handle_shift_pan% ()
     ' (KEYBOARD_handle_move_keys / _marquee_keys run later): yield to them
     ' (BUGS.md 2026-11-15 - the pan had shadowed both)
     IF CURRENT_TOOL% = TOOL_MOVE _ORELSE MOVE.ACTIVE _ORELSE SELECTION_has_active% THEN EXIT FUNCTION
+    IF KEYBOARD_shape_armed% THEN EXIT FUNCTION ' (Shift = even sides, the arrows = its sides, slices ...: the view slid away)
     IF CURRENT_TOOL% = TOOL_SLICE _ANDALSO SLC_picked& > 0 THEN EXIT FUNCTION
     IF CURRENT_TOOL% = TOOL_RIP_SELECT _ANDALSO RIPS_picked& > 0 THEN EXIT FUNCTION
     IF CURRENT_TOOL% = TOOL_DIRECT _ANDALSO VECD_any% THEN EXIT FUNCTION ' (Direct Select: nodes and a smart shape's numbers, bigger steps)
@@ -3861,6 +3848,7 @@ SUB KEYBOARD_handle_eraser_hold ()
     IF CURRENT_TOOL% = TOOL_TEXT THEN EXIT SUB
     IF CMD_PALETTE.visible THEN EXIT SUB
     IF TBED_typing% THEN EXIT SUB ' typing into the Customize Toolbars search
+    IF eHeld% = FALSE _ANDALSO MENU_has_keys% THEN EXIT SUB ' an open list: E goes to a row that starts with it
     ' Skip while a line is being dragged — 'e' is reserved for end-cap cycling
     IF LINE_TOOL.DRAGGING THEN EXIT SUB
     ' Skip while dragging a 3D smart shape — 'e' orbits the light source

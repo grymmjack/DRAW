@@ -1,5 +1,8 @@
 # Hot-kernel migration — coverage report
 
+> History: how the first C++ kernels were picked and measured (summer 2026). Most of what stands here as to do is
+> done; line numbers are old. What is in `native/` today: [README.md](README.md).
+
 Candidates for the `-O3` C++ `DECLARE LIBRARY` treatment, ranked by **hotness ×
 inner-math stability**. Hotness = how tight/quadratic the inner loop is and how often it
 runs (including effects that call it downstream). Stability = whether the *inner math* is

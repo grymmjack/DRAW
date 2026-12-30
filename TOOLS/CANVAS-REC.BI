@@ -64,7 +64,15 @@ DIM SHARED CREC_FX(1 TO 1) AS LONG, CREC_FY(1 TO 1) AS LONG
 DIM SHARED CREC_FW(1 TO 1) AS LONG, CREC_FH(1 TO 1) AS LONG
 DIM SHARED CREC_FD(1 TO 1) AS STRING, CREC_LB(1 TO 1) AS STRING
 DIM SHARED CREC_ROOMS AS LONG ' the arrays' size
+DIM SHARED CREC_IN AS LONG, CREC_OUT AS LONG ' the part that is played and exported (the viewer's trim markers): its first and last frame, 0 = the recording's own
 DIM SHARED CREC_GIF_INFO AS STRING ' the last GIF export's colours ("40 colours", "256 colours (adaptive)")
+
+' The video (WLV_ makes it, WLV.src): its pictures come from here
+DIM SHARED CREC_VID_IMG AS LONG, CREC_VID_CK AS LONG ' the picture after frame CREC_VID_F; the checkers under it
+DIM SHARED CREC_VID_F AS LONG, CREC_VID_SC AS INTEGER, CREC_VID_DUP AS INTEGER ' ... times as large, each shown so often
+DIM SHARED CREC_VID_A AS LONG, CREC_VID_B AS LONG
+CONST CREC_VID_MAX = 16384 ' H.264 has no larger picture
+CONST CREC_TRIM_FLAG = 8   ' the trim markers' size (form px)
 
 ' Status bar badge bounds (click = pause / resume); X2 < X1 = none drawn
 DIM SHARED CREC_BADGE_X1 AS INTEGER, CREC_BADGE_X2 AS INTEGER

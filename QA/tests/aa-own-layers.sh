@@ -22,6 +22,8 @@ undo() { park_mouse; key ctrl+z; wait_for 0.8 "undo"; }
 save() { key ctrl+s; wait_real 1.5 "saved"; key Return; wait_for 0.5 "any dialog"; }
 half() { magick "$1" -depth 8 -alpha extract txt:- | awk -F'[(,)]' 'NR > 1 && $3 > 0 && $3 < 255 { n++ } END { print n + 0 }'; } # half see-through pixels
 size() { magick "$1" -alpha extract -format '%[fx:int(mean*w*h+0.5)]' info:; }
+more() { [[ "$1" =~ ^[0-9]+$ ]] && (( $1 > $3 )) && pass "$4: $1" || fail "$4: '$1', wanted more than $3"; }
+layer_id() { python3 -c 'import sys, struct, zlib; b = open(sys.argv[1], "rb").read(); i = b.find(b"drAw") + 4; r = zlib.decompress(b[i + 6:]); k = r.find(b"Layer 1 "); print(struct.unpack("<i", r[k + 74:k + 78])[0])' "$1"; } # the number its lanes are kept under
 near() { (( $1 - $2 < 20 && $2 - $1 < 20 && $1 > 50 )); }
 
 info "--- 1. 3D ---"
@@ -30,7 +32,7 @@ vx_run h $N --option ANTIALIAS=FALSE --export "$VX/h.draw" --export "$VX/h.png"
 vx_run h2 "$VX/h.draw" --option ANTIALIAS=TRUE --export "$VX/h.png"; vx_run s $N --option ANTIALIAS=TRUE --export "$VX/s.png"
 vx_run p $N --option ANTIALIAS=TRUE --option AA_PALETTE_ONLY=TRUE --export "$VX/p.png"
 w "$(half "$VX/h.png")" 0 "made with the button off, opened with it on: hard"
-c "$(half "$VX/s.png")" ">" 60 "a new one with it on: half see-through pixels"
+more "$(half "$VX/s.png")" ">" 60 "a new one with it on: half see-through pixels"
 w "$(half "$VX/p.png")" 0 "PALETTE ONLY: none"
 near "$(size "$VX/h.png")" "$(size "$VX/s.png")" && near "$(size "$VX/h.png")" "$(size "$VX/p.png")" && pass "all as big as each other" || fail "sizes: $(size "$VX/h.png") $(size "$VX/s.png") $(size "$VX/p.png")"
 vx_relaunch "$VX/h.draw"; w "$(aal)" "D0" "the hard one, opened"
@@ -42,18 +44,18 @@ info "--- 2. lanes ---"
 magick -size 96x32 xc:none -fill '#C20000' -draw 'rectangle 8,8 23,23' -draw 'rectangle 40,8 55,23' -draw 'rectangle 72,8 87,23' "PNG32:$VX/pl.png"
 python3 "$PC" put "$VX/pl.png" "$VX/sh.png" drAn "$(python3 -c "import struct;print(struct.pack('<10h',1,32,32,0,0,3,1,12,0,0).hex())")"
 vx_run l0 "$VX/sh.png" --option ANTIALIAS=FALSE --export "$VX/l0.draw"
-lane() { python3 "$PC" put "$VX/l0.draw" "$1" drLL "$(python3 - "$2" <<'PY'
+lane() { python3 "$PC" put "$VX/l0.draw" "$1" drLL "$(python3 - "$2" "$(layer_id "$VX/l0.draw")" <<'PY'
 import struct, sys, zlib
 key = struct.pack('<hfh', 0, 0.0, 0) + struct.pack('<hfh', 2, 60.0, 0)
 b = struct.pack('<ihhh', -1, 1, 5, len(key)) + key + struct.pack('<h', 0) + bytes.fromhex(sys.argv[1])
-r = struct.pack('<hhii', 1, 1, 1, len(b)) + b
+r = struct.pack('<hhii', 1, 1, int(sys.argv[2]), len(b)) + b
 print((struct.pack('<i', len(r)) + zlib.compress(r)).hex())
 PY
 )"; }
 lane "$VX/l.draw" ""; lane "$VX/l1.draw" "0100"
 vx_run e0 "$VX/l.draw" --option ANTIALIAS=TRUE --export "$VX/e0.png"; vx_run e1 "$VX/l1.draw" --option ANTIALIAS=FALSE --export "$VX/e1.png"
-c "$(magick compare -metric AE "$VX/pl.png" "$VX/e0.png" null: 2>&1 | cut -d' ' -f1 | cut -d. -f1)" ">" 20 "the lane turns the drawing"
-w "$(half "$VX/e0.png")" 0 "a file from before: hard with the button on"; c "$(half "$VX/e1.png")" ">" 20 "one that says soft: soft with the button off"
+more "$(magick compare -metric AE "$VX/pl.png" "$VX/e0.png" null: 2>&1 | cut -d' ' -f1 | cut -d. -f1)" ">" 20 "the lane turns the drawing"
+w "$(half "$VX/e0.png")" 0 "a file from before: hard with the button on"; more "$(half "$VX/e1.png")" ">" 20 "one that says soft: soft with the button off"
 vx_relaunch "$VX/l.draw"; w "$(aal)" "L0" "opened"
 vx_cmd "toggle anti-aliasing"; w "$(aal)" "L1" "the button: the lanes too"; screenshot "aa-own-lanes"
 undo; w "$(aal)" "L0" "one Ctrl+Z"; key ctrl+y; wait_for 0.8 "redo"; save

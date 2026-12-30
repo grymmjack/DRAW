@@ -69,7 +69,7 @@ chmod +x "$INSTALL_DIR/DRAW"     2>/dev/null || true
 echo
 echo "Done! DRAW $LATEST_TAG is installed:"
 echo "  Location : $INSTALL_DIR"
-echo "  To run   : open $INSTALL_DIR/DRAW.run   (or double-click in Finder)"
+echo "  To run   : open $INSTALL_DIR/DRAW   (or double-click in Finder)"
 echo
 echo "To update  : run this script again"
 echo "To uninstall: $0 --uninstall"

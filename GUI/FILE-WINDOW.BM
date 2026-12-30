@@ -81,7 +81,10 @@ FUNCTION FLW_full_name$ (bad AS STRING)
         IF INSTR(":*?<>|" + CHR$(34), c) > 0 _ORELSE ASC(c) < 32 THEN bad = "A NAME CAN'T HAVE " + _IIF(ASC(c) < 32, "THAT", c): EXIT FUNCTION
     NEXT i
     IF n = "." _ORELSE n = ".." THEN bad = "IT NEEDS A NAME": EXIT FUNCTION
-    IF FLW.tyN > 0 THEN
+    IF LEN(FLW.fresh) THEN ' (a new one has the first type's ending, whatever is shown)
+        i = FLW_type_of%(n)
+        IF i <> 1 THEN n = LEFT$(n, LEN(n) - _IIF(i > 0, LEN(FLW_ends$(n, CINT(i))), 0)) + EXPL_item$(FLW_TY_EXT(1), 1)
+    ELSEIF FLW.tyN > 0 THEN
         IF FLW_type_of%(n) = 0 THEN n = n + EXPL_item$(FLW_TY_EXT(FLW.ty), 1)
     END IF
     FLW_full_name$ = FD_PLAT_path_join$(d, n)
@@ -179,7 +182,7 @@ FUNCTION FLW_keeps$ (t AS INTEGER)
         CASE ".ans": FLW_keeps$ = "TEXT ART, 16 COLORS"
         CASE ".utf8ans": FLW_keeps$ = "TEXT ART FOR A TERMINAL OF TODAY"
         CASE ".bin": FLW_keeps$ = "TEXT ART: THE CHARACTERS AND COLORS AS THE SCREEN HAS THEM"
-        CASE ".xb": FLW_keeps$ = "TEXT ART WITH ITS FONT AND PALETTE"
+        CASE ".xb", ".xbin": FLW_keeps$ = "TEXT ART WITH ITS FONT AND PALETTE"
         CASE ".asc", ".txt", ".nfo", ".diz": FLW_keeps$ = "ONLY THE CHARACTERS, NO COLORS"
         CASE ".seq", ".petmate": FLW_keeps$ = "PETSCII TEXT ART"
         CASE ".bas": FLW_keeps$ = "A QB64 PROGRAM"
@@ -454,6 +457,11 @@ SUB FLW_picked
     IF FLW.mode = FLW_SAVE _ANDALSO FLW.selN = 1 _ANDALSO UXW.frm > 0 THEN
         e = FD_filtered(e)
         IF FD_entries(e).isDirectory = 0 THEN nm = RTRIM$(FD_entries(e).fileName): UX_use UXW.frm: ARTW_put "NAME", nm: FLW_named nm
+    END IF
+    IF LEN(FLW.fresh) > 0 _ANDALSO LEN(FLW.nm) > 0 _ANDALSO UXW.frm > 0 THEN ' (a file chosen: not a new one)
+        e = FLW_one&
+        IF FLW.selN > 1 THEN e = 0 ELSE IF e >= 0 THEN IF FD_entries(e).isDirectory THEN e = -1
+        IF e >= 0 THEN UX_use UXW.frm: ARTW_put "NAME", "": FLW.nm = ""
     END IF
     FLW.dirty = TRUE: FLW.sig = ""
 END SUB
@@ -1085,11 +1093,12 @@ FUNCTION FLW_html$
     h = h + "<div class='bot'>"
     IF FLW.tyN > 0 THEN h = h + "<div class='row'><span class='nm'>" + _IIF(FLW.mode = FLW_SAVE, "SAVE AS", "SHOW") + "</span><div id='TY'></div></div>"
     IF FLW.mode = FLW_SAVE THEN h = h + "<div class='row'><span class='nm'>NAME</span><input type='text' id='NAME' name='NAME' maxlength='250' status='ITS NAME. A WHOLE PATH IS FINE TOO'></div><div class='row'><span class='nm'>GOES TO</span><span class='to' id='TO'>{TO}</span></div>"
+    IF LEN(FLW.fresh) THEN h = h + "<div class='row'><span class='nm'>NAME</span><input type='text' id='NAME' name='NAME' maxlength='250' placeholder='TYPE ONE TO MAKE " + FLW.fresh + "' status='MAKES " + FLW.fresh + " IN THIS FOLDER. A WHOLE PATH IS FINE TOO'></div>"
     h = h + "</div><div class='say bad' show-if=" + q + "OKAY = '2' or (OKAY = '0' and BAD = '1')" + q + ">{SAY}</div><div class='say good' show-if=" + q + "OKAY = '1'" + q + ">{IIF(HINT <> '', HINT, SAY)}</div><div class='say' show-if=" + q + "OKAY = '0' and BAD = '0'" + q + ">{IIF(HINT <> '', HINT, SAY)}</div>"
-    h = h + "<div class='end' show-if=" + q + "OKAY <> '2'" + q + "><button id='OK' enable-if=" + q + "OKAY = '1'" + q + ">" + EXPL_item$("OPEN|SAVE|USE THIS FOLDER", FLW.mode + 1) + "</button><button id='CANCEL'>CANCEL</button></div>" + _
+    h = h + "<div class='end' show-if=" + q + "OKAY <> '2'" + q + "><button id='OK' enable-if=" + q + "OKAY = '1'" + q + ">" + _IIF(LEN(FLW.fresh) > 0, "{OKW}", EXPL_item$("OPEN|SAVE|USE THIS FOLDER", FLW.mode + 1)) + "</button><button id='CANCEL'>CANCEL</button></div>" + _
         "<div class='end' show-if=" + q + "OKAY = '2'" + q + "><button id='REPLACE'>REPLACE IT</button><button id='KEEP'>CANCEL</button></div>"
-    FOR i = 1 TO 11
-        h = h + "<input type='hidden' name='" + EXPL_item$("HASB|HASF|HASU|PTYPE|PLW|PVW|OKAY|BAD|SAY|TO|HINT", i) + "' value='" + EXPL_item$("0|0|1|0|96|120|0|0||", i) + "'>"
+    FOR i = 1 TO 12
+        h = h + "<input type='hidden' name='" + EXPL_item$("HASB|HASF|HASU|PTYPE|PLW|PVW|OKAY|BAD|SAY|TO|HINT|OKW", i) + "' value='" + EXPL_item$("0|0|1|0|96|120|0|0||||OPEN", i) + "'>"
     NEXT i
     FLW_html$ = h + "</form>"
 END FUNCTION
@@ -1176,8 +1185,18 @@ SUB FLW_state
             IF e >= 0 THEN FLW.say = FLW_path_of$(e)
             IF FLW.selN > 1 THEN FLW.ok = 0: FLW.say = "ONE FOLDER AT A TIME"
         CASE FLW_OPEN
-            FLW.ok = 1
-            IF FLW.selN = 0 THEN
+            FLW.ok = 1: FLW.full = ""
+            IF FLW.selN = 0 _ANDALSO LEN(FLW.nm) > 0 THEN ' (only with FLW.fresh)
+                FLW.full = FLW_full_name$(bad)
+                IF LEN(bad) = 0 THEN IF _DIREXISTS(FLW.full) THEN bad = "THERE IS A FOLDER WITH THIS NAME"
+                IF LEN(bad) THEN
+                    FLW.ok = 0: FLW.say = bad: warn = TRUE
+                ELSEIF _FILEEXISTS(FLW.full) THEN
+                    FLW.say = FD_PLAT_path_filename$(FLW.full) + " IS THERE: ENTER OPENS IT"
+                ELSE
+                    FLW.say = "MAKES " + FD_PLAT_path_filename$(FLW.full) + ", " + FLW.fresh
+                END IF
+            ELSEIF FLW.selN = 0 THEN
                 FLW.ok = 0: FLW.say = "CLICK A FILE. DOUBLE-CLICK OPENS IT"
             ELSEIF FLW.selN > 1 THEN
                 FLW.say = _TOSTR$(FLW.selN) + " FILES"
@@ -1185,6 +1204,7 @@ SUB FLW_state
             ELSEIF e >= 0 THEN
                 FLW.say = _IIF(FD_entries(e).isDirectory, "A FOLDER: OPEN GOES INTO IT", "ENTER OPENS IT")
             END IF
+            IF LEN(FLW.fresh) THEN ARTW_put "OKW", _IIF(LEN(FLW.full) > 0 _ANDALSO _FILEEXISTS(FLW.full) = 0, "MAKE IT", "OPEN")
         CASE FLW_SAVE
             FLW.full = FLW_full_name$(bad)
             FLW.ok = 0: FLW.say = bad: warn = (LEN(FLW.nm) > 0 _ANDALSO LEN(bad) > 0)
@@ -1204,7 +1224,7 @@ END SUB
 ' SAVE: a folder typed as the name is gone to (TRUE).
 FUNCTION FLW_name_dir% ()
     DIM t AS STRING
-    IF FLW.mode <> FLW_SAVE THEN EXIT FUNCTION
+    IF FLW.mode <> FLW_SAVE _ANDALSO (LEN(FLW.fresh) = 0 _ORELSE FLW.selN > 0) THEN EXIT FUNCTION
     t = _TRIM$(FLW.nm)
     IF INSTR(t, "/") = 0 _ANDALSO INSTR(t, "\") = 0 _ANDALSO LEFT$(t, 1) <> "~" THEN EXIT FUNCTION
     t = FD_PLAT_normalize_path$(t): IF FLW_whole%(t) = 0 THEN t = FD_PLAT_path_join$(FLW.cur, t)
@@ -1237,6 +1257,7 @@ SUB FLW_ok (ctx AS DIALOG_CTX)
                 e = FD_filtered(i)
                 IF FD_entries(e).selected _ANDALSO FD_entries(e).isDirectory = 0 _ANDALSO n < FD_MAX_MULTI_RESULTS THEN FD_multiResults(n) = FLW_path_of$(e): n = n + 1: IF n = 1 THEN FLW.result = FLW_path_of$(e)
             NEXT i
+            IF n = 0 _ANDALSO LEN(FLW.full) > 0 THEN n = 1: FLW.result = FLW.full: FD_multiResults(0) = FLW.full ' (a new name)
             IF n = 0 THEN EXIT SUB
             FLW.count = n: t = FLW.cur
         CASE FLW_SAVE
@@ -1768,6 +1789,13 @@ SUB FLW_read_fields
         IF a >= 0 THEN FLW_pick a, 0 ELSE FLW_picked
     END IF
     IF FLW.mode = FLW_SAVE THEN IF UX_get$("NAME") <> FLW.nm THEN FLW_named UX_get$("NAME")
+    IF LEN(FLW.fresh) THEN
+        IF UX_get$("NAME") <> FLW.nm THEN
+            t = UX_get$("NAME"): FLW.sig = ""
+            IF LEN(t) > 0 _ANDALSO FLW.selN > 0 THEN FLW_none: FLW_picked
+            FLW.nm = t
+        END IF
+    END IF
 END SUB
 
 SUB FLW_click (ctx AS DIALOG_CTX, id AS STRING)
@@ -1812,6 +1840,8 @@ FUNCTION FLW_run& (mode AS INTEGER, title AS STRING, startDir AS STRING, filters
     IF DIALOG_DEPTH > 0 THEN under = WALK_screen& ' (the window it is opened from stays under it)
     BROWSER_suspend_for_modal
     FLW = z: FLW.isOpen = TRUE: FLW.mode = mode: FLW.multi = multi: FLW.dirty = TRUE
+    IF mode = FLW_OPEN THEN FLW.fresh = FLW_FRESH
+    FLW_FRESH = ""
     FD_PV_clear: FD_STATE = st
     FD_STATE.imgHandle = -1: FD_STATE.screenShot = -1: FD_STATE.previewImgHandle = -1: FD_STATE.selectedIndex = -1: FD_STATE.hoverIndex = -1: FD_STATE.anchorIndex = -1
     FD_load_config: iconWas = FD_CFG.iconScale

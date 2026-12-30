@@ -5,7 +5,7 @@
 ' KEYBOARD.BM/MOUSE.BM with a declarative table mapping
 ' (event, region, key/button, modifiers, context) -> action_id.
 '
-' See PLANS/REARCHITECTURE.md for full design rationale.
+' See PLANS/_/REARCHITECTURE.md for full design rationale.
 '
 ' Key concepts:
 '   - INPUT_BIND:        one row in the table; describes when an action fires

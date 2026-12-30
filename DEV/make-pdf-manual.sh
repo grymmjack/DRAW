@@ -12,10 +12,10 @@
 #   5. headless Google Chrome / Chromium (manual MD->HTML via markdown-it)
 #
 # Usage:
-#   ./UTILS/make-pdf-manual.sh                 # build to docs/DRAW-Manual.pdf
-#   ./UTILS/make-pdf-manual.sh -o foo.pdf      # custom output
-#   ./UTILS/make-pdf-manual.sh --html-only     # leave the intermediate HTML
-#   ./UTILS/make-pdf-manual.sh --engine chrome # force a specific engine
+#   ./DEV/make-pdf-manual.sh                 # build to docs/DRAW-Manual.pdf
+#   ./DEV/make-pdf-manual.sh -o foo.pdf      # custom output
+#   ./DEV/make-pdf-manual.sh --html-only     # leave the intermediate HTML
+#   ./DEV/make-pdf-manual.sh --engine chrome # force a specific engine
 #
 # Engines: weasyprint | wkhtmltopdf | xelatex | md-to-pdf | chrome
 #
@@ -170,7 +170,7 @@ emit(cover, is_cover=True)
 
 # Sort chapter files by their numeric prefix
 chapters = sorted(
-    (p for p in chap_dir.glob("*.md") if p.name != "SCREENSHOTS.md"),
+    chap_dir.glob("[0-9]*.md"),
     key=lambda p: p.name,
 )
 for ch in chapters:
@@ -198,7 +198,7 @@ ENGINE="$(choose_engine)"
 echo "==> Using engine: $ENGINE"
 
 # ---- Embed fonts as data: URIs ----------------------------------------
-# Read every .woff2 next to UTILS/fonts/fonts.css, base64-encode it, and
+# Read every .woff2 next to DEV/fonts/fonts.css, base64-encode it, and
 # rewrite the url(...) reference so the resulting CSS is self-contained.
 # This is what makes the PDF show in Inter / JetBrains Mono regardless of
 # what fonts are installed on the host or in headless Chrome.
@@ -224,7 +224,7 @@ print(f"    -> embedded {len(re.findall(r'data:font/woff2', out))} fonts")
 PY
 else
     : > "$FONTS_CSS_OUT"
-    echo "    -> no UTILS/fonts/fonts.css, skipping font embedding"
+    echo "    -> no DEV/fonts/fonts.css, skipping font embedding"
 fi
 
 # ---- CSS for HTML/Chrome/weasyprint pipelines --------------------------
@@ -343,7 +343,7 @@ module.exports = {
 };
 JS
         ( cd "$REPO_ROOT" && \
-          npx --yes md-to-pdf --config-file "$CONFIG_JS" "$COMBINED_MD" )
+          npx --yes md-to-pdf --config-file "$CONFIG_JS" "$COMBINED_MD" </dev/null ) # (it reads stdin when that is no terminal)
 
         # Hide the page footer on the cover pages (1-2) by overlaying a
         # small white rectangle. Chrome's footerTemplate renders on every

@@ -1373,7 +1373,7 @@ const playlistTree = [
                             { title: '? — Command Palette' },
                         ]
                     },
-                    { title: 'See CHEATSHEET.md for the complete list' },
+                    { title: 'See SHORTCUTS.md for the complete list' },
                 ]
             },
         ]
@@ -1600,7 +1600,7 @@ const playlistTree = [
         id: 'appendix',
         children: [
             {
-                title: 'All Keyboard Shortcuts (CHEATSHEET.md)',
+                title: 'All Keyboard Shortcuts (SHORTCUTS.md)',
                 children: [
                     {
                         title: 'Tool Keys',

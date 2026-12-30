@@ -91,12 +91,13 @@ H0=$(rf_line HIST | cut -d' ' -f2); rm -f "$SEEN"
 rf_ask "Resize Image with" "60x90"; wait_for 1 "the frames"; rf_idle
 is "$(rf_size)" "480 90" "the sheet: 8 frames of 60x90"
 is "$(rf_ran 60 90)" 1 "the program ran once a frame at 60x90"
-is "$(wc -l < "$SEEN" | tr -d ' ')" 8 "... and only once"
+is "$(grep -c " W=60 H=90 " "$SEEN")" 8 "... and only once" # (a late run of the undo before is 20x30: not counted)
 is "$(rf_line HIST | cut -d' ' -f2)" $(( H0 + 1 )) "one undo step"
 key ctrl+s; wait_for 1.5 "saved"
 P=""; for x in 5,85 55,85 65,85 475,85; do P+="$(vx_px "$RF_DIR/doc/pic.draw" $x) "; done
 is "$P" "003C00FF 003C00FF 003C00FF 003C00FF " "its pictures fill the new cells"
 rm -f "$SEEN"; key ctrl+z; wait_for 0.8 "undo"; rf_idle; is "$(rf_size)" "160 30" "Ctrl+Z: the sheet as it was"
+for i in $(seq 1 40); do [[ "$(rf_ran 20 30)" == 1 ]] && break; sleep 0.25; done # (its run in the background starts a moment after the undo)
 is "$(rf_ran 20 30)" 1 "... and the layer at 20x30 again"
 key ctrl+y; wait_for 0.8 "redo"; rf_idle; is "$(rf_size)" "480 90" "Ctrl+Y: 60x90 again"
 

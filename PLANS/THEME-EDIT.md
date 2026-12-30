@@ -1,5 +1,7 @@
 # THEME EDIT MODE
 
+Status: **phase 1 and parts of phase 2 are built and in main**; phases 3 and 4 are not.
+
 ## IDEA
 
 I would like the ability to hold down ctrl+shift+right click to edit any part of my theme that is present on screen. automatically load into DRAW the source image, let me edit it, then on save, automatically refresh it. 

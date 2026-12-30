@@ -38,6 +38,13 @@ aw_type N_ALPHA 50; [[ "$(gs "$(aw_v SELN)")" == 45:*80:* || "$(gs "$(aw_v SELN)
 aw_type N_ALPHA 100
 aw_click IS_BG; is "$(gs "$(aw_v SELN)" | cut -d: -f3)" 2 "BG: always the background color"
 aw_click IS_OWN; is "$(gs "$(aw_v SELN)" | cut -d: -f3)" 0 "OWN again"
+# a color typed at any speed is taken digit for digit (a half-typed one was written back into the box)
+BAD=""
+for c in b83058 201040 aabbcc 112233 e07010 ffb050; do
+  aw_box COL; click $(( BX + BW * 3 / 4 )) $(( BY + BH / 2 )); wait_for 0.3 "the hex box"; key ctrl+a; type_text "#$c"; key Tab; wait_for 0.6 "typed"; aw_read
+  G="$(gs "$(aw_v SELN)" | cut -d: -f2)"; [[ "${G,,}" == "${c}ff" ]] || BAD="$BAD $c=$G"
+done
+[[ -z "$BAD" ]] && pass "six colors typed into the hex box" || fail "typed colors:$BAD"
 screenshot "gradient-editor-three"
 F="$(gs 1 | cut -d: -f2)"; aw_click FLIP; is "$(gs $(( N0 + 1 )) | cut -d: -f2)" "$F" "FLIP: the first color is the last"
 aw_click EVEN; [[ $N0 -eq 2 ]] && is "$(gs 2 | cut -d: -f1)" 50 "SPACE EVENLY"

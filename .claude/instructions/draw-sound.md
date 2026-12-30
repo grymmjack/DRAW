@@ -47,8 +47,13 @@ SOUND_play_pitched SND_DRAW, 0.8, 1.2, 0.9  ' Randomised pitch between speedMin/
 
 ## Key Config Fields
 
-| Key              | Purpose |
-| ---------------- | ------- |
+| Key | Default | Purpose |
+| --- | --- | --- |
+| `SOUNDS_ENABLED` / `SOUNDS_VOLUME` / `SOUNDS_MUTED` | FALSE / 10 / FALSE | sound effects; volume 0-100 |
+| `MUSIC_ENABLED` / `MUSIC_VOLUME` / `MUSIC_MUTED` | FALSE / 10 / FALSE | music; volume 0-100 |
+| `MUSIC_LOOP` | FALSE | LOOP TRACK: the same track again, not the next |
+
+---------------- | ------- |
 | `SOUNDS_ENABLED` | 0=disabled, 1=enabled |
 | `SOUNDS_VOLUME`  | 0–100 SFX volume (default 35) |
 | `SOUNDS_MUTED`   | 0/1 — mute SFX without disabling |
@@ -63,24 +68,16 @@ SOUND_play_pitched SND_DRAW, 0.8, 1.2, 0.9  ' Randomised pitch between speedMin/
 - `MUSIC_HANDLE` (LONG, shared) — current tracker file handle
 - `MUSIC_CURRENT_FILE$` — filename of playing track; empty when not playing
 - `MUSIC_play_random` — scans `ASSETS/THEMES/DEFAULT/MUSIC/` for `.mod/.xm/.it/.s3m/.rad/.mid/.midi/.rmi`, picks random (avoids repeating last track when 2+ exist)
-- `MUSIC_init` — clears `MUSIC_CURRENT_FILE$`, delegates to `MUSIC_play_random`
-- `MUSIC_tick` — called every frame; triggers `MUSIC_play_random` when track ends (auto-shuffle)
+- `MUSIC_init` — starts a random track only when music is enabled. It used to open one always: a `.mid` then spun up the OPL3 synth, which burned CPU for the whole run without being heard
+- `MUSIC_play_random_ext`, `MUSIC_next_track`, `MUSIC_prev_track`
+- `MUSIC_tick` — called every frame; the next random track when one ends. With more than one DRAW open only the first plays music (`INST.isMusicOwner%`)
 - `MUSIC_stop` — `_SNDSTOP` + `_SNDCLOSE`, clears `MUSIC_CURRENT_FILE$`
 - `SOUND_apply_volume` — applies separate sfx/music volumes to all handles, respects mute flags
 - `RANDOMIZE TIMER` called once at startup before `SOUND_init`
 
 ### MIDI Playback & SoundFont2
 
-DRAW supports MIDI (`.mid`, `.midi`) and RIFF MIDI (`.rmi`) via QB64-PE's built-in `_SNDOPEN`. Before opening a MIDI/RMI track, call `_MIDISOUNDBANK` if `CFG.MIDI_SF2_FILE$` is non-empty:
-
-```qb64
-IF RIGHT$(UCASE$(file$), 4) = ".MID" OR RIGHT$(UCASE$(file$), 5) = ".MIDI" OR RIGHT$(UCASE$(file$), 4) = ".RMI" THEN
-    IF LEN(_TRIM$(CFG.MIDI_SF2_FILE$)) > 0 THEN
-        _MIDISOUNDBANK CFG.MIDI_SF2_FILE$, "sf2"
-    END IF
-END IF
-MUSIC_HANDLE = _SNDOPEN(file$)
-```
+MIDI (`.mid`, `.midi`, `.rmi`) goes through QB64-PE's `_SNDOPEN`. `MUSIC_apply_midi_soundbank` sets `CFG.MIDI_SF2_FILE$` first.
 
 - `_MIDISOUNDBANK` must be called **before** `_SNDOPEN` for the SF2 to take effect
 - If `MIDI_SF2_FILE$` is empty or the file is not found, QB64-PE falls back to built-in OPL3 FM emulation
@@ -96,8 +93,6 @@ NOW: <name> [<EXT>]
 - `<name>` is the filename without extension, truncated to 32 chars
 - `<EXT>` is the uppercase extension without the dot (e.g. `MOD`, `MID`, `RMI`)
 
-AUDIO root menu: parentIdx=10 (rightmost), action IDs 417–426. Item 426 is always disabled (NOW PLAYING label only).
-
 All sound filenames live in `ASSETS/THEMES/DEFAULT/THEME.CFG` (`THEME.SOUND_*_FILE$`). To replace a sound: edit THEME.CFG, no recompile needed.
 
 ---
@@ -110,7 +105,7 @@ All sound filenames live in `ASSETS/THEMES/DEFAULT/THEME.CFG` (`THEME.SOUND_*_FI
 - **Opacity slider**: `SOUND_play SND_SLIDER` on drag release + wheel (layers panel + mouse handler)
 - **Organizer widget**: `SOUND_play SND_ORGANIZER` on left/right/middle-click + wheel
 
-## Seasonal music (2026-12-13)
+## Seasonal music
 
 `CORE/SEASONS` (pure: holiday windows, Easter date, emoji lists, `QA/unit/seasons-unit.bas`)
 + `CORE/SEASONS-MUSIC` (glue, `SEAS_`). Packs in `ASSETS/MUSIC/SEASONS/<HOLIDAY>/<YEAR>/`
@@ -120,6 +115,6 @@ All sound filenames live in `ASSETS/THEMES/DEFAULT/THEME.CFG` (`THEME.SOUND_*_FI
 try `SEAS_play_random%` / `SEAS_prev%` first. The menu bar chip (`SEAS_CHIP_X/W`, laid out in
 `MENUBAR_update_bar_geometry` left of the last root, drawn by `SEAS_chip_draw`, clicked in
 `MENUBAR_handle_click`) shows an emoji from `ASSETS/EMOJI` (`QB64_GJ_LIB/EMOJI`) or the short
-name. Actions 2920-2925 + rows 3100-3169 (2930-2999 until 2026-12-15: it took the code layers' 2940-2947) (`SEAS_command`). AUDIO > SEASONS is one flyout:
+name. Actions 2920-2925 + rows 3100-3169 (`SEAS_command`). AUDIO > SEASONS is one flyout:
 the menus have one flyout level, so the rows are "HOLIDAY YEAR". Dump line `SEAS`;
 DRAW_TODAY=YYYY-MM-DD fakes the date. QA `seasonal-music.sh`.

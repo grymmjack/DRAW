@@ -47,7 +47,7 @@ The two beginner tools you'll meet first are the **Brush** (`B`) for freehand st
 | Brush | ![brush](../../ASSETS/THEMES/DEFAULT/IMAGES/TOOLBOX/brush.png) | `B` | Drag to paint a continuous stroke. |
 | Dot | ![dot](../../ASSETS/THEMES/DEFAULT/IMAGES/TOOLBOX/dot.png) | `D` | Click to stamp one pixel (or one brush footprint). |
 
-**Brush size** runs from 1 to 50 pixels and is adjusted with `[` (smaller) and `]` (larger). The **brush shape** toggles between circle and square with `\`. With AA on both get soft edges; a square one stays crisp where its stroke runs level or upright. To preview the current footprint and color before committing, hold the backtick key (`` ` ``).
+**Brush size** runs from 1 to 101 pixels in odd steps (1, 3, 5, 7 ...) and is adjusted with `[` (smaller) and `]` (larger). The **brush shape** toggles between circle and square with `\`. With AA on both get soft edges; a square one stays crisp where its stroke runs level or upright. An outline round the pointer shows what the brush will cover; the backtick key (`` ` ``) hides it and brings it back.
 
 DRAW follows the universal "left = foreground, right = background" convention. **Left-click paints with the FG color**, **right-click paints with the BG color**. Holding `Shift` while drawing constrains the stroke to a perfectly horizontal or vertical axis. Holding `Shift` and right-clicking draws a **connecting line** from the previous click to the current position — invaluable for stitching together long straight lines without ever touching the Line tool.
 
@@ -61,7 +61,7 @@ The Organizer widget on the left contains **four brush size presets** (1, 3, 5, 
 > 1. `Ctrl+N`, then double-click the **16×16** tile in the NEW IMAGE dialog.
 > 2. Press `D` for the Dot tool, set size to 1 with `[`.
 > 3. Sketch out the silhouette of a simple character.
-> 4. Switch to `B` (Brush), increase to size 2, and fill the larger regions.
+> 4. Switch to `B` (Brush), increase to size 3, and fill the larger regions.
 > 5. Save as `.draw` so you can come back later.
 
 ![Dot Brush Preview](images/ch02-brush-preview.png)
@@ -215,9 +215,9 @@ When freehand stops being precise enough you reach for the geometric trio. All t
 The shared modifier vocabulary across all three:
 
 - **Shift** — constrain (line: H/V; rect: square; ellipse: circle).
-- **Ctrl** — perfect aspect (forces square / circle even after you start dragging).
-- **Ctrl+Shift while drawing the rect or ellipse** — anchor from the *center* instead of the corner.
-- **Ctrl+Shift while drawing a line** — angle snap to 15°/30°/45°/90° increments.
+- **Ctrl while drawing the rect or ellipse** — anchor from the *center* instead of the corner. Press it after you start dragging: `Ctrl`+click moves the symmetry center.
+- **Ctrl+Shift while drawing the rect or ellipse** — both: a perfect square / circle around its center.
+- **Ctrl+Shift while drawing a line** — angle snap, in steps of 45° unless you pick 15°, 30°, 90° or PIXEL under SNAP in Tool Options.
 
 <div class="page-break"></div>
 
@@ -236,13 +236,13 @@ The shared modifier vocabulary across all three:
 
 > 🎯 **Goal:** Draw complex shapes and fill regions.
 
-The **Polygon** tool comes in two flavours: outlined (`P`) and filled (`Shift+P`). Each click adds a vertex to the in-progress polygon; press `Enter` to close and commit. As with the line tool, **Ctrl+Shift** snaps the segment angle.
+The **Polygon** tool comes in two flavours: outlined (`P`) and filled (`Shift+P`). Each click adds a corner. Close it by clicking the first corner again; the filled one also closes with `Enter`. As with the line tool, **Ctrl+Shift** snaps the segment angle.
 
 The **Flood Fill** tool (`F`, ![fill](../../ASSETS/THEMES/DEFAULT/IMAGES/TOOLBOX/fill.png)) pours the FG color into every pixel contiguous with the click point that shares its starting color. By default it samples only the active layer; hold `Shift` to sample from the **merged visible composite** (useful when you have outlines and fills on separate layers).
 
 DRAW's flood fill is unusual in two ways:
 
-1. It supports **custom brushes as a tiled fill** — if you have a brush captured (Chapter 9), the fill is rendered as a seamless tiling of that brush rather than a flat color.
+1. It supports **custom brushes as a tiled fill** — with a captured brush in hand (Chapter 9) **STYLE** on Tool Options is on **BRUSH**, and the fill is tiled with that brush (with **SAMPLE** on **LAYER** and symmetry off; otherwise it is the flat color). With **Fill Adjust** (`F8`) on you can move, scale and turn the tiles before `Enter` keeps them.
 2. It also honours the **paint mode** — set Pattern or Gradient mode (Chapter 9) and your fill becomes a dithered gradient or tiled pattern instead of a solid color.
 
 **STYLE** on the Fill tool's Tool Options bar switches from **SOLID** to **BANDS**: a gradient in flat bands, the look of hand-shaded pixel art. Press inside the area to fill and drag to where the gradient should end; a click lays it across the whole area. The left button starts from the FG colour, the right from the BG, and a transparent colour fades out. `Shift` keeps the drag level or upright, `Ctrl+Shift` snaps its angle as for lines, and `Esc` cancels it.
@@ -274,7 +274,7 @@ With the toolbox's **AA** button on, tiles that are turned or scaled get soft ed
 
 > 🎯 **Goal:** Use spray-can effects and clean up mistakes.
 
-The **Spray** tool (`K`, ![spray](../../ASSETS/THEMES/DEFAULT/IMAGES/TOOLBOX/spray.png)) emits randomized dots within a circular nozzle. The nozzle radius **doubles for every brush-size step**, and density scales with radius — small brush = pinpoint mist, large brush = thick coverage. Spray respects custom brushes too: every "drop" stamps the brush instead of a single pixel, which is wonderful for foliage, dust, and confetti.
+The **Spray** tool (`K`, ![spray](../../ASSETS/THEMES/DEFAULT/IMAGES/TOOLBOX/spray.png)) emits randomized dots within a circular nozzle. The nozzle radius is about **twice the brush size**, and density scales with radius — small brush = pinpoint mist, large brush = thick coverage. Spray respects custom brushes too: every "drop" stamps the brush instead of a single pixel, which is wonderful for foliage, dust, and confetti.
 
 The **Eraser** (`E`, ![eraser](../../ASSETS/THEMES/DEFAULT/IMAGES/TOOLBOX/eraser.png)) paints fully transparent pixels — it does not paint with the BG color, it removes alpha. Two non-obvious tricks make it indispensable:
 
@@ -285,7 +285,7 @@ The eraser uses your current brush size, shape, and even custom-brush stamp. The
 
 **Any tool erases with a transparent color.** Click the status bar's **X** chip (left-click = FG, right-click = BG), and the brush, dot, spray, line, rectangle, ellipse, polygon, bezier, smart shapes, fill, text and custom brush all erase instead of painting, in gradient and pattern paint modes too. While you drag, the shape shows the transparency checkerboard where it will erase, and a custom brush's cursor shows its footprint as the checkerboard.
 
-> 💡 **Tip:** Combine the eraser with a layer's **Opacity Lock** (Chapter 4) to clean up overpaint while preserving the layer's silhouette.
+> 💡 **Tip:** Combine the eraser with a layer's **Alpha Lock** (Chapter 4) to clean up overpaint while preserving the layer's silhouette.
 
 ---
 
@@ -293,7 +293,7 @@ The eraser uses your current brush size, shape, and even custom-brush stamp. The
 
 > 🎯 **Goal:** Fix a photo or a painting by hand: copy over it, take spots out, lighten, darken, sharpen, blur.
 
-Eight brushes in the toolbox (also **Tools → RETOUCH** and the command palette). They work on picture layers.
+Eight brushes, in **Tools → RETOUCH** and the command palette. The **Default** and the **Photoshop** workspace have their buttons at the bottom of the toolbox; **CUSTOMIZE TOOLBARS** puts them in any other. They work on picture layers.
 
 | Tool | Left button | Right button |
 |---|---|---|
@@ -337,7 +337,7 @@ In Tool Options:
 - **RANGE** (DODGE, BURN): all, or mostly the SHADOWS, MIDTONES or HIGHLIGHTS.
 - **READS** (CLONE, HEAL): this layer, or the picture as you see it. Painting on an empty layer with **ALL LAYERS** leaves the original as it is.
 
-A selection and the layer's opacity lock hold the strokes in.
+A selection and the layer's alpha lock hold the strokes in.
 
 A toolbox you arranged yourself does not get new buttons on its own: add them with **View → Customize Toolbars**.
 
@@ -349,7 +349,7 @@ A toolbox you arranged yourself does not get new buttons on its own: add them wi
 
 ### Smart Shapes Tool Group
 
-The **Smart Shapes** tool group is accessed from the toolbar. **Long-press or right-click** the Smart Shapes button to open a flyout menu and pick a sub-tool. Each shape has live drag-time arrow-key tweaks and unique modifiers.
+The **Smart Shapes** tool group is accessed from the toolbar or with `S` (press it twice quickly for the next shape). **Long-press or right-click** the Smart Shapes button to open a flyout menu and pick a sub-tool. Each shape has live drag-time arrow-key tweaks and unique modifiers.
 
 **Tip:** While dragging any Smart Shape, hold SPACE to move the entire shape with the mouse instead of resizing it. Release SPACE to resume resizing from the new anchor. Grid snap is honored.
 
@@ -421,7 +421,7 @@ Draws a regular polygon. While dragging, use:
 - **Left arrow**: Rotate left
 - **Right arrow**: Rotate right
 - **Mouse wheel up**: Rotate up
-- **Mouse wheel down**: Decrease Z-depth (angle)
+- **Mouse wheel down**: Rotate down
 
 #### Bevel Rect
 > Rectangle with beveled (angled) edges. Bevel and border size adjustable. Can switch between inner/outer bevel.
@@ -432,32 +432,34 @@ Draws a regular polygon. While dragging, use:
 - **Right arrow**: Increase border size
 - **I**: Switch to inner bevel
 - **O**: Switch to outer bevel
-- **Mouse wheel up**: Increase Z-depth (angle)
-- **Mouse wheel down**: Decrease Z-depth (angle)
+- **Mouse wheel up**: Increase bevel size
+- **Mouse wheel down**: Decrease bevel size
 
 #### Arrow
-> Arrow with adjustable stem and head. Head can be made concave/curved.
+> Arrow with an adjustable stem and head.
 
 - **Up arrow**: Make stem fatter
 - **Down arrow**: Make stem skinnier
 - **Left arrow**: Make arrow head shorter
 - **Right arrow**: Make arrow head longer
-- **Mouse wheel up**: Increase head concavity
-- **Mouse wheel down**: Decrease head concavity
+- **Mouse wheel**: Make the head wider or narrower (50 to 200 %)
 
 ---
 
 - **Right-click drag** — solid mode (BG color fill, FG color wireframe)
 
-- Dice type: `4`/`6`/`8`/`0`/`1`/`2` for D4/D6/D8/D10/D12/D20
+- Dice type: `4`/`6`/`8`/`0`/`1`/`2`/`3` for D4/D6/D8/D10/D12/D20/D30
 
 ### Bezier Curve Tool (`Q`)
 
-- `Escape` — cancel
+- **Click** — a corner point; **click and drag** — a smooth point with handles
+- `` ` `` — show or hide the handles
+- `Backspace` — take back the last point
+- `Enter` — draw the curve; `Escape` — cancel
 
 ### Line Tool — End Caps
 
-While dragging the Line tool, press `s` / `e` to cycle the start / end cap shape (none → arrow → diamond → circle → square → ...). End caps render in the same FG color as the line.
+While dragging the Line tool, press `s` / `e` to cycle the start / end cap shape (none → arrow → cube → dot). End caps render in the same FG color as the line.
 ---
 
 ➡️ Next: [Chapter 3 — Color & Palette Mastery](03-color-palette.md)
