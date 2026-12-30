@@ -75,4 +75,5 @@ def sound(d, at, path):
     t = {k: at(v) for k, v in d.snd.items()}; end = at(time.time() + 9999); f = os.path.join(TUNES, '{}.wav').format
     parts = [(t['slow'], f(SLOW), 0, t['fast'] - t['slow'] + .15, '0.9', .05, .15),
              (t['fast'], f(FAST), 0, min(131, end - t['fast']), f"if(lt(t,{t['up1']:.2f}),0.4,if(lt(t,{t['up2']:.2f}),0.6,0.85))", .05, 3)]
+    if end - t['fast'] > 133: parts.append((t['fast'] + 130, f(SLOW), 0, end - t['fast'] - 130, '0.85', 1, 3))  # (the tune is over before the last card is)
     return mix(parts + [(at(a), f'{FX}/{n}.wav', 0, 1.2, '0.6', 0, .05) for a, n in d.fx], path)

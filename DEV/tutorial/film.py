@@ -55,6 +55,7 @@ class Film:
         self.fasts = []    # wall time from, to, speed
         self.zooms = []    # wall time from, to, how near, the middle
         self.rnd = random.Random(4)
+        self.grab = None
 
     # ----- what DRAW says about itself -----
     def state(self, key):
@@ -162,7 +163,10 @@ class Film:
         return self._mid(tuple(map(int, self.state('PALNAME')[:4])), fx=.3)
 
     def type(self, text, gap=90):
-        subprocess.run(['xdotool', 'type', '--delay', str(gap), '--', text], env=self.env, check=True); time.sleep(.3)
+        self.tell('quiet'); subprocess.run(['xdotool', 'type', '--delay', str(gap), '--', text], env=self.env, check=True); time.sleep(.3); self.tell('loud')
+
+    def tell(self, line):  # (a film with GRAB: a line for the grabber)
+        if self.grab: self.grab.stdin.write(line + '\n'); self.grab.stdin.flush()
 
     def run(self, command):
         """The command palette: ?, its name, Enter."""
@@ -236,6 +240,44 @@ class Film:
             return self._mid(self._line('.modal', f'ROW {want}')[1:5], .3)
         return self._mid(tuple(map(int, self.state('PVW')[1:5])), fx, fy)
 
+    def crec(self, name, fx=.5):
+        """CANVAS RECORDING's window: FIRST PLAY LAST FPS 1X .. 8X, SEEK (fx along it), IN OUT (its markers; fx = a frame: where it belongs), LOOP TIMES FOREVER, APNG GIF PNGS VIDEO START CLOSE, PIC."""
+        v = self._line('.crecv', 'CRECV'); v = [int(float(q)) for q in v]; x0, y0, _, bw, b2, by, b2y = v[:7]; tr = v[-8:]; low = ('APNG', 'GIF', 'PNGS', 'VIDEO', 'START', 'CLOSE')
+        if name in low: x, y = 8 + (b2 + 4) * low.index(name) + b2 / 2, b2y + 10
+        elif name in ('FIRST', 'PLAY', 'LAST', 'FPS'): x, y = 8 + (bw + 4) * ('FIRST', 'PLAY', 'LAST', 'FPS').index(name) + bw * (.3 if name == 'FPS' else .5), by + 10
+        elif name in ('1X', '2X', '4X', '8X'): x, y = 8 + (bw + 4) * 4 + bw * (('1X', '2X', '4X', '8X').index(name) + .5) / 4, by + 10
+        elif name == 'SEEK': x, y = tr[6] + (tr[7] - tr[6]) * fx, tr[0] + 17
+        elif name in ('IN', 'OUT'): x, y = (tr[1] + 2 if name == 'IN' else tr[2] - 2), tr[0] + 3
+        elif name == 'FRAME': x, y = tr[6] + (tr[7] - tr[6]) * (fx - 1) / max(1, int(self.state('CREC')[2]) - 1), tr[0] + 3
+        elif name in ('LOOP', 'TIMES', 'FOREVER'): x, y = {'LOOP': 14, 'TIMES': v[22] + v[23] / 2, 'FOREVER': v[24] + v[25] / 2}[name], v[15] + 8
+        else: x, y = b2 * 3, v[8] + v[10] * fx
+        return round((x0 + x) * self.k), round((y0 + y) * self.k)
+
+    def newest(self):
+        """The first file in OPEN's list (a throwaway profile has only the ones that were just made)."""
+        return self.file(next(l.rstrip('\n').split(' ', 6)[6].strip() for l in open(self.dump + '.flw', encoding='latin-1') if l.startswith('FLWI ') and '.walk' in l))
+
+    def tline(self, row, sec):
+        """The time line of the walkthrough player: row TIME KEYS MOUSE BUBBLES PAUSES CUTS ZOOM at a second of what plays."""
+        w = self._line('.artw', 'ARTWX'); n = float(' '.join(w).split('|')[0].split()[2]); b = [int(v) for v in self._line('.artw', 'ARTWC LANES')[1:5]]
+        return round((b[0] + 46 + sec * 1000 * (b[2] - 50) / n) * self.k), round((b[1] + 'TIME KEYS MOUSE BUBBLES PAUSES CUTS ZOOM'.split().index(row) * 11 + 6) * self.k)
+
+    def witem(self, kind, nth=1):
+        """What is on it: kind bubble pause cut fast zoom -> its second, how long it shows, and three places on the screen: what it points at (a zoom: its middle), its corner, the middle of it in the time line."""
+        q = ' '.join(self._line('.artw', 'ARTWX')).split('|', 3)[3].split('~'); gx, gy, gs = map(int, q[0].split()[2:5]); b = [int(v) for v in self._line('.artw', 'ARTWC SHOWN')[1:5]]
+        i = [v.split(' ', 9) for v in q[1:] if v.split()[0] == str('bubble pause cut fast zoom'.split().index(kind) + 1)][nth - 1]; v = list(map(int, i[1:9]))
+        at = lambda x, y: (round((b[0] + (gx + x * gs / 1000) / self.k) * self.k), round((b[1] + (gy + y * gs / 1000) / self.k) * self.k))
+        return v[2] / 1000, v[3] / 1000, at(v[4], v[5]), at(v[6], v[7]), self.tline('BUBBLES PAUSES CUTS CUTS ZOOM'.split()['bubble pause cut fast zoom'.split().index(kind)], (v[2] + v[3] / 2) / 1000)
+
+    def walk(self, name):
+        """While DRAW records a walkthrough (a film with GRAB): REC, BUBBLE, PAUSE, STOP in the status bar."""
+        w = self.state('WALK'); a, b = {'REC': (int(w[14]) - 40, int(w[14]) - 8), 'BUBBLE': (w[14], w[15]), 'PAUSE': (w[6], w[7]), 'STOP': (w[8], w[9])}[name]
+        return round((int(a) + int(b)) / 2 * self.k), int(w[10]) * self.k
+
+    def badge(self):
+        """REC in the status bar."""
+        c = self.state('CREC'); return round((int(c[6]) + int(c[7])) / 2 * self.k), round((int(c[8]) + int(c[9])) / 2 * self.k)
+
     def redbox(self):
         """The middle of the red box in the Preview: the part that the canvas shows."""
         a = list(map(int, self.state('PVVB')[1:5])); return round((a[0] + a[2]) / 2 * self.k), round((a[1] + a[3]) / 2 * self.k)
@@ -296,8 +338,8 @@ class Film:
             if p[:2] == ['HISTPB', str(n)]: x, y, w = map(int, p[2:5]); return self._surf(HISTORY, x + w / 2, y + 5)
         raise SystemExit(f'film: no History button {n}')
 
-    def menu(self, *names):
-        """menu('view', 'PANELS', 'HISTORY'): opens it, goes over the rows (the start of their names), clicks the last."""
+    def menu(self, *names, point=False):
+        """menu('view', 'PANELS', 'HISTORY'): opens it, goes over the rows (the start of their names), clicks the last (point = only goes there)."""
         for l in open(self.dump, encoding='latin-1'):
             p = l.split()
             if p and p[0] == 'MROOT' and p[1] == names[0]: self.click((round((int(p[2]) + int(p[3]) / 2) * self.k), 6 * self.k)); break
@@ -318,13 +360,15 @@ class Film:
                 self.move((at[0], 720)); self.wheel(at[1] < 720, 1, .12); time.sleep(.12)  # (a menu longer than the screen)
             if not at: print(''.join(l for l in open(self.dump, encoding='latin-1') if l[:4] == 'MROW')); raise SystemExit(f'film: no {n} in the menu {names[0]}')
             if row: self.move((at[0], row[1]))  # (sideways into the second menu first: a slanted way over the rows closes it)
+            elif names[0] == 'ai': self.move((at[0] - 24 * self.k, at[1]))  # (its name is narrow: straight down, or ANIM opens on the way)
             self.move(at)
             for t in range(24):  # (until this row is the lit one: a flyout passed on the way may still be the open one)
                 if self._lit(level, n): break
                 time.sleep(.1)
                 if t in (9, 17): self.move((at[0] + 40, at[1])) if not row else (self.move(row), time.sleep(.5), self.move((at[0], row[1])), self.move(at))
-            if level == len(names) - 2: self.click(at)
+            if level == len(names) - 2 and not point: self.click(at)
             row = at
+        if point: return
         time.sleep(.4)
         if len(names) > 1:  # (a row with a box switches and the menu stays)
             for _ in range(10):  # (first some time: Esc after the menu has closed by itself would end what it began)
@@ -628,7 +672,7 @@ class Film:
 
     def _window(self):
         """True while one of the windows of win() is open."""
-        for ext in ('.fxw', '.artw', '.palimg', '.export', '.clw', '.cvw', '.kit', '.sauce', '.codefx'):
+        for ext in ('.fxw', '.artw', '.palimg', '.export', '.clw', '.cvw', '.kit', '.sauce', '.codefx', '.ai'):
             try: r = open(self.dump + ext, encoding='latin-1').readline().split()
             except OSError: continue
             if len(r) > 2 and r[2 if ext == '.artw' else 1] != '0': return True
@@ -637,7 +681,7 @@ class Film:
     def win(self, name, fx=.5, fy=.5, of=None):
         """A control of an open window by its name in the window's dump (OK, TO, ROW0, DITHER ...): effect windows, EXPORT,
         LOAD FROM LOSPEC, CREATE FROM IMAGE, the color window, RESIZE IMAGE WITH CONTENT, BLEND LAST EFFECT."""
-        for ext, key in (('.fxw', 'FXWB'), ('.artw', 'ARTWC'), ('.palimg', 'PFIB'), ('.export', 'EXPDB'), ('.clw', 'CLWB'), ('.cvw', 'CVWB'), ('.kit', 'KITB'), ('.sauce', 'SAUCEC'), ('.trace', 'CFXB'), ('.codefx', 'CFXB'), ('.expl', 'EXPLC'), ('.legal', 'SLC'), ('.ctl', 'CTLB')):
+        for ext, key in (('.fxw', 'FXWB'), ('.artw', 'ARTWC'), ('.palimg', 'PFIB'), ('.export', 'EXPDB'), ('.clw', 'CLWB'), ('.cvw', 'CVWB'), ('.kit', 'KITB'), ('.sauce', 'SAUCEC'), ('.trace', 'CFXB'), ('.codefx', 'CFXB'), ('.expl', 'EXPLC'), ('.legal', 'SLC'), ('.ctl', 'CTLB'), ('.ai', 'AIWB')):
             if of and ext != of: continue  # (the color window over another one)
             try: rows = [l.split() for l in open(self.dump + ext, encoding='latin-1')]
             except OSError: continue
@@ -886,7 +930,7 @@ class Film:
         """A picture alone, full screen, for secs; its frames play from the first one. How it got there is cut out."""
         with self.cut():
             self.key('Escape', 2, .4); time.sleep(.3)  # (a player or a preview that is still open)
-            self.open(path); self.key('KP_Decimal'); time.sleep(.6); self.key('h'); self.key('Home'); time.sleep(.5); self.key('space', gap=.1)
+            self.open(path); self.key('KP_Decimal'); time.sleep(.6); self.key('h'); self.key('Home'); time.sleep(.5); self.key('space', gap=.1); self.tell('alone')
         self.state('ANIMFS'); time.sleep(secs)
 
     def card(self, heading, items, last=4):
@@ -1066,6 +1110,7 @@ class Film:
     def key(self, combo, times=1, gap=.28):
         """key('ctrl+z'), key(']', 5)"""
         parts = combo.split('+') if len(combo) > 1 else [combo]
+        if combo == 'Escape' and self.grab: self.tell('back')
         for _ in range(times):
             for m in parts[:-1]: self._key('keydown', m); time.sleep(.07)
             self._key('keydown', parts[-1]); time.sleep(.1); self._key('keyup', parts[-1])
@@ -1202,6 +1247,17 @@ def look_sheet(d, path):
     sheet.save(path); print('film: rehearsed,', path)
 
 
+def grabber(home, env, d):
+    """GRAB = True in an episode: grab.cpp records the screen instead of DRAW, for a film about DRAW's own recorder (or where its
+    REC PAUSE STOP would lie over what is clicked). What it cannot know: the names of the commands beside the keys."""
+    made = os.path.join(os.path.expanduser('~'), '.cache/draw-tutorial-grab'); src = os.path.join(ROOT, 'DEV/tutorial/grab.cpp'); os.makedirs(home + '/grab')
+    if not os.path.exists(made) or os.path.getmtime(made) < max(os.path.getmtime(src), os.path.getmtime(os.path.join(ROOT, 'native/walk_rec.h'))):
+        subprocess.run(['g++', '-std=c++17', '-O2', '-pthread', '-o', made, src, '-lX11', '-lXext', '-lXfixes', '-lXtst', '-lz'], check=True, stderr=subprocess.DEVNULL)
+    g = subprocess.Popen([made, home + '/grab/film.walk', str(d.k), str(int(d.state('SCR')[0]) * d.k), str(H)], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    if g.stdout.readline().strip() != 'ready': raise SystemExit('film: the grabber did not start')
+    g.stdin.write('C 348 36 1692 1311\n'); g.stdin.flush(); return g  # (between the panels, as DRAW notes it in its DEFAULT workspace)
+
+
 def main():
     if len(sys.argv) < 2: sys.exit(__doc__)
     spec = importlib.util.spec_from_file_location('episode', sys.argv[1]); ep = importlib.util.module_from_spec(spec); spec.loader.exec_module(ep)
@@ -1211,7 +1267,10 @@ def main():
     env = {k: v for k, v in os.environ.items() if k in ('PATH', 'LANG', 'LD_LIBRARY_PATH')}
     r, w = os.pipe()
     env.update(HOME=home, XDG_CONFIG_HOME=home + '/.config', XDG_DATA_HOME=home + '/.local/share', XDG_CACHE_HOME=home + '/.cache', DRAW_NO_SPLASH='1', DRAW_TODAY='03-03-2026', PULSE_SERVER='unix:/nonexistent', PIPEWIRE_REMOTE='/nonexistent', ALSA_CONFIG_PATH='/dev/null')  # (no holiday's icon in the menu bar)
-    opts = sum((['--option', f'{k}={v}'] for k, v in {**OPTIONS, **getattr(ep, 'OPTIONS', {})}.items()), [])
+    first = getattr(ep, 'first', None) or (runpy.run_path(os.environ['FILM_FIRST'])['first'] if os.environ.get('FILM_FIRST') else None)
+    if first: first(home)  # (files that DRAW reads only when it starts)
+    grab = getattr(ep, 'GRAB', False) or os.environ.get('FILM_GRAB')
+    opts = sum((['--option', f'{k}={v}'] for k, v in {**({} if grab else OPTIONS), **getattr(ep, 'OPTIONS', {})}.items()), [])
     try:
         running.append(subprocess.Popen(['Xvfb', '-displayfd', str(w), '-screen', '0', f'{W}x{H}x24'], pass_fds=[w], env=env, stderr=subprocess.DEVNULL)); os.close(w)
         env['DISPLAY'] = ':' + os.read(r, 20).decode().strip()
@@ -1232,7 +1291,9 @@ def main():
         cards = {k: os.path.join(home, k, k + '.png') for k in ('learn', 'next') if hasattr(ep, k.upper())}
         for p in cards.values(): os.makedirs(os.path.dirname(p))
         secs = {k: card(p, k, ep.TITLE, getattr(ep, k.upper()), ep.ART, ep.COLORS) for k, p in cards.items()}
-        d.key('ctrl+alt+w'); time.sleep(.8); d.key('Return'); time.sleep(.8)
+        if grab:
+            d.grab = grabber(home, env, d); running.append(d.grab)
+        else: d.key('ctrl+alt+w'); time.sleep(.8); d.key('Return'); time.sleep(.8)
         if 'learn' in cards: d.show(cards['learn'], secs['learn']); d.cuts[0] = (d.cuts[0][0] - 60, d.cuts[0][1])  # (from the very start)
         with d.cut():
             if 'learn' in cards: d.key('Escape'); time.sleep(.5)
@@ -1247,8 +1308,10 @@ def main():
         end = time.time()
         if os.environ.get('FILM_LOOK'): subprocess.run(['scrot', '-o', home + '/end.png'], env=env)
         if 'next' in cards: d.key('Escape'); time.sleep(.5)
-        d.key('ctrl+alt+w'); time.sleep(1.5); d.cuts.append((end, end + 600))
-        walks = os.path.join(home, '.local/share/DRAW/WALKTHROUGHS'); size = -1
+        if d.grab: d.grab.stdin.close(); d.grab.wait(120)
+        else: d.key('ctrl+alt+w')
+        time.sleep(1.5); d.cuts.append((end, end + 600))
+        walks = home + '/grab' if d.grab else os.path.join(home, '.local/share/DRAW/WALKTHROUGHS'); size = -1
         for _ in range(60):  # (a slow machine writes it for a while: until its size stays)
             got = [f for f in os.listdir(walks) if f.endswith('.walk')] if os.path.isdir(walks) else []
             old, size = size, sum(os.path.getsize(os.path.join(walks, f)) for f in got)
@@ -1265,7 +1328,7 @@ def main():
         elif REHEARSE: shutil.rmtree(home, ignore_errors=True)
     at = bubbles_into(walk, d)
     env.pop('DISPLAY'); t = time.time(); sound = ep.sound(d, at, os.path.join(home, 'sound.wav')) if hasattr(ep, 'sound') else getattr(ep, 'SOUND', '')  # (sound(): it makes one that fits the film, see mix())
-    p = subprocess.run([draw, walk, '--option', 'WALK_VIDEO_SIZE=2', '--option', 'WALK_VIDEO_STILL=0', '--option', 'WALK_VIDEO_FADE=2', '--export-walkthrough', os.path.join(out, ep.TITLE + '.mp4'),
+    p = subprocess.run([draw, walk, '--option', 'WALK_VIDEO_SIZE=2', '--option', 'WALK_VIDEO_STILL=0', '--option', 'WALK_VIDEO_FADE=2', *(['--option', f'WALK_PLACE={ep.KEYS_AT}'] if hasattr(ep, 'KEYS_AT') else []), '--export-walkthrough', os.path.join(out, ep.TITLE + '.mp4'),
                         *(['--walkthrough-sound', os.path.join(ROOT, sound)] if sound else [])], cwd=ROOT, env=env, capture_output=True, text=True)
     print((p.stdout + p.stderr).strip()); print(f'film: the video took {time.time() - t:.0f} s')
     if not os.environ.get('FILM_KEEP'): shutil.rmtree(home, ignore_errors=True)

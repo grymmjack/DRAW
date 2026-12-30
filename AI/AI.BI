@@ -76,7 +76,15 @@ TYPE AI_LAYER_OBJ
     modelName AS STRING * 64 ' Reported by the tool, informational
     genW      AS INTEGER     ' Requested generation size
     genH      AS INTEGER
+    placed    AS INTEGER     ' TRUE = the fields below are known (this session only: not in the .draw)
+    genX      AS INTEGER     ' Where its picture was put
+    genY      AS INTEGER
+    boxX      AS INTEGER     ' ... and what is not see-through of it, to notice a layer that was moved
+    boxY      AS INTEGER
+    boxW      AS INTEGER
+    boxH      AS INTEGER
 END TYPE
+DIM SHARED AI_SIZE_W AS INTEGER, AI_SIZE_H AS INTEGER ' {sw} {sh} while a command is made: the SIZE asked for (0 = the selection's)
 
 ' The single in-flight generation job. One at a time: a second request while
 ' one is running is refused rather than queued.

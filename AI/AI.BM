@@ -724,6 +724,7 @@ FUNCTION AI_LAYER_alloc% ()
     AI_LAYER_DATA(slot%).modelName = ""
     AI_LAYER_DATA(slot%).genW      = 0
     AI_LAYER_DATA(slot%).genH      = 0
+    AI_LAYER_DATA(slot%).placed    = FALSE
     AI_LAYER_CMD(slot%) = "": AI_LAYER_MADE(slot%) = ""
     AI_LAYER_alloc%                = slot%
 END FUNCTION
@@ -758,6 +759,34 @@ SUB AI_LAYER_made_by (slot AS INTEGER)
     k = LAYERS(slot).aiDataIdx%: IF k < 1 _ORELSE k > AI_LAYER_POOL_SIZE THEN EXIT SUB
     AI_LAYER_CMD(k) = AI_JOB_CMD
     AI_LAYER_MADE(k) = MID$(DATE$, 7, 4) + "-" + LEFT$(DATE$, 2) + "-" + MID$(DATE$, 4, 2) + " " + LEFT$(TIME$, 5)
+END SUB
+
+''
+' Notes where the picture of an AI layer was put (AI_JOB_finish).
+SUB AI_LAYER_placed (slot AS INTEGER, x AS INTEGER, y AS INTEGER)
+    DIM k AS INTEGER, bx AS INTEGER, by AS INTEGER, bw AS INTEGER, bh AS INTEGER
+    IF slot < 1 _ORELSE slot > MAX_LAYERS THEN EXIT SUB
+    IF LAYERS(slot).layerType% <> LAYER_TYPE_AI THEN EXIT SUB
+    k = LAYERS(slot).aiDataIdx%: IF k < 1 _ORELSE k > AI_LAYER_POOL_SIZE THEN EXIT SUB
+    IF ANIM_CV_bounds%(slot, 0, 0, SCRN.canvasW&, SCRN.canvasH&, bx, by, bw, bh) = 0 THEN bw = 0: bh = 0
+    AI_LAYER_DATA(k).placed = TRUE: AI_LAYER_DATA(k).genX = x: AI_LAYER_DATA(k).genY = y
+    AI_LAYER_DATA(k).boxX = bx: AI_LAYER_DATA(k).boxY = by: AI_LAYER_DATA(k).boxW = bw: AI_LAYER_DATA(k).boxH = bh
+END SUB
+
+''
+' Where an AI layer's next picture (w x h) goes: where the last one was, and along with it if the layer was
+' moved. Of an opened .draw that is not known: the middle of what is on the layer.
+SUB AI_LAYER_place (slot AS INTEGER, w AS INTEGER, h AS INTEGER, x AS INTEGER, y AS INTEGER)
+    DIM k AS INTEGER, bx AS INTEGER, by AS INTEGER, bw AS INTEGER, bh AS INTEGER, some AS INTEGER
+    x = 0: y = 0
+    k = LAYERS(slot).aiDataIdx%: IF k < 1 _ORELSE k > AI_LAYER_POOL_SIZE THEN EXIT SUB
+    some = ANIM_CV_bounds%(slot, 0, 0, SCRN.canvasW&, SCRN.canvasH&, bx, by, bw, bh)
+    IF AI_LAYER_DATA(k).placed THEN
+        x = AI_LAYER_DATA(k).genX: y = AI_LAYER_DATA(k).genY
+        IF some _ANDALSO bw = AI_LAYER_DATA(k).boxW _ANDALSO bh = AI_LAYER_DATA(k).boxH THEN x = x + bx - AI_LAYER_DATA(k).boxX: y = y + by - AI_LAYER_DATA(k).boxY
+    ELSEIF some THEN
+        x = bx + (bw - w) \ 2: y = by + (bh - h) \ 2
+    END IF
 END SUB
 
 ''
@@ -952,6 +981,7 @@ FUNCTION DRAW_InfoParser$ (tmpl AS STRING)
         selW% = SCRN.canvasW&
         selH% = SCRN.canvasH&
     END IF
+    IF AI_SIZE_W > 0 _ANDALSO AI_SIZE_H > 0 THEN selW% = AI_SIZE_W: selH% = AI_SIZE_H ' (what SIZE says)
     AI_apply_dim s$, "sw", selW%
     AI_apply_dim s$, "sh", selH%
     ' --- Brush / grid ---

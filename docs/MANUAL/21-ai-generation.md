@@ -138,7 +138,9 @@ full prompt, with the engine, model, style and seed beneath.
 Right-click an AI layer for:
 
 - **Edit Prompt...** — change the stored prompt without regenerating
-- **Regenerate** — re-run it, pre-filled with the prompt and seed it was made with
+- **Regenerate** — re-run it, pre-filled with the prompt, the seed, the size and the
+  place it was made with. The new picture replaces what is on the layer (`Ctrl+Z`
+  brings it back)
 
 The prompt, style, tool, seed and size are **saved in the `.draw` file**, so a
 layer can be regenerated — or reproduced exactly — after reloading a project.
@@ -183,6 +185,9 @@ one to see what it is and **its value now**; click it to put it where you were t
 | Colour | `{pal}` `{numpal}` `{fg}` `{bg}` `{pmode}` |
 | Context | `{tool}` `{px}` `{py}` `{font}` `{fsize}` `{fontfile}` |
 | Steering | `{limg}` `{dimg}` `{bimg}` `{mask}` |
+
+`{sw}` and `{sh}` are the numbers in **SIZE**, which begins as the selection's size (or
+the canvas's, with nothing selected).
 
 Three rules apply to every macro:
 

@@ -3,6 +3,7 @@ import os
 from PIL import Image
 TITLE = '11.10 - Your drawing as code'
 TOP = (380, 100)
+KEYS_AT = 0  # (top left: at the bottom they would lie over the code)
 LEARN = ['Open the inspector', 'Draw and read along', 'A row and its shape', 'Save it as a program', 'Look into other layers']
 NEXT = ['Your art as a QB64 program', 'Undo and the history', 'Code layers, a first look']
 COLORS = dict(k='#1e1e28', b='#3c5fa5', g='#50b45a', y='#ffd250', r='#eb3c3c', w='#dcdce6', o='#be7832')
