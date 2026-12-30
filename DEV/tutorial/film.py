@@ -436,7 +436,10 @@ class Film:
         """A key on frame f of a lane (double-click), its value typed, an item of its menu (EASE_IN ...)."""
         at = self.xlane(name, lane, f); L = str(self.LANES.get(lane, lane)); have = lambda: any(p[1] == self._slot(name) and p[2] == L and any(q.split(':')[0] == str(f - 1) for q in p[7:]) for p in self._lines('ANIMXSLN'))
         if not have(): self.double_click(at); time.sleep(.6)
-        if v is not None: self.double_click(at); time.sleep(.7); self.key('ctrl+a'); self.type(str(v), 120); time.sleep(.3); self.key('Return'); time.sleep(.6)
+        said = lambda: any(p[1] == self._slot(name) and p[2] == L and any(q.split(':')[:2] == [str(f - 1), str(v)] for q in p[7:]) for p in self._lines('ANIMXSLN'))
+        for _ in range(2 if v is not None else 0):  # (a busy machine can lose the double-click: once more, if the number is not there)
+            if _ and said(): break
+            self.double_click(at); time.sleep(.7); self.key('ctrl+a'); self.type(str(v), 120); time.sleep(.3); self.key('Return'); time.sleep(.6)
         if menu: self.right_click(at); time.sleep(.6); self.click(self.xitem(menu)); time.sleep(.6)
 
     def pane(self, x, y, k=0):
@@ -552,7 +555,7 @@ class Film:
     def win(self, name, fx=.5, fy=.5, of=None):
         """A control of an open window by its name in the window's dump (OK, TO, ROW0, DITHER ...): effect windows, EXPORT,
         LOAD FROM LOSPEC, CREATE FROM IMAGE, the color window, RESIZE IMAGE WITH CONTENT, BLEND LAST EFFECT."""
-        for ext, key in (('.fxw', 'FXWB'), ('.artw', 'ARTWC'), ('.palimg', 'PFIB'), ('.export', 'EXPDB'), ('.clw', 'CLWB'), ('.cvw', 'CVWB'), ('.kit', 'KITB'), ('.sauce', 'SAUCEC')):
+        for ext, key in (('.fxw', 'FXWB'), ('.artw', 'ARTWC'), ('.palimg', 'PFIB'), ('.export', 'EXPDB'), ('.clw', 'CLWB'), ('.cvw', 'CVWB'), ('.kit', 'KITB'), ('.sauce', 'SAUCEC'), ('.trace', 'CFXB')):
             if of and ext != of: continue  # (the color window over another one)
             try: rows = [l.split() for l in open(self.dump + ext, encoding='latin-1')]
             except OSError: continue
@@ -819,6 +822,36 @@ class Film:
         self._button(button, False); time.sleep(.2)
         if carry: self._key('keyup', 'space')
         for k in reversed(holding): self._key('keyup', k); time.sleep(.1)
+
+    # ----- vector layers (the dump VECO / VECN / VECNH / VECNC: objects from 1, nodes from 1) -----
+    def objects(self):
+        """[(number, kind, (x1, y1, x2, y2) in canvas pixels, selected)]"""
+        return [(int(l[1]), l[3], tuple(map(float, l[6:10])), l[5] != '0') for l in self._lines('VECO')]
+
+    def vsel(self):
+        """The box of the selected object, in canvas pixels."""
+        time.sleep(.3); return next(o[2] for o in self.objects() if o[3])
+
+    def node(self, o, n, h=0):
+        """A node of object o in view; h = its handle 1 or 2, 'ring' = the ring inside its corner."""
+        for l in self._lines('VECNC' if h == 'ring' else 'VECNH' if h else 'VECN'):
+            if l[1:3] == [str(o), str(n)] and (h in (0, 'ring') or l[3] == str(h)): i = 4 if h and h != 'ring' else 3; return round(float(l[i]) * self.k), round(float(l[i + 1]) * self.k)
+        raise SystemExit(f'film: no node {o} {n} {h}')
+
+    def value(self, name): return next((l.split('=', 1)[1].strip() for l in open(self.dump, encoding='latin-1') if l.startswith(f'LPPV {name}=')), '')
+
+    def spin(self, name, want, most=24):
+        """The wheel over a control of LAYER PROPERTIES until it says want: a dropdown (down the list, then up), or a number."""
+        self.move(self.props(name)); time.sleep(.4)
+        try: num = float(want)
+        except ValueError: num = None
+        up = num is not None and float(self.value(name) or 0) < num
+        for go in (up, not up):
+            for _ in range(most):
+                if self.value(name) == str(want): return
+                was = self.value(name); self.wheel(go, 1, .1); time.sleep(.3)
+                if self.value(name) == was: break
+        if self.value(name) != str(want): raise SystemExit(f'film: {name} is {self.value(name)}, not {want}')
 
     def alt_drag(self, a, b, secs=1.2, key='alt'):
         """A drag in which Alt goes down on the way (a vector object: a copy; Alt before it would pick the one underneath)."""

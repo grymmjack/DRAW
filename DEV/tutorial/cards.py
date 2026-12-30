@@ -31,9 +31,11 @@ def card(path, kind, title, items, art, colors, first=2.2, each=.75, last=3.5, h
     for y in range(4, H, 8):
         for x in range(4, W, 8): d.point((x, y), DOT)
     for i, c in enumerate(STRIP): d.rectangle((i * W // len(STRIP), H - 12, (i + 1) * W // len(STRIP) - 1, H - 1), '#' + c)
-    d.text((40, 30), 'DRAW TUTORIALS' + (f'   EPISODE {int(number) if number.isdigit() else number}' if number else ''), SOFT, font(8))  # (2.01: the second playlist's first)
+    d.text((40, 30 if len(name) <= 35 else 24), 'DRAW TUTORIALS' + (f'   EPISODE {int(number) if number.isdigit() else number}' if number else ''), SOFT, font(8))  # (2.01: the second playlist's first)
     big = 24 if len(name) <= 23 else 16
-    d.text((40, 48), name, INK, font(big)); d.rectangle((40, 84, W - 41, 85), LILAC)
+    rows = [name] if len(name) <= 35 else wrap(name, 35)  # (a long one on two lines)
+    for j, r in enumerate(rows): d.text((40, 48 if len(rows) == 1 else 42 + j * 20), r, INK, font(big))
+    d.rectangle((40, 84, W - 41, 85), LILAC)
     d.text((40, 106), heading or ('What you will learn' if learn else "What's next"), LILAC, font(16))
     px = [(x, y, colors[c]) for want in colors for y, row in enumerate(art) for x, c in enumerate(row) if c == want]
     k = 9; ax, ay = W - 48 - 16 * k, 146

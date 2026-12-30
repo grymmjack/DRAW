@@ -31,7 +31,8 @@ def tag(d, a, b, n): d.click(d.xcell('#', a)); d.hold('shift'); d.click(d.xcell(
 def before(d):
     d.episode('7.02')['before'](d); d.key('KP_Insert'); d.wait(.6)
     if d.state('ANIMXS')[1] == '0': d.key('KP_Up'); d.wait(.6)
-    tag(d, 1, 6, 'WALK'); tag(d, 7, 12, 'JUMP'); d.click(d.xcell('#', 1)); d.wait(.4); d.move((2000, 1150))
+    tag(d, 1, 6, 'WALK'); tag(d, 7, 12, 'JUMP'); d.click(d.xcell('#', 1)); d.wait(.4)
+    at = os.path.join(d.home, 'robot'); os.makedirs(at, exist_ok=True); d.key('ctrl+shift+s'); d.save_as(os.path.join(at, 'robot.draw')); d.wait(1); d.move((2000, 1150))
 
 
 def film(d):
@@ -43,7 +44,7 @@ def film(d):
     d.say('Then ==ANIMATED GIF==, and a name.', box=TOP, tail=False); export('ANIMATED GIF', 'robot.gif'); d.hush()
     d.show(os.path.join(out, 'robot.gif'), 5)
     d.hush()
-    with d.cut(): d.key('Escape'); d.wait(.6); before(d)
+    with d.cut(): d.key('Escape'); d.wait(.6); d.open(os.path.join(d.home, 'robot', 'robot.draw')); d.wait(1.2)
     d.say('Only the jump? A click on its tag, and export again. The GIF has just these *six* frames.', at=x('TAGS', 9), box=SIDE); d.click(x('TAGS', 9)); d.wait(.6); export('ANIMATED GIF', 'jump.gif')
     d.say('A GIF has 256 colors, and a pixel is there or not. ==ANIMATED PNG== has all colors, and glass and smoke stay soft.', box=SIDE, tail=False); export('ANIMATED PNG', 'jump.png')
     d.say('For a game: ==SPRITE SHEET + FRAME DATA==. One picture with all the frames, and a .json that says where each one is.', box=SIDE, tail=False); export('SPRITE SHEET', 'jump-sheet.png')
