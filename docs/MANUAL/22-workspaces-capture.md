@@ -342,6 +342,8 @@ bars show, in any order:
 | **DIVIDER − / +** | The space a divider takes on this panel, 0-16 px. **AUTO** (the start) is the theme's size on a bar; in the toolbox a divider then only starts a new row |
 | **SHOW DIVIDERS** | Draw a line in each divider's space. A bar docked in a top or bottom row then also breaks at its dividers: each group gets its own icon columns with a line between them (off, the row bar is one even grid) |
 | **SHOW GAPS** | Draw a dotted outline round each empty cell (gap), so you can see where they are. In a top or bottom row a bar's gaps then take a cell too (off, they are left out there) |
+| **PICTURES 1X - 8X** | How large the pictures in the two lists are. The buttons on the screen keep their size, and DRAW remembers your choice |
+| **SIMULATED VIEW** | Off: the two lists show just the pictures. On: each button looks as it does on the screen now, with a frame round what is on and dim when it cannot be used. It changes only these lists |
 | **UNDO** | Take back the last change; press it again to have it back |
 | **RESET** | Put the panel's default buttons back |
 | **DONE** | Close the window (changes are already saved) |

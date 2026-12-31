@@ -11,6 +11,7 @@
 '                                              + DIVIDER  + GAP
 '   COLUMNS [1|2|3|4 ...]
 '   DIVIDER [-] n [+]   [x] SHOW DIVIDERS   [x] SHOW GAPS
+'   PICTURES [1X] .. [8X]   [ ] SIMULATED VIEW
 '   SAVES TO <workspace>        [ UNDO ] [ RESET ] [ DONE ]
 '
 ' Everything but the two lists is a UX form (TBED_html$, in the panel's image under its title
@@ -42,7 +43,8 @@ CONST TBED_CTL_AVAIL   = 6  ' the Available list
 CONST TBED_CTL_LIST    = 7  ' the panel's list
 
 CONST TBED_MID_W  = 60  ' the buttons between the lists
-CONST TBED_FORM_H = 176 ' the form's height without the lists' rows
+CONST TBED_ZOOM_MAX = 8 ' PICTURES 1X .. 8X
+CONST TBED_FORM_H = 200 ' the form's height without the lists' rows
 
 ' The Available list: rows of tools / commands under category headers
 CONST TBED_AV_MAX    = 700
@@ -112,6 +114,7 @@ TYPE TBED_OBJ
     lastClickR  AS INTEGER
 
     ' layout (native px, TBED_layout; the lists' from the form's boxes, TBED_boxes)
+    zoom        AS INTEGER ' the pictures in the lists, times their size (TBED_zoom_apply)
     rowH        AS INTEGER ' list row height
     rows        AS INTEGER ' visible list rows
     yList       AS INTEGER ' top of both lists' rows

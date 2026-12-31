@@ -32,10 +32,30 @@ END SUB
 ' The window's size: about the Settings dialog's, less in a narrow work area.
 SUB TBED_layout ()
     FPANEL_ensure
-    TBED.rowH = _MAX(18, FPANEL.fontH% + 4) ' a 16px icon / 18x16 text tile and a pixel above and below
     TBED_fit_dims TBED.fitW, TBED.fitR
     TBED.panelW = 2 * TBED.fitW + TBED_MID_W + 12 + 16
-    TBED.panelH = FPANEL.titleH% + TBED_FORM_H + TBED.fitR * TBED.rowH
+    TBED.panelH = FPANEL.titleH% + TBED_FORM_H + TBED.fitR * TBED_row_h%(1)
+    TBED_zoom_apply
+END SUB
+
+
+''
+' A list row's height with the pictures z times their size: a 16px icon / 18x16 text tile and a pixel above and below.
+FUNCTION TBED_row_h% (z AS INTEGER)
+    TBED_row_h% = _MAX(16 * z + 2, FPANEL.fontH% + 4)
+END FUNCTION
+
+
+''
+' The PICTURES size (CFG.TOOLBARS_ZOOM), as large as the lists have room for; what was on top stays there.
+SUB TBED_zoom_apply ()
+    DIM z AS INTEGER, room AS INTEGER
+    z = _MAX(1, _MIN(TBED_ZOOM_MAX, CFG.TOOLBARS_ZOOM%))
+    room = TBED.listH: IF room <= 0 THEN room = TBED.fitR * TBED_row_h%(1)
+    DO WHILE z > 1 _ANDALSO TBED_row_h%(z) > room: z = z - 1: LOOP
+    IF (z > 2) <> (TBED.zoom > 2) THEN TBED.avDirty = TRUE ' (with or without the headings)
+    TBED.zoom = z: TBED.rowH = TBED_row_h%(z)
+    TBED.rows = _MAX(1, room \ TBED.rowH)
 END SUB
 
 
@@ -270,6 +290,7 @@ END FUNCTION
 ' An entry's picture in an 18x16 cell at (x, y) on the current _DEST.
 SUB TBED_draw_icon (kind AS INTEGER, id AS INTEGER, x AS INTEGER, y AS INTEGER)
     DIM img AS LONG
+    TB_PLAIN = (CFG.TOOLBARS_SIMULATED% = 0)
     SELECT CASE kind
         CASE BL_TOOL
             BL_draw_tool_button id, x + 1, y
@@ -289,6 +310,7 @@ SUB TBED_draw_icon (kind AS INTEGER, id AS INTEGER, x AS INTEGER, y AS INTEGER)
         CASE BL_GAP
             LINE (x + 2, y + 1)-(x + 15, y + 14), THEME.TOOLBAR_EDITOR_gap~&, B , &HAAAA
     END SELECT
+    TB_PLAIN = FALSE
 END SUB
 
 
@@ -377,6 +399,13 @@ SUB TBED_av_build ()
         END IF
     NEXT i
     IF TBED.avN = hdr + 1 THEN TBED.avN = hdr
+    IF TBED.zoom > 2 THEN ' (large pictures: no room for the headings, a heading is as high as a row)
+        j = 0
+        FOR i = 0 TO TBED.avN - 1
+            IF TBED_AV_KIND(i) <> TBED_AV_HEADER THEN TBED_AV_KIND(j) = TBED_AV_KIND(i): TBED_AV_ID(j) = TBED_AV_ID(i): j = j + 1
+        NEXT i
+        TBED.avN = j
+    END IF
     TBED.avDirty = FALSE
     TBED.sig = TBED_list_sig&
     IF TBED.avSel >= TBED.avN THEN TBED.avSel = -1
@@ -457,6 +486,9 @@ FUNCTION TBED_html$ ()
     h = h + ARTW_seg_row$("COLS", "COLUMNS", t, t, "HOW MANY BUTTONS SIDE BY SIDE", "", "")
     h = h + ARTW_row$("DIVIDER", "<div class='st'>" + TBED_btn$("DIVDN", "-", "", "LESS ROOM FOR A DIVIDER") + "<span class='v'>{DIVSIZE}</span>" + TBED_btn$("DIVUP", "+", "", "MORE ROOM FOR A DIVIDER") + "</div>" + _
         ARTW_check$("SHOWDIV", "SHOW DIVIDERS", "A LINE WHERE A DIVIDER IS", "") + ARTW_check$("SHOWGAP", "SHOW GAPS", "A DOTTED BOX WHERE A GAP IS", ""), "", "")
+    t = "": v = "": FOR i = 1 TO TBED_ZOOM_MAX: v = v + _IIF(i > 1, "|", "") + _TOSTR$(i): t = t + _IIF(i > 1, "|", "") + _TOSTR$(i) + "X": NEXT i
+    h = h + ARTW_row$("PICTURES", ARTW_seg$("ZOOM", v, t, "HOW LARGE THE PICTURES IN THESE LISTS ARE. THE BUTTONS ON THE SCREEN KEEP THEIR SIZE", "") + _
+        "<span title='ON: THE LISTS SHOW EACH BUTTON AS IT LOOKS ON THE SCREEN NOW, WITH A FRAME ROUND WHAT IS ON AND DIM WHEN IT CANNOT BE USED. OFF: JUST THE PICTURES, EASIER TO SEE'>" + ARTW_check$("SIMVIEW", "SIMULATED VIEW", "ON: FRAMED WHEN IN USE, DIM WHEN NOT AVAILABLE. OFF: JUST THE PICTURES", "") + "</span>", "", "")
     h = h + "<div class='say'>{IIF(HINT <> '', HINT, REST)}</div><div class='end'>" + TBED_btn$("UNDO", "UNDO", "CANUNDO", "THE LAST CHANGE BACK; AGAIN: THE CHANGE AGAIN") + TBED_btn$("RESET", "RESET", "", "THE BUTTONS THIS PANEL COMES WITH") + TBED_btn$("DONE", "DONE", "", "CLOSES THIS. EVERY CHANGE IS SAVED ALREADY") + "</div>"
     TBED_html$ = h + TDFB_hidden$("CAP|DIVSIZE|HINT|REST|CANADD|HASSEL|CANUP|CANDN|CANUNDO") + "</form>"
 END FUNCTION
@@ -494,7 +526,7 @@ SUB TBED_form_ready ()
     ARTW_put "TAB", _TOSTR$(TBED.tabNo): ARTW_put "COLS", _TOSTR$(TBED_cols%(TBED.tabNo))
     ARTW_put "CAP", "ON THE " + TBED_panel_name$(TBED.tabNo) + " (" + _TOSTR$(n) + ")"
     ARTW_put "DIVSIZE", _IIF(BL_div_size%(TBED.tabNo) < 0, "AUTO", _TOSTR$(BL_div_size%(TBED.tabNo)))
-    ARTW_put "SHOWDIV", _IIF(BL_SHOWDIV(TBED.tabNo) <> 0, "-1", "0"): ARTW_put "SHOWGAP", _IIF(BL_SHOWGAP(TBED.tabNo) <> 0, "-1", "0")
+    ARTW_put "SHOWDIV", _IIF(BL_SHOWDIV(TBED.tabNo) <> 0, "-1", "0"): ARTW_put "SHOWGAP", _IIF(BL_SHOWGAP(TBED.tabNo) <> 0, "-1", "0"): ARTW_put "SIMVIEW", _IIF(CFG.TOOLBARS_SIMULATED%, "-1", "0"): ARTW_put "ZOOM", _TOSTR$(_MAX(1, TBED.zoom))
     ARTW_put "CANADD", _IIF(TBED_av_selected%, "1", "0"): ARTW_put "HASSEL", _IIF(s, "1", "0")
     ARTW_put "CANUP", _IIF(s _ANDALSO TBED.lsSel > 0, "1", "0"): ARTW_put "CANDN", _IIF(s _ANDALSO TBED.lsSel < n - 1, "1", "0")
     ARTW_put "CANUNDO", _IIF(TBED.canUndo <> 0 _ANDALSO TBED.undoWs = WS_ACTIVE_ID, "1", "0")
@@ -504,14 +536,14 @@ SUB TBED_form_ready ()
     ' the lists' boxes
     TBED.avX = UX_box&("AV", 0): TBED.lsX = UX_box&("LS", 0): TBED.listW = _MAX(40, UX_box&("AV", 2))
     TBED.yList = UX_box&("AV", 1) + FPANEL.titleH% + 1: TBED.listH = UX_box&("AV", 3) - 2
-    TBED.rows = _MAX(1, TBED.listH \ TBED.rowH)
+    TBED_zoom_apply
     TBED_out
 END SUB
 
 ''
 ' What was clicked or typed in the form.
 SUB TBED_events ()
-    DIM hit AS STRING, h AS STRING, t AS INTEGER, c AS INTEGER, sd AS INTEGER, sg AS INTEGER, f AS STRING, i AS INTEGER
+    DIM hit AS STRING, h AS STRING, t AS INTEGER, c AS INTEGER, sd AS INTEGER, sg AS INTEGER, sv AS INTEGER, z AS INTEGER, k AS INTEGER, kd AS INTEGER, id AS INTEGER, f AS STRING, i AS INTEGER
     IF TBED.frm <= 0 THEN EXIT SUB
     TBED_in
     DO WHILE UX_poll%
@@ -519,7 +551,7 @@ SUB TBED_events ()
         UX_use TBED.frm
     LOOP
     TBED.searchFocus = UX_typing%
-    t = VAL(UX_get$("TAB")): c = VAL(UX_get$("COLS")): sd = ARTW_on%("SHOWDIV"): sg = ARTW_on%("SHOWGAP"): f = UX_get$("FIND")
+    t = VAL(UX_get$("TAB")): c = VAL(UX_get$("COLS")): sd = ARTW_on%("SHOWDIV"): sg = ARTW_on%("SHOWGAP"): sv = ARTW_on%("SIMVIEW"): z = VAL(UX_get$("ZOOM")): f = UX_get$("FIND")
     TBED_out
     IF f <> TBED_SEARCH THEN
         TBED_SEARCH = f: TBED.avTop = 0: TBED.avSel = -1: TBED_av_build
@@ -534,6 +566,23 @@ SUB TBED_events ()
     IF c > 0 _ANDALSO c <> TBED_cols%(TBED.tabNo) THEN TBED_op_cols c - TBED_cols%(TBED.tabNo): EXIT SUB
     IF (sd <> 0) <> (BL_SHOWDIV(TBED.tabNo) <> 0) THEN TBED_op_show TRUE: EXIT SUB
     IF (sg <> 0) <> (BL_SHOWGAP(TBED.tabNo) <> 0) THEN TBED_op_show FALSE: EXIT SUB
+    IF (sv <> 0) <> (CFG.TOOLBARS_SIMULATED% <> 0) THEN CFG.TOOLBARS_SIMULATED% = (sv <> 0): CONFIG_save: TBED_redraw: EXIT SUB
+    IF z > 0 _ANDALSO z <> TBED.zoom THEN
+        CFG.TOOLBARS_ZOOM% = z: CONFIG_save
+        k = _IIF(TBED.avSel >= 0, TBED.avSel, TBED.avTop) ' the marked one, else the top one stays in view
+        DO WHILE k < TBED.avN - 1 _ANDALSO TBED_AV_KIND(k) = TBED_AV_HEADER: k = k + 1: LOOP
+        kd = TBED_AV_KIND(k): id = TBED_AV_ID(k)
+        TBED_zoom_apply: TBED_av_build
+        FOR i = 0 TO TBED.avN - 1
+            IF TBED_AV_KIND(i) = kd _ANDALSO TBED_AV_ID(i) = id THEN
+                IF TBED.avSel >= 0 THEN TBED.avSel = i
+                TBED.avTop = i: EXIT FOR
+            END IF
+        NEXT i
+        TBED_scroll_clamp
+        IF TBED.lsSel >= 0 THEN TBED_show_row 2, TBED.lsSel
+        TBED_redraw: EXIT SUB
+    END IF
     SELECT CASE hit
         CASE "ADD": TBED_op_add TBED.avSel, -1
         CASE "REMOVE": TBED_op_remove
@@ -573,7 +622,8 @@ END FUNCTION
 ''
 ' One list row at native (x, y): selection / hover fill, icon, name, hotkey.
 SUB TBED_draw_row (x AS INTEGER, y AS INTEGER, kind AS INTEGER, id AS INTEGER, sel AS INTEGER, hov AS INTEGER, dimmed AS INTEGER)
-    DIM w AS INTEGER, hk AS STRING, hkW AS INTEGER, fg AS _UNSIGNED LONG, ty AS INTEGER
+    DIM w AS INTEGER, hk AS STRING, hkW AS INTEGER, fg AS _UNSIGNED LONG, ty AS INTEGER, z AS INTEGER, img AS LONG, d AS LONG
+    z = TBED.zoom
     w = TBED.listW - 6 ' (scroll bar)
     ty = y + (TBED.rowH - FPANEL.fontH%) \ 2
     IF sel THEN
@@ -586,6 +636,14 @@ SUB TBED_draw_row (x AS INTEGER, y AS INTEGER, kind AS INTEGER, id AS INTEGER, s
         fg = THEME.PANEL_list_fg~&
     END IF
     IF dimmed THEN fg = THEME.PANEL_disabled_fg~&
+    IF z > 1 THEN
+        img = _NEWIMAGE(18, 16, 32): d = _DEST
+        _DEST img: TBED_draw_icon kind, id, 0, 0: _DEST d
+        _PUTIMAGE (x + 1, y + (TBED.rowH - 16 * z) \ 2)-(x + 18 * z, y + (TBED.rowH - 16 * z) \ 2 + 16 * z - 1), img
+        _FREEIMAGE img
+        TBED_draw_name x + 18 * z + 5, y, w - 18 * z - 8, TBED_label$(kind, id), TBED_hotkey$(kind, id), fg
+        EXIT SUB
+    END IF
     TBED_draw_icon kind, id, x + 1, y + (TBED.rowH - 16) \ 2
     hk = TBED_hotkey$(kind, id)
     IF LEN(hk) THEN
@@ -594,6 +652,32 @@ SUB TBED_draw_row (x AS INTEGER, y AS INTEGER, kind AS INTEGER, id AS INTEGER, s
         FPANEL_text x + w - 3 - hkW, ty, hk, THEME.PANEL_hint_fg~&
     END IF
     FPANEL_text x + 22, ty, TBED_fit$(TBED_label$(kind, id), w - 22 - 6 - hkW - 4), fg
+END SUB
+
+
+''
+' Beside a large picture: the name on as many lines as the row has room for, its key under it.
+SUB TBED_draw_name (x AS INTEGER, y AS INTEGER, w AS INTEGER, nm AS STRING, hk AS STRING, fg AS _UNSIGNED LONG)
+    DIM ln(1 TO 8) AS STRING, n AS INTEGER, mx AS INTEGER, lh AS INTEGER, i AS INTEGER, k AS INTEGER, s AS STRING, wd AS STRING, ty AS INTEGER
+    lh = FPANEL.fontH% + 2
+    mx = _MAX(1, _MIN(8, TBED.rowH \ lh - _IIF(LEN(hk) > 0, 1, 0)))
+    s = nm
+    DO WHILE LEN(s)
+        k = INSTR(s, " "): IF k = 0 THEN k = LEN(s) + 1
+        wd = LEFT$(s, k - 1): s = LTRIM$(MID$(s, k + 1))
+        IF n = 0 THEN
+            n = 1: ln(1) = wd
+        ELSEIF _UPRINTWIDTH(ln(n) + " " + wd) <= w THEN
+            ln(n) = ln(n) + " " + wd
+        ELSEIF n < mx THEN
+            n = n + 1: ln(n) = wd
+        ELSE
+            ln(n) = ln(n) + " " + wd + " " + s: EXIT DO ' (no more lines: TBED_fit$ cuts it)
+        END IF
+    LOOP
+    ty = y + (TBED.rowH - (n + _IIF(LEN(hk) > 0, 1, 0)) * lh) \ 2 + 1
+    FOR i = 1 TO n: FPANEL_text x, ty, TBED_fit$(ln(i), w), fg: ty = ty + lh: NEXT i
+    IF LEN(hk) THEN FPANEL_text x, ty, TBED_fit$(hk, w), THEME.PANEL_hint_fg~&
 END SUB
 
 
@@ -1280,8 +1364,8 @@ SUB TBED_mouse_input (wheel AS INTEGER)
 
     ' wheel: scroll the list under the pointer
     IF wheel <> 0 THEN
-        IF ctl = TBED_CTL_AVAIL THEN TBED.avTop = TBED.avTop + wheel * 3
-        IF ctl = TBED_CTL_LIST THEN TBED.lsTop = TBED.lsTop + wheel * 3
+        IF ctl = TBED_CTL_AVAIL THEN TBED.avTop = TBED.avTop + wheel * _IIF(TBED.rows < 6, 1, 3)
+        IF ctl = TBED_CTL_LIST THEN TBED.lsTop = TBED.lsTop + wheel * _IIF(TBED.rows < 6, 1, 3)
         TBED_scroll_clamp
         TBED_redraw
     END IF
@@ -1635,7 +1719,7 @@ END FUNCTION
 '        not drawn)
 '   TBED <edit mode> <tab> <selected> <entries> <available rows> <CURRENT_TOOL%> <workspace>
 '   TBC  <control> <x> <y> <w> <h>   (tab1..5, search, add, remove, up, down,
-'        div, gap, reset, undo, colsdn, colsup, divdn, divup, showdiv, showgap, done, close, title, av0 / ls0 = the
+'        div, gap, reset, undo, colsdn, colsup, divdn, divup, showdiv, showgap, simview, done, close, title, av0 / ls0 = the
 '        first visible row of each list; avtop / lstop: <first row> <rows>)
 ' =============================================================================
 
@@ -1686,7 +1770,7 @@ FUNCTION TBED_dump$ ()
     FOR i = 1 TO 12
         d = d + TBED_dump_box$(EXPL_item$("search|add|remove|up|down|div|gap|reset|done|divdn|divup|undo", i), EXPL_item$("FIND|ADD|REMOVE|UP|DOWN|DIV|GAP|RESET|DONE|DIVDN|DIVUP|UNDO", i))
     NEXT i
-    d = d + TBED_dump_box$("showdiv", "SHOWDIV") + TBED_dump_box$("showgap", "SHOWGAP")
+    d = d + TBED_dump_box$("showdiv", "SHOWDIV") + TBED_dump_box$("showgap", "SHOWGAP") + TBED_dump_box$("simview", "SIMVIEW") + TBED_dump_box$("zoom1", "ZOOM_1") + TBED_dump_box$("zoom3", "ZOOM_3") + TBED_dump_box$("zoom8", "ZOOM_8")
     k = TBED_cols%(TBED.tabNo) ' (one fewer, one more)
     d = d + TBED_dump_box$("colsdn", "COLS_" + _TOSTR$(_MAX(1, k - 1))) + TBED_dump_box$("colsup", "COLS_" + _TOSTR$(_MIN(TBED.colsMax, k + 1)))
     TBED_out

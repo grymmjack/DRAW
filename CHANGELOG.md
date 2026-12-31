@@ -7,6 +7,8 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 ## Unreleased
 
 - **Three keys for text** (manual Ch. 7): `T` takes the font in the Text bar, `Shift+T` the tiny one, `Ctrl+T` your own font file (a middle-click on the Text button loads it). They all did the same. Your own font files stay in the list after a restart, so a document that uses one looks right.
+- **Larger pictures in CUSTOMIZE TOOLBARS** (manual Ch. 22): PICTURES 1X to 8X, for a large screen or tired eyes.
+- **SIMULATED VIEW** in CUSTOMIZE TOOLBARS: the lists show just the pictures; tick it to see each button as it looks on the screen now, framed when it is on and dim when it cannot be used.
 - **The retouch tools are in the Default toolbox**, two rows at the bottom.
 - **Every command has a picture** for the toolbox and the bars (CUSTOMIZE TOOLBARS): about 390 new ones, for the panels, TEXTMODE, vector, 3D, RIP, teletext, shader and code layers, live effects, slices, guides and walkthroughs.
 - Fixed: the list in CUSTOMIZE TOOLBARS had rows without a picture after you scrolled past about a hundred commands. On its TOOLBOX tab, and in the toolbox, letters and snapping buttons were squeezed until they could not be read.

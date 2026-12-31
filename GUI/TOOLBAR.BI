@@ -71,6 +71,7 @@ DIM SHARED TOOLBAR_BUTTON_ORDER(TB_MAX_SLOTS - 1) AS INTEGER ' slot -> TB_* butt
 ' ends the row) or a command placed by the toolbar editor (TB_CMD_BASE + id)
 CONST TB_DIV_CODE = -2
 CONST TB_CMD_BASE = 1000
+DIM SHARED TB_PLAIN AS INTEGER ' the next buttons are drawn as pictures only: not pushed, not dimmed (Customize Toolbars, SIMULATED VIEW off)
 DIM SHARED TB_SLOT_X(TB_MAX_SLOTS - 1) AS INTEGER ' where each slot was drawn (hit tests)
 DIM SHARED TB_SLOT_Y(TB_MAX_SLOTS - 1) AS INTEGER
 DIM TB_slotInit AS INTEGER
