@@ -59,7 +59,7 @@ DIM SHARED BL_SHOWGAP(1 TO BL_PANELS) AS INTEGER ' a dotted outline for each gap
 
 ' Text tiles: a command without an icon shows up to 3 letters of its name
 ' (Tiny5) in an outline the color of the bar icons. Cached per action.
-CONST BL_TILE_MAX = 96
+CONST BL_TILE_MAX = 2048 ' above the number of commands (~800): a full cache draws nothing (the list of CUSTOMIZE TOOLBARS had holes at 96)
 DIM SHARED BL_TILE_ACT(0 TO BL_TILE_MAX - 1) AS INTEGER
 DIM SHARED BL_TILE_IMG(0 TO BL_TILE_MAX - 1) AS LONG
 DIM SHARED BL_TILE_DIM(0 TO BL_TILE_MAX - 1) AS LONG
