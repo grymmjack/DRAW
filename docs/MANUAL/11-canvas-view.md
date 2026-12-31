@@ -1,10 +1,18 @@
 # Ch. 11  🖥️ Canvas & View Controls
 
+<!-- films: playlist 1 11 -->
+**Watch it:** <a href="https://www.youtube.com/playlist?list=PLBYvy-MhhJy0" title="DRAW Basics"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW Basics](https://www.youtube.com/playlist?list=PLBYvy-MhhJy0) · <a href="https://www.youtube.com/playlist?list=PLHDy5DMRFJAI" title="DRAW in detail 11: Make DRAW yours"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 11: Make DRAW yours](https://www.youtube.com/playlist?list=PLHDy5DMRFJAI)
+<!-- /films -->
+
 > **What you'll learn:** How to navigate any canvas — zoom, pan, the floating Preview Window, pattern-tile preview, reference images, fill / clear shortcuts, and canvas resize / crop.
 
 ---
 
 ## Zoom, Pan & Navigation
+
+<!-- films: 08 -->
+<a href="https://youtu.be/DfyTClul0bY" title="Zoom and move around"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Zoom and move around](https://youtu.be/DfyTClul0bY)
+<!-- /films -->
 
 > 🎯 **Goal:** Navigate canvases of any size efficiently.
 
@@ -26,6 +34,10 @@ Above 100%, zoom goes in whole hundreds up to 3200%. Below it, the wheel stops a
 **ACTUAL PIXELS** and DISPLAY SCALE: with the interface at 2x, 100% shows each picture pixel as 2 x 2 screen pixels; at 3x as 3 x 3. **View → ACTUAL PIXELS** goes to the zoom where one is one (50% at 2x, 33% at 3x); the status bar then says **1:1**. Zoomed out, the picture is always drawn at your screen's own resolution. With **ANTI-ALIASING** on it is averaged, which is smooth; with it off, single pixels are picked.
 
 ### True pixel shape
+
+<!-- films: 10.06 -->
+<a href="https://youtu.be/RluSrwDDbeU" title="True pixels and an old screen"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[True pixels and an old screen](https://youtu.be/RluSrwDDbeU)
+<!-- /films -->
 
 On many old machines a pixel is not square. **View → TRUE PIXEL SHAPE** shows your document the way that machine's screen does: a C=128 80-column picture twice as tall, an NES picture a little wider.
 
@@ -51,6 +63,10 @@ Scrollbars appear automatically for canvases larger than the viewport. The canva
 <div class="page-break"></div>
 
 ## Preview Window, Tile Mode & View Options
+
+<!-- films: 11.07 -->
+<a href="https://youtu.be/6aaLep_kYAg" title="Preview and full screen"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Preview and full screen](https://youtu.be/6aaLep_kYAg)
+<!-- /films -->
 
 > 🎯 **Goal:** Use preview and tiling for workflow efficiency.
 
@@ -88,6 +104,10 @@ A walkthrough that is being recorded shows a picture without its bar as it is: n
 
 ### Modem preview
 
+<!-- films: 6.14 -->
+<a href="https://youtu.be/0RdO1-_wXGg" title="Over the modem"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Over the modem](https://youtu.be/0RdO1-_wXGg)
+<!-- /films -->
+
 **View > Modem Preview** (`Num .`, the numeric keypad's dot) shows your picture coming in over a
 phone line, the way a BBS caller saw it. It plays from the first byte, full screen.
 
@@ -123,6 +143,10 @@ View menu shows the modem, and `M` there goes back to the frames.
 
 ### Pattern Tile Mode
 
+<!-- films: 2.13 -->
+<a href="https://youtu.be/r-eJk_QYNo8" title="A tile without seams"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[A tile without seams](https://youtu.be/r-eJk_QYNo8)
+<!-- /films -->
+
 **View → Pattern Tile Mode** (or the tile-mode button in the Advanced Bar) toggles a 3×3 tiled preview (up to 512×512 source). Seams in seamless textures jump out instantly because they appear nine times.
 
 <div align="center">
@@ -143,6 +167,10 @@ View menu shows the modem, and `M` there goes back to the frames.
 - `Shift+Backspace` — fill with BG color. Instant.
 
 ### Canvas crop & resize
+
+<!-- films: 4.11 -->
+<a href="https://youtu.be/vnOwNdfIMoE" title="Crop and resize"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Crop and resize](https://youtu.be/vnOwNdfIMoE)
+<!-- /films -->
 
 - **Crop tool** (![crop](../../ASSETS/THEMES/DEFAULT/IMAGES/TOOLBOX/crop.png)) — interactive with handles; commit with Enter.
   - Drag handles **inward** to trim the canvas to the selected region.

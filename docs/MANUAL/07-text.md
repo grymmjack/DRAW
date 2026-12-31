@@ -1,16 +1,28 @@
 # Ch. 07  📝 Text System
 
+<!-- films: playlist 6 -->
+**Watch it:** <a href="https://www.youtube.com/playlist?list=PLcygtvRrin_A" title="DRAW in detail 6: Text and text art"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 6: Text and text art](https://www.youtube.com/playlist?list=PLcygtvRrin_A)
+<!-- /films -->
+
 > **What you'll learn:** How DRAW's text tool works, the bundled and custom font support, rich per-character formatting, persistent text layers, and the unique **Character Mode** for ANSI-style art.
 
 ---
 
 ## Text Tool Basics — Fonts & Entry
 
+<!-- films: 20 -->
+<a href="https://youtu.be/oyZAVpeWR1E" title="Write on your picture"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Write on your picture](https://youtu.be/oyZAVpeWR1E)
+<!-- /films -->
+
 > 🎯 **Goal:** Add text to your pixel art.
 
 Press `T` to grab the Text tool, then click on the canvas to drop a text caret. Type to enter characters; `Enter` starts a new line; `Escape` commits the text and exits text-entry mode.
 
 ### Bundled fonts
+
+<!-- films: 6.02 -->
+<a href="https://youtu.be/WI6L8H7y0-w" title="The font collection"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[The font collection](https://youtu.be/WI6L8H7y0-w)
+<!-- /films -->
 
 | Keys | Font |
 | --- | --- |
@@ -61,6 +73,10 @@ Right-click the grip for the same choices from a menu, and for **Scale** (Auto o
 
 ## Rich Text — Per-Character Formatting
 
+<!-- films: 6.01 -->
+<a href="https://youtu.be/6iEDtTukOnU" title="Letters with style"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Letters with style](https://youtu.be/6iEDtTukOnU)
+<!-- /films -->
+
 > 🎯 **Goal:** Apply advanced text formatting.
 
 While editing a text layer, every character can carry its own properties. Selection works exactly like a desktop word processor:
@@ -109,6 +125,10 @@ Once you commit a text-tool entry, it becomes a **text layer** — fully persist
 
 ### Character Mode
 
+<!-- films: 6.03 -->
+<a href="https://youtu.be/b1aQ1A_fSbI" title="The Character Map"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[The Character Map](https://youtu.be/b1aQ1A_fSbI)
+<!-- /films -->
+
 Character Mode is for **ANSI / DOS / text-mode art**. Once enabled, the canvas is treated as a grid of cells with a virtual cursor:
 
 > NOTE: DRAW is NOT a full fledged text mode art program, but this is a neat way to make GUI elements!
@@ -147,6 +167,10 @@ Open with `Ctrl+M` for a 16×16 grid of all 256 glyphs in the active font.
 <div class="page-break"></div>
 
 ## TEXTMODE ART — Cell-Grid Text Layers
+
+<!-- films: 6.04 6.05 -->
+<a href="https://youtu.be/xQVex1QMkbA" title="ANSI art, your first screen"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[ANSI art, your first screen](https://youtu.be/xQVex1QMkbA) · <a href="https://youtu.be/cM0p6lCjD7Y" title="Blocks, stamps and windows"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Blocks, stamps and windows](https://youtu.be/cM0p6lCjD7Y)
+<!-- /films -->
 
 > 🎯 **Goal:** Draw ANSI, ASCII and PETSCII art the way a text-mode editor does, then hand it to a BBS, a C=64 or a QB64 program.
 
@@ -211,6 +235,10 @@ The **(i)** tab of the TEXTMODE panel counts what is in the current TEXTMODE lay
 
 ### PETSCII
 
+<!-- films: 6.07 -->
+<a href="https://youtu.be/svmD2ysU6ZU" title="Commodore 64 screens with PETSCII"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Commodore 64 screens with PETSCII](https://youtu.be/svmD2ysU6ZU)
+<!-- /films -->
+
 A PETSCII layer is 40 × 25 cells of 8 × 8 with the C=64's palette, in the C=64's colour numbers (0 black, 1 white, 2 red, 3 cyan, 4 purple, 5 green, 6 blue, 7 yellow, 8–15 orange … light grey). Letters you type become PETSCII screen codes. The reversed characters (128–255) are in the Character Map and on the F-keys. Start from the **PET PETSCII** system preset (File → New → SYSTEMS): a PETSCII layer made there uses the PET's font and its green-on-black instead.
 
 On a PETSCII layer the **Character Map** looks like Petmate's: the layer's colours on top (click = FG, right-click = BG, which in BG: ONE mode is the screen colour), then all 256 characters in the FG on the BG. The footer shows the code under the pointer (`C:$A0/160`), **CHARSET** (click to switch the whole layer between upper case + graphics and lower + upper case, as the C=64 does) and **BRUSH**. Under the footer the character under the pointer (or the one you picked) is drawn big, to see its pixels.
@@ -220,6 +248,10 @@ On a PETSCII layer the **Character Map** looks like Petmate's: the layer's colou
 **Big letters.** **BIG LETTERS** on the TEXTMODE panel's DRAW tab makes the letters you type 4 cells wide and 4 high, out of PETSCII's quarter blocks, so the file still works on a C=64. **LETTERS** picks any 8 × 8 bitmap font. **COLORS**: **FG** makes the whole letter one color, **FG + BG** gives the top half FG and the bottom half BG. `Backspace` takes back a whole letter, `Enter` starts the next line of big ones.
 
 ### UNICODE layers: art for terminals of today
+
+<!-- films: 6.08 -->
+<a href="https://youtu.be/FGtl0Y1P1Rc" title="Unicode art for your terminal"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Unicode art for your terminal](https://youtu.be/FGtl0Y1P1Rc)
+<!-- /films -->
 
 The fourth **KIND**, UNICODE, has two things the others lack: any color (each layer up to 256 of them, each any RGB), and thousands of characters more. Old systems cannot show it; a terminal of today can.
 
@@ -270,6 +302,10 @@ With the layer's **alpha lock** on, the fill always fills with COLOR (or COLOR: 
 - **PATTERN** — the TEXTMODE pattern, tiled over the cells the fill reaches.
 
 ### Gradients in characters
+
+<!-- films: 6.06 -->
+<a href="https://youtu.be/IeL0-BivRkI" title="Shade like an ANSI artist"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Shade like an ANSI artist](https://youtu.be/IeL0-BivRkI)
+<!-- /films -->
 
 ANSI artists shade by hand: a space, ░, ▒, ▓ and █ step one colour into the next. **GRADIENT** on the TEXTMODE panel's **FILL** tab does that for you, with no dither unless you ask for it.
 
@@ -361,6 +397,10 @@ TEXTMODE layers are saved in `.draw` files like any other layer.
 
 ### Animated ANSI (ANSIMATION)
 
+<!-- films: 6.10 -->
+<a href="https://youtu.be/LLBpCcxRk10" title="ANSI that moves"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[ANSI that moves](https://youtu.be/LLBpCcxRk10)
+<!-- /films -->
+
 An animation drawn on TEXTMODE layers can be exported as one animated ANSI file, as BBS ansimations were: a viewer plays it by printing it.
 
 1. Make the canvas a sprite sheet of frames (**ANIM → Set Up → Create Frames from Grid**, or **File → New Animation**). Each frame must be a whole number of cells, at most **80 × 50**.
@@ -413,6 +453,10 @@ From the command line: `DRAW art.draw --export-take art.ans` (or `.cast` / `.bas
 **TAKE TO FRAMES...** turns the take into frames you can retime and touch up: a frame wherever you stopped for a moment (**CUT AT ITS PAUSES**, a stop longer than **PAUSE OVER**) or every so many changes (**EVERY N CHANGES**), plus the screen you started from. The strip in the window shows them before you make them. They come in as a new document - one TEXTMODE layer with the frames on a sheet, at the **FPS** you pick - ready for the X-sheet and ANIM → EXPORT → ANSIMATION. Save first if you want to keep the take: it stays with the document it was recorded in. A take is for playing your drawing back as an animated `.ans`, the way the old BBS art was watched arriving.
 
 ### Converting a picture to text art
+
+<!-- films: 6.09 -->
+<a href="https://youtu.be/ZVDSA2VNQGg" title="A picture becomes text art"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[A picture becomes text art](https://youtu.be/ZVDSA2VNQGg)
+<!-- /films -->
 
 Any picture layer (an image, an AI layer, a pasted photo) can become text art: right-click it in the Layers panel and pick **ANSI...**, **ASCII...**, **PETSCII...** or **UNICODE...** under **TURN IT INTO** (also **Layer → CONVERT TO**, the bottom of the **Image** menu, or the command palette; they are greyed on a layer that is already TEXTMODE). It is the other way from **RASTERIZE TEXT**: the picture stays, and a new TEXTMODE layer is made above it, ready to edit. One Ctrl+Z takes it away again.
 

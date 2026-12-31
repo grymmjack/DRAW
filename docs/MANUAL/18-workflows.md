@@ -1,10 +1,18 @@
 # Ch. 18  🎓 Real-World Pixel Art Workflows
 
+<!-- films: playlist 1 2 -->
+**Watch it:** <a href="https://www.youtube.com/playlist?list=PLBYvy-MhhJy0" title="DRAW Basics"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW Basics](https://www.youtube.com/playlist?list=PLBYvy-MhhJy0) · <a href="https://www.youtube.com/playlist?list=PLLKJWRBbI6b0" title="DRAW in detail 2: Drawing"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 2: Drawing](https://www.youtube.com/playlist?list=PLLKJWRBbI6b0)
+<!-- /films -->
+
 > **What you'll learn:** Step-by-step recipes for the most common pixel-art tasks: a 16×16 sprite, a seamless tile, isometric building, mandala, ANSI art, sprite-sheet assembly, and converting a photo into pixel art.
 
 ---
 
 ## Workflow — Game Sprite (16×16 Character)
+
+<!-- films: 21 -->
+<a href="https://youtu.be/apUiSUHfau0" title="Your first game character"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Your first game character](https://youtu.be/apUiSUHfau0)
+<!-- /films -->
 
 > 🎯 **Goal:** Create a complete game character sprite.
 
@@ -21,6 +29,10 @@
 
 ## Workflow — Seamless Tile Texture
 
+<!-- films: 2.13 -->
+<a href="https://youtu.be/r-eJk_QYNo8" title="A tile without seams"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[A tile without seams](https://youtu.be/r-eJk_QYNo8)
+<!-- /films -->
+
 > 🎯 **Goal:** Create a tileable background pattern.
 
 1. **`Ctrl+N`** — the 32×32 or 64×64 tile in the NEW IMAGE dialog.
@@ -34,6 +46,10 @@
 <div class="page-break"></div>
 
 ## Workflow — Isometric Pixel Art
+
+<!-- films: 2.14 -->
+<a href="https://youtu.be/wyPsY046HdY" title="Isometric blocks"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Isometric blocks](https://youtu.be/wyPsY046HdY)
+<!-- /films -->
 
 > 🎯 **Goal:** Create isometric buildings and objects.
 
@@ -49,6 +65,10 @@
 
 ## Workflow — Symmetrical Mandala / Pattern
 
+<!-- films: 2.11 -->
+<a href="https://youtu.be/iiR3JoMbjWI" title="Symmetry and mandalas"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Symmetry and mandalas](https://youtu.be/iiR3JoMbjWI)
+<!-- /films -->
+
 > 🎯 **Goal:** Create complex symmetrical artwork.
 
 1. **`F7` × 3** — enable 8-way (asterisk) symmetry.
@@ -61,6 +81,10 @@
 <div class="page-break"></div>
 
 ## Workflow — ANSI / Text Art with Character Mode
+
+<!-- films: 6.04 6.05 -->
+<a href="https://youtu.be/xQVex1QMkbA" title="ANSI art, your first screen"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[ANSI art, your first screen](https://youtu.be/xQVex1QMkbA) · <a href="https://youtu.be/cM0p6lCjD7Y" title="Blocks, stamps and windows"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Blocks, stamps and windows](https://youtu.be/cM0p6lCjD7Y)
+<!-- /films -->
 
 > 🎯 **Goal:** Create text-mode art using block characters.
 
@@ -77,6 +101,10 @@
 
 ## Workflow — Sprite Sheet Assembly & Export
 
+<!-- films: 10.03 -->
+<a href="https://youtu.be/o4ACyRiNsVM" title="Many sprites on one sheet"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Many sprites on one sheet](https://youtu.be/o4ACyRiNsVM)
+<!-- /films -->
+
 > 🎯 **Goal:** Assemble sprites into a sheet and re-extract.
 
 1. Create individual sprites on separate layers.
@@ -90,6 +118,10 @@
 <div class="page-break"></div>
 
 ## Workflow — Photo to Pixel Art
+
+<!-- films: 3.13 -->
+<a href="https://youtu.be/8hLJFoocaws" title="Turn a photo into pixel art"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Turn a photo into pixel art](https://youtu.be/8hLJFoocaws)
+<!-- /films -->
 
 > 🎯 **Goal:** Convert a photograph into pixel art.
 

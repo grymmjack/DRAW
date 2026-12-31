@@ -1,10 +1,18 @@
 # Ch. 06  🔄 Transforms & Image Adjustments
 
+<!-- films: playlist 4 3 -->
+**Watch it:** <a href="https://www.youtube.com/playlist?list=PLMPCWAELh23Y" title="DRAW in detail 4: Layers and selections"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 4: Layers and selections](https://www.youtube.com/playlist?list=PLMPCWAELh23Y) · <a href="https://www.youtube.com/playlist?list=PLJ0r4EPxWRj8" title="DRAW in detail 3: Color and effects"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 3: Color and effects](https://www.youtube.com/playlist?list=PLJ0r4EPxWRj8)
+<!-- /films -->
+
 > **What you'll learn:** Quick flips, rotations and scales, the on-canvas Transform overlay (Scale / Rotate / Shear / Distort / Perspective), the Move tool with Smart Guides, and DRAW's image-adjustment dialogs (Brightness/Contrast, Hue/Sat, Levels, etc.).
 
 ---
 
 ## Quick Transforms — Flip, Rotate & Scale
+
+<!-- films: 16 -->
+<a href="https://youtu.be/bECozR02UtA" title="Flip, turn and double"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Flip, turn and double](https://youtu.be/bECozR02UtA)
+<!-- /films -->
 
 > 🎯 **Goal:** Transform layers and selections quickly.
 
@@ -24,6 +32,10 @@ All of the above operate on the active selection if there is one, otherwise on t
 <div class="page-break"></div>
 
 ## Transform Overlay — Scale, Rotate, Shear, Distort, Perspective
+
+<!-- films: 4.08 -->
+<a href="https://youtu.be/oUX__b9jiKE" title="Transform, five ways to bend"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Transform, five ways to bend](https://youtu.be/oUX__b9jiKE)
+<!-- /films -->
 
 > 🎯 **Goal:** Use the interactive on-canvas transform tool.
 
@@ -59,6 +71,10 @@ The overlay frame and handles are themeable in `THEME.CFG`. Press `Enter` to app
 
 ## Move Tool & Smart Guides
 
+<!-- films: 17 -->
+<a href="https://youtu.be/sOylD7AxewY" title="Move tool and smart guides"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Move tool and smart guides](https://youtu.be/sOylD7AxewY)
+<!-- /films -->
+
 > 🎯 **Goal:** Reposition layer content precisely.
 
 The **Move** tool (`V`, ![move](../../ASSETS/THEMES/DEFAULT/IMAGES/TOOLBOX/move.png)) translates the active layer (or multi-selection). Modifiers:
@@ -90,6 +106,10 @@ Smart-guide colors and opacity are themeable.
 
 ### Guides + Rulers
 
+<!-- films: 2.10 -->
+<a href="https://youtu.be/dKRiY-g1JNE" title="Guides and rulers"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Guides and rulers](https://youtu.be/dKRiY-g1JNE)
+<!-- /films -->
+
 A **guide** is a line across the canvas that things snap to. Guides belong to the document: they are saved in the `.draw`, and `Ctrl+Z` undoes them.
 
 1. **View → GUIDES + RULERS → RULERS** shows a ruler along the top and the left.
@@ -101,6 +121,10 @@ With the Move or Direct Select tool you can drag a guide (with the Slice tool, h
 **Edit → SNAPPING → SNAP TO GUIDES** and **SNAP TO SLICES** switch the snapping on and off.
 
 ### The snapping buttons
+
+<!-- films: 2.09 -->
+<a href="https://youtu.be/2p3k4gt99tI" title="Snapping and clean angles"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Snapping and clean angles](https://youtu.be/2p3k4gt99tI)
+<!-- /films -->
 
 The bottom of the edit bar has a button for every kind of snapping, with **ALL SNAPPING** above them. ALL off stops every one at once. Each keeps its own switch: a line under a button shows it comes back when ALL does. If the bar is taller than the window, scroll it with the mouse wheel.
 
@@ -128,6 +152,10 @@ It works with the shape tools, the Move and Direct Select tools, selections and 
 
 ## Image Adjustments — Color Correction & Effects
 
+<!-- films: 3.08 -->
+<a href="https://youtu.be/X6fmng7b2yw" title="Color and light adjustments"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Color and light adjustments](https://youtu.be/X6fmng7b2yw)
+<!-- /films -->
+
 > 🎯 **Goal:** Apply per-layer color adjustments.
 
 DRAW has two flavors of adjustment: **dialog-based** (with live preview, scrollable parameters) and **one-shot** (instant, undoable).
@@ -147,6 +175,10 @@ DRAW has two flavors of adjustment: **dialog-based** (with live preview, scrolla
 Hover any slider and use the **mouse wheel** for fine control.
 
 ### The effect window
+
+<!-- films: 3.09 -->
+<a href="https://youtu.be/eKSFC-RkwJo" title="The effect window"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[The effect window](https://youtu.be/eKSFC-RkwJo)
+<!-- /films -->
 
 Every adjustment with values, and every effect of the EFFECTS menu, opens in the same window.
 
@@ -174,6 +206,10 @@ Every adjustment with values, and every effect of the EFFECTS menu, opens in the
 Every adjustment **preserves the alpha channel** and is undone in a single `Ctrl+Z`.
 
 ## The EFFECTS Menu — Photoshop / "Eye Candy" Style Effects
+
+<!-- films: 3.10 -->
+<a href="https://youtu.be/2MRps0vwgP8" title="Shadow, glow and other effects"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Shadow, glow and other effects](https://youtu.be/2MRps0vwgP8)
+<!-- /films -->
 
 > 🎯 **Goal:** Stylize a layer with a large library of filters and generative effects.
 
@@ -204,6 +240,10 @@ action and `Ctrl+F` keep the gradient's colors, also when you change the bin lat
 > colours; change them in the window.
 
 ### CODE EFFECT... (effects you write)
+
+<!-- films: 9.06 -->
+<a href="https://youtu.be/p0i6jsdFi4w" title="Fire, snow and other code effects"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Fire, snow and other code effects](https://youtu.be/p0i6jsdFi4w)
+<!-- /films -->
 
 At the bottom of the menu, **CODE EFFECT...** runs an *effect program*: a small QB64-PE
 program that gets the layer (or the selection's box of it) and hands back a changed

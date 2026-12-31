@@ -1,5 +1,9 @@
 # Color cycling examples
 
+<!-- films: 3.07 -->
+<a href="https://youtu.be/mMNvDTLaIT0" title="Color cycling"><img src="../../docs/MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[Color cycling](https://youtu.be/mMNvDTLaIT0)
+<!-- /films -->
+
 Fifteen palette-cycling scenes (320x200), each saved in every format DRAW
 can write with its cycle ranges:
 

@@ -1,10 +1,18 @@
 # Ch. 08  📐 Grid, Symmetry & Drawing Aids
 
+<!-- films: playlist 2 1 -->
+**Watch it:** <a href="https://www.youtube.com/playlist?list=PLLKJWRBbI6b0" title="DRAW in detail 2: Drawing"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 2: Drawing](https://www.youtube.com/playlist?list=PLLKJWRBbI6b0) · <a href="https://www.youtube.com/playlist?list=PLBYvy-MhhJy0" title="DRAW Basics"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW Basics](https://www.youtube.com/playlist?list=PLBYvy-MhhJy0)
+<!-- /films -->
+
 > **What you'll learn:** How to use DRAW's four grid geometries, three symmetry modes, angle-snap, the crosshair assistant, Pixel Perfect mode, and the pattern tile preview.
 
 ---
 
 ## Grid System — 4 Geometry Modes
+
+<!-- films: 19 -->
+<a href="https://youtu.be/rBX4CAGybyk" title="Grid and snap"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Grid and snap](https://youtu.be/rBX4CAGybyk)
+<!-- /films -->
 
 > 🎯 **Goal:** Use grids for precise pixel art layout.
 
@@ -47,6 +55,10 @@ Each geometry can be set to either **Corner alignment** (snap on intersections) 
 
 ### Grid Cell Fill
 
+<!-- films: 2.14 -->
+<a href="https://youtu.be/wyPsY046HdY" title="Isometric blocks"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Isometric blocks](https://youtu.be/wyPsY046HdY)
+<!-- /films -->
+
 When grid cell fill is enabled, the fill tool paints whole cells of the active geometry — squares for the square grid, diamonds for diagonal, triangles for isometric, and hexagons for hex.
 
 `Ctrl+Shift` while drawing temporarily **bypasses snap**, so you can sketch freely without disabling the grid. All grid state is persisted in `.draw` files.
@@ -66,6 +78,10 @@ When grid cell fill is enabled, the fill tool paints whole cells of the active g
 <div class="page-break"></div>
 
 ## Symmetry Drawing — Mirror & Kaleidoscope
+
+<!-- films: 2.11 -->
+<a href="https://youtu.be/iiR3JoMbjWI" title="Symmetry and mandalas"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Symmetry and mandalas](https://youtu.be/iiR3JoMbjWI)
+<!-- /films -->
 
 > 🎯 **Goal:** Create symmetrical art effortlessly.
 
@@ -98,6 +114,10 @@ Symmetry works with **every** drawing tool — Brush, Dot, Line, Rect, Ellipse, 
 <div class="page-break"></div>
 
 ## Drawing Aids — Angle Snap, Crosshair & Assists
+
+<!-- films: 2.09 -->
+<a href="https://youtu.be/2p3k4gt99tI" title="Snapping and clean angles"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Snapping and clean angles](https://youtu.be/2p3k4gt99tI)
+<!-- /films -->
 
 > 🎯 **Goal:** Use helpers for clean, precise artwork.
 

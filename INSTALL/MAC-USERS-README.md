@@ -1,5 +1,9 @@
 # DRAW on macOS
 
+<!-- films: 02 -->
+<a href="https://youtu.be/AfhSJIxxXZ0" title="Get DRAW and start it"><img src="../docs/MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[Get DRAW and start it](https://youtu.be/AfhSJIxxXZ0)
+<!-- /films -->
+
 ## Which Macs
 
 The release is built for Apple Silicon (M1 and later), although its archive is called `DRAW-osx-x64.tar.gz`. On an

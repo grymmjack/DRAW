@@ -1,10 +1,18 @@
 # Chapter 27 — EXPORT and the Machine Formats
 
+<!-- films: playlist 10 -->
+**Watch it:** <a href="https://www.youtube.com/playlist?list=PLAn40ETx9rKA" title="DRAW in detail 10: Files and old computers"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 10: Files and old computers](https://www.youtube.com/playlist?list=PLAn40ETx9rKA)
+<!-- /films -->
+
 ← [Chapter 26 — Shaders and Live Effects](26-shaders-live-effects.md) | [Manual contents](../MANUAL.md)
 
 **File > EXPORT...** (`Alt+Shift+E`) has every kind of file DRAW writes in one dialog, with what your picture becomes beside what it was. For a machine such as the Apple ][ or the C=64 it converts the picture to what that machine can show, and tells you what it had to change.
 
 ## The dialog
+
+<!-- films: 23 10.02 -->
+<a href="https://youtu.be/B_hKhmEXyrU" title="EXPORT, one window for all"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[EXPORT, one window for all](https://youtu.be/B_hKhmEXyrU) · <a href="https://youtu.be/Im2pvKHRoKg" title="Every layer its own file"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Every layer its own file](https://youtu.be/Im2pvKHRoKg)
+<!-- /films -->
 
 - **COMMON**: PNG, GIF, JPEG, APNG, PPM and its family, SVG, PDF and the rest.
 - **SYSTEMS**: the machines of the NEW IMAGE dialog, with the same pictures. Pick one and its formats are listed. Every machine has at least one.
@@ -50,6 +58,10 @@ DRAW picture.png --export disk.d64 --export-set FORMAT=C64-MC-PRG
 `--export-set` takes any setting: `MATCH` `DITHER` `DITHER_STRENGTH` `SIZE` `PAD_COLOR` `CLASH` `SOURCE` `INTO` and the format's own. `FORMAT=` says which one when several share an extension.
 
 ## The formats
+
+<!-- films: 10.07 -->
+<a href="https://youtu.be/mGkUku4Swwk" title="Art for old computers"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Art for old computers](https://youtu.be/mGkUku4Swwk)
+<!-- /films -->
 
 | Machine | Format | File | `FORMAT=` |
 |---|---|---|---|

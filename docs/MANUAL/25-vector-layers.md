@@ -1,5 +1,9 @@
 # Chapter 25 — ✒️ Vector Layers
 
+<!-- films: playlist 8 -->
+**Watch it:** <a href="https://www.youtube.com/playlist?list=PLWO1T0_wAWb8" title="DRAW in detail 8: Vector"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 8: Vector](https://www.youtube.com/playlist?list=PLWO1T0_wAWb8)
+<!-- /films -->
+
 > 🎯 **Goal:** Draw shapes that stay shapes. On a vector layer a line, a rectangle or a
 > brush stroke is an object you can pick, bend, recolour and scale at any time, and still
 > export as crisp pixels.
@@ -31,6 +35,10 @@ This chapter also covers three tools that work on ordinary picture layers too:
 ---
 
 ## Making a vector layer
+
+<!-- films: 8.01 -->
+<a href="https://youtu.be/ovNlh6bcK6Y" title="Vector layers, shapes that stay shapes"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Vector layers, shapes that stay shapes](https://youtu.be/ovNlh6bcK6Y)
+<!-- /films -->
 
 - **Layer → NEW LAYER OF KIND → NEW VECTOR LAYER**, or right-click the **+** button of the Layers panel, which lists every kind of layer.
 - **Open an `.svg`** (File → Open, drag and drop, the Image Browser). Its shapes become objects. A file with something DRAW cannot use as shapes opens as a flat picture.
@@ -97,6 +105,10 @@ A very small object has no ring, because it would cover the object. Use the nine
 
 ## Editing nodes
 
+<!-- films: 8.02 -->
+<a href="https://youtu.be/Vi7EXlmcFW8" title="Bend shapes with nodes"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Bend shapes with nodes](https://youtu.be/Vi7EXlmcFW8)
+<!-- /films -->
+
 **Direct Select** (`A`) is the white arrow. It works on the points of a path; holding `Ctrl` swaps the two arrows.
 
 - Drag a **node**, a **handle**, or a **curve** itself to bend it. A dragged line moves.
@@ -115,6 +127,10 @@ A very small object has no ring, because it would cover the object. Use the nine
 **Corners.** A selected corner has a small ring inside it. Drag the ring to round the corner; double-click it to type the radius. The corner stays editable, so it can go back to sharp later.
 
 ## Colours, strokes and styles
+
+<!-- films: 8.03 -->
+<a href="https://youtu.be/eiXHAclaGV0" title="Strokes, arrows and dashes"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Strokes, arrows and dashes](https://youtu.be/eiXHAclaGV0)
+<!-- /films -->
 
 On one page, to print: [Stroke, fill and style](../stroke-fill-cheatsheet.pdf).
 
@@ -136,6 +152,10 @@ RULE says what counts as *inside* when a path crosses itself or has another outl
 On a plain rectangle or circle they look the same.
 
 ## Gradients
+
+<!-- films: 8.04 -->
+<a href="https://youtu.be/fhm5HNbjpKY" title="Colors that flow, gradients on shapes"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Colors that flow, gradients on shapes](https://youtu.be/fhm5HNbjpKY)
+<!-- /films -->
 
 The **Gradient tool** (`Alt+G`) lays a gradient over the selected objects, or on a TEXTMODE layer in characters. Drag from where it starts to where it ends; `Shift` keeps it level or upright, `Ctrl+Shift` snaps to the angle steps, as for lines.
 
@@ -170,6 +190,10 @@ Plain SVG and PDF files, and OUTLINE STROKE, turn brushes along a line into one 
 
 ## Cutting, erasing and combining
 
+<!-- films: 8.05 -->
+<a href="https://youtu.be/WlptQbHTKbY" title="Combine and cut shapes"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Combine and cut shapes](https://youtu.be/WlptQbHTKbY)
+<!-- /films -->
+
 **Marquees and lassos cut.** Select an area across some objects and drag it: the objects are cut along the selection's edge, curves staying curves. `Ctrl`+arrow, `Del`, Cut and Copy cut too. Nothing is cut until then.
 
 - **VECT → DRAWING MODE → STROKE CUT EDGES** decides whether the stroke runs along the new edge. Dragging with the right button does the opposite once.
@@ -180,6 +204,10 @@ Plain SVG and PDF files, and OUTLINE STROKE, turn brushes along a line into one 
 **VECT → PATH** combines the selected objects. The lowest one keeps its style: **UNION**, **SUBTRACT** (the upper ones cut out of it), **INTERSECT**, **EXCLUDE**, **DIVIDE** (the lowest in pieces). **OUTLINE STROKE** turns a stroke into a filled shape.
 
 ## Pixels to vectors and back
+
+<!-- films: 8.06 -->
+<a href="https://youtu.be/06k8QOIEjEM" title="Trace a picture into shapes"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Trace a picture into shapes](https://youtu.be/06k8QOIEjEM)
+<!-- /films -->
 
 - **TRACE BITMAP...** (right-click a layer → TURN IT INTO; on a vector layer also VECT → CONVERT) makes shapes from a picture, with a before | after preview (**SEE IT ON**: black, white, checks or merged with the layers below) and presets. **RESET** puts the values back, a double-click on a name only that one:
 
@@ -196,6 +224,10 @@ Plain SVG and PDF files, and OUTLINE STROKE, turn brushes along a line into one 
 
 ## Animation
 
+<!-- films: 8.07 -->
+<a href="https://youtu.be/wgCTynTB4uw" title="Move a shape over the frames"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Move a shape over the frames](https://youtu.be/wgCTynTB4uw)
+<!-- /films -->
+
 On a sprite sheet with frames, an object belongs to the frame it lies in. Moving, copying and deleting frames takes the objects along.
 
 To move one object over many frames without drawing it again, give it **keys**:
@@ -207,6 +239,10 @@ To move one object over many frames without drawing it again, give it **keys**:
 **KEYS TO CELS** makes an ordinary object in every frame, to touch up by hand. **COPY TO NEXT FRAME** copies the selection. Keys go on whole objects or groups; a shape cannot morph into another.
 
 ## Files: SVG, PDF, EPS, RIPscrip, QB64
+
+<!-- films: 8.08 -->
+<a href="https://youtu.be/joY8Y0w3kPQ" title="SVG files, in and out"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[SVG files, in and out](https://youtu.be/joY8Y0w3kPQ)
+<!-- /films -->
 
 | | |
 |---|---|
@@ -229,6 +265,10 @@ DRAW --thumbnail logo.svg logo.png --size 128     # one small picture, no window
 
 ## RIP layers
 
+<!-- films: 6.12 -->
+<a href="https://youtu.be/A0Y4k7WSb9Y" title="Draw a RIP screen"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Draw a RIP screen](https://youtu.be/A0Y4k7WSb9Y)
+<!-- /films -->
+
 RIPscrip is what bulletin boards sent to draw pictures over a modem: not pixels but commands, played one after another on a 640 x 350 screen with 16 colors. A **RIP layer** is such a recording. Every tool you use on it adds its commands at the end, and the layer shows exactly what a caller's terminal would.
 
 **Layer > NEW LAYER OF KIND > NEW RIP LAYER** makes an empty one, **NEW RIP LAYER FROM FILE...** takes a `.rip` with its commands as they are. Both need a 640 x 350 document (File > New > SYSTEMS > RIPSCRIP, which starts with a RIP layer); in any other size the menu rows are grey.
@@ -246,6 +286,10 @@ The status bar shows the recording's size and, with a tool in hand, what the nex
 The RIP panel (where LAYER PROPERTIES is) shows the recording's size, its number of commands and how long it takes at 2400 baud. **FILL**, **LINE** and **MODE** choose the pattern, the line style and copy or XOR for what you draw next.
 
 ### Buttons and regions
+
+<!-- films: 6.13 -->
+<a href="https://youtu.be/MqwccWRCkr0" title="Buttons on a RIP screen"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Buttons on a RIP screen](https://youtu.be/MqwccWRCkr0)
+<!-- /films -->
 
 A RIP screen can be clicked. The **RIP** workspace (`Layer > RIP > RIP BUTTON TOOL`, `RIP REGION TOOL` in any other) puts three more tools in the toolbox:
 
@@ -269,6 +313,10 @@ FLASH turns the colors while the mouse button is down, and CLEAR SCREEN wipes th
 - From the command line: `--rip FILE` (or `--rip new`), with `--export OUT.rip` or `OUT.png`. `--export-set COMPILE=1` compiles.
 
 ## Teletext layers
+
+<!-- films: 6.11 -->
+<a href="https://youtu.be/kOmdj6EwNV8" title="A teletext page"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[A teletext page](https://youtu.be/kOmdj6EwNV8)
+<!-- /films -->
 
 Teletext is the text and picture service televisions showed from the 1970s on: pages of 40 x 25 cells in 8 colors. A cell is a letter or a block of 2 x 3 dots, its sixels. A **teletext layer** is such a page. It needs a 480 x 500 document: File > New > SYSTEMS > TELETEXT, which starts with such a layer. **Layer > NEW LAYER OF KIND > NEW TELETEXT LAYER** adds more. A `.tti`, `.t42` or `.ep1` file opens as a document of its own, a layer a page. So do a `.bin` of 1000 codes and a short `.txt` with an edit.tf link in it.
 
@@ -305,6 +353,10 @@ Now and then a color changes where no code fits. That cell is framed in orange a
 The **TELETEXT** workspace puts the Sixel Pencil, Show Codes and Place Code in the toolbox.
 
 ## 3D layers
+
+<!-- films: 9.08 9.09 -->
+<a href="https://youtu.be/NfT9m_C8Y-g" title="A 3D model as pixel art"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[A 3D model as pixel art](https://youtu.be/NfT9m_C8Y-g) · <a href="https://youtu.be/xST4VmTw2CE" title="Your logo in 3D, turning"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Your logo in 3D, turning](https://youtu.be/xST4VmTw2CE)
+<!-- /films -->
 
 A **3D layer** is a small stage: models, lights and a camera, drawn as pixels. It is for placing and lighting models you already have and getting pixel art out of them, not for building models.
 
@@ -356,6 +408,10 @@ DRAW draws 3D itself, without the graphics card, so a picture is the same on eve
 
 ## Transparency
 
+<!-- films: 4.10 -->
+<a href="https://youtu.be/nM22sDyMnAM" title="Fade things out"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Fade things out](https://youtu.be/nM22sDyMnAM)
+<!-- /films -->
+
 The **Transparency tool** (`Alt+T`) fades objects, or a whole picture layer, from solid to clear along a line. It works like the Gradient tool; its stops are opacities. Turn the wheel over a stop for 5 % steps, or double-click it to type the number.
 
 **The fill and the stroke fade on their own.** Start the drag on the fill to fade the fill, on the stroke to fade the stroke. A mark beside the cursor shows which one it will be: a box for the fill, a slanted line for the stroke, both for the whole object. The Fill and Gradient tools show it too.
@@ -367,6 +423,10 @@ The **Transparency tool** (`Alt+T`) fades objects, or a whole picture layer, fro
 On a picture layer the pixels underneath are kept, so the fade can be changed or removed later, even after saving. **Layer → TRANSPARENCY GRADIENT → APPLY TRANSPARENCY GRADIENT** makes it final. Flipping, scaling or filling the layer also does.
 
 ## Warp
+
+<!-- films: 4.09 -->
+<a href="https://youtu.be/g1qeVptNZzE" title="Push pixels about with Warp"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Push pixels about with Warp](https://youtu.be/g1qeVptNZzE)
+<!-- /films -->
 
 The **Warp tool** (`Alt+W`) bends pixels, and the paths of a vector layer. The modes are in Tool Options; `[` and `]` size the brush.
 
@@ -381,6 +441,10 @@ The **Warp tool** (`Alt+W`) bends pixels, and the paths of a vector layer. The m
 **HARD PIXELS** (on by default) never makes a new colour, so pixel art keeps its palette. A selection limits the warp.
 
 ## Slices
+
+<!-- films: 10.05 -->
+<a href="https://youtu.be/AotVlykrbko" title="Slices, many files from one picture"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Slices, many files from one picture](https://youtu.be/AotVlykrbko)
+<!-- /films -->
 
 A **slice** is a named box on the canvas that is exported as its own picture, for example one button of a mockup or one tile of a sheet.
 

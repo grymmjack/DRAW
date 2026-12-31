@@ -11,6 +11,7 @@ Inspired by Dazzle Draw, Deluxe Paint, Grafx2, Inkscape, The GIMP, and yes... Ph
 
 [**Download**](https://github.com/grymmjack/DRAW/releases/latest) ·
 [**Manual**](docs/MANUAL.md) ·
+[**Video manual**](docs/MANUAL/29-video-manual.md) ·
 [**Shortcuts**](SHORTCUTS.md) ·
 [**Interactive cheatsheet**](https://grymmjack.github.io/DRAW/cheatsheet.html) ·
 [**What changed**](CHANGELOG.md)
@@ -20,25 +21,54 @@ Inspired by Dazzle Draw, Deluxe Paint, Grafx2, Inkscape, The GIMP, and yes... Ph
 The last release is 3.0.0: [what is new in it, with screenshots](https://grymmjack.github.io/DRAW/VERSION-3.0.0.html). This page describes the source as it is now; what the release does not have yet is in the
 [changelog](CHANGELOG.md) under *Unreleased*.
 
+## Watch it
+
+Short films of DRAW at work, on YouTube, from the first start to the finer tricks. [All of them, film by film](docs/MANUAL/29-video-manual.md).
+
+<!-- films: grid -->
+<table>
+<tr>
+<td width="25%" align="center" valign="top"><a href="https://www.youtube.com/playlist?list=PLBg0Wa1dzw5A"><img src="docs/MANUAL/images/playlist-all.jpg" alt="Playlist" width="200"><br>Claude's own DRAW Video Manual</a></td>
+<td width="25%" align="center" valign="top"><a href="https://www.youtube.com/playlist?list=PLBYvy-MhhJy0"><img src="docs/MANUAL/images/playlist-1.jpg" alt="Playlist" width="200"><br>DRAW Basics</a></td>
+<td width="25%" align="center" valign="top"><a href="https://www.youtube.com/playlist?list=PLLKJWRBbI6b0"><img src="docs/MANUAL/images/playlist-2.jpg" alt="Playlist" width="200"><br>DRAW in detail 2: Drawing</a></td>
+<td width="25%" align="center" valign="top"><a href="https://www.youtube.com/playlist?list=PLJ0r4EPxWRj8"><img src="docs/MANUAL/images/playlist-3.jpg" alt="Playlist" width="200"><br>DRAW in detail 3: Color and effects</a></td>
+</tr>
+<tr>
+<td width="25%" align="center" valign="top"><a href="https://www.youtube.com/playlist?list=PLMPCWAELh23Y"><img src="docs/MANUAL/images/playlist-4.jpg" alt="Playlist" width="200"><br>DRAW in detail 4: Layers and selections</a></td>
+<td width="25%" align="center" valign="top"><a href="https://www.youtube.com/playlist?list=PLRGqrXK0_sLA"><img src="docs/MANUAL/images/playlist-5.jpg" alt="Playlist" width="200"><br>DRAW in detail 5: Brushes</a></td>
+<td width="25%" align="center" valign="top"><a href="https://www.youtube.com/playlist?list=PLcygtvRrin_A"><img src="docs/MANUAL/images/playlist-6.jpg" alt="Playlist" width="200"><br>DRAW in detail 6: Text and text art</a></td>
+<td width="25%" align="center" valign="top"><a href="https://www.youtube.com/playlist?list=PLK6EDveUF2NE"><img src="docs/MANUAL/images/playlist-7.jpg" alt="Playlist" width="200"><br>DRAW in detail 7: Animation</a></td>
+</tr>
+<tr>
+<td width="25%" align="center" valign="top"><a href="https://www.youtube.com/playlist?list=PLWO1T0_wAWb8"><img src="docs/MANUAL/images/playlist-8.jpg" alt="Playlist" width="200"><br>DRAW in detail 8: Vector</a></td>
+<td width="25%" align="center" valign="top"><a href="https://www.youtube.com/playlist?list=PLXrYICT3E7UM"><img src="docs/MANUAL/images/playlist-9.jpg" alt="Playlist" width="200"><br>DRAW in detail 9: Code, shaders and 3D</a></td>
+<td width="25%" align="center" valign="top"><a href="https://www.youtube.com/playlist?list=PLAn40ETx9rKA"><img src="docs/MANUAL/images/playlist-10.jpg" alt="Playlist" width="200"><br>DRAW in detail 10: Files and old computers</a></td>
+<td width="25%" align="center" valign="top"><a href="https://www.youtube.com/playlist?list=PLHDy5DMRFJAI"><img src="docs/MANUAL/images/playlist-11.jpg" alt="Playlist" width="200"><br>DRAW in detail 11: Make DRAW yours</a></td>
+</tr>
+</table>
+<!-- /films -->
+
 ## What it does
+
+The red buttons play the films about it.
 
 | | |
 |---|---|
-| **Draw** | Brush, dot, line, rectangle, ellipse, polygon, bezier, spray, fill, eraser, and ten smart shapes from stars to 3D dice and 3D text. Pixel perfect lines, anti-aliasing when you want it, stroke smoothing and tablet pressure. Eight retouch tools, with clone and heal. [Ch. 2](docs/MANUAL/02-drawing-fundamentals.md) |
-| **Color** | 67 palettes built in and more from Lospec, swatches (`.aco` `.gpl` `.act` `.ase` ...), palette operations, pigment mixing, a 3D color space, and color cycling. [Ch. 3](docs/MANUAL/03-color-palette.md) |
-| **Layers** | Up to 256, with 19 blend modes, groups and symbols. [Ch. 4](docs/MANUAL/04-layers.md) |
-| **Select, transform, adjust** | Rectangle, freehand, polygon and ellipse selections, a magic wand; scale, rotate, shear, distort, perspective; adjustments and effects with a preview. [Ch. 5](docs/MANUAL/05-selection-clipboard.md), [Ch. 6](docs/MANUAL/06-transforms-adjustments.md) |
-| **Text and text art** | Text layers that stay editable, with TrueType, bitmap, color bitmap and TheDraw fonts. TEXTMODE layers for ANSI, ASCII, PETSCII, Unicode and teletext, and a converter that turns a picture into text art. [Ch. 7](docs/MANUAL/07-text.md) |
-| **Brushes** | Any selection is a brush. A drawer with 96 bins each for brushes, gradients and patterns. 196 MyPaint brushes. [Ch. 9](docs/MANUAL/09-brushes-drawer.md) |
-| **Animate** | Frames on a sprite sheet, onion skin, brushes that are animated themselves, an X-sheet with keyframe lanes, tags and sound. GIF, APNG, PNG sequence, sprite sheet + JSON, or a QB64 program. [Ch. 28](docs/MANUAL/28-animation.md) |
-| **Vector, RIP, teletext, 3D** | Objects that stay editable, with SVG and PDF; RIPscrip and teletext pages; 3D models as a layer. [Ch. 25](docs/MANUAL/25-vector-layers.md) |
-| **Layers made of code** | A layer drawn by a QB64-PE program you write, by a DRAW string, or by a shader. Live effects leave the pixels alone. [Ch. 23](docs/MANUAL/23-code-layers.md), [Ch. 26](docs/MANUAL/26-shaders-live-effects.md) |
-| **Old machines** | Set-ups for old computers and consoles, their color rules checked while you draw, and export to their own files, disks and ROMs: Apple ][, C=64, Spectrum, Atari ST, MSX, NES, Game Boy and many more. [Ch. 27](docs/MANUAL/27-export-machine-formats.md) |
-| **Aids** | Four kinds of grid, symmetry up to 8 ways, snapping, smart guides, tile mode, reference image, a pixel art analyzer. [Ch. 8](docs/MANUAL/08-grid-symmetry.md), [Ch. 11](docs/MANUAL/11-canvas-view.md), [Ch. 14](docs/MANUAL/14-analyzer.md) |
-| **Your own way** | Workspaces (Deluxe Paint, Grafx2 and Photoshop layouts among them), panels you can dock or float, your own toolbars, keys and themes. Screen capture with annotate tools. [Ch. 12](docs/MANUAL/12-settings.md), [Ch. 22](docs/MANUAL/22-workspaces-capture.md) |
-| **History** | An undo history you can step through, actions you record and play back, and recordings of how a picture was made, as a video too. [Ch. 17](docs/MANUAL/17-history.md) |
-| **Music** | It plays tracker modules and MIDI while you draw. [Ch. 13](docs/MANUAL/13-audio.md) |
-| **AI, if you want it** | Off by default. It runs an image generator you set up yourself. [Ch. 21](docs/MANUAL/21-ai-generation.md) |
+| **Draw** | Brush, dot, line, rectangle, ellipse, polygon, bezier, spray, fill, eraser, and ten smart shapes from stars to 3D dice and 3D text. Pixel perfect lines, anti-aliasing when you want it, stroke smoothing and tablet pressure. Eight retouch tools, with clone and heal. [Ch. 2](docs/MANUAL/02-drawing-fundamentals.md) <!-- films: icon 2 --><a href="https://www.youtube.com/playlist?list=PLLKJWRBbI6b0" title="DRAW in detail 2: Drawing"><img src="docs/MANUAL/images/youtube.png" alt="Video" height="14"></a><!-- /films --> |
+| **Color** | 67 palettes built in and more from Lospec, swatches (`.aco` `.gpl` `.act` `.ase` ...), palette operations, pigment mixing, a 3D color space, and color cycling. [Ch. 3](docs/MANUAL/03-color-palette.md) <!-- films: icon 3 --><a href="https://www.youtube.com/playlist?list=PLJ0r4EPxWRj8" title="DRAW in detail 3: Color and effects"><img src="docs/MANUAL/images/youtube.png" alt="Video" height="14"></a><!-- /films --> |
+| **Layers** | Up to 256, with 19 blend modes, groups and symbols. [Ch. 4](docs/MANUAL/04-layers.md) <!-- films: icon 4 --><a href="https://www.youtube.com/playlist?list=PLMPCWAELh23Y" title="DRAW in detail 4: Layers and selections"><img src="docs/MANUAL/images/youtube.png" alt="Video" height="14"></a><!-- /films --> |
+| **Select, transform, adjust** | Rectangle, freehand, polygon and ellipse selections, a magic wand; scale, rotate, shear, distort, perspective; adjustments and effects with a preview. [Ch. 5](docs/MANUAL/05-selection-clipboard.md), [Ch. 6](docs/MANUAL/06-transforms-adjustments.md) <!-- films: icon 4 --><a href="https://www.youtube.com/playlist?list=PLMPCWAELh23Y" title="DRAW in detail 4: Layers and selections"><img src="docs/MANUAL/images/youtube.png" alt="Video" height="14"></a><!-- /films --> |
+| **Text and text art** | Text layers that stay editable, with TrueType, bitmap, color bitmap and TheDraw fonts. TEXTMODE layers for ANSI, ASCII, PETSCII, Unicode and teletext, and a converter that turns a picture into text art. [Ch. 7](docs/MANUAL/07-text.md) <!-- films: icon 6 --><a href="https://www.youtube.com/playlist?list=PLcygtvRrin_A" title="DRAW in detail 6: Text and text art"><img src="docs/MANUAL/images/youtube.png" alt="Video" height="14"></a><!-- /films --> |
+| **Brushes** | Any selection is a brush. A drawer with 96 bins each for brushes, gradients and patterns. 196 MyPaint brushes. [Ch. 9](docs/MANUAL/09-brushes-drawer.md) <!-- films: icon 5 --><a href="https://www.youtube.com/playlist?list=PLRGqrXK0_sLA" title="DRAW in detail 5: Brushes"><img src="docs/MANUAL/images/youtube.png" alt="Video" height="14"></a><!-- /films --> |
+| **Animate** | Frames on a sprite sheet, onion skin, brushes that are animated themselves, an X-sheet with keyframe lanes, tags and sound. GIF, APNG, PNG sequence, sprite sheet + JSON, or a QB64 program. [Ch. 28](docs/MANUAL/28-animation.md) <!-- films: icon 7 --><a href="https://www.youtube.com/playlist?list=PLK6EDveUF2NE" title="DRAW in detail 7: Animation"><img src="docs/MANUAL/images/youtube.png" alt="Video" height="14"></a><!-- /films --> |
+| **Vector, RIP, teletext, 3D** | Objects that stay editable, with SVG and PDF; RIPscrip and teletext pages; 3D models as a layer. [Ch. 25](docs/MANUAL/25-vector-layers.md) <!-- films: icon 8 --><a href="https://www.youtube.com/playlist?list=PLWO1T0_wAWb8" title="DRAW in detail 8: Vector"><img src="docs/MANUAL/images/youtube.png" alt="Video" height="14"></a><!-- /films --> |
+| **Layers made of code** | A layer drawn by a QB64-PE program you write, by a DRAW string, or by a shader. Live effects leave the pixels alone. [Ch. 23](docs/MANUAL/23-code-layers.md), [Ch. 26](docs/MANUAL/26-shaders-live-effects.md) <!-- films: icon 9 --><a href="https://www.youtube.com/playlist?list=PLXrYICT3E7UM" title="DRAW in detail 9: Code, shaders and 3D"><img src="docs/MANUAL/images/youtube.png" alt="Video" height="14"></a><!-- /films --> |
+| **Old machines** | Set-ups for old computers and consoles, their color rules checked while you draw, and export to their own files, disks and ROMs: Apple ][, C=64, Spectrum, Atari ST, MSX, NES, Game Boy and many more. [Ch. 27](docs/MANUAL/27-export-machine-formats.md) <!-- films: icon 10 --><a href="https://www.youtube.com/playlist?list=PLAn40ETx9rKA" title="DRAW in detail 10: Files and old computers"><img src="docs/MANUAL/images/youtube.png" alt="Video" height="14"></a><!-- /films --> |
+| **Aids** | Four kinds of grid, symmetry up to 8 ways, snapping, smart guides, tile mode, reference image, a pixel art analyzer. [Ch. 8](docs/MANUAL/08-grid-symmetry.md), [Ch. 11](docs/MANUAL/11-canvas-view.md), [Ch. 14](docs/MANUAL/14-analyzer.md) <!-- films: icon 2 --><a href="https://www.youtube.com/playlist?list=PLLKJWRBbI6b0" title="DRAW in detail 2: Drawing"><img src="docs/MANUAL/images/youtube.png" alt="Video" height="14"></a><!-- /films --> |
+| **Your own way** | Workspaces (Deluxe Paint, Grafx2 and Photoshop layouts among them), panels you can dock or float, your own toolbars, keys and themes. Screen capture with annotate tools. [Ch. 12](docs/MANUAL/12-settings.md), [Ch. 22](docs/MANUAL/22-workspaces-capture.md) <!-- films: icon 11 --><a href="https://www.youtube.com/playlist?list=PLHDy5DMRFJAI" title="DRAW in detail 11: Make DRAW yours"><img src="docs/MANUAL/images/youtube.png" alt="Video" height="14"></a><!-- /films --> |
+| **History** | An undo history you can step through, actions you record and play back, and recordings of how a picture was made, as a video too. [Ch. 17](docs/MANUAL/17-history.md) <!-- films: film 09 11.10 11.11 --><a href="https://youtu.be/C8JqdZ_7TWg" title="Undo and the history"><img src="docs/MANUAL/images/youtube.png" alt="Video" height="14"></a> <a href="https://youtu.be/NQjJIHIC2OM" title="Your drawing as code"><img src="docs/MANUAL/images/youtube.png" alt="Video" height="14"></a> <a href="https://youtu.be/OE8hIXghJss" title="Time-lapse of your picture"><img src="docs/MANUAL/images/youtube.png" alt="Video" height="14"></a><!-- /films --> |
+| **Music** | It plays tracker modules and MIDI while you draw. [Ch. 13](docs/MANUAL/13-audio.md) <!-- films: film 11.08 --><a href="https://youtu.be/bzyglW9KMn0" title="Music and sounds"><img src="docs/MANUAL/images/youtube.png" alt="Video" height="14"></a><!-- /films --> |
+| **AI, if you want it** | Off by default. It runs an image generator you set up yourself. [Ch. 21](docs/MANUAL/21-ai-generation.md) <!-- films: film 11.15 --><a href="https://youtu.be/YP9safNkHm4" title="AI pictures, only if you want"><img src="docs/MANUAL/images/youtube.png" alt="Video" height="14"></a><!-- /films --> |
 
 ![An ANSI drawing in the TEXTMODE workspace](docs/releases/3.0.0/textmode-panel.png)
 
@@ -52,6 +82,10 @@ The export to QB64 writes a program that draws your picture, or plays your anima
 writes: [Ch. 10](docs/MANUAL/10-file-io.md).
 
 ## Install
+
+<!-- films: 02 -->
+<a href="https://youtu.be/AfhSJIxxXZ0" title="Get DRAW and start it"><img src="docs/MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[Get DRAW and start it](https://youtu.be/AfhSJIxxXZ0)
+<!-- /films -->
 
 Download the archive for your system from
 [Releases](https://github.com/grymmjack/DRAW/releases/latest) and unpack it. Nothing else to install.
@@ -75,6 +109,10 @@ These scripts are optional:
   `--uninstall` takes it away.
 
 ## First steps
+
+<!-- films: 03 04 24 -->
+<a href="https://youtu.be/aUo_pAuONa4" title="A tour of the window"><img src="docs/MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[A tour of the window](https://youtu.be/aUo_pAuONa4) · <a href="https://youtu.be/c7o8owWmRuo" title="Brush, Dot and Freehand"><img src="docs/MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[Brush, Dot and Freehand](https://youtu.be/c7o8owWmRuo) · <a href="https://youtu.be/UrGVeuaHuDw" title="Find any command"><img src="docs/MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[Find any command](https://youtu.be/UrGVeuaHuDw)
+<!-- /films -->
 
 | Key | |
 |---|---|
@@ -130,7 +168,7 @@ How the code is laid out, for contributors (and their AI assistants): [CLAUDE.md
 
 ## Help
 
-- [The manual](docs/MANUAL.md), and [samples](SAMPLES/) to open and take apart
+- [The manual](docs/MANUAL.md), the [video manual](docs/MANUAL/29-video-manual.md), and [samples](SAMPLES/) to open and take apart
 - Something is broken or missing: [open an issue](https://github.com/grymmjack/DRAW/issues). After an error DRAW
   writes a report; **HELP > CRASH LOGS FOLDER** opens it.
 

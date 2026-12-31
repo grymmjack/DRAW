@@ -1,10 +1,18 @@
 # Ch. 16  ⌨️ Keyboard Shortcuts & Command Palette
 
+<!-- films: playlist 11 -->
+**Watch it:** <a href="https://www.youtube.com/playlist?list=PLHDy5DMRFJAI" title="DRAW in detail 11: Make DRAW yours"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 11: Make DRAW yours](https://www.youtube.com/playlist?list=PLHDy5DMRFJAI)
+<!-- /films -->
+
 > **What you'll learn:** How to find any command instantly via the Command Palette, the keys that only work while you hold another one, and how to change any of them.
 
 ---
 
 ## Command Palette — Hundreds of Commands at Your Fingertips
+
+<!-- films: 24 -->
+<a href="https://youtu.be/UrGVeuaHuDw" title="Find any command"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Find any command](https://youtu.be/UrGVeuaHuDw)
+<!-- /films -->
 
 > 🎯 **Goal:** Access any command instantly.
 
@@ -74,6 +82,10 @@ Hold a letter key, then click, press or drag.
 <div class="page-break"></div>
 
 ## Customize Controls — Rebind Anything
+
+<!-- films: 11.06 -->
+<a href="https://youtu.be/HnPlQLuthxY" title="Make the keys your own"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Make the keys your own](https://youtu.be/HnPlQLuthxY)
+<!-- /films -->
 
 > 🎯 **Goal:** Make DRAW's controls match your muscle memory.
 

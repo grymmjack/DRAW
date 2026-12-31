@@ -84,6 +84,8 @@ By Rick Christy ([grymmjack](https://github.com/grymmjack)) · [github.com/grymm
     One dialog for every file DRAW writes; pictures, sprites, disks and ROMs for old computers and consoles, with the color clashes marked.
 28. **[Ch. 28  🎞️ Animation](MANUAL/28-animation.md)**  
     Frames, AnimBrush and Move Brush, clips, the X-sheet, keyframe lanes, recording and sound.
+29. **[Ch. 29  🎥 The Video Manual](MANUAL/29-video-manual.md)**  
+    Short films on YouTube of nearly everything in this manual, by subject.
 
 </div>
 
@@ -94,6 +96,18 @@ By Rick Christy ([grymmjack](https://github.com/grymmjack)) · [github.com/grymm
 This manual is the companion reference to the DRAW art editor. It walks you from "I just installed DRAW" through real-world pixel-art workflows, advanced layer techniques, and the quirky touches that only DRAW offers — like exporting your artwork as runnable QB64 source code.
 
 You can read it cover-to-cover, jump to any chapter from the [Table of Contents](#table-of-contents), or use it as a quick-reference once you know your way around. The everyday keys are in the [appendix](MANUAL/20-appendix.md), and every key and mouse action is in [`SHORTCUTS.md`](../SHORTCUTS.md).
+
+### Rather watch?
+
+There is a **video manual** too: short films on YouTube. A red button in this manual opens the film about what you are reading; [Chapter 29](MANUAL/29-video-manual.md) lists them all.
+
+<!-- films: playlist all 1 -->
+**Watch it:** <a href="https://www.youtube.com/playlist?list=PLBg0Wa1dzw5A" title="Claude's own DRAW Video Manual"><img src="MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[Claude's own DRAW Video Manual](https://www.youtube.com/playlist?list=PLBg0Wa1dzw5A) · <a href="https://www.youtube.com/playlist?list=PLBYvy-MhhJy0" title="DRAW Basics"><img src="MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW Basics](https://www.youtube.com/playlist?list=PLBYvy-MhhJy0)
+<!-- /films -->
+
+<!-- films: 01 11.16 -->
+<a href="https://youtu.be/mx4uVD6CJc0" title="What is DRAW"><img src="MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[What is DRAW](https://youtu.be/mx4uVD6CJc0) · <a href="https://youtu.be/EikYjd2QImI" title="Where to go from here"><img src="MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[Where to go from here](https://youtu.be/EikYjd2QImI)
+<!-- /films -->
 
 ### Who this is for
 

@@ -1,5 +1,9 @@
 # Chapter 28 — 🎞️ Animation
 
+<!-- films: playlist 7 1 -->
+**Watch it:** <a href="https://www.youtube.com/playlist?list=PLK6EDveUF2NE" title="DRAW in detail 7: Animation"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 7: Animation](https://www.youtube.com/playlist?list=PLK6EDveUF2NE) · <a href="https://www.youtube.com/playlist?list=PLBYvy-MhhJy0" title="DRAW Basics"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW Basics](https://www.youtube.com/playlist?list=PLBYvy-MhhJy0)
+<!-- /films -->
+
 > 🎯 **Goal:** Make pictures that move: frames, brushes that move, clips that keep playing,
 > and layers that move, turn, resize and fade by keyframes on the X-sheet, with sound.
 
@@ -18,6 +22,10 @@ The keys are in [SHORTCUTS](../../SHORTCUTS.md), under Animation.
 - [Animation projects - clips, lanes and tags together](#animation-projects---clips-lanes-and-tags-together)
 
 ## The ANIM menu
+
+<!-- films: 22 7.01 7.11 -->
+<a href="https://youtu.be/HtAQf8mGVII" title="Your first animation"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Your first animation](https://youtu.be/HtAQf8mGVII) · <a href="https://youtu.be/yc5fZtPXuFk" title="See the frame before"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[See the frame before](https://youtu.be/yc5fZtPXuFk) · <a href="https://youtu.be/iF6iszP8GH4" title="Save it as a GIF"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Save it as a GIF](https://youtu.be/iF6iszP8GH4)
+<!-- /films -->
 
 ![The ANIM menu with its Frames flyout](images/ch09-anim-menu.png)
 
@@ -41,6 +49,10 @@ and **Scene** workspaces ([Chapter 22](22-workspaces-capture.md#workflow-buttons
 with one click on the workflow buttons above the toolbox.
 
 ## AnimBrush - a brush with a picture per frame
+
+<!-- films: 7.07 -->
+<a href="https://youtu.be/9QGJ1EPyjPo" title="A brush that moves"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[A brush that moves](https://youtu.be/9QGJ1EPyjPo)
+<!-- /films -->
 
 On a sprite sheet (a document with frames), **ANIM → AnimBrush → Pick Up** makes a brush
 that has one picture - a *cel* - for each frame:
@@ -85,6 +97,10 @@ shape (with *Every frame at once*, the whole animation in one press). In the lig
 in another frame's pane lands in that frame and uses that frame's cel.
 
 ## Move Brush - a brush that travels across the frames
+
+<!-- films: 7.08 -->
+<a href="https://youtu.be/XkomfoZMIZA" title="Send it along a path"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Send it along a path](https://youtu.be/XkomfoZMIZA)
+<!-- /films -->
 
 **ANIM → Move Brush** stamps the brush once in each frame along a path, so a ball rolls or a
 bird flies through the animation without placing every frame by hand. It works with any custom
@@ -136,6 +152,10 @@ AnimPaint stays on for the next stroke; Esc stops it. The size, turn, opacity an
 above apply here too.
 
 ## Clip layers - an AnimBrush that keeps playing
+
+<!-- films: 7.09 -->
+<a href="https://youtu.be/gHXMoHyQWzs" title="Clips that keep playing"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Clips that keep playing](https://youtu.be/gHXMoHyQWzs)
+<!-- /films -->
 
 A stamp is pixels: once it lands, changing your mind about timing means erasing and stamping
 again. A **clip layer** keeps the AnimBrush itself, so a torch flickers, a coin spins or a
@@ -222,6 +242,10 @@ needs as many frames as it has cels, and its cels must fit in a frame.
 
 ### Sounds on a clip
 
+<!-- films: 7.10 -->
+<a href="https://youtu.be/qG4K2NbgAlo" title="Sound for your animation"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Sound for your animation](https://youtu.be/qG4K2NbgAlo)
+<!-- /films -->
+
 A clip can carry its own sounds, and they travel with it wherever it plays:
 
 - **Sound on This Cel...** - plays whenever the cel showing in the current frame comes up (a
@@ -296,6 +320,10 @@ use.
 
 ## Holds and lanes on any layer
 
+<!-- films: 7.02 7.03 7.04 -->
+<a href="https://youtu.be/Qxj3UCrtOus" title="The X-sheet"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[The X-sheet](https://youtu.be/Qxj3UCrtOus) · <a href="https://youtu.be/EQtYiRrzOnA" title="One drawing that moves"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[One drawing that moves](https://youtu.be/EQtYiRrzOnA) · <a href="https://youtu.be/mYgUg5fyz7s" title="Wobble without keys"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Wobble without keys](https://youtu.be/mYgUg5fyz7s)
+<!-- /films -->
+
 Two more things on the X-sheet work on **any** layer, not just clips:
 
 - **Per-layer holds** - drag a cell's right end along its row and that layer's drawing shows
@@ -336,6 +364,10 @@ Two more things on the X-sheet work on **any** layer, not just clips:
 
 ### Recording: arm a layer and use your tools
 
+<!-- films: 7.05 -->
+<a href="https://youtu.be/eArdmZ7Gsp4" title="Record with your tools"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Record with your tools](https://youtu.be/eArdmZ7Gsp4)
+<!-- /films -->
+
 Click the **record dot** on a layer's X-sheet row (or left of its opacity bar in the Layers
 panel - shown on animations only), or right-click the layer → **ARM FOR RECORDING**. Red =
 armed; purple = not armed but keyed. On an armed layer, on the current frame:
@@ -356,6 +388,10 @@ box round its drawing with corner / edge handles (scale; `Shift` uniform), a kno
 the widget; `Ctrl+Alt+Shift+middle-click` restores it.
 
 ### The LANES page of the Animation panel
+
+<!-- films: 7.06 -->
+<a href="https://youtu.be/VGREtdUw9AA" title="Direct a scene on the X-sheet"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Direct a scene on the X-sheet](https://youtu.be/VGREtdUw9AA)
+<!-- /films -->
 
 The **LANES** chip on the Animation panel's status row (on an animation, for any layer that
 can have lanes) swaps the frame rows for every lane of the current layer: its name (click to
@@ -442,4 +478,4 @@ DRAW finds the clips' sounds and the soundtrack there by name.
 
 See also: [Chapter 9 — Custom Brushes & Drawer Panel](09-brushes-drawer.md) · [Chapter 7 — Animated ANSI](07-text.md#animated-ansi-ansimation) · [Chapter 23 — Code Layers](23-code-layers.md) · [Chapter 26 — Shaders and Live Effects](26-shaders-live-effects.md)
 
-➡️ Back to: [Manual contents](../MANUAL.md)
+➡️ Next: [Chapter 29 — The Video Manual](29-video-manual.md)

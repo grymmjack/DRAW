@@ -1,10 +1,18 @@
 # Chapter 21 — 🤖 AI Image Generation
 
+<!-- films: playlist 11 -->
+**Watch it:** <a href="https://www.youtube.com/playlist?list=PLHDy5DMRFJAI" title="DRAW in detail 11: Make DRAW yours"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 11: Make DRAW yours](https://www.youtube.com/playlist?list=PLHDy5DMRFJAI)
+<!-- /films -->
+
 > 🎯 **Goal:** Generate pixel art from a text prompt using an external generator of your choosing, and work with the results as ordinary layers.
 
 ---
 
 ## Off by default
+
+<!-- films: 11.15 -->
+<a href="https://youtu.be/YP9safNkHm4" title="AI pictures, only if you want"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[AI pictures, only if you want](https://youtu.be/YP9safNkHm4)
+<!-- /films -->
 
 AI features are **disabled until you ask for them**, and while disabled DRAW
 shows nothing about them at all — no AI menu, no commands, no layer markers, no

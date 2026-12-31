@@ -1,5 +1,9 @@
 # NEW IMAGE presets (`.nip`)
 
+<!-- films: 10 10.08 -->
+<a href="https://youtu.be/Embl1FmhSqs" title="Start a new picture"><img src="../../../docs/MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[Start a new picture](https://youtu.be/Embl1FmhSqs) · <a href="https://youtu.be/x55BO_AxzYg" title="Paint by the rules of a machine"><img src="../../../docs/MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[Paint by the rules of a machine](https://youtu.be/x55BO_AxzYg)
+<!-- /films -->
+
 The tiles on the **SYSTEMS** and **QB** tabs of FILE > NEW... are the `.nip` files in this folder:
 
 | Folder | Tab |
