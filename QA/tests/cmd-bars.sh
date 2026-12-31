@@ -44,11 +44,11 @@ cb_read io_bar
 dk_docked iobar && pass "I/O bar docked (slot $P_SLOT)" || fail "I/O bar not docked [$(grep -m1 '^P iobar ' "$DK_DUMP")]"
 screenshot "cmd-bars"
 MISS=""
-for a in 411 401 404 434 435 449 2050 2021 2022 2700 2702; do [[ "$(bt_at panelsbar $a)" == -1 ]] && MISS="$MISS $a"; done
-[[ -z "$MISS" ]] && pass "PANELS bar: the View panels' toggles (menu bar, toolbox, layers, preview, bars, char map, mixer, browser, History, Actions)" || fail "PANELS bar lacks:$MISS [$(tb_list panelsbar)]"
+for a in 4045 404 434 435 449 2771 2600 2700 2702 2946 2970 2975 438 401 439 403; do [[ "$(bt_at panelsbar $a)" == -1 ]] && MISS="$MISS $a"; done
+[[ -z "$MISS" ]] && pass "PANELS bar: the View panels' toggles (keys on the screen, layers, preview, bars, swatches, History, Actions, LAYER PROPERTIES and its pages, menu bar, toolbox, status, all)" || fail "PANELS bar lacks:$MISS [$(tb_list panelsbar)]"
 MISS=""
-for a in 209 206 208 202 204 2204 2217 205 220; do [[ "$(bt_at iobar $a)" == -1 ]] && MISS="$MISS $a"; done
-[[ -z "$MISS" ]] && pass "I/O bar: New, Open, Import, Save, Save As, Export PNG / Again / Selection / QB64" || fail "I/O bar lacks:$MISS [$(tb_list iobar)]"
+for a in 209 206 208 202 204 3980 2204 2217 205 220 2710; do [[ "$(bt_at iobar $a)" == -1 ]] && MISS="$MISS $a"; done
+[[ -z "$MISS" ]] && pass "I/O bar: New, Open, Import, Save, Save As, Export..., PNG / Again / Selection / QB64, Canvas Recording" || fail "I/O bar lacks:$MISS [$(tb_list iobar)]"
 
 # --- 2. PANELS bar: History on / off ------------------------------------------------------------
 HI=$(bt_at panelsbar 2700)

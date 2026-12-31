@@ -14,7 +14,8 @@
 #     gives way / takes it back
 #   - after the drop: the row's slots fit the row
 # (the edit bar without its snapping section: these rows are about the layout, in a small window)
-# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE DOCK_CUSTOM=1 DOCK_LEFT_1=AUTO;layers DOCK_RIGHT_1=AUTO;toolbox|organizer|drawer DOCK_BOTTOM_1=HEIGHT:48;editbar@868|advbar@1837 BUTTONS_UNIVERSAL=TRUE EDIT_BAR_ORDER=cmd:301,cmd:302,|,cmd:304,cmd:303,cmd:322,cmd:305,cmd:312,|,cmd:323,cmd:321,|,cmd:308,|,cmd:313,cmd:314,cmd:324,|,cmd:315,cmd:316,cmd:317,cmd:318,cmd:319,cmd:320,|,cmd:910,cmd:911,|,cmd:959,|,cmd:1803,cmd:1804
+# (the bars without dividers: since 2026-12-30 those take room and end the column in a row too)
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE DOCK_CUSTOM=1 DOCK_LEFT_1=AUTO;layers DOCK_RIGHT_1=AUTO;toolbox|organizer|drawer DOCK_BOTTOM_1=HEIGHT:48;editbar@868|advbar@1837 BUTTONS_UNIVERSAL=TRUE EDIT_BAR_ORDER=cmd:301,cmd:302,cmd:304,cmd:303,cmd:322,cmd:305,cmd:312,cmd:323,cmd:321,cmd:308,cmd:313,cmd:314,cmd:324,cmd:315,cmd:316,cmd:317,cmd:318,cmd:319,cmd:320,cmd:910,cmd:911,cmd:959,cmd:1803,cmd:1804 ADV_BAR_ORDER=cmd:434,cmd:435,cmd:2050,cmd:2053,cmd:2054,cmd:440,cmd:908,cmd:907,cmd:909,cmd:607,cmd:414,cmd:2020,cmd:1501,cmd:1502,cmd:1503,cmd:1504,cmd:1901,cmd:1902,cmd:1903,cmd:1904,cmd:1905,cmd:1906,cmd:1907,cmd:1908
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Dock rows: an edge drag in an over-wide row ==="
