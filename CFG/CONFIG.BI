@@ -619,6 +619,8 @@ TYPE DRAW_CONFIG
     SWATCHES_VIEW                   AS INTEGER        ' 0 = a grid of swatches, 1 = a list (swatch + hex + name rows)
     SWATCHES_RECENT                 AS INTEGER        ' A row of the FG colors used last, above the swatches
     SWATCHES_OVERWRITE              AS INTEGER        ' Ins overwrites the selected swatches with the FG (Shift+Ins adds); FALSE: the other way round
+    MY_COLORS                       AS STRING         ' MY COLORS: the 16 places (RRGGBB, comma separated; an empty one = its gray)
+    LAST_COLORS                     AS STRING         ' LAST USED, newest first (the same way)
     SWATCHES_RECENT_COLORS          AS STRING         ' Those colors, newest first (RRGGBB, comma separated)
     ' Browser panel settings
     BROWSER_VISIBLE                 AS INTEGER        ' TRUE = browser panel open at startup

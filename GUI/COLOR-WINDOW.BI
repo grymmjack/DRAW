@@ -15,6 +15,7 @@ CONST CLW_HUE_W = 16
 CONST CLW_TR_W = 160     ' a slider's track
 CONST CLW_TR_H = 12
 CONST CLW_CHIPS_W = 330  ' the rows of colors
+CONST CLW_MINE_W = 288   ' MY COLORS, SAVE beside it
 CONST CLW_ROW_H = 14
 
 TYPE CLW_OBJ
@@ -46,7 +47,13 @@ TYPE CLW_OBJ
     lastT AS DOUBLE ' the last chip clicked, for a double-click
     lastC AS STRING
     take AS INTEGER ' TRUE: a chip was double-clicked
+    putMine AS INTEGER ' TRUE: SAVE was pressed, the next click on MY COLORS says where
     qa   AS STRING
 END TYPE
 DIM SHARED CLW AS CLW_OBJ
+' MY COLORS: 16 places, one set for all of DRAW (CFG.MY_COLORS), true colors whatever the theme's
+CONST MYC_N = 16
+DIM SHARED MYC(0 TO MYC_N - 1) AS _UNSIGNED LONG
+DIM SHARED MYC_FROM AS STRING    ' the CFG.MY_COLORS that MYC was read from
+DIM SHARED MYC_READY AS INTEGER
 DIM SHARED CLW_TXT(0 TO 6) AS STRING ' R G B, the lower three, HEX: what their boxes say

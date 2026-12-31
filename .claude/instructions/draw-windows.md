@@ -93,8 +93,10 @@ Place, size and pane widths (`BROWSER_PLACES_W` / `_PREVIEW_W` / `_PREVIEW_H`, 0
 ## `GUI/COLOR-WINDOW`
 
 `CLW_run%`, behind `DRAW_pick_color&`: square, hue, RGB + HSL / HSV, LEVELS, HEX, PICK, the palette with USE
-THE NEAREST, last used, FG TO BG. The COLOR MIXER panel (`GUI/COLOR-MIXER`) is the same parts on a `CLW` of
+THE NEAREST, MY COLORS, last used, FG TO BG. The COLOR MIXER panel (`GUI/COLOR-MIXER`) is the same parts on a `CLW` of
 its own: **every `CLW_` call for it stands between `COLORMIXER_in` and `COLORMIXER_out`.**
+MY COLORS and LAST USED are `MYC_` (same file; `CFG.MY_COLORS`, `CFG.LAST_COLORS`): one set for all of DRAW,
+never changed by a theme. A color that was used goes through `MYC_used`. Test `color-my-colors.sh`.
 
 ## `GUI/ART-WINDOW`
 

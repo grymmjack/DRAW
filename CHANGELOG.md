@@ -6,6 +6,7 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 ## Unreleased
 
+- **MY COLORS** in the color window and the Color Mixer (manual Ch. 3): 16 places of your own. SAVE and a click, or a right-click, keeps the color there. They and LAST USED are still there after you quit.
 - **Crisper icons at 1.5X, 2.5X and the other in-between sizes** (manual Ch. 12): SETTINGS > PANELS > IN-BETWEEN SIZES has SHARP, the new default, SMOOTH, the look until now, and EXACT PIXELS.
 - **Three keys for text** (manual Ch. 7): `T` takes the font in the Text bar, `Shift+T` the tiny one, `Ctrl+T` your own font file (a middle-click on the Text button loads it). They all did the same. Your own font files stay in the list after a restart, so a document that uses one looks right.
 - **Larger pictures in CUSTOMIZE TOOLBARS** (manual Ch. 22): PICTURES 1X to 8X, for a large screen or tired eyes.
