@@ -2295,6 +2295,76 @@ SUB HISTORY_record_layer_merge (topIndex AS INTEGER, bottomIndex AS INTEGER)
 END SUB
 
 ''
+' Layer srcIdx whole (pixels, place, group) into entry i of merge backup mv.
+SUB HISTORY_MV_store (mv AS INTEGER, i AS INTEGER, srcIdx AS INTEGER)
+    HISTORY_MV_DATA(mv%, i%).slotIndex%      = srcIdx%
+    HISTORY_MV_DATA(mv%, i%).layerId&        = LAYERS(srcIdx%).historyId&
+    HISTORY_MV_DATA(mv%, i%).zIndex%         = LAYERS(srcIdx%).zIndex%
+    HISTORY_MV_DATA(mv%, i%).opacity%        = LAYERS(srcIdx%).opacity%
+    HISTORY_MV_DATA(mv%, i%).visible%        = LAYERS(srcIdx%).visible%
+    HISTORY_MV_DATA(mv%, i%).opacityLock%    = LAYERS(srcIdx%).opacityLock%
+    HISTORY_MV_DATA(mv%, i%).blendMode%      = LAYERS(srcIdx%).blendMode%
+    HISTORY_MV_DATA(mv%, i%).label$          = LAYERS(srcIdx%).label$
+    HISTORY_MV_DATA(mv%, i%).parentGroupIdx% = LAYERS(srcIdx%).parentGroupIdx%
+    HISTORY_MV_DATA(mv%, i%).parentGroupId&  = HISTORY_parent_slot_to_id&(LAYERS(srcIdx%).parentGroupIdx%)
+    HISTORY_MV_DATA(mv%, i%).layerType%      = LAYERS(srcIdx%).layerType%
+    HISTORY_MV_DATA(mv%, i%).passThrough%    = LAYERS(srcIdx%).passThrough%
+    HISTORY_MV_DATA(mv%, i%).collapsed%      = LAYERS(srcIdx%).collapsed%
+    HISTORY_MV_DATA(mv%, i%).img&            = 0
+    IF LAYERS(srcIdx%).layerType% <> LAYER_TYPE_GROUP _ANDALSO LAYERS(srcIdx%).imgHandle& < -1 THEN HISTORY_MV_DATA(mv%, i%).img& = _COPYIMAGE(LAYERS(srcIdx%).imgHandle&, 32)
+END SUB
+
+''
+' Undo of a merge: every layer of backup mv again, with the identity older undo steps know it by, and its apron.
+SUB HISTORY_MV_restore (mv AS INTEGER)
+    DIM i AS INTEGER, L AS INTEGER, w AS LONG, h AS LONG
+    FOR i% = 1 TO HISTORY_MV_COUNT(mv%)
+        L% = HISTORY_create_layer_at_slot%(HISTORY_MV_DATA(mv%, i%).slotIndex%, HISTORY_MV_DATA(mv%, i%).zIndex%)
+        IF L% < 1 THEN _CONTINUE
+        LAYERS(L%).historyId&      = HISTORY_MV_DATA(mv%, i%).layerId&
+        LAYERS(L%).label$          = HISTORY_MV_DATA(mv%, i%).label$
+        LAYERS(L%).zIndex%         = HISTORY_MV_DATA(mv%, i%).zIndex%
+        LAYERS(L%).opacity%        = HISTORY_MV_DATA(mv%, i%).opacity%
+        LAYERS(L%).visible%        = HISTORY_MV_DATA(mv%, i%).visible%
+        LAYERS(L%).opacityLock%    = HISTORY_MV_DATA(mv%, i%).opacityLock%
+        LAYERS(L%).blendMode%      = HISTORY_MV_DATA(mv%, i%).blendMode%
+        LAYERS(L%).parentGroupIdx% = 0 ' (below: its group's header may come later in this loop - BUG-20)
+        LAYERS(L%).layerType%      = _IIF(HISTORY_MV_DATA(mv%, i%).layerType% = LAYER_TYPE_GROUP, LAYER_TYPE_GROUP, LAYER_TYPE_IMAGE) ' (a text's, clip's data are gone: its pixels)
+        LAYERS(L%).passThrough%    = HISTORY_MV_DATA(mv%, i%).passThrough%
+        LAYERS(L%).collapsed%      = HISTORY_MV_DATA(mv%, i%).collapsed%
+        LAYERS(L%).textDataIdx%    = 0
+        LAYERS(L%).aiDataIdx%      = 0
+        LAYERS(L%).apronW%         = 0
+        LAYERS(L%).apronH%         = 0
+        SAFE_FREEIMAGE LAYERS(L%).apronCacheImg&
+        LAYERS(L%).apronCacheImg&   = 0
+        LAYERS(L%).apronCacheValid% = FALSE
+        IF HISTORY_MV_DATA(mv%, i%).img& < -1 THEN
+            SAFE_FREEIMAGE LAYERS(L%).imgHandle&
+            LAYERS(L%).imgHandle& = _COPYIMAGE(HISTORY_MV_DATA(mv%, i%).img&, 32)
+            w& = _WIDTH(LAYERS(L%).imgHandle&): h& = _HEIGHT(LAYERS(L%).imgHandle&)
+            LAYERS(L%).imgWidth%  = w&
+            LAYERS(L%).imgHeight% = h&
+            IF w& > SCRN.canvasW& THEN LAYERS(L%).apronW% = (w& - SCRN.canvasW&) \ 2
+            IF h& > SCRN.canvasH& THEN LAYERS(L%).apronH% = (h& - SCRN.canvasH&) \ 2
+        END IF
+    NEXT i%
+    FOR i% = 1 TO HISTORY_MV_COUNT(mv%)
+        L% = HISTORY_find_layer_slot_by_id%(HISTORY_MV_DATA(mv%, i%).layerId&)
+        IF L% >= 1 THEN LAYERS(L%).parentGroupIdx% = HISTORY_parent_id_to_slot%(HISTORY_MV_DATA(mv%, i%).parentGroupId&)
+    NEXT i%
+END SUB
+
+''
+' Redo of a merge: the merged layer (the current one now) has the identity it had, which the steps after the merge name.
+SUB HISTORY_MV_result (recIdx AS INTEGER, id AS LONG)
+    IF CURRENT_LAYER% < 1 _ORELSE id& = 0 THEN EXIT SUB
+    LAYERS(CURRENT_LAYER%).historyId&      = id&
+    HISTORY_RECORDS(recIdx%).primaryLayerId& = id&
+    HISTORY_RECORDS(recIdx%).slotIndex%      = CURRENT_LAYER%
+END SUB
+
+''
 ' Records a merge-visible (or merge-selected) operation for undo.
 ' Called BEFORE the merge is performed. Allocates an MV backup slot and stores
 ' a full copy of every source layer's metadata and pixel data.
@@ -2319,24 +2389,10 @@ SUB HISTORY_record_layer_merge_visible (sortedLayers() AS INTEGER, sortCount AS 
     HISTORY_MV_SLOT(recIdx%)                 = mvSlot%
 
     ' Store all source layers' data in the MV slot
-    DIM si     AS INTEGER
-    DIM srcIdx AS INTEGER
+    DIM si AS INTEGER
     HISTORY_MV_COUNT(mvSlot%) = sortCount%
     FOR si% = 1 TO sortCount%
-        srcIdx%                                    = sortedLayers%(si%)
-        HISTORY_MV_DATA(mvSlot%, si%).slotIndex%   = srcIdx%
-        HISTORY_MV_DATA(mvSlot%, si%).layerId&     = LAYERS(srcIdx%).historyId&
-        HISTORY_MV_DATA(mvSlot%, si%).zIndex%      = LAYERS(srcIdx%).zIndex%
-        HISTORY_MV_DATA(mvSlot%, si%).opacity%     = LAYERS(srcIdx%).opacity%
-        HISTORY_MV_DATA(mvSlot%, si%).visible%     = LAYERS(srcIdx%).visible%
-        HISTORY_MV_DATA(mvSlot%, si%).opacityLock% = LAYERS(srcIdx%).opacityLock%
-        HISTORY_MV_DATA(mvSlot%, si%).blendMode%   = LAYERS(srcIdx%).blendMode%
-        HISTORY_MV_DATA(mvSlot%, si%).label$        = LAYERS(srcIdx%).label$
-        IF LAYERS(srcIdx%).imgHandle& < -1 THEN
-            HISTORY_MV_DATA(mvSlot%, si%).img& = _COPYIMAGE(LAYERS(srcIdx%).imgHandle&, 32)
-        ELSE
-            HISTORY_MV_DATA(mvSlot%, si%).img& = 0
-        END IF
+        HISTORY_MV_store mvSlot%, si%, sortedLayers%(si%)
     NEXT si%
 
     HISTORY_commit_record recIdx%
@@ -2373,49 +2429,12 @@ SUB HISTORY_record_merge_group (groupIdx AS INTEGER, childBuf() AS INTEGER, chil
 
     ' Store all descendants + group header
     ' Descendants first (indices 1..childCount), group header last (childCount+1)
-    DIM mgI      AS INTEGER
-    DIM mgSrcIdx AS INTEGER
-    DIM mgTotal  AS INTEGER
-    mgTotal%                    = childCount% + 1
-    HISTORY_MV_COUNT(mgMvSlot%) = mgTotal%
-
+    DIM mgI AS INTEGER
+    HISTORY_MV_COUNT(mgMvSlot%) = childCount% + 1
     FOR mgI% = 1 TO childCount%
-        mgSrcIdx%                                        = childBuf%(mgI%)
-        HISTORY_MV_DATA(mgMvSlot%, mgI%).slotIndex%      = mgSrcIdx%
-        HISTORY_MV_DATA(mgMvSlot%, mgI%).layerId&        = LAYERS(mgSrcIdx%).historyId&
-        HISTORY_MV_DATA(mgMvSlot%, mgI%).zIndex%         = LAYERS(mgSrcIdx%).zIndex%
-        HISTORY_MV_DATA(mgMvSlot%, mgI%).opacity%        = LAYERS(mgSrcIdx%).opacity%
-        HISTORY_MV_DATA(mgMvSlot%, mgI%).visible%        = LAYERS(mgSrcIdx%).visible%
-        HISTORY_MV_DATA(mgMvSlot%, mgI%).opacityLock%    = LAYERS(mgSrcIdx%).opacityLock%
-        HISTORY_MV_DATA(mgMvSlot%, mgI%).blendMode%      = LAYERS(mgSrcIdx%).blendMode%
-        HISTORY_MV_DATA(mgMvSlot%, mgI%).label$           = LAYERS(mgSrcIdx%).label$
-        HISTORY_MV_DATA(mgMvSlot%, mgI%).parentGroupIdx% = LAYERS(mgSrcIdx%).parentGroupIdx%
-        HISTORY_MV_DATA(mgMvSlot%, mgI%).parentGroupId&  = HISTORY_parent_slot_to_id&(LAYERS(mgSrcIdx%).parentGroupIdx%)
-        HISTORY_MV_DATA(mgMvSlot%, mgI%).layerType%      = LAYERS(mgSrcIdx%).layerType%
-        HISTORY_MV_DATA(mgMvSlot%, mgI%).passThrough%    = LAYERS(mgSrcIdx%).passThrough%
-        HISTORY_MV_DATA(mgMvSlot%, mgI%).collapsed%      = LAYERS(mgSrcIdx%).collapsed%
-        IF LAYERS(mgSrcIdx%).imgHandle& < -1 THEN
-            HISTORY_MV_DATA(mgMvSlot%, mgI%).img& = _COPYIMAGE(LAYERS(mgSrcIdx%).imgHandle&, 32)
-        ELSE
-            HISTORY_MV_DATA(mgMvSlot%, mgI%).img& = 0
-        END IF
+        HISTORY_MV_store mgMvSlot%, mgI%, childBuf%(mgI%)
     NEXT mgI%
-
-    ' Store group header as last entry
-    HISTORY_MV_DATA(mgMvSlot%, mgTotal%).slotIndex%      = groupIdx%
-    HISTORY_MV_DATA(mgMvSlot%, mgTotal%).layerId&        = LAYERS(groupIdx%).historyId&
-    HISTORY_MV_DATA(mgMvSlot%, mgTotal%).zIndex%         = LAYERS(groupIdx%).zIndex%
-    HISTORY_MV_DATA(mgMvSlot%, mgTotal%).opacity%        = LAYERS(groupIdx%).opacity%
-    HISTORY_MV_DATA(mgMvSlot%, mgTotal%).visible%        = LAYERS(groupIdx%).visible%
-    HISTORY_MV_DATA(mgMvSlot%, mgTotal%).opacityLock%    = LAYERS(groupIdx%).opacityLock%
-    HISTORY_MV_DATA(mgMvSlot%, mgTotal%).blendMode%      = LAYERS(groupIdx%).blendMode%
-    HISTORY_MV_DATA(mgMvSlot%, mgTotal%).label$           = LAYERS(groupIdx%).label$
-    HISTORY_MV_DATA(mgMvSlot%, mgTotal%).parentGroupIdx% = LAYERS(groupIdx%).parentGroupIdx%
-    HISTORY_MV_DATA(mgMvSlot%, mgTotal%).parentGroupId&  = HISTORY_parent_slot_to_id&(LAYERS(groupIdx%).parentGroupIdx%)
-    HISTORY_MV_DATA(mgMvSlot%, mgTotal%).layerType%      = LAYERS(groupIdx%).layerType%
-    HISTORY_MV_DATA(mgMvSlot%, mgTotal%).passThrough%    = LAYERS(groupIdx%).passThrough%
-    HISTORY_MV_DATA(mgMvSlot%, mgTotal%).collapsed%      = LAYERS(groupIdx%).collapsed%
-    HISTORY_MV_DATA(mgMvSlot%, mgTotal%).img&            = 0 ' Group sentinel has no useful image data
+    HISTORY_MV_store mgMvSlot%, childCount% + 1, groupIdx%
 
     HISTORY_commit_record mgRecIdx%
 END SUB
@@ -2594,27 +2613,8 @@ SUB HISTORY_undo ()
                         LAYERS(mvUndoResultIdx%).contentDirty%    = FALSE
                     END IF
                 END IF
-                ' Recreate all source layers from MV backup
-                DIM mvUndoI           AS INTEGER : DIM mvUndoRestoreSlot AS INTEGER
-                FOR mvUndoI% = 1 TO HISTORY_MV_COUNT(mvUndoSlot%)
-                    mvUndoRestoreSlot% = HISTORY_MV_DATA(mvUndoSlot%, mvUndoI%).slotIndex%
-                    mvUndoRestoreSlot% = HISTORY_create_layer_at_slot%(mvUndoRestoreSlot%, HISTORY_MV_DATA(mvUndoSlot%, mvUndoI%).zIndex%)
-                    IF mvUndoRestoreSlot% >= 1 THEN
-                        LAYERS(mvUndoRestoreSlot%).label$         = HISTORY_MV_DATA(mvUndoSlot%, mvUndoI%).label$
-                        LAYERS(mvUndoRestoreSlot%).zIndex%       = HISTORY_MV_DATA(mvUndoSlot%, mvUndoI%).zIndex%
-                        LAYERS(mvUndoRestoreSlot%).opacity%      = HISTORY_MV_DATA(mvUndoSlot%, mvUndoI%).opacity%
-                        LAYERS(mvUndoRestoreSlot%).visible%      = HISTORY_MV_DATA(mvUndoSlot%, mvUndoI%).visible%
-                        LAYERS(mvUndoRestoreSlot%).opacityLock%  = HISTORY_MV_DATA(mvUndoSlot%, mvUndoI%).opacityLock%
-                        LAYERS(mvUndoRestoreSlot%).blendMode%    = HISTORY_MV_DATA(mvUndoSlot%, mvUndoI%).blendMode%
-                        LAYERS(mvUndoRestoreSlot%).isSelected%   = FALSE
-                        LAYERS(mvUndoRestoreSlot%).lastSelected% = FALSE
-                        LAYERS(mvUndoRestoreSlot%).contentDirty% = TRUE
-                        IF HISTORY_MV_DATA(mvUndoSlot%, mvUndoI%).img& < -1 THEN
-                            SAFE_FREEIMAGE LAYERS(mvUndoRestoreSlot%).imgHandle&
-                            LAYERS(mvUndoRestoreSlot%).imgHandle& = _COPYIMAGE(HISTORY_MV_DATA(mvUndoSlot%, mvUndoI%).img&, 32)
-                        END IF
-                    END IF
-                NEXT mvUndoI%
+                LAYER_COUNT% = LAYERS_recount%
+                HISTORY_MV_restore mvUndoSlot%
                 ' Select originally-selected layer (stored in x1%)
                 DIM mvUndoOrigSel     AS INTEGER
                 mvUndoOrigSel% = HISTORY_RECORDS(idx%).x1%
@@ -2652,47 +2652,7 @@ SUB HISTORY_undo ()
                         LAYER_COUNT% = LAYER_COUNT% - 1
                     END IF
                 END IF
-                ' Recreate all source layers (children + group header) from MV backup
-                DIM mgUndoI           AS INTEGER
-                DIM mgUndoRestoreSlot AS INTEGER
-                FOR mgUndoI% = 1 TO HISTORY_MV_COUNT(mgUndoMvSlot%)
-                    mgUndoRestoreSlot% = HISTORY_MV_DATA(mgUndoMvSlot%, mgUndoI%).slotIndex%
-                    mgUndoRestoreSlot% = HISTORY_create_layer_at_slot%(mgUndoRestoreSlot%, HISTORY_MV_DATA(mgUndoMvSlot%, mgUndoI%).zIndex%)
-                    IF mgUndoRestoreSlot% >= 1 THEN
-                        LAYERS(mgUndoRestoreSlot%).historyId&   = HISTORY_MV_DATA(mgUndoMvSlot%, mgUndoI%).layerId&
-                        LAYERS(mgUndoRestoreSlot%).label$        = HISTORY_MV_DATA(mgUndoMvSlot%, mgUndoI%).label$
-                        LAYERS(mgUndoRestoreSlot%).zIndex%      = HISTORY_MV_DATA(mgUndoMvSlot%, mgUndoI%).zIndex%
-                        LAYERS(mgUndoRestoreSlot%).opacity%     = HISTORY_MV_DATA(mgUndoMvSlot%, mgUndoI%).opacity%
-                        LAYERS(mgUndoRestoreSlot%).visible%     = HISTORY_MV_DATA(mgUndoMvSlot%, mgUndoI%).visible%
-                        LAYERS(mgUndoRestoreSlot%).opacityLock% = HISTORY_MV_DATA(mgUndoMvSlot%, mgUndoI%).opacityLock%
-                        LAYERS(mgUndoRestoreSlot%).blendMode%   = HISTORY_MV_DATA(mgUndoMvSlot%, mgUndoI%).blendMode%
-                        ' parentGroupIdx is resolved in a SECOND pass below — a child's
-                        ' parent group header may be restored LATER in this same loop, so
-                        ' its id can't be resolved to a slot yet (BUG-20).
-                        LAYERS(mgUndoRestoreSlot%).parentGroupIdx% = 0
-                        LAYERS(mgUndoRestoreSlot%).layerType%      = HISTORY_MV_DATA(mgUndoMvSlot%, mgUndoI%).layerType%
-                        LAYERS(mgUndoRestoreSlot%).passThrough%    = HISTORY_MV_DATA(mgUndoMvSlot%, mgUndoI%).passThrough%
-                        LAYERS(mgUndoRestoreSlot%).collapsed%      = HISTORY_MV_DATA(mgUndoMvSlot%, mgUndoI%).collapsed%
-                        LAYERS(mgUndoRestoreSlot%).isSelected%     = FALSE
-                        LAYERS(mgUndoRestoreSlot%).lastSelected%   = FALSE
-                        LAYERS(mgUndoRestoreSlot%).contentDirty%   = TRUE
-                        IF HISTORY_MV_DATA(mgUndoMvSlot%, mgUndoI%).img& < -1 THEN
-                            SAFE_FREEIMAGE LAYERS(mgUndoRestoreSlot%).imgHandle&
-                            LAYERS(mgUndoRestoreSlot%).imgHandle& = _COPYIMAGE(HISTORY_MV_DATA(mgUndoMvSlot%, mgUndoI%).img&, 32)
-                        END IF
-                    END IF
-                NEXT mgUndoI%
-                ' Second pass: now that every source layer (children + group header)
-                ' is back in a live slot, resolve each one's parent group by its
-                ' STABLE historyId& (BUG-20). Missing parent -> 0 = top-level.
-                DIM mgUndoP           AS INTEGER
-                DIM mgUndoPSlot       AS INTEGER
-                FOR mgUndoP% = 1 TO HISTORY_MV_COUNT(mgUndoMvSlot%)
-                    mgUndoPSlot% = HISTORY_find_layer_slot_by_id%(HISTORY_MV_DATA(mgUndoMvSlot%, mgUndoP%).layerId&)
-                    IF mgUndoPSlot% >= 1 THEN
-                        LAYERS(mgUndoPSlot%).parentGroupIdx% = HISTORY_parent_id_to_slot%(HISTORY_MV_DATA(mgUndoMvSlot%, mgUndoP%).parentGroupId&)
-                    END IF
-                NEXT mgUndoP%
+                HISTORY_MV_restore mgUndoMvSlot%
                 ' Select the group header (stored in x1%)
                 DIM mgUndoOrigSel     AS INTEGER
                 mgUndoOrigSel% = HISTORY_RECORDS(idx%).x1%
@@ -2917,7 +2877,15 @@ SUB HISTORY_redo ()
             CASE HISTORY_KIND_LAYER_MERGE_VISIBLE
                 ' Redo merge-visible: re-run the merge
                 ' HISTORY_IN_PROGRESS% is TRUE, so LAYERS_merge_visible won't record a new entry
-                LAYERS_merge_visible
+                DIM mvRedoI AS INTEGER, mvRedoL AS INTEGER, mvRedoId AS LONG
+                FOR mvRedoI% = 1 TO MAX_LAYERS: MERGE_PICK(mvRedoI%) = 0: NEXT mvRedoI%
+                FOR mvRedoI% = 1 TO HISTORY_MV_COUNT(HISTORY_MV_SLOT(idx%)) ' (the layers it merged: they may have been the selected ones)
+                    mvRedoL% = HISTORY_find_layer_slot_by_id%(HISTORY_MV_DATA(HISTORY_MV_SLOT(idx%), mvRedoI%).layerId&)
+                    IF mvRedoL% >= 1 THEN MERGE_PICK(mvRedoL%) = -1
+                NEXT mvRedoI%
+                mvRedoId& = HISTORY_RECORDS(idx%).primaryLayerId&
+                MERGE_PICK_ON = -1: LAYERS_merge_visible: MERGE_PICK_ON = 0
+                HISTORY_MV_result idx%, mvRedoId&
             CASE HISTORY_KIND_MERGE_GROUP
                 ' Redo merge-group: find the restored group header and re-merge
                 DIM mgRedoGroupSlot AS INTEGER
@@ -2927,6 +2895,7 @@ SUB HISTORY_redo ()
                        LAYERS(mgRedoGroupSlot%).layerType% = LAYER_TYPE_GROUP THEN
                         ' HISTORY_IN_PROGRESS% is TRUE, so LAYERS_merge_group won't record again
                         LAYERS_merge_group mgRedoGroupSlot%
+                        HISTORY_MV_result idx%, HISTORY_RECORDS(idx%).primaryLayerId&
                     END IF
                 END IF
             CASE HISTORY_KIND_CANVAS_RESIZE

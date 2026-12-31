@@ -2011,6 +2011,21 @@ Result: The sunset with a floor that rolls for ever
 Needs: QB64-PE installed and found (Settings > CODE); the layer drawn once before filming so that nobody waits for the compiler; LAYER PROPERTIES docked at the right, wide enough for the FLOOR tab
 Next: Direct a scene on the X-sheet | One drawing that moves | Code layers, a first look
 
+### 7.13 Direct the ball drop
+
+Old: new (the user's wish)   Manual: Ch. 23 "Keyframes", Ch. 28 "Holds and lanes"; SAMPLES/CODE-LAYERS/BALLDROP.md
+You will learn: Time is a lane | A landing with a swing | Lights that switch | Stop the fireworks | Sound that fits
+Shows:
+- FILE > NEW ANIMATION..., 320x200 80 @10; a new code layer, BALLDROP.draw.bas
+- CLOCK: -3 with a key on frame 1, 4.9 on frame 80: the whole show plays
+- The lanes: CLOCK is a straight line; SIZE of the ball 16, 28, 16 round midnight (frame 31) with EASE OUT and EASE IN-OUT
+- LIGHTS: SPIRAL, then RAINBOW on frame 31; GLOW typed in its lane: 20, 180, 60
+- The same CLOCK on frames 41 and 61: every spark hangs still; Ctrl+Z
+- MORE > SOUND: FROM -3, SECONDS 8, SAVE THE SOUNDTRACK; ANIM > SOUNDTRACK...; full screen with its sound
+Result: eight seconds of New Year with a soundtrack
+Needs: a copy of BALLDROP (its .wav goes beside it); QB64-PE installed and found
+Next: A New Year's show in one layer | Sound for your animation | Save it as a GIF
+
 ## 8 Vector in detail
 
 ### 8.01 Vector layers, shapes that stay shapes
@@ -2312,6 +2327,20 @@ Shows:
 Result: a turning logo as a GIF
 Needs: a small logo with clear background
 Next: A 3D model as pixel art | Move a shape over the frames | Vector layers, shapes that stay shapes
+
+### 9.10 A New Year's show in one layer
+
+Old: new (the user's wish)   Manual: Ch. 24 "Code layers"; SAMPLES/CODE-LAYERS/BALLDROP.md
+You will learn: One number, the clock | Presets and seeds | Your own words | A show in one line | Behind your drawing
+Shows:
+- Ctrl+O, SAMPLES/CODE-LAYERS/BALLDROP.draw.bas; CLOCK pulled back; the buttons 0:00, DRONES, BOOM
+- The presets DISCO, DRONE PARTY, GOLD GALA, OUTER SPACE; NEW beside SEED
+- SCENE > MESSAGE: HELLO|WORLD; FIRE > WIND and GRAVITY; MORE > MY SCRIPT: one line, a volley of stars
+- Between a sky and a castle: PART = FIREWORKS, behind the towers
+- On its own in QB64-PE it counts down to the real midnight; BALLDROP-DEMO.draw full screen, with its sound
+Result: a show of your own, and fireworks behind your drawing
+Needs: a sky and a castle on two layers; QB64-PE installed and found
+Next: Direct the ball drop | Write your own code layer | Sound for your animation
 
 ## 10 Files and old computers in detail
 

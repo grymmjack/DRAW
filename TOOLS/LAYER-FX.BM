@@ -916,40 +916,66 @@ END SUB
 ' =============================================================================
 ' Merging
 ' =============================================================================
-SUB LFX_merge_down (slot AS INTEGER)
-    DIM i AS INTEGER, L AS INTEGER, u AS INTEGER, g AS INTEGER
+''
+' A layer about to be merged away becomes plain pixels first, as a step of its own: the merge's undo keeps pixels only,
+' so a code (vector, RIP, 3D ...) layer's program and a stack of effects would not come back.
+' The caller has a history group open. Returns -1 when effects were applied.
+FUNCTION LFX_merge_prep% (slot AS INTEGER)
+    DIM L AS INTEGER
     L = slot
-    IF LFX_N > 0 _ANDALSO L >= 1 _ANDALSO L <= MAX_LAYERS THEN
+    IF LFX_any%(L) THEN LFX_merge_prep% = LFX_bake%(L): EXIT FUNCTION ' (it rasterizes too)
+    IF LAYERS(L).layerType% = LAYER_TYPE_CODE THEN CLAY_rasterize L
+END FUNCTION
+
+SUB LFX_merge_down (slot AS INTEGER)
+    DIM i AS INTEGER, L AS INTEGER, u AS INTEGER, r AS INTEGER
+    L = slot
+    IF L >= 1 _ANDALSO L <= MAX_LAYERS THEN
         FOR i = 1 TO MAX_LAYERS: IF LAYERS(i).imgHandle& <> 0 _ANDALSO LAYERS(i).zIndex% = LAYERS(L).zIndex% - 1 THEN u = i
         NEXT i
-        IF u > 0 THEN IF LAYERS(u).layerType% <> LAYER_TYPE_CODE _ANDALSO LAYERS(u).layerType% <> LAYER_TYPE_CLIP _ANDALSO (LFX_any%(L) <> 0 _ORELSE LFX_any%(u) <> 0) THEN g = -1
     END IF
-    IF g THEN HISTORY_begin_group: IF LFX_any%(L) THEN g = LFX_bake%(L)
-    IF g THEN IF LFX_any%(u) THEN g = LFX_bake%(u)
+    IF u > 0 THEN IF LAYERS(u).layerType% = LAYER_TYPE_CODE _ORELSE LAYERS(u).layerType% = LAYER_TYPE_CLIP THEN u = 0
+    IF u = 0 THEN LAYERS_merge_down L: EXIT SUB ' (it says why it refuses)
+    HISTORY_begin_group
+    r = LFX_merge_prep%(L): r = LFX_merge_prep%(u)
     LAYERS_merge_down L
-    IF u > 0 _ANDALSO HISTORY_GROUP_ACTIVE% THEN HISTORY_end_group
+    HISTORY_end_group
 END SUB
 
 SUB LFX_merge_visible
-    DIM i AS INTEGER, g AS INTEGER, r AS INTEGER
+    DIM i AS INTEGER, n AS INTEGER, g AS INTEGER, r AS INTEGER
+    FOR i = 1 TO MAX_LAYERS: IF LAYERS_merge_picked%(i) THEN n = n + 1
+    NEXT i
+    IF n < 2 THEN EXIT SUB
+    HISTORY_begin_group
     FOR i = 1 TO MAX_LAYERS
-        IF LFX_any%(i) THEN IF LAYERS(i).visible% THEN IF g = 0 THEN g = -1: HISTORY_begin_group: r = LFX_bake%(i) ELSE r = LFX_bake%(i)
+        IF LAYERS_merge_picked%(i) = 0 THEN _CONTINUE
+        IF LFX_any%(i) THEN g = -1
+        r = r OR LFX_merge_prep%(i)
     NEXT i
     LAYERS_merge_visible
-    IF g THEN HISTORY_end_group: IF r = 0 THEN STATUS_flash "MERGED: A GROUP'S EFFECTS ARE NOT IN IT - MERGE GROUP FIRST"
+    HISTORY_end_group
+    IF g <> 0 _ANDALSO r = 0 THEN STATUS_flash "MERGED: A GROUP'S EFFECTS ARE NOT IN IT - MERGE GROUP FIRST"
+END SUB
+
+SUB LFX_merge_selected ' MERGE SELECTED LAYERS: the same for the rows that are selected, hidden ones too
+    DIM i AS INTEGER
+    IF MULTI_SELECT_COUNT% < 2 THEN EXIT SUB
+    FOR i = 1 TO MAX_LAYERS: MERGE_PICK(i) = MULTI_SELECT_LAYERS(i): NEXT i
+    MERGE_PICK_ON = -1: LFX_merge_visible: MERGE_PICK_ON = 0
+    MULTI_SELECT_clear: BLEND_invalidate_cache
 END SUB
 
 SUB LFX_merge_group (slot AS INTEGER) ' the children's stacks go into the pixels, the group's onto the merged layer
     DIM i AS INTEGER, p AS INTEGER, L AS INTEGER, st AS STRING, r AS INTEGER, d AS INTEGER
     L = slot
-    IF LFX_N = 0 THEN LAYERS_merge_group L: EXIT SUB
     st = LFX_state$(LAYERS(L).historyId&)
     HISTORY_begin_group
     FOR i = 1 TO MAX_LAYERS
-        IF LFX_any%(i) = 0 THEN _CONTINUE
+        IF LAYERS(i).imgHandle& = 0 THEN _CONTINUE
         p = LAYERS(i).parentGroupIdx%: d = 0
         DO WHILE p > 0 _ANDALSO p <= MAX_LAYERS _ANDALSO d < 32
-            IF p = L THEN r = LFX_bake%(i): EXIT DO
+            IF p = L THEN r = r OR LFX_merge_prep%(i): EXIT DO
             p = LAYERS(p).parentGroupIdx%: d = d + 1
         LOOP
     NEXT i
