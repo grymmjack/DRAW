@@ -1,3 +1,23 @@
+## 2026-12-31 - your own colors, ten themes, the last surfaces in one look
+**Status:** ✅ works on Linux; ⚠️ no full test run and no Windows / Mac build of this branch yet
+**What changed:**
+- SETTINGS > COLORS: eight main colors, single parts, ALL AT ONCE (hue, brightness, contrast, invert), seen live; BUTTON ICONS as drawn or tinted
+- MY COLORS: 16 places of your own in the color window, COLOR MIXER and ADVANCED COLOR PICKER
+- Ten themes: HIGH-CONTRAST, PAPER, GRAY-95, PLUM, CANDY, SYNTHWAVE, WORKBENCH, C64, DOS-BLUE, GREEN-SCREEN; SETTINGS lists themes A to Z
+- Menu bar, status bar (its parts can be clicked), tooltips, help card, pattern bar, ABOUT (COPY VERSION) and the ADVANCED COLOR PICKER in the UX look; the four circles on the wheel stay
+- Branch `theme-colors`, pushed, not in main
+
+**How to see it:** SETTINGS > COLORS: pick a theme and change it; `make run ARGS="--option THEME=WORKBENCH"` for one run
+**Verified:** the tests of these parts, run a few at a time; all 22 workspaces looked at in 3840x2160, four compared with the build of 2026-12-30. Not checked: the whole suite, Windows, macOS
+**Decisions for you:**
+1. Which of the ten themes stay? (my pick: all)
+2. Merge into main? (my pick: after the three builds and one full test run)
+3. Font choices for DRAW's own text: mockup first, when you want it
+4. The films show the old status bar and tooltips (my pick: film 5.01 and 20 again, leave the rest)
+
+**Next:** your OK for the full test run, then a pull request
+**Briefing:** docs/briefings/2026-12-31-theme-colors.html
+
 ## 2026-12-29 (day) - canvas recording as video, tutorial videos
 **Status:** ✅ the recording work is tested on Linux; ⚠️ the first tutorial video waits for Rick's eyes
 **What changed:**

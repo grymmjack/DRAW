@@ -6,7 +6,7 @@
 #   - the page shows the cfg's values (SETUXV APPEARANCE KEY=value) and the
 #     controls in view are in the dump (SETTMB)
 #   - THEME's list is the installed themes (<!--#OPTIONS THEME--> filled by
-#     SETUX_options$): the wheel over it steps to the other theme (DARK)
+#     SETUX_options$): the wheel over it steps to the first of the others, A to Z
 #   - the wheel over CHECK STRENGTH -1; a middle-click on it: its factory 255
 #   - the loupe's ZOOM LEVEL: wheel +1, a middle-click = the THEME's zoom (3),
 #     not the page's value="8" (SETUX_defaults -> UX_set_default)
@@ -93,11 +93,11 @@ V="$(ap_v THEME) $(ap_v TRANSPARENCY_SHOW) $(ap_v TRANSPARENCY_OPACITY) $(ap_v P
 N=$(grep -c '^SETTMB ' <<< "$S")
 (( N >= 10 )) && pass "the form's controls in view in the dump ($N boxes)" || fail "boxes: $N [$(grep '^SETTMB ' <<< "$S" | head -3)]"
 
-# -- THEME: the installed themes; the wheel steps to the other one --
+# -- THEME: the installed themes; DEFAULT, then A to Z --
 if ap_box THEME; then
     ap_wheel down $(( BX + BW / 2 )) $(( BY + BH / 2 ))
-    [[ "$(ap_v THEME)" == "$Q_THEME" ]] && ap_wheel up $(( BX + BW / 2 )) $(( BY + BH / 2 ))
-    [[ "$(ap_v THEME)" == DARK ]] && pass "THEME: the list holds the installed themes - the wheel steps to DARK" || fail "theme '$(ap_v THEME)' after the wheel (want DARK)"
+    NEXT=$(cd "$DRAW_ROOT/ASSETS/THEMES" && for d in */; do echo "${d%/}"; done | grep -vx DEFAULT | LC_ALL=C sort | head -1)
+    [[ "$(ap_v THEME)" == "$NEXT" ]] && pass "THEME: DEFAULT, then the others A to Z - the wheel steps to $NEXT" || fail "theme '$(ap_v THEME)' after the wheel (want $NEXT)"
 else fail "no THEME box"; fi
 
 # -- CHECK STRENGTH: wheel down -1, a middle-click = the factory 255 --
