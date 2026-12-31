@@ -172,8 +172,8 @@ SUB TOOLTIP_update ()
     END IF
 
     ' Advanced color picker: color-history strip (floating panel, high priority)
-    IF ADVCP.visible% AND NOT ADVCP.autoHidden% AND ADVCP_over_history_raw%(MOUSE.RAW_X%, MOUSE.RAW_Y%) THEN
-        newIdx% = 0                   ' non-negative so the tooltip activates
+    IF ADVCP.visible% AND NOT ADVCP.autoHidden% _ANDALSO (ADVCP_over_history_raw%(MOUSE.RAW_X%, MOUSE.RAW_Y%) _ORELSE ADVCP_over_mine_raw% > 0) THEN
+        newIdx% = ADVCP_over_mine_raw% ' 0 = LAST USED, 1 = MY COLORS, 2 = its label
         newSrc% = TOOLTIP_SRC_ACP_HISTORY
         GOTO TOOLTIP_UPDATE_HOVER_RESOLVED
     END IF
@@ -213,7 +213,7 @@ SUB TOOLTIP_update ()
     ' Each source keeps its own id range, and every id must stay a positive INTEGER
     ' (<= 32767): a base past it wraps negative and the tip is taken for none (the
     ' TEXTMODE panel / Text bar used 39200 / 39000 and never tipped, 2026-12-12).
-    ' In use: 850 the [SYSTEM] chip, 851-853 the status bar (INSPECTOR, PX, the X chip), 900-999 MyPaint, 2000+ brushes, 3000-4124 History, 10000-19999 QB64 source, 6000+ Text bar
+    ' In use: 850 the [SYSTEM] chip, 851-859 the status bar (INSPECTOR, PX, the X chip, its parts), 900-999 MyPaint, 2000+ brushes, 3000-4124 History, 10000-19999 QB64 source, 6000+ Text bar
     ' TEXTMODE, 7000+ TEXTMODE panel, 8000+ workflow, 20000-29003 Actions, 30000-31999 bars.
     sbTip% = BSP_tip_at%(MOUSE.RAW_X%, MOUSE.RAW_Y%, sbTxt$)
     IF sbTip% = 0 THEN sbTip% = HISTP_tip_at%(MOUSE.RAW_X%, MOUSE.RAW_Y%, sbTxt$) ' the History palette (3000+)
@@ -389,6 +389,149 @@ END SUB
 ' Called from SCREEN_render after final overlay popups.
 ' @param target LONG Destination image handle to draw the tooltip onto
 '
+' =============================================================================
+' A tip's parts (Rick signed the mockup off 2026-12-31): the name first, its keys
+' as key caps at the right, then the text; keys named in the text are caps too.
+' The texts keep their old form: "m - MOVE - Position ...", "ALT clones."
+' =============================================================================
+
+''
+' "KEYS - NAME - TEXT" into its parts; keys and body may be empty.
+SUB TIP_split (t AS STRING, keys AS STRING, nm AS STRING, body AS STRING)
+    DIM p AS INTEGER, s AS STRING
+    s = _TRIM$(t): keys = "": body = ""
+    p = INSTR(s, " - ")
+    IF p > 1 THEN
+        keys = TIP_keys$(LEFT$(s, p - 1))
+        IF LEN(keys) THEN s = _TRIM$(MID$(s, p + 3)): p = INSTR(s, " - ")
+        IF p > 1 THEN body = _TRIM$(MID$(s, p + 3)): s = _TRIM$(LEFT$(s, p - 1))
+    END IF
+    p = INSTR(s, ". ")
+    IF p > 1 THEN body = _TRIM$(MID$(s, p + 2) + " " + body): s = LEFT$(s, p - 1)
+    IF RIGHT$(s, 1) = "." _ANDALSO RIGHT$(s, 2) <> ".." THEN s = LEFT$(s, LEN(s) - 1)
+    nm = s
+END SUB
+
+''
+' The keys in s with CHR$(10) between ("T / SHIFT+T", "[ OR {", "; (SEMICOLON)"), "" = s is no key.
+FUNCTION TIP_keys$ (s AS STRING)
+    DIM r AS STRING, k AS STRING, p AS INTEGER, n AS INTEGER, d AS STRING
+    r = UCASE$(_TRIM$(s))
+    DO WHILE LEN(r)
+        n = 3: p = INSTR(2, r, " / ")
+        IF p = 0 THEN p = INSTR(r, " OR "): n = 4
+        IF p THEN k = _TRIM$(LEFT$(r, p - 1)): r = _TRIM$(MID$(r, p + n)) ELSE k = r: r = ""
+        IF MID$(k, 2, 2) = " (" THEN k = LEFT$(k, 1)
+        IF TIP_is_key%(k, -1) = 0 THEN EXIT FUNCTION
+        d = d + _IIF(LEN(d), CHR$(10), "") + k
+    LOOP
+    TIP_keys$ = d
+END FUNCTION
+
+''
+' Is the word k (caps) a key? sure: also the ones that are words of their own (ENTER, SPACE ...).
+FUNCTION TIP_is_key% (k AS STRING, sure AS INTEGER)
+    DIM p AS INTEGER
+    IF LEN(k) = 0 _ORELSE INSTR(k, " ") > 0 THEN EXIT FUNCTION
+    IF INSTR(" CTRL SHIFT ALT ESC ARROWS ", " " + k + " ") THEN TIP_is_key% = -1: EXIT FUNCTION
+    p = INSTR(k, "+")
+    IF p > 1 _ANDALSO p < LEN(k) THEN TIP_is_key% = (INSTR(" CTRL SHIFT ALT ", " " + LEFT$(k, p - 1) + " ") > 0 _ANDALSO (INSTR(k, "=") = 0 _ORELSE INSTR(k, "=") = LEN(k))): EXIT FUNCTION
+    IF LEFT$(k, 1) = "F" _ANDALSO LEN(k) < 4 _ANDALSO VAL(MID$(k, 2)) > 0 THEN TIP_is_key% = -1: EXIT FUNCTION
+    IF sure THEN TIP_is_key% = (LEN(k) = 1 _ORELSE INSTR(" ENTER SPACE TAB DEL DELETE BACKSPACE INSERT HOME END PGUP PGDN UP DOWN LEFT RIGHT ", " " + k + " ") > 0)
+END FUNCTION
+
+''
+' s with the keys in it marked, CHR$(1) KEY CHR$(2), for TIP_text_w% and TIP_text_put.
+FUNCTION TIP_mark$ (s AS STRING)
+    DIM i AS INTEGER, c AS STRING, w AS STRING, d AS STRING, a AS INTEGER, b AS INTEGER, begins AS INTEGER, k AS STRING
+    begins = -1
+    FOR i = 1 TO LEN(s) + 1
+        c = MID$(s, i, 1)
+        IF i > LEN(s) _ORELSE c = " " _ORELSE c = CHR$(10) THEN
+            a = 1: b = LEN(w)
+            DO WHILE a <= b _ANDALSO INSTR("([", MID$(w, a, 1)) > 0: a = a + 1: LOOP
+            DO WHILE b >= a _ANDALSO INSTR(".,;:)]", MID$(w, b, 1)) > 0: b = b - 1: LOOP
+            k = MID$(w, a, b - a + 1)
+            IF TIP_is_key%(k, 0) _ORELSE (begins <> 0 _ANDALSO INSTR(" ENTER SPACE TAB DEL ", " " + k + " ") > 0 _ANDALSO LEN(k) > 0) THEN
+                d = d + LEFT$(w, a - 1) + CHR$(1) + k + CHR$(2) + MID$(w, b + 1) + c
+            ELSE
+                d = d + w + c
+            END IF
+            IF LEN(w) THEN begins = (INSTR(".:;/", RIGHT$(w, 1)) > 0)
+            IF c = CHR$(10) THEN begins = -1
+            w = ""
+        ELSE
+            w = w + c
+        END IF
+    NEXT i
+    TIP_mark$ = d
+END FUNCTION
+
+''
+' The width of a text with marked keys (current font).
+FUNCTION TIP_text_w% (s AS STRING)
+    DIM i AS INTEGER, n AS INTEGER, t AS STRING, c AS STRING
+    IF INSTR(s, CHR$(1)) = 0 THEN TIP_text_w% = _PRINTWIDTH(s): EXIT FUNCTION
+    FOR i = 1 TO LEN(s)
+        c = MID$(s, i, 1)
+        IF c = CHR$(1) THEN n = n + 5 ELSE IF c <> CHR$(2) THEN t = t + c
+    NEXT i
+    TIP_text_w% = _PRINTWIDTH(t) + n
+END FUNCTION
+
+''
+' ... drawn at (x, y) in c, its keys as caps.
+SUB TIP_text_put (x AS INTEGER, y AS INTEGER, s AS STRING, c AS _UNSIGNED LONG, fh AS INTEGER)
+    DIM p AS INTEGER, q AS INTEGER, r AS STRING, at AS INTEGER
+    r = s: at = x
+    DO WHILE LEN(r)
+        p = INSTR(r, CHR$(1))
+        IF p = 0 THEN COLOR c: _UPRINTSTRING (at, y), r: EXIT DO
+        IF p > 1 THEN COLOR c: _UPRINTSTRING (at, y), LEFT$(r, p - 1): at = at + _PRINTWIDTH(LEFT$(r, p - 1))
+        q = INSTR(p, r, CHR$(2)): IF q = 0 THEN q = LEN(r) + 1
+        at = at + TIP_keycap%(at, y - 1, MID$(r, p + 1, q - p - 1), fh)
+        r = MID$(r, q + 1)
+    LOOP
+END SUB
+
+''
+' A key cap (the text's color on a lighter ground, a thick lower edge); returns its width.
+FUNCTION TIP_keycap% (x AS INTEGER, y AS INTEGER, t AS STRING, fh AS INTEGER)
+    DIM w AS INTEGER, bg AS _UNSIGNED LONG, fg AS _UNSIGNED LONG, e AS _UNSIGNED LONG
+    bg = THEME.TOOLTIP_BG_COLOR~&: fg = THEME.TOOLTIP_FG_COLOR~&: e = HCARD_mix~&(bg, fg, .5)
+    w = _PRINTWIDTH(t) + 5
+    LINE (x, y)-(x + w - 1, y + fh + 1), HCARD_mix~&(bg, fg, .16), BF
+    LINE (x, y)-(x + w - 1, y + fh + 1), e, B
+    LINE (x, y + fh + 2)-(x + w - 1, y + fh + 2), e
+    COLOR HCARD_mix~&(fg, _RGB32(255, 255, 255), _IIF(_RED32(bg) + _GREEN32(bg) + _BLUE32(bg) < 384, .4, 0))
+    _UPRINTSTRING (x + 3, y + 1), t
+    TIP_keycap% = w
+END FUNCTION
+
+''
+' The tips' font, the help card's too (loaded once).
+SUB TOOLTIP_font_load ()
+    ' Lazy-load tooltip font
+    IF TOOLTIP.FONT_HANDLE& = 0 THEN
+        DIM ttFontFile$
+        IF LEN(THEME.TOOLTIP_FONT$) > 0 THEN
+            ttFontFile$ = THEME_font_path$(_TRIM$(THEME.TOOLTIP_FONT$))
+        ELSE
+            ttFontFile$ = THEME_font_path$(THEME.GLOBAL_FONT_FILE$)
+        END IF
+        DIM ttFontSize AS INTEGER
+        ttFontSize% = THEME.TOOLTIP_FONT_SIZE%
+        IF ttFontSize% < 4 THEN ttFontSize% = 8
+        IF LEN(ttFontFile$) > 0 THEN
+            TOOLTIP.FONT_HANDLE& = _LOADFONT(ttFontFile$, ttFontSize%, "DONTBLEND")
+            IF TOOLTIP.FONT_HANDLE& <= 0 THEN
+                _LOGWARN "TOOLTIP_render: _LOADFONT failed for " + ttFontFile$
+                TOOLTIP.FONT_HANDLE& = 0
+            END IF
+        END IF
+    END IF
+END SUB
+
 ''
 ' TOOLTIP_wrap_line — greedy word-wrap `text$` to at most `maxPixW%` pixels per
 ' visual line using the CURRENT _FONT, appending each visual line to outRows() and
@@ -440,9 +583,9 @@ SUB TOOLTIP_wrap_line (text$, isBold%, maxPixW%, outRows() AS STRING, outBold() 
         END IF
         IF LEN(wrd$) > 0 THEN
             ' Hard-break a word too wide to ever fit on one line.
-            DO WHILE rowCount% < maxRows% _ANDALSO LEN(wrd$) > 1 _ANDALSO _PRINTWIDTH(wrd$) > budget%
+            DO WHILE rowCount% < maxRows% _ANDALSO LEN(wrd$) > 1 _ANDALSO TIP_text_w%(wrd$) > budget%
                 cut% = LEN(wrd$) - 1
-                DO WHILE cut% > 1 _ANDALSO _PRINTWIDTH(LEFT$(wrd$, cut%)) > budget%
+                DO WHILE cut% > 1 _ANDALSO TIP_text_w%(LEFT$(wrd$, cut%)) > budget%
                     cut% = cut% - 1
                 LOOP
                 IF LEN(curLine$) > 0 THEN
@@ -459,7 +602,7 @@ SUB TOOLTIP_wrap_line (text$, isBold%, maxPixW%, outRows() AS STRING, outBold() 
             ELSE
                 testLine$ = curLine$ + " " + wrd$
             END IF
-            IF _PRINTWIDTH(testLine$) <= budget% THEN
+            IF TIP_text_w%(testLine$) <= budget% THEN
                 curLine$ = testLine$
             ELSE
                 IF LEN(curLine$) > 0 THEN
@@ -614,6 +757,8 @@ SUB TOOLTIP_render (target&)
         CASE TOOLTIP_SRC_ACP_HISTORY
             line1$ = "L-CLICK: Set FG"
             line2$ = "R-CLICK: History menu"
+            IF TOOLTIP.HOVER_BTN_IDX% = 1 THEN line2$ = "R-CLICK: Save your color here"
+            IF TOOLTIP.HOVER_BTN_IDX% = 2 THEN line1$ = "L-CLICK: Save your color": line2$ = "Then click a place, or R-CLICK it"
         CASE ELSE
             EXIT SUB
     END SELECT
@@ -625,30 +770,22 @@ SUB TOOLTIP_render (target&)
     IF TOOLTIP.HOVER_SOURCE% <> TOOLTIP_SRC_LAYER_NAME _ANDALSO TOOLTIP.HOVER_SOURCE% <> TOOLTIP_SRC_ANIM_XS THEN
         line1$ = UCASE$(line1$): line2$ = UCASE$(line2$): line3$ = UCASE$(line3$)
     END IF
+    ' The parts: the name, its keys, the text. Not of a layer's name, a note, a line of code.
+    DIM tipKeys AS STRING, tipBody AS STRING, tipRaw AS INTEGER, keysW AS INTEGER, kp AS INTEGER, kRest AS STRING, tipNm AS STRING
+    SELECT CASE TOOLTIP.HOVER_SOURCE%
+        CASE TOOLTIP_SRC_LAYER_NAME, TOOLTIP_SRC_ANIM_XS, TOOLTIP_SRC_LAYER_CODE, TOOLTIP_SRC_LAYER_NO_PAINT: tipRaw = -1
+        CASE TOOLTIP_SRC_SEL_BAR: tipRaw = (idx% >= 10000 _ANDALSO idx% <= 19999)
+    END SELECT
+    IF tipRaw = 0 THEN
+        TIP_split line1$, tipKeys, tipNm, tipBody
+        line1$ = tipNm: tipBody = TIP_mark$(tipBody): line2$ = TIP_mark$(line2$): line3$ = TIP_mark$(line3$)
+    END IF
 
     DIM oldDest AS LONG
     oldDest& = _DEST
     _DEST target&
 
-    ' Lazy-load tooltip font
-    IF TOOLTIP.FONT_HANDLE& = 0 THEN
-        DIM ttFontFile$
-        IF LEN(THEME.TOOLTIP_FONT$) > 0 THEN
-            ttFontFile$ = THEME_font_path$(_TRIM$(THEME.TOOLTIP_FONT$))
-        ELSE
-            ttFontFile$ = THEME_font_path$(THEME.GLOBAL_FONT_FILE$)
-        END IF
-        DIM ttFontSize AS INTEGER
-        ttFontSize% = THEME.TOOLTIP_FONT_SIZE%
-        IF ttFontSize% < 4 THEN ttFontSize% = 8
-        IF LEN(ttFontFile$) > 0 THEN
-            TOOLTIP.FONT_HANDLE& = _LOADFONT(ttFontFile$, ttFontSize%, "DONTBLEND")
-            IF TOOLTIP.FONT_HANDLE& <= 0 THEN
-                _LOGWARN "TOOLTIP_render: _LOADFONT failed for " + ttFontFile$
-                TOOLTIP.FONT_HANDLE& = 0
-            END IF
-        END IF
-    END IF
+    TOOLTIP_font_load
 
     ' Set font for measuring
     DIM oldFont AS LONG
@@ -670,15 +807,21 @@ SUB TOOLTIP_render (target&)
     DIM wrapW AS INTEGER, capPx AS INTEGER, avgCW AS INTEGER
     avgCW% = _PRINTWIDTH("ABCDEFGHIJKLMNOPQRSTUVWXYZ") \ 26 ' (the tips are UPPERCASE: keep the cap in characters)
     IF avgCW% < 1 THEN avgCW% = 1
-    capPx% = avgCW% * TOOLTIP_MAX_CONTENT_CHARS
+    capPx% = avgCW% * _IIF(tipRaw, TOOLTIP_MAX_CONTENT_CHARS, TOOLTIP_TEXT_CHARS)
     wrapW% = _WIDTH(target&) - 2 * (pad% + bw%) - 8
     IF wrapW% > capPx% THEN wrapW% = capPx%
     IF wrapW% < 40 THEN wrapW% = 40
 
-    DIM ttRows(1 TO 40) AS STRING, ttBold(1 TO 40) AS INTEGER
+    DIM ttRows(1 TO 40) AS STRING, ttBold(1 TO 41) AS INTEGER
     DIM rowCount AS INTEGER
     rowCount% = 0
-    TOOLTIP_wrap_line line1$, -1, wrapW%, ttRows(), ttBold(), rowCount%
+    kRest = tipKeys
+    DO WHILE LEN(kRest)
+        kp = INSTR(kRest + CHR$(10), CHR$(10))
+        keysW = keysW + _PRINTWIDTH(LEFT$(kRest, kp - 1)) + 5 + 2: kRest = MID$(kRest, kp + 1)
+    LOOP
+    TOOLTIP_wrap_line line1$, -1, _MAX(wrapW% - keysW - 8, 40), ttRows(), ttBold(), rowCount%
+    TOOLTIP_wrap_line tipBody, 0, wrapW%, ttRows(), ttBold(), rowCount%
     TOOLTIP_wrap_line line2$, 0, wrapW%, ttRows(), ttBold(), rowCount%
     TOOLTIP_wrap_line line3$, 0, wrapW%, ttRows(), ttBold(), rowCount%
     IF rowCount% = 0 THEN
@@ -691,7 +834,8 @@ SUB TOOLTIP_render (target&)
     DIM maxW AS INTEGER, mi AS INTEGER, rww AS INTEGER
     maxW% = 0
     FOR mi% = 1 TO rowCount%
-        rww% = _PRINTWIDTH(ttRows(mi%))
+        rww% = TIP_text_w%(ttRows(mi%))
+        IF ttBold(mi%) _ANDALSO keysW > 0 THEN rww% = rww% + keysW + 8
         IF rww% > maxW% THEN maxW% = rww%
     NEXT mi%
 
@@ -700,8 +844,12 @@ SUB TOOLTIP_render (target&)
 
     DIM ttW AS INTEGER, ttH AS INTEGER
     ttW% = maxW% + pad% * 2 + bw% * 2
-    ttH% = fontH% * numLines% + pad% * 2 + bw% * 2
-    IF numLines% > 1 THEN ttH% = ttH% + (numLines% - 1) ' 1px gap between lines
+    ' (rows with caps in them stand further apart; the name has a gap under it)
+    DIM rowStep AS INTEGER, nameGap AS INTEGER
+    rowStep = fontH% + 1
+    IF INSTR(tipBody + line2$ + line3$, CHR$(1)) THEN rowStep = fontH% + 4
+    IF tipRaw = 0 _ANDALSO ttBold(numLines%) = 0 THEN nameGap = 3
+    ttH% = rowStep * numLines% + nameGap + pad% * 2 + bw% * 2
 
     ' Position tooltip relative to mouse cursor
     DIM ttX AS INTEGER, ttY AS INTEGER
@@ -742,6 +890,14 @@ SUB TOOLTIP_render (target&)
     TOOLTIP.RENDER_W% = ttW%
     TOOLTIP.RENDER_H% = ttH%
 
+    IF LEN(DOCK_DUMP_PATH) THEN ' QA: TIP x y w h rows keys | name
+        DIM tf AS INTEGER
+        tf = FREEFILE
+        OPEN DOCK_DUMP_PATH + ".tip.tmp" FOR OUTPUT AS #tf
+        PRINT #tf, "TIP" + DOCK_n$(ttX%) + DOCK_n$(ttY%) + DOCK_n$(ttW%) + DOCK_n$(ttH%) + DOCK_n$(rowCount%) + " " + _IIF(LEN(tipKeys), tipKeys, "-") + " | " + line1$
+        CLOSE #tf: QASYNC_dump_swap ".tip"
+    END IF
+
     ' Draw tooltip background
     DIM bgColor AS _UNSIGNED LONG, borderColor AS _UNSIGNED LONG
     DIM fgColor AS _UNSIGNED LONG, boldColor AS _UNSIGNED LONG
@@ -774,10 +930,16 @@ SUB TOOLTIP_render (target&)
     textX% = ttX% + pad% + bw%
     textY% = ttY% + pad% + bw%
     FOR dri% = 1 TO rowCount%
-        IF ttBold(dri%) THEN COLOR boldColor~& ELSE COLOR fgColor~&
-        _UPRINTSTRING (textX%, textY%), ttRows(dri%)
-        textY% = textY% + fontH% + 1
+        TIP_text_put textX%, textY%, ttRows(dri%), _IIF(ttBold(dri%), boldColor~&, fgColor~&), fontH%
+        textY% = textY% + rowStep
+        IF nameGap > 0 _ANDALSO ttBold(dri%) <> 0 _ANDALSO ttBold(dri% + 1) = 0 THEN textY% = textY% + nameGap
     NEXT dri%
+    ' Its keys, at the right of the name
+    textX% = ttX% + ttW% - pad% - bw% - keysW + 2: textY% = ttY% + pad% + bw%
+    DO WHILE LEN(tipKeys)
+        kp = INSTR(tipKeys + CHR$(10), CHR$(10))
+        textX% = textX% + TIP_keycap%(textX%, textY% - 1, LEFT$(tipKeys, kp - 1), fontH%) + 2: tipKeys = MID$(tipKeys, kp + 1)
+    LOOP
 
     ' Mark tooltip as rendered — allows idle detection to stop burning CPU
     TOOLTIP.NEEDS_REDRAW% = FALSE

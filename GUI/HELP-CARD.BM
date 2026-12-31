@@ -40,16 +40,16 @@ SUB HCARD_build (card AS INTEGER)
     HCARD_ROW_N% = 0
     SELECT CASE card%
         CASE HCARD_PALOPS
-            HCARD_add HCARD_G_L, "", "Select swatch - any color panel then edits it + its pixels"
-            HCARD_add HCARD_G_LDBL, "", "Change the swatch color in a dialog"
+            HCARD_add HCARD_G_L, "", "Select the swatch. Any color panel then edits it and its pixels"
+            HCARD_add HCARD_G_LDBL, "", "Change the swatch's color in a window"
             HCARD_add HCARD_G_L, "SHIFT", "Ramp from the selected swatch to this one"
-            HCARD_add HCARD_G_LDRAG, "", "Move swatch (a marked one moves all marked)"
-            HCARD_add HCARD_G_RDRAG, "", "Mark / unmark swatches (click or drag)"
-            HCARD_add HCARD_G_M, "", "Delete swatch (marked: all marked) - pixels remap"
+            HCARD_add HCARD_G_LDRAG, "", "Move the swatch. A marked one moves all marked"
+            HCARD_add HCARD_G_L, "", "On an empty place: deselect and clear the marks"
+            HCARD_add HCARD_G_M, "", "Delete the swatch, or all marked ones. Pixels take the nearest color"
             HCARD_add HCARD_G_MDRAG, "", "Delete a whole range of swatches"
             HCARD_add HCARD_G_M, "SHIFT", "Insert the FG color after this swatch"
-            HCARD_add HCARD_G_L, "", "...on empty strip: deselect + clear marks"
-            HCARD_add HCARD_G_KEY, "ESC", "Leave Palette Ops (or R-click its button)"
+            HCARD_add HCARD_G_RDRAG, "", "Mark or unmark swatches (click or drag)"
+            HCARD_add HCARD_G_KEY, "ESC", "Leave Palette Ops, or right-click its button"
         CASE HCARD_CYCLE
             HCARD_add HCARD_G_LDRAG, "CTRL", "New cycle range across the swatches"
             HCARD_add HCARD_G_L, "CTRL", "Direction: forward > reverse > ping-pong"
@@ -126,21 +126,6 @@ END SUB
 
 
 ''
-' Keycap ("CTRL") at x,y; returns its width.
-'
-FUNCTION HCARD_keycap% (x AS INTEGER, y AS INTEGER, t AS STRING, fh AS INTEGER)
-    DIM w AS INTEGER
-    w% = _PRINTWIDTH(UCASE$(t$)) + 5
-    LINE (x%, y%)-(x% + w% - 1, y% + fh% + 1), _RGB32(52, 52, 72), BF
-    LINE (x%, y%)-(x% + w% - 1, y% + fh% + 1), _RGB32(135, 135, 170), B
-    LINE (x% + 1, y% + fh% + 1)-(x% + w% - 2, y% + fh% + 1), _RGB32(25, 25, 35) ' key depth
-    COLOR _RGB32(255, 228, 140)
-    _UPRINTSTRING (x% + 3, y% + 1), UCASE$(t$)
-    HCARD_keycap% = w%
-END FUNCTION
-
-
-''
 ' 9x13 mouse glyph at x,y with the gesture highlighted in accent; returns
 ' the width used (glyph + its drag arrow / "2x" / wheel arrows).
 '
@@ -170,7 +155,7 @@ FUNCTION HCARD_mouse% (x AS INTEGER, y AS INTEGER, glyph AS INTEGER, accent AS _
         LINE (x% + 3, my% + 1)-(x% + 5, my% + 4), accent~&, BF
     END IF
     w% = 10
-    COLOR _RGB32(150, 150, 175)
+    COLOR THEME.TOOLTIP_FG_COLOR~&
     SELECT CASE glyph%
         CASE HCARD_G_LDRAG, HCARD_G_RDRAG, HCARD_G_MDRAG ' drag arrow
             LINE (x% + 11, my% + 6)-(x% + 17, my% + 6), accent~&
@@ -201,7 +186,7 @@ FUNCTION HCARD_gesture_w% (r AS INTEGER)
     DO WHILE LEN(m$) > 0
         p% = INSTR(m$, "+")
         IF p% > 0 THEN part$ = LEFT$(m$, p% - 1) : m$ = MID$(m$, p% + 1) ELSE part$ = m$ : m$ = ""
-        w% = w% + _PRINTWIDTH(UCASE$(part$)) + 5 + 2 ' as HCARD_keycap% draws it
+        w% = w% + _PRINTWIDTH(UCASE$(part$)) + 5 + 2 ' as TIP_keycap% draws it
     LOOP
     IF HCARD_ROWS(r%).glyph <> HCARD_G_KEY THEN
         SELECT CASE HCARD_ROWS(r%).glyph
@@ -225,25 +210,11 @@ SUB HCARD_draw_gesture (r AS INTEGER, x AS INTEGER, y AS INTEGER, accent AS _UNS
     DO WHILE LEN(m$) > 0
         p% = INSTR(m$, "+")
         IF p% > 0 THEN part$ = LEFT$(m$, p% - 1) : m$ = MID$(m$, p% + 1) ELSE part$ = m$ : m$ = ""
-        w% = HCARD_keycap%(cx%, y%, part$, fh%)
+        w% = TIP_keycap%(cx%, y%, UCASE$(part$), fh%)
         cx% = cx% + w% + 2
     LOOP
     IF HCARD_ROWS(r%).glyph <> HCARD_G_KEY THEN w% = HCARD_mouse%(cx%, y%, HCARD_ROWS(r%).glyph, accent~&, fh%)
 END SUB
-
-
-''
-' Shorten text to fit maxW pixels (".." suffix).
-'
-FUNCTION HCARD_fit$ (t AS STRING, maxW AS INTEGER)
-    DIM s AS STRING
-    s$ = UCASE$(t$) ' every card line is UI text: always caps
-    IF _PRINTWIDTH(s$) <= maxW% THEN HCARD_fit$ = s$ : EXIT FUNCTION
-    DO WHILE LEN(s$) > 1 _ANDALSO _PRINTWIDTH(s$ + "..") > maxW%
-        s$ = LEFT$(s$, LEN(s$) - 1)
-    LOOP
-    HCARD_fit$ = s$ + ".."
-END FUNCTION
 
 
 ''
@@ -254,7 +225,8 @@ SUB HCARD_render (target AS LONG)
     DIM oldDest AS LONG, oldFont AS LONG, fh AS INTEGER, rowH AS INTEGER, hdrH AS INTEGER
     DIM ax1 AS INTEGER, ax2 AS INTEGER, ay1 AS INTEGER, ay2 AS INTEGER, cw AS INTEGER, ch AS INTEGER
     DIM cols AS INTEGER, perCol AS INTEGER, extra AS INTEGER, x AS INTEGER, y AS INTEGER, edge AS INTEGER
-    DIM accent AS _UNSIGNED LONG, accent2 AS _UNSIGNED LONG, i AS INTEGER, c AS INTEGER, rr AS INTEGER
+    DIM accent AS _UNSIGNED LONG, bg AS _UNSIGNED LONG, fg AS _UNSIGNED LONG, i AS INTEGER, c AS INTEGER
+    DIM rowsT(1 TO 60) AS STRING, rowsB(1 TO 60) AS INTEGER, nLines AS INTEGER, first(1 TO 17) AS INTEGER, colH(0 TO 1) AS INTEGER, bodyH AS INTEGER, footAt AS INTEGER
     DIM gW AS INTEGER, colW AS INTEGER, rx AS INTEGER, ry AS INTEGER, t AS STRING, title AS STRING
     DIM k AS INTEGER, hx AS INTEGER, lx AS INTEGER, kname AS STRING
 
@@ -263,6 +235,7 @@ SUB HCARD_render (target AS LONG)
     IF MOUSE.B1% OR MOUSE.B2% OR MOUSE.B3% THEN EXIT SUB
     oldDest& = _DEST : oldFont& = _FONT
     _DEST target&
+    TOOLTIP_font_load
     IF TOOLTIP.FONT_HANDLE& > 0 THEN _FONT TOOLTIP.FONT_HANDLE&
     fh% = _UFONTHEIGHT
     rowH% = fh% + 5 : IF rowH% < 15 THEN rowH% = 15
@@ -287,8 +260,36 @@ SUB HCARD_render (target AS LONG)
         IF cw% >= 520 THEN cols% = 2 ELSE cols% = 1
     END IF
     perCol% = (HCARD_ROW_N% + cols% - 1) \ cols%
-    IF HCARD.SHOWN% = HCARD_CYCLE THEN extra% = 2 ELSE extra% = 1
-    ch% = 4 + hdrH% + 4 + perCol% * rowH% + extra% * rowH% + 4
+
+    ' Every line in full: a long one takes more rows (Rick signed the mockup off 2026-12-31)
+    gW% = 0
+    FOR i% = 1 TO HCARD_ROW_N%
+        IF HCARD_gesture_w%(i%) > gW% THEN gW% = HCARD_gesture_w%(i%)
+    NEXT i%
+    colW% = (cw% - 12) \ cols%
+    FOR i% = 1 TO HCARD_ROW_N%
+        c% = (i% - 1) \ perCol%
+        t$ = RTRIM$(HCARD_ROWS(i%).desc)
+        IF HCARD_ROWS(i%).glyph = HCARD_G_KEY _ANDALSO LEN(RTRIM$(HCARD_ROWS(i%).mods)) = 0 THEN t$ = t$ + " (unbound)"
+        first(i%) = nLines + 1
+        TOOLTIP_wrap_line UCASE$(t$), 0, colW% - gW% - 16, rowsT(), rowsB(), nLines
+        first(i% + 1) = nLines + 1
+        colH(c%) = colH(c%) + rowH% + (nLines - first(i%)) * (fh% + 2)
+    NEXT i%
+    bodyH = _MAX(colH(0), colH(1))
+    ' The lines under them: cycling's live line and its legend, else how to get to cycling
+    footAt = nLines + 1
+    IF HCARD.SHOWN% = HCARD_CYCLE THEN
+        HCARD.LAST_INFO$ = HCARD_cycle_info$
+        TOOLTIP_wrap_line TIP_mark$(UCASE$(HCARD.LAST_INFO$)), 0, cw% - 16, rowsT(), rowsB(), nLines
+        extra% = 1
+        IF cw% < 500 THEN extra% = 3 ' (the legend, two and two)
+    ELSE
+        kname$ = HCARD_key_for_action$(2060)
+        IF LEN(kname$) = 0 THEN kname$ = "Palette > Cycle Colors"
+        TOOLTIP_wrap_line "COLOR CYCLING: " + TIP_mark$(UCASE$(kname$)) + ", THEN POINT AT THE STRIP", 0, cw% - 16, rowsT(), rowsB(), nLines
+    END IF
+    ch% = 4 + hdrH% + 4 + bodyH + (nLines - footAt + 1 + extra%) * rowH% + 4
 
     SELECT CASE edge%
         CASE HCARD_EDGE_TOP    : x% = ax1% + ((ax2% - ax1%) - cw%) \ 2 : y% = ay1% + 6
@@ -299,24 +300,16 @@ SUB HCARD_render (target AS LONG)
     IF y% < ay1% + 2 THEN y% = ay1% + 2
     IF x% < 0 THEN x% = 0
 
-    ' Colors
-    IF HCARD.SHOWN% = HCARD_CYCLE THEN
-        accent~& = _RGB32(255, 70, 200) : accent2~& = _RGB32(0, 210, 255)
-        title$ = "COLOR CYCLING  -  palette strip gestures (Palette Ops)"
-    ELSE
-        accent~& = _RGB32(255, 190, 40) : accent2~& = _RGB32(255, 120, 30)
-        title$ = "PALETTE OPS  -  a swatch IS its pixels"
-    END IF
+    ' Colors: the tooltips'
+    bg~& = THEME.TOOLTIP_BG_COLOR~& OR &HFF000000~&: fg~& = THEME.TOOLTIP_FG_COLOR~&: accent~& = THEME.TOOLTIP_BOLD_FG_COLOR~&
+    IF HCARD.SHOWN% = HCARD_CYCLE THEN title$ = "COLOR CYCLING ON THE PALETTE STRIP" ELSE title$ = "PALETTE OPS: A SWATCH IS ITS PIXELS"
 
-    ' Panel + shadow + border
+    ' Panel + shadow + border, the title's bar with ESC at its right
     LINE (x% + 3, y% + 3)-(x% + cw% + 2, y% + ch% + 2), _RGBA32(0, 0, 0, 120), BF
-    LINE (x%, y%)-(x% + cw% - 1, y% + ch% - 1), _RGBA32(14, 14, 22, 245), BF
-    LINE (x%, y%)-(x% + cw% - 1, y% + ch% - 1), accent~&, B
-    ' Header: gradient bar
-    FOR i% = 0 TO cw% - 3
-        LINE (x% + 1 + i%, y% + 1)-(x% + 1 + i%, y% + hdrH%), HCARD_mix~&(accent~&, accent2~&, i% / (cw% - 3))
-    NEXT i%
-    LINE (x% + 1, y% + hdrH% + 1)-(x% + cw% - 2, y% + hdrH% + 1), _RGB32(0, 0, 0)
+    LINE (x%, y%)-(x% + cw% - 1, y% + ch% - 1), bg~&, BF
+    LINE (x% + 1, y% + 1)-(x% + cw% - 2, y% + hdrH%), HCARD_mix~&(bg~&, fg~&, .12), BF
+    LINE (x% + 1, y% + hdrH% + 1)-(x% + cw% - 2, y% + hdrH% + 1), THEME.TOOLTIP_BORDER_COLOR~&
+    LINE (x%, y%)-(x% + cw% - 1, y% + ch% - 1), THEME.TOOLTIP_BORDER_COLOR~&, B
     ' Header icon: six live swatches (they cycle with the palette)
     hx% = x% + 6
     FOR k% = 0 TO 5
@@ -327,53 +320,38 @@ SUB HCARD_render (target AS LONG)
             LINE (hx% + k% * 6, y% + 4)-(hx% + k% * 6 + 4, y% + hdrH% - 3), _RGB32(0, 0, 0), B
         END IF
     NEXT k%
-    COLOR _RGB32(0, 0, 0)
-    _UPRINTSTRING (hx% + 40, y% + 5), HCARD_fit$(title$, cw% - 50)
-    COLOR _RGB32(255, 255, 255)
-    _UPRINTSTRING (hx% + 39, y% + 4), HCARD_fit$(title$, cw% - 50)
+    COLOR accent~&
+    _UPRINTSTRING (hx% + 40, y% + 4), title$
+    k% = TIP_keycap%(x% + cw% - _PRINTWIDTH("ESC") - 11, y% + 3, "ESC", fh%)
 
-    ' Rows: gesture column aligned per card
-    gW% = 0
+    ' Rows: keys and mouse pictures in one column, then the text
     FOR i% = 1 TO HCARD_ROW_N%
-        IF HCARD_gesture_w%(i%) > gW% THEN gW% = HCARD_gesture_w%(i%)
-    NEXT i%
-    colW% = (cw% - 12) \ cols%
-    FOR i% = 1 TO HCARD_ROW_N%
-        c% = (i% - 1) \ perCol% : rr% = (i% - 1) MOD perCol%
+        c% = (i% - 1) \ perCol%
+        IF (i% - 1) MOD perCol% = 0 THEN ry% = y% + hdrH% + 6
         rx% = x% + 6 + c% * colW%
-        ry% = y% + hdrH% + 6 + rr% * rowH%
-        IF rr% MOD 2 = 1 THEN LINE (rx% - 2, ry% - 1)-(rx% + colW% - 6, ry% + rowH% - 3), _RGBA32(255, 255, 255, 10), BF
         HCARD_draw_gesture i%, rx%, ry%, accent~&, fh%
-        COLOR _RGB32(225, 225, 235)
-        t$ = RTRIM$(HCARD_ROWS(i%).desc)
-        IF HCARD_ROWS(i%).glyph = HCARD_G_KEY _ANDALSO LEN(RTRIM$(HCARD_ROWS(i%).mods)) = 0 THEN t$ = t$ + " (unbound)"
-        _UPRINTSTRING (rx% + gW% + 8, ry% + 1), HCARD_fit$(t$, colW% - gW% - 16)
+        FOR k% = first(i%) TO first(i% + 1) - 1
+            TIP_text_put rx% + gW% + 8, ry% + 1 + (k% - first(i%)) * (fh% + 2), rowsT(k%), fg~&, fh%
+        NEXT k%
+        ry% = ry% + rowH% + (first(i% + 1) - first(i%) - 1) * (fh% + 2)
     NEXT i%
 
     ' Footer / live lines
-    ry% = y% + hdrH% + 6 + perCol% * rowH%
-    LINE (x% + 6, ry% - 2)-(x% + cw% - 7, ry% - 2), _RGBA32(255, 255, 255, 40)
-    IF HCARD.SHOWN% = HCARD_CYCLE THEN
-        COLOR accent2~&
-        HCARD.LAST_INFO$ = HCARD_cycle_info$
-        _UPRINTSTRING (x% + 8, ry% + 1), HCARD_fit$(HCARD.LAST_INFO$, cw% - 16)
-        ' Band legend
+    ry% = y% + hdrH% + 6 + bodyH
+    LINE (x% + 6, ry% - 2)-(x% + cw% - 7, ry% - 2), HCARD_mix~&(bg~&, fg~&, .3)
+    FOR k% = footAt TO nLines
+        TIP_text_put x% + 8, ry% + 1, rowsT(k%), HCARD_mix~&(bg~&, fg~&, .8), fh%
         ry% = ry% + rowH%
+    NEXT k%
+    IF HCARD.SHOWN% = HCARD_CYCLE THEN ' Band legend
         lx% = x% + 8
         lx% = HCARD_legend%(lx%, ry%, 0, "forward", fh%)
         lx% = HCARD_legend%(lx%, ry%, 1, "reverse", fh%)
+        IF extra% = 3 THEN lx% = x% + 8: ry% = ry% + rowH%
         lx% = HCARD_legend%(lx%, ry%, 2, "ping-pong", fh%)
         lx% = HCARD_legend%(lx%, ry%, 3, "paused", fh%)
+        IF extra% = 3 THEN lx% = x% + 8: ry% = ry% + rowH%
         lx% = HCARD_legend%(lx%, ry%, 4, "duplicate color (can't cycle)", fh%)
-    ELSE
-        kname$ = HCARD_key_for_action$(2060)
-        COLOR _RGB32(160, 160, 185)
-        IF LEN(kname$) > 0 THEN
-            t$ = "Color cycling: press " + kname$ + ", then hover the strip for the cycling gestures"
-        ELSE
-            t$ = "Color cycling: Palette > Cycle Colors, then hover the strip for the cycling gestures"
-        END IF
-        _UPRINTSTRING (x% + 8, ry% + 1), HCARD_fit$(t$, cw% - 16)
     END IF
 
     HCARD.RX% = x% : HCARD.RY% = y% : HCARD.RW% = cw% + 3 : HCARD.RH% = ch% + 3
@@ -404,7 +382,7 @@ FUNCTION HCARD_legend% (x AS INTEGER, y AS INTEGER, kind AS INTEGER, label AS ST
             LINE (x% + px%, by%)-(x% + px%, by% + 1), c~&
         END IF
     NEXT px%
-    COLOR _RGB32(190, 190, 210)
+    COLOR THEME.TOOLTIP_FG_COLOR~&
     _UPRINTSTRING (x% + 21, y% + 1), UCASE$(label$)
     HCARD_legend% = x% + 21 + _PRINTWIDTH(UCASE$(label$)) + 12
 END FUNCTION

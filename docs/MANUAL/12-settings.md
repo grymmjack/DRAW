@@ -94,6 +94,26 @@ A **theme** is a folder under `ASSETS/THEMES/` that contains:
 
 Anything you can theme — UI palette, transform-overlay frame, smart-guide colors, layer panel highlights — lives in `THEME.CFG`. **No recompile is required**; DRAW reloads themes at runtime.
 
+### The themes DRAW comes with
+
+Choose one in **SETTINGS → COLORS**, **LOOK**. Start from any of them and change what you like.
+
+| Theme | What it is |
+|---|---|
+| **DEFAULT**, **DARK** | DRAW's own two |
+| **HIGH-CONTRAST** | white and yellow on black, the easiest to read in the dark |
+| **PAPER** | dark ink on warm paper, easy to read by day |
+| **PLUM** | deep purple with hot pink |
+| **CANDY** | pink, mint and lilac |
+| **SYNTHWAVE** | neon at night: violet, magenta, cyan |
+| **WORKBENCH** | a 1985 desktop: blue, white, orange |
+| **C64** | the two blues of 1982 |
+| **DOS-BLUE** | text mode file managers and BBS nights |
+| **GRAY-95** | the gray desktop of 1995 |
+| **GREEN-SCREEN** | a phosphor terminal |
+
+The ten below DARK are made of colors only: a small `THEME.CFG` with `BASE=DARK` and one line of `COLORS=`. Copy such a folder under a new name, change the line, start DRAW again, and you have a theme of your own to give away. They show the buttons' pictures tinted; the picture files are not changed.
+
 ### Your own colors
 
 **SETTINGS → COLORS** changes the colors of DRAW itself, never your artwork or its palette. Everything behind the window shows a change at once.

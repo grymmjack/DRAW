@@ -118,16 +118,22 @@ SUB ABOUT_show ()
     glintOn%   = 0
     glintWait% = 40
 
-    ' --- OK button layout ---
-    DIM okBtnW AS INTEGER : okBtnW% = 80
-    DIM okBtnH AS INTEGER : okBtnH% = 24
-    DIM okBtnX AS INTEGER : okBtnX% = (dlgW% - okBtnW%) \ 2
-    DIM okBtnY AS INTEGER : okBtnY% = dlgH% - okBtnH% - 12
+    ' --- The buttons (Rick signed the mockup off 2026-12-31) ---
+    DIM focus AS INTEGER, hov AS INTEGER, press AS INTEGER, copiedT AS DOUBLE, i AS INTEGER
+    focus = ABOUT_BTN_OK
+    IF LEN(DOCK_DUMP_PATH) THEN ' QA: MODAL about, then BTN n x y w h (viewport px)
+        DIM qa AS STRING, qs AS SINGLE
+        qs = dScale% / _MAX(1, SCRN.displayScale%)
+        qa = "MODAL about" + DOCK_n$(INT(blitX% * qs)) + DOCK_n$(INT(blitY% * qs)) + DOCK_n$(INT(dlgW% * qs)) + DOCK_n$(INT(dlgH% * qs))
+        FOR i = 1 TO ABOUT_BTN_OK
+            qa = qa + CHR$(10) + "BTN" + DOCK_n$(i) + DOCK_n$(INT((blitX% + ABOUT_btn_x%(i)) * qs)) + DOCK_n$(INT((blitY% + ABOUT_BTN_Y) * qs)) + DOCK_n$(INT(ABOUT_btn_w%(i) * qs)) + DOCK_n$(INT(ABOUT_BTN_H * qs))
+        NEXT i
+        DOCK_dump_modal qa
+    END IF
 
     ' --- Input state ---
     DIM k&, prevMB%, mx%, my%, mb%
     DIM linkHover%, prevHover%
-    DIM okHover%
     DIM wantClose%
 
     ' --- Drain input before entering loop ---
@@ -151,14 +157,12 @@ SUB ABOUT_show ()
         my% = (MOUSE_px%(_MOUSEY) \ dScale%) - blitY%
         mb% = _MOUSEBUTTON(1)
 
-        ' --- OK button hover/click ---
-        okHover% = 0
-        IF mx% >= okBtnX% AND mx% <= okBtnX% + okBtnW% THEN
-            IF my% >= okBtnY% AND my% <= okBtnY% + okBtnH% THEN
-                okHover% = -1
-            END IF
-        END IF
-        IF mb% AND NOT prevMB% AND okHover% THEN wantClose% = -1
+        ' --- A button under the pointer; a click ---
+        hov = 0: press = 0
+        FOR i = 1 TO ABOUT_BTN_OK
+            IF my% >= ABOUT_BTN_Y _ANDALSO my% < ABOUT_BTN_Y + ABOUT_BTN_H _ANDALSO mx% >= ABOUT_btn_x%(i) _ANDALSO mx% < ABOUT_btn_x%(i) + ABOUT_btn_w%(i) THEN hov = i
+        NEXT i
+        IF mb% _ANDALSO prevMB% = 0 _ANDALSO hov > 0 THEN press = hov: focus = hov
 
         ' --- Link hover detection ---
         linkHover% = 0
@@ -242,25 +246,10 @@ SUB ABOUT_show ()
         ' Bottom checker strip
         ABOUT_drawCheckers 400, frame&, -1
 
-        ' OK button
-        DIM okBg~&, okFg~&
-        IF okHover% THEN
-            okBg~& = _RGB32(70, 70, 120)
-            okFg~& = _RGB32(255, 255, 255)
-        ELSE
-            okBg~& = _RGB32(50, 50, 80)
-            okFg~& = _RGB32(200, 200, 220)
-        END IF
-        LINE (okBtnX%, okBtnY%)-(okBtnX% + okBtnW% - 1, okBtnY% + okBtnH% - 1), okBg~&, BF
-        LINE (okBtnX%, okBtnY%)-(okBtnX% + okBtnW% - 1, okBtnY% + okBtnH% - 1), _RGB32(100, 100, 140), B
-        ' Chiseled OK button edges
-        LINE (okBtnX%, okBtnY%)-(okBtnX% + okBtnW% - 2, okBtnY%), _RGB32(120, 120, 160)
-        LINE (okBtnX%, okBtnY%)-(okBtnX%, okBtnY% + okBtnH% - 2), _RGB32(120, 120, 160)
-        LINE (okBtnX% + okBtnW% - 1, okBtnY% + 1)-(okBtnX% + okBtnW% - 1, okBtnY% + okBtnH% - 1), _RGB32(30, 30, 60)
-        LINE (okBtnX% + 1, okBtnY% + okBtnH% - 1)-(okBtnX% + okBtnW% - 1, okBtnY% + okBtnH% - 1), _RGB32(30, 30, 60)
-        DIM okTxt$: okTxt$ = "OK"
-        COLOR okFg~&
-        _PRINTSTRING (okBtnX% + (okBtnW% - LEN(okTxt$) * 8) \ 2, okBtnY% + (okBtnH% - 16) \ 2), okTxt$
+        ' The buttons
+        FOR i = 1 TO ABOUT_BTN_OK
+            ABOUT_btn_draw i, i = hov, i = focus, (i = 3 _ANDALSO copiedT > 0 _ANDALSO TIMER(.001) - copiedT < 2 _ANDALSO TIMER(.001) >= copiedT)
+        NEXT i
 
         ' --- Blit dialog onto main screen (scaled) ---
         _DEST 0
@@ -271,6 +260,19 @@ SUB ABOUT_show ()
         _LIMIT 60
         frame& = frame& + 1
         k& = _KEYHIT
+        SELECT CASE k&
+            CASE 9, 19712: focus = focus MOD ABOUT_BTN_OK + 1 ' Tab, Right
+            CASE 19200: focus = (focus + ABOUT_BTN_OK - 2) MOD ABOUT_BTN_OK + 1 ' Left
+            CASE 13, 32: press = focus
+        END SELECT
+        SELECT CASE press
+            CASE 1: LOSPEC_open_in_browser "https://github.com/grymmjack/DRAW"
+            CASE 2
+                CMD_execute_action 1606 ' (the credits' own window, over this one)
+                prevMB% = -1: _KEYCLEAR: k& = 0: _MOUSESHOW "DEFAULT"
+            CASE 3: _CLIPBOARD$ = ABOUT_version_text$: copiedT = TIMER(.001)
+            CASE ABOUT_BTN_OK: wantClose% = -1
+        END SELECT
     LOOP UNTIL k& = 27 OR wantClose% OR _EXIT
 
     ' --- Cleanup ---
@@ -297,6 +299,53 @@ SUB ABOUT_show ()
     SCENE_DIRTY% = TRUE
     FRAME_IDLE%  = FALSE
 END SUB
+
+' ============================================================================
+'  The buttons: GITHUB, CREDITS, COPY VERSION, OK, side by side in the middle
+' ============================================================================
+FUNCTION ABOUT_btn_text$ (i AS INTEGER)
+    SELECT CASE i
+        CASE 1: ABOUT_btn_text$ = "GITHUB"
+        CASE 2: ABOUT_btn_text$ = "CREDITS"
+        CASE 3: ABOUT_btn_text$ = "COPY VERSION"
+        CASE ELSE: ABOUT_btn_text$ = "OK"
+    END SELECT
+END FUNCTION
+
+FUNCTION ABOUT_btn_w% (i AS INTEGER)
+    ABOUT_btn_w% = _MAX(64, LEN(ABOUT_btn_text$(i)) * 8 + 24)
+END FUNCTION
+
+FUNCTION ABOUT_btn_x% (i AS INTEGER)
+    DIM k AS INTEGER, w AS INTEGER, before AS INTEGER
+    FOR k = 1 TO ABOUT_BTN_OK
+        IF k = i THEN before = w
+        w = w + ABOUT_btn_w%(k) + ABOUT_BTN_GAP
+    NEXT k
+    ABOUT_btn_x% = (ABOUT_SW - (w - ABOUT_BTN_GAP)) \ 2 + before
+END FUNCTION
+
+SUB ABOUT_btn_draw (i AS INTEGER, hov AS INTEGER, focus AS INTEGER, copied AS INTEGER)
+    DIM bg AS _UNSIGNED LONG, hv AS _UNSIGNED LONG, bd AS _UNSIGNED LONG, fg AS _UNSIGNED LONG, x AS INTEGER, w AS INTEGER, t AS STRING
+    DIALOG_button_colors _IIF(i = ABOUT_BTN_OK, DLG_BTN_PRIMARY, 0), bg, hv, bd, fg
+    x = ABOUT_btn_x%(i): w = ABOUT_btn_w%(i)
+    LINE (x, ABOUT_BTN_Y)-(x + w - 1, ABOUT_BTN_Y + ABOUT_BTN_H - 1), _IIF(hov, hv, bg), BF
+    LINE (x, ABOUT_BTN_Y)-(x + w - 1, ABOUT_BTN_Y + ABOUT_BTN_H - 1), bd, B
+    IF focus THEN LINE (x - 2, ABOUT_BTN_Y - 2)-(x + w + 1, ABOUT_BTN_Y + ABOUT_BTN_H + 1), _RGB32(255, 255, 255), B
+    IF copied THEN t = "COPIED" ELSE t = ABOUT_btn_text$(i)
+    COLOR fg
+    _PRINTSTRING (x + (w - LEN(t) * 8) \ 2, ABOUT_BTN_Y + (ABOUT_BTN_H - 16) \ 2), t
+END SUB
+
+' What COPY VERSION puts on the clipboard: "DRAW 3.0.0 (sha branch), LINUX 64BIT"
+FUNCTION ABOUT_version_text$ ()
+    DIM o AS STRING, d AS STRING, i AS INTEGER
+    o = _OS$
+    FOR i = 1 TO LEN(o)
+        IF MID$(o, i, 1) = "]" THEN d = d + " " ELSE IF MID$(o, i, 1) <> "[" THEN d = d + MID$(o, i, 1)
+    NEXT i
+    ABOUT_version_text$ = "DRAW " + APP_version_full$ + ", " + _TRIM$(d)
+END FUNCTION
 
 ' ============================================================================
 '  Resolve a crayon character to its base color (0 = transparent)
@@ -716,7 +765,7 @@ SUB ABOUT_drawTextBlock (linkX%, linkY%, linkText$, linkHover%, frame&, contentT
     _PRINTMODE _KEEPBACKGROUND
 
     textC~& = _RGB32(220, 220, 255)
-    dimC~&  = _RGB32(130, 130, 170)
+    dimC~&  = _RGB32(196, 196, 255)
 
     ' Version
     txt$ = "VERSION " + APP_version_full$

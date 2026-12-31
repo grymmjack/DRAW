@@ -43,6 +43,15 @@ DIM SHARED STATUS_MENU_SAYS   AS STRING ' the open menu's lit row, as the bar sh
 DIM SHARED STATUS_FLASH_MSG   AS STRING
 DIM SHARED STATUS_FLASH_UNTIL AS DOUBLE
 
+' The bar's parts (STATUS_cell): X Y, ZOOM, SIZE ..., each in its own place with a line between
+CONST STC_TEXT = 0, STC_POS = 1 ' (only read)
+CONST STC_ZOOM = 2, STC_SIZE = 3, STC_GRID = 4, STC_OPACITY = 5, STC_BRUSH = 6 ' (a click opens a list)
+CONST STC_MAX = 12, STC_PAD = 4
+DIM SHARED STC_N AS INTEGER, STC_TOOL_X2 AS INTEGER ' how many; the right end of the brush's name + size (-1: not the brush)
+DIM SHARED STC_KIND(1 TO STC_MAX) AS INTEGER, STC_W(1 TO STC_MAX) AS INTEGER ' its kind, the width it keeps at least
+DIM SHARED STC_X1(1 TO STC_MAX) AS INTEGER, STC_X2(1 TO STC_MAX) AS INTEGER ' where it is (X2 < X1 = no room)
+DIM SHARED STC_LONG(1 TO STC_MAX) AS STRING, STC_SHORT(1 TO STC_MAX) AS STRING
+
 ' Font handle for status bar
 DIM SHARED STATUS_FONT AS LONG
 CONST STATUS_FONT_SIZE = 8

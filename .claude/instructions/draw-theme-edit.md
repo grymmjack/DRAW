@@ -42,7 +42,11 @@ changed ones into `THEME`. Nothing set = every value exactly the file's (test `t
   have the host variables `--ux-shade-light` / `--ux-shade-dark`.
 - **A button's picture is loaded with `THC_icon&(file)`, not `_LOADIMAGE`** (BUTTON ICONS: TINTED), and freed
   and loaded again in `THEME_icons_reload`. A theme's folder is `THEME_assets$`, never `CFG.THEME$`: a theme
-  can be colors only (`BASE=DARK` and `COLORS=ACCENT=FF8800,...` before the first `[SECTION]`).
+  can be colors only (`BASE=DARK` and `COLORS=ACCENT=FF8800,...` before the first `[SECTION]`). A key
+  in a `[SECTION]` below is the raw value, moved like the base's: `MENU_BAR_FG = 146,146,146,255` (DARK's
+  `PANEL_LABEL_FG`) lands on the theme's TEXT. Test `themes-colors-only.sh` measures every text of each.
+- Text on a ground that is no theme key (a layer's row, a filled meter) goes through `THC_on~&(fg, bg)` (contrast 7);
+  a menu name that cannot be used now through `THC_faint~&` (halfway to its ground: made to read, it looked live).
 - The area around the canvas is `THC_around~&`, not `CFG.CANVAS_APRON_COLOR`.
 - SETTINGS shows a change on DRAW behind it at once (`SETTINGS_live`), itself 0.35 s after the hand
   rests; CANCEL goes back to `SETLIVE`'s first state.

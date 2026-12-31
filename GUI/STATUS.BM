@@ -195,7 +195,7 @@ SUB STATUS_render ()
     
     ' Add brush size and shape if brush tool is active
     IF CURRENT_TOOL% = TOOL_BRUSH THEN
-        s$ = s$ + ":" + ns$(BRUSH_SIZE.CURRENT)
+        s$ = s$ + " " + ns$(BRUSH_SIZE.CURRENT)
         SELECT CASE BRUSH_SIZE.SHAPE
             CASE BRUSH_SHAPE_ROUND: s$ = s$ + CHR$(9)  ' Circle: ○
             CASE BRUSH_SHAPE_SLASH: s$ = s$ + "/"      ' a slant nib (the brush palette)
@@ -228,22 +228,24 @@ SUB STATUS_render ()
         s$ = s$ + "  [GRAYSCALE: ON]"
     END IF
 
+    ' What goes to the right of the parts (they keep their places): msg
+    DIM msg AS STRING
     ' Palette cycling: badge while it runs, and the range under a hovered chip
     IF PCYC.ENABLED% THEN s$ = s$ + "  [CYC]"
     IF PALETTE_STRIP_HOVER_IDX% >= 0 THEN
         DIM stCycR AS INTEGER
         stCycR% = PCYC_range_at%(PALETTE_STRIP_HOVER_IDX%)
-        IF stCycR% > 0 THEN s$ = s$ + "  " + UCASE$(PCYC_describe$(stCycR%))
+        IF stCycR% > 0 THEN msg = UCASE$(PCYC_describe$(stCycR%))
     END IF
 
     ' The character map's hovered cell: code, codepoint, font metrics (GUI/CHARMAP)
-    IF SCRN.showCharMap% _ANDALSO CHARMAP.hoverIdx% >= 0 _ANDALSO LEN(CHARMAP_HOVER_TEXT) > 0 THEN s$ = s$ + "  " + CHARMAP_HOVER_TEXT
+    IF SCRN.showCharMap% _ANDALSO CHARMAP.hoverIdx% >= 0 _ANDALSO LEN(CHARMAP_HOVER_TEXT) > 0 THEN msg = CHARMAP_HOVER_TEXT
 
     ' A UX form's hovered status= text (GUI/UX-DRAW)
-    IF LEN(UX_STATUS) THEN s$ = s$ + "  " + UCASE$(UX_STATUS)
+    IF LEN(UX_STATUS) THEN msg = UCASE$(UX_STATUS)
 
     ' Transient message (STATUS_flash)
-    IF STATUS_FLASH_UNTIL# > 0 THEN s$ = s$ + "  " + STATUS_FLASH_MSG$
+    IF STATUS_FLASH_UNTIL# > 0 THEN msg = STATUS_FLASH_MSG$
 
     ' An open menu: what its lit row does (GUI/POPUP-MENU)
     STATUS_MENU_SAYS = MENU_status$
@@ -272,8 +274,8 @@ SUB STATUS_render ()
     IF THEMEED.started THEN THEMEED_seen SCRN.GUI&, "R:" + _TRIM$(STR$(REGION_STATUS_BAR)), "SB:TOOL", "TOOL INFO", px%, py% - 1, pw%, ph% - 1, "@STATUS_render" ' Theme Edit (CFG/THEME-EDIT)
     
     ' Build the rest of the status info string
-    DIM rest_s AS STRING
-    rest_s$ = ""
+    DIM rest_s AS STRING, btns AS STRING, z AS STRING
+    rest_s$ = "": STC_N = 0
     
     ' Add MARQUEE box coordinates if active, otherwise show mouse position
     ' Also show W x H for tools that draw shapes with dimensions
@@ -284,35 +286,35 @@ SUB STATUS_render ()
     ' Check various tools for dimension display
     IF CURRENT_TOOL% = TOOL_MARQUEE AND MARQUEE.ACTIVE% THEN
         ' Marquee is active (selection complete)
-        rest_s$ = rest_s$ + "  " + ns$(MARQUEE.BOX.x) + "," + ns$(MARQUEE.BOX.y)
-        rest_s$ = rest_s$ + " " + ns$(MARQUEE.BOX.w) + "x" + ns$(MARQUEE.BOX.h)
+        rest_s$ = "X " + ns$(MARQUEE.BOX.x) + "  Y " + ns$(MARQUEE.BOX.y)
+        rest_s$ = rest_s$ + "   " + ns$(MARQUEE.BOX.w) + " X " + ns$(MARQUEE.BOX.h)
         show_dims% = TRUE
     ELSEIF CURRENT_TOOL% = TOOL_MARQUEE AND MARQUEE.DRAGGING% THEN
         ' Marquee dragging (before mouse release)
         dim_w% = ABS(MARQUEE.DRAG_END_X% - MARQUEE.DRAG_START_X%)
         dim_h% = ABS(MARQUEE.DRAG_END_Y% - MARQUEE.DRAG_START_Y%)
-        rest_s$ = rest_s$ + "  " + ns$(MOUSE.X%) + "," + ns$(MOUSE.Y%)
-        rest_s$ = rest_s$ + " " + ns$(dim_w%) + "x" + ns$(dim_h%)
+        rest_s$ = "X " + ns$(MOUSE.X%) + "  Y " + ns$(MOUSE.Y%)
+        rest_s$ = rest_s$ + "   " + ns$(dim_w%) + " X " + ns$(dim_h%)
         show_dims% = TRUE
     ELSEIF CURRENT_TOOL% = TOOL_MOVE AND MOVE.ACTIVE THEN
         ' Move tool with active selection
-        rest_s$ = rest_s$ + "  " + ns$(MOVE.CURRENT_X) + "," + ns$(MOVE.CURRENT_Y)
-        rest_s$ = rest_s$ + " " + ns$(MOVE.CURRENT_W) + "x" + ns$(MOVE.CURRENT_H)
+        rest_s$ = "X " + ns$(MOVE.CURRENT_X) + "  Y " + ns$(MOVE.CURRENT_Y)
+        rest_s$ = rest_s$ + "   " + ns$(MOVE.CURRENT_W) + " X " + ns$(MOVE.CURRENT_H)
         show_dims% = TRUE
     ELSEIF CURRENT_TOOL% = TOOL_LINE AND LINE_TOOL.DRAGGING THEN
         ' Line tool - show length as "width" (delta X) and "height" (delta Y)
         dim_w% = ABS(LINE_TOOL.END_X - LINE_TOOL.START_X)
         dim_h% = ABS(LINE_TOOL.END_Y - LINE_TOOL.START_Y)
-        rest_s$ = rest_s$ + "  " + ns$(MOUSE.X%) + "," + ns$(MOUSE.Y%)
-        rest_s$ = rest_s$ + " " + ns$(dim_w%) + "x" + ns$(dim_h%)
+        rest_s$ = "X " + ns$(MOUSE.X%) + "  Y " + ns$(MOUSE.Y%)
+        rest_s$ = rest_s$ + "   " + ns$(dim_w%) + " X " + ns$(dim_h%)
         IF LINE_TOOL.SPOKES > 0 THEN rest_s$ = rest_s$ + " [" + ns$(LINE_TOOL.SPOKES + 1) + " SPOKES]"
         show_dims% = TRUE
     ELSEIF (CURRENT_TOOL% = TOOL_RECT OR CURRENT_TOOL% = TOOL_RECT_FILLED) AND RECT_TOOL.DRAGGING THEN
         ' Rectangle tool
         dim_w% = ABS(RECT_TOOL.END_X - RECT_TOOL.START_X)
         dim_h% = ABS(RECT_TOOL.END_Y - RECT_TOOL.START_Y)
-        rest_s$ = rest_s$ + "  " + ns$(MOUSE.X%) + "," + ns$(MOUSE.Y%)
-        rest_s$ = rest_s$ + " " + ns$(dim_w%) + "x" + ns$(dim_h%)
+        rest_s$ = "X " + ns$(MOUSE.X%) + "  Y " + ns$(MOUSE.Y%)
+        rest_s$ = rest_s$ + "   " + ns$(dim_w%) + " X " + ns$(dim_h%)
         IF RECT_TOOL.H_DIVISIONS > 0 THEN rest_s$ = rest_s$ + " H:" + ns$(RECT_TOOL.H_DIVISIONS + 1)
         IF RECT_TOOL.V_DIVISIONS > 0 THEN rest_s$ = rest_s$ + " V:" + ns$(RECT_TOOL.V_DIVISIONS + 1)
         show_dims% = TRUE
@@ -320,8 +322,8 @@ SUB STATUS_render ()
         ' Ellipse tool
         dim_w% = ABS(ELLIPSE_TOOL.END_X - ELLIPSE_TOOL.START_X)
         dim_h% = ABS(ELLIPSE_TOOL.END_Y - ELLIPSE_TOOL.START_Y)
-        rest_s$ = rest_s$ + "  " + ns$(MOUSE.X%) + "," + ns$(MOUSE.Y%)
-        rest_s$ = rest_s$ + " " + ns$(dim_w%) + "x" + ns$(dim_h%)
+        rest_s$ = "X " + ns$(MOUSE.X%) + "  Y " + ns$(MOUSE.Y%)
+        rest_s$ = rest_s$ + "   " + ns$(dim_w%) + " X " + ns$(dim_h%)
         IF ELLIPSE_TOOL.SLICES > 0 THEN rest_s$ = rest_s$ + " S:" + ns$(ELLIPSE_TOOL.SLICES)
         IF ELLIPSE_TOOL.RINGS > 0 THEN rest_s$ = rest_s$ + " R:" + ns$(ELLIPSE_TOOL.RINGS)
         show_dims% = TRUE
@@ -331,12 +333,12 @@ SUB STATUS_render ()
             ' Dragging to create initial marquee
             dim_w% = ABS(IMG_IMPORT.DRAG_END_X - IMG_IMPORT.DRAG_START_X)
             dim_h% = ABS(IMG_IMPORT.DRAG_END_Y - IMG_IMPORT.DRAG_START_Y)
-            rest_s$ = rest_s$ + "  " + ns$(MOUSE.X%) + "," + ns$(MOUSE.Y%)
-            rest_s$ = rest_s$ + " " + ns$(dim_w%) + "x" + ns$(dim_h%)
+            rest_s$ = "X " + ns$(MOUSE.X%) + "  Y " + ns$(MOUSE.Y%)
+            rest_s$ = rest_s$ + "   " + ns$(dim_w%) + " X " + ns$(dim_h%)
         ELSE
             ' Placement/panning/resizing - show dest dimensions
-            rest_s$ = rest_s$ + "  " + ns$(IMG_IMPORT.DEST_X) + "," + ns$(IMG_IMPORT.DEST_Y)
-            rest_s$ = rest_s$ + " " + ns$(IMG_IMPORT.DEST_W) + "x" + ns$(IMG_IMPORT.DEST_H)
+            rest_s$ = "X " + ns$(IMG_IMPORT.DEST_X) + "  Y " + ns$(IMG_IMPORT.DEST_Y)
+            rest_s$ = rest_s$ + "   " + ns$(IMG_IMPORT.DEST_W) + " X " + ns$(IMG_IMPORT.DEST_H)
         END IF
         show_dims% = TRUE
     END IF
@@ -360,7 +362,7 @@ SUB STATUS_render ()
 
     ' Default: just show mouse position (skipped when transform overlay is active)
     IF NOT show_dims% AND NOT TRANSFORM.ACTIVE AND statusShowCanvasCoords% THEN
-        rest_s$ = rest_s$ + "  " + ns$(MOUSE.X%) + "," + ns$(MOUSE.Y%)
+        rest_s$ = "X " + ns$(MOUSE.X%) + "  Y " + ns$(MOUSE.Y%)
     END IF
 
     ' Transform overlay: show keyboard hints instead of position/cursor stats
@@ -384,49 +386,52 @@ SUB STATUS_render ()
             CASE ELSE: rest_s$ = "  |  MOVE BRUSH: DRAG THE PATH  |  ENTER: APPLY  |  ESC: CANCEL"
         END SELECT
     ELSE
-        IF MOUSE.B1% THEN rest_s$ = rest_s$ + " B1"
-        IF MOUSE.B2% THEN rest_s$ = rest_s$ + " B2"
-        IF MOUSE.B3% THEN rest_s$ = rest_s$ + " B3"
-        ' Only show SHIFT indicator for drawing tools (not Text, Marquee, Move)
-        IF CURRENT_TOOL% <> TOOL_TEXT AND CURRENT_TOOL% <> TOOL_MARQUEE AND CURRENT_TOOL% <> TOOL_MOVE AND CURRENT_TOOL% <> TOOL_DIRECT THEN
-            IF _KEYDOWN(KEY_LSHIFT&) OR _KEYDOWN(KEY_RSHIFT&) THEN rest_s$ = rest_s$ + " " + CHR$(30)
-        END IF
-        IF MOUSE.DRAG$ <> "" THEN rest_s$ = rest_s$ + " D" + MOUSE.DRAG$
-        IF CONSTRAIN_X% THEN rest_s$ = rest_s$ + " CX"
-        IF CONSTRAIN_Y% THEN rest_s$ = rest_s$ + " CY"
-        rest_s$ = rest_s$ + " Z:" + ns$(CINT(SCRN.zoom! * 100)) + "%"
-        IF SCRN.displayScale% > 1 _ANDALSO ABS(SCRN.zoom! - ZOOM_actual!) < 0.0005 THEN rest_s$ = rest_s$ + " 1:1" ' (one image px = one screen px)
+        ' The place of X Y keeps its width, with the pointer off the canvas too: nothing beside it moves as you go to click it
+        STATUS_cell STC_POS, rest_s$, ""
+        STC_W(STC_N) = _PRINTWIDTH("X " + ns$(SCRN.canvasW&) + "  Y " + ns$(SCRN.canvasH&)): rest_s$ = ""
+        z$ = ns$(CINT(SCRN.zoom! * 100)) + "%"
+        IF SCRN.displayScale% > 1 _ANDALSO ABS(SCRN.zoom! - ZOOM_actual!) < 0.0005 THEN z$ = z$ + " 1:1" ' (one image px = one screen px)
+        STATUS_cell STC_ZOOM, "ZOOM " + z$, z$
+        z$ = ns$(SCRN.canvasW&) + "X" + ns$(SCRN.canvasH&)
+        STATUS_cell STC_SIZE, "SIZE " + ns$(SCRN.canvasW&) + " X " + ns$(SCRN.canvasH&), z$
 
-        ' Add display scale and native canvas dimensions
-        rest_s$ = rest_s$ + " " + ns$(SCRN.displayScale%) + "x (" + ns$(SCRN.canvasW&) + "x" + ns$(SCRN.canvasH&) + ")"
-
-        ' Add grid status with mode indicator
-        DIM gridModeTag$
+        ' The grid, its kind, its origin, snapping
+        DIM gridTag AS STRING, gridTagS AS STRING
         SELECT CASE GRID.GRID_MODE%
-            CASE GRID_MODE_DIAGONAL  : gridModeTag$ = "/DG"
-            CASE GRID_MODE_ISOMETRIC : gridModeTag$ = "/ISO"
-            CASE GRID_MODE_HEX       : gridModeTag$ = "/HEX"
-            CASE ELSE                : gridModeTag$ = ""
+            CASE GRID_MODE_DIAGONAL  : gridTag$ = " DIAGONAL": gridTagS$ = "/DG"
+            CASE GRID_MODE_ISOMETRIC : gridTag$ = " ISOMETRIC": gridTagS$ = "/ISO"
+            CASE GRID_MODE_HEX       : gridTag$ = " HEX": gridTagS$ = "/HEX"
         END SELECT
-        rest_s$ = rest_s$ + " G:" + ns$(GRID.gridWidth%) + "x" + ns$(GRID.gridHeight%) + gridModeTag$
-        IF CFG.GRID_OFFSET_X% <> 0 OR CFG.GRID_OFFSET_Y% <> 0 THEN
-            rest_s$ = rest_s$ + " (G OFF:" + ns$(CFG.GRID_OFFSET_X%) + "x" + ns$(CFG.GRID_OFFSET_Y%) + ")"
-        END IF
-        IF GRID.SNAP% THEN rest_s$ = rest_s$ + " S"
+        IF CFG.GRID_OFFSET_X% <> 0 _ORELSE CFG.GRID_OFFSET_Y% <> 0 THEN gridTag$ = gridTag$ + " AT " + ns$(CFG.GRID_OFFSET_X%) + "," + ns$(CFG.GRID_OFFSET_Y%)
+        IF GRID.SNAP% THEN gridTag$ = gridTag$ + " SNAP": gridTagS$ = gridTagS$ + " S"
+        STATUS_cell STC_GRID, "GRID " + ns$(GRID.gridWidth%) + " X " + ns$(GRID.gridHeight%) + gridTag$, "G " + ns$(GRID.gridWidth%) + "X" + ns$(GRID.gridHeight%) + gridTagS$
+        STATUS_cell STC_OPACITY, "OPACITY " + ns$(PAINT_OPACITY%) + "%", "OP " + ns$(PAINT_OPACITY%) + "%"
 
-        ' Add blend mode indicator (if not Normal)
-        IF CURRENT_LAYER% > 0 AND CURRENT_LAYER% <= MAX_LAYERS THEN
-            IF LAYERS(CURRENT_LAYER%).blendMode% <> BLEND_NORMAL THEN
-                rest_s$ = rest_s$ + " " + BLEND_mode_short$(LAYERS(CURRENT_LAYER%).blendMode%)
-            END IF
+        ' The layer's blend mode (if not Normal), what its kind has to say
+        IF CURRENT_LAYER% > 0 _ANDALSO CURRENT_LAYER% <= MAX_LAYERS THEN
+            IF LAYERS(CURRENT_LAYER%).blendMode% <> BLEND_NORMAL THEN STATUS_cell STC_TEXT, BLEND_mode_short$(LAYERS(CURRENT_LAYER%).blendMode%), ""
         END IF
+        STATUS_cell STC_TEXT, _TRIM$(RIPL_status$ + TTXL_status$ + L3D_status$), ""
 
-        ' Add paint opacity indicator (always show)
-        rest_s$ = rest_s$ + " OPACITY:" + ns$(PAINT_OPACITY%) + "%" + RIPL_status$ + TTXL_status$ + L3D_status$
+        ' What is held, last: it comes and goes
+        IF MOUSE.B1% THEN btns$ = btns$ + " B1"
+        IF MOUSE.B2% THEN btns$ = btns$ + " B2"
+        IF MOUSE.B3% THEN btns$ = btns$ + " B3"
+        ' Only show SHIFT indicator for drawing tools (not Text, Marquee, Move)
+        IF CURRENT_TOOL% <> TOOL_TEXT _ANDALSO CURRENT_TOOL% <> TOOL_MARQUEE _ANDALSO CURRENT_TOOL% <> TOOL_MOVE _ANDALSO CURRENT_TOOL% <> TOOL_DIRECT THEN
+            IF _KEYDOWN(KEY_LSHIFT&) _ORELSE _KEYDOWN(KEY_RSHIFT&) THEN btns$ = btns$ + " " + CHR$(30)
+        END IF
+        IF MOUSE.DRAG$ <> "" THEN btns$ = btns$ + " D" + MOUSE.DRAG$
+        IF CONSTRAIN_X% THEN btns$ = btns$ + " CX"
+        IF CONSTRAIN_Y% THEN btns$ = btns$ + " CY"
+        STATUS_cell STC_TEXT, _TRIM$(btns$), ""
     END IF
+    IF LEFT$(rest_s$, 5) = "  |  " THEN rest_s$ = MID$(rest_s$, 6)
+    STATUS_cell STC_TEXT, _TRIM$(rest_s$), "" ' (a mode's keys: they stand alone)
     ' An action recording (GUI/ACTIONS-PANEL): say so while it lasts, whatever else shows
-    IF ACTS.recording > 0 _ANDALSO ACTS.recording <= ACTS_N THEN rest_s$ = rest_s$ + "  REC ACTION: " + UCASE$(ACTS_NM(ACTS.recording))
+    IF ACTS.recording > 0 _ANDALSO ACTS.recording <= ACTS_N THEN STATUS_cell STC_TEXT, "REC ACTION: " + UCASE$(ACTS_NM(ACTS.recording)), ""
 
+    DIM cellX AS INTEGER, cellR AS INTEGER
     ' Show foreground and background color swatches only for drawing tools (not MARQUEE, MOVE, or transform overlay)
     IF CURRENT_TOOL% <> TOOL_MARQUEE AND CURRENT_TOOL% <> TOOL_MOVE AND NOT TRANSFORM.ACTIVE THEN
         DIM fg_outline~&, bg_outline~&
@@ -497,9 +502,12 @@ SUB STATUS_render ()
             LINE (bg_x% + 1, py% + 1)-(bg_x% + swatch_size% - 1, py% + swatch_size% - 1), PAINT_BG_COLOR~&, BF
         END IF
         
-        ' Print the rest of the status text 8px after the bg swatch
-        IF VECX_is%(CURRENT_LAYER%) THEN rest_s$ = "STROKE | FILL " + rest_s$ ' (what the two swatches are on a vector layer: TOOLS/VECTOR-STYLE)
-        _UPRINTSTRING(bg_x% + swatch_size% + 8, py%), UCASE$(rest_s$) ' (UI only - no user data in it)
+        ' The parts start right after the bg swatch
+        cellX = bg_x% + swatch_size% + 5
+        IF VECX_is%(CURRENT_LAYER%) THEN ' (what the two swatches are on a vector layer: TOOLS/VECTOR-STYLE)
+            COLOR status_fg~&, _RGBA32(0, 0, 0, 0)
+            _UPRINTSTRING (cellX, py%), "STROKE | FILL": cellX = cellX + _PRINTWIDTH("STROKE | FILL") + 4
+        END IF
         IF THEMEED.started THEN ' Theme Edit (CFG/THEME-EDIT)
             THEMEED_seen SCRN.GUI&, "R:" + _TRIM$(STR$(REGION_STATUS_BAR)), "SB:TRANS", "TRANSPARENT SWATCH", trans_x%, py%, swatch_size% + 1, swatch_size% + 1, "@STATUS_render"
             THEMEED_seen SCRN.GUI&, "R:" + _TRIM$(STR$(REGION_STATUS_BAR)), "SB:FG", "FOREGROUND SWATCH", swatch_x%, py%, swatch_size% + 1, swatch_size% + 1, "@STATUS_render"
@@ -507,8 +515,8 @@ SUB STATUS_render ()
             THEMEED_seen SCRN.GUI&, "R:" + _TRIM$(STR$(REGION_STATUS_BAR)), "SB:TEXT", "STATUS TEXT", bg_x% + swatch_size% + 8, py% - 1, SCRN.w& - (bg_x% + swatch_size% + 8) - 2, ph% - 1, "@STATUS_render" ' (to the bar's end: the text's width changes with every move)
         END IF
     ELSE
-        ' No swatches for MARQUEE tool, print rest directly after tool name
-        _UPRINTSTRING(px% + pw%, py%), UCASE$(rest_s$)
+        ' No swatches for MARQUEE tool: the parts directly after the tool's name
+        cellX = px% + pw% + 5
         IF THEMEED.started THEN
             THEMEED_seen_forget SCRN.GUI&, "SB:TRANS": THEMEED_seen_forget SCRN.GUI&, "SB:FG": THEMEED_seen_forget SCRN.GUI&, "SB:BG"
             THEMEED_seen SCRN.GUI&, "R:" + _TRIM$(STR$(REGION_STATUS_BAR)), "SB:TEXT", "STATUS TEXT", px% + pw%, py% - 1, SCRN.w& - (px% + pw%) - 2, ph% - 1, "@STATUS_render"
@@ -539,6 +547,10 @@ SUB STATUS_render ()
     ' --- PX 15:32, left of that: the TRUE PIXEL SHAPE switch of a document whose pixels are not square ---
     STATUS_px_draw STATUS_right%(recRight%, _PRINTWIDTH("PX 64:64") + 6), py%, ph%
 
+    cellR = _MIN(recRight%, SCRN.w& - 2)
+    IF PXV_BOX_X2% >= PXV_BOX_X1% THEN cellR = _MIN(cellR, PXV_BOX_X1% - 6)
+    IF WALK.live _ANDALSO WALK.x4 >= WALK.x1 THEN cellR = _MIN(cellR, WALK.x5 - 8)
+
     ' --- AI generation progress, right-aligned -----------------------------
     ' Generation is async and the app stays usable, so this is the only signal
     ' that something is happening. Suppressed entirely when AI is disabled.
@@ -556,14 +568,193 @@ SUB STATUS_render ()
                 COLOR _RGB32(120, 220, 255), _RGBA32(0, 0, 0, 0)
             END IF
             _UPRINTSTRING (aiX%, py%), aiTxt$
+            cellR = _MIN(cellR, aiX% - 6)
         END IF
     END IF
+
+    ' The tool's part (a click: the brush's size), then the others, up to what stands at the right
+    STC_TOOL_X2 = _IIF(CURRENT_TOOL% = TOOL_BRUSH _ANDALSO TRANSFORM.ACTIVE = 0 _ANDALSO LEN(STATUS_MENU_SAYS) = 0, px% + pw%, -1)
+    STATUS_cells_draw cellX, cellR, py%, ph%, msg
 
     STATUS_insp_draw
 
     ' Restore original font
     IF old_font > 0 THEN _FONT old_font
 END SUB
+
+''
+' One part of the bar: what a click on it changes (STC_*), its text, and the text for a narrow window ("" = the same).
+SUB STATUS_cell (kind AS INTEGER, longT AS STRING, shortT AS STRING)
+    IF kind <> STC_POS _ANDALSO LEN(longT) = 0 THEN EXIT SUB
+    IF STC_N >= STC_MAX THEN EXIT SUB
+    STC_N = STC_N + 1
+    STC_KIND(STC_N) = kind: STC_W(STC_N) = 0
+    STC_LONG(STC_N) = UCASE$(longT): STC_SHORT(STC_N) = UCASE$(_IIF(LEN(shortT), shortT, longT))
+END SUB
+
+''
+' The parts from x on, each in its own place with a line before it. Too narrow for the words
+' (they would reach xEnd): the short ones; a part that does not fit then is left out. A message
+' follows them, and has its room before they do.
+SUB STATUS_cells_draw (x AS INTEGER, xStop AS INTEGER, py AS INTEGER, ph AS INTEGER, msg AS STRING)
+    DIM xEnd AS INTEGER
+    xEnd = xStop
+    IF LEN(msg) THEN xEnd = xEnd - _PRINTWIDTH(msg) - STC_PAD * 2
+    DIM i AS INTEGER, w AS INTEGER, at AS INTEGER, small AS INTEGER, t AS STRING, rule AS _UNSIGNED LONG
+    FOR i = 1 TO STC_N
+        w = w + _MAX(STC_W(i), _PRINTWIDTH(STC_LONG(i))) + STC_PAD * 2 + 1
+    NEXT i
+    small = (x + w > xEnd): at = x
+    rule = STATUS_rule~&
+    FOR i = 1 TO STC_N
+        STC_X1(i) = 0: STC_X2(i) = -1
+        IF small THEN t = STC_SHORT(i) ELSE t = STC_LONG(i)
+        w = _MAX(STC_W(i), _PRINTWIDTH(t)) + STC_PAD * 2
+        IF at + w > xEnd THEN _CONTINUE
+        LINE (at, SCRN.h& - ph + 1)-(at, SCRN.h& - 2), rule
+        STC_X1(i) = at + 1: STC_X2(i) = at + w
+        IF STC_KIND(i) > STC_POS _ANDALSO STATUS_cell_at%(MOUSE.RAW_X%, MOUSE.RAW_Y%) = STC_KIND(i) THEN LINE (STC_X1(i), SCRN.h& - ph)-(STC_X2(i), SCRN.h& - 1), THEME.PALETTE_STRIP_button_hover_bg~&, BF
+        COLOR THEME.STATUS_fg_color~&, _RGBA32(0, 0, 0, 0)
+        _UPRINTSTRING (at + STC_PAD + 1, py), t
+        at = at + w + 1
+    NEXT i
+    IF at > x THEN LINE (at, SCRN.h& - ph + 1)-(at, SCRN.h& - 2), rule
+    IF LEN(msg) THEN COLOR THEME.STATUS_fg_color~&, _RGBA32(0, 0, 0, 0): _UPRINTSTRING (at + STC_PAD + 1, py), msg
+END SUB
+
+' The lines between the parts: a third of the way from the bar's color to its text's.
+FUNCTION STATUS_rule~& ()
+    DIM b AS _UNSIGNED LONG, f AS _UNSIGNED LONG
+    b = THEME.STATUS_bg_color~&: f = THEME.STATUS_fg_color~&
+    STATUS_rule~& = _RGB32((_RED32(b) * 2 + _RED32(f)) \ 3, (_GREEN32(b) * 2 + _GREEN32(f)) \ 3, (_BLUE32(b) * 2 + _BLUE32(f)) \ 3)
+END FUNCTION
+
+' The part under (x, y) a click changes something with (STC_*), 0 = none.
+FUNCTION STATUS_cell_at% (x AS INTEGER, y AS INTEGER)
+    DIM i AS INTEGER
+    IF SCRN.showStatus% = 0 _ORELSE y < SCRN.h& - THEME.STATUS_height% THEN EXIT FUNCTION
+    IF x >= 0 _ANDALSO x <= STC_TOOL_X2 THEN STATUS_cell_at% = STC_BRUSH: EXIT FUNCTION
+    FOR i = 1 TO STC_N
+        IF STC_KIND(i) > STC_POS _ANDALSO x >= STC_X1(i) _ANDALSO x <= STC_X2(i) THEN STATUS_cell_at% = STC_KIND(i): EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+FUNCTION STATUS_cell_tip$ (kind AS INTEGER)
+    SELECT CASE kind
+        CASE STC_BRUSH: STATUS_cell_tip$ = "Brush size" + CHR$(10) + "Click: choose another"
+        CASE STC_ZOOM: STATUS_cell_tip$ = "Zoom" + CHR$(10) + "Click: choose another, or fit the picture" + CHR$(10) + "DRAW itself is shown at " + ns$(SCRN.displayScale%) + "x (Display Scale)"
+        CASE STC_SIZE: STATUS_cell_tip$ = "The picture's size in pixels" + CHR$(10) + "Click: change it"
+        CASE STC_GRID: STATUS_cell_tip$ = "Grid" + CHR$(10) + "Click: show it, snap to it, its size and kind"
+        CASE STC_OPACITY: STATUS_cell_tip$ = "Paint opacity" + CHR$(10) + "Click: choose another"
+    END SELECT
+END FUNCTION
+
+''
+' A click on a part: its list, above it.
+SUB STATUS_cell_menu (kind AS INTEGER)
+    DIM n AS INTEGER, i AS INTEGER, v AS INTEGER, x AS INTEGER, z AS SINGLE
+    IF kind <> STC_BRUSH THEN
+        FOR i = 1 TO STC_N
+            IF STC_KIND(i) = kind THEN x = STC_X1(i)
+        NEXT i
+    END IF
+    SELECT CASE kind
+        CASE STC_BRUSH
+            FOR i = 1 TO 12
+                v = VAL(MID$("  1  2  3  4  5  6  8 12 16 24 32 48", i * 3 - 2, 3))
+                IF v <= BRUSH_SIZE.MAX THEN STATUS_menu_row n, "Size " + ns$(v), "", v, POPUP_round%(BRUSH_SIZE.CURRENT = v)
+            NEXT i
+            STATUS_menu_row n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER
+            STATUS_menu_row n, "Smaller", BINDINGS_hotkey$(601, "["), 1601, 0
+            STATUS_menu_row n, "Bigger", BINDINGS_hotkey$(602, "]"), 1602, 0
+        CASE STC_ZOOM
+            FOR i = 1 TO 8
+                v = VAL(MID$("  25  50 100 200 400 80016003200", i * 4 - 3, 4))
+                IF v / 100 <= SCRN.zoomMax! THEN STATUS_menu_row n, ns$(v) + "%", _IIF(v = 100, BINDINGS_hotkey$(405, "Ctrl+0"), ""), v, POPUP_round%(CINT(SCRN.zoom! * 100) = v)
+            NEXT i
+            STATUS_menu_row n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER
+            STATUS_menu_row n, "Fit the window", "", 9001, 0
+            STATUS_menu_row n, "Actual pixels", BINDINGS_hotkey$(SHZ_ACT_ACTUAL, "Ctrl+Alt+0"), 9002, 0
+        CASE STC_SIZE
+            STATUS_menu_row n, "Resize canvas...", BINDINGS_hotkey$(1801, ""), 1801, 0
+            STATUS_menu_row n, "Resize image with content...", BINDINGS_hotkey$(1805, ""), 1805, 0
+        CASE STC_GRID
+            STATUS_menu_row n, "Show grid", BINDINGS_hotkey$(901, "'"), 901, POPUP_MENU_FLAG_TOGGLE OR _IIF(GRID.SHOW%, POPUP_MENU_FLAG_CHECKED, 0)
+            STATUS_menu_row n, "Snap to grid", BINDINGS_hotkey$(903, ";"), 903, POPUP_MENU_FLAG_TOGGLE OR _IIF(GRID.SNAP%, POPUP_MENU_FLAG_CHECKED, 0)
+            STATUS_menu_row n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER
+            FOR i = 1 TO 7
+                v = VAL(MID$("  4  8 10 12 16 24 32", i * 3 - 2, 3))
+                STATUS_menu_row n, ns$(v) + " X " + ns$(v), "", v, POPUP_round%(GRID.gridWidth% = v _ANDALSO GRID.gridHeight% = v)
+            NEXT i
+            STATUS_menu_row n, "Drag one cell on the canvas", "", 1000, 0
+            STATUS_menu_row n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER
+            FOR i = 0 TO GRID_MODE_COUNT - 1
+                STATUS_menu_row n, STATUS_grid_name$(i), "", 1100 + i, POPUP_round%(GRID.GRID_MODE% = i)
+            NEXT i
+        CASE STC_OPACITY
+            FOR i = 10 TO 1 STEP -1
+                STATUS_menu_row n, ns$(i * 10) + "%", BINDINGS_hotkey$(500 + i, ns$(i MOD 10)), 500 + i, POPUP_round%(PAINT_OPACITY% = i * 10)
+            NEXT i
+        CASE ELSE: EXIT SUB
+    END SELECT
+
+    POINTER_hide_for_dialog
+    v = DRAW_modal_menu%(n, x * SCRN.displayScale%, (SCRN.h& - THEME.STATUS_height%) * SCRN.displayScale%, "status")
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog FALSE
+    MOUSE_reset_buttons
+    IF v >= 0 THEN
+        SELECT CASE kind
+            CASE STC_BRUSH
+                IF v > 1000 THEN CMD_execute_action v - 1000 ELSE BRUSH_SIZE_set v
+            CASE STC_ZOOM
+                IF v = 9001 THEN
+                    ZOOM_fit_canvas
+                ELSEIF v = 9002 THEN
+                    CMD_execute_action SHZ_ACT_ACTUAL
+                ELSE
+                    z = v / 100: ZOOM_centred z
+                END IF
+            CASE STC_GRID
+                IF v = 1000 THEN
+                    GRID_adjust_begin
+                ELSEIF v >= 1100 THEN
+                    GRID.GRID_MODE% = v - 1100: GRID_draw
+                ELSEIF v > 900 THEN
+                    CMD_execute_action v
+                ELSE
+                    GRID.gridWidth% = v: GRID.gridHeight% = v: GRID_draw
+                END IF
+            CASE ELSE: CMD_execute_action v
+        END SELECT
+    END IF
+    INVALIDATE_scene
+    GUI_NEEDS_REDRAW% = TRUE: STATUS_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+SUB STATUS_menu_row (n AS INTEGER, label AS STRING, hk AS STRING, v AS INTEGER, flags AS INTEGER)
+    POPUP_MENU_set_item n, label, hk, v, flags
+    n = n + 1
+END SUB
+
+FUNCTION STATUS_grid_name$ (m AS INTEGER)
+    SELECT CASE m
+        CASE GRID_MODE_DIAGONAL: STATUS_grid_name$ = "Diagonal"
+        CASE GRID_MODE_ISOMETRIC: STATUS_grid_name$ = "Isometric"
+        CASE GRID_MODE_HEX: STATUS_grid_name$ = "Hex"
+        CASE ELSE: STATUS_grid_name$ = "Square"
+    END SELECT
+END FUNCTION
+
+' STC kind x1 x2 text: each part as it is drawn (kind 2 zoom, 3 size, 4 grid, 5 opacity, 6 brush).
+FUNCTION STATUS_cells_dump$ ()
+    DIM i AS INTEGER, d AS STRING
+    d = "STC" + STR$(STC_BRUSH) + " 0" + STR$(STC_TOOL_X2) + " BRUSH"
+    FOR i = 1 TO STC_N
+        d = d + CHR$(10) + "STC" + STR$(STC_KIND(i)) + STR$(STC_X1(i)) + STR$(STC_X2(i)) + " " + STC_LONG(i)
+    NEXT i
+    STATUS_cells_dump$ = d
+END FUNCTION
 
 ''
 ' Where the INSPECTOR's button is now.
@@ -595,7 +786,10 @@ FUNCTION STATUS_insp_tip% (x AS INTEGER, y AS INTEGER, txt AS STRING)
         txt = "Transparent" + CHR$(10) + "Click: FG. Right-click: BG" + CHR$(10) + "Middle-click: the transparency grid's colors back to default"
         EXIT FUNCTION
     END IF
-    IF STATUS_insp_at%(x, y) = 0 THEN EXIT FUNCTION
+    IF STATUS_insp_at%(x, y) = 0 THEN
+        IF STATUS_cell_at%(x, y) THEN STATUS_insp_tip% = STATUS_INSP_TIPID + 2 + STATUS_cell_at%(x, y): txt = STATUS_cell_tip$(STATUS_cell_at%(x, y))
+        EXIT FUNCTION
+    END IF
     STATUS_insp_tip% = STATUS_INSP_TIPID
     txt = "Inspector" + CHR$(10) + "Click: " + _IIF(CFG.CODE_VIEW_PANEL%, "hide", "show") + " what the current layer is made of"
 END FUNCTION
@@ -688,6 +882,12 @@ SUB STATUS_handle_click (x AS INTEGER, y AS INTEGER)
     ' Workspace badge -> switcher (works in every tool)
     IF x% >= STATUS_WS_BADGE_X1% _ANDALSO x% <= STATUS_WS_BADGE_X2% THEN
         IF MOUSE.B1% THEN CMD_execute_action WS_ACT_SWITCHER
+        EXIT SUB
+    END IF
+
+    ' One of the parts: its list (a right-click too)
+    IF STATUS_cell_at%(x%, y%) THEN
+        IF MOUSE.B3% = 0 THEN STATUS_cell_menu STATUS_cell_at%(x%, y%)
         EXIT SUB
     END IF
 
