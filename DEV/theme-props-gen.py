@@ -148,13 +148,24 @@ C_ROLE = [("TEXT", r"(HOVER|SEL|SELECTED|ACTIVE|ON)_FG$"), ("FIELD", r"OPACITY_S
           ("BACK", r"BG|DIM$|BACK")]
 
 
+# one kind of control (CFG/THEME-COLORS slot 18 + its number): the first that fits
+C_CTL = [(3, r"BUTTON_PRIMARY(_HOVER)?_(BG|BORDER)$|BTN_DL_(BG|HOVER|BORDER)$"), (4, r"BUTTON_PRIMARY_FG$"), (5, r"BUTTON_CANCEL(_HOVER)?_(BG|BORDER)$|BTN_CLOSE_(BG|HOVER|BORDER)$"), (6, r"BUTTON_CANCEL_FG$"),
+         (7, r"BUTTON_DANGER(_HOVER)?_(BG|BORDER)$"), (8, r"BUTTON_DANGER_FG$"), (9, r"BUTTON_WARN(_HOVER)?_(BG|BORDER)$"), (10, r"BUTTON_WARN_FG$"),
+         (11, r"BUTTON_ACCENT(_HOVER)?_(BG|BORDER)$"), (12, r"BUTTON_ACCENT_FG$"),
+         (2, r"BUTTON_ON_BG$|TOGGLE_SEL_BG$|BTN_ACTIVE_COLOR$|BTN_OVERLAY$"),
+         (1, r"(BUTTON|TOGGLE)(_HOVER|_SEC|_COLOR)?_(FG|TEXT)(_COLOR)?$"),
+         (13, r"SLIDER_FILL$|SLIDER_FG$|SEEK_FILL$|METER_FILL(_ACTIVE)?$|OPACITY_BAR_FG$"), (14, r"CHECKBOX_(CHECKED_BG|FILL|FG)$|PANEL_CHECKBOX_MARK$"),
+         (15, r"SCROLLBAR_(THUMB|FG)(_HOVER)?$"), (16, r"TAB_SEL_BG$"), (17, r"SECTION_FG$"), (18, r"(TITLE|HEADER)_FG$"),
+         (19, r"(VALUE|FIELD|SEARCH)_FG$"), (20, r"(LIST|RESULT|DIALOG)_SEL_BG$"), (21, r"CLOSE_FG$"), (22, r"WARNING_FG$|STATUS_ERROR_FG$")]
+
+
 def classify(keys):
-    """key -> (kind 0 = never / 1 = follows / 2 = only all-at-once, main 1-8, part 0-10, index of the key it is read on)"""
+    """key -> (kind 0 = never / 1 = follows / 2 = only all-at-once, main 1-8, part 0-10, index of the key it is read on, control 0-22)"""
     n = {k: i + 1 for i, k in enumerate(keys)}
     out = []
     for k in keys:
         if C_SKIP.search(k):
-            out.append((0, 0, 0, 0)); continue
+            out.append((0, 0, 0, 0, 0)); continue
         part = next((p for p, r in C_PART if re.search(r, k)), 0)
         main = C_MAIN[C_PART_MAIN[part]] if part else 0
         if not main:
@@ -173,7 +184,7 @@ def classify(keys):
                         on = n[t]; break
                 stem = stem.rpartition("_")[0]
             on = on or n["PANEL_BG"]
-        out.append((2 if C_MEANS.search(k) else 1, main, part, on))
+        out.append((2 if C_MEANS.search(k) else 1, main, part, on, next((c for c, r in C_CTL if re.search(r, k)), 0)))
     return out
 
 
@@ -242,21 +253,23 @@ def generate():
         "END FUNCTION",
         "",
         "''",
-        "' The color keys, for the COLORS page (CFG/THEME-COLORS): a line each, in THEMEP_color_get's order: KEY kind main part on",
+        "' The color keys, for the STYLE MAP (CFG/THEME-COLORS): a line each, in THEMEP_color_get's order: KEY kind main part on control",
         "' (kind 0 = never touched, 1 = follows main color 1-8, 2 = only ALL COLORS AT ONCE; part 1-10 it is the surface of; on = the",
-        "' color key a text is read on). The rules: C_SKIP .. C_ROLE in DEV/theme-props-gen.py.",
+        "' color key a text is read on; control 1-22, CFG/THEME-COLORS). The rules: C_SKIP .. C_CTL in DEV/theme-props-gen.py.",
         "'",
         "FUNCTION THEMEP_color_table$ ()",
         "    DIM t AS STRING",
     ]
-    table = ["%s %d %d %d %d" % ((k,) + c) for (k, _), c in zip(cols, classify([k for k, _ in cols]))]
+    table = ["%s %d %d %d %d %d" % ((k,) + c) for (k, _), c in zip(cols, classify([k for k, _ in cols]))]
     for i in range(0, len(table), 4):
         body.append('    t = t + "%s;"' % ";".join(table[i:i + 4]))
     body += ["    THEMEP_color_table$ = t", "END FUNCTION", "", "FUNCTION THEMEP_color_get~& (n AS INTEGER)", "    SELECT CASE n"]
     body += ["        CASE %d: THEMEP_color_get~& = %s" % (i + 1, t) for i, (_, t) in enumerate(cols)]
     body += ["    END SELECT", "END FUNCTION", "", "SUB THEMEP_color_put (n AS INTEGER, c AS _UNSIGNED LONG)", "    SELECT CASE n"]
     body += ["        CASE %d: %s = c" % (i + 1, t) for i, (_, t) in enumerate(cols)]
-    body += ["    END SELECT", "END SUB", ""]
+    body += ["    END SELECT", "END SUB", "", "' Where key n's color is (gj_look_swap writes a part's colors there).", "FUNCTION THEMEP_color_at%& (n AS INTEGER)", "    SELECT CASE n"]
+    body += ["        CASE %d: THEMEP_color_at%%& = _OFFSET(%s)" % (i + 1, t) for i, (_, t) in enumerate(cols)]
+    body += ["    END SELECT", "END FUNCTION", ""]
     return "\n".join(body), len(reg)
 
 

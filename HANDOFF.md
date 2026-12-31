@@ -1,3 +1,24 @@
+## 2026-12-31 (evening) - the STYLE MAP
+**Status:** ✅ works on Linux; ⚠️ no full test run and no Windows / Mac build of this branch yet
+**What changed:**
+- EDIT > STYLE MAP... (also SETTINGS > APPEARANCE): DRAW as a large picture, a click picks a part; colors for THIS PART, its group (ALL TOOLS, BARS, PANELS, MENUS, WINDOWS) or EVERYTHING
+- CONTROLS: OK, CANCEL, DELETE, RESET buttons, pressed buttons, sliders, checks, lists, headings ... each with its own color; SAMPLE shows menus and windows that are not open
+- PICTURES: HUE, SATURATION, BRIGHTNESS, CONTRAST and TINTED of their own; EVERYTHING's color sliders leave them alone
+- LOOKS: a part or group as in another theme, MY LOOKS, COPY / PASTE LOOK; a pipette on every color; UNDO, HOLD: BEFORE, RESET THIS / ALL
+- SETTINGS > COLORS is gone; colors set there before are kept
+- Code: `CFG/THEME-COLORS`, `GUI/STYLE-MAP`, `native/look_swap.h`, UX library (`UX_host_look`, submodule pushed)
+
+**How to see it:** `make run`, EDIT > STYLE MAP..., click a part
+**Verified:** the tests of these parts, a few at a time (`style-map`, `style-map-looks`, `theme-colors`, `settings-frame` ...); the map, its pages, a question window and the PAPER theme looked at in 3840x2160. Not checked: the whole suite, Windows, macOS
+**Decisions for you:**
+1. Full test run and the three builds of this branch? (my pick: yes, when your machine is free for it)
+2. Then into main? (my pick: yes, once those pass)
+3. Which of the ten themes stay? (my pick: all)
+4. Film 5.01 and 20 again? (my pick: yes, after the merge)
+
+**Next:** your OK for the full test run, then a pull request
+**Briefing:** docs/briefings/2026-12-31-style-map.html
+
 ## 2026-12-31 - your own colors, ten themes, the last surfaces in one look
 **Status:** ✅ works on Linux; ⚠️ no full test run and no Windows / Mac build of this branch yet
 **What changed:**

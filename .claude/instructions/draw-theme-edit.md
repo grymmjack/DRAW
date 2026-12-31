@@ -24,9 +24,23 @@ Spec: `PLANS/THEME-EDIT.md`. For theme keys, the inspector (UIKIT) and `--theme-
 3. A new panel / section the inspector should map to: `THEMEED_register` (component sections and
    image folders) and `THEMEED_comp_for_region%` (REGION_ -> component).
 
-## The user's own colors (SETTINGS > COLORS, `CFG/THEME-COLORS`, `THC_`)
+## The user's own colors (STYLE MAP: `GUI/STYLE-MAP`, `SMAP_`; `CFG/THEME-COLORS`, `THC_`)
 
-`CFG.THEME_COLORS` holds one entry per theme (`DARK:ACCENT=FF8800,HUE=20|TEAL:...`). `THC_loaded`
+`CFG.THEME_COLORS` holds one entry per theme (`DARK:ACCENT=FF8800,ALL_BARS.HUE=20,EDIT_BAR.ACCENT=44AAFF|TEAL:...`).
+A name in front = a group or a part; without one = EVERYTHING. Colors: part, group, EVERYTHING, theme (a `LOOK=`
+stops the broader ones). Sliders: the part's, the group's, EVERYTHING's on top. Pictures: `P_HUE` ... and `ICONS`.
+`THEME_LOOKS` = the user's MY LOOKS. Tests `style-map.sh`, `style-map-looks.sh` (`QA/style-map-lib.sh`, dump `.smap`).
+
+- **A new panel, bar or window gets a part** (`THC_P_*`, `THC_part_name$`, `THC_part_group%`, `THC_panel_part%` /
+  `THC_window_part%`), and is drawn between `was = THC_part%(THC_P_X)` and `THC_go was` (every EXIT SUB too):
+  in between `THEME.*` holds that part's colors. A form: `UXD_load%(part, html)` remembers it; a window sets
+  `UXW.part` before `UXW_open`; a picture is `THC_icon&(file, part)`.
+  Pictures in a window are not tinted unless that window is told to (they have colors of their own). The library
+  keeps ONE copy per picture name for all looks alike: a picture of the map's own frame (its pipettes) gets its
+  part by name in `UX_host_image&`, and no sample uses it.
+- Never keep a color of `THEME.*` over a frame without `THC.gen` and the part in the key.
+- The map's own window is `THC_P_PLAIN`: the theme as it came, so it stays readable whatever is set.
+ `THC_loaded`
 runs at the end of `THEME_load`: it keeps the colors as the files have them (`THC_RAW`) and puts the
 changed ones into `THEME`. Nothing set = every value exactly the file's (test `theme-colors.sh`).
 
@@ -48,8 +62,8 @@ changed ones into `THEME`. Nothing set = every value exactly the file's (test `t
 - Text on a ground that is no theme key (a layer's row, a filled meter) goes through `THC_on~&(fg, bg)` (contrast 7);
   a menu name that cannot be used now through `THC_faint~&` (halfway to its ground: made to read, it looked live).
 - The area around the canvas is `THC_around~&`, not `CFG.CANVAS_APRON_COLOR`.
-- SETTINGS shows a change on DRAW behind it at once (`SETTINGS_live`), itself 0.35 s after the hand
-  rests; CANCEL goes back to `SETLIVE`'s first state.
+- `SETTINGS_live_to theme, colors` puts both on DRAW at once. The map keeps its result by itself (OK saves), also when
+  SETTINGS opened it: SETTINGS' CANCEL does not take it back.
 
 ## Units
 

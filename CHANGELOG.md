@@ -7,7 +7,7 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 ## Unreleased
 
 - **TEN THEMES** (manual Ch. 12): HIGH-CONTRAST, PAPER, PLUM, CANDY, SYNTHWAVE, WORKBENCH, C64, DOS-BLUE, GRAY-95 and GREEN-SCREEN.
-- **SETTINGS > COLORS** (manual Ch. 12): make DRAW's own colors yours. Eight main colors take every part along, a part can have a color of its own, and HUE, SATURATION, BRIGHTNESS, CONTRAST, BUTTON SHADE and INVERT change all of them at once. BUTTON ICONS: TINTED gives the buttons' pictures your colors, on the screen only. You see it while you drag. Your artwork is never touched, and the themes look as before until you change something.
+- **STYLE MAP** (EDIT, or SETTINGS > APPEARANCE; manual Ch. 12): make DRAW's own look yours. DRAW is shown as a large picture: click a part and give it colors, for that part alone, its whole group or everything. OK, CANCEL and DELETE buttons, sliders, checks and lists have colors of their own, the pictures on the buttons have HUE, SATURATION, BRIGHTNESS and CONTRAST of their own, and a part can take the look of another theme or of one you saved. A pipette takes any color you see. Your artwork is never touched, and the themes look as before until you change something.
 - **STATUS BAR** (manual Ch. 1): each thing has its own place, in words. Click ZOOM, SIZE, GRID, OPACITY or the brush for a list. A narrow window gets the short words.
 - **TOOLTIPS**: the name first, its key as a key cap, then the text, which wraps. Keys named in the text are caps too.
 - **HELP CARD** over the palette strip: every line in full, in the theme's colors.

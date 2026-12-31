@@ -31,3 +31,5 @@ DIM SHARED UXD AS UXD_OBJ
 ' the environment has. Their colours are DRAW's theme (UX_host_var$), never a UX_THEME one.
 UX_set_scale 1
 UX_THEME_SET = -1
+DIM SHARED UXD_FPF(0 TO 255) AS LONG ' a form on a part of DRAW (UXD_load%) ...
+DIM SHARED UXD_FPP(0 TO 255) AS INTEGER ' ... and the part (THC_P_*)

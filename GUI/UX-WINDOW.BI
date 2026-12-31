@@ -33,6 +33,7 @@ TYPE UXW_OBJ
     keysq  AS INTEGER ' TRUE: every key that types something is the owner's while no field has the keyboard
     listq  AS INTEGER ' TRUE: Up / Down / PgUp / PgDn are the owner's (a list), also while a text field has the keyboard
     scale  AS INTEGER ' set before UXW_open: the window's own scale (0 = the dialogs')
+    part   AS INTEGER ' set before UXW_open: the part of DRAW it is (THC_P_*), 0 = by its title (THC_window_part%)
     fit    AS INTEGER ' TRUE until it is drawn the first time: then it grows by what does not fit
     over   AS INTEGER ' form px that did not fit even so (then it has a scrollbar)
     ok     AS INTEGER ' TRUE in the frame Enter / #OK said OK (the owner checks, then closes)

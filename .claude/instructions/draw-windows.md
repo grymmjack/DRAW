@@ -23,6 +23,8 @@ QA helpers: `QA/box-lib.sh`, `file-window-lib.sh`, `art-window-lib.sh`, `canvas-
 
 ## `GUI/UX-WINDOW`: start here for a new window with text fields
 
+- **Set `UXW.part` (`THC_P_*`) before `UXW_open`**: the window is drawn in that part's colors (STYLE MAP, `draw-theme-edit.md`);
+  left at 0 it is found by the title (`THC_window_part%`), else OTHER WINDOWS.
 - `UXW_open` / `UXW_input` / `UXW_show` / `UXW_close`, `UXW_css$`, `UXW_foot$` (what is wrong, `{ERR}`,
   while OK waits; else the hint under the mouse). The first user was EDIT SAUCE, `GUI/TEXTMODE-SAUCE`.
 - **Enter** in a text field takes the value (a sum becomes its number) and drops the caret. It is OK

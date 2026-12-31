@@ -96,7 +96,7 @@ Anything you can theme — UI palette, transform-overlay frame, smart-guide colo
 
 ### The themes DRAW comes with
 
-Choose one in **SETTINGS → COLORS**, **LOOK**. Start from any of them and change what you like.
+Choose one in **SETTINGS → APPEARANCE**, or see each one tried on DRAW in the **STYLE MAP** (LOOKS, THE THEME). Start from any of them and change what you like.
 
 | Theme | What it is |
 |---|---|
@@ -114,16 +114,32 @@ Choose one in **SETTINGS → COLORS**, **LOOK**. Start from any of them and chan
 
 The ten below DARK are made of colors only: a small `THEME.CFG` with `BASE=DARK` and one line of `COLORS=`. Copy such a folder under a new name, change the line, start DRAW again, and you have a theme of your own to give away. They show the buttons' pictures tinted; the picture files are not changed.
 
-### Your own colors
+### Your own colors and looks: the STYLE MAP
 
-**SETTINGS → COLORS** changes the colors of DRAW itself, never your artwork or its palette. Everything behind the window shows a change at once.
+**EDIT → STYLE MAP...** (also a button under THEME in **SETTINGS → APPEARANCE**) shows DRAW itself as a large picture. Click any part of it to style that part. It changes DRAW only, never your artwork or its palette, and the picture shows a change at once.
 
-1. **LOOK**: pick the theme to start from.
-2. **MAIN COLORS**: BACKGROUND, BUTTON, FIELD, LINE, TEXT, QUIET TEXT, ACCENT and SELECTED. Click a color and choose another one, and every part of DRAW made of it goes along.
-3. **MENUS, PANELS, OTHER**: a part follows a main color until you give it its own. **FOLLOW** beside it lets that color go again. AROUND CANVAS is the area around your picture.
-4. **ALL COLORS AT ONCE**: sliders over everything: HUE, SATURATION, BRIGHTNESS, CONTRAST and BUTTON SHADE (0 is flat), and INVERT. They lie on top: the colors you chose are kept as you chose them. **BUTTON ICONS** shows the buttons' pictures AS DRAWN, or TINTED in your BUTTON and TEXT colors: only on the screen, the picture files stay as they are.
+**What you style.** Click a part in the picture, or its name in the list below it: tools, bars, panels, the area around the canvas, menus and windows. The wheel zooms in. Then choose how far a change goes:
 
-Text stays readable: when a background and its text come too close, DRAW moves the text. **UNDO** goes one change back, **START AGAIN** gives you the theme's own colors, **CANCEL** drops what you did since you opened Settings. Each theme remembers its own changes (`THEME_COLORS` in `DRAW.cfg`); the theme's files are not touched.
+- **THIS PART**: only the EDIT BAR, for example.
+- **ALL BARS** (or ALL TOOLS, PANELS, MENUS, WINDOWS): every part of that group.
+- **EVERYTHING**: all of DRAW.
+
+A part's own color wins over its group's, and a group's over EVERYTHING's. Sliders add up: the part's first, then its group's, then EVERYTHING's on top. A `*` beside a name means it has something of its own. Beside each color you read whose it is (OWN COLOR, AS ALL BARS, THE THEME'S), and **X** lets your color go again.
+
+**SAMPLE** shows what is not on the screen at the moment, such as menus, questions and effect windows: each kind of button, field, slider and list. Click a piece of it, an OK button for example, to get to its color.
+
+The four pages at the right:
+
+1. **COLORS**: ACCENT, BACKGROUND, BUTTON, FIELD, LINE, TEXT, QUIET TEXT, SELECTED. Below them are HUE, SATURATION, BRIGHTNESS, CONTRAST, SHADE (buttons lighter at the top) and INVERT for all of them at once. The colors you chose are kept as you chose them.
+2. **CONTROLS**: OK, CANCEL, DELETE, warning and special buttons, pressed buttons, sliders, checks, fields, lists, headings and more, each with a color of its own.
+3. **PICTURES**: HUE, SATURATION, BRIGHTNESS and CONTRAST for the pictures on the buttons, and AS DRAWN or TINTED (in your BUTTON and TEXT colors). The sliders of COLORS never touch the pictures. Only the screen changes, the picture files stay as they are.
+4. **LOOKS**: a part or a group as another theme has it. **SAVE AS MY LOOK** keeps what you made under a name, for any other part. **COPY LOOK** and **PASTE LOOK** carry it over once. At EVERYTHING you choose the theme itself.
+
+The **pipette** beside a color takes the next color you click, anywhere in the window. A click on the color itself opens the color window (Chapter 3), and the map shows each color while you try it.
+
+**UNDO** (Ctrl+Z) goes back step by step, **HOLD: BEFORE** shows how it was while you hold it down. **RESET THIS** clears what is named at the top, **RESET ALL** every change to this theme. **OK** keeps it, **CANCEL** puts back what was there when you opened the map.
+
+Text stays readable: when a background and its text come too close, DRAW moves the text. Each theme remembers its own changes (`THEME_COLORS` and `THEME_LOOKS` in `DRAW.cfg`); the theme's files are not touched.
 
 ### Display & Toolbar scale
 

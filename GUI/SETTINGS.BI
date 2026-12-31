@@ -29,8 +29,7 @@ CONST SETTINGS_TAB_PEN        = 10 ' Pen Tablet + Pen Control (moved out of Gene
 CONST SETTINGS_TAB_TEXTMODE   = 11 ' TEXTMODE ART: SAUCE, external editors, defaults (2026-12-07)
 CONST SETTINGS_TAB_CODE       = 12 ' code layers: refresh, embedding, compiler, editor, VARS (TOOLS/CODE-LAYER-RUN, 2026-12-14)
 CONST SETTINGS_TAB_VECTOR     = 13 ' vector layers: anti-aliasing, drawing mode, snap, default style (TOOLS/VECTOR-MENU, 2026-12-22)
-CONST SETTINGS_TAB_COLORS     = 14 ' the theme's colors, changed (CFG/THEME-COLORS, 2026-12-31)
-CONST SETTINGS_TAB_COUNT      = 15
+CONST SETTINGS_TAB_COUNT      = 14
 
 ' --- Layout Constants --------------------------------------------------------
 
@@ -78,19 +77,11 @@ TYPE SETFR_OBJ
 END TYPE
 DIM SHARED SETFR AS SETFR_OBJ
 
-' The COLORS tab shows its changes on DRAW behind the window at once; CANCEL puts these back
+' The STYLE MAP (opened from APPEARANCE) keeps what it changes by itself: this window takes it over
 TYPE SETLIVE_OBJ
-    theme  AS STRING ' CFG's when the window opened (or at APPLY)
-    colors AS STRING
     due    AS INTEGER ' the window itself is still in the old colors
-    t      AS DOUBLE  ' the last change
-    undoN  AS INTEGER
-    undoK  AS STRING  ' the control the last undo step was made for, and when
-    undoT  AS DOUBLE
 END TYPE
-CONST SETLIVE_UNDO_MAX = 60
 DIM SHARED SETLIVE AS SETLIVE_OBJ
-DIM SHARED SETLIVE_UNDO(1 TO SETLIVE_UNDO_MAX) AS STRING ' theme CHR$(0) colors
 
 ' Shadow copy of config — edited in dialog, applied on OK/Apply
 DIM SHARED SETTINGS_CFG AS DRAW_CONFIG

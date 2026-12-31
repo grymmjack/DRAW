@@ -64,6 +64,7 @@ CONST BL_TILE_MAX = 2048 ' above the number of commands (~800): a full cache dra
 DIM SHARED BL_TILE_ACT(0 TO BL_TILE_MAX - 1) AS INTEGER
 DIM SHARED BL_TILE_IMG(0 TO BL_TILE_MAX - 1) AS LONG
 DIM SHARED BL_TILE_DIM(0 TO BL_TILE_MAX - 1) AS LONG
+DIM SHARED BL_TILE_FG(0 TO BL_TILE_MAX - 1) AS _UNSIGNED LONG ' the color it is drawn in
 DIM SHARED BL_TILE_N AS INTEGER
 
 ' Command art from the theme (BL_cmd_file_icon&): a command with no bar icon
