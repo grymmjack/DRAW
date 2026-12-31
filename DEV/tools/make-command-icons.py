@@ -30,6 +30,7 @@ SPECS: every *.txt in DEV/tools/command-icons/ (or --spec FILE|DIR, repeatable).
     badge: @piece [pos] [11|16] [noring]
                               stamp a small piece (its 11: ~3x3, 16: ~5x5) at pos, clearing a 1px
                               ring round it; pos br (default) bl tr tl t b l r c
+    only: 11 | 16             write this size only (the snap buttons: their 16 px art is the edit bar's)
     text: PNG [pos] [11|16|both]
                               tiny 3x5 letters A-Z 0-9 % + - . / ? ! ( ) : x ( _ = gap ), placed like a
                               badge with a ring; default pos b, size 16
@@ -170,7 +171,7 @@ def text_grid(txt):
 
 
 # --------------------------------------------------------------- the spec ----
-DIRECTIVES = ("use", "flip", "rot", "badge", "text", "about")
+DIRECTIVES = ("use", "flip", "rot", "badge", "text", "about", "only")
 
 
 def spec_files(paths):
@@ -316,6 +317,8 @@ def compose(entries, name, size, stack=()):
     if e is None:
         sys.exit("no piece [%s]" % name)
     ops = e["ops"]
+    if any(k == "only" and args and args[0] != size for k, args, _ in ops):
+        return None
     canvas = None
     if size in e:
         canvas = blank(CANVAS[size])
@@ -328,7 +331,7 @@ def compose(entries, name, size, stack=()):
             canvas = blank(16)
             put_centred(canvas, e["11"])
     for key, args, where in ops:
-        if key == "use":
+        if key in ("use", "only"):
             continue
         if key in ("badge", "text"):
             allow = ("11", "16", "both") if key == "text" else ("11", "16")

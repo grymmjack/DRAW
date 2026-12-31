@@ -36,7 +36,7 @@ tb_click tab2; tb_state
 
 # --- 1. defaults ---------------------------------------------------------------------------------
 st editbar
-[[ "$S_SIZE" == -1 && "$S_DIV" == 0 && "$S_GAP" == 0 ]] && pass "edit bar starts at AUTO ($S_PX px), no lines, no gap outlines" || fail "edit bar style: size '$S_SIZE' px '$S_PX' div '$S_DIV' gap '$S_GAP'"
+[[ "$S_SIZE" == -1 && "$S_PX" == 8 && "$S_DIV" == -1 && "$S_GAP" == 0 ]] && pass "edit bar starts at AUTO ($S_PX px) with lines, no gap outlines" || fail "edit bar style: size '$S_SIZE' px '$S_PX' div '$S_DIV' gap '$S_GAP'"
 PX0=$S_PX
 D=$(first_div editbar); A=$(next_btn editbar "$D"); P=$(( D - 1 ))
 bt editbar "$A"; AY0=$B_Y
@@ -51,7 +51,9 @@ st editbar; bt editbar "$A"
 # --- 3. SHOW DIVIDERS ----------------------------------------------------------------------------------
 bt editbar "$P"; PB=$(( B_Y + B_H )); bt editbar "$A"; AT=$B_Y; LX=$B_X; LW=$B_W
 GAPH=$(( AT - PB )); (( GAPH < 2 )) && GAPH=2
-dk_park; dk_settle
+tb_click showdiv; dk_park; dk_settle
+st editbar; [[ "$S_DIV" == 0 ]] && pass "[ ] SHOW DIVIDERS takes the lines away" || fail "show dividers '$S_DIV'"
+WSF=$(tb_ws_file); tr -d '\r' < "$WSF" | grep -A9 '^\[EDIT_BAR\]' | grep -q '^SHOW_DIVIDERS=FALSE$' && pass "... and is kept: SHOW_DIVIDERS=FALSE" || fail "no SHOW_DIVIDERS=FALSE in $WSF"
 snap_region $(( LX - 2 )) "$PB" $(( LW + 4 )) "$GAPH" "div-off"; OFF=$SNAP_RESULT
 tb_click showdiv; dk_park; dk_settle
 st editbar

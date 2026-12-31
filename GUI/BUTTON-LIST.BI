@@ -54,12 +54,13 @@ DIM SHARED BL_HROWS(1 TO BL_PANELS) AS INTEGER
 ' theme's ICON_BAR_DIVIDER_MARGIN on a bar, none in the toolbox.
 CONST BL_DIV_MAX = 16 ' the largest divider (px of the panel's own units)
 DIM SHARED BL_DIVSZ(1 TO BL_PANELS) AS INTEGER
-DIM SHARED BL_SHOWDIV(1 TO BL_PANELS) AS INTEGER ' a line across each divider's space
+DIM SHARED BL_SHOWDIV(1 TO BL_PANELS) AS INTEGER ' a line across each divider's space (the start: on the bars, not in the toolbox; BL_style_reset)
+BL_SHOWDIV(BL_EDITBAR) = TRUE: BL_SHOWDIV(BL_ADVBAR) = TRUE: BL_SHOWDIV(BL_PANELSBAR) = TRUE: BL_SHOWDIV(BL_IOBAR) = TRUE
 DIM SHARED BL_SHOWGAP(1 TO BL_PANELS) AS INTEGER ' a dotted outline for each gap's cell
 
 ' Text tiles: a command without an icon shows up to 3 letters of its name
 ' (Tiny5) in an outline the color of the bar icons. Cached per action.
-CONST BL_TILE_MAX = 96
+CONST BL_TILE_MAX = 2048 ' above the number of commands (~800): a full cache draws nothing (the list of CUSTOMIZE TOOLBARS had holes at 96)
 DIM SHARED BL_TILE_ACT(0 TO BL_TILE_MAX - 1) AS INTEGER
 DIM SHARED BL_TILE_IMG(0 TO BL_TILE_MAX - 1) AS LONG
 DIM SHARED BL_TILE_DIM(0 TO BL_TILE_MAX - 1) AS LONG

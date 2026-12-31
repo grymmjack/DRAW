@@ -8,6 +8,7 @@ picture: until it exists DRAW shows a word, a name or what it shows today.
 |---|---|---|
 | Retouch tools, DARK theme | 8 | 11 x 11 |
 | Reselect (optional) | 1 | 16 x 16 |
+| Panel buttons, placeholders to draw over | 13 | 16 x 16 and 11 x 11 |
 
 ## Retouch tools, DARK theme (2026-12-27)
 
@@ -16,10 +17,44 @@ bevel. Draw over any of them. Their places: 11 x 11 in
 `ASSETS/THEMES/DARK/IMAGES/TOOLBOX/`: `clone.png`, `heal.png`, `dodge.png`, `burn.png`,
 `sharpen.png`, `blur.png`, `pixelate.png`, `scramble.png`.
 
+## Panel buttons (2026-12-30)
+
+Placeholders are in, made from the layer types, the FX mark, the slice tool, the `?` and the INSPECTOR button.
+Draw over any of them. Each is four files: 16 x 16 for the bars in `COMMANDS/`, 11 x 11 for the
+toolbox in `COMMANDS/TOOLBOX/`, in `ASSETS/THEMES/DEFAULT/IMAGES/` and `ASSETS/THEMES/DARK/IMAGES/`.
+DRAW reads them when it starts.
+
+| Button | File |
+|---|---|
+| TEXTMODE PANEL | `view-textmode-panel-show-hide.png` |
+| TEXTMODE HELP: KEYS | `textmodehelp.png` |
+| LAYER PROPERTIES | `view-layer-properties-show-hide.png` |
+| 3D PANEL | `view-3d-panel-show-hide.png` |
+| FILL AND STROKE PANEL | `view-fill-and-stroke-panel-show-hide.png` |
+| RIP PANEL | `view-rip-panel-show-hide.png` |
+| TELETEXT PANEL | `view-teletext-panel-show-hide.png` |
+| SHADER PANEL | `view-shader-panel-show-hide.png` |
+| CODE PANEL | `view-code-panel-show-hide.png` |
+| INSPECTOR | `inspector.png` |
+| LIVE EFFECTS PANEL | `view-live-effects-panel-show-hide.png` |
+| SLICES PANEL | `view-slices-panel-show-hide.png` |
+| DRAW STRING PANEL | `view-draw-string-panel-show-hide.png` |
+
+## All other commands (2026-12-30)
+
+380 placeholders for commands that showed letters. Two ways to change one:
+
+- draw over its PNG (the same four places as above; the name is the command's name in lower case with `-`), or
+- change its grid of `#` in `DEV/tools/command-icons/newer-2026-12.txt` and run
+  `DEV/tools/make-command-icons.py --write`: it writes both sizes and both themes, and leaves every
+  PNG you drew over alone.
+
+`DEV/tools/command-icons.py --todo` lists the commands that have no picture yet.
+
 ## Reselect (2026-12-24, optional)
 
 `ASSETS/THEMES/DEFAULT/IMAGES/COMMANDS/reselect.png`, 16 x 16: Select > RESELECT as a button on the
-bars (a text tile until then). Idea: `deselect.png` with an arrow that comes back.
+bars (a placeholder is in since 2026-12-30). Idea: `deselect.png` with an arrow that comes back.
 
 ## RIP workspace: RIP SELECT
 

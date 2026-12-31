@@ -76,7 +76,7 @@ A second tier of panels can be shown and hidden. The Organizer, Drawer, Edit Bar
 - **Drawer Panel** — 96 bins each for brushes, patterns and gradients.
 - **Edit Bar** (`F5`) — quick edit actions.
 - **Advanced Bar** (`Shift+F5`) — 26+ toggles.
-- **PANELS Bar** (View → Panels → PANELS Bar) — a button for every panel View shows or hides, lit while that panel is showing.
+- **PANELS Bar** (View → Panels → PANELS Bar) — a button for most of the panels View shows or hides, lit while that panel is showing. The Default workspace has it on top, beside the I/O bar.
 - **Panels for one kind of layer** (last group of View → Panels) — **3D**, **FILL AND STROKE** (vector layers), **RIP**, **TELETEXT**, **SHADER**, **CODE**, **LIVE EFFECTS**, **SLICES**, **TEXTMODE** and **DRAW STRING**. The first eight share one panel, LAYER PROPERTIES, which follows the current layer; the check mark is on the one it shows. A click opens that one, and selects the topmost layer of that kind if another layer is current. A click on the checked row closes the panel.
 - **I/O Bar** (View → Panels → I/O Bar) — New, Open, Import, Save and Export in one strip.
 - **Preview Window** (`F4`) — magnifier or floating image.
