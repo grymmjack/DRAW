@@ -1,0 +1,68 @@
+## 2026-12-29 (day) - canvas recording as video, tutorial videos
+**Status:** ✅ the recording work is tested on Linux; ⚠️ the first tutorial video waits for Rick's eyes
+**What changed:**
+- `keep-and-keys` is in main (PR #203, 54736e42): SHOW LIVE's keys go when the recording stops
+- Branch `canvas-rec-video` (pushed, not in main): CANVAS RECORDING has trim markers and EXPORT VIDEO; `--export-recording x.mp4 --recording-range A-B`; `--export-walkthrough x.mp4`
+- `DEV/tutorial/film.py` films an episode by itself in a clean DRAW on a hidden screen; `episodes/04.py` is the pilot
+
+**How to see it:** View > CANVAS RECORDING; `uv run -q --with python-xlib python DEV/tutorial/film.py DEV/tutorial/episodes/04.py OUT_DIR`
+**Decisions for you:**
+1. Is the pilot's pace, look and wording right?
+2. Music under the videos: which track of yours? (none now)
+3. Which folder for the MP4s?
+
+**Next:** change the pilot as Rick says, then bring the 55-episode outline up to date with the manual
+
+## 2026-12-29 (night) — AA in the last places, .walk files, exports without a window
+**Status:** ✅ works on Linux, the Mac and Windows
+**What changed:**
+- AA on: brushes and patterns turned or scaled in F8, live effects, shader layers, vector patterns, and TERRAIN / STONE WALL / DIAMOND PLATE are smooth. PALETTE ONLY counts; older pictures look as they did
+- A `.walk` opens in the player from File > Open, the browser, a drop or the command line
+- `--export` and the other writing runs open no window and need no display (shaders still show it for a moment)
+- Fixed: `--effect` / `--shader` after `--vector-svg`, `--rip` or `--model` did nothing to that layer
+- Fixed: FILL AND STROKE's DRAWER and BRUSH buttons cut off in a narrow panel
+- Branch `night-fixes` (from main), merged into main 2026-12-29 (PR #202, 0767b45f)
+
+**How to see it:** `./DRAW-night.run`, AA button on, F8 on a brush fill; or add a live effect to a layer
+**Verified:** every test file touched tonight and its neighbors pass here (about 40 files); release builds green on Windows, macOS and Linux (ccbbf1d1); all 52 shaders and 27 code effects looked at with AA on and off. NOT checked: `--export` by hand on the Mac and Windows desktop (their test runs do it, nobody watched for a window)
+**The other machines:** Mac, 22 tests: 455 checks pass, 2 failed because the test compiled several effects at once and QB64-PE mixed them up (#848); fixed in the test, run again: 142 checks, all pass. DAW, 22 tests: 435 checks pass; walkthrough-video failed because its frames were done before the test pressed STOP: fixed in the test, run again with 3 others: 127 checks, all pass. DAW, your list from yesterday: aa-own-layers, pen-presets, code-layer-samples-folders and vector-fade-sides pass now; teletext-font, walkthrough-video and vector-origin were faults in the tests, fixed. titan's full run (1,086 tests, ebcc625a, the code before the walkthrough work): 18,819 checks pass, 1 failed (popup-registry, one Esc lost under load; passes here).
+**Decisions for you:**
+1. ~~Merge `night-fixes` into main?~~ Done, PR #202
+
+**Next:** the merge; then PLANS/NOTES.md
+**Briefing:** docs/briefings/2026-12-29-aa-everywhere.html
+
+## 2026-12-27 — every machine in EXPORT has a format
+**Status:** ✅ works; titan's full run is read, no bug in DRAW among its failures
+**What changed:**
+- SYSTEMS tab: no gray tiles, 62 more formats (83 in all); they open again too
+- ROMs, cartridges, tapes and disks that show the picture; tiles + map + palette; assembler text
+- Files beside a picture (.pal, .map) are read back and never written over unasked
+- Dither works on gray-only and one-tint screens
+- `native/retro_sys.h`, `retro_tiles.h`, `retro_micros.h`, `TOOLS/RETRO-FMT`, `GUI/EXPORT-DIALOG`; manual ch. 27
+
+**How to see it:** `./DRAW-systems.run`, open a picture, Alt+Shift+E, SYSTEMS
+**Verified:** 18 machines in emulators; 2,191 unit checks; export-dialog, retro-systems, retro-formats, export-resize-fit. NOT confirmed by any other program: the list in PLANS/EXPORT-DIALOG.md
+titan's full run (Mon morning): 1,071 of 1,082 passed; the 11 others were 9 out-of-date tests (fixed, c642ec2c) and 2 flaky ones. All pass on this machine.
+**Decisions for you:** none; `suite-fixes` is merged into main (PR #199), which also fixes the Windows build
+
+**Next:** read DAW's repeat of its 11 failing tests (`DEV/farm-check.sh stats daw`, `./DEV/qa-stats.sh new`)
+**Briefing:** docs/briefings/2026-12-27-systems.html
+
+## Stashes dropped 2026-12-29 (Rick said go)
+Bring one back while git still has it: `git stash store -m back <id>`
+
+- 9e6b4113ee0cd167dafc23a016560af43e7b25b2 stash@{0} On fx-blurs-soft-selections: backup 2026-11-18 day run (final): B1-B4, P1-P4, M7, Z1, A1, U1 + tests (incl. untracked)
+- 3e200d3c451240a8ad81f19c46afe92740991310 stash@{1} backup 2026-11-18 midday: fx-blurs-soft-selections WIP (B1-B3, P1-P4, A1 airbrush, incl. untracked)
+- 89cbc8c9316ae1ec15f3ddf44f90155e49f8c05c stash@{2} On fx-blurs-soft-selections: backup 2026-11-18 05:12 WIP incl. untracked (after QA fixes: MyPaint selection, tests)
+- 05e9f8606d71087219a291b9118b570d794f58ef stash@{3} On fx-blurs-soft-selections: backup 2026-11-18 01:25 WIP incl. untracked (soft selections, Selection Bar, MyPaint)
+- 84bbe0384fbf51711ee33ee9eed9b668b25d393a stash@{4} WIP on main: 4a339b54 feat(transform): honor snap-to-grid in Edit > Transform
+- f389a7193269ae4f9dd9b6dfe237af28fbae68e7 stash@{5} On main: wip-artifact-memory-48bbf52c
+- b8662e883ac4433a32ed0dea246a64beb78c0b58 stash@{6} WIP on tdf-support: e6ede54 fix(scale): never hand _NEWIMAGE a zero-sized GUI surface
+- 207e2455eb03ea9039f62c2778bc6cfa6842492f stash@{7} WIP on main: eeb96a9 Adding .mcp.json to gitignore
+- 9f64bdc96fcc00952f0e8802adb171d6257264e4 stash@{8} WIP on main: 6d1882a Merge pull request #63 from grymmjack/selection-move-keys
+- 7d0c75be473d7f5e5aa63185ec9f91cd95ddc5bb stash@{9} WIP on main: d7853db feat: update DRAW feature mindmap with new diagrams
+- 5553325b38831ee1edb1663dff1707a18f370b83 stash@{10} WIP on layer-groups: 9615670 Add QA tests for Layer Groups functionality
+- 8b9407c21f47cade596c6f202ad5e492870ff125 stash@{11} WIP on main: 6ac4495 Merge pull request #57 from grymmjack/dset-wheel-scans
+- 4674a3be31fe806fbbdb37f9772392dd55a9bd16 stash@{12} WIP on main: 7b6802c feat: add dot tool functionality and enhance toolbar interaction logic
+- 44513ee8a3c165b1c28df91b377d5ec5ff4adc63 stash@{13} WIP on undo-refactor: b818f2a refactor: move display scale change check to shutdown process
