@@ -153,6 +153,7 @@ TYPE DRAW_THEME
     MENU_SUB_disabled_fg                  AS _UNSIGNED LONG ' Submenu disabled item text
     MENU_SUB_sel_fg                       AS _UNSIGNED LONG ' Submenu selected item fg
     MENU_SUB_delete_fg                    AS _UNSIGNED LONG ' Submenu row that deletes something
+    MENU_SUB_key_fg                       AS _UNSIGNED LONG ' Submenu key column text
     MENU_SUB_mark                         AS _UNSIGNED LONG ' Submenu mark in the box of a row that is on
     ' --- Layer panel ---
     LAYER_PANEL_header_height             AS INTEGER        ' Header bar height in pixels

@@ -262,12 +262,16 @@ SUB ADVCP_render ()
 
     ADVCP_sync_from_paint
 
-    ' Record the paint color into history when the user commits a draw stroke.
-    STATIC lastHistSaved AS INTEGER
-    IF HISTORY_saved_this_frame% AND NOT lastHistSaved% THEN
-        IF NOT PAL_FG_IS_TRANSPARENT% THEN ACP_history_push PAINT_COLOR~&
-    END IF
-    lastHistSaved% = HISTORY_saved_this_frame%
+    ' MY COLORS and LAST USED: the ones of the color window and the COLOR MIXER (COLORMIXER_tick adds to them)
+    DIM li AS INTEGER
+    MYC_load
+    ACP_STATE.historyCount% = 0
+    FOR li = 0 TO ACP_HISTORY_MAX - 1
+        ACP_mine(li) = MYC(li)
+        IF ACP_STATE.historyCount% = li _ANDALSO CP_COLOR_HISTORY(li) <> 0 THEN ACP_history(li) = CP_COLOR_HISTORY(li): ACP_STATE.historyCount% = li + 1
+    NEXT li
+    ACP_STATE.quantTrack~& = THEME.PANEL_slider_bg~&: ACP_STATE.quantEdge~& = THEME.PANEL_field_border~&
+    ACP_STATE.quantFill~& = THEME.PANEL_slider_fill~&: ACP_STATE.quantThumb~& = THEME.PANEL_label_fg~&
 
     ' Push shade-selector config from CFG into the widget: patch count (pure
     ' render param) + the line-set built from the preset + spreads (may resize).
@@ -343,11 +347,11 @@ SUB ADVCP_render ()
     IF CFG.ADV_COLOR_PICKER_SHADE_LABELS% _ANDALSO ACP_STATE.collapsed% = 0 THEN
         DIM slOldF AS LONG : slOldF& = _FONT
         IF ADVCP.labelFont& > 0 THEN _FONT ADVCP.labelFont& ELSE _FONT 8
-        COLOR THEME.PANEL_section_fg~&, _RGBA32(0, 0, 0, 0)
+        COLOR THEME.PANEL_label_fg~&, _RGBA32(0, 0, 0, 0)
         DIM sli    AS INTEGER
         FOR sli% = 0 TO ACP_shade_line_count% - 1
             IF ACP_inline_labels% THEN ' sideways: left of the patches, centred on them
-                _UPRINTSTRING (ACP_blk_x%(ACP_BLK_SHADE0 + sli%) + ACP_SHADE_GAP + 1, ADVCP_title_h% + ACP_shade_row_label_y%(sli%) + (ACP_patch_h% - _UFONTHEIGHT) \ 2), ADVCP_lineName(sli%)
+                _UPRINTSTRING (ACP_blk_x%(ACP_BLK_SHADE0 + sli%) + ACP_SHADE_GAP + 1, ADVCP_title_h% + ACP_shade_row_label_y%(sli%) + (ACP_patch_h% - _UFONTHEIGHT) \ 2 - 1), ADVCP_lineName(sli%)
             ELSE
                 _UPRINTSTRING (ACP_blk_x%(ACP_BLK_SHADE0 + sli%) + ACP_SHADE_GAP + 1, ADVCP_title_h% + ACP_shade_row_label_y%(sli%)), ADVCP_lineName(sli%)
             END IF
@@ -355,13 +359,17 @@ SUB ADVCP_render ()
         _FONT slOldF&
     END IF
 
-    ' "COLOR HISTORY" label (Tiny5) above the history strip.
-    IF ACP_history_area_h% > 0 THEN
-        DIM lblY AS INTEGER : lblY% = ADVCP_title_h% + ACP_history_top%
-        DIM oldF AS LONG    : oldF& = _FONT
+    ' The labels of the two strips of 16
+    IF ACP_lists_h% > 0 THEN
+        DIM lx AS INTEGER, ly AS INTEGER, oldF AS LONG
+        oldF& = _FONT
         IF ADVCP.labelFont& > 0 THEN _FONT ADVCP.labelFont& ELSE _FONT 8
-        COLOR THEME.PANEL_section_fg~&, _RGBA32(0, 0, 0, 0)
-        _UPRINTSTRING (ACP_blk_x%(ACP_BLK_HIST) + ACP_SHADE_GAP + 1, lblY%), "COLOR HISTORY"
+        lx = ACP_blk_x%(ACP_BLK_HIST) + ACP_SHADE_GAP + 1
+        IF ACP_inline_labels% THEN ly = (ACP_HISTORY_H - _UFONTHEIGHT) \ 2 - 1
+        COLOR _IIF(ACP_STATE.mineSave%, THEME.PANEL_value_fg~&, THEME.PANEL_label_fg~&), _RGBA32(0, 0, 0, 0)
+        IF ACP_mine_area_h% > 0 THEN _UPRINTSTRING (lx, ADVCP_title_h% + ACP_lists_top% + ly), _IIF(ACP_STATE.mineSave%, "SAVE WHERE?", "MY COLORS")
+        COLOR THEME.PANEL_label_fg~&, _RGBA32(0, 0, 0, 0)
+        IF ACP_history_area_h% > 0 THEN _UPRINTSTRING (lx, ADVCP_title_h% + ACP_history_top% + ly), "LAST USED"
         _FONT oldF&
     END IF
 
@@ -469,6 +477,23 @@ SUB ADVCP_mouse_input ()
         EXIT SUB
     END IF
 
+    ' MY COLORS: its label waits for a place to save in, a right-click on a place saves there
+    IF overPanel% _ANDALSO ACP_STATE.dragging% = ACP_DRAG_NONE _ANDALSO (justPressed% _ORELSE justPressedB2%) THEN
+        DIM my AS INTEGER
+        my = ACP_mine_hit%(nativeX%, nativeY% - ADVCP_title_h%)
+        IF justPressedB2% _ANDALSO my > 0 THEN
+            MOUSE.UI_CHROME_CLICKED% = TRUE
+            ADVCP_save_mine my - 1
+            EXIT SUB
+        ELSEIF justPressed% _ANDALSO ADVCP_over_mine_label%(nativeX%, nativeY%) THEN
+            MOUSE.UI_CHROME_CLICKED% = TRUE
+            ACP_STATE.mineSave% = _IIF(ACP_STATE.mineSave%, FALSE, TRUE)
+            IF ACP_STATE.mineSave% THEN STATUS_flash "CLICK THE PLACE TO SAVE THIS COLOR IN"
+            SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+            EXIT SUB
+        END IF
+    END IF
+
     ' Right-click over the history strip opens the context menu (Create Palette /
     ' Clear History). FG/BG swapping is the X key's job (more elegant), so the
     ' picker no longer edits BG on right-click.
@@ -496,6 +521,7 @@ SUB ADVCP_mouse_input ()
     ' Left-drag drives the wheel / triangle / shades / history -> sets the FG color.
     STATIC quantWasDrag AS INTEGER
     ACP_input_mouse nativeX%, nativeY% - ADVCP_title_h%, MOUSE.B1%
+    IF ACP_STATE.mineHit% > 0 THEN ADVCP_save_mine ACP_STATE.mineHit% - 1: ACP_STATE.mineHit% = 0
     IF ACP_STATE.quantChanged% THEN ' the Quantize Steps slider: keep it, the wheel shows the FG
         CFG.ADV_COLOR_PICKER_QUANTIZE% = ACP_STATE.quantizeSteps%
         ACP_set_rgb ADVCP.lastSyncColor~&
@@ -540,6 +566,7 @@ SUB ADVCP_apply_shade_config ()
     DIM lc AS INTEGER
 
     ACP_STATE.historyShow% = CFG.ADV_COLOR_PICKER_HISTORY%                       ' affects widget height
+    ACP_STATE.mineShow%    = TRUE
     ACP_STATE.quantBar%    = CFG.ADV_COLOR_PICKER_QUANTIZE_BAR%                  ' affects widget height
     ' VARIATIONS (Rick 2026-11-14): a disclosure row under the quantize slider;
     ' closed, the shade rows and the history go and the panel ends at the row
@@ -555,12 +582,13 @@ SUB ADVCP_apply_shade_config ()
         _FONT qiF&: _DEST qiD&
     END IF
     ACP_STATE.shadeLabels% = CFG.ADV_COLOR_PICKER_SHADE_LABELS%                  ' affects widget height
-    IF ACP_STATE.sideLabelW% = 0 _ANDALSO ADVCP.panelImg& < -1 THEN ' sideways the labels sit left of the patches: room for the longest
+    IF ACP_STATE.sideLabelW% = 0 _ANDALSO ADVCP.panelImg& < -1 THEN ' the labels sit left of the patches: room for the longest
         DIM slF AS LONG, slD AS LONG, sln AS INTEGER, slw AS INTEGER: slF& = _FONT: slD& = _DEST: _DEST ADVCP.panelImg&
         IF ADVCP.labelFont& > 0 THEN _FONT ADVCP.labelFont& ELSE _FONT 8
         FOR sln = 0 TO 7
             slw = _MAX(slw, _UPRINTWIDTH(ADVCP_lineName(sln)))
         NEXT sln
+        IF slw > 0 THEN slw = _MAX(slw, _UPRINTWIDTH("SAVE WHERE?"))
         IF slw > 0 THEN ACP_STATE.sideLabelW% = slw + 4
         _FONT slF&: _DEST slD&
     END IF
@@ -568,7 +596,7 @@ SUB ADVCP_apply_shade_config ()
 
     ' Per-line display names (only the first lc are shown).
     ADVCP_lineName(0) = "VALUE"       : ADVCP_lineName(1) = "SATURATION"
-    ADVCP_lineName(2) = "HUE"         : ADVCP_lineName(3) = "HUE NEIGHBORS"
+    ADVCP_lineName(2) = "HUE"         : ADVCP_lineName(3) = "NEIGHBORS"
     ADVCP_lineName(4) = "WARM"        : ADVCP_lineName(5) = "COOL"
     ADVCP_lineName(6) = "RICH SHADOW" : ADVCP_lineName(7) = "FINE HUE"
 
@@ -794,9 +822,10 @@ END FUNCTION
 ' ADVCP_context_menu_act — Perform the chosen menu action.
 ' ---------------------------------------------------------------------------
 SUB ADVCP_context_menu_act (row AS INTEGER)
+    DIM k AS INTEGER
     SELECT CASE row%
         CASE 0 : ADVCP_history_to_palette
-        CASE 1 : ACP_history_clear
+        CASE 1 : ACP_history_clear: FOR k = 0 TO 15: CP_COLOR_HISTORY(k) = 0: NEXT k: CONFIG_save
     END SELECT
     GUI_NEEDS_REDRAW% = TRUE : SCENE_DIRTY% = TRUE : FRAME_IDLE% = FALSE
 END SUB
@@ -989,6 +1018,30 @@ SUB ADVCP_set_variations (onOff AS INTEGER)
     INVALIDATE_scene
 END SUB
 
+' Save the picker's color in place i (0 to 15) of MY COLORS.
+SUB ADVCP_save_mine (i AS INTEGER)
+    MYC_put i, ACP_get_rgb~&
+    ACP_STATE.mineSave% = FALSE
+    STATUS_flash "#" + CLW_hex$(MYC(i)) + " IS SAVED IN PLACE " + _TOSTR$(i + 1) + " OF MY COLORS"
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+FUNCTION ADVCP_over_mine_label% (nx AS INTEGER, ny AS INTEGER)
+    DIM x AS INTEGER, y AS INTEGER
+    IF ACP_mine_area_h% = 0 THEN EXIT FUNCTION
+    x = ACP_blk_x%(ACP_BLK_HIST): y = ADVCP_title_h% + ACP_lists_top%
+    ADVCP_over_mine_label% = (nx >= x _ANDALSO nx < x + ACP_SHADE_GAP + ACP_STATE.sideLabelW% _ANDALSO ny >= y _ANDALSO ny < y + ACP_HISTORY_H)
+END FUNCTION
+
+' The pointer: 1 = on a place of MY COLORS, 2 = on its label, else 0.
+FUNCTION ADVCP_over_mine_raw% ()
+    DIM nx AS INTEGER, ny AS INTEGER
+    IF ADVCP.initialized% = 0 _ORELSE ADVCP.renderScale! <= 0 _ORELSE ADVCP_hit_window%(MOUSE.RAW_X%, MOUSE.RAW_Y%) = 0 THEN EXIT FUNCTION
+    nx = INT((MOUSE.RAW_X% - ADVCP.dispX%) / ADVCP.renderScale!): ny = INT((MOUSE.RAW_Y% - ADVCP.dispY%) / ADVCP.renderScale!)
+    IF ACP_mine_hit%(nx, ny - ADVCP_title_h%) > 0 THEN ADVCP_over_mine_raw% = 1: EXIT FUNCTION
+    IF ADVCP_over_mine_label%(nx, ny) THEN ADVCP_over_mine_raw% = 2
+END FUNCTION
+
 FUNCTION ADVCP_dump$ ()
     DIM rs AS SINGLE, x1 AS INTEGER, y1 AS INTEGER, x2 AS INTEGER, y2 AS INTEGER, th AS INTEGER
     DIM gx AS INTEGER, gy AS INTEGER, gw AS INTEGER, gh AS INTEGER, d AS STRING
@@ -1023,6 +1076,17 @@ FUNCTION ADVCP_dump$ ()
             d = d + CHR$(10) + "ACPR" + DOCK_n$(ADVCP.dispX% + INT(lx * rs)) + DOCK_n$(ADVCP.dispY% + INT((th + ly) * rs))
             d = d + DOCK_n$(INT((rx2 - lx + 1) * rs)) + DOCK_n$(INT((ry2 - ly + 1) * rs))
         NEXT r
+    END IF
+    ' ACPS name x y w h: a strip's 16 places, SAVE = the label of MY COLORS
+    DIM stx AS INTEGER, sty AS INTEGER, st2 AS INTEGER, stb AS INTEGER, stz AS INTEGER, stn AS INTEGER
+    IF ACP_lists_h% > 0 THEN
+        FOR stn = 0 TO _IIF(ACP_history_area_h% > 0, 1, 0)
+            ACP_strip_rect _IIF(stn, ACP_history_top%, ACP_lists_top%), 0, stx, sty, st2, stb
+            ACP_strip_rect _IIF(stn, ACP_history_top%, ACP_lists_top%), 15, st2, sty, stz, stb
+            d = d + CHR$(10) + "ACPS " + _IIF(stn, "LAST", "MINE") + DOCK_n$(ADVCP.dispX% + INT(stx * rs)) + DOCK_n$(ADVCP.dispY% + INT((th + sty) * rs)) + DOCK_n$(INT((stz - stx + 1) * rs)) + DOCK_n$(INT((stb - sty + 1) * rs))
+        NEXT stn
+        stx = ACP_blk_x%(ACP_BLK_HIST) + ACP_SHADE_GAP
+        d = d + CHR$(10) + "ACPS SAVE" + DOCK_n$(ADVCP.dispX% + INT(stx * rs)) + DOCK_n$(ADVCP.dispY% + INT((th + ACP_lists_top%) * rs)) + DOCK_n$(INT(ACP_STATE.sideLabelW% * rs)) + DOCK_n$(INT(ACP_HISTORY_H * rs))
     END IF
     ' ACPM n x y r: the markers (0 hue, 1 2 its neighbors, 3 the triangle's), window px
     DIM mk AS INTEGER, sx AS INTEGER, sy AS INTEGER, sr AS SINGLE, ts AS SINGLE, ds AS INTEGER

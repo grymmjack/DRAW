@@ -225,7 +225,7 @@ In `.claude/instructions/`. Each holds the rules, dumps and tests of its area.
 | `draw-docking.md` | The dock tree, adding a panel, panel scale (`PSURF_`) |
 | `draw-layout.md` | The layout solver, where a panel's sizes live |
 | `draw-chrome-geometry.md` | Sizes of DRAW's chrome in px |
-| `draw-theme-edit.md` | Adding a theme key, one key set per kind of control, `--theme-edit`, the inspector |
+| `draw-theme-edit.md` | Adding a theme key, one key set per kind of control, `--theme-edit`, the inspector, the user's own colors (`THC_`) |
 | `draw-toolbar-editor.md` | Button lists, CUSTOMIZE TOOLBARS |
 | `draw-workspaces.md` | Workspaces, screen capture, ANNOTATE, workflow buttons |
 | `draw-new-image.md` | File > NEW and its presets |

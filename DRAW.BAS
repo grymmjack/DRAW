@@ -156,7 +156,7 @@ IF BATCH_pending% _ORELSE LEN(BATCH_EXPORT_QB64_PATH$) > 0 _ORELSE ENVIRON$("DRA
 ' A crash in a QA / headless run ends DRAW with a backtrace on stderr instead of the OS
 ' crash box, which stayed over the next run's canvas on the Mac (native/crash_exit.h)
 IF ENVIRON$("DRAW_CRASH_EXIT") = "1" _ORELSE LEN(ENVIRON$("DRAW_HEADLESS")) > 0 THEN gj_crash_exit_install
-IF CFG.SPLASH_ENABLED% AND NOT splashSkip THEN splashImg& = _LOADIMAGE("ASSETS/THEMES/" + _TRIM$(CFG.THEME$) + "/splash.png", 32)
+IF CFG.SPLASH_ENABLED% AND NOT splashSkip THEN splashImg& = _LOADIMAGE(THEME_assets$ + "/splash.png", 32)
 IF splashImg& < -1 THEN
     _LOGINFO "Splash: shown"
     splashBg~& = THEME.SPLASH_BG_COLOR~&

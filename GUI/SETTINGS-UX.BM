@@ -73,7 +73,7 @@ END FUNCTION
 ''
 ' Config key k$'s value as the form holds it (found = FALSE: not a config key).
 FUNCTION SETUX_get$ (k$, found AS INTEGER)
-    DIM L AS INTEGER, c AS _UNSIGNED LONG
+    DIM L AS INTEGER, c AS _UNSIGNED LONG, i AS INTEGER
     found = TRUE
     SELECT CASE UCASE$(k$)
         CASE "XSHEET_FIT_ALL": SETUX_get$ = SETUX_bool$(SETTINGS_CFG.XSHEET_FIT_ALL)
@@ -114,6 +114,26 @@ FUNCTION SETUX_get$ (k$, found AS INTEGER)
         CASE "PALETTE_SHOW_CREATED": SETUX_get$ = SETUX_bool$(SETTINGS_CFG.PALETTE_SHOW_CREATED)
         ' -- APPEARANCE (settings-appearance.html; Settings resolved the theme's values on open) --
         CASE "THEME": SETUX_get$ = SETUX_theme$(SETTINGS_CFG.THEME)
+        CASE "HUE", "SATURATION", "BRIGHTNESS", "CONTRAST", "SHADE", "INVERT" ' (COLORS)
+            SETUX_get$ = _TOSTR$(VAL(THC_get$(THC_entry$(SETTINGS_CFG.THEME_COLORS, SETTINGS_CFG.THEME), UCASE$(k$))))
+        CASE "ICONS"
+            i = THC.icons0
+            IF LEN(THC_get$(THC_entry$(SETTINGS_CFG.THEME_COLORS, SETTINGS_CFG.THEME), "ICONS")) THEN i = VAL(THC_get$(THC_entry$(SETTINGS_CFG.THEME_COLORS, SETTINGS_CFG.THEME), "ICONS"))
+            SETUX_get$ = _TOSTR$(i)
+        CASE "TC_1" TO "TC_9999", "TH_1" TO "TH_9999" ' (COLORS: slot n's color, and whose it is)
+            i = VAL(MID$(k$, 4))
+            IF i < 1 _ORELSE i > THC_SLOTS THEN found = 0: EXIT FUNCTION
+            IF LEFT$(UCASE$(k$), 2) = "TC" THEN
+                c = THC_hex_color~&(THC_get$(THC_entry$(SETTINGS_CFG.THEME_COLORS, SETTINGS_CFG.THEME), THC_cfg_name$(i)))
+                IF c = 0 THEN c = THC_shown~&(i)
+                SETUX_get$ = "#" + LCASE$(THC_hex$(c))
+            ELSEIF LEN(THC_get$(THC_entry$(SETTINGS_CFG.THEME_COLORS, SETTINGS_CFG.THEME), THC_cfg_name$(i))) THEN
+                SETUX_get$ = _IIF(i <= THC_MAINS, "CHANGED", "OWN COLOR")
+            ELSEIF i > THC_MAINS THEN
+                SETUX_get$ = "FOLLOWS " + THC_name$(THC_follows%(i))
+            ELSE
+                SETUX_get$ = "THE THEME'S"
+            END IF
         CASE "TRANSPARENCY_SHOW": SETUX_get$ = SETUX_bool$(SETTINGS_CFG.TRANSPARENCY_SHOW)
         CASE "TRANSPARENCY_OPACITY": SETUX_get$ = _TRIM$(STR$(SETTINGS_CFG.TRANSPARENCY_OPACITY))
         CASE "TRANSPARENCY_CHECK_COLOR1": SETUX_get$ = SETUX_hexa$(SETTINGS_CFG.TRANSPARENCY_CHECK_COLOR1)
@@ -414,7 +434,7 @@ END FUNCTION
 ''
 ' The form's value v$ into config key k$ (clamped as the BASIC tab clamped it).
 SUB SETUX_put (k$, v$)
-    DIM n AS LONG, ok AS INTEGER, c AS _UNSIGNED LONG
+    DIM n AS LONG, ok AS INTEGER, c AS _UNSIGNED LONG, i AS INTEGER
     n = VAL(v$)
     SELECT CASE UCASE$(k$)
         CASE "XSHEET_FIT_ALL": SETTINGS_CFG.XSHEET_FIT_ALL = _IIF(n <> 0, TRUE, FALSE)
@@ -452,7 +472,16 @@ SUB SETUX_put (k$, v$)
         CASE "PALETTE_SHOW_LOSPEC": SETTINGS_CFG.PALETTE_SHOW_LOSPEC = _IIF(n <> 0, TRUE, FALSE)
         CASE "PALETTE_SHOW_CREATED": SETTINGS_CFG.PALETTE_SHOW_CREATED = _IIF(n <> 0, TRUE, FALSE)
         ' -- APPEARANCE --
-        CASE "THEME": IF LEN(_TRIM$(v$)) THEN SETTINGS_CFG.THEME = _TRIM$(v$)
+        CASE "THEME": IF LEN(_TRIM$(v$)) THEN
+                IF SETTINGS.activeTab = SETTINGS_TAB_COLORS THEN SETTINGS_color_step "THEME"
+                SETTINGS_CFG.THEME = _TRIM$(v$)
+            END IF
+        CASE "HUE", "SATURATION", "BRIGHTNESS", "CONTRAST", "SHADE", "INVERT"
+            SETTINGS_color_put UCASE$(k$), _IIF(n = 0, "", _TOSTR$(n))
+        CASE "ICONS": SETTINGS_color_put "ICONS", _IIF(n = THC.icons0, "", _TOSTR$(n))
+        CASE "TC_1" TO "TC_9999"
+            i = VAL(MID$(k$, 4))
+            IF i >= 1 _ANDALSO i <= THC_SLOTS _ANDALSO THC_hex_color~&(UCASE$(MID$(v$, 2, 6))) <> 0 THEN SETTINGS_color_put THC_cfg_name$(i), UCASE$(MID$(v$, 2, 6))
         CASE "TRANSPARENCY_SHOW": SETTINGS_CFG.TRANSPARENCY_SHOW = _IIF(n <> 0, TRUE, FALSE)
         CASE "TRANSPARENCY_OPACITY": SETTINGS_CFG.TRANSPARENCY_OPACITY = _MAX(0, _MIN(255, n))
         CASE "TRANSPARENCY_CHECK_COLOR1": SETUX_color v$, SETTINGS_CFG.TRANSPARENCY_CHECK_COLOR1, ok
@@ -885,6 +914,9 @@ SUB SETUX_button (b$)
                 SETTINGS_CFG.TEXTMODE_EDITORS = TM_edl_put$(SETTINGS_CFG.TEXTMODE_EDITORS, TM_edl_count%(SETTINGS_CFG.TEXTMODE_EDITORS) + 1, TM_ed_default_name$(p), p)
                 SETTINGS.pendingChanges = TRUE
             END IF
+        CASE "COLORS_UNDO": SETTINGS_color_undo
+        CASE "COLORS_AGAIN": SETTINGS_color_put "*", ""
+        CASE "TF_1" TO "TF_9999": SETTINGS_color_put THC_cfg_name$(VAL(MID$(b$, 4))), "" ' (COLORS: back to following, or the theme's)
         CASE "GRID_RESET": SETTINGS_grid_reset_defaults: SETTINGS.pendingChanges = TRUE ' (the Grid section, as the BASIC tab)
         CASE "BROWSER_RESET" ' (the Browser section's own reset, as the BASIC tab's - the places stay)
             SETTINGS_CFG.BROWSER_AUTOSAVE_GEOMETRY = TRUE
@@ -925,6 +957,10 @@ END SUB
 FUNCTION SETUX_buttons$ (page$)
     SELECT CASE LCASE$(page$)
         CASE "animation": SETUX_buttons$ = "LANE_DEFAULTS" + CHR$(10)
+        CASE "colors"
+            DIM tf AS INTEGER, tt AS STRING
+            FOR tf = 1 TO THC_SLOTS: tt = tt + "TF_" + _TOSTR$(tf) + CHR$(10): NEXT
+            SETUX_buttons$ = tt + "COLORS_UNDO" + CHR$(10) + "COLORS_AGAIN" + CHR$(10)
         CASE "audio": SETUX_buttons$ = "SF2_CLEAR" + CHR$(10)
         CASE "fonts": SETUX_buttons$ = "FP_INS_FONT" + CHR$(10) + "FP_INS_ABC" + CHR$(10) + "FP_INS_DRAW" + CHR$(10)
         CASE "grid": SETUX_buttons$ = "GRID_RESET" + CHR$(10)
@@ -1280,6 +1316,7 @@ FUNCTION SETUX_page% (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, cw AS INT
 
     ' -- its events: a change -> the config; a button --
     oldDest = _DEST
+    THC.pick = (page$ = "colors")
     UXD.inModal = TRUE ' (a colour / value / file dialog it opens: over Settings as it is)
     DO WHILE UX_poll%
         SELECT CASE UX_EVENT.kind
@@ -1288,7 +1325,7 @@ FUNCTION SETUX_page% (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, cw AS INT
             CASE UX_EV_CLICK: SETUX_button UX_EVENT.target
         END SELECT
     LOOP
-    UXD.inModal = FALSE
+    UXD.inModal = FALSE: THC.pick = FALSE
     _DEST oldDest
     IF LEN(UX_changed$) _ANDALSO ev = "" THEN ev = "v"
     DO WHILE LEN(UX_changed$): LOOP

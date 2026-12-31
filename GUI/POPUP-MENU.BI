@@ -28,6 +28,7 @@ DIM SHARED POPUP_MENU_PARENT(0 TO POPUP_MENU_MAX_ITEMS - 1) AS INTEGER ' the SUB
 DIM SHARED POPUP_BUILD_PARENT AS INTEGER ' (while a menu is built: the SUB row being filled)
 ' The open menu, one at a time (the item table above is rebuilt every frame, this is not).
 ' The keyboard's row holds until the mouse moves. POPUP_MENU_place starts a menu afresh.
+DIM SHARED MENU_KEY_W AS INTEGER      ' the width of the key column of the menu being drawn (MENU_row_draw starts the keys at its left)
 DIM SHARED POPUP_N AS INTEGER         ' its rows, second menus' included
 DIM SHARED POPUP_ROW AS INTEGER       ' the lit row, -1 = none
 DIM SHARED POPUP_SUB_OPEN AS INTEGER  ' the SUB row whose second menu shows, -1 = none

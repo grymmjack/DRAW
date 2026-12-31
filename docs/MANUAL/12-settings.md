@@ -4,7 +4,7 @@
 
 ---
 
-## Settings Dialog — All 14 Tabs Explained
+## Settings Dialog — All 15 Tabs Explained
 
 > 🎯 **Goal:** Configure DRAW to your preferences.
 
@@ -21,6 +21,7 @@ Every tab is drawn from a web page in `ASSETS/UI` (`settings-general.html`, `set
 | **Audio** | SFX and music enable/disable, master volume, mute. |
 | **Fonts & Text** | The Text tool's default size; which font sources the pickers list (OS, DRAW's own, yours); the **Character Grid** (cell width / height - 0 is off - its opacity and colour - versions up to 3.0.0 ignored the colour); **Font Previews** (on / off, size, the strip's largest width and height, colours, and the sample text - `{Font}`, `{FONT}`, `{font}` put in the font's name, `{NumGlyphs}` its character count; the + buttons add a snippet). The preset buttons under SIZE, MAX WIDTH and MAX HEIGHT set those numbers in one click. |
 | **Appearance** | Various color scheme configurations; **Show Checks** (the transparency checkerboard on / off - off shows one flat tone; a palette chip dropped on a see-through part of the canvas recolors the squares it lands on, or that flat tone; middle-click the status bar's **X** chip to put them all back) and **Check Strength** (0-255: how far the two check colors stand apart). The NEW IMAGE dialog's OVERLAYS can set these too. A colour field takes `#RRGGBB`, or `#RRGGBBAA` for a see-through one (the default layer background is `#00000000`, clear). The wheel steps a slider, number or the theme list; a middle-click puts a slider, number or colour back to DRAW's default (the theme's, for the loupe). |
+| **Colors** | DRAW's own colors, changed to suit you: **Look** (the theme), **All Colors at Once** (hue, saturation, brightness, contrast, button shade, invert), eight **Main Colors**, and the parts that follow one of them or have a color of their own. See *Your own colors* below. |
 | **Directories** | DRAW's own folders (config, data, cache - read-only, and whether they are the OS's places or portable); the folders Save and Open dialogs start in and the templates folder; the last folders used for open, save, import, exports, extract and palettes; the drawer sets (`.dset`) DRAW starts with. Type a path, or pick one with **...**; **OPEN** shows that folder in your file manager. |
 | **Browser** | The image browser's size and place (or let it remember them), the folder it opens in, how it shows files at first (view, thumbnail size, hidden files, preview pane, sort), and its **Places** - folder shortcuts: choose a folder under ADD FOLDER and press **ADD**, **X** takes one off. **RESET TO DEFAULTS** puts this tab's values back and keeps the places. |
 | **Animation** | The X-sheet's default zoom (**Default Zoom: Show All Frames** - every frame across, or a thumbnail a tick), the X-sheet's **Contrast** (its grid, guides and dotted lines stronger or softer; also `Ctrl+Alt+Shift+wheel` over the X-sheet, `Ctrl+Alt+Shift+middle-click` resets), the transform widget's **Opacity %** (what it starts at and what `Ctrl+Alt+Shift+middle-click` over it restores), the lane curves' **Line Thickness** (1-4 px), **Lane Thumbnails** (Off / Keyframes / Every Frame: thumbnails drawn through the lanes on a laned layer's main X-sheet row), and **Keyframe Lane Colors** - one colour per lane (X, Y, SCALE X / Y, ROTATE, OPACITY, TINT, PIVOT X / Y, VOLUME, PAN) for its curve on the X-sheet and its swatch on the Animation panel's LANES page; **Default Colors** puts them back. Also **ANIM → Set Up → Animation Settings…**. Click a lane's swatch for the colour picker, or click its `#RRGGBB` field and type one (`Esc` leaves the field; `Esc` again closes Settings). |
@@ -92,6 +93,17 @@ A **theme** is a folder under `ASSETS/THEMES/` that contains:
 - A `splash.png` for the launch animation.
 
 Anything you can theme — UI palette, transform-overlay frame, smart-guide colors, layer panel highlights — lives in `THEME.CFG`. **No recompile is required**; DRAW reloads themes at runtime.
+
+### Your own colors
+
+**SETTINGS → COLORS** changes the colors of DRAW itself, never your artwork or its palette. Everything behind the window shows a change at once.
+
+1. **LOOK**: pick the theme to start from.
+2. **MAIN COLORS**: BACKGROUND, BUTTON, FIELD, LINE, TEXT, QUIET TEXT, ACCENT and SELECTED. Click a color and choose another one, and every part of DRAW made of it goes along.
+3. **MENUS, PANELS, OTHER**: a part follows a main color until you give it its own. **FOLLOW** beside it lets that color go again. AROUND CANVAS is the area around your picture.
+4. **ALL COLORS AT ONCE**: sliders over everything: HUE, SATURATION, BRIGHTNESS, CONTRAST and BUTTON SHADE (0 is flat), and INVERT. They lie on top: the colors you chose are kept as you chose them. **BUTTON ICONS** shows the buttons' pictures AS DRAWN, or TINTED in your BUTTON and TEXT colors: only on the screen, the picture files stay as they are.
+
+Text stays readable: when a background and its text come too close, DRAW moves the text. **UNDO** goes one change back, **START AGAIN** gives you the theme's own colors, **CANCEL** drops what you did since you opened Settings. Each theme remembers its own changes (`THEME_COLORS` in `DRAW.cfg`); the theme's files are not touched.
 
 ### Display & Toolbar scale
 

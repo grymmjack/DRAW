@@ -6,6 +6,9 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 ## Unreleased
 
+- **SETTINGS > COLORS** (manual Ch. 12): make DRAW's own colors yours. Eight main colors take every part along, a part can have a color of its own, and HUE, SATURATION, BRIGHTNESS, CONTRAST, BUTTON SHADE and INVERT change all of them at once. BUTTON ICONS: TINTED gives the buttons' pictures your colors, on the screen only. You see it while you drag. Your artwork is never touched, and the themes look as before until you change something.
+- **MENUS** (manual Ch. 1): the keys stand in one straight column in a quieter color, rows that are gray can be read, and the open menu's name is lit in the accent color. The menu bar's menus and the right-click menus look the same.
+- **ADVANCED COLOR PICKER** (manual Ch. 3): each row's name stands beside it, so the part under the wheel is about half as tall. It has a real QUANTIZE slider, MY COLORS and LAST USED, the same ones as the color window.
 - **MY COLORS** in the color window and the Color Mixer (manual Ch. 3): 16 places of your own. SAVE and a click, or a right-click, keeps the color there. They and LAST USED are still there after you quit.
 - **Crisper icons at 1.5X, 2.5X and the other in-between sizes** (manual Ch. 12): SETTINGS > PANELS > IN-BETWEEN SIZES has SHARP, the new default, SMOOTH, the look until now, and EXACT PIXELS.
 - **Three keys for text** (manual Ch. 7): `T` takes the font in the Text bar, `Shift+T` the tiny one, `Ctrl+T` your own font file (a middle-click on the Text button loads it). They all did the same. Your own font files stay in the list after a restart, so a document that uses one looks right.

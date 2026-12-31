@@ -54,7 +54,7 @@ END FUNCTION
 FUNCTION THEME_font_path$ (filename AS STRING)
     DIM themePath AS STRING
     DIM fallback  AS STRING
-    themePath$ = "ASSETS/THEMES/" + _TRIM$(CFG.THEME$) + "/FONTS/" + _TRIM$(filename$)
+    themePath$ = THEME_assets$ + "/FONTS/" + _TRIM$(filename$)
     IF _FILEEXISTS(themePath$) THEN
         THEME_font_path$ = themePath$
         EXIT FUNCTION
@@ -84,8 +84,37 @@ END FUNCTION
 SUB THEME_load ()
     DIM sel AS STRING : sel$ = _TRIM$(CFG.THEME$)
     IF UCASE$(sel$) <> "DEFAULT" THEN THEME_load_theme "DEFAULT"
+    IF MID$(THEME_assets$, 15) <> sel$ _ANDALSO UCASE$(MID$(THEME_assets$, 15)) <> "DEFAULT" THEN THEME_load_theme MID$(THEME_assets$, 15) ' (its BASE=)
+    THC.recipe = ""
     THEME_load_theme sel$
+    THC_loaded ' (SETTINGS > COLORS over it)
 END SUB
+
+''
+' The folder the theme's pictures, sounds, cursors and fonts come from: its own, or the one
+' its THEME.CFG names (BASE=DARK, before the first [SECTION]: a theme that is only colors).
+FUNCTION THEME_assets$ ()
+    STATIC forTheme AS STRING, folder AS STRING
+    DIM n AS STRING, f AS STRING, l AS STRING, fh AS INTEGER
+    n = _TRIM$(CFG.THEME$)
+    IF n <> forTheme _ORELSE LEN(folder) = 0 THEN
+        forTheme = n: folder = n: f = "ASSETS/THEMES/" + n + "/THEME.CFG"
+        IF _FILEEXISTS(f) THEN
+            fh = FREEFILE
+            OPEN f FOR INPUT AS #fh
+            DO WHILE NOT EOF(fh)
+                LINE INPUT #fh, l: l = _TRIM$(l)
+                IF LEFT$(l, 1) = "[" THEN EXIT DO
+                IF UCASE$(LEFT$(l, 5)) = "BASE=" THEN
+                    IF _DIREXISTS("ASSETS/THEMES/" + _TRIM$(MID$(l, 6))) THEN folder = _TRIM$(MID$(l, 6))
+                    EXIT DO
+                END IF
+            LOOP
+            CLOSE #fh
+        END IF
+    END IF
+    THEME_assets$ = "ASSETS/THEMES/" + folder
+END FUNCTION
 
 ''
 ' Parse ASSETS/THEMES/<themeName>/THEME.CFG and apply its keys onto the current THEME.
@@ -131,8 +160,14 @@ SUB THEME_load_theme (themeName AS STRING)
                 key$ = UCASE$(_TRIM$(LEFT$(ln$, eqPos% - 1)))
                 val$ = _TRIM$(MID$(ln$, eqPos% + 1))
 
-                IF THEME_apply_kv%(key$, val$) = 0 THEN unknownKeys% = unknownKeys% + 1
-                fileKeys$ = fileKeys$ + CHR$(1) + key$ + CHR$(2) + val$
+                IF key$ = "BASE" THEN
+                    ' (THEME_assets$)
+                ELSEIF key$ = "COLORS" THEN
+                    THC.recipe = UCASE$(val$) ' (as THEME_COLORS has them: CFG/THEME-COLORS)
+                ELSE
+                    IF THEME_apply_kv%(key$, val$) = 0 THEN unknownKeys% = unknownKeys% + 1
+                    fileKeys$ = fileKeys$ + CHR$(1) + key$ + CHR$(2) + val$
+                END IF
             END IF
         END IF
     LOOP
@@ -471,6 +506,7 @@ FUNCTION THEME_apply_kv% (key$, val$)
         CASE "MENU_SUB_SEL_FG"      : THEME.MENU_SUB_sel_fg~&      = THEME_parse_rgba~&(val$)
         CASE "MENU_SUB_DISABLED_FG" : THEME.MENU_SUB_disabled_fg~& = THEME_parse_rgba~&(val$)
         CASE "MENU_SUB_DELETE_FG"   : THEME.MENU_SUB_delete_fg~&   = THEME_parse_rgba~&(val$)
+        CASE "MENU_SUB_KEY_FG"      : THEME.MENU_SUB_key_fg~&      = THEME_parse_rgba~&(val$)
         CASE "MENU_SUB_MARK"        : THEME.MENU_SUB_mark~&        = THEME_parse_rgba~&(val$)
 
         ' --- Layer panel ---
@@ -1366,10 +1402,26 @@ END SUB
 ' shares DEFAULT's font, so this is invisible in practice; a theme that changes
 ' GLOBAL_FONT_FILE still needs a restart for the font to swap.
 SUB THEME_reload_all ()
-    DIM i AS INTEGER, g AS INTEGER, c AS INTEGER
-
     ' 1) Colors + theme metadata from the new theme's THEME.CFG.
     THEME_load
+    THEME_icons_reload
+
+    ' 2) Cursors - CURSOR_load_all frees + reloads from the new theme.
+    CURSOR_load_all
+
+    ' 3) Drawer brushes/patterns/gradients + palette-strip PNGs - force a reload.
+    DRAWER_free_samples
+
+    ' 4) Repaint everything.
+    GUI_NEEDS_REDRAW% = TRUE
+    SCENE_DIRTY%      = TRUE
+    FRAME_IDLE%       = FALSE
+    _LOGINFO "THEME_reload_all: switched to " + _TRIM$(CFG.THEME$)
+END SUB
+
+' The buttons' pictures again: another theme's, or AS DRAWN / TINTED and its colors changed.
+SUB THEME_icons_reload ()
+    DIM i AS INTEGER, g AS INTEGER, c AS INTEGER
 
     ' 2) Toolbar icons (GUI_TB) — free+zero for lazy reload.
     FOR i% = 0 TO UBOUND(GUI_TB) ' every button (0 TO 29 left Direct Select, Slice, Transparency, Warp in the old theme's)
@@ -1434,18 +1486,12 @@ SUB THEME_reload_all ()
         THEME_free_zero GRID_SNAP_IMG(g%)
     NEXT g%
 
-    ' 8) Cursors — CURSOR_load_all frees + reloads from the new theme.
-    CURSOR_load_all
+    TOOLBAR_icon_overrides_again
 
-    ' 10) Drawer brushes/patterns/gradients + palette-strip PNGs — force a reload.
-    DRAWER_free_samples
-
-    ' 10b) The Fill / Stroke marks beside the cursor (TOOLS/VECTOR-SIDE loads them on first use).
+    ' 8) The Fill / Stroke marks beside the cursor (TOOLS/VECTOR-SIDE loads them on first use).
     THEME_free_zero VSD.fillI: THEME_free_zero VSD.strokeI: VSD.tried = 0
 
-    ' 11) Repaint everything.
     GUI_NEEDS_REDRAW% = TRUE
     SCENE_DIRTY%      = TRUE
     FRAME_IDLE%       = FALSE
-    _LOGINFO "THEME_reload_all: switched to " + _TRIM$(CFG.THEME$)
 END SUB

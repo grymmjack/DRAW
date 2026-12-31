@@ -1,0 +1,444 @@
+''
+' DRAW - CFG/THEME-COLORS.BM
+' =============================================================================
+' The user's colors over the theme's: see THEME-COLORS.BI.
+'   THC_loaded          after the theme's files are read (THEME_load)
+'   THC_use spec$       another set of changes, live
+'   THC_entry$ / THC_entry_put$   one theme's line in CFG.THEME_COLORS
+'   THC_get$ / THC_put$           one value of a line
+'
+$INCLUDEONCE
+
+''
+' A slot's name on the page, and in the config with _ for its spaces.
+FUNCTION THC_name$ (i AS INTEGER)
+    THC_name$ = _TRIM$(MID$("BACKGROUND      BUTTON          FIELD           LINE            TEXT            QUIET TEXT      ACCENT          SELECTED        MENU BAR        OPEN MENU       CHOSEN ITEM     TOOLBOX AND BARSPANEL           TITLE BAR       CHOSEN LAYER    AROUND CANVAS   STATUS BAR      TOOLTIP         ", i * 16 - 15, 16))
+END FUNCTION
+
+FUNCTION THC_cfg_name$ (i AS INTEGER)
+    DIM t AS STRING, p AS INTEGER
+    t = THC_name$(i)
+    FOR p = 1 TO LEN(t)
+        IF MID$(t, p, 1) = " " THEN MID$(t, p, 1) = "_"
+    NEXT p
+    THC_cfg_name$ = t
+END FUNCTION
+
+FUNCTION THC_knob_name$ (i AS INTEGER)
+    THC_knob_name$ = _TRIM$(MID$("HUE       SATURATIONBRIGHTNESSCONTRAST  SHADE     INVERT    ", i * 10 - 9, 10))
+END FUNCTION
+
+' The theme key whose value a slot shows and is measured from.
+FUNCTION THC_anchor$ (i AS INTEGER)
+    SELECT CASE i
+        CASE 1: THC_anchor$ = "PANEL_BG"
+        CASE 2: THC_anchor$ = "PANEL_BUTTON_BG"
+        CASE 3: THC_anchor$ = "PANEL_FIELD_BG"
+        CASE 4: THC_anchor$ = "PANEL_FIELD_BORDER"
+        CASE 5: THC_anchor$ = "PANEL_LABEL_FG"
+        CASE 6: THC_anchor$ = "PANEL_HINT_FG"
+        CASE 7: THC_anchor$ = "PANEL_SLIDER_FILL"
+        CASE 8, 15: THC_anchor$ = "LAYER_PANEL_ROW_SEL_BG"
+        CASE 9: THC_anchor$ = "MENU_BAR_BG"
+        CASE 10: THC_anchor$ = "MENU_SUB_BG"
+        CASE 11: THC_anchor$ = "MENU_SUB_SEL_BG"
+        CASE 12: THC_anchor$ = "ICON_BAR_BG"
+        CASE 13: THC_anchor$ = "LAYER_PANEL_BG"
+        CASE 14: THC_anchor$ = "LAYER_PANEL_HEADER_BG"
+        CASE 17: THC_anchor$ = "STATUS_BG_COLOR"
+        CASE 18: THC_anchor$ = "TOOLTIP_BG_COLOR"
+    END SELECT
+END FUNCTION
+
+' The main color a part follows.
+FUNCTION THC_follows% (i AS INTEGER)
+    SELECT CASE i
+        CASE 9, 14: THC_follows% = 2
+        CASE 11, 15: THC_follows% = 8
+        CASE 16: THC_follows% = 3
+        CASE 10, 12, 13, 17, 18: THC_follows% = 1
+    END SELECT
+END FUNCTION
+
+FUNCTION THC_find% (k AS STRING)
+    DIM i AS INTEGER
+    FOR i = 1 TO THC.n
+        IF THC_KEY(i) = k THEN THC_find% = i: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+SUB THC_table_read ()
+    DIM t AS STRING, p AS LONG, e AS LONG, l AS STRING, q AS INTEGER
+    IF THC.n THEN EXIT SUB
+    t = THEMEP_color_table$: p = 1
+    DO
+        e = INSTR(p, t, ";"): IF e = 0 _ORELSE THC.n = THC_MAX THEN EXIT DO
+        l = MID$(t, p, e - p): p = e + 1
+        THC.n = THC.n + 1: q = INSTR(l, " ")
+        THC_KEY(THC.n) = LEFT$(l, q - 1): l = MID$(l, q + 1)
+        q = INSTR(l, " "): THC_KIND(THC.n) = VAL(LEFT$(l, q - 1)): l = MID$(l, q + 1) ' (VAL alone skips the spaces: "1 7" = 17)
+        q = INSTR(l, " "): THC_MAIN(THC.n) = VAL(LEFT$(l, q - 1)): l = MID$(l, q + 1)
+        q = INSTR(l, " "): THC_PART(THC.n) = VAL(LEFT$(l, q - 1)): l = MID$(l, q + 1)
+        THC_BACK(THC.n) = VAL(l)
+    LOOP
+END SUB
+
+' =============================================================================
+' One line of changes ("ACCENT=FF8800,HUE=20"), and the config's line per theme
+' =============================================================================
+
+FUNCTION THC_get$ (spec AS STRING, k AS STRING)
+    DIM p AS LONG, e AS LONG, s AS STRING
+    s = "," + UCASE$(spec) + ","
+    p = INSTR(s, "," + k + "=")
+    IF p = 0 THEN EXIT FUNCTION
+    p = p + LEN(k) + 2: e = INSTR(p, s, ",")
+    THC_get$ = _TRIM$(MID$(s, p, e - p))
+END FUNCTION
+
+''
+' spec with k set to v ("" = k let go).
+FUNCTION THC_put$ (spec AS STRING, k AS STRING, v AS STRING)
+    DIM p AS LONG, e AS LONG, s AS STRING, it AS STRING, r AS STRING
+    s = UCASE$(spec) + ",": p = 1
+    DO
+        e = INSTR(p, s, ","): IF e = 0 THEN EXIT DO
+        it = _TRIM$(MID$(s, p, e - p)): p = e + 1
+        IF LEN(it) _ANDALSO LEFT$(it, LEN(k) + 1) <> k + "=" THEN r = r + _IIF(LEN(r), ",", "") + it
+    LOOP
+    IF LEN(v) THEN r = r + _IIF(LEN(r), ",", "") + k + "=" + v
+    THC_put$ = r
+END FUNCTION
+
+FUNCTION THC_entry$ (all AS STRING, thm AS STRING)
+    DIM p AS LONG, e AS LONG, s AS STRING, k AS STRING
+    s = "|" + UCASE$(all) + "|": k = "|" + UCASE$(_TRIM$(thm)) + ":"
+    p = INSTR(s, k): IF p = 0 THEN EXIT FUNCTION
+    p = p + LEN(k): e = INSTR(p, s, "|")
+    THC_entry$ = _TRIM$(MID$(s, p, e - p))
+END FUNCTION
+
+FUNCTION THC_entry_put$ (all AS STRING, thm AS STRING, spec AS STRING)
+    DIM p AS LONG, e AS LONG, s AS STRING, it AS STRING, r AS STRING, k AS STRING
+    s = UCASE$(all) + "|": k = UCASE$(_TRIM$(thm)) + ":": p = 1
+    DO
+        e = INSTR(p, s, "|"): IF e = 0 THEN EXIT DO
+        it = _TRIM$(MID$(s, p, e - p)): p = e + 1
+        IF LEN(it) _ANDALSO LEFT$(it, LEN(k)) <> k THEN r = r + _IIF(LEN(r), "|", "") + it
+    LOOP
+    IF LEN(spec) THEN r = r + _IIF(LEN(r), "|", "") + k + spec
+    THC_entry_put$ = r
+END FUNCTION
+
+' "RRGGBB" as an opaque color, 0 = it is none.
+FUNCTION THC_hex_color~& (h AS STRING)
+    DIM i AS INTEGER
+    IF LEN(h) <> 6 THEN EXIT FUNCTION
+    FOR i = 1 TO 6
+        IF INSTR("0123456789ABCDEF", MID$(h, i, 1)) = 0 THEN EXIT FUNCTION
+    NEXT i
+    THC_hex_color~& = VAL("&H" + h) OR &HFF000000~&
+END FUNCTION
+
+FUNCTION THC_hex$ (c AS _UNSIGNED LONG)
+    THC_hex$ = RIGHT$("00000" + HEX$(c AND &HFFFFFF~&), 6)
+END FUNCTION
+
+SUB THC_parse (spec AS STRING)
+    DIM i AS INTEGER, v AS INTEGER
+    THC.isOn = FALSE
+    FOR i = 1 TO THC_SLOTS
+        THC_SET(i) = THC_hex_color~&(THC_get$(spec, THC_cfg_name$(i)))
+        IF THC_SET(i) THEN THC.isOn = TRUE
+    NEXT i
+    FOR i = 1 TO THC_KNOBS
+        v = VAL(THC_get$(spec, THC_knob_name$(i)))
+        SELECT CASE i
+            CASE 1: v = _MAX(-180, _MIN(180, v))
+            CASE 2: v = _MAX(-100, _MIN(100, v))
+            CASE 3, 4: v = _MAX(-50, _MIN(50, v))
+            CASE 5: v = _MAX(0, _MIN(40, v))
+            CASE 6: v = _IIF(v, 1, 0)
+        END SELECT
+        THC_KNOB(i) = v
+        IF v THEN THC.isOn = TRUE
+    NEXT i
+    IF LEN(THC_get$(spec, "ICONS")) THEN THC.icons = _IIF(VAL(THC_get$(spec, "ICONS")), 1, 0) ELSE THC.icons = THC.icons0
+END SUB
+
+' =============================================================================
+' The colors
+' =============================================================================
+
+''
+' raw follows its slot from was to now: as much lighter or darker than now as it was
+' than was (turned round when the slot went from dark to light), in now's color.
+FUNCTION THC_shift~& (raw AS _UNSIGNED LONG, was AS _UNSIGNED LONG, now AS _UNSIGNED LONG, part AS SINGLE)
+    DIM l0 AS SINGLE, a0 AS SINGLE, b0 AS SINGLE, l1 AS SINGLE, a1 AS SINGLE, b1 AS SINGLE, l2 AS SINGLE, a2 AS SINGLE, b2 AS SINGLE, d AS SINGLE
+    IF ((raw XOR was) AND &HFFFFFF~&) = 0 THEN THC_shift~& = now: EXIT FUNCTION
+    CLR_rgb32_to_oklab raw, l0, a0, b0
+    CLR_rgb32_to_oklab was, l1, a1, b1
+    CLR_rgb32_to_oklab now, l2, a2, b2
+    d = (l0 - l1) * part
+    IF (l1 < .5) <> (l2 < .5) THEN d = -d
+    l2 = l2 + d
+    IF l2 < 0 THEN l2 = 0
+    IF l2 > 1 THEN l2 = 1
+    THC_shift~& = CLR_oklab_to_rgb32~&(l2, a2, b2)
+END FUNCTION
+
+FUNCTION THC_lim! (v AS SINGLE)
+    IF v < 0 THEN v = 0
+    IF v > 1 THEN v = 1
+    THC_lim! = v
+END FUNCTION
+
+''
+' ALL COLORS AT ONCE on one color.
+FUNCTION THC_filter~& (c AS _UNSIGNED LONG)
+    DIM r AS SINGLE, g AS SINGLE, b AS SINGLE, hi AS SINGLE, lo AS SINGLE, h AS SINGLE, s AS SINGLE, l AS SINGLE, d AS SINGLE, v AS SINGLE
+    THC_filter~& = c
+    IF THC_KNOB(1) = 0 _ANDALSO THC_KNOB(2) = 0 _ANDALSO THC_KNOB(3) = 0 _ANDALSO THC_KNOB(4) = 0 _ANDALSO THC_KNOB(6) = 0 THEN EXIT FUNCTION
+    r = _RED32(c) / 255: g = _GREEN32(c) / 255: b = _BLUE32(c) / 255
+    hi = _MAX(r, _MAX(g, b)): lo = _MIN(r, _MIN(g, b)): d = hi - lo: l = (hi + lo) / 2
+    IF d > 0 THEN
+        s = d / (1 - ABS(2 * l - 1))
+        IF hi = r THEN
+            h = (g - b) / d
+        ELSEIF hi = g THEN
+            h = 2 + (b - r) / d
+        ELSE
+            h = 4 + (r - g) / d
+        END IF
+        h = h * 60
+    END IF
+    IF THC_KNOB(6) THEN l = 1 - l
+    h = h + THC_KNOB(1)
+    DO WHILE h < 0: h = h + 360: LOOP
+    DO WHILE h >= 360: h = h - 360: LOOP
+    IF THC_KNOB(2) > 0 _ANDALSO s < .02 THEN s = THC_KNOB(2) / 250 ELSE v = s * (1 + THC_KNOB(2) / 100): s = THC_lim!(v) ' (a gray takes the hue)
+    v = (l - .5) * (1 + THC_KNOB(4) / 50) + .5 + THC_KNOB(3) / 100: l = THC_lim!(v)
+    THC_filter~& = CLW_from_hsl~&(h, s, l)
+END FUNCTION
+
+' How bright a color is to the eye, 0 to 1 (WCAG).
+FUNCTION THC_lum! (c AS _UNSIGNED LONG)
+    DIM r AS SINGLE, g AS SINGLE, b AS SINGLE
+    CLR_rgb32_to_linear c, r, g, b
+    THC_lum! = .2126 * r + .7152 * g + .0722 * b
+END FUNCTION
+
+''
+' The contrast of two colors, 1 (none) to 21 (black on white).
+FUNCTION THC_contrast! (a AS _UNSIGNED LONG, b AS _UNSIGNED LONG)
+    DIM x AS SINGLE, y AS SINGLE
+    x = THC_lum!(a): y = THC_lum!(b)
+    THC_contrast! = (_MAX(x, y) + .05) / (_MIN(x, y) + .05)
+END FUNCTION
+
+''
+' fg made lighter or darker until it reads on bg with contrast need.
+FUNCTION THC_readable~& (fg AS _UNSIGNED LONG, bg AS _UNSIGNED LONG, need AS SINGLE)
+    DIM l AS SINGLE, a AS SINGLE, b AS SINGLE, st AS SINGLE, i AS INTEGER, c AS _UNSIGNED LONG
+    c = fg
+    IF THC_contrast!(fg, bg) < need THEN
+        CLR_rgb32_to_oklab fg, l, a, b
+        st = _IIF(THC_contrast!(_RGB32(255, 255, 255), bg) >= THC_contrast!(_RGB32(0, 0, 0), bg), .03, -.03)
+        FOR i = 1 TO 34
+            l = l + st
+            IF l < 0 _ORELSE l > 1 THEN c = _IIF(st > 0, _RGB32(255, 255, 255), _RGB32(0, 0, 0)): EXIT FOR
+            c = CLR_oklab_to_rgb32~&(l, a, b)
+            IF THC_contrast!(c, bg) >= need THEN EXIT FOR
+        NEXT i
+    END IF
+    THC_readable~& = c
+END FUNCTION
+
+''
+' A color that is no theme key (or stands on more than one), made to read on bg when the theme's colors are changed.
+FUNCTION THC_on~& (fg AS _UNSIGNED LONG, bg AS _UNSIGNED LONG)
+    IF THC.isOn _ORELSE LEN(THC.recipe) > 0 THEN THC_on~& = THC_readable~&(fg, bg, 3) ELSE THC_on~& = fg
+END FUNCTION
+
+''
+' One key's color without ALL COLORS AT ONCE (idx 0 = AROUND CANVAS, which is no theme key).
+FUNCTION THC_plain~& (idx AS INTEGER, raw AS _UNSIGNED LONG)
+    DIM m AS INTEGER, p AS INTEGER
+    THC_plain~& = raw
+    IF idx = 0 THEN
+        m = 3: p = 8
+    ELSE
+        IF THC_KIND(idx) <> 1 THEN EXIT FUNCTION
+        m = THC_MAIN(idx): p = THC_PART(idx)
+    END IF
+    IF p THEN
+        IF THC_SET(8 + p) THEN THC_plain~& = THC_shift~&(raw, _IIF(idx, THC_DEF(8 + p), raw), THC_SET(8 + p), 1): EXIT FUNCTION
+    END IF
+    IF THC_SET(m) THEN THC_plain~& = THC_shift~&(raw, THC_DEF(m), THC_SET(m), _IIF(m = 7, .25, _IIF(m = 8, .4, 1))) ' (the shades of an accent stay near the color chosen)
+END FUNCTION
+
+''
+' Every key from THC_RAW through THC_SET and THC_KNOB into THEME.
+SUB THC_run ()
+    DIM i AS INTEGER, b AS INTEGER, own AS INTEGER, c AS _UNSIGNED LONG, need AS SINGLE
+    DIM t(1 TO THC_MAX) AS _UNSIGNED LONG
+    FOR i = 1 TO THC.n
+        t(i) = THC_RAW(i)
+        IF THC.isOn _ANDALSO THC_KIND(i) THEN t(i) = (THC_filter~&(THC_plain~&(i, THC_RAW(i))) AND &HFFFFFF~&) OR (THC_RAW(i) AND &HFF000000~&)
+    NEXT i
+    IF THC.isOn THEN
+        FOR i = 1 TO THC_SLOTS: IF THC_SET(i) THEN own = TRUE
+        NEXT i
+        FOR i = 1 TO THC.n ' text stays as readable as it was, up to 4.5 (quiet text 3), and is so at least 3.5 (2) on a color of the user's
+            b = THC_BACK(i)
+            IF b > 0 _ANDALSO THC_KIND(i) > 0 _ANDALSO _ALPHA32(t(i)) > 0 THEN
+                IF t(i) <> THC_RAW(i) _ORELSE t(b) <> THC_RAW(b) THEN
+                    need = _MIN(THC_contrast!(THC_RAW(i), THC_RAW(b)), _IIF(THC_MAIN(i) = 6, 3, 4.5))
+                    IF own THEN need = _MAX(need, _IIF(THC_MAIN(i) = 6, 2, 3.5))
+                    c = THC_readable~&(t(i), t(b), need)
+                    t(i) = (c AND &HFFFFFF~&) OR (THC_RAW(i) AND &HFF000000~&)
+                END IF
+            END IF
+        NEXT i
+    END IF
+    FOR i = 1 TO THC.n
+        IF t(i) <> THC_NOW(i) THEN THEMEP_color_put i, t(i): THC_NOW(i) = t(i)
+    NEXT i
+    THC.shade = _MIN(40, THC.shade0 + THC_KNOB(5))
+    THC.gen = THC.gen + 1
+END SUB
+
+' THEME as it is now is what the changes start from.
+SUB THC_capture ()
+    DIM i AS INTEGER, k AS INTEGER
+    FOR i = 1 TO THC.n
+        THC_RAW(i) = THEMEP_color_get~&(i): THC_NOW(i) = THC_RAW(i)
+    NEXT i
+    FOR i = 1 TO THC_SLOTS
+        k = THC_find%(THC_anchor$(i))
+        IF k THEN THC_DEF(i) = THC_RAW(k) OR &HFF000000~&
+    NEXT i
+END SUB
+
+''
+' The theme's files are read (THEME_load): the theme's own COLORS= line first, then the user's.
+SUB THC_loaded ()
+    DIM own AS STRING
+    THC_table_read
+    THC_capture
+    THC.shade0 = 0: THC.icons0 = 0: THC.spec = ""
+    IF LEN(THC.recipe) THEN
+        THC_parse THC.recipe: THC_run
+        THC.shade0 = THC.shade: THC.icons0 = THC.icons: THC_capture
+    END IF
+    IF THEMEED.active = 0 THEN own = THC_entry$(CFG.THEME_COLORS, CFG.THEME$) ' (Theme Edit writes the theme's own values)
+    THC_parse own: THC.spec = own
+    IF THC.isOn _ORELSE THC.shade0 > 0 THEN THC_run ELSE THC.shade = 0: THC.gen = THC.gen + 1
+    THC.icoSig = THC_icons_sig$ ' (whoever loads the theme loads its icons after it)
+END SUB
+
+''
+' Another line of changes for the theme that is on, at once.
+SUB THC_use (spec AS STRING)
+    IF spec = THC.spec _ORELSE THC.n = 0 THEN EXIT SUB
+    THC.spec = spec
+    THC_parse spec
+    THC_run
+    GUI_NEEDS_REDRAW% = TRUE: STATUS_NEEDS_REDRAW% = TRUE: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' The color around the canvas (CFG.CANVAS_APRON_COLOR), as the COLORS page has it.
+FUNCTION THC_around~& (c AS _UNSIGNED LONG)
+    IF THC.isOn = 0 THEN THC_around~& = c: EXIT FUNCTION
+    IF c <> THC.apWas _ORELSE THC.apGen <> THC.gen THEN
+        THC.apWas = c: THC.apGen = THC.gen
+        THC.apNow = (THC_filter~&(THC_plain~&(0, c)) AND &HFFFFFF~&) OR (c AND &HFF000000~&)
+    END IF
+    THC_around~& = THC.apNow
+END FUNCTION
+
+''
+' The color a slot stands for now, without ALL COLORS AT ONCE: its own, else what it follows to.
+FUNCTION THC_shown~& (i AS INTEGER)
+    DIM k AS INTEGER
+    IF THC_SET(i) THEN THC_shown~& = THC_SET(i): EXIT FUNCTION
+    IF i <= THC_MAINS THEN THC_shown~& = THC_DEF(i): EXIT FUNCTION
+    IF i = 16 THEN THC_shown~& = THC_plain~&(0, CFG.CANVAS_APRON_COLOR~&) OR &HFF000000~&: EXIT FUNCTION
+    k = THC_find%(THC_anchor$(i))
+    IF k THEN THC_shown~& = THC_plain~&(k, THC_RAW(k)) OR &HFF000000~&
+END FUNCTION
+
+''
+' BUTTON SHADE over a button just filled: lighter at its top, darker at its foot.
+SUB THC_shade (x1 AS INTEGER, y1 AS INTEGER, x2 AS INTEGER, y2 AS INTEGER)
+    DIM y AS INTEGER, t AS SINGLE
+    IF THC.shade = 0 _ORELSE y2 <= y1 THEN EXIT SUB
+    FOR y = y1 TO y2
+        t = 1 - 2 * (y - y1) / (y2 - y1) ' 1 at the top, -1 at the foot
+        LINE (x1, y)-(x2, y), _RGBA32(_IIF(t > 0, 255, 0), _IIF(t > 0, 255, 0), _IIF(t > 0, 255, 0), ABS(t) * THC.shade * 2.55), BF
+    NEXT y
+END SUB
+
+' =============================================================================
+' BUTTON ICONS: AS DRAWN / TINTED (only the copy on the screen; the files stay as they are)
+' =============================================================================
+
+FUNCTION THC_icons_sig$ ()
+    IF THC.icons THEN THC_icons_sig$ = "T" + THC_hex$(THEME.PANEL_button_bg~&) + THC_hex$(THEME.PANEL_label_fg~&) + THC_hex$(THEME.ICON_BAR_bg~&)
+END FUNCTION
+
+' The icons in the colors of now, when they are not (a change of the COLORS page, the hand off it).
+SUB THC_icons_fresh ()
+    IF THC.icoSig = THC_icons_sig$ THEN EXIT SUB
+    THC.icoSig = THC_icons_sig$
+    THEME_icons_reload
+END SUB
+
+''
+' A button's picture from its file, tinted when the user or the theme wants it. -1 = none (as _LOADIMAGE).
+FUNCTION THC_icon& (f AS STRING)
+    DIM img AS LONG
+    img = _LOADIMAGE(f, 32)
+    IF img < -1 _ANDALSO THC.icons THEN THC_tint img
+    THC_icon& = img
+END FUNCTION
+
+''
+' The grays of a picture between the BUTTON color (its darkest) and TEXT (its lightest); a
+' picture on nothing (the bars' icons) reads on the bar. What has a color keeps it.
+SUB THC_tint (img AS LONG)
+    DIM m AS _MEM, o AS _OFFSET, c AS _UNSIGNED LONG, lo AS _UNSIGNED LONG, hi AS _UNSIGNED LONG
+    DIM mn AS INTEGER, mx AS INTEGER, v AS INTEGER, solid AS LONG, t AS SINGLE, flat AS INTEGER
+    m = _MEMIMAGE(img): o = m.OFFSET: mn = 255
+    DO WHILE o < m.OFFSET + m.SIZE
+        c = _MEMGET(m, o, _UNSIGNED LONG)
+        IF _ALPHA32(c) > 0 THEN
+            solid = solid + 1
+            IF THC_gray%(c) THEN mn = _MIN(mn, _GREEN32(c)): mx = _MAX(mx, _GREEN32(c))
+        END IF
+        o = o + 4
+    LOOP
+    lo = THEME.PANEL_button_bg~&: hi = THEME.PANEL_label_fg~&
+    IF solid * 10 >= _WIDTH(img) * _HEIGHT(img) * 8 THEN ' a whole button
+        hi = THC_readable~&(hi, lo, 4.5)
+    ELSE
+        hi = THC_readable~&(hi, THEME.ICON_BAR_bg~&, 5): lo = _RGB32((_RED32(THEME.ICON_BAR_bg~&) + _RED32(hi)) \ 2, (_GREEN32(THEME.ICON_BAR_bg~&) + _GREEN32(hi)) \ 2, (_BLUE32(THEME.ICON_BAR_bg~&) + _BLUE32(hi)) \ 2)
+    END IF
+    flat = (mx - mn < 40)
+    o = m.OFFSET
+    DO WHILE o < m.OFFSET + m.SIZE
+        c = _MEMGET(m, o, _UNSIGNED LONG)
+        IF _ALPHA32(c) > 0 _ANDALSO THC_gray%(c) THEN
+            v = _GREEN32(c)
+            IF flat THEN t = 1 ELSE t = (v - mn) / (mx - mn)
+            _MEMPUT m, o, _RGBA32(_RED32(lo) + (_RED32(hi) - _RED32(lo)) * t, _GREEN32(lo) + (_GREEN32(hi) - _GREEN32(lo)) * t, _BLUE32(lo) + (_BLUE32(hi) - _BLUE32(lo)) * t, _ALPHA32(c)) AS _UNSIGNED LONG
+        END IF
+        o = o + 4
+    LOOP
+    _MEMFREE m
+END SUB
+
+FUNCTION THC_gray% (c AS _UNSIGNED LONG)
+    THC_gray% = (_MAX(_RED32(c), _MAX(_GREEN32(c), _BLUE32(c))) - _MIN(_RED32(c), _MIN(_GREEN32(c), _BLUE32(c))) <= 24)
+END FUNCTION

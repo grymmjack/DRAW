@@ -35,8 +35,8 @@ fps() { cfgv FPS_LIMIT; }
 su_open; up && pass "SETTINGS is open" || fail "SETTINGS did not open"
 screenshot "settings-frame"
 # --- the tabs ---
-OK=0; for t in $(seq 13 -1 0); do tabm $t; su_click $MX $MY; [[ "$SU_TAB" == "$t" ]] && OK=$(( OK + 1 )) || fail "tab $t: '$SU_TAB'"; done
-[[ $OK == 14 ]] && pass "all 14 tabs open with a click"
+OK=0; for t in $(seq 14 -1 0); do tabm $t; su_click $MX $MY; [[ "$SU_TAB" == "$t" ]] && OK=$(( OK + 1 )) || fail "tab $t: '$SU_TAB'"; done
+[[ $OK == 15 ]] && pass "all 15 tabs open with a click"
 # --- the hints ---
 btn APPLY; mid; hover $MX $MY; wait_for 0.3 "hover"; su_again $MX $MY
 [[ "$(hint)" == *"THIS WINDOW STAYS"* ]] && pass "over APPLY: $(hint)" || fail "over APPLY the foot says '$(hint)'"

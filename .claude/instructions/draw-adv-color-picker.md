@@ -79,8 +79,11 @@ BG path but is effectively 0 (FG). Rick dropped right-click = BG on 2026-09-07: 
   from the preset + spreads; the widget model is
   `value = base + c·delta + shift` per HSV axis. A row-count change **reallocates the
   widget buffer and resizes the panel** — the widget's height is runtime, not a `CONST`.
-- **History** — the widget owns the ring (`ACP_history*`); the wrapper pushes
-  `PAINT_COLOR~&` on stroke commit (`HISTORY_saved_this_frame%` edge).
+- **MY COLORS and LAST USED** - DRAW's own lists (`MYC()`, `CP_COLOR_HISTORY()`, GUI/COLOR-WINDOW), copied
+  into the widget each render; nothing is pushed here (`COLORMIXER_tick` calls `MYC_used`). A right-click on a
+  place, or a click on the name MY COLORS and then a place, saves (`ADVCP_save_mine`). Dump `ACPS`, test
+  `advcp-my-colors.sh`.
+- **Names stand beside the rows** in both layouts (`ACP_STATE.sideLabelW`).
 - **Context menu** (`ADVCP_open_context_menu`, `ADVCP_render_context_menu`,
   `ADVCP_context_menu_act`): **Create Palette** → `ADVCP_history_to_palette` writes the
   history to `PATHS_data$("PALETTES/CREATED/")*.gpl`, rescans, and loads it into the palette

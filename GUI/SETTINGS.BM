@@ -48,6 +48,7 @@ SUB SETTINGS_show_dialog ()
     DIM stResizePending  AS INTEGER, stResizeSettle AS INTEGER
     DIM stResizePendingW AS LONG, stResizePendingH AS LONG
     BROWSER_suspend_for_modal
+    SETLIVE.theme = CFG.THEME: SETLIVE.colors = CFG.THEME_COLORS: SETLIVE.due = FALSE: SETLIVE.undoN = 0: SETLIVE.undoK = ""
 
     SETTINGS_show_reopen:
     ' --- Init DIALOG_CTX infrastructure ---
@@ -95,6 +96,7 @@ SUB SETTINGS_show_dialog ()
     SETTINGS_TAB_NAMES(11) = "TEXTMODE"
     SETTINGS_TAB_NAMES(12) = "CODE"
     SETTINGS_TAB_NAMES(13) = "VECTOR"
+    SETTINGS_TAB_NAMES(14) = "COLORS"
 
     ' --- Shadow copy of CFG ---
     SETTINGS_load_shadow
@@ -148,6 +150,7 @@ SUB SETTINGS_show_dialog ()
         SETTINGS_handle_keyboard
         SETFR_input
         SETTINGS_handle_content_input
+        SETTINGS_live
 
         ' ---- Idle detection ----
         IF SETTINGS.ctx.mx <> stPrevMX OR SETTINGS.ctx.my <> stPrevMY THEN stFrameIdle = 0
@@ -197,7 +200,10 @@ SUB SETTINGS_show_dialog ()
     ' --- Apply if OK ---
     IF SETTINGS.ctx.result THEN
         SETTINGS_apply_shadow
+    ELSE
+        SETTINGS_live_to SETLIVE.theme, SETLIVE.colors
     END IF
+    THC_icons_fresh
 
     DIALOG_cleanup SETTINGS.ctx
 
@@ -538,9 +544,13 @@ END SUB
 ' The tabs, the one shown lit.
 FUNCTION SETFR_tabs$ ()
     DIM i AS INTEGER, r AS STRING
-    FOR i = 0 TO SETTINGS_TAB_COUNT - 1
+    DIM k AS INTEGER
+    FOR k = 0 TO SETTINGS_TAB_COUNT - 1 ' (COLORS beside APPEARANCE)
+        i = k
+        IF k = SETTINGS_TAB_APPEARANCE + 1 THEN i = SETTINGS_TAB_COLORS
+        IF k > SETTINGS_TAB_APPEARANCE + 1 THEN i = k - 1
         r = r + "<a id='TAB_" + _TOSTR$(i) + "' class='tab" + _IIF(i = SETTINGS.activeTab, " on", "") + "'>" + UX_html_text$(UCASE$(SETTINGS_TAB_NAMES(i))) + "</a>"
-    NEXT i
+    NEXT k
     SETFR_tabs$ = r
 END FUNCTION
 
@@ -618,6 +628,7 @@ SUB SETFR_click (tg AS STRING)
         CASE "APPLY"
             oldScale = SCRN.displayScale%
             SETTINGS_apply_shadow
+            SETLIVE.theme = CFG.THEME: SETLIVE.colors = CFG.THEME_COLORS
             IF SCRN.displayScale% <> oldScale THEN SETTINGS.reopenNeeded = TRUE: SETTINGS.ctx.done = TRUE ' (opens again at the new size)
             IF SETTINGS.ctx.done = 0 THEN SETFR_open ' (the theme can be another one)
         CASE "RESET"
@@ -626,6 +637,70 @@ SUB SETFR_click (tg AS STRING)
             CONFIG_set_defaults
             SETTINGS_CFG = CFG: CFG = was
     END SELECT
+END SUB
+
+''
+' The theme and its colors as this window's copy has them, on DRAW behind it (the THEME list of
+' APPEARANCE waits for OK). The window takes the new colors when the hand rests: made again
+' in the middle of a drag its slider would be gone.
+SUB SETTINGS_live ()
+    DIM d AS LONG
+    IF SETTINGS_CFG.THEME_COLORS <> CFG.THEME_COLORS _ORELSE (SETTINGS_CFG.THEME <> CFG.THEME _ANDALSO SETTINGS.activeTab = SETTINGS_TAB_COLORS) THEN
+        d = _DEST
+        SETTINGS_live_to _IIF(SETTINGS.activeTab = SETTINGS_TAB_COLORS, SETTINGS_CFG.THEME, CFG.THEME), SETTINGS_CFG.THEME_COLORS
+        CVW_backdrop SETTINGS.ctx
+        _DEST d
+        SETLIVE.due = TRUE: SETLIVE.t = TIMER(.001): SETTINGS.needsRedraw = TRUE
+    ELSEIF SETLIVE.due _ANDALSO SETTINGS.ctx.mb1raw = 0 _ANDALSO ABS(TIMER(.001) - SETLIVE.t) > .35 THEN
+        SETLIVE.due = FALSE
+        IF THC.icoSig <> THC_icons_sig$ THEN d = _DEST: THC_icons_fresh: CVW_backdrop SETTINGS.ctx: _DEST d
+        IF UXD_theme_changed%(SETFR.gen) THEN SETUX_close: SETFR_open
+        SETTINGS.needsRedraw = TRUE
+    END IF
+END SUB
+
+SUB SETTINGS_live_to (thm AS STRING, cols AS STRING)
+    DIM other AS INTEGER
+    IF thm = CFG.THEME _ANDALSO cols = CFG.THEME_COLORS THEN EXIT SUB
+    other = (thm <> CFG.THEME)
+    CFG.THEME = thm: CFG.THEME_COLORS = cols
+    IF other THEN THEME_reload_all ELSE THC_use THC_entry$(cols, thm)
+END SUB
+
+''
+' One value of the COLORS page into the window's copy ("" = let go); a step for its UNDO.
+SUB SETTINGS_color_put (k AS STRING, v AS STRING)
+    DIM spec AS STRING, was AS STRING
+    spec = THC_entry$(SETTINGS_CFG.THEME_COLORS, SETTINGS_CFG.THEME)
+    was = spec
+    IF k = "*" THEN spec = "" ELSE spec = THC_put$(spec, k, v)
+    IF spec = was THEN EXIT SUB
+    SETTINGS_color_step k
+    SETTINGS_CFG.THEME_COLORS = THC_entry_put$(SETTINGS_CFG.THEME_COLORS, SETTINGS_CFG.THEME, spec)
+    SETTINGS.pendingChanges = TRUE
+END SUB
+
+' What UNDO goes back to: one step per control and stretch of moving it.
+SUB SETTINGS_color_step (k AS STRING)
+    DIM i AS INTEGER
+    IF k <> SETLIVE.undoK _ORELSE ABS(TIMER(.001) - SETLIVE.undoT) > 1.5 THEN
+        IF SETLIVE.undoN = SETLIVE_UNDO_MAX THEN
+            FOR i = 2 TO SETLIVE_UNDO_MAX: SETLIVE_UNDO(i - 1) = SETLIVE_UNDO(i): NEXT i
+            SETLIVE.undoN = SETLIVE.undoN - 1
+        END IF
+        SETLIVE.undoN = SETLIVE.undoN + 1
+        SETLIVE_UNDO(SETLIVE.undoN) = SETTINGS_CFG.THEME + CHR$(0) + SETTINGS_CFG.THEME_COLORS
+    END IF
+    SETLIVE.undoK = k: SETLIVE.undoT = TIMER(.001)
+END SUB
+
+SUB SETTINGS_color_undo ()
+    DIM s AS STRING, p AS INTEGER
+    IF SETLIVE.undoN = 0 THEN EXIT SUB
+    s = SETLIVE_UNDO(SETLIVE.undoN): SETLIVE.undoN = SETLIVE.undoN - 1: SETLIVE.undoK = ""
+    p = INSTR(s, CHR$(0))
+    SETTINGS_CFG.THEME = LEFT$(s, p - 1): SETTINGS_CFG.THEME_COLORS = MID$(s, p + 1)
+    SETTINGS.pendingChanges = TRUE
 END SUB
 
 SUB SETFR_draw ()
@@ -772,6 +847,7 @@ SUB SETTINGS_draw_active_tab (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, c
         CASE SETTINGS_TAB_TEXTMODE   : SETTINGS_render_textmode ctx, cx%, cy%, cw%, tabH%
         CASE SETTINGS_TAB_CODE       : SETTINGS_render_code ctx, cx%, cy%, cw%, tabH%
         CASE SETTINGS_TAB_VECTOR     : SETTINGS_render_vector ctx, cx%, cy%, cw%, tabH%
+        CASE SETTINGS_TAB_COLORS     : IF SETUX_page%(ctx, cx, cy, cw, tabH, "colors") = 0 THEN tabH = 0
     END SELECT
     SETTINGS.contentH = tabH%
     DIM qaJumped AS INTEGER
