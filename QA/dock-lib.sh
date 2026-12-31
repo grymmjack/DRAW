@@ -689,7 +689,8 @@ dk_seams() {
             for (i = 1; i <= nr; i++) if (x >= rx[i] && x < rx[i] + rw[i] && y2 >= ry[i] && y1 < ry[i] + rh[i]) return 1
             return 0
         }
-        function line(c, beyond) { return lum(c) >= lum(beyond) + 16 && lum(c) >= seamlum - 8 }
+        # (00C8FF: the outline of the chosen drawer bin - a bin at the edge of its column, not a frame)
+        function line(c, beyond) { return c != "00C8FF" && lum(c) >= lum(beyond) + 16 && lum(c) >= seamlum - 8 }
         # the rows (top / bottom docks): is (x, y) the T where the seam of row b meets a column seam, or inside a row?
         function rowT(x, y,   b) { for (b = 1; b <= nb; b++) if (y == byb[b] && x >= bx[b] && x < bx[b] + bw[b]) return 1; return 0 }
         # a side column seam starting just across a row seam (full-width rows): a T
