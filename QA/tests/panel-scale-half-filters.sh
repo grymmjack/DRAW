@@ -4,15 +4,15 @@
 # (CFG.PANEL_HALF_FILTER; Rick 2026-11-18: the Tiny5 text "crunchy looking" at
 # nearest 1.5x - "can we use bicubic scale on .5 sizes?").
 #
-# The MyPaint Brushes palette at 1.5x, launched once per filter: BICUBIC (the
-# default), NEAREST, SHARP. Its header (the group name, the buttons: Tiny5 text) is
+# The MyPaint Brushes palette at 1.5x, launched once per filter: SHARP (the
+# default), NEAREST, SMOOTH (bicubic), and BICUBIC, the default that stands in older DRAW.cfg files. Its header (the group name, the buttons: Tiny5 text) is
 # snapped in screen px each time:
-#   - the three differ
-#   - BICUBIC has more colour levels than NEAREST (smoothed edges), SHARP in between
+#   - SHARP, NEAREST and SMOOTH differ; BICUBIC is read as SHARP
+#   - SMOOTH has more colour levels than NEAREST (smoothed edges), SHARP in between
 #     or more than NEAREST
 #   - the pointer still lands on a cell with each (the picture moves, the hit test
 #     does not)
-# Crops: screenshots/half-filter-{BICUBIC,NEAREST,SHARP}.png
+# Crops: screenshots/half-filter-{SHARP,NEAREST,SMOOTH,BICUBIC}.png
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE MYPAINT_PANEL=TRUE MYPAINT_PANEL_SCALE=1.5 MYPAINT_BRUSH= MYPAINT_SET=Classic MYPAINT_CELL=48
 # QA-DISPLAY-SCALE: 2   (sizes as DRAW draws them at DISPLAY_SCALE 2 - a Retina Mac run pins 1 until QB64-PE #789, and skips it)
 # =============================================================================
@@ -26,8 +26,8 @@ u2v() { awk -v u="$1" -v o="$2" -v k="$3" -v ds="$DS" 'BEGIN { printf "%d", o + 
 ncol() { magick "$1" -format '%k' info:; }
 
 declare -A SNAP NC
-for F in BICUBIC NEAREST SHARP; do
-    if [[ "$F" != BICUBIC ]]; then
+for F in SHARP NEAREST SMOOTH BICUBIC; do
+    if [[ "$F" != SHARP ]]; then
         DRAW_EXTRA_ARGS="--option PANEL_HALF_FILTER=$F"
         info "Relaunching DRAW with PANEL_HALF_FILTER=$F"
         draw_quit; rm -f "$DK_DUMP"; draw_launch 15
@@ -50,12 +50,13 @@ for F in BICUBIC NEAREST SHARP; do
     (( M_HOV == 101 )) && pass "$F: the pointer on cell 1 hovers it" || fail "$F: the pointer on cell 1 ($vx,$vy) hovers '$M_HOV'"
     dk_park
 done
-if [[ -n "${SNAP[BICUBIC]}" && -n "${SNAP[NEAREST]}" && -n "${SNAP[SHARP]}" ]]; then
-    assert_regions_differ "${SNAP[BICUBIC]}" "${SNAP[NEAREST]}" "BICUBIC is not the NEAREST picture"
+if [[ -n "${SNAP[SMOOTH]}" && -n "${SNAP[NEAREST]}" && -n "${SNAP[SHARP]}" ]]; then
+    assert_regions_differ "${SNAP[SMOOTH]}" "${SNAP[NEAREST]}" "SMOOTH is not the NEAREST picture"
     assert_regions_differ "${SNAP[SHARP]}" "${SNAP[NEAREST]}" "SHARP is not the NEAREST picture"
-    assert_regions_differ "${SNAP[SHARP]}" "${SNAP[BICUBIC]}" "SHARP is not the BICUBIC picture"
-    (( NC[BICUBIC] > NC[NEAREST] )) && pass "BICUBIC smooths: ${NC[BICUBIC]} colours vs NEAREST ${NC[NEAREST]}" || fail "BICUBIC ${NC[BICUBIC]} colours, NEAREST ${NC[NEAREST]}"
-    (( NC[SHARP] > NC[NEAREST] )) && pass "SHARP smooths a little: ${NC[SHARP]} colours" || fail "SHARP ${NC[SHARP]} colours, NEAREST ${NC[NEAREST]}"
+    assert_regions_differ "${SNAP[SHARP]}" "${SNAP[SMOOTH]}" "SHARP is not the SMOOTH picture"
+    assert_regions_same "${SNAP[BICUBIC]}" "${SNAP[SHARP]}" "BICUBIC (an older DRAW.cfg) is the SHARP picture"
+    (( NC[SMOOTH] > NC[NEAREST] )) && pass "SMOOTH smooths: ${NC[SMOOTH]} colours vs NEAREST ${NC[NEAREST]}" || fail "SMOOTH ${NC[SMOOTH]} colours, NEAREST ${NC[NEAREST]}"
+    (( NC[SHARP] > NC[NEAREST] )) && pass "SHARP softens a little: ${NC[SHARP]} colours" || fail "SHARP ${NC[SHARP]} colours, NEAREST ${NC[NEAREST]}"
 fi
 assert_no_crash
 info "=== Panels: half-step Scale filters: done ==="

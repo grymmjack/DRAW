@@ -6,6 +6,7 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 ## Unreleased
 
+- **Crisper icons at 1.5X, 2.5X and the other in-between sizes** (manual Ch. 12): SETTINGS > PANELS > IN-BETWEEN SIZES has SHARP, the new default, SMOOTH, the look until now, and EXACT PIXELS.
 - **Three keys for text** (manual Ch. 7): `T` takes the font in the Text bar, `Shift+T` the tiny one, `Ctrl+T` your own font file (a middle-click on the Text button loads it). They all did the same. Your own font files stay in the list after a restart, so a document that uses one looks right.
 - **Larger pictures in CUSTOMIZE TOOLBARS** (manual Ch. 22): PICTURES 1X to 8X, for a large screen or tired eyes.
 - **SIMULATED VIEW** in CUSTOMIZE TOOLBARS: the lists show just the pictures; tick it to see each button as it looks on the screen now, framed when it is on and dim when it cannot be used.

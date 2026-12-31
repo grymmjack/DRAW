@@ -941,7 +941,7 @@ TYPE DRAW_CONFIG
     MYPAINT_PANEL                   AS INTEGER        ' TRUE = the MyPaint Brushes palette shows
     MYPAINT_SET                     AS STRING         ' the set the palette shows (folder name, "" = all)
     MYPAINT_CELL                    AS INTEGER        ' palette thumbnail size, px (24..128)
-    PANEL_HALF_FILTER               AS INTEGER        ' a panel at a half-step Scale (1.5x ..): 0 = NEAREST (sharp, uneven pixels), 1 = BICUBIC (smooth), 2 = SHARP (nearest to the next whole scale, then bicubic down)
+    PANEL_HALF_FILTER               AS INTEGER        ' a panel at a half-step Scale (1.5x ..): 0 = NEAREST (sharp, uneven pixels), 1 = SMOOTH (bicubic), 2 = SHARP (the default: nearest to the next whole scale, then bicubic down)
     MYPAINT_PANEL_SCALE             AS SINGLE         ' the palette's own Scale (0 = the UI Scale; 1 .. 8 in half steps: 1.5, 2.5 ..)
     MYPAINT_SETTINGS                AS INTEGER        ' TRUE = the MyPaint Brush Settings panel shows (GUI/MYPAINT-SET)
     MYPAINT_SETTINGS_SCALE          AS SINGLE         ' its own Scale (0 = the UI Scale)
