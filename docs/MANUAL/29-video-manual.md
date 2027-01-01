@@ -38,6 +38,9 @@ Written, filmed and checked by Claude (AI), directed by grymmjack, with DRAW's o
 <td width="25%" align="center" valign="top"><a href="https://www.youtube.com/playlist?list=PLAn40ETx9rKA"><img src="images/playlist-10.jpg" alt="Playlist" width="200"><br>DRAW in detail 10: Files and old computers</a></td>
 <td width="25%" align="center" valign="top"><a href="https://www.youtube.com/playlist?list=PLHDy5DMRFJAI"><img src="images/playlist-11.jpg" alt="Playlist" width="200"><br>DRAW in detail 11: Make DRAW yours</a></td>
 </tr>
+<tr>
+<td width="25%" align="center" valign="top"><a href="https://www.youtube.com/playlist?list=PLE_0KQurPwxQ"><img src="images/playlist-12.jpg" alt="Playlist" width="200"><br>DRAW in detail 12: Style DRAW</a></td>
+</tr>
 </table>
 <!-- /films -->
 
@@ -349,6 +352,31 @@ DRAW set up the way you work: settings, themes, panels, workspaces, toolbars, ke
 | <a href="https://youtu.be/dDUWxHbkynU" title="Capture and mark up the screen"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Capture and mark up the screen](https://youtu.be/dDUWxHbkynU) | 2:13 | Somebody asks which button it is? Show them. Take the screen, put boxes, arrows and numbers on it, hide what is private, and go back to your drawing. | [22](22-workspaces-capture.md) |
 | <a href="https://youtu.be/YP9safNkHm4" title="AI pictures, only if you want"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[AI pictures, only if you want](https://youtu.be/YP9safNkHm4) | 3:20 | DRAW can ask an AI for a picture, but only if you want that: it is switched off at first. What runs and where, and how to add a tree or remove an old tyre. | [21](21-ai-generation.md) |
 | <a href="https://youtu.be/EikYjd2QImI" title="Where to go from here"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Where to go from here](https://youtu.be/EikYjd2QImI) | 2:44 | Nobody keeps all of DRAW in mind. Where to find a command, the manual and the examples, how to show your work, and where to ask. | [19](19-tips.md) |
+
+<!-- /films -->
+
+## Style DRAW
+
+DRAW in your own colors: ready looks, a color for one part or for all of it, sliders, button pictures, looks to keep, and a theme to give away.
+
+<!-- films: playlist 12 -->
+**Watch it:** <a href="https://www.youtube.com/playlist?list=PLE_0KQurPwxQ" title="DRAW in detail 12: Style DRAW"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 12: Style DRAW](https://www.youtube.com/playlist?list=PLE_0KQurPwxQ)
+<!-- /films -->
+
+<!-- films: table 12 -->
+
+| Film | Length | What it shows | Chapter |
+|---|---|---|---|
+| <a href="https://youtu.be/AZD2ZfavL2A" title="A new look with one click"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[A new look with one click](https://youtu.be/AZD2ZfavL2A) | 2:13 | DRAW is gray, so that your colors look right, but it can look as you like it. Twelve ready looks in the STYLE MAP, from candy to an old green terminal, two that are easy to read, and the way back. | [12](12-settings.md) |
+| <a href="https://youtu.be/Yg0e7ZZu4F8" title="Click a part, give it a color"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Click a part, give it a color](https://youtu.be/Yg0e7ZZu4F8) | 2:04 | Only one part of DRAW in another color. Click the part in the STYLE MAP and give it a color: the text on it stays readable by itself, and each color can be let go again. | [12](12-settings.md) |
+| <a href="https://youtu.be/2Od8pnxQ0hI" title="One part, a group, all of it"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[One part, a group, all of it](https://youtu.be/2Od8pnxQ0hI) | 2:14 | A color can be for one part of DRAW, for a group of parts, or for everything. Which of them wins, how to find what you changed, and how to start over. | [12](12-settings.md) |
+| <a href="https://youtu.be/4rN9A80qzmg" title="Turn all colors at once"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Turn all colors at once](https://youtu.be/4rN9A80qzmg) | 2:11 | No need to pick colors one by one: a few sliders turn all of them together. Another hue, paler or stronger, brighter, more contrast, and dark turned into light. | [12](12-settings.md) |
+| <a href="https://youtu.be/JMF8Yf15iEU" title="Buttons, lists and windows"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Buttons, lists and windows](https://youtu.be/JMF8Yf15iEU) | 2:11 | Menus, questions and effect windows are not open while you choose colors. SAMPLE shows one of each kind: click a button, a heading or a list, and give it a color. | [12](12-settings.md) |
+| <a href="https://youtu.be/0rWj_wGF4ZE" title="Sliders and their ticks"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Sliders and their ticks](https://youtu.be/0rWj_wGF4ZE) | 2:35 | The ticks on DRAW's sliders show the steps and the default, and a middle-click goes back to it. Give the knob, the fill and the default a color of their own, and show as many ticks as you like. | [12](12-settings.md) |
+| <a href="https://youtu.be/3STyQf6jOLs" title="The pictures on the buttons"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[The pictures on the buttons](https://youtu.be/3STyQf6jOLs) | 1:57 | The pictures on the buttons have sliders of their own. Make a golden toolbox, or tint the pictures, so that they go along with the colors of the buttons. The picture files stay as they are. | [12](12-settings.md) |
+| <a href="https://youtu.be/N2ZnZ3kxWjQ" title="Borrow a look, keep a look"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Borrow a look, keep a look](https://youtu.be/N2ZnZ3kxWjQ) | 1:54 | Take one part of another theme and leave the rest as it is. Then make it your own, save it under a name, and use it for other parts, or copy and paste a look just once. | [12](12-settings.md) |
+| <a href="https://youtu.be/YRDDbLmLeuU" title="A theme to give away"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[A theme to give away](https://youtu.be/YRDDbLmLeuU) | 2:10 | Make a theme out of your colors, for others to use: find the colors in DRAW's settings file, put them into a theme of four lines, and choose it among the others. | [12](12-settings.md) |
+| <a href="https://youtu.be/3Zag14ThiiE" title="DRAW in your own colors"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in your own colors](https://youtu.be/3Zag14ThiiE) | 3:04 | From gray to your own DRAW, start to finish: a forest look with dark green and warm light, one part that stands out, tinted pictures, and a name to keep it under. Then it is time to draw. | [12](12-settings.md) |
 
 <!-- /films -->
 

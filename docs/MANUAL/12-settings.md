@@ -1,7 +1,7 @@
 # Ch. 12  ⚙️ UI Customization & Settings
 
-<!-- films: playlist 11 -->
-**Watch it:** <a href="https://www.youtube.com/playlist?list=PLHDy5DMRFJAI" title="DRAW in detail 11: Make DRAW yours"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 11: Make DRAW yours](https://www.youtube.com/playlist?list=PLHDy5DMRFJAI)
+<!-- films: playlist 11 12 -->
+**Watch it:** <a href="https://www.youtube.com/playlist?list=PLHDy5DMRFJAI" title="DRAW in detail 11: Make DRAW yours"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 11: Make DRAW yours](https://www.youtube.com/playlist?list=PLHDy5DMRFJAI) · <a href="https://www.youtube.com/playlist?list=PLE_0KQurPwxQ" title="DRAW in detail 12: Style DRAW"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 12: Style DRAW](https://www.youtube.com/playlist?list=PLE_0KQurPwxQ)
 <!-- /films -->
 
 > **What you'll learn:** How to configure DRAW to your taste — the fourteen-tab settings dialog, theming, panel docking, and the various ways `DRAW.cfg` works under the hood.
@@ -107,6 +107,10 @@ Anything you can theme — UI palette, transform-overlay frame, smart-guide colo
 
 ### The themes DRAW comes with
 
+<!-- films: 12.01 12.09 -->
+<a href="https://youtu.be/AZD2ZfavL2A" title="A new look with one click"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[A new look with one click](https://youtu.be/AZD2ZfavL2A) · <a href="https://youtu.be/YRDDbLmLeuU" title="A theme to give away"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[A theme to give away](https://youtu.be/YRDDbLmLeuU)
+<!-- /films -->
+
 Choose one in **SETTINGS → APPEARANCE**, or see each one tried on DRAW in the **STYLE MAP** (LOOKS, THE THEME). Start from any of them and change what you like.
 
 | Theme | What it is |
@@ -127,6 +131,10 @@ The ten below DARK are made of colors only: a small `THEME.CFG` with `BASE=DARK`
 
 ### Your own colors and looks: the STYLE MAP
 
+<!-- films: 12.02 12.03 12.10 -->
+<a href="https://youtu.be/Yg0e7ZZu4F8" title="Click a part, give it a color"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Click a part, give it a color](https://youtu.be/Yg0e7ZZu4F8) · <a href="https://youtu.be/2Od8pnxQ0hI" title="One part, a group, all of it"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[One part, a group, all of it](https://youtu.be/2Od8pnxQ0hI) · <a href="https://youtu.be/3Zag14ThiiE" title="DRAW in your own colors"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in your own colors](https://youtu.be/3Zag14ThiiE)
+<!-- /films -->
+
 **EDIT → STYLE MAP...** (also a button under THEME in **SETTINGS → APPEARANCE**) shows DRAW itself as a large picture. Click any part of it to style that part. It changes DRAW only, never your artwork or its palette, and the picture shows a change at once.
 
 **What you style.** Click a part in the picture, or its name in the list below it: tools, bars, panels, the area around the canvas, menus and windows. The wheel zooms in. Then choose how far a change goes:
@@ -137,9 +145,17 @@ The ten below DARK are made of colors only: a small `THEME.CFG` with `BASE=DARK`
 
 A part's own color wins over its group's, and a group's over EVERYTHING's. Sliders add up: the part's first, then its group's, then EVERYTHING's on top. A `*` beside a name means it has something of its own. Beside each color you read whose it is (OWN COLOR, AS ALL BARS, THE THEME'S), and **X** lets your color go again.
 
+<!-- films: 12.05 -->
+<a href="https://youtu.be/JMF8Yf15iEU" title="Buttons, lists and windows"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Buttons, lists and windows](https://youtu.be/JMF8Yf15iEU)
+<!-- /films -->
+
 **SAMPLE** shows what is not on the screen at the moment, such as menus, questions and effect windows: each kind of button, field, slider and list. Click a piece of it, an OK button for example, to get to its color.
 
 The four pages at the right:
+
+<!-- films: 12.04 12.06 12.07 12.08 -->
+<a href="https://youtu.be/4rN9A80qzmg" title="Turn all colors at once"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Turn all colors at once](https://youtu.be/4rN9A80qzmg) · <a href="https://youtu.be/0rWj_wGF4ZE" title="Sliders and their ticks"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Sliders and their ticks](https://youtu.be/0rWj_wGF4ZE) · <a href="https://youtu.be/3STyQf6jOLs" title="The pictures on the buttons"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[The pictures on the buttons](https://youtu.be/3STyQf6jOLs) · <a href="https://youtu.be/N2ZnZ3kxWjQ" title="Borrow a look, keep a look"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Borrow a look, keep a look](https://youtu.be/N2ZnZ3kxWjQ)
+<!-- /films -->
 
 1. **COLORS**: ACCENT, BACKGROUND, BUTTON, FIELD, LINE, TEXT, QUIET TEXT, SELECTED. Below them are HUE, SATURATION, BRIGHTNESS, CONTRAST, SHADE (buttons lighter at the top) and INVERT for all of them at once. The colors you chose are kept as you chose them.
 2. **CONTROLS**: OK, CANCEL, DELETE, warning and special buttons, pressed buttons, sliders, checks, fields, lists, headings and more, each with a color of its own. **SLIDERS** has one for each piece: knob, track, outline, fill, small ticks and the default's large tick. **HOW MUCH OF IT SHOWS** below them goes from 100 % down to 0, which takes a piece away: TICKS 0 leaves only the large ones, DEFAULT TICK 0 takes those away too.
