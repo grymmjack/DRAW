@@ -33,7 +33,7 @@ def film(d):
     d.say('==BRIGHTNESS==: all a bit lighter. And ==CONTRAST==: dark and light further apart.', at=m('slider:BRIGHTNESS'), box=PIC); pull(d, 'slider:BRIGHTNESS', .5, .62); d.wait(1); pull(d, 'slider:CONTRAST', .5, .64); d.wait(1.6)
     d.say('The large tick is *0*, as it was. A *middle-click* on a slider goes there.', at=m('slider:CONTRAST'), box=PIC)
     with d.near(m('slider:CONTRAST'), 2.5): d.wait(1); d.click(m('slider:CONTRAST', .3), 2); d.wait(1.4)
-    d.say('==SHADE== makes buttons lighter at the top: they look raised.', at=m('slider:SHADE'), box=PIC); d.click(m('VIEW_1')); d.wait(1); pull(d, 'slider:SHADE', .02, .8); d.wait(2)
+    d.say('==SHADE== makes buttons lighter at the top: they look raised.', at=m('slider:SHADE'), box=LOW); d.click(m('VIEW_1')); d.wait(1); pull(d, 'slider:SHADE', .02, .8); d.wait(2)
     d.say('And ==INVERT==: dark becomes light, light becomes dark. A bright DRAW in one click.', at=m('slider:INVERT', .41), box=PIC); d.click(m('VIEW_0')); d.wait(.8); d.click(m('slider:INVERT', .41)); d.wait(3)
     d.say('The sliders are also there for *one* part. INVERT off, then ==LAYERS== alone: another hue.', at=m('list:LAYERS'), box=PIC); d.click(m('slider:INVERT', .14)); d.wait(1.2); d.click(m('list:LAYERS')); d.wait(1.2); pull(d, 'slider:HUE', .5, .8); d.wait(2)
     d.say('==OK==. Your own shade of DRAW.', at=m('OK'), box=PIC); ok(d); d.wait(1.6)
