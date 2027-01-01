@@ -2857,7 +2857,7 @@ You will learn: What the ticks say|A knob in your color|Fewer ticks|No ticks at 
 Shows:
 - What the large and the small ticks say
 - SLIDER KNOB and SLIDER FILL; HOW MUCH OF IT SHOWS: TICKS 0, DEFAULT TICK 0, and back by a middle-click
-- DEFAULT TICK in yellow; seen in IMAGE > ADJUST > BRIGHTNESS / CONTRAST
+- DEFAULT TICK in yellow; seen in IMAGE > BRIGHTNESS/CONTRAST
 Result: BRIGHTNESS / CONTRAST with an orange knob and a yellow default tick
 Next: The pictures on the buttons | Borrow a look | A theme to give away
 
