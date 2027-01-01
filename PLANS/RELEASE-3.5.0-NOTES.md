@@ -1,5 +1,3 @@
-<!-- Draft by Claude, 2027-01-01, for Rick to read. The line about YouTube: only when the films are listed. -->
-
 ## DRAW v3.5.0
 
 > Released 2027-01-01
@@ -40,7 +38,7 @@ The full list is in [CHANGELOG.md](https://github.com/grymmjack/DRAW/blob/main/C
 ### Lessons and recordings
 
 - **WALKTHROUGH** records the DRAW window while you work, with your keys, speech bubbles, pauses and zooms, and saves it as a video.
-- A video manual made with it is on YouTube.
+- **[Claude's own DRAW Video Manual](https://www.youtube.com/playlist?list=PLBg0Wa1dzw5A)** is made with it: 144 short films, more than six hours, from the first start to the finer tricks.
 
 ### Good to know
 

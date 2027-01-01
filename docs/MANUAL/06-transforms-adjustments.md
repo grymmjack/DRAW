@@ -174,6 +174,8 @@ DRAW has two flavors of adjustment: **dialog-based** (with live preview, scrolla
 
 Hover any slider and use the **mouse wheel** for fine control.
 
+> 🎨 **Try it:** `SAMPLES/COLOR-TEST` has pictures to try colors on: 11 test charts with known values (grays, color bars, skin tones, soft blends) and 10 free photographs and screenshots. An effect that seems to do nothing shows itself on `COLOR-BARS`. What each is for: its [README](../../SAMPLES/COLOR-TEST/README.md).
+
 ### The effect window
 
 <!-- films: 3.09 -->

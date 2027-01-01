@@ -31,7 +31,7 @@ By Rick Christy ([grymmjack](https://github.com/grymmjack)) · [github.com/grymm
 1. **[Ch. 01  🎬 Introduction & Setup](MANUAL/01-introduction.md)**  
     What DRAW is, how to install it, and a 5-minute UI tour.
 2. **[Ch. 02  🖌️ Core Drawing Fundamentals](MANUAL/02-drawing-fundamentals.md)**  
-    Brush, dot, lines, shapes, polygons, fills, spray and eraser.
+    Brush, dot, lines, shapes, polygons, fills, spray, eraser, pen pressure and the retouch tools.
 3. **[Ch. 03  🎨 Color & Palette Mastery](MANUAL/03-color-palette.md)**  
     FG/BG, color picker, mixer, 67 palettes, the Swatches panel, palette ops, color cycling.
 4. **[Ch. 04  📚 Layer System Deep Dive](MANUAL/04-layers.md)**  
@@ -39,19 +39,19 @@ By Rick Christy ([grymmjack](https://github.com/grymmjack)) · [github.com/grymm
 5. **[Ch. 05  ✂️ Selection & Clipboard](MANUAL/05-selection-clipboard.md)**  
     Marquee, freehand, wand, copy/cut/paste, stroke selection.
 6. **[Ch. 06  🔄 Transforms & Image Adjustments](MANUAL/06-transforms-adjustments.md)**  
-    Flip, rotate, scale, transform overlay, color correction.
+    Flip, rotate, scale, transform overlay, guides and snapping, color correction, the effects.
 7. **[Ch. 07  📝 Text System](MANUAL/07-text.md)**  
-    Fonts, rich text, text layers, character mode.
+    Fonts, rich text, text layers, TEXTMODE art: ANSI, ASCII, PETSCII and UNICODE.
 8. **[Ch. 08  📐 Grid, Symmetry & Drawing Aids](MANUAL/08-grid-symmetry.md)**  
     4 grid geometries, 3 symmetry modes, angle snap, crosshair.
 9. **[Ch. 09  🪄 Custom Brushes & Drawer Panel](MANUAL/09-brushes-drawer.md)**  
-    Capture, transform, recolor, 96-slot drawer, dithering.
+    Capture, transform, recolor, MyPaint brushes, 96-slot drawer, dithering.
 10. **[Ch. 10  💾 File I/O & Export](MANUAL/10-file-io.md)**  
     Open/save, the `.draw` format, 9 export formats, color cycling formats (QB64, GIF, LBM), sprite extraction.
 11. **[Ch. 11  🖥️ Canvas & View Controls](MANUAL/11-canvas-view.md)**  
-    Zoom, pan, preview window, tile mode, reference image.
+    Zoom, pan, true pixel shape, preview window, picture full screen, modem preview, tile mode.
 12. **[Ch. 12  ⚙️ UI Customization & Settings](MANUAL/12-settings.md)**  
-    Settings dialog, theming, panel docking.
+    Settings dialog, twelve themes, the STYLE MAP for colors and looks of your own, panel docking.
 13. **[Ch. 13  🔊 Audio — Music & Sound Effects](MANUAL/13-audio.md)**  
     SFX bank, tracker music, customization.
 14. **[Ch. 14  🔍 Pixel Art Analyzer](MANUAL/14-analyzer.md)**  
@@ -61,11 +61,11 @@ By Rick Christy ([grymmjack](https://github.com/grymmjack)) · [github.com/grymm
 16. **[Ch. 16  ⌨️ Keyboard Shortcuts & Command Palette](MANUAL/16-shortcuts.md)**  
     Finding any command, the keys you hold, changing keys, other programs' keys.
 17. **[Ch. 17  ↩️ Undo, Redo & History](MANUAL/17-history.md)**  
-    The unified history system, text-local undo, fearless experimentation.
+    History, actions, the INSPECTOR, canvas recordings, and walkthroughs saved as videos.
 18. **[Ch. 18  🎓 Real-World Pixel Art Workflows](MANUAL/18-workflows.md)**  
     Game sprites, tileable textures, isometric, mandalas, ANSI art.
 19. **[Ch. 19  💡 Tips, Tricks & Advanced Techniques](MANUAL/19-tips.md)**  
-    10 time-savers, advanced layer techniques.
+    11 time-savers, advanced layer techniques.
 20. **[Ch. 20  📋 Appendix — Quick Reference](MANUAL/20-appendix.md)**  
     The everyday keys, 67 palettes, 19 blend modes.
 21. **[Ch. 21  🤖 AI Image Generation](MANUAL/21-ai-generation.md)**  

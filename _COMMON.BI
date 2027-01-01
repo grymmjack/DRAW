@@ -29,7 +29,7 @@ $END IF
 CONST KEY_CAPSLOCK& = 100301                               ' Not supported on Linux/macOS
 
 ' Application version
-CONST APP_VERSION$ = "3.0.0"
+CONST APP_VERSION$ = "3.5.0"
 
 ' The window's title from the first statement on (Rick 2026-12-13: a KDE window rule
 ' that maximizes on the title "DRAW" only applies when the window maps with it). The

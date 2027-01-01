@@ -16,10 +16,23 @@ Inspired by Dazzle Draw, Deluxe Paint, Grafx2, Inkscape, The GIMP, and yes... Ph
 [**Interactive cheatsheet**](https://grymmjack.github.io/DRAW/cheatsheet.html) ·
 [**What changed**](CHANGELOG.md)
 
-![DRAW 3.0.0 in the Animate workspace: the X-sheet above a carnival scene, with the Animation, MyPaint and Layers panels](docs/releases/3.0.0/animation.png)
+![DRAW 3.5.0 in the Scene workspace: the X-sheet with its sound tracks above a carnival scene, with the Animation, Preview and Layers panels](docs/releases/3.5.0/animation.png)
 
-The last release is 3.0.0: [what is new in it, with screenshots](https://grymmjack.github.io/DRAW/VERSION-3.0.0.html). This page describes the source as it is now; what the release does not have yet is in the
-[changelog](CHANGELOG.md) under *Unreleased*.
+The last release is **3.5.0**: [everything that is new in it](CHANGELOG.md#350).
+
+## New in 3.5.0
+
+| | |
+|---|---|
+| <a href="docs/releases/3.5.0/style-map.png"><img src="docs/releases/3.5.0/style-map.png" alt="The STYLE MAP in the theme SYNTHWAVE: DRAW as a picture, its parts by name, and the colors of the part you clicked" width="420"></a> | **Make it yours.** The STYLE MAP shows DRAW as a picture: click any part and give it a color. Ten new themes, looks you can save and share, and a picture for every button of your own toolbars. [Ch. 12](docs/MANUAL/12-settings.md#your-own-colors-and-looks-the-style-map) |
+| <a href="docs/releases/3.5.0/vector.png"><img src="docs/releases/3.5.0/vector.png" alt="A sunset made of vector shapes, in a walkthrough with a speech bubble" width="420"></a> | **Vector layers.** Shapes and text that stay editable, with nodes, strokes, gradients and patterns, as hard pixels or smooth. SVG and PDF, in and out. [Ch. 25](docs/MANUAL/25-vector-layers.md)<br><br>**Walkthroughs.** This picture is a moment of one: DRAW records its own window, with keys, speech bubbles and zooms, and saves it as a video. [Ch. 17](docs/MANUAL/17-history.md#walkthroughs-recording-the-whole-window) |
+| <a href="docs/releases/3.5.0/code-layer.png"><img src="docs/releases/3.5.0/code-layer.png" alt="Fireworks over a pixel art castle, drawn by a code layer with its settings beside it" width="420"></a> | **Layers made of code.** A QB64-PE program draws the layer, and its settings are sliders in a panel. Shaders and live effects work the same way, and every setting can change over the frames. [Ch. 23](docs/MANUAL/23-code-layers.md), [Ch. 26](docs/MANUAL/26-shaders-live-effects.md) |
+| <a href="docs/releases/3.5.0/3d.png"><img src="docs/releases/3.5.0/3d.png" alt="A 3D spaceship on a 3D layer, with handles and a light" width="420"></a> | **3D layers.** Move, turn and light a model, and it comes out as pixel art, from eight sides if you like. [Ch. 25](docs/MANUAL/25-vector-layers.md#3d-layers) |
+| <a href="docs/releases/3.5.0/export-c64.png"><img src="docs/releases/3.5.0/export-c64.png" alt="The EXPORT window: a picture for the C=64, before and after" width="420"></a> | **Real files for 36 old systems.** EXPORT shows what the machine will show and marks the color clashes first. DRAW opens those files too. [Ch. 27](docs/MANUAL/27-export-machine-formats.md) |
+| <a href="docs/releases/3.5.0/textmode.png"><img src="docs/releases/3.5.0/textmode.png" alt="ANSI art in the TEXTMODE workspace" width="420"></a> | **More text art.** UNICODE layers in 24-bit color, teletext, RIPscrip and sixel beside ANSI, ASCII and PETSCII, and a modem preview that plays them at the speed of an old modem. [Ch. 7](docs/MANUAL/07-text.md) |
+
+Also new: eight retouch tools, a new window for every effect with before and after, guides, slices, sharp zoom, and
+close to 100 fixes.
 
 ## Watch it
 
@@ -65,12 +78,10 @@ The red buttons play the films about it.
 | **Layers made of code** | A layer drawn by a QB64-PE program you write, by a DRAW string, or by a shader. Live effects leave the pixels alone. [Ch. 23](docs/MANUAL/23-code-layers.md), [Ch. 26](docs/MANUAL/26-shaders-live-effects.md) <!-- films: icon 9 --><a href="https://www.youtube.com/playlist?list=PLXrYICT3E7UM" title="DRAW in detail 9: Code, shaders and 3D"><img src="docs/MANUAL/images/youtube.png" alt="Video" height="14"></a><!-- /films --> |
 | **Old machines** | Set-ups for old computers and consoles, their color rules checked while you draw, and export to their own files, disks and ROMs: Apple ][, C=64, Spectrum, Atari ST, MSX, NES, Game Boy and many more. [Ch. 27](docs/MANUAL/27-export-machine-formats.md) <!-- films: icon 10 --><a href="https://www.youtube.com/playlist?list=PLAn40ETx9rKA" title="DRAW in detail 10: Files and old computers"><img src="docs/MANUAL/images/youtube.png" alt="Video" height="14"></a><!-- /films --> |
 | **Aids** | Four kinds of grid, symmetry up to 8 ways, snapping, smart guides, tile mode, reference image, a pixel art analyzer. [Ch. 8](docs/MANUAL/08-grid-symmetry.md), [Ch. 11](docs/MANUAL/11-canvas-view.md), [Ch. 14](docs/MANUAL/14-analyzer.md) <!-- films: icon 2 --><a href="https://www.youtube.com/playlist?list=PLLKJWRBbI6b0" title="DRAW in detail 2: Drawing"><img src="docs/MANUAL/images/youtube.png" alt="Video" height="14"></a><!-- /films --> |
-| **Your own way** | Workspaces (Deluxe Paint, Grafx2 and Photoshop layouts among them), panels you can dock or float, your own toolbars, keys and themes. Screen capture with annotate tools. [Ch. 12](docs/MANUAL/12-settings.md), [Ch. 22](docs/MANUAL/22-workspaces-capture.md) <!-- films: icon 11 --><a href="https://www.youtube.com/playlist?list=PLHDy5DMRFJAI" title="DRAW in detail 11: Make DRAW yours"><img src="docs/MANUAL/images/youtube.png" alt="Video" height="14"></a><!-- /films --> |
-| **History** | An undo history you can step through, actions you record and play back, and recordings of how a picture was made, as a video too. [Ch. 17](docs/MANUAL/17-history.md) <!-- films: film 09 11.10 11.11 --><a href="https://youtu.be/C8JqdZ_7TWg" title="Undo and the history"><img src="docs/MANUAL/images/youtube.png" alt="Video" height="14"></a> <a href="https://youtu.be/NQjJIHIC2OM" title="Your drawing as code"><img src="docs/MANUAL/images/youtube.png" alt="Video" height="14"></a> <a href="https://youtu.be/OE8hIXghJss" title="Time-lapse of your picture"><img src="docs/MANUAL/images/youtube.png" alt="Video" height="14"></a><!-- /films --> |
+| **Your own way** | Workspaces (Deluxe Paint, Grafx2 and Photoshop layouts among them), panels you can dock or float, your own toolbars and keys. Twelve themes, and the STYLE MAP to color any part yourself. Screen capture with annotate tools. [Ch. 12](docs/MANUAL/12-settings.md), [Ch. 22](docs/MANUAL/22-workspaces-capture.md) <!-- films: icon 11 --><a href="https://www.youtube.com/playlist?list=PLHDy5DMRFJAI" title="DRAW in detail 11: Make DRAW yours"><img src="docs/MANUAL/images/youtube.png" alt="Video" height="14"></a><!-- /films --> |
+| **History** | An undo history you can step through, actions you record and play back, and recordings of how a picture was made, as a video too. Walkthroughs record the whole window, with speech bubbles and zooms. [Ch. 17](docs/MANUAL/17-history.md) <!-- films: film 09 11.10 11.11 --><a href="https://youtu.be/C8JqdZ_7TWg" title="Undo and the history"><img src="docs/MANUAL/images/youtube.png" alt="Video" height="14"></a> <a href="https://youtu.be/NQjJIHIC2OM" title="Your drawing as code"><img src="docs/MANUAL/images/youtube.png" alt="Video" height="14"></a> <a href="https://youtu.be/OE8hIXghJss" title="Time-lapse of your picture"><img src="docs/MANUAL/images/youtube.png" alt="Video" height="14"></a><!-- /films --> |
 | **Music** | It plays tracker modules and MIDI while you draw. [Ch. 13](docs/MANUAL/13-audio.md) <!-- films: film 11.08 --><a href="https://youtu.be/bzyglW9KMn0" title="Music and sounds"><img src="docs/MANUAL/images/youtube.png" alt="Video" height="14"></a><!-- /films --> |
 | **AI, if you want it** | Off by default. It runs an image generator you set up yourself. [Ch. 21](docs/MANUAL/21-ai-generation.md) <!-- films: film 11.15 --><a href="https://youtu.be/YP9safNkHm4" title="AI pictures, only if you want"><img src="docs/MANUAL/images/youtube.png" alt="Video" height="14"></a><!-- /films --> |
-
-![An ANSI drawing in the TEXTMODE workspace](docs/releases/3.0.0/textmode-panel.png)
 
 ## Files
 

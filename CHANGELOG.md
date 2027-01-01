@@ -4,7 +4,13 @@ What changed in each DRAW release, newest first. A walkthrough of a major releas
 screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html) ·
 [1.0.0](docs/VERSION-1.0.0.html). Downloads: [Releases](https://github.com/grymmjack/DRAW/releases).
 
-## Unreleased
+## 3.5.0
+
+Layers that are not pixels, real files for 36 old systems, lessons recorded as videos, new windows everywhere, and
+your own look for all of DRAW.
+
+- **Heads-up**: a project that uses the new kinds of layers (vector, 3D, shader, code, RIP, teletext, UNICODE) needs DRAW 3.5.0.
+  Building DRAW yourself needs QB64-PE 4.8.0 or newer.
 
 - **TEN THEMES** (manual Ch. 12): HIGH-CONTRAST, PAPER, PLUM, CANDY, SYNTHWAVE, WORKBENCH, C64, DOS-BLUE, GRAY-95 and GREEN-SCREEN.
 - **STYLE MAP** (EDIT, or SETTINGS > APPEARANCE; manual Ch. 12): make DRAW's own look yours. DRAW is shown as a large picture: click a part and give it colors, for that part alone, its whole group or everything. OK, CANCEL and DELETE buttons, sliders, checks and lists have colors of their own, the pictures on the buttons have HUE, SATURATION, BRIGHTNESS and CONTRAST of their own, and a part can take the look of another theme or of one you saved. A pipette takes any color you see. Your artwork is never touched, and the themes look as before until you change something.
