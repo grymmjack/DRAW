@@ -29,6 +29,7 @@ values DRAW passes, refresh, saving) are in the [Code Layers](README.md) page.
 - [Presets and keyframes](#presets-and-keyframes)
 - [Finding mistakes](#finding-mistakes)
 - [Tutorial: a star, from scratch](#tutorial-a-star-from-scratch)
+- [The same forms in your own programs](#the-same-forms-in-your-own-programs)
 - [The samples, by what their forms show](#the-samples-by-what-their-forms-show)
 
 ---
@@ -789,6 +790,37 @@ SNOWFLAKE, DAISY, LUCKY, SPINNER) in `ASSETS/PRESETS/CODE-LAYERS/STAR/`.
 - `UI/` - fourteen interface widgets drawn by code, each with a big form.
 - `GAMUT.draw.bas` - every control at once.
 - Add `DRAW-LAYER-FORM` to run your program on its own with its form (`MOIRE`, `GAMUT`: switched on by `$LET STANDALONE = 1`).
+
+---
+
+## The same forms in your own programs
+
+The library behind these forms, UX, also works without DRAW: a QB64-PE program of your own gets
+windows, sliders and buttons from the same HTML and CSS. It is part of
+[QB64_GJ_LIB](https://github.com/grymmjack/QB64_GJ_LIB), free, and the films build such a program,
+PLANET MAKER, from the download to one file to give away.
+
+<!-- films: playlist 14 -->
+**Watch it:** <a href="https://www.youtube.com/playlist?list=PLWoV6m7eQpro" title="DRAW in detail 14: UX for your own programs"><img src="../../docs/MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 14: UX for your own programs](https://www.youtube.com/playlist?list=PLWoV6m7eQpro)
+<!-- /films -->
+
+Get started:
+
+<!-- films: 14.01 14.02 14.03 14.04 -->
+<a href="https://youtu.be/Ado6qkS3_oc" title="Windows for your BASIC program"><img src="../../docs/MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[Windows for your BASIC program](https://youtu.be/Ado6qkS3_oc) · <a href="https://youtu.be/peXmriSdyxw" title="Get it running"><img src="../../docs/MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[Get it running](https://youtu.be/peXmriSdyxw) · <a href="https://youtu.be/iZl4tKycYc8" title="A tour of the samples"><img src="../../docs/MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[A tour of the samples](https://youtu.be/iZl4tKycYc8) · <a href="https://youtu.be/qpeiYUstDs0" title="Your first form"><img src="../../docs/MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[Your first form](https://youtu.be/qpeiYUstDs0)
+<!-- /films -->
+
+Values, buttons and tidy rows:
+
+<!-- films: 14.05 14.06 14.07 14.08 -->
+<a href="https://youtu.be/EphjgKrbkaE" title="Sliders move a planet"><img src="../../docs/MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[Sliders move a planet](https://youtu.be/EphjgKrbkaE) · <a href="https://youtu.be/ZUaYC-g6HPM" title="Buttons do something"><img src="../../docs/MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[Buttons do something](https://youtu.be/ZUaYC-g6HPM) · <a href="https://youtu.be/8OlK0UKI0w0" title="Rows that line up"><img src="../../docs/MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[Rows that line up](https://youtu.be/8OlK0UKI0w0) · <a href="https://youtu.be/1nUv95729C0" title="No code for that"><img src="../../docs/MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[No code for that](https://youtu.be/1nUv95729C0)
+<!-- /films -->
+
+Windows that ask, themes, and one file to give away:
+
+<!-- films: 14.09 14.10 14.11 -->
+<a href="https://youtu.be/GdQq0tFzH9A" title="Ask, and keep the values"><img src="../../docs/MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[Ask, and keep the values](https://youtu.be/GdQq0tFzH9A) · <a href="https://youtu.be/dRqxdyAbvIk" title="A look for your program"><img src="../../docs/MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[A look for your program](https://youtu.be/dRqxdyAbvIk) · <a href="https://youtu.be/Oor0xhriABo" title="Look inside, then give it away"><img src="../../docs/MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[Look inside, then give it away](https://youtu.be/Oor0xhriABo)
+<!-- /films -->
 
 ---
 

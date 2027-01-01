@@ -13,7 +13,7 @@ A page says what it wants between two comments; what stands between them is writ
     <!-- films: 2.03 2.04 -->        these films (01 to 25 are DRAW Basics)
     <!-- /films -->
 
-    playlist 2 1     these playlists: 1 to 12, or all
+    playlist 2 1     these playlists: 1 to 14, or all
     icon 2           only the button of a playlist, inside a line or a table
     film 11.08       only the button of a film
     table 2          every film of a playlist, with the chapters that link to it
