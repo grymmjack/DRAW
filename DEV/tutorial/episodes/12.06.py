@@ -37,5 +37,5 @@ def film(d):
     d.say('Only the large one is left. ==DEFAULT TICK== to 0, and that is gone, too. A middle-click still works.', at=m('shows:DEFAULT TICK'), box=LOW); pull(d, 'shows:DEFAULT TICK', .97, .0, 1.8); d.wait(2)
     d.say('I like it, in fact. A middle-click on each of the two: 100 % again.', at=m('shows:DEFAULT TICK'), box=LOW); d.click(m('shows:DEFAULT TICK', .5), 2); d.wait(1); d.click(m('shows:TICKS', .5), 2); d.wait(1.6)
     d.say('And the default in yellow: FFE632. So you always find the way back.', at=m('color:DEFAULT TICK'), box=LOW); d.paint('DEFAULT TICK', 'FFE632'); d.wait(2)
-    d.say('==OK==. Now a real one: IMAGE > ADJUST, BRIGHTNESS / CONTRAST.', box=LOW, tail=False); ok(d); d.menu('image', 'ADJUST', 'BRIGHTNESS'); d.wait(2)
+    d.say('==OK==. Now a real one: IMAGE > BRIGHTNESS/CONTRAST.', box=LOW, tail=False); ok(d); d.menu('image', 'BRIGHTNESS'); d.wait(2)
     d.say('Orange knob, blue fill, yellow default.', box=(1500, 1100), tail=False); d.wait(3); d.key('Escape'); d.wait(1)
