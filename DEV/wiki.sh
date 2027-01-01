@@ -66,6 +66,11 @@ build_link_rewrites() {
 # Collect link-rewrite args into an array
 mapfile -t LINK_REWRITES < <(build_link_rewrites)
 
+# The video links' pictures (the play button, one for each playlist) are kept in the wiki itself.
+RAW_WIKI="https://raw.githubusercontent.com/wiki/${REPO}/images"
+mkdir -p "$WIKI_DIR/images"
+cp "$DOCS_DIR"/images/youtube.png "$DOCS_DIR"/images/playlist-*.jpg "$WIKI_DIR/images/"
+
 # Rewrite a source .md for GitHub wiki:
 #   - images/foo.png        → raw GitHub URL
 #   - MANUAL/images/foo.png → raw GitHub URL (used in MANUAL.md / Home)
@@ -78,6 +83,7 @@ rewrite_for_wiki() {
     local src="$1"
     local dst="$2"
     sed \
+        -e "s#src=\"\(MANUAL/\)\{0,1\}images/\(youtube\|playlist-[a-z0-9]*\)\.#src=\"${RAW_WIKI}/\2.#g" \
         -e "s|](images/\([^)]*\))|](${RAW_BASE}/\1)|g" \
         -e "s|src=\"images/\([^\"]*\)\"|src=\"${RAW_BASE}/\1\"|g" \
         -e "s|](MANUAL/images/\([^)]*\))|](${RAW_DOCS}/MANUAL/images/\1)|g" \

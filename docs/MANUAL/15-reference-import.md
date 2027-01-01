@@ -1,10 +1,18 @@
 # Ch. 15  🖼️ Reference Image & Import
 
+<!-- films: playlist 2 4 -->
+**Watch it:** <a href="https://www.youtube.com/playlist?list=PLLKJWRBbI6b0" title="DRAW in detail 2: Drawing"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 2: Drawing](https://www.youtube.com/playlist?list=PLLKJWRBbI6b0) · <a href="https://www.youtube.com/playlist?list=PLMPCWAELh23Y" title="DRAW in detail 4: Layers and selections"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 4: Layers and selections](https://www.youtube.com/playlist?list=PLMPCWAELh23Y)
+<!-- /films -->
+
 > **What you'll learn:** How to load a reference image for tracing or study, and how to import oversized images with interactive placement, rotation, and flipping.
 
 ---
 
 ## Reference Image — Tracing Made Easy
+
+<!-- films: 2.17 -->
+<a href="https://youtu.be/B5QBEGCgoNo" title="Trace a photo"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Trace a photo](https://youtu.be/B5QBEGCgoNo)
+<!-- /films -->
 
 > 🎯 **Goal:** Use reference images for tracing and study.
 
@@ -29,6 +37,10 @@ Reference image state is persisted in the `.draw` file along with its opacity, p
 <div class="page-break"></div>
 
 ## Image Import — Oversized Placement & Transform
+
+<!-- films: 4.12 -->
+<a href="https://youtu.be/0Ccc2HHj-3Q" title="Place a picture"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Place a picture](https://youtu.be/0Ccc2HHj-3Q)
+<!-- /films -->
 
 > 🎯 **Goal:** Import and position external images.
 

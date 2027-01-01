@@ -1,5 +1,9 @@
 # Pictures to try colors on
 
+<!-- films: 3.08 3.13 -->
+<a href="https://youtu.be/X6fmng7b2yw" title="Color and light adjustments"><img src="../../docs/MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[Color and light adjustments](https://youtu.be/X6fmng7b2yw) · <a href="https://youtu.be/8hLJFoocaws" title="Turn a photo into pixel art"><img src="../../docs/MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[Turn a photo into pixel art](https://youtu.be/8hLJFoocaws)
+<!-- /films -->
+
 For effects, palettes, dithers and conversions: open one, change it, compare.
 
 - **PHOTOS**: free photographs and screenshots, one of each type: nature, landscape, weather, space, portrait,

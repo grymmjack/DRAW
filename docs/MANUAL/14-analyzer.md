@@ -1,10 +1,18 @@
 # Ch. 14  🔍 Pixel Art Analyzer
 
+<!-- films: playlist 2 -->
+**Watch it:** <a href="https://www.youtube.com/playlist?list=PLLKJWRBbI6b0" title="DRAW in detail 2: Drawing"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 2: Drawing](https://www.youtube.com/playlist?list=PLLKJWRBbI6b0)
+<!-- /films -->
+
 > **What you'll learn:** How DRAW's built-in Pixel Art Analyzer finds eight common pixel-art mistakes, and how to go to each one and fix it.
 
 ---
 
 ## Pixel Art Analyzer — Find & Fix Common Issues
+
+<!-- films: 2.18 -->
+<a href="https://youtu.be/Du7LC3rE7XI" title="Pixel art analyzer"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Pixel art analyzer](https://youtu.be/Du7LC3rE7XI)
+<!-- /films -->
 
 > 🎯 **Goal:** Improve pixel art quality with automated analysis.
 

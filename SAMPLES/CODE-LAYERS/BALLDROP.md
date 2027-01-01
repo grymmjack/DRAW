@@ -1,5 +1,9 @@
 # BALLDROP: a New Year's ball drop you can take apart
 
+<!-- films: 9.10 7.13 -->
+<a href="https://youtu.be/9ahbxpehxTw" title="A New Year's show in one layer"><img src="../../docs/MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[A New Year's show in one layer](https://youtu.be/9ahbxpehxTw) · <a href="https://youtu.be/dXpEjbygjFM" title="Direct the ball drop"><img src="../../docs/MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[Direct the ball drop](https://youtu.be/dXpEjbygjFM)
+<!-- /films -->
+
 ![Drones, message, finale](BALLDROP-PICTURES/show.png)
 
 `BALLDROP.draw.bas` is one QB64-PE program that is two things:

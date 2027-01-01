@@ -1,10 +1,18 @@
 # Ch. 12  ⚙️ UI Customization & Settings
 
+<!-- films: playlist 11 -->
+**Watch it:** <a href="https://www.youtube.com/playlist?list=PLHDy5DMRFJAI" title="DRAW in detail 11: Make DRAW yours"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 11: Make DRAW yours](https://www.youtube.com/playlist?list=PLHDy5DMRFJAI)
+<!-- /films -->
+
 > **What you'll learn:** How to configure DRAW to your taste — the fourteen-tab settings dialog, theming, panel docking, and the various ways `DRAW.cfg` works under the hood.
 
 ---
 
 ## Settings Dialog — All 15 Tabs Explained
+
+<!-- films: 11.01 -->
+<a href="https://youtu.be/plSx0x_wapQ" title="Settings that matter first"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Settings that matter first](https://youtu.be/plSx0x_wapQ)
+<!-- /films -->
 
 > 🎯 **Goal:** Configure DRAW to your preferences.
 
@@ -80,6 +88,10 @@ CLI flags:
 <div class="page-break"></div>
 
 ## Theming — Icons, Colors & Sounds
+
+<!-- films: 11.02 -->
+<a href="https://youtu.be/UROfFEkzvVk" title="Themes and sizes"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Themes and sizes](https://youtu.be/UROfFEkzvVk)
+<!-- /films -->
 
 > 🎯 **Goal:** Customize DRAW's look and feel.
 
@@ -160,6 +172,10 @@ Text stays readable: when a background and its text come too close, DRAW moves t
 
 ## Panel Layout & Docking
 
+<!-- films: 11.03 -->
+<a href="https://youtu.be/MQ4XKkwvIu0" title="Move and dock the panels"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Move and dock the panels](https://youtu.be/MQ4XKkwvIu0)
+<!-- /films -->
+
 > 🎯 **Goal:** Arrange panels for your workflow.
 
 ### Dockable panels
@@ -201,6 +217,10 @@ stacking, tabbing and floating panels](22-workspaces-capture.md#moving-stacking-
 DRAW also supports **auto-hide** while drawing: a panel you draw over hides so it doesn't obscure your work, then returns when you let go of the mouse button.
 
 ### Workspaces
+
+<!-- films: 11.04 -->
+<a href="https://youtu.be/smEzHzlQm_8" title="Workspaces"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Workspaces](https://youtu.be/smEzHzlQm_8)
+<!-- /films -->
 
 A **workspace** is a layout preset that DRAW overlays on your own setup. It can set which panels show, the toolbox, the menus, the bars and extra keys. Leaving it puts everything back, and nothing it changes is saved to `DRAW.cfg`. Switch with **View → Workspace**, **`Ctrl+Shift+W`**, or the `[WS: name]` status badge. Inside a workspace, `F11` shows what it hid. See **[Chapter 22 — Workspaces & Screenshot Annotation](22-workspaces-capture.md)**.
 

@@ -1,10 +1,18 @@
 # Ch. 20  📋 Appendix: Quick Reference
 
+<!-- films: playlist all -->
+**Watch it:** <a href="https://www.youtube.com/playlist?list=PLBg0Wa1dzw5A" title="Claude's own DRAW Video Manual"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Claude's own DRAW Video Manual](https://www.youtube.com/playlist?list=PLBg0Wa1dzw5A)
+<!-- /films -->
+
 > **What you'll learn:** The most-used keys on a few pages, the bundled palettes, and the blend modes.
 
 ---
 
 ## Keyboard shortcuts
+
+<!-- films: 24 11.06 -->
+<a href="https://youtu.be/UrGVeuaHuDw" title="Find any command"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Find any command](https://youtu.be/UrGVeuaHuDw) · <a href="https://youtu.be/HnPlQLuthxY" title="Make the keys your own"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Make the keys your own](https://youtu.be/HnPlQLuthxY)
+<!-- /films -->
 
 The complete list, keyboard and mouse, is [`SHORTCUTS.md`](../../SHORTCUTS.md). To change a key: [Chapter 16](16-shortcuts.md).
 
@@ -204,6 +212,10 @@ The Annotate keys work only in the Annotate workspace. See [Ch. 22 — Workspace
 
 ## The 67 bundled palettes
 
+<!-- films: 18 -->
+<a href="https://youtu.be/R8NolR0gNJ0" title="Choose a palette"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Choose a palette](https://youtu.be/R8NolR0gNJ0)
+<!-- /films -->
+
 They are in [`ASSETS/PALETTES/`](../../ASSETS/PALETTES/):
 
 - **Computers** — Apple ][ and IIGS, Commodore 64, VIC-20 and PET, Commander X16, Amiga Workbench, Atari 8-bit and ST, ZX Spectrum, Amstrad CPC, BBC Micro, MSX, Thomson.
@@ -214,6 +226,10 @@ They are in [`ASSETS/PALETTES/`](../../ASSETS/PALETTES/):
 More come from Lospec: *Palette → Load from Lospec* ([Ch. 3](03-color-palette.md)).
 
 ## The 19 blend modes
+
+<!-- films: 4.03 -->
+<a href="https://youtu.be/oaw9PWwTD78" title="Blend modes, shadow and light"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Blend modes, shadow and light](https://youtu.be/oaw9PWwTD78)
+<!-- /films -->
 
 | Family | Modes |
 | --- | --- |

@@ -18,7 +18,7 @@ Verify the manual sources exist:
 
 Do **not** hardcode a chapter count. The script globs `docs/MANUAL/*.md` and
 sorts by the `NN-` prefix, so chapters can be added or removed without touching
-it (28 on 2026-12-29, the last `28-animation.md`).
+it (29 on 2026-12-31, the last `29-video-manual.md`).
 
 If the cover or the chapter directory is missing, stop and report which. Do
 **not** attempt to regenerate them — that is a separate task.
@@ -110,6 +110,14 @@ rebuild and commit it for unrelated work.
 ---
 
 ## Notes
+
+- **Films:** the links to YouTube (red buttons, Ch. 29, the README's grid) are written by `DEV/video-links.py` from
+  `docs/MANUAL/videos.json`; never by hand. Put `<!-- films: 2.03 -->
+<a href="https://youtu.be/h8uhVtjngIQ" title="Smart shapes"><img src="../../../docs/MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[Smart shapes](https://youtu.be/h8uhVtjngIQ)
+<!-- /films -->` where one belongs, and run it
+  before the PDF (`--check` = is everything up to date). A film made again has a new address: `videos.json` comes from
+  `projects/draw/links.py` in yta-cli. Chapters 23 and 24: put the comment into the SAMPLES page, then `sync-manual.py`,
+  then the script.
 
 - Every chapter heading has an emoji: the system needs Noto Color Emoji or Apple Color Emoji.
 - **Adding a chapter** takes two edits beyond the chapter file: the table of contents in `docs/MANUAL.md` and, if it brings shortcuts, the keyboard summary in `docs/MANUAL/20-appendix.md`. The build script needs no change.

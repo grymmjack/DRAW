@@ -1,5 +1,9 @@
 # Seasonal music
 
+<!-- films: 11.08 -->
+<a href="https://youtu.be/bzyglW9KMn0" title="Music and sounds"><img src="../../../docs/MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[Music and sounds](https://youtu.be/bzyglW9KMn0)
+<!-- /films -->
+
 Music packs, one folder per holiday and year:
 
     ASSETS/MUSIC/SEASONS/<HOLIDAY>/<YEAR>/

@@ -1,10 +1,18 @@
 # Ch. 19  💡 Tips, Tricks & Advanced Techniques
 
+<!-- films: playlist all -->
+**Watch it:** <a href="https://www.youtube.com/playlist?list=PLBg0Wa1dzw5A" title="Claude's own DRAW Video Manual"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Claude's own DRAW Video Manual](https://www.youtube.com/playlist?list=PLBg0Wa1dzw5A)
+<!-- /films -->
+
 > **What you'll learn:** Twelve time-saving tips that experienced DRAW users rely on every day, plus advanced layer techniques for non-destructive workflows.
 
 ---
 
 ## 11 Time-Saving Tips You Need to Know
+
+<!-- films: 25 11.16 -->
+<a href="https://youtu.be/_8AxNu7bP28" title="Ten tips that save time"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Ten tips that save time](https://youtu.be/_8AxNu7bP28) · <a href="https://youtu.be/EikYjd2QImI" title="Where to go from here"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Where to go from here](https://youtu.be/EikYjd2QImI)
+<!-- /films -->
 
 > 🎯 **Goal:** Boost productivity with pro tips.
 
@@ -25,9 +33,17 @@
 
 ## Advanced Layer Techniques
 
+<!-- films: 4.07 -->
+<a href="https://youtu.be/3SdsnRfk9Jg" title="Layers, the fine tricks"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Layers, the fine tricks](https://youtu.be/3SdsnRfk9Jg)
+<!-- /films -->
+
 > 🎯 **Goal:** Push the layer system to its limits.
 
 ### Non-destructive color adjustment workflow
+
+<!-- films: 3.11 -->
+<a href="https://youtu.be/Om-1oJv_o88" title="Live effects, shadow and glow"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Live effects, shadow and glow](https://youtu.be/Om-1oJv_o88)
+<!-- /films -->
 
 Build a stack with the artwork at the bottom, a Multiply layer for shadows above it, a Screen layer for highlights, and a Color-mode layer at the top for the overall colorway. Tweak the upper layers without ever touching the base. A live effect (Effects → LIVE EFFECTS..., [Chapter 26](26-shaders-live-effects.md)) such as HUE SATURATION or GRADIENT MAP on a layer or group does the same without extra layers. When the look is right, optionally merge down — but consider keeping the layers for easy revisions.
 

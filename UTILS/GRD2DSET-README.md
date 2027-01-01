@@ -1,5 +1,9 @@
 # Photoshop and GIMP files to DRAW's Drawer
 
+<!-- films: 5.02 5.04 -->
+<a href="https://youtu.be/_UqAoA5U9_g" title="Your brush drawer"><img src="../docs/MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[Your brush drawer](https://youtu.be/_UqAoA5U9_g) · <a href="https://youtu.be/Ga1c2iNWcko" title="Gradients for painting"><img src="../docs/MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[Gradients for painting](https://youtu.be/Ga1c2iNWcko)
+<!-- /films -->
+
 Two Python scripts that write `.dset` files, the Drawer's sets:
 
 | Script | Reads | Writes |

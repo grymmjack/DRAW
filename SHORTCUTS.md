@@ -1,5 +1,9 @@
 # DRAW — Shortcuts (Keyboard + Mouse)
 
+<!-- films: 24 11.06 -->
+<a href="https://youtu.be/UrGVeuaHuDw" title="Find any command"><img src="docs/MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[Find any command](https://youtu.be/UrGVeuaHuDw) · <a href="https://youtu.be/HnPlQLuthxY" title="Make the keys your own"><img src="docs/MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[Make the keys your own](https://youtu.be/HnPlQLuthxY)
+<!-- /films -->
+
 Every key and mouse action in DRAW. On a picture of a keyboard: the
 [interactive cheatsheet](https://grymmjack.github.io/DRAW/cheatsheet.html). In DRAW, press `?` to find a command and its
 key. To change keys: **Edit → Customize Controls**.

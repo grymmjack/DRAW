@@ -1,5 +1,9 @@
 # Field Guide: Per-Layer Holds and Keyframe Lanes on the X-sheet
 
+<!-- films: 7.02 7.03 7.05 -->
+<a href="https://youtu.be/Qxj3UCrtOus" title="The X-sheet"><img src="MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[The X-sheet](https://youtu.be/Qxj3UCrtOus) · <a href="https://youtu.be/EQtYiRrzOnA" title="One drawing that moves"><img src="MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[One drawing that moves](https://youtu.be/EQtYiRrzOnA) · <a href="https://youtu.be/eArdmZ7Gsp4" title="Record with your tools"><img src="MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[Record with your tools](https://youtu.be/eArdmZ7Gsp4)
+<!-- /films -->
+
 This guide covers four things:
 
 1. **Per-layer holds.** One layer keeps a drawing on screen for several frames while the
