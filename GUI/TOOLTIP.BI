@@ -35,7 +35,8 @@ CONST TOOLTIP_SRC_MENU           = 19 ' a dimmed menu row: why it can't be used 
 ' container width, so a tooltip never overflows; this cap just stops lines from
 ' growing uncomfortably long on wide containers. Most existing one-line tooltips are
 ' shorter than this, so they are unaffected. Tunable.
-CONST TOOLTIP_MAX_CONTENT_CHARS = 90
+CONST TOOLTIP_MAX_CONTENT_CHARS = 90 ' a layer's name / notes, a line of code: as wide as this
+CONST TOOLTIP_TEXT_CHARS = 48        ' every other tip wraps here
 
 TYPE TOOLTIP_OBJ
     ACTIVE        AS INTEGER ' TRUE when a tooltip is currently visible

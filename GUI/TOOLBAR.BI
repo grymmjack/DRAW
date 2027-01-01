@@ -333,3 +333,4 @@ NEXT
 
 ' Per-button icon override from a workspace (ICON.<name>=file.png); 0 = none
 DIM SHARED TB_ICON_OVR(0 TO TB_LAST) AS LONG
+DIM SHARED TB_ICON_OVR_FILE(0 TO TB_LAST) AS STRING

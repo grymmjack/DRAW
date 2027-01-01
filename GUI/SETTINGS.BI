@@ -73,8 +73,15 @@ TYPE SETFR_OBJ
     shown AS INTEGER ' the tab it shows lit
     held  AS INTEGER ' a press that began on it goes on
     away  AS INTEGER ' a press that began on the page goes on
+    gen   AS LONG    ' the theme it was made in (UXD_theme_changed%)
 END TYPE
 DIM SHARED SETFR AS SETFR_OBJ
+
+' The STYLE MAP (opened from APPEARANCE) keeps what it changes by itself: this window takes it over
+TYPE SETLIVE_OBJ
+    due    AS INTEGER ' the window itself is still in the old colors
+END TYPE
+DIM SHARED SETLIVE AS SETLIVE_OBJ
 
 ' Shadow copy of config — edited in dialog, applied on OK/Apply
 DIM SHARED SETTINGS_CFG AS DRAW_CONFIG

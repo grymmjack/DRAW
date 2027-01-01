@@ -22,6 +22,11 @@ wait_for 1.0 "settle"
 key Escape
 dk_park; dk_settle
 
+# --- 0. dividers off: since 2026-12-30 every bar comes with them on ---------------------------------
+st editbar
+if [[ "$S_DIV" == -1 ]]; then tb_open; tb_click tab2; tb_click showdiv; tb_click done; dk_park; dk_settle; st editbar; fi
+[[ "$S_DIV" == 0 ]] && pass "SHOW DIVIDERS off to begin with" || fail "show dividers '$S_DIV' at the start"
+
 # --- 1. the edit bar along the top ---------------------------------------------------------------
 dk_move_expect editbar band-top
 dk_p editbar; W0=$P_W; X0=$P_X; Y0=$P_Y; H0=$P_H

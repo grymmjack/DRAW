@@ -156,7 +156,7 @@ IF BATCH_pending% _ORELSE LEN(BATCH_EXPORT_QB64_PATH$) > 0 _ORELSE ENVIRON$("DRA
 ' A crash in a QA / headless run ends DRAW with a backtrace on stderr instead of the OS
 ' crash box, which stayed over the next run's canvas on the Mac (native/crash_exit.h)
 IF ENVIRON$("DRAW_CRASH_EXIT") = "1" _ORELSE LEN(ENVIRON$("DRAW_HEADLESS")) > 0 THEN gj_crash_exit_install
-IF CFG.SPLASH_ENABLED% AND NOT splashSkip THEN splashImg& = _LOADIMAGE("ASSETS/THEMES/" + _TRIM$(CFG.THEME$) + "/splash.png", 32)
+IF CFG.SPLASH_ENABLED% AND NOT splashSkip THEN splashImg& = _LOADIMAGE(THEME_assets$ + "/splash.png", 32)
 IF splashImg& < -1 THEN
     _LOGINFO "Splash: shown"
     splashBg~& = THEME.SPLASH_BG_COLOR~&
@@ -734,15 +734,15 @@ DO
     WALK_mouse MOUSE.B1% OR _MOUSEBUTTON(1), MOUSE.B2% OR _MOUSEBUTTON(2), MOUSE.B3% OR _MOUSEBUTTON(3) ' (a walkthrough being recorded: TOOLS/WALK)
     IF FONT_PREVIEW_MORE THEN FONT_PREVIEW_MORE = FALSE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE ' (the font lists fill in over a few frames)
     PUX_frame ' the UX buttons of the panels that draw their own list (GUI/PANEL-UX)
-    MPS_frame ' the MyPaint Brush Settings' form (GUI/MYPAINT-SET)
-    LPP_frame ' the Layer Properties form: the mouse, what it draws, its changes to the code layer (GUI/LAYER-PROPS)
-    DSP_frame ' the DRAW STRING panel: the editor's mouse, live render, one undo step per pause (GUI/DRAW-STR-PANEL)
+    THC_go THC_P_MYPSET: MPS_frame: THC_go 0 ' the MyPaint Brush Settings' form (GUI/MYPAINT-SET)
+    THC_go THC_P_LAYERPROPS: LPP_frame: THC_go 0 ' the Layer Properties form: the mouse, what it draws, its changes to the code layer (GUI/LAYER-PROPS)
+    THC_go THC_P_DRAWSTR: DSP_frame: THC_go 0 ' the DRAW STRING panel: the editor's mouse, live render, one undo step per pause (GUI/DRAW-STR-PANEL)
     AB_tick ' AnimBrush: the click step moves on at a release; the brush shows the next cel (TOOLS/ANIM-BRUSH)
     ANIM_LB_view_pop
     PALETTE_OPS_tick
-    SWP_tick ' a selected swatch follows the color panels (live edit)
-    COLORMIXER_tick ' its form, and the color it shows (GUI/COLOR-MIXER)
-    BROWSER_tick ' the Browser's thumbnails load one a frame wherever the pointer is (GUI/BROWSER)
+    THC_go THC_P_SWATCHES: SWP_tick: THC_go 0 ' a selected swatch follows the color panels (live edit)
+    THC_go THC_P_MIXER: COLORMIXER_tick: THC_go 0 ' its form, and the color it shows (GUI/COLOR-MIXER)
+    THC_go THC_P_BROWSER: BROWSER_tick: THC_go 0 ' the Browser's thumbnails load one a frame wherever the pointer is (GUI/BROWSER)
     PALETTE_STRIP_watch_colors ' FG/BG changed elsewhere -> refresh the chip frames
     PERF_stop PERF_MOUSE_INPUT
     PERF_start PERF_KEYBOARD_INPUT
@@ -1175,6 +1175,7 @@ FatalError:
 ' 
 SUB LOOP_start ()
     DIALOG_DEPTH = 0 ' (no dialog is open out here)
+    THC_go 0 ' (nor is a part being drawn)
     $IF MAC THEN
         STATIC lsCursorKept AS LONG ' (asked again until the window is there)
         IF lsCursorKept& = 0 THEN lsCursorKept& = gj_mac_cursor_keep&(_WINDOWHANDLE)

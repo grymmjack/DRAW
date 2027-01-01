@@ -27,6 +27,7 @@ while (( TOP != LAST )); do LAST=$TOP; for i in 1 2 3 4; do scroll_down $CX $CY;
 (( TOP > 300 )) && pass "scrolled to row $TOP" || fail "only row $TOP"
 screenshot "tbed-list-end"
 info "--- commands that come late in the list ---"
+tb_click tab5 # (the I/O bar: the PANELS bar has the panel commands on it already)
 for w in "textmode help: keys" "3d panel (" "fill and stroke panel (" "live effects panel (" "inspect form"; do has "$w"; done
 screenshot "tbed-list-find"
 tb_click tab1; tb_click search; key ctrl+a; type_text "seasonal"; wait_for 0.5 "typed"; dk_settle; screenshot "tbed-list-toolbox"

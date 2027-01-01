@@ -107,9 +107,15 @@ if lm_open; then
     lm_menu && fail "a pick left the menu open" || pass "a pick closes the menu"
     [[ "$(grep -c "^ANIMXSLN $CUR " "$LM_DUMP")" == 1 ]] && pass "the last value ($LAST) has a lane" || fail "no lane after the last row"
     grep -q '^LPPK V200 2 ' "$LM_DUMP" || info "V200's diamond is out of view: $(grep '^LPPK' "$LM_DUMP" | tail -1)"
+    snap_region 0 $(( H - 11 )) 68 10 "colors-before"; C0=$SNAP_RESULT # (no menu open: its row would be named there)
     if lm_open; then
         [[ ${#V[@]} == 99 && " ${V[*]} " != *" $LAST "* ]] && pass "... it is V200's: gone from the menu, 99 left" || fail "menu after it: ${#V[@]} rows"
-        key Escape
+        # a row that lies over the color strip: picked, and the color under it is not
+        for i in $(seq 1 20); do scroll_down $XM $(( H / 2 )); done; wait_for 0.4 "the wheel to the end"; lm_menu; Y7=$(lm_last)
+        click $XM $(( Y7 - 4 )); wait_for 0.8 "a row over the color strip"; dk_settle
+        [[ "$(grep -c "^ANIMXSLN $CUR " "$LM_DUMP")" == 2 ]] && pass "a row over the color strip is picked" || fail "no second lane from y $(( Y7 - 4 ))"
+        snap_region 0 $(( H - 11 )) 68 10 "colors-after"
+        assert_regions_same "$C0" "$SNAP_RESULT" "... and the drawing color stays"
     fi
 fi
 assert_no_crash

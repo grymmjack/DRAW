@@ -23,6 +23,8 @@ QA helpers: `QA/box-lib.sh`, `file-window-lib.sh`, `art-window-lib.sh`, `canvas-
 
 ## `GUI/UX-WINDOW`: start here for a new window with text fields
 
+- **Set `UXW.part` (`THC_P_*`) before `UXW_open`**: the window is drawn in that part's colors (STYLE MAP, `draw-theme-edit.md`);
+  left at 0 it is found by the title (`THC_window_part%`), else OTHER WINDOWS.
 - `UXW_open` / `UXW_input` / `UXW_show` / `UXW_close`, `UXW_css$`, `UXW_foot$` (what is wrong, `{ERR}`,
   while OK waits; else the hint under the mouse). The first user was EDIT SAUCE, `GUI/TEXTMODE-SAUCE`.
 - **Enter** in a text field takes the value (a sum becomes its number) and drops the caret. It is OK
@@ -93,8 +95,10 @@ Place, size and pane widths (`BROWSER_PLACES_W` / `_PREVIEW_W` / `_PREVIEW_H`, 0
 ## `GUI/COLOR-WINDOW`
 
 `CLW_run%`, behind `DRAW_pick_color&`: square, hue, RGB + HSL / HSV, LEVELS, HEX, PICK, the palette with USE
-THE NEAREST, last used, FG TO BG. The COLOR MIXER panel (`GUI/COLOR-MIXER`) is the same parts on a `CLW` of
+THE NEAREST, MY COLORS, last used, FG TO BG. The COLOR MIXER panel (`GUI/COLOR-MIXER`) is the same parts on a `CLW` of
 its own: **every `CLW_` call for it stands between `COLORMIXER_in` and `COLORMIXER_out`.**
+MY COLORS and LAST USED are `MYC_` (same file; `CFG.MY_COLORS`, `CFG.LAST_COLORS`): one set for all of DRAW,
+never changed by a theme. A color that was used goes through `MYC_used`. Test `color-my-colors.sh`.
 
 ## `GUI/ART-WINDOW`
 

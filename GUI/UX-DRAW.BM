@@ -104,7 +104,7 @@ FUNCTION UXD_font_file$ (file$, weight AS INTEGER, italic AS INTEGER)
         END IF
         IF _FILEEXISTS(cand) THEN UXD_font_file$ = cand: EXIT FUNCTION
         cand = UXD_file_name$(cand)
-        IF _FILEEXISTS("ASSETS/THEMES/" + _TRIM$(CFG.THEME$) + "/FONTS/" + cand) _ORELSE _FILEEXISTS("ASSETS/FONTS/" + cand) THEN
+        IF _FILEEXISTS(THEME_assets$ + "/FONTS/" + cand) _ORELSE _FILEEXISTS("ASSETS/FONTS/" + cand) THEN
             UXD_font_file$ = THEME_font_path$(cand): EXIT FUNCTION
         END IF
     NEXT i
@@ -127,10 +127,15 @@ FUNCTION UX_host_image& (src$)
     IF LCASE$(LEFT$(src$, 6)) <> "theme:" THEN EXIT FUNCTION
     nm = MID$(src$, 7)
     IF LEN(nm) = 0 _ORELSE INSTR(nm, "..") > 0 THEN EXIT FUNCTION
-    p = "ASSETS/THEMES/" + _TRIM$(CFG.THEME$) + "/IMAGES/" + nm
+    p = THEME_assets$ + "/IMAGES/" + nm
     IF _FILEEXISTS(p) = 0 THEN p = "ASSETS/THEMES/DEFAULT/IMAGES/" + nm
     IF _FILEEXISTS(p) = 0 THEN EXIT FUNCTION
     img = _LOADIMAGE(p, 32)
+    IF nm = "TOOLBOX/picker.png" THEN
+        THC_dress img, THC_P_TOOLBOX ' (the STYLE MAP's pipettes: a window's own pictures are not tinted)
+    ELSEIF THC.part > 0 _ANDALSO THC.part <= THC_PARTS THEN
+        THC_dress img, THC.part ' (the STYLE MAP's sliders for pictures)
+    END IF
     IF img < -1 THEN UX_host_image& = img
 END FUNCTION
 
@@ -421,6 +426,8 @@ FUNCTION UXD_theme_var$ (k$, found AS INTEGER)
     DIM c AS _UNSIGNED LONG, v AS STRING, h AS INTEGER, oldFont AS LONG
     found = -1
     SELECT CASE k$
+        CASE "shade-light": c = _RGBA32(255, 255, 255, THC.shade * 2.55) ' (BUTTON SHADE: over every button, light at the top, dark at the foot)
+        CASE "shade-dark": c = _RGBA32(0, 0, 0, THC.shade * 2.55)
         CASE "bg": c = THEME.PANEL_bg~&
         CASE "fg": c = THEME.PANEL_label_fg~&
         CASE "dim": c = THEME.PANEL_hint_fg~&
@@ -433,6 +440,17 @@ FUNCTION UXD_theme_var$ (k$, found AS INTEGER)
         CASE "accent-fg": c = UXD_on_accent~&
         CASE "danger": c = THEME.PANEL_warning_fg~&
         CASE "selection": c = THEME.PANEL_field_sel_bg~&
+        ' (what only the STYLE MAP can give a color of its own: without one the form's CSS follows another)
+        CASE "button-fg": c = THC_own_ctl~&(19): found = (c <> 0)
+        CASE "pressed": c = THC_own_ctl~&(20): found = (c <> 0)
+        CASE "pressed-fg": c = THC_own_ctl~&(20): found = (c <> 0): IF found THEN c = THC_on~&(THEME.PANEL_label_fg~&, c)
+        CASE "slider": c = THC_own_ctl~&(31): found = (c <> 0)
+        CASE "check": c = THC_own_ctl~&(32): found = (c <> 0)
+        CASE "check-fg": c = THC_own_ctl~&(32): found = (c <> 0): IF found THEN c = THC_on~&(THEME.PANEL_field_bg~&, c)
+        CASE "field-fg": c = THC_own_ctl~&(37): found = (c <> 0)
+        CASE "list-sel": c = THC_own_ctl~&(38): found = (c <> 0)
+        CASE "list-sel-fg": c = THC_own_ctl~&(38): found = (c <> 0): IF found THEN c = THC_on~&(THEME.PANEL_label_fg~&, c)
+        CASE "notice": c = THC_own_ctl~&(40): IF c = 0 THEN c = THC_on~&(&HFFFFB060~&, THEME.DIALOG_bg~&) ' (amber: a word of warning)
         CASE "font": v = "DRAW"
         CASE "font-size", "row-height"
             oldFont = _FONT
@@ -482,9 +500,9 @@ END FUNCTION
 ''
 ' The theme as a short signature: when it changes the answers are stale.
 FUNCTION UXD_theme_sig$ ()
-    UXD_theme_sig$ = _TRIM$(CFG.THEME$) + ":" + UX_css_color$(THEME.PANEL_bg~&) + UX_css_color$(THEME.PANEL_label_fg~&) + _
-                     UX_css_color$(THEME.PANEL_field_bg~&) + UX_css_color$(THEME.PANEL_slider_fill~&) + _
-                     UX_css_color$(THEME.PANEL_button_bg~&) + STR$(MENU_BAR.fontHandle&)
+    UXD_theme_sig$ = _TRIM$(CFG.THEME$) + ":" + STR$(THC.gen) + STR$(MENU_BAR.fontHandle&) ' (not THEME's colors: they are those of the part being drawn)
+    IF THEMEED.active THEN UXD_theme_sig$ = _TRIM$(CFG.THEME$) + ":" + UX_css_color$(THEME.PANEL_bg~&) + UX_css_color$(THEME.PANEL_label_fg~&) + UX_css_color$(THEME.PANEL_field_bg~&) + _
+                     UX_css_color$(THEME.PANEL_slider_fill~&) + UX_css_color$(THEME.PANEL_button_bg~&) + STR$(THC.gen) + STR$(MENU_BAR.fontHandle&)
 END FUNCTION
 
 ''
@@ -525,15 +543,28 @@ END FUNCTION
 ' Form f at w x h: sized, updated and drawn into its image. TRUE when its pixels changed
 ' (the owner redraws its panel). Cheap when nothing changed.
 FUNCTION UXD_update% (f AS LONG, w AS INTEGER, h AS INTEGER)
-    DIM keep AS LONG
+    DIM keep AS LONG, was AS INTEGER
     IF f <= 0 _ORELSE w < 1 _ORELSE h < 1 THEN EXIT FUNCTION
-    keep = UX_CUR
+    keep = UX_CUR: was = THC.part
+    IF UXD_FPF(f AND 255) = f THEN was = THC_part%(UXD_FPP(f AND 255))
     UX_use f
     IF UX_alive% THEN
         UX_size w, h
         UXD_update% = UX_draw%
     END IF
     UX_use keep
+    THC_go was
+END FUNCTION
+
+'''
+' UX_load_string% for a form that is on part p (THC_P_*): in that part's colors, now and whenever UXD_update% draws it.
+FUNCTION UXD_load% (p AS INTEGER, html AS STRING)
+    DIM was AS INTEGER, f AS LONG
+    was = THC_part%(p)
+    f = UX_load_string%(html)
+    THC_go was
+    IF f > 0 THEN UXD_FPF(f AND 255) = f: UXD_FPP(f AND 255) = p
+    UXD_load% = f
 END FUNCTION
 
 ''
@@ -581,4 +612,13 @@ FUNCTION UXD_key% (f AS LONG, k AS LONG)
     UX_use f
     UXD_key% = UX_key%(k)
     UX_use keep
+END FUNCTION
+
+''
+' UX_draw% of the form in use, which is on part p.
+FUNCTION UXD_draw% (p AS INTEGER)
+    DIM was AS INTEGER
+    was = THC_part%(p)
+    UXD_draw% = UX_draw%
+    THC_go was
 END FUNCTION

@@ -57,7 +57,8 @@ Click the FG or BG swatch in the status bar to pick a color of the palette (*the
 
 The **Color Mixer panel** (`View → Panels → Color Mixer`) is *the color window* below as a panel. It stays open while you draw, floating or docked, and what you pick in it is the foreground color at once.
 
-- It has the square and hue bar, WAS and NOW, the sliders, LEVELS, HEX, COPY, PICK, USE THE NEAREST, LAST USED and FG TO BG. **MORE** folds everything under WAS and NOW away.
+- It has the square and hue bar, WAS and NOW, the sliders, LEVELS, HEX, COPY, PICK, USE THE NEAREST, MY COLORS, LAST USED and FG TO BG. **MORE** folds everything under WAS and NOW away.
+- **MY COLORS**: a click takes the color as the foreground, a right-click saves yours there (*MY COLORS*, below).
 - **LAST USED** and **FG TO BG**: a click takes the color as the foreground, a right-click as the background.
 - Click a box and type: the old text is replaced. `Enter` leaves the box, `Esc` leaves it and brings the color back.
 
@@ -69,9 +70,10 @@ Wherever DRAW asks for one color (the FG and BG swatches, a palette color, the g
 - **Sliders:** R, G and B, then H, S and L, or H, S and V: the button above them switches. The wheel moves one step. The boxes take a number or a sum, such as `255/3`.
 - **LEVELS:** how many steps red, green and blue each have. 4 gives the 64 colors of the EGA, 6 the web's 216.
 - **HEX:** type 3 or 6 signs, or paste with `Ctrl+V`. COPY copies it. **PICK** takes any color you click in DRAW's window.
-- **PALETTE:** the colors of your palette. **USE THE NEAREST** goes to the closest one. **LAST USED** and **FG TO BG** are below it.
+- **PALETTE:** the colors of your palette. **USE THE NEAREST** goes to the closest one. **MY COLORS**, **LAST USED** and **FG TO BG** are below it.
+- **MY COLORS:** 16 places for colors you want to keep, grays until you use them. Press **SAVE** and click a place, or right-click the place: the color you have now goes there and stays, with every theme and after you quit DRAW. A click takes it back out. **LAST USED** is remembered after you quit, too.
 
-Right-click the window for its **Scale** (Auto or 1× to 8×, shared with the Color Mixer).
+Right-click the window anywhere else for its **Scale** (Auto or 1× to 8×, shared with the Color Mixer).
 
 A double-click on any of the small colors takes it and closes the window. `Enter` is USE IT (in a box it first takes what you typed), `Esc` leaves the color as it was.
 

@@ -6,9 +6,22 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 ## Unreleased
 
+- **TEN THEMES** (manual Ch. 12): HIGH-CONTRAST, PAPER, PLUM, CANDY, SYNTHWAVE, WORKBENCH, C64, DOS-BLUE, GRAY-95 and GREEN-SCREEN.
+- **STYLE MAP** (EDIT, or SETTINGS > APPEARANCE; manual Ch. 12): make DRAW's own look yours. DRAW is shown as a large picture: click a part and give it colors, for that part alone, its whole group or everything. OK, CANCEL and DELETE buttons, sliders, checks and lists have colors of their own, the pictures on the buttons have HUE, SATURATION, BRIGHTNESS and CONTRAST of their own, and a part can take the look of another theme or of one you saved. A pipette takes any color you see. Your artwork is never touched, and the themes look as before until you change something.
+- **STATUS BAR** (manual Ch. 1): each thing has its own place, in words. Click ZOOM, SIZE, GRID, OPACITY or the brush for a list. A narrow window gets the short words.
+- **TOOLTIPS**: the name first, its key as a key cap, then the text, which wraps. Keys named in the text are caps too.
+- **HELP CARD** over the palette strip: every line in full, in the theme's colors.
+- **EDIT PATTERN**'s part of the menu bar has real buttons: DONE stands out, TILE has a box.
+- **ABOUT**: GITHUB, CREDITS, COPY VERSION (for a bug report) and OK.
+- **MENUS** (manual Ch. 1): the keys stand in one straight column in a quieter color, rows that are gray can be read, and the open menu's name is lit in the accent color. The menu bar's menus and the right-click menus look the same.
+- **ADVANCED COLOR PICKER** (manual Ch. 3): each row's name stands beside it, so the part under the wheel is about half as tall. It has a real QUANTIZE slider, MY COLORS and LAST USED, the same ones as the color window.
+- **MY COLORS** in the color window and the Color Mixer (manual Ch. 3): 16 places of your own. SAVE and a click, or a right-click, keeps the color there. They and LAST USED are still there after you quit.
+- **Crisper icons at 1.5X, 2.5X and the other in-between sizes** (manual Ch. 12): SETTINGS > PANELS > IN-BETWEEN SIZES has SHARP, the new default, SMOOTH, the look until now, and EXACT PIXELS.
 - **Three keys for text** (manual Ch. 7): `T` takes the font in the Text bar, `Shift+T` the tiny one, `Ctrl+T` your own font file (a middle-click on the Text button loads it). They all did the same. Your own font files stay in the list after a restart, so a document that uses one looks right.
 - **Larger pictures in CUSTOMIZE TOOLBARS** (manual Ch. 22): PICTURES 1X to 8X, for a large screen or tired eyes.
 - **SIMULATED VIEW** in CUSTOMIZE TOOLBARS: the lists show just the pictures; tick it to see each button as it looks on the screen now, framed when it is on and dim when it cannot be used.
+- Fixed: in THEDRAW FONTS a middle-click on SPACING or SCALE gives 0 and 100 % again, not the lowest value.
+- Fixed: CUSTOMIZE TOOLBARS lay a few pixels over a Browser docked along the bottom; a row of a menu as tall as the screen that lay over the color strip also picked the color under it.
 - **The retouch tools are in the toolbox** of every drawing workspace, two rows at the bottom.
 - **New button sets for the bars**: the PANELS bar has LAYER PROPERTIES and its pages, Slices and TEXTMODE, the I/O bar EXPORT and the canvas recording, the advanced bar Hide Selection, CRT, color cycling and full screen. Dividers are wider and have a line. The Default workspace shows the PANELS and I/O bars in a row on top. A workspace you saved keeps its own buttons.
 - **Every command has a picture** for the toolbox and the bars (CUSTOMIZE TOOLBARS): about 390 new ones, for the panels, TEXTMODE, vector, 3D, RIP, teletext, shader and code layers, live effects, slices, guides and walkthroughs.

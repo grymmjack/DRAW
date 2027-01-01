@@ -42,12 +42,14 @@ END SUB
 SUB SETTINGS_show_dialog ()
     DIM savedTab         AS INTEGER : savedTab% = SETTINGS_TAB_GENERAL
     IF SETTINGS_JUMP_TAB > 0 THEN savedTab% = SETTINGS_JUMP_TAB - 1: SETTINGS_JUMP_TAB = 0
+    DIM partWas          AS INTEGER
     DIM dlgW             AS INTEGER, dlgH AS INTEGER ' capped to fit the window (declared before the reopen label)
     ' Live-resize tracking while the modal is open — mirrors the main loop's deferred snap
     ' (DRAW.BAS). Declared before the reopen label so the state survives a re-layout.
     DIM stResizePending  AS INTEGER, stResizeSettle AS INTEGER
     DIM stResizePendingW AS LONG, stResizePendingH AS LONG
     BROWSER_suspend_for_modal
+    SETLIVE.due = FALSE
 
     SETTINGS_show_reopen:
     ' --- Init DIALOG_CTX infrastructure ---
@@ -59,7 +61,9 @@ SUB SETTINGS_show_dialog ()
     IF dlgH > SCRN.h& - 8 THEN dlgH = SCRN.h& - 8
     IF dlgW < 200 THEN dlgW = 200          ' floors (window min guarantees at least this)
     IF dlgH < 160 THEN dlgH = 160
+    partWas = THC_part%(THC_P_SETTINGS)
     DIALOG_init SETTINGS.ctx, dlgW, dlgH
+    SETTINGS.ctx.partWas = partWas
 
     ' --- Layout calculations (use the capped size, not the fixed constants) ---
     SETTINGS.contentX  = SETTINGS_TAB_W + 1
@@ -148,6 +152,7 @@ SUB SETTINGS_show_dialog ()
         SETTINGS_handle_keyboard
         SETFR_input
         SETTINGS_handle_content_input
+        SETTINGS_live
 
         ' ---- Idle detection ----
         IF SETTINGS.ctx.mx <> stPrevMX OR SETTINGS.ctx.my <> stPrevMY THEN stFrameIdle = 0
@@ -195,9 +200,8 @@ SUB SETTINGS_show_dialog ()
     SETTINGS_VARS_OVL = 0
 
     ' --- Apply if OK ---
-    IF SETTINGS.ctx.result THEN
-        SETTINGS_apply_shadow
-    END IF
+    IF SETTINGS.ctx.result THEN SETTINGS_apply_shadow
+    THC_icons_fresh
 
     DIALOG_cleanup SETTINGS.ctx
 
@@ -625,7 +629,43 @@ SUB SETFR_click (tg AS STRING)
             was = CFG
             CONFIG_set_defaults
             SETTINGS_CFG = CFG: CFG = was
+            SETTINGS_CFG.THEME_LOOKS = was.THEME_LOOKS ' (MY LOOKS are work, not a setting)
     END SELECT
+END SUB
+
+''
+' The window in the colors the STYLE MAP left DRAW in (its form is made again, not in the middle
+' of reading its own events).
+SUB SETTINGS_live ()
+    DIM d AS LONG
+    IF SETLIVE.due = 0 THEN EXIT SUB
+    SETLIVE.due = FALSE
+    d = _DEST: CVW_backdrop SETTINGS.ctx: _DEST d
+    SETUX_close: SETFR_open
+    SETTINGS.needsRedraw = TRUE
+END SUB
+
+''
+' The STYLE MAP over this window, on the theme its list shows. What it keeps is kept at once.
+SUB SETTINGS_style_map ()
+    DIM keep AS LONG, thm AS STRING, r AS INTEGER
+    keep = UX_CUR: thm = CFG.THEME
+    SETTINGS_live_to SETTINGS_CFG.THEME, CFG.THEME_COLORS
+    r = SMAP_run%(0)
+    IF r = 0 THEN SETTINGS_live_to thm, CFG.THEME_COLORS ELSE SETTINGS_CFG.THEME = CFG.THEME
+    SETTINGS_CFG.THEME_COLORS = CFG.THEME_COLORS: SETTINGS_CFG.THEME_LOOKS = CFG.THEME_LOOKS
+    SETLIVE.due = TRUE
+    IF keep > 0 THEN UX_use keep
+END SUB
+
+''
+' The theme and its colors on DRAW now.
+SUB SETTINGS_live_to (thm AS STRING, cols AS STRING)
+    DIM other AS INTEGER
+    IF thm = CFG.THEME _ANDALSO cols = CFG.THEME_COLORS THEN EXIT SUB
+    other = (thm <> CFG.THEME)
+    CFG.THEME = thm: CFG.THEME_COLORS = cols
+    IF other THEN THEME_reload_all ELSE THC_use THC_entry$(cols, thm)
 END SUB
 
 SUB SETFR_draw ()

@@ -1,0 +1,951 @@
+''
+' DRAW - GUI/STYLE-MAP.BM
+' =============================================================================
+' The STYLE MAP's window. See GUI/STYLE-MAP.BI.
+'
+$INCLUDEONCE
+
+' =============================================================================
+' What is styled now
+' =============================================================================
+
+''
+' The scope the controls at the right write to (THC_SET's second number).
+FUNCTION SMAP_scope% ()
+    IF SMAP.lev = 0 THEN SMAP_scope% = THC_GROUPS + SMAP.part
+    IF SMAP.lev = 1 THEN SMAP_scope% = THC_part_group%(SMAP.part)
+END FUNCTION
+
+' ... and as THC_shown~& wants it.
+FUNCTION SMAP_who% ()
+    IF SMAP.lev = 0 THEN SMAP_who% = SMAP.part
+    IF SMAP.lev = 1 THEN SMAP_who% = -THC_part_group%(SMAP.part)
+END FUNCTION
+
+FUNCTION SMAP_name$ ()
+    SELECT CASE SMAP.lev
+        CASE 0: SMAP_name$ = THC_part_name$(SMAP.part)
+        CASE 1: SMAP_name$ = "ALL " + THC_group_name$(THC_part_group%(SMAP.part))
+        CASE ELSE: SMAP_name$ = "EVERYTHING"
+    END SELECT
+END FUNCTION
+
+''
+' Has slot i a meaning for what is styled now? (a surface only where it is drawn)
+FUNCTION SMAP_has% (i AS INTEGER)
+    DIM g AS INTEGER, l AS STRING
+    g = THC_part_group%(SMAP.part)
+    IF SMAP.lev < 2 _ANDALSO g = 4 THEN SMAP_has% = (i = 1): EXIT FUNCTION
+    IF i < 9 _ORELSE i > 18 _ORELSE SMAP.lev = 2 THEN SMAP_has% = TRUE: EXIT FUNCTION
+    IF i - 8 = THC_ground%(SMAP_who%) THEN EXIT FUNCTION ' (that one is its BACKGROUND)
+    SELECT CASE g
+        CASE 2: IF SMAP.lev = 1 THEN l = ",9,17,"
+        CASE 3: l = ",14,": IF SMAP.lev = 1 _ORELSE SMAP.part = THC_P_LAYERS THEN l = ",14,15,"
+        CASE 5: l = _IIF(SMAP.lev = 1, ",11,18,", _IIF(SMAP.part = THC_P_MENUS, ",11,", ""))
+        CASE 6: l = ",14,"
+    END SELECT
+    SMAP_has% = (INSTR(l, "," + _TOSTR$(i) + ",") > 0)
+END FUNCTION
+
+''
+' Whose color slot i shows now.
+FUNCTION SMAP_whose$ (i AS INTEGER)
+    DIM k AS INTEGER, sc AS INTEGER, m AS INTEGER, g AS INTEGER, j AS INTEGER
+    IF THC_SET(i, SMAP_scope%) THEN SMAP_whose$ = "OWN COLOR": EXIT FUNCTION
+    m = THC_follows%(i): g = THC_ground%(SMAP_who%)
+    FOR k = SMAP.lev TO 2
+        sc = _IIF(k = 0, THC_GROUPS + SMAP.part, _IIF(k = 1, THC_part_group%(SMAP.part), 0))
+        j = 0
+        IF THC_SET(i, sc) THEN j = i ELSE IF m THEN IF THC_SET(m, sc) THEN j = m
+        IF j = 0 _ANDALSO i = 1 _ANDALSO g > 0 _ANDALSO sc = 0 THEN IF THC_SET(8 + g, 0) THEN j = 8 + g
+        IF j THEN
+            IF k = SMAP.lev THEN SMAP_whose$ = "AS " + THC_name$(j) ELSE SMAP_whose$ = "AS " + _IIF(k = 1, "ALL " + THC_group_name$(THC_part_group%(SMAP.part)), "EVERYTHING")
+            EXIT FUNCTION
+        END IF
+        IF k < 2 THEN IF LEN(THC_LOOK(sc)) THEN SMAP_whose$ = THC_LOOK(sc) + "'S": EXIT FUNCTION
+    NEXT k
+    SMAP_whose$ = "THE THEME'S"
+END FUNCTION
+
+' =============================================================================
+' Changes
+' =============================================================================
+
+''
+' The theme and its colors, on DRAW at once.
+SUB SMAP_to (thm AS STRING, cols AS STRING)
+    SETTINGS_live_to thm, cols
+    SMAP.ovlKey = "": SMAP.smpKey = "": SMAP.late = TRUE
+END SUB
+
+' What UNDO goes back to: one step per control and stretch of moving it.
+SUB SMAP_step (k AS STRING)
+    DIM i AS INTEGER
+    IF k <> SMAP.undoK _ORELSE ABS(TIMER(.001) - SMAP.undoT) > 1.5 _ORELSE LEN(k) = 0 THEN
+        IF SMAP.undoN = SMAP_UNDO_MAX THEN
+            FOR i = 2 TO SMAP_UNDO_MAX: SMAP_UNDO(i - 1) = SMAP_UNDO(i): NEXT i
+            SMAP.undoN = SMAP.undoN - 1
+        END IF
+        SMAP.undoN = SMAP.undoN + 1
+        SMAP_UNDO(SMAP.undoN) = CFG.THEME + CHR$(0) + CFG.THEME_COLORS + CHR$(0) + CFG.THEME_LOOKS
+    END IF
+    SMAP.undoK = k: SMAP.undoT = TIMER(.001)
+END SUB
+
+SUB SMAP_undo_one ()
+    DIM s AS STRING, p AS LONG, q AS LONG
+    IF SMAP.undoN = 0 THEN SMAP.say = "NOTHING TO UNDO": EXIT SUB
+    s = SMAP_UNDO(SMAP.undoN): SMAP.undoN = SMAP.undoN - 1: SMAP.undoK = ""
+    p = INSTR(s, CHR$(0)): q = INSTR(p + 1, s, CHR$(0))
+    CFG.THEME_LOOKS = MID$(s, q + 1): SMAP.looks = ""
+    SMAP_to LEFT$(s, p - 1), MID$(s, p + 1, q - p - 1)
+    SMAP.say = "ONE STEP BACK"
+END SUB
+
+''
+' The whole line of the theme that is on: spec.
+SUB SMAP_use (spec AS STRING, k AS STRING)
+    IF spec = THC_entry$(CFG.THEME_COLORS, CFG.THEME) THEN EXIT SUB
+    SMAP_step k
+    SMAP_to CFG.THEME, THC_entry_put$(CFG.THEME_COLORS, CFG.THEME, spec)
+END SUB
+
+''
+' One value of what is styled now ("" = let go).
+SUB SMAP_put (k AS STRING, v AS STRING)
+    SMAP_use THC_put$(THC_entry$(CFG.THEME_COLORS, CFG.THEME), THC_scope_key$(SMAP_scope%) + k, v), SMAP_name$ + k
+END SUB
+
+SUB SMAP_put_color (i AS INTEGER, c AS _UNSIGNED LONG)
+    SMAP_put THC_cfg_name$(i), THC_hex$(c)
+END SUB
+
+''
+' What a line has for scope sc, without its name in front ("ACCENT=FF8800,HUE=20").
+FUNCTION SMAP_part_of$ (spec AS STRING, sc AS INTEGER)
+    DIM p AS LONG, e AS LONG, it AS STRING, r AS STRING, k AS STRING
+    k = THC_scope_key$(sc): p = 1
+    DO
+        e = INSTR(p, spec + ",", ","): IF e = 0 _ORELSE p > LEN(spec) THEN EXIT DO
+        it = MID$(spec, p, e - p): p = e + 1
+        IF LEN(k) = 0 THEN
+            IF INSTR(it, ".") = 0 THEN r = r + _IIF(LEN(r), ",", "") + it
+        ELSEIF LEFT$(it, LEN(k)) = k THEN
+            r = r + _IIF(LEN(r), ",", "") + MID$(it, LEN(k) + 1)
+        END IF
+    LOOP
+    SMAP_part_of$ = r
+END FUNCTION
+
+''
+' ... the line with that scope's values replaced by those in s.
+FUNCTION SMAP_with$ (spec AS STRING, sc AS INTEGER, s AS STRING)
+    DIM p AS LONG, e AS LONG, it AS STRING, r AS STRING, k AS STRING, out1 AS INTEGER
+    k = THC_scope_key$(sc): p = 1
+    DO
+        e = INSTR(p, spec + ",", ","): IF e = 0 _ORELSE p > LEN(spec) THEN EXIT DO
+        it = MID$(spec, p, e - p): p = e + 1
+        IF LEN(k) THEN out1 = (LEFT$(it, LEN(k)) = k) ELSE out1 = (INSTR(it, ".") = 0)
+        IF out1 = 0 THEN r = r + _IIF(LEN(r), ",", "") + it
+    LOOP
+    p = 1
+    DO
+        e = INSTR(p, s + ",", ","): IF e = 0 _ORELSE p > LEN(s) THEN EXIT DO
+        it = MID$(s, p, e - p): p = e + 1
+        IF LEN(it) _ANDALSO (sc > 0 _ORELSE LEFT$(it, 5) <> "LOOK=") THEN r = r + _IIF(LEN(r), ",", "") + k + it
+    LOOP
+    SMAP_with$ = r
+END FUNCTION
+
+''
+' What the part (or group) looks like by its own values and its group's, for COPY LOOK and MY LOOKS.
+FUNCTION SMAP_look_now$ ()
+    DIM spec AS STRING, r AS STRING, s AS STRING, p AS LONG, e AS LONG, it AS STRING
+    spec = THC_entry$(CFG.THEME_COLORS, CFG.THEME)
+    r = SMAP_part_of$(spec, SMAP_scope%)
+    IF SMAP.lev = 0 _ANDALSO LEN(THC_get$(r, "LOOK")) = 0 THEN
+        s = r: r = SMAP_part_of$(spec, THC_part_group%(SMAP.part)): p = 1
+        DO
+            e = INSTR(p, s + ",", ","): IF e = 0 _ORELSE p > LEN(s) THEN EXIT DO
+            it = MID$(s, p, e - p): p = e + 1
+            IF INSTR(it, "=") THEN r = THC_put$(r, LEFT$(it, INSTR(it, "=") - 1), MID$(it, INSTR(it, "=") + 1))
+        LOOP
+    END IF
+    SMAP_look_now$ = r
+END FUNCTION
+
+''
+' MY LOOKS (CFG.THEME_LOOKS, "NAME:ACCENT=..|NAME:.."): the i-th's name and values.
+FUNCTION SMAP_mine% (i AS INTEGER, nm AS STRING, v AS STRING)
+    DIM it AS STRING
+    it = EXPL_item$(CFG.THEME_LOOKS, i): nm = "": v = ""
+    IF INSTR(it, ":") = 0 THEN EXIT FUNCTION
+    nm = LEFT$(it, INSTR(it, ":") - 1): v = MID$(it, INSTR(it, ":") + 1): SMAP_mine% = TRUE
+END FUNCTION
+
+SUB SMAP_save_look (n AS STRING)
+    DIM nm AS STRING, i AS INTEGER, k AS INTEGER, c AS STRING, a AS STRING, v AS STRING, r AS STRING
+    FOR i = 1 TO LEN(n) ' (what the line of the config is cut at can be in no name)
+        c = UCASE$(MID$(n, i, 1)): IF INSTR(":|,=", c) = 0 _ANDALSO ASC(c) >= 32 _ANDALSO ASC(c) < 127 THEN nm = nm + c
+    NEXT i
+    nm = LEFT$(_TRIM$(nm), 18)
+    IF LEN(nm) = 0 THEN
+        DO: k = k + 1: nm = "MY LOOK " + _TOSTR$(k): LOOP WHILE INSTR("|" + CFG.THEME_LOOKS, "|" + nm + ":")
+    END IF
+    v = SMAP_look_now$
+    IF LEN(v) = 0 THEN SMAP.say = SMAP_name$ + " HAS NOTHING OF ITS OWN TO SAVE": EXIT SUB
+    SMAP_step ""
+    i = 1
+    DO WHILE SMAP_mine%(i, a, c)
+        IF a <> nm THEN r = r + a + ":" + c + "|"
+        i = i + 1
+    LOOP
+    CFG.THEME_LOOKS = r + nm + ":" + v: SMAP.looks = ""
+    SMAP.say = "SAVED AS " + nm
+END SUB
+
+SUB SMAP_drop_look (k AS INTEGER)
+    DIM i AS INTEGER, a AS STRING, c AS STRING, r AS STRING, gone AS STRING
+    SMAP_step "": i = 1
+    DO WHILE SMAP_mine%(i, a, c)
+        IF i <> k THEN r = r + _IIF(LEN(r), "|", "") + a + ":" + c ELSE gone = a
+        i = i + 1
+    LOOP
+    CFG.THEME_LOOKS = r: SMAP.looks = "": SMAP.say = gone + " IS GONE. UNDO BRINGS IT BACK"
+END SUB
+
+' =============================================================================
+' DRAW's picture
+' =============================================================================
+
+''
+' DRAW drawn again as it is now, and where its parts are.
+SUB SMAP_shoot ()
+    DIM d AS LONG, s AS INTEGER, i AS INTEGER, id AS INTEGER, k AS SINGLE, kx AS SINGLE, ky AS SINGLE, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, o(1 TO WZ_COUNT) AS INTEGER, hint AS STRING
+    d = UXW_dest&
+    hint = UX_STATUS: UX_STATUS = "" ' (this window's hint is not for DRAW's status bar)
+    STATUS_NEEDS_REDRAW% = TRUE
+    CVW_backdrop SMAP_CTX
+    UX_STATUS = hint
+    UXW_dest_back d
+    kx = _WIDTH(0) / SCRN.w&: ky = _HEIGHT(0) / SCRN.h&
+    SMAP.rn = 0
+    SMAP_rect THC_P_AROUND, 0, 0, SCRN.w&, SCRN.h&, kx, ky
+    FOR i = 1 TO 3 ' (the bars that are no dock panels)
+        id = _IIF(i = 1, REGION_MENUBAR, _IIF(i = 2, REGION_PALETTE_STRIP, REGION_STATUS_BAR))
+        IF REGION_BOUNDS_TABLE(id).active THEN SMAP_rect _IIF(i = 1, THC_P_MENUBAR, _IIF(i = 2, THC_P_STRIP, THC_P_STATUS)), REGION_BOUNDS_TABLE(id).x, REGION_BOUNDS_TABLE(id).y, REGION_BOUNDS_TABLE(id).w, REGION_BOUNDS_TABLE(id).h, kx, ky
+    NEXT i
+    FOR s = 1 TO DOCK_MAX_SLOTS
+        IF DOCK_SLOT(s).used _ANDALSO DOCK_SLOT(s).vis _ANDALSO DOCK_SLOT(s).ntabs > 0 THEN
+            SMAP_rect THC_panel_part%(DOCK_TAB(s, _MAX(1, DOCK_SLOT(s).act))), DOCK_SLOT(s).x, DOCK_SLOT(s).y, DOCK_SLOT(s).w, DOCK_SLOT(s).h, kx, ky
+        END IF
+    NEXT s
+    WZ_order o()
+    FOR i = 1 TO WZ_COUNT
+        id = o(i): k = 0
+        IF id < DP_PREVIEW THEN
+            IF DOCK_floating%(id) _ANDALSO DPANEL(id).rVis _ANDALSO DOCK_live%(id) THEN SMAP_rect THC_panel_part%(id), DPANEL(id).fx, DPANEL(id).fy, DPANEL(id).fw, DPANEL(id).fh, kx, ky
+        ELSEIF id <= DP_SWATCH THEN
+            IF DPANEL(id).slot = 0 _ANDALSO DOCK_live%(id) THEN IF DOCK_native_rect%(id, x, y, w, h) THEN SMAP_rect THC_panel_part%(id), x, y, w, h, kx, ky
+        END IF
+    NEXT i
+    SMAP.ovlKey = "": SAFE_FREEIMAGE SMAP.small: SMAP.small = 0
+END SUB
+
+SUB SMAP_rect (p AS INTEGER, x AS LONG, y AS LONG, w AS LONG, h AS LONG, kx AS SINGLE, ky AS SINGLE)
+    IF p < 1 _ORELSE w < 1 _ORELSE h < 1 _ORELSE SMAP.rn = SMAP_RECTS THEN EXIT SUB
+    SMAP.rn = SMAP.rn + 1
+    SMAP_RP(SMAP.rn) = p
+    SMAP_RX(SMAP.rn) = CLNG(x * kx): SMAP_RY(SMAP.rn) = CLNG(y * ky): SMAP_RW(SMAP.rn) = CLNG(w * kx): SMAP_RH(SMAP.rn) = CLNG(h * ky)
+END SUB
+
+''
+' Part p is on the screen (its rectangle, the topmost), 0 = it is not.
+FUNCTION SMAP_rect_of% (p AS INTEGER)
+    DIM i AS INTEGER
+    FOR i = SMAP.rn TO 1 STEP -1
+        IF SMAP_RP(i) = p THEN SMAP_rect_of% = i: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+FUNCTION SMAP_part_at% (x AS LONG, y AS LONG)
+    DIM i AS INTEGER
+    FOR i = SMAP.rn TO 1 STEP -1
+        IF x >= SMAP_RX(i) _ANDALSO y >= SMAP_RY(i) _ANDALSO x < SMAP_RX(i) + SMAP_RW(i) _ANDALSO y < SMAP_RY(i) + SMAP_RH(i) THEN SMAP_part_at% = SMAP_RP(i): EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+''
+' The picture as large as the area lets it be (times the zoom), and what of it shows.
+SUB SMAP_fit ()
+    DIM k AS DOUBLE, sw AS LONG, sh AS LONG
+    sw = _WIDTH(SMAP_CTX.screenShot): sh = _HEIGHT(SMAP_CTX.screenShot)
+    IF SMAP.zoom < 1 THEN SMAP.zoom = 1
+    k = _MIN(SMAP.aw / sw, SMAP.ah / sh) * SMAP.zoom
+    SMAP.vw = _MIN(sw, CLNG(SMAP.aw / k)): SMAP.vh = _MIN(sh, CLNG(SMAP.ah / k))
+    SMAP.vx = _MAX(0, _MIN(sw - SMAP.vw, SMAP.vx)): SMAP.vy = _MAX(0, _MIN(sh - SMAP.vh, SMAP.vy))
+END SUB
+
+''
+' SMAP.ovl: the picture, scaled, with what is picked framed (and what the pointer is on).
+SUB SMAP_picture ()
+    DIM k AS STRING, d AS LONG, f AS LONG, i AS INTEGER, w AS LONG, h AS LONG, own AS INTEGER, g AS INTEGER, z AS DOUBLE
+    IF SMAP.aw < 8 _ORELSE SMAP.ah < 8 _ORELSE SMAP_CTX.screenShot >= -1 THEN EXIT SUB
+    k = STR$(SMAP.aw) + STR$(SMAP.ah) + STR$(SMAP.zoom) + STR$(SMAP.vx) + STR$(SMAP.vy) + "/" + STR$(SMAP.part) + STR$(SMAP.lev) + STR$(SMAP.hov) + STR$(SMAP.before) + STR$(SMAP.pick)
+    IF k = SMAP.ovlKey THEN EXIT SUB
+    IF SMAP.small >= -1 _ORELSE LEFT$(k, INSTR(k, "/")) <> LEFT$(SMAP.ovlKey, INSTR(SMAP.ovlKey, "/")) THEN
+        SAFE_FREEIMAGE SMAP.small
+        SMAP_fit
+        z = _MIN(SMAP.aw / SMAP.vw, SMAP.ah / SMAP.vh)
+        w = _MAX(1, _MIN(SMAP.aw, CLNG(SMAP.vw * z))): h = _MAX(1, _MIN(SMAP.ah, CLNG(SMAP.vh * z)))
+        SMAP.small = _NEWIMAGE(w, h, 32): SMAP.ox = (SMAP.aw - w) \ 2: SMAP.oy = (SMAP.ah - h) \ 2
+        IMG_scale_rect_smooth SMAP_CTX.screenShot, SMAP.vx, SMAP.vy, SMAP.vw, SMAP.vh, SMAP.small
+        k = STR$(SMAP.aw) + STR$(SMAP.ah) + STR$(SMAP.zoom) + STR$(SMAP.vx) + STR$(SMAP.vy) + "/" + STR$(SMAP.part) + STR$(SMAP.lev) + STR$(SMAP.hov) + STR$(SMAP.before) + STR$(SMAP.pick)
+    END IF
+    SMAP.ovlKey = k
+    IF SMAP.ovl < -1 THEN IF _WIDTH(SMAP.ovl) <> SMAP.aw _ORELSE _HEIGHT(SMAP.ovl) <> SMAP.ah THEN SAFE_FREEIMAGE SMAP.ovl: SMAP.ovl = 0
+    IF SMAP.ovl >= -1 THEN SMAP.ovl = _NEWIMAGE(SMAP.aw, SMAP.ah, 32)
+    d = UXW_dest&: f = _FONT
+    _DEST SMAP.ovl
+    CLS , _RGB32(0, 0, 0)
+    _DONTBLEND: _PUTIMAGE (SMAP.ox, SMAP.oy), SMAP.small: _BLEND
+    IF SMAP.before = 0 THEN
+        g = THC_part_group%(SMAP.part)
+        FOR i = 1 TO SMAP.rn
+            own = (SMAP.lev = 0 _ANDALSO SMAP_RP(i) = SMAP.part) _ORELSE (SMAP.lev = 1 _ANDALSO THC_part_group%(SMAP_RP(i)) = g) _ORELSE (SMAP.lev = 2 _ANDALSO i = 1)
+            IF own _ANDALSO SMAP_rect_of%(SMAP_RP(i)) = i THEN SMAP_frame i, _RGB32(255, 224, 102), 0
+        NEXT i
+        IF SMAP.hov > 0 _ANDALSO SMAP.pick = 0 THEN SMAP_frame SMAP_rect_of%(SMAP.hov), _RGB32(255, 255, 255), 1
+    END IF
+    UXW_dest_back d: _FONT f
+END SUB
+
+''
+' Rectangle i framed in the picture; label: with its part's name.
+SUB SMAP_frame (i AS INTEGER, c AS _UNSIGNED LONG, label AS INTEGER)
+    DIM k AS DOUBLE, x1 AS LONG, y1 AS LONG, x2 AS LONG, y2 AS LONG, t AS LONG, j AS LONG, tx AS STRING, fs AS LONG, x AS LONG, y AS LONG, w AS LONG, im AS LONG, d AS LONG
+    IF i < 1 THEN EXIT SUB
+    k = _WIDTH(SMAP.small) / SMAP.vw
+    x1 = SMAP.ox + CLNG((SMAP_RX(i) - SMAP.vx) * k): y1 = SMAP.oy + CLNG((SMAP_RY(i) - SMAP.vy) * k)
+    x2 = SMAP.ox + CLNG((SMAP_RX(i) + SMAP_RW(i) - SMAP.vx) * k) - 1: y2 = SMAP.oy + CLNG((SMAP_RY(i) + SMAP_RH(i) - SMAP.vy) * k) - 1
+    t = _MAX(2, CLNG(SMAP_CTX.fs))
+    FOR j = 0 TO t + 1 ' (a dark line round it: it shows on any color)
+        LINE (x1 + j, y1 + j)-(x2 - j, y2 - j), _IIF(j = 0 _ORELSE j = t + 1, _RGB32(0, 0, 0), c), B
+    NEXT j
+    IF label = 0 THEN EXIT SUB
+    tx = THC_part_name$(SMAP_RP(i)): fs = _MAX(1, INT(SMAP_CTX.fs))
+    d = _DEST
+    im = _NEWIMAGE(LEN(tx) * 8 + 6, 18, 32): _DEST im: _FONT 16: CLS , c
+    COLOR _RGB32(0, 0, 0), c: _PRINTSTRING (3, 1), tx
+    _DEST d
+    w = _WIDTH(im) * fs \ 2: fs = 18 * fs \ 2: IF fs < 18 THEN fs = 18: w = _WIDTH(im)
+    x = _MAX(0, _MIN(SMAP.aw - w, (x1 + x2 - w) \ 2)): y = _MAX(0, _MIN(SMAP.ah - fs, (y1 + y2 - fs) \ 2))
+    _PUTIMAGE (x, y)-(x + w - 1, y + fs - 1), im
+    _FREEIMAGE im
+END SUB
+
+''
+' The picture's pixel (of DRAW's window) under window px (x, y). FALSE = the pointer is not on it.
+FUNCTION SMAP_over% (x AS LONG, y AS LONG, px AS LONG, py AS LONG)
+    DIM k AS DOUBLE
+    IF SMAP.view <> 0 _ORELSE SMAP.small >= -1 THEN EXIT FUNCTION
+    IF x < SMAP.ax + SMAP.ox _ORELSE y < SMAP.ay + SMAP.oy _ORELSE x >= SMAP.ax + SMAP.ox + _WIDTH(SMAP.small) _ORELSE y >= SMAP.ay + SMAP.oy + _HEIGHT(SMAP.small) THEN EXIT FUNCTION
+    k = SMAP.vw / _WIDTH(SMAP.small)
+    px = _MIN(_WIDTH(SMAP_CTX.screenShot) - 1, SMAP.vx + INT((x - SMAP.ax - SMAP.ox) * k)): py = _MIN(_HEIGHT(SMAP_CTX.screenShot) - 1, SMAP.vy + INT((y - SMAP.ay - SMAP.oy) * k))
+    SMAP_over% = TRUE
+END FUNCTION
+
+FUNCTION SMAP_pixel~& (px AS LONG, py AS LONG)
+    DIM s AS LONG
+    s = _SOURCE: _SOURCE SMAP_CTX.screenShot
+    SMAP_pixel~& = POINT(px, py) OR &HFF000000~&
+    _SOURCE s
+END FUNCTION
+
+''
+' Which color of part p it is that shows as c: a slot, 0 = none of them (a picture, a blend).
+FUNCTION SMAP_slot_of% (p AS INTEGER, c AS _UNSIGNED LONG)
+    DIM i AS INTEGER, k AS INTEGER, col AS INTEGER, s AS INTEGER
+    col = _IIF(THC_OWN(p), p, 0)
+    FOR k = 1 TO 3 ' (its ground first, then the main colors, then a control's own)
+        FOR i = 1 TO THC.n
+            IF THC_KIND(i) > 0 _ANDALSO ((THC_COL(i, col) XOR c) AND &HFFFFFF~&) = 0 THEN
+                s = 0
+                IF k = 1 THEN
+                    IF THC_SURF(i) > 0 _ANDALSO THC_SURF(i) = THC_ground%(p) THEN s = 1
+                ELSEIF k = 2 THEN
+                    s = THC_MAIN(i): IF THC_SURF(i) > 0 _ANDALSO THC_SURF(i) <> THC_ground%(p) THEN s = 8 + THC_SURF(i)
+                ELSEIF THC_CTL(i) THEN
+                    s = 18 + THC_CTL(i)
+                END IF
+                IF s > 0 THEN IF SMAP_has%(s) THEN SMAP_slot_of% = s: EXIT FUNCTION
+            END IF
+        NEXT i
+    NEXT k
+END FUNCTION
+
+' =============================================================================
+' The form
+' =============================================================================
+
+FUNCTION SMAP_html$ ()
+    DIM r AS STRING, g AS INTEGER, p AS INTEGER, q AS STRING, i AS INTEGER, v AS STRING
+    q = CHR$(34)
+    r = "<style>" + ARTW_css$ + " form { padding: 6px; } .L { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; margin-right: 8px; } .R { display: flex; flex-direction: column; flex: 0 0 " + _TOSTR$(SMAP_SIDE_W) + "px; width: " + _TOSTR$(SMAP_SIDE_W) + "px; min-height: 0; }" + _
+        " #SIDE { flex: 1 1 0; min-height: 0; overflow: auto; padding-right: 2px; } #PIC { flex: 1 1 0; min-height: 60px; background-color: #000000; }" + _
+        " .parts { flex: 0 1 auto; max-height: 38%; overflow: auto; margin-top: 5px; } .g { display: flex; flex-direction: row; align-items: flex-start; margin-bottom: 2px; } .g > button { flex: 0 0 74px; width: 74px; text-align: left; } .gs { display: flex; flex-direction: row; flex-wrap: wrap; flex: 1 1 0; min-width: 0; }" + _
+        " .st { display: inline-block; width: 7px; text-align: right; } .g button { padding: 1px 2px 1px 6px; margin: 0 2px 2px 0; border-width: 1px; } .ttl { flex: 0 0 auto; font-weight: bold; margin-bottom: 3px; color: var(--theme-dialog-section-fg); white-space: nowrap; overflow: hidden; }" + _
+        " .c { display: flex; flex-direction: row; align-items: center; min-height: 17px; padding: 0 2px; } .c .nm { flex: 0 0 96px; width: 96px; white-space: nowrap; overflow: hidden; } .c .sw { flex: 0 0 40px; width: 40px; height: 13px; padding: 0; margin: 0 3px 0 0; border: 1px solid #909090; } .c .pk { flex: 0 0 17px; width: 17px; height: 15px; padding: 0; margin: 0 5px 0 0; } .c .pk img { width: 11px; height: 11px; margin: 0; }" + _
+        " .c .w { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; color: var(--theme-dialog-toggle-fg); } .c .x { flex: 0 0 15px; width: 15px; height: 13px; padding: 0; margin: 0; text-align: center; }" + _
+        " .lks { display: flex; flex-direction: row; flex-wrap: wrap; } .lk { width: 124px; margin: 0 4px 4px 0; padding: 2px 4px; text-align: left; border-width: 1px; } .lk .t { white-space: nowrap; overflow: hidden; } .lk .s { display: flex; flex-direction: row; height: 7px; margin-top: 2px; border: 1px solid #808080; } .lk .s div { flex: 1 1 0; }" + _
+        " .top { margin: 0 0 5px 0; } .top .say { flex: 1 1 0; min-width: 0; margin: 0 0 0 12px; padding: 0; border: 0; height: 14px; } .end { margin-top: 4px; } .bs button { margin: 0 3px 3px 0; padding: 2px 7px; }"
+    r = r + "</style><form id='STYLE_MAP'><div class='main'><div class='L'><div class='row top'>" + ARTW_seg$("VIEW", "0|1", "DRAW|SAMPLE", "DRAW AS IT IS NOW. CLICK A PART OF IT. THE WHEEL ZOOMS|THE PIECES OF THE PART THAT IS PICKED, WITH EACH KIND OF BUTTON. CLICK ONE", "") + _
+        "<button id='UNDO' status='ONE STEP BACK (CTRL+Z)'>UNDO</button><button id='BEFORE' status='HOLD IT DOWN: AS IT WAS WHEN THIS WINDOW OPENED'>HOLD: BEFORE</button><button id='WHOLE' show-if='ZOOMED = 1' status='THE WHOLE PICTURE AGAIN'>WHOLE</button><div class='say'>{SAY}</div></div><div id='PIC'></div><div class='parts'>"
+    FOR g = 1 TO THC_GROUPS
+        r = r + "<div class='g'><button id='G_" + _TOSTR$(g) + "'" + SMAP_lit$("GRP = '" + _TOSTR$(g) + "'") + " status='EVERY ONE OF THESE AT ONCE'>" + THC_group_name$(g) + "<span class='st'>{IIF(GD" + _TOSTR$(g) + " = '1', '*', '')}</span></button><div class='gs'>"
+        FOR p = 1 TO THC_PARTS
+            IF THC_part_group%(p) = g THEN r = r + "<button id='A_" + _TOSTR$(p) + "'" + SMAP_lit$("PRT = '" + _TOSTR$(p) + "'") + ">" + THC_part_name$(p) + "<span class='st'>{IIF(D" + _TOSTR$(p) + " = '1', '*', '')}</span></button>"
+        NEXT p
+        r = r + "</div></div>"
+    NEXT g
+    r = r + "</div></div><div class='R'><div class='ttl'>{NAME}</div><div class='row'>" + ARTW_seg$("TAB", "1|2|3|4", "COLORS|CONTROLS|PICTURES|LOOKS", "ITS MAIN COLORS, AND SLIDERS OVER ALL OF THEM|OK, CANCEL, DELETE, SLIDERS, CHECKS ... EACH KIND|THE PICTURES ON ITS BUTTONS|THE LOOK OF ANOTHER THEME, OR ONE OF YOUR OWN", "") + "</div><div id='SIDE'>" + SMAP_fields$ + "</div>" + _
+        "<div class='row bs' style='margin: 4px 0 0 0;'><button id='R1' class='first' status='ONLY WHAT IS NAMED AT THE TOP: AS IT WAS WITHOUT CHANGES'>RESET THIS</button><button id='RA' status='EVERY CHANGE TO THIS THEME GOES'>RESET ALL</button></div><div class='end'><button id='OK' status='KEEPS IT (CTRL+ENTER)'>OK</button><button id='CANCEL' status='EVERYTHING AS IT WAS (ESC)'>CANCEL</button></div></div></div>"
+    v = "NAME|SAY|HINT|SEL|PRT|GRP|ZOOMED|LG|LE|ONE|SHOWN"
+    FOR i = 1 TO THC_SLOTS: v = v + "|C" + _TOSTR$(i) + "|W" + _TOSTR$(i): NEXT i
+    FOR i = 1 TO THC_PARTS: v = v + "|D" + _TOSTR$(i): NEXT i
+    FOR i = 1 TO THC_GROUPS: v = v + "|GD" + _TOSTR$(i): NEXT i
+    SMAP_html$ = r + TDFB_hidden$(v) + "</form>"
+END FUNCTION
+
+' The color of what is chosen: yellow; on a light theme, where yellow is lost, its ACCENT.
+FUNCTION SMAP_mark$ ()
+    DIM c AS _UNSIGNED LONG
+    c = _RGB32(255, 224, 102)
+    IF THC_lum!(THEME.PANEL_bg~&) > .3 THEN c = THC_readable~&(THEME.PANEL_slider_fill~&, THEME.PANEL_button_bg~&, 4.5)
+    SMAP_mark$ = LEFT$(UX_css_color$(c), 7)
+END FUNCTION
+
+' A button that is lit while cond.
+FUNCTION SMAP_lit$ (cond AS STRING)
+    DIM y AS STRING
+    y = SMAP_mark$
+    SMAP_lit$ = " style=" + CHR$(34) + "border-color: {IIF(" + cond + ", '" + y + "', '#707070')}; color: {IIF(" + cond + ", '" + y + "', '" + LEFT$(UX_css_color$(THEME.PANEL_label_fg~&), 7) + "')};" + CHR$(34)
+END FUNCTION
+
+FUNCTION SMAP_color_row$ (i AS INTEGER)
+    DIM n AS STRING, q AS STRING
+    n = _TOSTR$(i): q = CHR$(34)
+    SMAP_color_row$ = "<div class='c' style=" + q + "border-left: 3px solid {IIF(SEL = '" + n + "', '" + SMAP_mark$ + "', 'transparent')};" + q + "><span class='nm'>" + THC_name$(i) + "</span><button id='C_" + n + "' class='sw' style=" + q + "background-color: {C" + n + "};" + q + " status=" + q + SMAP_hint$(i) + q + "></button>" + _
+        "<button id='P_" + n + "' class='pk' status='TAKES THE NEXT COLOR YOU CLICK, ANYWHERE'><img src='theme:TOOLBOX/picker.png'></button><span class='w'>{W" + n + "}</span><button id='X_" + n + "' class='x' show-if=" + q + "W" + n + " = 'OWN COLOR'" + q + " status='LETS IT GO: IT FOLLOWS AGAIN'>X</button></div>"
+END FUNCTION
+
+FUNCTION SMAP_hint$ (i AS INTEGER)
+    SELECT CASE i
+        CASE 1 TO 8: SMAP_hint$ = EXPL_item$("WHAT IT IS DRAWN ON|BUTTONS|WHERE YOU TYPE, AND LISTS|BORDERS AND DIVIDERS|LABELS AND NAMES|HINTS, AND WHAT CAN NOT BE USED NOW|PRESSED BUTTONS, SLIDERS, CHECKS, WHAT STANDS OUT|WHAT IS CHOSEN IN A LIST OR MENU", i)
+        CASE 9 TO 18: SMAP_hint$ = EXPL_item$("THE BAR AT THE TOP|MENUS AND RIGHT-CLICK MENUS|THE ITEM UNDER THE POINTER|BEHIND THE TOOLS, THE BARS, THE DRAWER|PANELS AND WINDOWS|PANEL AND WINDOW TITLES|THE LAYER YOU DRAW ON|PAST THE EDGES OF THE CANVAS|THE LINE AT THE BOTTOM, AND THE COLOR STRIP|THE HELP THAT FOLLOWS THE POINTER", i - 8)
+        CASE ELSE: SMAP_hint$ = "ONE KIND OF THING, WHEREVER IT IS IN THIS. NOT SET: IT FOLLOWS " + THC_name$(_MAX(1, THC_follows%(i)))
+    END SELECT
+END FUNCTION
+
+''
+' The fields of the column: in the form from the start (UX_html cannot bring a named one), each page's
+' shown with its tab. ROWS is filled by SMAP_side.
+FUNCTION SMAP_fields$ ()
+    DIM h AS STRING, q AS STRING, i AS INTEGER, nm AS STRING, a AS INTEGER, hint AS STRING, unit AS STRING
+    q = CHR$(34)
+    h = "<div class='row'><div role='segmented' name='LEV'><button id='LEV_0' value='0' status='ONLY WHAT YOU PICKED'>THIS PART</button><button id='LEV_1' value='1' show-if=" + q + "LG <> 'CANVAS'" + q + " status='WHAT A PART HAS OF ITS OWN STAYS'>ALL {LG}</button>" + _
+        "<button id='LEV_2' value='2' status='ALL OF DRAW. WHAT A PART OR A GROUP HAS OF ITS OWN STAYS, THE SLIDERS COME ON TOP'>{LE}</button></div></div><div id='ROWS'></div>"
+    h = h + "<div show-if=" + q + "SHOWN = '1'" + q + "><div class='sec'>ALL OF THESE COLORS</div>"
+    FOR i = 1 TO 10 ' (six for the colors, four for the pictures)
+        IF i = 7 THEN h = h + "</div><div show-if=" + q + "SHOWN = '3'" + q + "><div class='sec'>THE PICTURES ON ITS BUTTONS</div>"
+        a = _IIF(i > 6, i - 6, i): nm = _IIF(i > 6, "Q", "K") + _TOSTR$(a): unit = ""
+        hint = EXPL_item$("ROUND THE COLOR WHEEL. A MIDDLE-CLICK: 0|PALER OR STRONGER. ABOVE 0 GRAYS TAKE THE HUE|DARKER OR LIGHTER|DARK AND LIGHT CLOSER TOGETHER OR FURTHER APART|BUTTONS LIGHTER AT THE TOP, DARKER AT THE FOOT", a)
+        IF i = 7 THEN hint = "ROUND THE COLOR WHEEL. GRAY PICTURES: MORE SATURATION TOO"
+        IF i = 6 THEN
+            h = h + ARTW_row$("INVERT", ARTW_seg$("K6", "0|1", "OFF|ON", "DARK BECOMES LIGHT, LIGHT BECOMES DARK", ""), "", "")
+        ELSE
+            IF i = 5 THEN unit = "%": h = h + "<div show-if=" + q + "ONE = '0'" + q + ">"
+            h = h + ARTW_row$(EXPL_item$("HUE|SATURATION|BRIGHTNESS|CONTRAST|SHADE", a), TDFB_slider$(nm, _IIF(a = 1, -180, _IIF(a = 2, -100, _IIF(a = 5, 0, -50))), _IIF(a = 1, 180, _IIF(a = 2, 100, _IIF(a = 5, 40, 50))), 0, 1, unit, hint), "", "")
+            IF i = 5 THEN h = h + "</div>"
+        END IF
+    NEXT i
+    h = h + ARTW_row$("COLORS", ARTW_seg$("ICO", "2|0|1", "FOLLOW|AS DRAWN|TINTED", "AS THE GROUP, EVERYTHING OR THE THEME HAS IT|EVERY PICTURE IN THE COLORS IT WAS DRAWN IN|IN THE COLORS OF BUTTON AND TEXT", ""), "", "") + _
+        "<div class='sum'>A PART'S SLIDERS COME FIRST, THEN ITS</div><div class='sum'>GROUP'S, THEN EVERYTHING'S. ONLY THE</div><div class='sum'>SCREEN CHANGES, NEVER THE FILES.</div></div>"
+    h = h + "<div show-if=" + q + "SHOWN = '4'" + q + "><div class='row'><input type='text' id='LNAME' name='LNAME' maxlength='18' status='A NAME, THEN SAVE'><button id='LSAVE' status='KEEPS WHAT IS SET HERE UNDER THAT NAME'>SAVE AS MY LOOK</button></div><div class='row bs'><button id='LCOPY' class='first' status='WHAT IS SET HERE, FOR ANOTHER PART OR GROUP'>COPY LOOK</button><button id='LPASTE' status='WHAT WAS COPIED, ON WHAT IS NAMED AT THE TOP'>PASTE LOOK</button></div></div>"
+    SMAP_fields$ = h
+END FUNCTION
+
+''
+' The rows at the right for the page, the level and the part (made again only when one of them is another).
+SUB SMAP_side ()
+    DIM k AS STRING, h AS STRING, i AS INTEGER, tb AS INTEGER, g AS INTEGER, r AS INTEGER, was AS INTEGER
+    tb = VAL(UX_get$("TAB")): g = THC_part_group%(SMAP.part)
+    k = STR$(tb) + STR$(SMAP.part) + STR$(SMAP.lev)
+    IF tb = 4 THEN IF LEN(SMAP.looks) = 0 THEN SMAP.side = ""
+    IF k = SMAP.side THEN EXIT SUB
+    SMAP.side = k
+    SMAP_set "LG", THC_group_name$(g): SMAP_set "LE", _IIF(tb = 4, "THE THEME", "EVERYTHING"): SMAP_set "ONE", _IIF(g = 4 _ANDALSO SMAP.lev < 2, "1", "0"): SMAP_set "SHOWN", _TOSTR$(tb)
+    SELECT CASE tb
+        CASE 1
+            h = "<div class='sec'>COLORS</div>"
+            IF SMAP_has%(7) THEN h = h + SMAP_color_row$(7) ' (the accent first)
+            FOR i = 1 TO 18
+                IF i <> 7 _ANDALSO SMAP_has%(i) THEN h = h + SMAP_color_row$(i)
+            NEXT i
+        CASE 2
+            h = "<div class='sec'>EACH KIND OF BUTTON</div>"
+            FOR i = 19 TO THC_SLOTS
+                IF i = 31 THEN h = h + "<div class='sec'>EACH KIND OF CONTROL</div>"
+                IF SMAP_has%(i) THEN h = h + SMAP_color_row$(i)
+            NEXT i
+        CASE 4
+            h = SMAP_looks_html$: SMAP.looks = "MADE"
+    END SELECT
+    was = THC_part%(THC_P_PLAIN)
+    r = UX_html%("ROWS", h)
+    THC_go was
+    IF r = 0 THEN _LOGWARN "STYLE MAP: its column is missing"
+END SUB
+
+FUNCTION SMAP_looks_html$ ()
+    DIM r AS STRING, i AS INTEGER, nm AS STRING, v AS STRING, cur AS STRING, k AS INTEGER, j AS INTEGER, c AS _UNSIGNED LONG, s AS STRING
+    cur = UCASE$(_IIF(SMAP.lev = 2, _TRIM$(CFG.THEME), THC_LOOK(SMAP_scope%)))
+    r = "<div class='sec'>" + _IIF(SMAP.lev = 2, "THE THEME", "AS IN ANOTHER THEME") + "</div><div class='lks'>"
+    IF SMAP.lev < 2 THEN r = r + "<button id='L_0' class='lk'" + SMAP_lit$(_IIF(LEN(cur), "0", "1") + " = 1") + " status='AS THE THEME THAT IS ON HAS IT'><div class='t'>THE THEME'S OWN</div></button>"
+    DO
+        i = i + 1: nm = EXPL_item$(SETTINGS_theme_items$, i): IF LEN(nm) = 0 THEN EXIT DO
+        k = THC_look_of%(nm)
+        IF k THEN
+            s = ""
+            FOR j = 1 TO 5
+                c = THC_LOOKC(_MAX(1, THC_find%(THC_anchor$(VAL(MID$("12579", j, 1))))), k) OR &HFF000000~&
+                s = s + "<div style='background-color: " + UX_css_color$(c) + ";'></div>"
+            NEXT j
+            r = r + "<button id='L_" + _TOSTR$(i) + "' class='lk'" + SMAP_lit$(_IIF(UCASE$(nm) = cur, "1", "0") + " = 1") + "><div class='t'>" + UX_html_text$(UCASE$(nm)) + "</div><div class='s'>" + s + "</div></button>"
+        END IF
+    LOOP
+    r = r + "</div><div class='sec'>MY LOOKS</div><div class='lks'>"
+    i = 1
+    DO WHILE SMAP_mine%(i, nm, v)
+        r = r + "<div class='row' style='width: 126px; margin: 0 2px 4px 0;'><button id='M_" + _TOSTR$(i) + "' class='lk' style='width: 104px; margin: 0;' status='ON WHAT IS NAMED AT THE TOP'><div class='t'>" + UX_html_text$(nm) + "</div></button><button id='Z_" + _TOSTR$(i) + "' style='padding: 1px 4px; margin: 0;' status='DELETES THIS LOOK'>X</button></div>"
+        i = i + 1
+    LOOP
+    IF i = 1 THEN r = r + "<div class='sum'>NONE YET. SAVE ONE HERE, USE IT ON ANY PART</div>"
+    SMAP_looks_html$ = r + "</div>"
+END FUNCTION
+
+''
+' Every value the form shows, as it is now.
+SUB SMAP_push ()
+    DIM i AS INTEGER, n AS STRING, sc AS INTEGER, who AS INTEGER
+    sc = SMAP_scope%: who = SMAP_who%
+    SMAP_set "NAME", SMAP_name$: SMAP_set "LEV", _TOSTR$(SMAP.lev): SMAP_set "VIEW", _TOSTR$(SMAP.view): SMAP_set "SEL", _TOSTR$(SMAP.sel): SMAP_set "ZOOMED", _IIF(SMAP.zoom > 1 _ANDALSO SMAP.view = 0, "1", "0")
+    SMAP_set "PRT", _IIF(SMAP.lev = 0, _TOSTR$(SMAP.part), ""): SMAP_set "GRP", _IIF(SMAP.lev = 1, _TOSTR$(THC_part_group%(SMAP.part)), "")
+    FOR i = 1 TO THC_SLOTS
+        IF SMAP_has%(i) THEN n = _TOSTR$(i): SMAP_set "C" + n, "#" + LCASE$(THC_hex$(THC_shown~&(i, who))): SMAP_set "W" + n, SMAP_whose$(i)
+    NEXT i
+    FOR i = 1 TO THC_KNOBS: SMAP_set "K" + _TOSTR$(i), _TOSTR$(THC_KNOB(i, sc)): NEXT i
+    FOR i = 1 TO THC_PICS: SMAP_set "Q" + _TOSTR$(i), _TOSTR$(THC_PIC(i, sc)): NEXT i
+    SMAP_set "ICO", _TOSTR$(_IIF(THC_ICO(sc) < 0, 2, THC_ICO(sc)))
+    FOR i = 1 TO THC_PARTS: SMAP_set "D" + _TOSTR$(i), _IIF(THC_ANY(THC_GROUPS + i), "1", "0"): NEXT i
+    FOR i = 1 TO THC_GROUPS: SMAP_set "GD" + _TOSTR$(i), _IIF(THC_ANY(i), "1", "0"): NEXT i
+END SUB
+
+SUB SMAP_set (n AS STRING, v AS STRING)
+    IF UX_get$(n) <> v THEN UX_set n, v
+END SUB
+
+''
+' What was changed in the form's sliders and switches.
+SUB SMAP_take ()
+    DIM i AS INTEGER, v AS INTEGER, sc AS INTEGER, tb AS INTEGER
+    sc = SMAP_scope%: tb = VAL(UX_get$("TAB"))
+    IF VAL(UX_get$("LEV")) <> SMAP.lev THEN SMAP.lev = VAL(UX_get$("LEV")): SMAP.sel = 0: EXIT SUB
+    IF VAL(UX_get$("VIEW")) <> SMAP.view THEN SMAP.view = VAL(UX_get$("VIEW")): EXIT SUB
+    IF tb = 1 THEN
+        FOR i = 1 TO THC_KNOBS
+            IF i <> 5 _ORELSE THC_part_group%(SMAP.part) <> 4 _ORELSE SMAP.lev = 2 THEN
+                v = THC_knob_in%(i, VAL(UX_get$("K" + _TOSTR$(i))))
+                IF v <> THC_KNOB(i, sc) THEN SMAP_put THC_knob_name$(i), _IIF(v, _TOSTR$(v), ""): EXIT SUB
+            END IF
+        NEXT i
+    ELSEIF tb = 3 THEN
+        FOR i = 1 TO THC_PICS
+            v = THC_knob_in%(i, VAL(UX_get$("Q" + _TOSTR$(i))))
+            IF v <> THC_PIC(i, sc) THEN SMAP_put "P_" + THC_knob_name$(i), _IIF(v, _TOSTR$(v), ""): EXIT SUB
+        NEXT i
+        v = VAL(UX_get$("ICO")): IF v = 2 THEN v = -1
+        IF v <> THC_ICO(sc) THEN SMAP_put "ICONS", _IIF(v < 0, "", _TOSTR$(v))
+    END IF
+END SUB
+
+''
+' Part p picked. What is not on the screen now is shown as a sample.
+SUB SMAP_go_part (p AS INTEGER)
+    SMAP.part = p: SMAP.lev = 0: SMAP.sel = 0: SMAP.say = ""
+    SMAP.view = _IIF(SMAP_rect_of%(p) > 0, 0, 1)
+    IF SMAP.view = 1 THEN SMAP.say = THC_part_name$(p) + " IS NOT ON THE SCREEN NOW: THIS IS WHAT IT IS MADE OF"
+END SUB
+
+''
+' A button of the form.
+SUB SMAP_click (hit AS STRING)
+    DIM n AS INTEGER, k AS STRING, nm AS STRING, v AS STRING, c AS _UNSIGNED LONG, spec AS STRING, was AS INTEGER
+    k = LEFT$(hit, 2): n = VAL(MID$(hit, 3)): spec = THC_entry$(CFG.THEME_COLORS, CFG.THEME)
+    SELECT CASE hit
+        CASE "UNDO": SMAP_undo_one: EXIT SUB
+        CASE "WHOLE": SMAP.zoom = 1: EXIT SUB
+        CASE "R1": SMAP_use SMAP_with$(spec, SMAP_scope%, ""), "": SMAP.looks = "": SMAP.say = SMAP_name$ + ": NOTHING OF ITS OWN ANY MORE": EXIT SUB
+        CASE "RA": SMAP_use "", "": SMAP.looks = "": SMAP.say = "THE THEME AS IT CAME. UNDO BRINGS IT BACK": EXIT SUB
+        CASE "LSAVE": SMAP_save_look UX_get$("LNAME"): EXIT SUB
+        CASE "LCOPY": SMAP.clip = SMAP_look_now$: SMAP.say = _IIF(LEN(SMAP.clip), "COPIED. PICK ANOTHER PART OR GROUP, THEN PASTE LOOK", SMAP_name$ + " HAS NOTHING OF ITS OWN TO COPY"): EXIT SUB
+        CASE "LPASTE"
+            IF LEN(SMAP.clip) = 0 THEN SMAP.say = "COPY A LOOK FIRST" ELSE SMAP_use SMAP_with$(spec, SMAP_scope%, SMAP.clip), "": SMAP.looks = "": SMAP.say = SMAP_name$ + " HAS THE LOOK YOU COPIED"
+            EXIT SUB
+    END SELECT
+    SELECT CASE k
+        CASE "A_": SMAP_go_part n
+        CASE "G_"
+            IF THC_part_group%(SMAP.part) <> n THEN
+                FOR was = THC_PARTS TO 1 STEP -1: IF THC_part_group%(was) = n THEN SMAP.part = was
+                NEXT was
+            END IF
+            SMAP.lev = _IIF(n = 4, 0, 1): SMAP.sel = 0: SMAP.view = _IIF(n >= 5, 1, 0)
+        CASE "C_"
+            SMAP.sel = n: SMAP.pick = 0: SMAP_push
+            THC.pick = n: v = CFG.THEME_COLORS: was = SMAP.undoN
+            IF CLW_run%(THC_name$(n), THC_shown~&(n, SMAP_who%), c) THEN
+                SMAP_put_color n, c
+            ELSEIF CFG.THEME_COLORS <> v THEN
+                SMAP_to CFG.THEME, v: SMAP.undoN = was
+            END IF
+            THC.pick = 0: SMAP.undoK = "": SMAP.undoN = _MIN(SMAP.undoN, was + 1) ' (one step, however long it was tried)
+            SMAP_CTX.mb1 = 0: UX_use UXW.frm
+        CASE "P_": SMAP.sel = n: SMAP.pick = n: SMAP.say = "CLICK THE COLOR YOU WANT FOR " + THC_name$(n) + ". ESC: NO COLOR"
+        CASE "X_": SMAP_put THC_cfg_name$(n), "": SMAP.sel = n
+        CASE "L_"
+            nm = UCASE$(EXPL_item$(SETTINGS_theme_items$, n))
+            IF SMAP.lev = 2 THEN
+                IF nm <> UCASE$(_TRIM$(CFG.THEME)) THEN SMAP_step "": SMAP_to SETUX_theme$(nm), CFG.THEME_COLORS: SMAP.say = "THE THEME IS " + nm + " NOW. EACH ONE KEEPS ITS OWN CHANGES"
+            ELSEIF n = 0 THEN
+                SMAP_put "LOOK", "": SMAP.say = SMAP_name$ + " IS AS THE THEME HAS IT"
+            ELSE
+                SMAP_put "LOOK", nm: SMAP.say = SMAP_name$ + " LOOKS AS IN " + nm
+            END IF
+            SMAP.looks = ""
+        CASE "M_"
+            IF SMAP_mine%(n, nm, v) THEN SMAP_use SMAP_with$(spec, SMAP_scope%, v), "": SMAP.looks = "": SMAP.say = SMAP_name$ + " HAS THE LOOK " + nm
+        CASE "Z_": SMAP_drop_look n
+    END SELECT
+END SUB
+
+' =============================================================================
+' The sample: what a part is made of, each piece to be clicked
+' =============================================================================
+
+FUNCTION SMAP_e$ (slot AS INTEGER, css AS STRING, inner AS STRING)
+    SMAP_e$ = "<a id='E_" + _TOSTR$(slot) + "' class='e' style='" + css + "'>" + inner + "</a>"
+END FUNCTION
+
+FUNCTION SMAP_sample_html$ ()
+    DIM r AS STRING, i AS INTEGER, g AS INTEGER, pics AS STRING, bar AS STRING, ctl AS STRING, ttl AS STRING
+    g = THC_part_group%(SMAP.part)
+    ttl = _IIF(SMAP.lev = 0, THC_part_name$(SMAP.part), SMAP_name$)
+    r = "<style>" + UXW_css$ + " form { padding: 8px; background-color: #000000; overflow: auto; } .e { display: block; text-decoration: none; } .cards { display: flex; flex-direction: row; flex-wrap: wrap; align-items: flex-start; } .card { margin: 0 8px 8px 0; width: 230px; border: 1px solid var(--theme-panel-title-border); }" + _
+        " .b { padding: 8px; background-color: " + _IIF(SMAP.part = THC_P_SETTINGS _ANDALSO SMAP.lev = 0, "var(--theme-dialog-bg)", "var(--ux-bg)") + "; color: var(--theme-dialog-label-fg); } .row > .nm { flex: 0 0 74px; } .row > input[type=range] { flex: 1 1 0; } .bts { display: flex; flex-direction: row; flex-wrap: wrap; margin-top: 6px; } .bts button { margin: 0 4px 4px 0; padding: 2px 10px; border-width: 1px; }" + _
+        FXW_button_css$("E_21", DLG_BTN_PRIMARY) + FXW_button_css$("E_23", DLG_BTN_CANCEL) + FXW_button_css$("E_25", DLG_BTN_DANGER) + FXW_button_css$("E_27", DLG_BTN_WARN) + FXW_button_css$("E_29", DLG_BTN_ACCENT) + _
+        " .mi { padding: 2px 8px; } .pics { display: flex; flex-direction: row; flex-wrap: wrap; padding: 4px; } .pics img { width: 22px; height: 22px; margin: 2px; }</style><form id='SMAP_SAMPLE'><div class='cards'>"
+    FOR i = 1 TO 12 ' (the part's own pictures: a slider of PICTURES shows here)
+        pics = pics + "<img src='theme:" + EXPL_item$("TOOLBOX/brush|TOOLBOX/fill|TOOLBOX/line|TOOLBOX/rect|TOOLBOX/eraser|TOOLBOX/text|EDITBAR/eb-undo|EDITBAR/eb-redo|EDITBAR/eb-copy|EDITBAR/eb-cut|EDITBAR/eb-paste|TOOLBOX/zoom", i) + ".png'>"
+    NEXT i
+    bar = _IIF(g = 1, "toolbar-bg", _IIF(g = 2, "icon-bar-bg", "panel-bg"))
+    ' -- a window or a panel with every kind of control --
+    ctl = "<div class='card'>" + SMAP_e$(14, "padding: 3px 6px; background-color: var(--theme-" + _IIF(g = 6, "dialog", "panel") + "-title-bg);", "<div style='display: flex; flex-direction: row;'><span style='flex: 1 1 0; color: var(--theme-" + _IIF(g = 6, "dialog", "panel") + "-title-fg);'>" + ttl + "</span><span style='color: var(--theme-" + _IIF(g = 6, "dialog", "panel") + "-close-fg);'>X</span></div>") + _
+        "<div class='b'>" + SMAP_e$(35, "color: var(--theme-dialog-section-fg); border-bottom: 1px solid var(--theme-dialog-divider);", "A HEADING") + "<div class='row'><a id='E_5' class='e nm' style='color: var(--theme-dialog-label-fg);'>A NAME</a><input type='text' name='E_3' id='E_3' value='A FIELD'></div>" + _
+        "<div class='row'><span class='nm'>SLIDER</span><input type='range' name='E_31' id='E_31' min='0' max='100' value='60'></div><div class='row'><span class='nm'></span><label><input type='checkbox' name='E_32' id='E_32' checked> A CHECK</label></div>" + _
+        "<div class='row'><span class='nm'>SWITCH</span><div role='segmented' id='E_20' name='E_20'><button value='1'>PRESSED</button><button value='2'>NOT</button></div></div>" + _
+        "<div style='margin: 4px 0; border: 1px solid var(--theme-dialog-list-border); background-color: var(--ux-field);'>" + SMAP_e$(38, "padding: 1px 6px; background-color: var(--theme-panel-list-sel-bg); color: var(--theme-panel-list-sel-fg);", "THE CHOSEN ROW") + SMAP_e$(3, "padding: 1px 6px; color: var(--theme-panel-field-fg);", "ANOTHER ROW") + "</div>" + _
+        SMAP_e$(6, "color: var(--ux-dim);", "A HINT, QUIET TEXT") + SMAP_e$(40, "color: var(--ux-danger);", "A WARNING") + _
+        "<div class='bts'><button id='E_21'>OK</button><button id='E_23'>CANCEL</button><button id='E_25'>DELETE</button><button id='E_27'>RESET</button><button id='E_29'>SPECIAL</button><button id='E_2'>A BUTTON</button></div></div></div>"
+    ' -- a bar, with pictures --
+    IF g <> 5 THEN r = r + _IIF(g <= 2, "", ctl) + "<div class='card'>" + SMAP_e$(1, "background-color: var(--theme-" + bar + ");", "<div class='pics'>" + pics + "</div>") + "</div>" + _IIF(g <= 2, ctl, "")
+    ' -- menus and the help at the pointer --
+    IF g = 5 _ORELSE SMAP.lev = 2 THEN
+        r = r + "<div class='card'>" + SMAP_e$(_IIF(SMAP.lev = 2, 9, 1), "padding: 2px 8px; background-color: var(--theme-menu-bar-bg); color: var(--theme-menu-bar-fg);", "FILE &nbsp; EDIT &nbsp; VIEW") + "<div style='background-color: var(--theme-menu-sub-bg);'>" + _
+            SMAP_e$(_IIF(SMAP.lev = 2, 10, 1), "padding: 2px 8px; color: var(--theme-menu-sub-fg);", "AN ITEM") + SMAP_e$(11, "padding: 2px 8px; background-color: var(--theme-menu-sub-sel-bg); color: var(--theme-menu-sub-sel-fg);", "THE ITEM UNDER THE POINTER") + _
+            SMAP_e$(4, "height: 1px; margin: 3px 8px; background-color: var(--theme-menu-sub-divider);", "") + SMAP_e$(5, "padding: 2px 8px; color: var(--theme-menu-sub-fg);", "ANOTHER ITEM") + SMAP_e$(6, "padding: 2px 8px; color: var(--theme-menu-sub-disabled-fg);", "NOT TO BE USED NOW") + "</div></div>"
+        r = r + "<div class='card'>" + SMAP_e$(_IIF(SMAP.part = THC_P_TOOLTIP _ANDALSO SMAP.lev = 0, 1, 18), "padding: 5px 8px; background-color: var(--theme-tooltip-bg-color); color: var(--theme-tooltip-fg-color);", "THE HELP THAT FOLLOWS THE POINTER") + "</div>"
+        IF g = 5 _ANDALSO SMAP.part = THC_P_CMD THEN r = r + ctl
+    END IF
+    IF (g = 3 _ANDALSO (SMAP.part = THC_P_LAYERS _ORELSE SMAP.lev = 1)) _ORELSE SMAP.lev = 2 THEN
+        r = r + "<div class='card' style='background-color: var(--theme-layer-panel-row-bg);'>" + SMAP_e$(15, "padding: 5px 8px; background-color: var(--theme-layer-panel-row-sel-bg); color: var(--theme-layer-panel-row-fg);", "THE LAYER YOU DRAW ON") + SMAP_e$(5, "padding: 5px 8px; color: var(--theme-layer-panel-row-fg);", "ANOTHER LAYER") + "</div>"
+    END IF
+    SMAP_sample_html$ = r + "</div></form>"
+END FUNCTION
+
+''
+' The sample's form, made again when its part or a color is another; w x h dialog px.
+SUB SMAP_sample (w AS INTEGER, h AS INTEGER)
+    DIM k AS STRING, keep AS LONG, was AS INTEGER, d AS LONG, p AS INTEGER
+    k = STR$(SMAP.part) + STR$(SMAP.lev) + STR$(THC.gen) + STR$(SMAP.before)
+    keep = UX_CUR
+    IF k <> SMAP.smpKey _ORELSE SMAP.smp <= 0 THEN
+        IF SMAP.smp > 0 THEN UX_use SMAP.smp: UX_free
+        IF SMAP.gen <> THC.gen THEN SMAP.gen = THC.gen: UX_host_forget ""
+        SMAP.smpKey = k
+        ' (a group: as the first of its parts that has nothing of its own; EVERYTHING: as it is)
+        IF SMAP.lev = 0 THEN p = SMAP.part
+        IF SMAP.lev = 1 THEN p = SMAP_plain_of%(THC_part_group%(SMAP.part))
+        was = THC_part%(p): d = _DEST: _DEST 0
+        SMAP.smp = UXD_load%(p, SMAP_sample_html$)
+        _DEST d: THC_go was
+        IF SMAP.smp <= 0 THEN _LOGWARN "STYLE MAP: its sample did not load: " + UX_LAST_ERROR: SMAP.smp = 0
+    END IF
+    IF UXD_update%(SMAP.smp, w, h) THEN _LOGTRACE "STYLE MAP: sample drawn"
+    IF keep > 0 THEN UX_use keep
+END SUB
+
+FUNCTION SMAP_plain_of% (g AS INTEGER)
+    DIM p AS INTEGER, first AS INTEGER
+    FOR p = 1 TO THC_PARTS
+        IF THC_part_group%(p) = g THEN
+            IF first = 0 THEN first = p
+            IF THC_ANY(THC_GROUPS + p) = 0 _ANDALSO THC_ground%(p) = THC_ground%(-g) THEN SMAP_plain_of% = p: EXIT FUNCTION
+        END IF
+    NEXT p
+    SMAP_plain_of% = first
+END FUNCTION
+
+' =============================================================================
+' The window
+' =============================================================================
+
+''
+' The color window tries a color (THC.pick = its slot): DRAW in the picture has it at once. under = the
+' picture behind that window, where the map is.
+SUB SMAP_try (slot AS INTEGER, c AS _UNSIGNED LONG, under AS LONG)
+    DIM keep AS LONG, d AS LONG, img AS LONG
+    IF SMAP.isOpen = 0 THEN EXIT SUB
+    keep = UX_CUR: d = UXW_dest&
+    SMAP_put_color slot, c
+    IF SMAP.view = 0 THEN
+        SMAP_shoot: SMAP_picture: img = SMAP.ovl
+    ELSE
+        SMAP_sample INT(SMAP.aw / SMAP_CTX.fs / SMAP.sk), INT(SMAP.ah / SMAP_CTX.fs / SMAP.sk)
+        UX_use SMAP.smp: img = UX_image&
+    END IF
+    IF img < -1 _ANDALSO under < -1 THEN _PUTIMAGE (SMAP.ax, SMAP.ay)-(SMAP.ax + SMAP.aw - 1, SMAP.ay + SMAP.ah - 1), img, under
+    IF keep > 0 THEN UX_use keep
+    UXW_dest_back d
+END SUB
+
+FUNCTION SMAP_run% (part0 AS INTEGER)
+    DIM keep AS UXW_OBJ, ev AS UX_EVENT_OBJ, d AS LONG, hit AS STRING, mx AS LONG, my AS LONG, px AS LONG, py AS LONG, over AS INTEGER, p AS INTEGER, w AS INTEGER, h AS INTEGER, fresh AS INTEGER, bx AS LONG, by AS LONG, i AS INTEGER, smpDown AS INTEGER, partWas AS INTEGER, z AS SINGLE, lastGen AS LONG, bg AS INTEGER, thm AS STRING, cols AS STRING, box AS STRING
+    IF BOXW_ready% = 0 _ORELSE SMAP.isOpen THEN EXIT FUNCTION
+    keep = UXW: ev = UX_EVENT: d = UXW_dest&
+    IF SMAP.part = 0 THEN SMAP.part = THC_P_TOOLBOX
+    IF part0 THEN SMAP.part = part0: SMAP.lev = 0
+    SMAP.thmWas = CFG.THEME: SMAP.colWas = CFG.THEME_COLORS: SMAP.lkWas = CFG.THEME_LOOKS
+    SMAP.side = "": SMAP.looks = "": SMAP.say = "CLICK ANY PART OF DRAW TO STYLE IT": SMAP.pick = 0: SMAP.hov = 0: SMAP.before = 0: SMAP.sel = 0: SMAP.undoN = 0: SMAP.undoK = "": SMAP.zoom = 1: SMAP.vx = 0: SMAP.vy = 0
+    SMAP.small = 0: SMAP.ovl = 0: SMAP.ovlKey = "": SMAP.smp = 0: SMAP.smpKey = "": SMAP.late = 0: SMAP.qa = "": SMAP.view = 0: SMAP.sk = 1
+    partWas = THC_part%(THC_P_PLAIN) ' (this window: always the theme as it came, so it can be read whatever is set)
+    UXW.part = THC_P_PLAIN
+    p = DIALOG_fit_scale%(560, 320, USCALE.dialog%)
+    UXW.scale = p
+    UXW_open SMAP_CTX, SMAP_html$, _WIDTH(0) \ p, _HEIGHT(0) \ p, "STYLE MAP"
+    SMAP_CTX.partWas = partWas
+    IF UXW.frm = 0 THEN UXW = keep: UX_EVENT = ev: UXW_dest_back d: EXIT FUNCTION
+    SMAP.isOpen = TRUE
+    UXW.escq = TRUE: UXW.fit = 0
+    UX_set "TAB", "1"
+    SMAP_side: SMAP_push
+    fresh = TRUE: lastGen = THC.gen
+    _KEYCLEAR
+    DO
+        DIALOG_poll_mouse SMAP_CTX
+        UX_use UXW.frm
+        ' -- where the picture is --
+        w = UX_box&("PIC", 2): h = UX_box&("PIC", 3)
+        IF w > 0 THEN
+            SMAP.ax = CLNG((SMAP_CTX.x + 1 + UX_box&("PIC", 0)) * SMAP_CTX.fs): SMAP.ay = CLNG((SMAP_CTX.y + UXW.th + UX_box&("PIC", 1)) * SMAP_CTX.fs)
+            SMAP.aw = CLNG(w * SMAP_CTX.fs): SMAP.ah = CLNG(h * SMAP_CTX.fs)
+        END IF
+        mx = MOUSE_px%(_MOUSEX): my = MOUSE_px%(_MOUSEY)
+        over = SMAP_over%(mx, my, px, py)
+        p = 0: IF over THEN p = SMAP_part_at%(px, py)
+        SMAP.hov = _IIF(p <> SMAP.part _ORELSE SMAP.lev > 0, p, 0)
+        ' -- the pipette: any pixel of the window --
+        IF SMAP.pick > 0 _ANDALSO SMAP_CTX.justClicked <> 0 THEN
+            IF over THEN
+                SMAP_put_color SMAP.pick, SMAP_pixel~&(px, py)
+            ELSE
+                i = _SOURCE: _SOURCE 0: SMAP_put_color SMAP.pick, POINT(mx, my): _SOURCE i
+            END IF
+            SMAP.say = THC_name$(SMAP.pick) + " IS #" + THC_get$(THC_entry$(CFG.THEME_COLORS, CFG.THEME), THC_scope_key$(SMAP_scope%) + THC_cfg_name$(SMAP.pick)) + " NOW"
+            SMAP.pick = 0: SMAP_CTX.mb1 = 0: SMAP_CTX.justClicked = 0: SMAP_CTX.inputArmed = FALSE
+        END IF
+        IF over THEN
+            IF SMAP_CTX.mwheel THEN ' (the point under the pointer stays there)
+                z = SMAP.zoom: SMAP.zoom = _MAX(1, _MIN(12, z * _IIF(SMAP_CTX.mwheel < 0, 1.4, 1 / 1.4))): IF SMAP.zoom < 1.05 THEN SMAP.zoom = 1
+                SMAP.vx = px - CLNG((px - SMAP.vx) * z / SMAP.zoom): SMAP.vy = py - CLNG((py - SMAP.vy) * z / SMAP.zoom)
+                SMAP_CTX.mwheel = 0
+            END IF
+            IF SMAP_CTX.justClicked _ANDALSO p > 0 THEN
+                SMAP_go_part p
+                SMAP.sel = SMAP_slot_of%(p, SMAP_pixel~&(px, py))
+                IF SMAP.sel THEN
+                    SMAP.say = "YOU CLICKED ITS " + THC_name$(SMAP.sel)
+                    IF VAL(UX_get$("TAB")) <= 2 THEN UX_set "TAB", _IIF(SMAP.sel >= 19, "2", "1")
+                END IF
+            END IF
+        END IF
+        ' -- the sample has the mouse --
+        IF SMAP.view = 1 _ANDALSO SMAP.smp > 0 THEN
+            bx = INT((mx - SMAP.ax) / SMAP_CTX.fs / SMAP.sk): by = INT((my - SMAP.ay) / SMAP_CTX.fs / SMAP.sk)
+            IF smpDown = 0 _ANDALSO (bx < 0 _ORELSE by < 0 _ORELSE bx >= w \ SMAP.sk _ORELSE by >= h \ SMAP.sk) THEN
+                UXD_mouse SMAP.smp, -1, -1, 0
+            ELSE
+                i = _IIF(SMAP_CTX.inputArmed, SMAP_CTX.mb1raw AND 1, 0)
+                UXD_mouse SMAP.smp, bx, by, i: smpDown = i
+                IF SMAP_CTX.mwheel THEN UXD_wheel SMAP.smp, SMAP_CTX.mwheel: SMAP_CTX.mwheel = 0
+            END IF
+            UX_use SMAP.smp: hit = ""
+            DO WHILE UX_poll%
+                IF UX_EVENT.kind = UX_EV_CLICK _ORELSE UX_EVENT.kind = UX_EV_CHANGE THEN hit = UCASE$(UX_EVENT.target)
+            LOOP
+            UX_use UXW.frm
+            IF LEFT$(hit, 2) = "E_" THEN
+                i = VAL(MID$(hit, 3))
+                IF SMAP_has%(i) = 0 THEN i = 1
+                SMAP.sel = i: SMAP.say = THC_name$(i) + ": " + SMAP_hint$(i)
+                UX_set "TAB", _IIF(i >= 19, "2", "1")
+            END IF
+        END IF
+        UXW_feed SMAP_CTX
+        hit = ""
+        DO WHILE UX_poll%
+            IF UX_EVENT.kind = UX_EV_CLICK THEN hit = UCASE$(UX_EVENT.target)
+        LOOP
+        SMAP_side ' (a page or a part picked: its values before they are read)
+        IF SMAP.side <> box THEN box = SMAP.side: SMAP_push
+        SMAP_take
+        IF hit = "OK" THEN UXW.ok = TRUE
+        IF hit = "CANCEL" THEN SMAP_CTX.done = TRUE: SMAP_CTX.result = FALSE
+        IF LEN(hit) THEN SMAP_click hit: UX_use UXW.frm
+        IF UXW.key = 26 THEN SMAP_undo_one
+        IF UXW.esc THEN IF SMAP.pick THEN SMAP.pick = 0: SMAP.say = "" ELSE SMAP_CTX.done = TRUE: SMAP_CTX.result = FALSE
+        IF UXW.ok THEN SMAP_CTX.done = TRUE: SMAP_CTX.result = TRUE
+        IF SMAP_CTX.done THEN EXIT DO
+        ' -- HOLD: BEFORE --
+        bg = (SMAP_CTX.mb1raw <> 0 _ANDALSO SMAP_CTX.inputArmed <> 0 _ANDALSO SMAP_in%("BEFORE"))
+        IF bg <> SMAP.before THEN
+            IF bg THEN
+                thm = CFG.THEME: cols = CFG.THEME_COLORS: SMAP.before = TRUE: SMAP_to SMAP.thmWas, SMAP.colWas
+            ELSE
+                SMAP.before = FALSE: SMAP_to thm, cols
+            END IF
+        END IF
+        ' -- DRAW again when something is another --
+        IF THC.gen <> lastGen THEN fresh = TRUE: lastGen = THC.gen
+        IF SMAP.late _ANDALSO (SMAP_CTX.mb1raw = 0 _ORELSE SMAP.before) THEN SMAP.late = 0: IF THC.icoSig <> THC_icons_sig$ THEN THC_icons_fresh: fresh = TRUE
+        IF fresh THEN
+            IF SMAP.view = 0 THEN SMAP_shoot: fresh = FALSE ELSE SMAP.smpKey = ""
+        END IF
+        UX_use UXW.frm
+        SMAP_side: box = SMAP.side
+        SMAP_push
+        UX_set "SAY", _IIF(LEN(UX_STATUS) > 0, UX_STATUS, SMAP.say)
+        UXW_draw SMAP_CTX
+        IF SMAP.view = 1 THEN
+            fresh = (THC.gen <> lastGen) _ORELSE fresh ' (the picture is made when it is shown again)
+            SMAP.sk = _IIF(SMAP.lev < 2 _ANDALSO w >= 900 _ANDALSO h >= 440, 2, 1) ' (large where there is room for it)
+            SMAP_sample w \ SMAP.sk, h \ SMAP.sk
+            bx = 1 + UX_box&("PIC", 0): by = UXW.th + UX_box&("PIC", 1)
+            IF SMAP.smp > 0 THEN
+                UX_use SMAP.smp
+                IF UX_image& < -1 THEN _PUTIMAGE (bx, by)-(bx + _WIDTH(UX_image&) * SMAP.sk - 1, by + _HEIGHT(UX_image&) * SMAP.sk - 1), UX_image&
+            END IF
+            UX_use UXW.frm
+            DIALOG_blit SMAP_CTX
+        ELSE
+            SMAP_picture
+            DIALOG_blit_over SMAP_CTX, SMAP.ovl, 1 + UX_box&("PIC", 0), UXW.th + UX_box&("PIC", 1)
+        END IF
+        SMAP_dump TRUE
+    LOOP
+    SMAP_run% = SMAP_CTX.result
+    IF SMAP.smp > 0 THEN UX_use SMAP.smp: UX_free
+    SMAP.smp = 0
+    IF SMAP_CTX.result = 0 THEN
+        CFG.THEME_LOOKS = SMAP.lkWas
+        SMAP_to SMAP.thmWas, SMAP.colWas
+    END IF
+    THC_icons_fresh
+    UXW_close SMAP_CTX
+    SAFE_FREEIMAGE SMAP.small: SAFE_FREEIMAGE SMAP.ovl: SMAP.small = 0: SMAP.ovl = 0
+    UXW = keep: UX_EVENT = ev: UXW_dest_back d
+    SMAP.isOpen = FALSE
+    SMAP_dump FALSE
+    IF SMAP_CTX.result _ANDALSO (CFG.THEME <> SMAP.thmWas _ORELSE CFG.THEME_COLORS <> SMAP.colWas _ORELSE CFG.THEME_LOOKS <> SMAP.lkWas) THEN CONFIG_save
+    GUI_NEEDS_REDRAW% = TRUE: SCENE_DIRTY% = TRUE: STATUS_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END FUNCTION
+
+FUNCTION SMAP_in% (id AS STRING)
+    DIM x AS LONG, y AS LONG
+    x = SMAP_CTX.mx - 1 - UX_box&(id, 0): y = SMAP_CTX.my - UXW.th - UX_box&(id, 1)
+    SMAP_in% = (x >= 0 _ANDALSO y >= 0 _ANDALSO x < UX_box&(id, 2) _ANDALSO y < UX_box&(id, 3))
+END FUNCTION
+
+''
+' EDIT > STYLE MAP, SETTINGS > APPEARANCE.
+SUB SMAP_open ()
+    DIM r AS INTEGER
+    IF THEMEED.active THEN STATUS_flash "NOT IN THEME EDIT": EXIT SUB
+    r = SMAP_run%(0)
+    IF r THEN STATUS_flash "STYLE MAP: SAVED"
+END SUB
+
+''
+' QA: <dump>.smap
+SUB SMAP_dump (isOpen AS INTEGER)
+    DIM r AS STRING, lf AS STRING, i AS INTEGER, k AS STRING, f AS INTEGER, z AS DOUBLE, ds AS INTEGER
+    IF LEN(DOCK_DUMP_PATH) = 0 THEN EXIT SUB
+    lf = CHR$(10): ds = _MAX(1, SCRN.displayScale%)
+    r = "SMAP" + DOCK_n$(-(isOpen <> 0)) + DOCK_n$(SMAP.part) + DOCK_n$(SMAP.lev) + DOCK_n$(SMAP.view) + DOCK_n$(SMAP.sel) + DOCK_n$(SMAP.pick) + DOCK_n$(SMAP.undoN) + lf + "SMAPT " + _TRIM$(CFG.THEME) + lf + "SMAPC " + THC_entry$(CFG.THEME_COLORS, CFG.THEME) + lf + "SMAPL " + CFG.THEME_LOOKS + lf
+    IF isOpen THEN
+        r = r + "SMAPN " + SMAP_name$ + lf + "SMAPS " + SMAP.say + lf
+        IF SMAP.small < -1 _ANDALSO SMAP.view = 0 THEN
+            z = _WIDTH(SMAP.small) / SMAP.vw
+            FOR i = 1 TO SMAP.rn ' (where each part is in the picture, window px)
+                r = r + "SMAPR " + THC_under$(THC_part_name$(SMAP_RP(i))) + DOCK_n$((SMAP.ax + SMAP.ox + (SMAP_RX(i) - SMAP.vx) * z) / ds) + DOCK_n$((SMAP.ay + SMAP.oy + (SMAP_RY(i) - SMAP.vy) * z) / ds) + DOCK_n$(SMAP_RW(i) * z / ds) + DOCK_n$(SMAP_RH(i) * z / ds) + lf
+            NEXT i
+        END IF
+        FOR i = 1 TO 22
+            k = EXPL_item$("VIEW_0|VIEW_1|UNDO|BEFORE|WHOLE|PIC|TAB_1|TAB_2|TAB_3|TAB_4|LEV_0|LEV_1|LEV_2|R1|RA|LSAVE|LCOPY|LPASTE|LNAME|S_K1|S_Q1|OK", i): r = r + "SMAPB " + k + UXW_qa_box$(SMAP_CTX, k) + lf
+        NEXT i
+        r = r + "SMAPB CANCEL" + UXW_qa_box$(SMAP_CTX, "CANCEL") + lf + "SMAPB S_Q3" + UXW_qa_box$(SMAP_CTX, "S_Q3") + lf + "SMAPB S_Q2" + UXW_qa_box$(SMAP_CTX, "S_Q2") + lf + "SMAPB ICO_1" + UXW_qa_box$(SMAP_CTX, "ICO_1") + lf
+        FOR i = 1 TO THC_PARTS: r = r + "SMAPB A_" + _TOSTR$(i) + UXW_qa_box$(SMAP_CTX, "A_" + _TOSTR$(i)) + lf: NEXT i
+        FOR i = 1 TO THC_GROUPS: r = r + "SMAPB G_" + _TOSTR$(i) + UXW_qa_box$(SMAP_CTX, "G_" + _TOSTR$(i)) + lf: NEXT i
+        FOR i = 1 TO THC_SLOTS
+            IF SMAP_has%(i) THEN k = UXW_qa_box$(SMAP_CTX, "C_" + _TOSTR$(i)): IF LEN(k) THEN r = r + "SMAPV " + THC_cfg_name$(i) + " " + UX_get$("C" + _TOSTR$(i)) + " " + UX_get$("W" + _TOSTR$(i)) + lf + "SMAPB C_" + _TOSTR$(i) + k + lf + "SMAPB P_" + _TOSTR$(i) + UXW_qa_box$(SMAP_CTX, "P_" + _TOSTR$(i)) + lf + "SMAPB X_" + _TOSTR$(i) + UXW_qa_box$(SMAP_CTX, "X_" + _TOSTR$(i)) + lf
+        NEXT i
+        FOR i = 0 TO 30
+            k = UXW_qa_box$(SMAP_CTX, "L_" + _TOSTR$(i)): IF LEN(k) THEN r = r + "SMAPB L_" + _TOSTR$(i) + k + lf
+            k = UXW_qa_box$(SMAP_CTX, "M_" + _TOSTR$(i)): IF LEN(k) THEN r = r + "SMAPB M_" + _TOSTR$(i) + k + lf
+        NEXT i
+        IF SMAP.view = 1 _ANDALSO SMAP.smp > 0 THEN
+            i = UX_CUR: UX_use SMAP.smp: z = SMAP_CTX.fs * SMAP.sk
+            FOR f = 1 TO THC_SLOTS ' (the sample's pieces, window px)
+                k = "E_" + _TOSTR$(f)
+                IF UX_box&(k, 2) > 0 THEN r = r + "SMAPE " + k + DOCK_n$((SMAP.ax + UX_box&(k, 0) * z) / ds) + DOCK_n$((SMAP.ay + UX_box&(k, 1) * z) / ds) + DOCK_n$(UX_box&(k, 2) * z / ds) + DOCK_n$(UX_box&(k, 3) * z / ds) + lf
+            NEXT f
+            UX_use i
+        END IF
+    END IF
+    IF r = SMAP.qa THEN EXIT SUB
+    SMAP.qa = r
+    f = FREEFILE
+    OPEN DOCK_DUMP_PATH + ".smap.tmp" FOR OUTPUT AS #f
+    PRINT #f, r;
+    CLOSE #f: QASYNC_dump_swap ".smap"
+END SUB

@@ -60,7 +60,7 @@ CONST COLORMIXER_P = 5   ' the margin round everything
 CONST COLORMIXER_FIELD_H = 92     ' the field's natural height
 CONST COLORMIXER_ROW_FIELD_MIN = 20 ' its least height in a row
 CONST COLORMIXER_HUE_W = 12
-CONST COLORMIXER_PARTS = 7 ' 1 WAS / NOW, then those under MORE: 2 R G B, 3 HSL / HSV, 4 LEVELS, 5 HEX, 6 LAST USED, 7 FG TO BG
+CONST COLORMIXER_PARTS = 8 ' 1 WAS / NOW, then those under MORE: 2 R G B, 3 HSL / HSV, 4 LEVELS, 5 HEX, 6 MY COLORS, 7 LAST USED, 8 FG TO BG
 DIM SHARED CMX_X(1 TO COLORMIXER_PARTS) AS INTEGER ' where part i is (form px), CMX_Y = -1: not shown
 DIM SHARED CMX_Y(1 TO COLORMIXER_PARTS) AS INTEGER
 CONST COLORMIXER_MORE_PAD = 3 ' px above and below the MORE disclosure row

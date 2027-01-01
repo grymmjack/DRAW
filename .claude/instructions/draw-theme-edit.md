@@ -24,6 +24,47 @@ Spec: `PLANS/THEME-EDIT.md`. For theme keys, the inspector (UIKIT) and `--theme-
 3. A new panel / section the inspector should map to: `THEMEED_register` (component sections and
    image folders) and `THEMEED_comp_for_region%` (REGION_ -> component).
 
+## The user's own colors (STYLE MAP: `GUI/STYLE-MAP`, `SMAP_`; `CFG/THEME-COLORS`, `THC_`)
+
+`CFG.THEME_COLORS` holds one entry per theme (`DARK:ACCENT=FF8800,ALL_BARS.HUE=20,EDIT_BAR.ACCENT=44AAFF|TEAL:...`).
+A name in front = a group or a part; without one = EVERYTHING. Colors: part, group, EVERYTHING, theme (a `LOOK=`
+stops the broader ones). Sliders: the part's, the group's, EVERYTHING's on top. Pictures: `P_HUE` ... and `ICONS`.
+`THEME_LOOKS` = the user's MY LOOKS. Tests `style-map.sh`, `style-map-looks.sh` (`QA/style-map-lib.sh`, dump `.smap`).
+
+- **A new panel, bar or window gets a part** (`THC_P_*`, `THC_part_name$`, `THC_part_group%`, `THC_panel_part%` /
+  `THC_window_part%`), and is drawn between `was = THC_part%(THC_P_X)` and `THC_go was` (every EXIT SUB too):
+  in between `THEME.*` holds that part's colors. A form: `UXD_load%(part, html)` remembers it; a window sets
+  `UXW.part` before `UXW_open`; a picture is `THC_icon&(file, part)`.
+  Pictures in a window are not tinted unless that window is told to (they have colors of their own). The library
+  keeps ONE copy per picture name for all looks alike: a picture of the map's own frame (its pipettes) gets its
+  part by name in `UX_host_image&`, and no sample uses it.
+- Never keep a color of `THEME.*` over a frame without `THC.gen` and the part in the key.
+- The map's own window is `THC_P_PLAIN`: the theme as it came, so it stays readable whatever is set.
+ `THC_loaded`
+runs at the end of `THEME_load`: it keeps the colors as the files have them (`THC_RAW`) and puts the
+changed ones into `THEME`. Nothing set = every value exactly the file's (test `theme-colors.sh`).
+
+- **A new color key is classified by the generator** (`classify` in `DEV/theme-props-gen.py`):
+  which main color it follows, which part it is the surface of, which key a text is read on. Look
+  at the new line of `THEMEP_color_table$` after generating. What lies over the artwork (grid,
+  crosshair, guides, transform frame) is kind 0 and never changes; a color with a meaning (error,
+  record, lane colors) is kind 2 and only takes ALL COLORS AT ONCE.
+- A color is moved by the difference between the slot's theme color and the user's (OKLab), so the
+  steps between shades stay. Then the all-at-once filter, then the text is made readable.
+- **Draw code keeps reading `THEME.*`.** Something that caches a theme color or a picture made of it
+  compares `THC.gen`. A button fill drawn by hand gets `THC_shade` (BUTTON SHADE) over it; UX sheets
+  have the host variables `--ux-shade-light` / `--ux-shade-dark`.
+- **A button's picture is loaded with `THC_icon&(file)`, not `_LOADIMAGE`** (BUTTON ICONS: TINTED), and freed
+  and loaded again in `THEME_icons_reload`. A theme's folder is `THEME_assets$`, never `CFG.THEME$`: a theme
+  can be colors only (`BASE=DARK` and `COLORS=ACCENT=FF8800,...` before the first `[SECTION]`). A key
+  in a `[SECTION]` below is the raw value, moved like the base's: `MENU_BAR_FG = 146,146,146,255` (DARK's
+  `PANEL_LABEL_FG`) lands on the theme's TEXT. Test `themes-colors-only.sh` measures every text of each.
+- Text on a ground that is no theme key (a layer's row, a filled meter) goes through `THC_on~&(fg, bg)` (contrast 7);
+  a menu name that cannot be used now through `THC_faint~&` (halfway to its ground: made to read, it looked live).
+- The area around the canvas is `THC_around~&`, not `CFG.CANVAS_APRON_COLOR`.
+- `SETTINGS_live_to theme, colors` puts both on DRAW at once. The map keeps its result by itself (OK saves), also when
+  SETTINGS opened it: SETTINGS' CANCEL does not take it back.
+
 ## Units
 
 UIKIT speaks **window px** (screen 0 = viewport x `SCRN.displayScale%`): the host passes

@@ -619,6 +619,10 @@ TYPE DRAW_CONFIG
     SWATCHES_VIEW                   AS INTEGER        ' 0 = a grid of swatches, 1 = a list (swatch + hex + name rows)
     SWATCHES_RECENT                 AS INTEGER        ' A row of the FG colors used last, above the swatches
     SWATCHES_OVERWRITE              AS INTEGER        ' Ins overwrites the selected swatches with the FG (Shift+Ins adds); FALSE: the other way round
+    THEME_COLORS                    AS STRING         ' STYLE MAP: what is changed, per theme (DARK:ACCENT=FF8800,EDIT_BAR.HUE=20|TEAL:..; CFG/THEME-COLORS)
+    THEME_LOOKS                     AS STRING         ' ... its MY LOOKS (NAME:ACCENT=..,HUE=..|NAME:..)
+    MY_COLORS                       AS STRING         ' MY COLORS: the 16 places (RRGGBB, comma separated; an empty one = its gray)
+    LAST_COLORS                     AS STRING         ' LAST USED, newest first (the same way)
     SWATCHES_RECENT_COLORS          AS STRING         ' Those colors, newest first (RRGGBB, comma separated)
     ' Browser panel settings
     BROWSER_VISIBLE                 AS INTEGER        ' TRUE = browser panel open at startup
@@ -941,7 +945,7 @@ TYPE DRAW_CONFIG
     MYPAINT_PANEL                   AS INTEGER        ' TRUE = the MyPaint Brushes palette shows
     MYPAINT_SET                     AS STRING         ' the set the palette shows (folder name, "" = all)
     MYPAINT_CELL                    AS INTEGER        ' palette thumbnail size, px (24..128)
-    PANEL_HALF_FILTER               AS INTEGER        ' a panel at a half-step Scale (1.5x ..): 0 = NEAREST (sharp, uneven pixels), 1 = BICUBIC (smooth), 2 = SHARP (nearest to the next whole scale, then bicubic down)
+    PANEL_HALF_FILTER               AS INTEGER        ' a panel at a half-step Scale (1.5x ..): 0 = NEAREST (sharp, uneven pixels), 1 = SMOOTH (bicubic), 2 = SHARP (the default: nearest to the next whole scale, then bicubic down)
     MYPAINT_PANEL_SCALE             AS SINGLE         ' the palette's own Scale (0 = the UI Scale; 1 .. 8 in half steps: 1.5, 2.5 ..)
     MYPAINT_SETTINGS                AS INTEGER        ' TRUE = the MyPaint Brush Settings panel shows (GUI/MYPAINT-SET)
     MYPAINT_SETTINGS_SCALE          AS SINGLE         ' its own Scale (0 = the UI Scale)

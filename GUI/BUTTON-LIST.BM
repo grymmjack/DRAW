@@ -121,6 +121,20 @@ END SUB
 ' =============================================================================
 
 ''
+' A picture some part of DRAW loaded, or its dimmed copy, as the part being drawn has its pictures (STYLE MAP):
+' itself, or a copy of its own.
+FUNCTION BL_worn& (img AS LONG, dimg AS LONG, disabled AS INTEGER)
+    DIM k AS INTEGER
+    k = THC_worn%(img)
+    IF k THEN
+        IF THC_WD(k) = 0 THEN THC_WD(k) = _COPYIMAGE(THC_WI(k)): BL_dim_image THC_WD(k)
+        BL_worn& = _IIF(disabled, THC_WD(k), THC_WI(k))
+    ELSE
+        BL_worn& = _IIF(disabled <> 0 _ANDALSO dimg < -1, dimg, img)
+    END IF
+END FUNCTION
+
+''
 ' The icon of command act (disabled = its dimmed copy); 0 = it has none (a text
 ' tile then). Loads the bars' icons on first use.
 FUNCTION BL_cmd_icon& (act AS INTEGER, disabled AS INTEGER)
@@ -130,13 +144,13 @@ FUNCTION BL_cmd_icon& (act AS INTEGER, disabled AS INTEGER)
     IF ADV_BAR.iconsLoaded% = 0 THEN ADVBAR_load_icons
     FOR i = 0 TO EDITBAR_TOTAL_SLOTS - 1
         IF EDIT_BAR_ITEMS(i).isDivider% = 0 _ANDALSO EDIT_BAR_ITEMS(i).actionID% = act THEN
-            IF disabled _ANDALSO EDIT_BAR_ITEMS(i).disabledHandle& < -1 THEN BL_cmd_icon& = EDIT_BAR_ITEMS(i).disabledHandle& ELSE BL_cmd_icon& = EDIT_BAR_ITEMS(i).iconHandle&
+            BL_cmd_icon& = BL_worn&(EDIT_BAR_ITEMS(i).iconHandle&, EDIT_BAR_ITEMS(i).disabledHandle&, disabled)
             EXIT FUNCTION
         END IF
     NEXT i
     FOR i = 0 TO ADVBAR_TOTAL_SLOTS - 1
         IF ADV_BAR_ITEMS(i).isDivider% = 0 _ANDALSO ADV_BAR_ITEMS(i).actionID% = act THEN
-            IF disabled _ANDALSO ADV_BAR_ITEMS(i).disabledHandle& < -1 THEN BL_cmd_icon& = ADV_BAR_ITEMS(i).disabledHandle& ELSE BL_cmd_icon& = ADV_BAR_ITEMS(i).iconHandle&
+            BL_cmd_icon& = BL_worn&(ADV_BAR_ITEMS(i).iconHandle&, ADV_BAR_ITEMS(i).disabledHandle&, disabled)
             EXIT FUNCTION
         END IF
     NEXT i
@@ -201,13 +215,13 @@ FUNCTION BL_cmd_file_icon& (act AS INTEGER, kind AS INTEGER, disabled AS INTEGER
     IF act <= 0 THEN EXIT FUNCTION
     FOR i = 0 TO BL_FICON_N - 1
         IF BL_FICON_ACT(i) = act _ANDALSO BL_FICON_KIND(i) = kind THEN
-            IF disabled _ANDALSO BL_FICON_DIM(i) < -1 THEN BL_cmd_file_icon& = BL_FICON_DIM(i) ELSE BL_cmd_file_icon& = BL_FICON_IMG(i)
+            BL_cmd_file_icon& = BL_worn&(BL_FICON_IMG(i), BL_FICON_DIM(i), disabled)
             EXIT FUNCTION
         END IF
     NEXT i
     IF BL_FICON_N >= BL_FICON_MAX THEN EXIT FUNCTION
     IF kind = 1 THEN subDir = "/IMAGES/COMMANDS/TOOLBOX/" ELSE subDir = "/IMAGES/COMMANDS/"
-    th = _TRIM$(CFG.THEME$)
+    th = MID$(THEME_assets$, 15) ' (its folder in ASSETS/THEMES)
     f = SNP_icon$(act)
     IF LEN(f) > 0 _ANDALSO kind = 0 THEN ' a snap button's own picture lies with the edit bar's (16 px; the toolbox has its own in COMMANDS/TOOLBOX)
         IF _FILEEXISTS("ASSETS/THEMES/" + th + "/IMAGES/EDITBAR/" + f + ".png") THEN nm = "ASSETS/THEMES/" + th + "/IMAGES/EDITBAR/" + f + ".png" ELSE IF _FILEEXISTS("ASSETS/THEMES/DEFAULT/IMAGES/EDITBAR/" + f + ".png") THEN nm = "ASSETS/THEMES/DEFAULT/IMAGES/EDITBAR/" + f + ".png"
@@ -229,7 +243,7 @@ FUNCTION BL_cmd_file_icon& (act AS INTEGER, kind AS INTEGER, disabled AS INTEGER
         IF _FILEEXISTS(f) THEN nm = f: EXIT FOR
     NEXT k
     IF LEN(nm) THEN
-        img = _LOADIMAGE(nm, 32)
+        img = THC_icon&(nm, _IIF(kind = 1, THC_P_TOOLBOX, THC_P_EDITBAR))
         IF img < -1 THEN
             dimg = _COPYIMAGE(img)
             BL_dim_image dimg
@@ -241,7 +255,7 @@ FUNCTION BL_cmd_file_icon& (act AS INTEGER, kind AS INTEGER, disabled AS INTEGER
     BL_FICON_ACT(BL_FICON_N) = act: BL_FICON_KIND(BL_FICON_N) = kind
     BL_FICON_IMG(BL_FICON_N) = img: BL_FICON_DIM(BL_FICON_N) = dimg
     BL_FICON_N = BL_FICON_N + 1
-    IF disabled _ANDALSO dimg < -1 THEN BL_cmd_file_icon& = dimg ELSE BL_cmd_file_icon& = img
+    BL_cmd_file_icon& = BL_worn&(img, dimg, disabled)
 END FUNCTION
 
 
@@ -821,15 +835,13 @@ END FUNCTION
 FUNCTION BL_cmd_tile& (act AS INTEGER, disabled AS INTEGER)
     DIM i AS INTEGER, img AS LONG, dimg AS LONG, t AS STRING, c AS _UNSIGNED LONG, oldDest AS LONG, oldFont AS LONG
     DIM tw AS INTEGER, th AS INTEGER, k AS INTEGER
-    STATIC tileFg AS _UNSIGNED LONG
-    IF tileFg <> THEME.ICON_BAR_button_fg~& THEN BL_free_tiles: tileFg = THEME.ICON_BAR_button_fg~& ' (a live theme edit: draw them again)
     FOR i = 0 TO BL_TILE_N - 1
-        IF BL_TILE_ACT(i) = act THEN
+        IF BL_TILE_ACT(i) = act _ANDALSO BL_TILE_FG(i) = THEME.ICON_BAR_button_fg~& THEN ' (each part can have its own text color)
             IF disabled THEN BL_cmd_tile& = BL_TILE_DIM(i) ELSE BL_cmd_tile& = BL_TILE_IMG(i)
             EXIT FUNCTION
         END IF
     NEXT i
-    IF BL_TILE_N >= BL_TILE_MAX THEN EXIT FUNCTION
+    IF BL_TILE_N >= BL_TILE_MAX THEN BL_tiles_drop
     oldDest& = _DEST: oldFont& = _FONT
     DIM tileW AS INTEGER
     c = THEME.ICON_BAR_button_fg~& ' the text on icon buttons
@@ -854,7 +866,7 @@ FUNCTION BL_cmd_tile& (act AS INTEGER, disabled AS INTEGER)
     ' dimmed copy, as the bars dim their icons
     dimg = _COPYIMAGE(img)
     BL_dim_image dimg
-    BL_TILE_ACT(BL_TILE_N) = act: BL_TILE_IMG(BL_TILE_N) = img: BL_TILE_DIM(BL_TILE_N) = dimg
+    BL_TILE_FG(BL_TILE_N) = c: BL_TILE_ACT(BL_TILE_N) = act: BL_TILE_IMG(BL_TILE_N) = img: BL_TILE_DIM(BL_TILE_N) = dimg
     BL_TILE_N = BL_TILE_N + 1
     IF disabled THEN BL_cmd_tile& = dimg ELSE BL_cmd_tile& = img
 END FUNCTION
@@ -884,18 +896,23 @@ END SUB
 ' Free the tiles (a theme reload rebuilds them on next use).
 SUB BL_free_tiles ()
     DIM i AS INTEGER
-    FOR i = 0 TO BL_TILE_N - 1
-        IF BL_TILE_IMG(i) < -1 THEN _FREEIMAGE BL_TILE_IMG(i)
-        IF BL_TILE_DIM(i) < -1 THEN _FREEIMAGE BL_TILE_DIM(i)
-        BL_TILE_IMG(i) = 0: BL_TILE_DIM(i) = 0: BL_TILE_ACT(i) = 0
-    NEXT i
-    BL_TILE_N = 0
+    BL_tiles_drop
     FOR i = 0 TO BL_FICON_N - 1
         IF BL_FICON_IMG(i) < -1 THEN _FREEIMAGE BL_FICON_IMG(i)
         IF BL_FICON_DIM(i) < -1 THEN _FREEIMAGE BL_FICON_DIM(i)
         BL_FICON_IMG(i) = 0: BL_FICON_DIM(i) = 0: BL_FICON_ACT(i) = 0
     NEXT i
     BL_FICON_N = 0
+END SUB
+
+SUB BL_tiles_drop ()
+    DIM i AS INTEGER
+    FOR i = 0 TO BL_TILE_N - 1
+        IF BL_TILE_IMG(i) < -1 THEN _FREEIMAGE BL_TILE_IMG(i)
+        IF BL_TILE_DIM(i) < -1 THEN _FREEIMAGE BL_TILE_DIM(i)
+        BL_TILE_IMG(i) = 0: BL_TILE_DIM(i) = 0: BL_TILE_ACT(i) = 0
+    NEXT i
+    BL_TILE_N = 0
 END SUB
 
 
@@ -917,8 +934,8 @@ END FUNCTION
 ' Toolbox button btn's icon, loaded if the toolbox has not drawn it yet.
 FUNCTION BL_tool_icon& (btn AS INTEGER)
     IF btn < 0 _ORELSE btn > UBOUND(GUI_TB) THEN EXIT FUNCTION
-    IF GUI_TB(btn).iHnd& = 0 THEN GUI_TB(btn).iHnd& = _LOADIMAGE("ASSETS/THEMES/" + _TRIM$(CFG.THEME$) + "/IMAGES/TOOLBOX/" + GUI_TB(btn).iSrc$, 32)
-    BL_tool_icon& = GUI_TB(btn).iHnd&
+    IF GUI_TB(btn).iHnd& = 0 THEN GUI_TB(btn).iHnd& = THC_icon&(THEME_assets$ + "/IMAGES/TOOLBOX/" + GUI_TB(btn).iSrc$, THC_P_TOOLBOX)
+    BL_tool_icon& = BL_worn&(GUI_TB(btn).iHnd&, 0, FALSE)
 END FUNCTION
 
 

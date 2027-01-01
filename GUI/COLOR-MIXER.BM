@@ -94,7 +94,8 @@ FUNCTION COLORMIXER_part_h% (i AS INTEGER)
         CASE 3: COLORMIXER_part_h% = 66
         CASE 4: COLORMIXER_part_h% = 32
         CASE 5: COLORMIXER_part_h% = 40
-        CASE 6, 7: COLORMIXER_part_h% = 27
+        CASE 6: COLORMIXER_part_h% = 31
+        CASE 7, 8: COLORMIXER_part_h% = 27
     END SELECT
 END FUNCTION
 
@@ -358,7 +359,7 @@ END FUNCTION
 FUNCTION COLORMIXER_html$ ()
     DIM h AS STRING, q AS STRING
     q = CHR$(34)
-    h = "<style>" + ARTW_css$ + " form { position: relative; padding: 0; margin: 0; } .pt { position: absolute; } .pt.fi { display: flex; flex-direction: row; } .g5 { flex: 0 0 5px; width: 5px; } .cap { height: 10px; }" + _
+    h = "<style>" + ARTW_css$ + " form { position: relative; padding: 0; margin: 0; } .pt { position: absolute; } .pt.fi { display: flex; flex-direction: row; } .g5 { flex: 0 0 5px; width: 5px; } .cap { height: 10px; } .my { display: flex; flex-direction: row; align-items: center; height: 14px; } .my button { margin-left: auto; padding: 0 5px; height: 13px; }" + _
         " .wn { display: flex; flex-direction: row; align-items: center; height: 16px; } .wn span { flex: 0 0 28px; width: 28px; } .wn span.r { padding-left: 4px; } .ux-segmented button { padding: 1px 4px; } .ux-segmented button.ux-pressed { background-color: #46648c; color: #ffffff; }" + _
         " .sl { display: flex; flex-direction: row; align-items: center; height: 15px; } .sl .l { flex: 0 0 10px; width: 10px; } .sl input { flex: 0 0 31px; width: 31px; height: 14px; margin-left: auto; padding: 0 2px; }" + _
         " .hx { display: flex; flex-direction: row; align-items: center; height: 18px; } .hx .l { flex: 0 0 24px; width: 24px; } #HEX { flex: 1 1 0; min-width: 0; height: 16px; padding: 0 2px; } .hx button { padding: 1px 3px; margin-left: 3px; } #NEAR { width: 100%; padding: 1px 0; margin: 0; } .bad { height: 16px; white-space: nowrap; overflow: hidden; }</style>"
@@ -369,8 +370,9 @@ FUNCTION COLORMIXER_html$ ()
     h = h + COLORMIXER_part$(4, "<div class='cap'>LEVELS</div>" + ARTW_seg$("LV", "0|2|3|4|6|8|12|16", "ALL|2|3|4|6|8|12|16", "HOW MANY STEPS RED, GREEN AND BLUE EACH HAVE", ""))
     h = h + COLORMIXER_part$(5, "<div class='hx'><span class='l'>HEX</span><input type='text' name='HEX' id='HEX' maxlength='7' status='THE COLOR AS 3 OR 6 SIGNS'><button id='COPY' status='THE HEX CODE TO THE CLIPBOARD'>COPY</button><button id='PICK' status='CLICK ANY COLOR IN THE WINDOW OF DRAW'>PICK</button></div>" + _
         "<div class='bad' show-if=" + q + "ERR <> ''" + q + ">{ERR}</div><button id='NEAR' show-if=" + q + "ERR = ''" + q + " enable-if=" + q + "INPAL = '0'" + q + " status='THE COLOR OF YOUR PALETTE THAT IS CLOSEST'>USE THE NEAREST</button>")
-    h = h + COLORMIXER_part$(6, "<div class='cap'>LAST USED</div>" + CLW_canvas$("LAST", CLW.chW, CLW.chH, "CLICK: THE FOREGROUND. RIGHT-CLICK: THE BACKGROUND"))
-    h = h + COLORMIXER_part$(7, "<div class='cap'>FG TO BG</div>" + CLW_canvas$("MIX", CLW.chW, CLW.chH, "CLICK: THE FOREGROUND. RIGHT-CLICK: THE BACKGROUND"))
+    h = h + COLORMIXER_part$(6, "<div class='my'><span>MY COLORS</span><button id='KEEP' status='THEN CLICK THE PLACE TO SAVE THIS COLOR IN'>SAVE</button></div>" + CLW_canvas$("MINE", CLW_row_w%("MINE"), CLW.chH, ""))
+    h = h + COLORMIXER_part$(7, "<div class='cap'>LAST USED</div>" + CLW_canvas$("LAST", CLW.chW, CLW.chH, "CLICK: THE FOREGROUND. RIGHT-CLICK: THE BACKGROUND"))
+    h = h + COLORMIXER_part$(8, "<div class='cap'>FG TO BG</div>" + CLW_canvas$("MIX", CLW.chW, CLW.chH, "CLICK: THE FOREGROUND. RIGHT-CLICK: THE BACKGROUND"))
     COLORMIXER_html$ = h + "<input type='hidden' name='ERR' value=''><input type='hidden' name='SAY' value=''><input type='hidden' name='INPAL' value='1'></form>"
 END FUNCTION
 
@@ -389,7 +391,7 @@ SUB COLORMIXER_form_ready ' between COLORMIXER_in and _out
     END IF
     IF COLORMIXER.frm > 0 THEN EXIT SUB
     d = _DEST: _DEST 0
-    COLORMIXER.frm = UX_load_string%(COLORMIXER_html$)
+    COLORMIXER.frm = UXD_load%(THC_P_MIXER, COLORMIXER_html$)
     _DEST d
     UXW.frm = COLORMIXER.frm: UXW.th = FPANEL.titleH%: UXW.title = "COLOR MIXER": UXW.fw = COLORMIXER.pw: UXW.fh = COLORMIXER.ph - UXW.th
     IF COLORMIXER.frm <= 0 THEN COLORMIXER.frm = 0: UXW.frm = 0: _LOGWARN "COLOR MIXER: its form did not load: " + UX_LAST_ERROR: EXIT SUB
@@ -418,12 +420,13 @@ END SUB
 ''
 ' Once a frame, the pointer on it or not (DRAW.BAS, after the mouse).
 SUB COLORMIXER_tick
-    STATIC histWas AS INTEGER, bgWas AS _UNSIGNED LONG, histTop AS _UNSIGNED LONG
+    STATIC histWas AS INTEGER, bgWas AS _UNSIGNED LONG, histTop AS _UNSIGNED LONG, mineWas AS STRING
     DIM i AS INTEGER, c AS _UNSIGNED LONG, foc AS INTEGER, over AS INTEGER
-    IF COLORMIXER.visible% = 0 _ORELSE COLORMIXER.autoHidden% <> 0 _ORELSE COLORMIXER.initialized% = 0 THEN EXIT SUB
-    ' a color painted with is one of the last used
-    IF HISTORY_saved_this_frame% <> 0 _ANDALSO histWas = 0 THEN CP_history_push PAINT_COLOR~&
+    ' a color painted with is one of the last used (the panel open or not)
+    IF HISTORY_saved_this_frame% <> 0 _ANDALSO histWas = 0 THEN MYC_used PAINT_COLOR~&
     histWas = HISTORY_saved_this_frame%
+    IF COLORMIXER.visible% = 0 _ORELSE COLORMIXER.autoHidden% <> 0 _ORELSE COLORMIXER.initialized% = 0 THEN EXIT SUB
+    IF MYC_FROM <> mineWas THEN mineWas = MYC_FROM: COLORMIXER.busy = _MAX(COLORMIXER.busy, 2)
     IF PAINT_BG_COLOR~& <> bgWas _ORELSE CP_COLOR_HISTORY(0) <> histTop THEN bgWas = PAINT_BG_COLOR~&: histTop = CP_COLOR_HISTORY(0): COLORMIXER.busy = _MAX(COLORMIXER.busy, 2)
     c = _IIF(PAL_FG_IS_TRANSPARENT%, _RGB32(0, 0, 0), PAINT_COLOR~&)
     IF c <> COLORMIXER.lastSyncColor~& THEN COLORMIXER_take_paint
@@ -462,11 +465,17 @@ SUB COLORMIXER_events
             w = UCASE$(UX_EVENT.value)
             IF w = "DOWN" _ANDALSO UX_EVENT.button = 2 _ANDALSO (hit = "LAST" _ORELSE hit = "MIX") THEN
                 IF CLW_chip%(hit, CLW_chip_at%(hit, UX_EVENT.x, UX_EVENT.y), c) THEN PAINT_BG_COLOR~& = c: STATUS_NEEDS_REDRAW% = TRUE
+            ELSEIF hit = "MINE" _ANDALSO w = "DOWN" _ANDALSO (UX_EVENT.button = 2 _ORELSE CLW.putMine <> 0) THEN
+                CLW_put_mine CLW_chip_at%(hit, UX_EVENT.x, UX_EVENT.y): STATUS_flash CLW.note
+            ELSEIF hit = "MINE" _ANDALSO w = "MOVE" THEN
+                i = CLW_chip_at%(hit, UX_EVENT.x, UX_EVENT.y)
+                IF CLW_chip%(hit, i, c) THEN UX_host_status _IIF(CLW.putMine, "CLICK: SAVE #" + CLW_hex$(CLW.col) + " IN PLACE " + _TOSTR$(i + 1), "#" + CLW_hex$(c) + ". CLICK: THE FOREGROUND. RIGHT-CLICK: SAVE YOURS HERE")
             ELSEIF w <> "MOVE" _ORELSE (hit <> "LAST" _ANDALSO hit <> "MIX") THEN ' (no "double-click uses it" here: one click does)
                 CLW_canvas_ev hit, w, UX_EVENT.x, UX_EVENT.y, UX_EVENT.button
             END IF
         ELSEIF UX_EVENT.kind = UX_EV_CLICK THEN
             SELECT CASE hit
+                CASE "KEEP": CLW.putMine = _IIF(CLW.putMine, FALSE, TRUE): IF CLW.putMine THEN STATUS_flash "CLICK THE PLACE TO SAVE THIS COLOR IN"
                 CASE "COPY": _CLIPBOARD$ = CLW_hex$(CLW.col): STATUS_flash CLW_hex$(CLW.col) + " IS ON THE CLIPBOARD"
                 CASE "NEAR": i = CLW_near%(CLW.col): IF i >= 0 THEN CLW.snap = 0: UX_set "LV", "0": CLW_set PAL(i).value~&: CLW_now
                 CASE "PICK"
@@ -741,6 +750,7 @@ END SUB
 ' CMIX <field x y w h> <hue x y w h> <hex x y w h> <a box is typed in> <FG> <BG> <FG TO BG's ends> [hex text]
 ' CMXM x y w h open panelH side: MORE, 1 = open, the panel's height, 1 = in a dock row
 ' CMXB id x y w h: a control.   CMXN the six numbers.   CMXE what is wrong
+' CMXY 1 = SAVE waits for its place, MY COLORS
 FUNCTION COLORMIXER_dump$ ()
     DIM d AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, i AS INTEGER, k AS STRING, e AS STRING, th AS INTEGER, c AS _UNSIGNED LONG
     IF COLORMIXER.initialized% = 0 _ORELSE COLORMIXER.visible% = 0 _ORELSE COLORMIXER.autoHidden% <> 0 _ORELSE COLORMIXER.frm <= 0 THEN EXIT FUNCTION
@@ -754,9 +764,9 @@ FUNCTION COLORMIXER_dump$ ()
     COLORMIXER_more_rect x, y, w, h
     d = d + "CMXM" + COLORMIXER_qa_box$(x, y, w, h) + DOCK_n$(-(CFG.COLOR_MIXER_MORE% <> 0)) + DOCK_n$(COLORMIXER.dispH%) + DOCK_n$(-(COLORMIXER.side% <> 0)) + CHR$(10) + "CMXN"
     FOR i = 0 TO 5: d = d + DOCK_n$(CLW_val&(i)): NEXT i
-    d = d + CHR$(10) + "CMXE " + CLW.bad + CHR$(10)
-    FOR i = 1 TO 40
-        k = EXPL_item$("WAS|NOW|T0|T1|T2|T3|T4|T5|N0|N1|N2|N3|N4|N5|SP_HSL|SP_HSV|LV_0|LV_2|LV_3|LV_4|LV_6|LV_8|LV_12|LV_16|HEX|COPY|PICK|NEAR|LAST|MIX", i)
+    d = d + CHR$(10) + "CMXY" + DOCK_n$(-(CLW.putMine <> 0)) + " " + CFG.MY_COLORS + CHR$(10) + "CMXE " + CLW.bad + CHR$(10)
+    FOR i = 1 TO 42
+        k = EXPL_item$("WAS|NOW|T0|T1|T2|T3|T4|T5|N0|N1|N2|N3|N4|N5|SP_HSL|SP_HSV|LV_0|LV_2|LV_3|LV_4|LV_6|LV_8|LV_12|LV_16|HEX|COPY|PICK|NEAR|MINE|KEEP|LAST|MIX", i)
         IF LEN(k) = 0 THEN EXIT FOR
         e = k: IF UX_box&(e, 2) <= 0 THEN e = "[data-canvas=" + k + "]" ' (the pictures have a name only)
         IF UX_box&(e, 2) > 0 THEN d = d + "CMXB " + k + COLORMIXER_qa_box$(UX_box&(e, 0), UX_box&(e, 1) + th, UX_box&(e, 2), UX_box&(e, 3)) + CHR$(10)

@@ -179,16 +179,18 @@ END FUNCTION
 ' Draw dock panel id: into the current destination (Auto), or into its own
 ' surface at its Scale, leaving its footprint here filled with its background.
 SUB PSURF_render (id AS INTEGER)
-    DIM oldDest AS LONG, oldFont AS LONG, needW AS INTEGER, needH AS INTEGER, rg AS INTEGER
+    DIM oldDest AS LONG, oldFont AS LONG, needW AS INTEGER, needH AS INTEGER, rg AS INTEGER, was AS INTEGER
+    was = THC_part%(THC_panel_part%(id)) ' (in its own colors: CFG/THEME-COLORS)
     IF PSURF_on%(id) = 0 THEN
         IF id >= 1 _ANDALSO id <= PSURF_N THEN
             PSURF(id).ready = FALSE
             HSC_free id
         END IF
         DOCK_render_panel_content id
+        THC_go was
         EXIT SUB
     END IF
-    IF PSURF(id).uw < 1 _ORELSE PSURF(id).uh < 1 THEN EXIT SUB
+    IF PSURF(id).uw < 1 _ORELSE PSURF(id).uh < 1 THEN THC_go was: EXIT SUB
     oldDest = _DEST: oldFont = _FONT
     needW = PSURF(id).vx + PSURF(id).uw: needH = PSURF(id).vy + PSURF(id).uh
     IF PSURF(id).img < -1 THEN
@@ -210,6 +212,7 @@ SUB PSURF_render (id AS INTEGER)
     PSURF(id).k = PSURF_kf!(id)
     PSURF(id).ready = TRUE
     PSURF(id).sdirty = TRUE
+    THC_go was
 END SUB
 
 
@@ -251,12 +254,17 @@ END SUB
 ' changed: mode 0 = compare it with HSC_COPY(slot), 1 = it did change, 2 = it did not
 ' (the dock panels know: PSURF(id).sdirty). Slot 0 = no cache (small pieces).
 SUB HSC_put (slot AS INTEGER, src AS LONG, sx AS LONG, sy AS LONG, sw AS LONG, sh AS LONG, dx AS LONG, dy AS LONG, dw AS LONG, dh AS LONG, mode AS INTEGER)
-    DIM changed AS INTEGER, pre AS LONG, k AS SINGLE, ms AS _MEM, md AS _MEM
+    STATIC filterWas AS INTEGER
+    DIM changed AS INTEGER, pre AS LONG, k AS SINGLE, ms AS _MEM, md AS _MEM, i AS INTEGER
     DECLARE LIBRARY "../native/halfscale"
         SUB gj_halfscale (BYVAL dst AS _OFFSET, BYVAL dw AS LONG, BYVAL dh AS LONG, BYVAL src AS _OFFSET, BYVAL sstride AS LONG, BYVAL sx AS LONG, BYVAL sy AS LONG, BYVAL sw AS LONG, BYVAL sh AS LONG, BYVAL pre AS LONG)
         FUNCTION gj_region_changed& (BYVAL src AS _OFFSET, BYVAL sstride AS LONG, BYVAL sx AS LONG, BYVAL sy AS LONG, BYVAL sw AS LONG, BYVAL sh AS LONG, BYVAL copy AS _OFFSET)
     END DECLARE
     IF src >= -1 _ORELSE sw < 1 _ORELSE sh < 1 _ORELSE dw < 1 _ORELSE dh < 1 THEN EXIT SUB
+    IF filterWas <> CFG.PANEL_HALF_FILTER% THEN ' (changed in Settings: the kept pictures have the old look)
+        filterWas = CFG.PANEL_HALF_FILTER%
+        FOR i = 1 TO HSC_N: HSC_free i: NEXT i
+    END IF
     IF THEMEED.started THEN THEMEED_hsc_note THEMEED_hsc_region%(slot), src, sx, sy, sw, sh, dx, dy, dw, dh ' Theme Edit: where its parts went (CFG/THEME-EDIT)
     IF CFG.PANEL_HALF_FILTER% = 0 _ORELSE slot < 0 _ORELSE slot > HSC_N _ORELSE ((dw MOD sw) = 0 _ANDALSO (dh MOD sh) = 0) THEN
         _PUTIMAGE (dx, dy)-(dx + dw - 1, dy + dh - 1), src, 0, (sx, sy)-(sx + sw - 1, sy + sh - 1)

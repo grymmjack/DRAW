@@ -68,7 +68,7 @@ When DRAW launches you'll see seven regions. From top to bottom and outside in:
 | **Canvas** | The drawing surface, centered. |
 | **Layer panel** | Stack of layers on the right. |
 | **Palette strip** | The current palette across the bottom. |
-| **Status bar** | Coordinates, zoom, current tool, grid state. |
+| **Status bar** | The tool, your colors, X Y, zoom, size, grid, opacity. Most of it can be clicked. |
 
 A second tier of panels can be shown and hidden. The Organizer, Drawer, Edit Bar and Advanced Bar are there from the start; the others can be summoned on demand:
 
@@ -119,6 +119,24 @@ The menu bar's menus and every right-click menu look and work the same way.
 - The status bar says what the row under the pointer does.
 
 **With the keyboard:** click a menu to open it. `↑` `↓` move, `→` goes into a second menu and `←` comes back, `Enter` picks, `Esc` closes one step. **A letter** goes to the next row that starts with it. The keys work in right-click menus and in the palette list too.
+
+### The status bar
+
+Each thing has its own place, with a line between.
+
+| Part | A click |
+|---|---|
+| **BRUSH 8** | the brush's size |
+| the three colors | see-through, FG, BG (Chapter 3) |
+| **X Y** | where the pointer is on the picture (only read) |
+| **ZOOM** | a list of zooms, FIT THE WINDOW, ACTUAL PIXELS |
+| **SIZE** | RESIZE CANVAS, RESIZE IMAGE WITH CONTENT |
+| **GRID** | show it, snap to it, its size and its kind |
+| **OPACITY** | how strongly you paint, 10% to 100% |
+
+In a narrow window the words get short: **OP 100%** instead of **OPACITY 100%**.
+
+**HELP → ABOUT** shows DRAW's version. **COPY VERSION** puts it on the clipboard with your system, for a bug report.
 
 ![EDIT > SNAPPING open](images/ch01-menus.png)
 

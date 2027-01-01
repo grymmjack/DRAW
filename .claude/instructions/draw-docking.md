@@ -461,8 +461,10 @@ family (`FPANEL_has_scale%` / `_scale_setting%` / `_auto_scale%` /
     sx, sy, sw, sh, dx, dy, dw, dh, mode`** (PANEL-SURFACE.BM). A plain `_PUTIMAGE` stretch when
     `CFG.PANEL_HALF_FILTER` = 0 (NEAREST) or the ratio is whole; else `native/halfscale.h`
     `gj_halfscale` (Catmull-Rom, separable, premultiplied alpha so icon edges don't darken; 1 =
-    BICUBIC default, 2 = SHARP = nearest up to the next whole scale, then bicubic down) into
-    `HSC_IMG(slot)`. Nearest made Tiny5 "crunchy looking" (Rick); bicubic: "1.5x LOOKS STUNNING".
+    SMOOTH = bicubic, 2 = SHARP, the default = nearest up to the next whole scale, then bicubic down) into
+    `HSC_IMG(slot)`. Nearest made Tiny5 "crunchy looking" (Rick); bicubic: "1.5x LOOKS STUNNING"; SHARP since
+    2026-12-31, for the icons (nearly the same picture as a 1:1 vector trace of them). An older
+    cfg's BICUBIC is read as SHARP. Settings > PANELS > IN-BETWEEN SIZES; a change frees every slot.
     Slots: a dock panel's id (PSURF), `HSC_ADVCP_MENU` / `HSC_SWATCH_MENU` for those windows'
     menus, 0 = no cache (small pieces: flyout icons, text-bar dropdowns). Mode 1 = resample (the
     PSURF just rendered, `sdirty`), 2 = reuse the cache, 0 = `gj_region_changed` memcmps against

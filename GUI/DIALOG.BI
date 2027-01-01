@@ -76,6 +76,7 @@ TYPE DIALOG_CTX
     lastClickT   AS DOUBLE  ' TIMER of the last click (0 = none pending)
     lastClickX   AS INTEGER
     lastClickY   AS INTEGER
+    partWas      AS INTEGER ' the part of DRAW whose colors THEME had before the window (THC_part%)
 END TYPE
 
 ' The value a dialog's slider / spinner had the first time it was seen this dialog
