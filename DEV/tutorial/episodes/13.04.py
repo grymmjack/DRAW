@@ -13,13 +13,13 @@ ROWS = ['# CAMPFIRE: a warm night outside', '', "#  (the next two rows are one l
 def first(home): camp.theme()
 
 
-def before(d): camp.scene(d); camp.on(d); d.click(camp.node(d, 'MENU BAR', .62)); d.wait(1); camp.row(d, 'MENU_BAR_BG'); d.move(OFF)
+def before(d): camp.scene(d); camp.on(d); d.click(camp.node(d, 'MENU BAR', .7)); d.wait(1); camp.row(d, 'MENU_BAR_BG'); d.move(OFF)
 
 
 def film(d):
     v = lambda n, part='swatch': camp.val(d, n, part)
     d.say('The menu bar is picked. A color has a little square. Click it, and the *color window* opens.', at=v('MENU_BAR_BG'), box=BOX); d.click(v('MENU_BAR_BG')); d.wait(2)
-    d.click(d.win('HEX', of='.clw')); d.key('ctrl+a'); d.type('3A2430', 130); d.wait(1); d.key('Return'); d.wait(1.5)
+    d.click(d.win('HEX', of='.clw')); d.key('ctrl+a'); d.type('3A2430', 130); d.wait(1); d.key('Return'); d.wait(.8); d.click(d.win('OK', of='.clw')); d.wait(1.5)
     d.say('Or type it: a double-click on the numbers, then `#FFD75A`, and `Enter`. The names of the menus are gold.', at=v('MENU_BAR_FG', 0), box=BOX); camp.typed(d, 'MENU_BAR_FG', '#FFD75A'); d.wait(2)
     d.say('Your *palette* works, too. Take orange, then `Shift` and a click on the square: the line under the menu bar.', at=d.chip(22), box=(560, 1000)); d.click(d.chip(22)); d.wait(.6)
     d.move(v('MENU_BAR_BORDER')); d.hold('Shift_L'); d.click(v('MENU_BAR_BORDER')); d.let_go('Shift_L'); d.wait(2)

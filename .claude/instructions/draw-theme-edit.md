@@ -163,6 +163,10 @@ inspectable, give it a node - never a per-panel hit test. Two ways:
   lists dialogs to open (`THEMEED_dialogs_menu`); the action runs at the next `THEMEED_tick`
   (never inside a modal loop) with picking on. The dock dump is not written while a dialog is
   up (main loop only): the same TE lines are then in `<dump>.dialog` (`THEMEED_dialog_dump`).
+- **Windows made of a UX form** (nearly all since 3.0): only `DLG`, `DLG:TITLE` and CLOSE are parts, what the form draws
+  is not. Its colors are found with ALL + FILTER: controls read `PANEL_*` (`UXD_theme_var$`), tabs / lines / labels / OK + CANCEL `DIALOG_*`. Every value set counts up `THEMEED.gen`, which is in `UXD_theme_sig$`; while a
+  window is up `THEMEED_forms` (each `DIALOG_poll_mouse`) then makes all forms again with `UX_restyle`, values and `UX_html%`
+  content kept. A window that hands a form something else (defaults, as SETTINGS' pages) does it again itself. Test `theme-edit-live.sh`.
 - Not reached: message / input boxes and the file dialog (QB64_GJ_LIB, their own loops, no
   `DIALOG_*`). The bodies of the Color Mixer / Advanced Color
   Picker / 3D Color Space / Browser (QB64_GJ_LIB renders), the Swatches grid, the Pen graph,

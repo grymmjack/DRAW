@@ -65,6 +65,9 @@ TYPE THEMEED_OBJ
     openAction    AS INTEGER ' a DIALOGS menu pick: the action that opens it, run at the next tick
     selKey        AS STRING  ' the node a click picked (or a tree row): picking's hover only previews
     ctlKeyDown    AS INTEGER ' Ctrl+H / C / V the inspector took, held (72 / 67 / 86; 0 = none)
+    gen           AS LONG    ' counts the values set and the files read again (UXD_theme_sig$)
+    formGen       AS LONG    ' the theme the open window's forms were made in (THEMEED_forms)
+    formDue       AS DOUBLE  ' TIMER before which they are not made again
 END TYPE
 
 ' The region table as of the last GUI render (REGION_BOUNDS_TABLE is cleared

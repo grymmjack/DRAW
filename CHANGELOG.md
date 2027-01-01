@@ -10,6 +10,7 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - Fixed: in a theme with a `COLORS=` line (the ten made of colors), a color saved in THEME EDIT came back as another one after the
   next start. It is now saved with the word `EXACT`, and the line leaves it alone.
 - Fixed: a theme without the picture of a toolbox button showed a black square. It takes DEFAULT's now, and so do pointers.
+- Fixed: a color of a window's buttons, fields or tabs changed in THEME EDIT did not show in the open window, and some not in one opened later. Both have it at once now.
 
 ## 3.5.0
 

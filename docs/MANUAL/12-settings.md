@@ -239,7 +239,7 @@ A color you set in the inspector of such a theme is saved with the word `EXACT` 
 
 ### THEME EDIT: windows
 
-**DIALOGS** in the inspector opens a window to edit, such as SETTINGS or NEW IMAGE. You can pick its buttons, fields and lists like any other part. Question boxes and the OPEN and SAVE windows can't be picked, but they use the same colors.
+**DIALOGS** in the inspector opens a window to edit, such as SETTINGS or NEW IMAGE. You can pick the window, its title bar and its close box. What is inside it can't be picked: press **ALL** and find those colors with **FILTER**. Buttons, fields and sliders are the same in windows and in panels, so their names begin with PANEL: write `panel_button`, `panel_field` or `panel_slider`. The tabs, lines, labels and the colored buttons (OK, CANCEL, RESET) begin with DIALOG, such as `dialog_tab` or `dialog_button_primary`. The open window changes at once, and every other window uses the same colors, also questions, OPEN and SAVE.
 
 ### THEME EDIT: save and go back
 

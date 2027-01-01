@@ -94,9 +94,10 @@ def item(d, text, ext=''):
 def node(d, name, fx=.5, fy=.5, ext=''):
     """A part on the screen, by the start of 'nkey label' or of its label."""
     def get():
-        for l in lines(d, 'TEN', ext):
-            p = l.split(' ', 7)
-            if (p[7].startswith(name) or p[7].split(' ', 1)[-1].startswith(name)) and int(p[4]) > 0: return mid(p[2:6], fx, fy)
+        ps = [p for p in (l.split(' ', 7) for l in lines(d, 'TEN', ext)) if int(p[4]) > 0]
+        for hit in (str.__eq__, str.startswith):  # (BUTTON FILL is not BUTTON FILL WITH FG COLOR)
+            for p in ps:
+                if hit(p[7], name) or hit(p[7].split(' ', 1)[-1], name): return mid(p[2:6], fx, fy)
     return find(d, get, 'part ' + name)
 
 
@@ -154,7 +155,16 @@ class Second:
         s.first = min(ids, key=int); s.win = max(ids, key=int); time.sleep(2)
         s.place(); time.sleep(1.5)
 
-    def place(s): subprocess.run(['xdotool', 'windowsize', s.win, *map(str, s.box[2:]), 'windowmove', s.win, *map(str, s.box[:2]), 'windowactivate', s.win], env=s.d.env)
+    def place(s):
+        """Its window to the box, again until it stays there (DRAW sets its own size while it starts)."""
+        want, good = list(s.box), 0
+        for _ in range(40):
+            subprocess.run(['xdotool', 'windowsize', s.win, *map(str, want[2:]), 'windowmove', s.win, *map(str, want[:2]), 'windowactivate', s.win], env=s.d.env); time.sleep(.5)
+            g = dict(l.split('=') for l in subprocess.run(['xdotool', 'getwindowgeometry', '--shell', s.win], env=s.d.env, capture_output=True, text=True).stdout.split() if '=' in l)
+            now = [int(g[k]) for k in ('X', 'Y', 'WIDTH', 'HEIGHT')]; scr = s.state('SCR') or [1, 1]
+            good = good + 1 if all(abs(a - b) < 9 for a, b in zip(now, want)) and abs(now[2] / int(scr[0]) - now[3] / int(scr[1])) < .05 else 0
+            if good == 3: s.box = tuple(now); return
+        raise SystemExit(f'film: the second DRAW is at {now}, not {want} (SCR {scr})')
 
     def state(s, key):
         was = s.d.dump; s.d.dump = s.d.home + '/dump2.txt'

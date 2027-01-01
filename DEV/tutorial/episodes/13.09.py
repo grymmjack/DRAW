@@ -14,7 +14,7 @@ HIST = camp.MINE + '/.history/'
 def first(home): camp.theme(colors=True, icons=campart.ICONS, pointer=True, splash=True)
 
 
-def before(d): camp.scene(d); camp.on(d); d.click(camp.node(d, 'MENU BAR', .62)); d.wait(1); camp.row(d, 'MENU_BAR_BG'); d.move(OFF)
+def before(d): camp.scene(d); camp.on(d); d.click(camp.node(d, 'MENU BAR', .7)); d.wait(1); camp.row(d, 'MENU_BAR_BG'); d.move(OFF)
 
 
 def film(d):
@@ -27,7 +27,7 @@ def film(d):
         d.key('Escape'); d.wait(.6); rows = open(camp.CFG, encoding='latin-1').read().split('\n'); n = next(i for i, l in enumerate(rows) if l.startswith('MENU_BAR_BG ') or l.startswith('MENU_BAR_BG=')); a = n - 5
         f = d.home + '/c2/cfg.png'; secs = cards.code(f, 'ASSETS/THEMES/CAMPFIRE/THEME.CFG', [l[:73] for l in rows[a:a + 14]], new=(5,), top=a + 1, each=1)
     d.say('The file itself. Only this one line is another. All comments are still there, and the word *EXACT*: the eight colors leave it alone.', box=(1000, 900), tail=False); d.show(f, secs + 3); d.hush()
-    with d.cut(): d.key('Escape'); d.wait(.6); camp.scene(d); camp.on(d); d.click(camp.node(d, 'MENU BAR', .62)); d.wait(1)
+    with d.cut(): d.key('Escape'); d.wait(.6); camp.scene(d); camp.on(d); d.click(camp.node(d, 'MENU BAR', .7)); d.wait(1)
     d.say('Now a bad day. Green? Pink? It looked good last night...', at=v('MENU_BAR_BG', 0), box=BOX); camp.typed(d, 'MENU_BAR_BG', '#30E030'); camp.typed(d, 'MENU_BAR_FG', '#FF40C0'); d.click(camp.btn(d, 'SAVE')); d.wait(3); d.hush()
     with d.cut(): camp.on(d, False); old = sorted(os.listdir(HIST)); f = d.home + '/c3/hist.png'; secs = cards.code(f, 'ASSETS/THEMES/CAMPFIRE/.history', old + ['', '#  copy one of them over THEME.CFG'], new=[len(old) + 1], each=1.5, app='A FOLDER')
     d.say('Each version is in the folder *.history*, its name is the day and the time. Take the one you liked, and copy it over THEME.CFG.', box=(1000, 800), tail=False); d.show(f, secs + 3); d.hush()
