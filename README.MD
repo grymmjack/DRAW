@@ -18,7 +18,7 @@ Inspired by Dazzle Draw, Deluxe Paint, Grafx2, Inkscape, The GIMP, and yes... Ph
 
 ![DRAW 3.5.0 in the Scene workspace: the X-sheet with its sound tracks above a carnival scene, with the Animation, Preview and Layers panels](docs/releases/3.5.0/animation.png)
 
-The last release is **3.5.0**: [everything that is new in it](CHANGELOG.md#350).
+The last release is **3.5.1**: 3.5.0 ([everything that is new in it](CHANGELOG.md#350)) with two-finger panning and pinch to zoom on a Mac, and fixes for small laptop screens ([the list](CHANGELOG.md#351)).
 
 ## New in 3.5.0
 

@@ -4,7 +4,10 @@ What changed in each DRAW release, newest first. A walkthrough of a major releas
 screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html) ·
 [1.0.0](docs/VERSION-1.0.0.html). Downloads: [Releases](https://github.com/grymmjack/DRAW/releases).
 
-## Unreleased
+## 3.5.1
+
+Made for 3.5.0, a few hours too late for it: trackpads on a Mac, small laptop screens, and sixel with a preview. Who downloads
+3.5.0 now gets this version.
 
 - **SIXEL** in the EXPORT window: DITHER %, several layers or frames as files of their own, and the picture as the terminal will show it. File > MORE EXPORTS > EXPORT SIXEL opens it there; it asked only for a name (manual Ch. 10).
 - **TRACKPAD** [macOS] (manual Ch. 11): two fingers move the canvas, a pinch zooms at the pointer, a double-tap with two fingers fits the picture and the next one goes back. A Force Touch trackpad ticks under your finger when a drag snaps to something. Over panels and in windows two fingers scroll. A mouse wheel works as before, and SETTINGS > GENERAL switches it off, or only the glide after a flick (#172).
