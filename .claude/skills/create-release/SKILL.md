@@ -222,6 +222,7 @@ Rick trusts this step to the skill (2026-11-06: "that should be part of this rel
    gh release edit vA.B.C --repo grymmjack/DRAW --title "DRAW vA.B.C" --notes-file release-notes-A.B.C.md
    ```
 7. Check the result (`gh release view vA.B.C --json name,body,assets,url`) and give the user the URL.
+8. Offer `/announce-release`: the posts for Reddit, the forum and Discord.
 
 ---
 
