@@ -6,7 +6,9 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 ## Unreleased
 
+- **SIXEL** in the EXPORT window: DITHER %, several layers or frames as files of their own, and the picture as the terminal will show it. File > MORE EXPORTS > EXPORT SIXEL opens it there; it asked only for a name (manual Ch. 10).
 - **TRACKPAD** [macOS] (manual Ch. 11): two fingers move the canvas, a pinch zooms at the pointer. Over panels and in windows they scroll. A mouse wheel works as before, and SETTINGS > GENERAL switches it off, or only the glide after a flick (#172).
+- Fixed: while a tooltip was about to appear, or a selection's outline moved, a panel under the pointer could count as canvas.
 - Fixed: on a laptop's screen DRAW's window could not be made smaller than 90% of it. Two thirds is the most it asks for now; menus that don't fit are behind `>>` (#172).
 - Fixed: a panel with no room in a narrow window still showed an outline and a red X over the menu bar when the pointer was there, and a click hid it for good (#172).
 - Fixed: on a screen 900 pixels high, in full screen, the workspaces that come with DRAW had panels made for a large one (#172).

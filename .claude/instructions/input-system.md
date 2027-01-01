@@ -158,3 +158,6 @@ mode that already claims it.
 ## Arrow keys outside the table (`INPUT_arrow%`)
 
 The nudges (Move tool, selection, IMPORT IMAGE) poll the arrows in `INPUT/KEYBOARD`, so a tap that began and ended within one slow frame would do nothing. They ask `INPUT_arrow%(kc)`, not `ANIM_keydown%`: it is also TRUE for one pass after `INPUT_detect_taps` found such a tap, if the modifiers it was made with are the ones held now (a Ctrl+arrow whose Ctrl is up again must not become a plain one). The caller keeps its own "down last frame" flag, which makes it one step. Use it for a new arrow nudge; not for keys that act while held. Test: `arrow-tap-slow-frame.sh`.
+
+### A panel's region outlives the frames that don't draw it (2027-01-01)
+`REGION_clear_all` at the start of `SCREEN_render` used to clear every region, and a panel sets its own only while it is drawn. In a frame without a GUI redraw (a tooltip or help card on its way, marching ants, a text cursor) the whole window was `REGION_CANVAS`: two fingers over the LAYERS moved the canvas. A region set while `SCRN.GUI&` is drawn (`REGION_GUI`) now stays until the GUI is drawn again. Whatever hides a panel must set `GUI_NEEDS_REDRAW%`. Most tests run with `TOOLTIPS_DISABLED=TRUE`, which hid this: leave tooltips on in a test about what is under the pointer. Test `trackpad-layers.sh`.

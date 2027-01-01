@@ -79,8 +79,8 @@ END FUNCTION
 ''
 ' The main window, once a frame after the mouse was read: moves and zooms the canvas under the
 ' pointer, or adds to the wheel (a panel, a menu, a held Ctrl / Shift / Alt: they mean something
-' else with a wheel). What the fingers began on keeps them, wherever the pointer goes while they
-' glide: a flick over the LAYERS moved the canvas when the pointer came back to it (Rick 2027-01-01).
+' else with a wheel). Fingers act on what is under the pointer; a glide stays with what they were on,
+' wherever the pointer goes: a flick over the LAYERS moved the canvas when it came back (Rick 2027-01-01).
 SUB TRK_frame (rawX AS INTEGER, rawY AS INTEGER, wheelDelta AS INTEGER)
     DIM sx AS INTEGER, sy AS INTEGER, here AS INTEGER, glide AS INTEGER, held AS INTEGER, pressed AS INTEGER
     TRK.panel = FALSE
@@ -88,6 +88,7 @@ SUB TRK_frame (rawX AS INTEGER, rawY AS INTEGER, wheelDelta AS INTEGER)
     TRK_read
     TRK_taps
     pressed = MOUSE.B1%
+    IF DEV_MODE% THEN IF TRK.dx <> 0 _ORELSE TRK.dy <> 0 _ORELSE TRK.mag <> 0 _ORELSE TRK.flags <> 0 THEN INPUTS_log "[TRACKPAD] " + _TOSTR$(TRK.dx) + "," + _TOSTR$(TRK.dy) + " pinch " + _TOSTR$(TRK.mag) + " flags" + STR$(TRK.flags) + " spot" + STR$(TRK.spot) + " over" + STR$(TRK_spot%(rawX, rawY)) + " zoom to " + _TOSTR$(TRK.want) + _IIF(pressed, " button", "") + " list" + STR$(LAYER_PANEL.scrollOffset%)
     IF TRK.want > 0 THEN IF ABS(TIMER(.001) - TRK.last) > TRK_PINCH_END THEN TRK_settle
     IF TRK.dx = 0 _ANDALSO TRK.dy = 0 _ANDALSO TRK.mag = 0 _ANDALSO TRK.flags = 0 THEN
         IF pressed THEN TRK.spot = TRK_SPOT_NONE ' (a click ends the glide)
@@ -109,7 +110,7 @@ SUB TRK_frame (rawX AS INTEGER, rawY AS INTEGER, wheelDelta AS INTEGER)
         ' it stays with what the fingers began on, and a key pressed meanwhile (Ctrl+Z) is not meant for it
         IF held _ORELSE here = TRK_SPOT_MENU _ORELSE (TRK.spot <> here _ANDALSO TRK.spot <> REGION_CANVAS) _ORELSE (TRK.spot = REGION_CANVAS _ANDALSO CFG.TRACKPAD_GLIDE% = 0) THEN TRK.dx = 0: TRK.dy = 0: TRK.wheel = 0: EXIT SUB
     ELSE
-        IF (TRK.flags AND TRK_BEGAN) <> 0 _ORELSE TRK.spot = TRK_SPOT_NONE _ORELSE ABS(TIMER(.001) - TRK.seen) > TRK_HOLD THEN TRK.spot = here: TRK.wheel = 0
+        IF TRK.spot <> here _ORELSE (TRK.flags AND TRK_BEGAN) <> 0 THEN TRK.spot = here: TRK.wheel = 0
         TRK.seen = TIMER(.001)
     END IF
     IF CFG.TRACKPAD_PAN% = 0 _ORELSE TRK.spot <> REGION_CANVAS _ORELSE held THEN
@@ -196,11 +197,13 @@ END SUB
 
 
 ''
-' What is under the pointer: a REGION_ (REGION_CANVAS: no panel), TRK_SPOT_MENU with a menu or list
+' What is under the pointer: a REGION_ (REGION_CANVAS: no panel), 1000 + n: window n, TRK_SPOT_MENU with a menu or list
 ' open over DRAW.
 FUNCTION TRK_spot% (rawX AS INTEGER, rawY AS INTEGER)
+    DIM w AS INTEGER
     IF CMD_PALETTE.visible _ORELSE POPUP_any_open% _ORELSE MENU_BAR.openMenu% >= 0 THEN TRK_spot% = TRK_SPOT_MENU: EXIT FUNCTION
-    TRK_spot% = REGION_hit_test%(rawX, rawY)
+    w = FPANEL_window_at%(rawX, rawY)
+    IF w THEN TRK_spot% = 1000 + w ELSE TRK_spot% = REGION_hit_test%(rawX, rawY)
 END FUNCTION
 
 

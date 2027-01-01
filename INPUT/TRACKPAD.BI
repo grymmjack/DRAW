@@ -10,7 +10,6 @@ $INCLUDEONCE
 CONST TRK_NOTCH = 16        ' points of two-finger travel for one wheel notch
 CONST TRK_PINCH_END = 0.35  ' seconds without a pinch event: it is over (a pinch that says so ends at once)
 CONST TRK_TAP = 0.3         ' seconds after a gesture in which a press is the fingers being lifted
-CONST TRK_HOLD = 0.3        ' seconds fingers may rest and still belong to where they began
 CONST TRK_BEGAN = 1, TRK_GLIDE = 2, TRK_FINGERS = 4, TRK_PINCHED = 8 ' gj_tp_flags&
 CONST TRK_SPOT_MENU = -2, TRK_SPOT_NONE = -3 ' (TRK_spot%: else a REGION_)
 
@@ -24,7 +23,7 @@ TYPE TRACKPAD_OBJ
     from  AS SINGLE  ' the zoom it began at
     last  AS DOUBLE  ' TIMER(.001) of its last event
     flags AS LONG    ' what came in this frame: TRK_BEGAN ...
-    spot  AS INTEGER ' what the fingers began on (TRK_spot%): theirs until they are lifted, and the glide's
+    spot  AS INTEGER ' what the fingers are on (TRK_spot%), and their glide after it
     seen  AS DOUBLE  ' TIMER(.001) when fingers last moved
     panel AS INTEGER ' this frame's wheel came from fingers over a panel: never the canvas's
     eat1  AS INTEGER ' a press that came with a gesture (a tap while lifting): not one until it is let go

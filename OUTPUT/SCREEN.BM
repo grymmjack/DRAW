@@ -2826,10 +2826,12 @@ END SUB
 SUB RENDER_gui_elements ()
     SCREEN_compute_layout
     STATIC thumbFrame AS INTEGER ' Layers panel thumbnails show the current frame: redraw when it changes
-    IF CFG.LAYER_THUMBNAILS% > 0 _ANDALSO ANIM.active _ANDALSO ANIM.current <> thumbFrame THEN GUI_NEEDS_REDRAW% = TRUE
+    IF CFG.LAYER_THUMBNAILS% > 0 _ANDALSO ANIM.active _ANDALSO ANIM.current <> thumbFrame THEN
+        IF GUI_NEEDS_REDRAW% = 0 THEN GUI_NEEDS_REDRAW% = TRUE: REGION_clear_all TRUE: REGION_set_bounds REGION_CANVAS, 0, 0, SCRN.w&, SCRN.h&, ZORDER_CANVAS
+    END IF
     thumbFrame = _IIF(ANIM.active, ANIM.current, 0)
     IF GUI_NEEDS_REDRAW% THEN
-        _DEST SCRN.GUI&
+        _DEST SCRN.GUI&: REGION_GUI = TRUE
         CLS , _RGBA32(0, 0, 0, 0)
         THEMEED_seen_gui ' Theme Edit: what was drawn in it goes (CFG/THEME-EDIT)
 
@@ -2888,6 +2890,7 @@ SUB RENDER_gui_elements ()
         ' The palette menu over the bar, then the subtool flyout over all the
         ' chrome (the popup registry, GUI/POPUP-MENU)
         THC_go THC_P_MENUS: POPUP_render_gui: THC_go 0
+        REGION_GUI = FALSE
         THEMEED_regions_seen ' Theme Edit: the region table is whole here (CFG/THEME-EDIT)
     END IF
 
@@ -3108,13 +3111,13 @@ SUB SCREEN_render ()
     ' screen (the cache from before the fill came back; the layer was fine).
     IF COMPOSITE_BELOW_VALID% _ANDALSO COMPOSITE_BELOW_LAYER% <> CURRENT_LAYER% THEN COMPOSITE_BELOW_VALID% = FALSE
 
-    ' --- Input region housekeeping: clear all region bounds at start of render.
-    ' Each panel re-sets its bounds when it draws. Hidden panels stay inactive.
+    ' --- Input region housekeeping: clear the region bounds at start of render (the panels' only
+    ' when they are drawn again). Each panel re-sets its bounds when it draws. Hidden panels stay inactive.
     ' One frame of stale hit-test on panel hide is acceptable (see
     ' PLANS/_/REARCHITECTURE.md §13d).
     POPUP_note_clear ' context popups note their boxes as they draw (POPUP_reblit_to_screen0)
     THEMEED_seen_frame ' Theme Edit: a new render (CFG/THEME-EDIT)
-    REGION_clear_all
+    REGION_clear_all GUI_NEEDS_REDRAW%
     ' Z4: canvas is the FLOOR of the z-stack. Register it every frame at
     ' ZORDER_CANVAS (the lowest tier) so REGION_hit_test returns REGION_CANVAS
     ' over the drawing area while any chrome (ZORDER_PANEL+ / ZORDER_FLOATING)
@@ -3143,7 +3146,7 @@ SUB SCREEN_render ()
         PERF_start PERF_GUI_ONLY_PATH
         ' (SCREEN_compute_layout ran just above, under the same condition)
         ' Re-render GUI elements with updated content
-        _DEST SCRN.GUI&
+        _DEST SCRN.GUI&: REGION_GUI = TRUE
         CLS , _RGBA32(0, 0, 0, 0)
         PERF_start PERF_GUI_PANELS
         IF SCRN.showToolbar% THEN
@@ -3203,6 +3206,7 @@ SUB SCREEN_render ()
         ' The palette menu over the bar, then the subtool flyout over all the
         ' chrome (the popup registry, GUI/POPUP-MENU)
         THC_go THC_P_MENUS: POPUP_render_gui: THC_go 0
+        REGION_GUI = FALSE
         THEMEED_regions_seen ' Theme Edit: the region table is whole here (CFG/THEME-EDIT)
         PERF_stop PERF_GUI_MENUS
 
