@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Fail when two CASEs of CMD_execute_action_run claim the same action id.
+"""Fail when two CASEs of CMD_execute_action_run claim the same action id, or two
+CMD_register lines name one (the command palette would run one thing for both names).
 
 BASIC runs the first CASE that matches, so a second claim is dead code with no
 warning from QB64-PE. Constants and `CASE a TO b` ranges are resolved, which a grep
@@ -70,13 +71,25 @@ def claims():
     return sorted(out), unread
 
 
+def names():
+    """(id, name, line) of every CMD_register."""
+    raw, out = constants(), []
+    for i, ln in enumerate(open(SRC, encoding="latin-1"), 1):
+        m = re.match(r'\s*CMD_register\s+"([^"]*)",\s*"[^"]*",\s*\w+,\s*([^\':]+)', ln)
+        if m:
+            v = value(m.group(2).strip(), raw)
+            if v is not None:
+                out.append((v, m.group(1), i))
+    return out
+
+
 def main():
     got, unread = claims()
     if len(got) < 300:
         sys.exit(f"check-action-ids: only {len(got)} CASEs found - has CMD_execute_action_run changed shape?")
     if "--free" in sys.argv:
         n, at = int(sys.argv[-1]), 1000
-        for a, b, _ in got + [(10000, 10000, 0)]:
+        for a, b, _ in sorted(got + [(v, v, 0) for v, _, _ in names()]) + [(10000, 10000, 0)]:
             if a - at >= n:
                 print(f"{at}-{a - 1}")
             at = max(at, b + 1)
@@ -92,6 +105,12 @@ def main():
             print(f"GUI/COMMAND.BM:{max(ln, ln2)}: action {c}" + (f"-{min(b, d)}" if min(b, d) > c else "")
                   + f" is already handled at line {min(ln, ln2)} (that one runs, this one never)")
             bad += 1
+    first = {}
+    for v, name, ln in names():
+        if v in first:
+            print(f"GUI/COMMAND.BM:{ln}: {name}: action {v} is {first[v][0]} at line {first[v][1]} already")
+            bad += 1
+        first.setdefault(v, (name, ln))
     sys.exit(1 if bad else 0)
 
 
