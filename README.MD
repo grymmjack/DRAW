@@ -60,6 +60,8 @@ Short films of DRAW at work, on YouTube, from the first start to the finer trick
 </tr>
 <tr>
 <td width="25%" align="center" valign="top"><a href="https://www.youtube.com/playlist?list=PLE_0KQurPwxQ"><img src="docs/MANUAL/images/playlist-12.jpg" alt="Playlist" width="200"><br>DRAW in detail 12: Style DRAW</a></td>
+<td width="25%" align="center" valign="top"><a href="https://www.youtube.com/playlist?list=PLGpyg563mt7g"><img src="docs/MANUAL/images/playlist-13.jpg" alt="Playlist" width="200"><br>DRAW in detail 13: Make your own theme</a></td>
+<td width="25%" align="center" valign="top"><a href="https://www.youtube.com/playlist?list=PLWoV6m7eQpro"><img src="docs/MANUAL/images/playlist-14.jpg" alt="Playlist" width="200"><br>DRAW in detail 14: UX for your own programs</a></td>
 </tr>
 </table>
 <!-- /films -->

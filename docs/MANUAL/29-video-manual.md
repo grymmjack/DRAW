@@ -40,6 +40,8 @@ Written, filmed and checked by Claude (AI), directed by grymmjack, with DRAW's o
 </tr>
 <tr>
 <td width="25%" align="center" valign="top"><a href="https://www.youtube.com/playlist?list=PLE_0KQurPwxQ"><img src="images/playlist-12.jpg" alt="Playlist" width="200"><br>DRAW in detail 12: Style DRAW</a></td>
+<td width="25%" align="center" valign="top"><a href="https://www.youtube.com/playlist?list=PLGpyg563mt7g"><img src="images/playlist-13.jpg" alt="Playlist" width="200"><br>DRAW in detail 13: Make your own theme</a></td>
+<td width="25%" align="center" valign="top"><a href="https://www.youtube.com/playlist?list=PLWoV6m7eQpro"><img src="images/playlist-14.jpg" alt="Playlist" width="200"><br>DRAW in detail 14: UX for your own programs</a></td>
 </tr>
 </table>
 <!-- /films -->
@@ -321,6 +323,7 @@ Getting art into DRAW and out of it: sprite sheets, slices, the files and rules 
 | <a href="https://youtu.be/mGkUku4Swwk" title="Art for old computers"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Art for old computers](https://youtu.be/mGkUku4Swwk) | 2:39 | What would a Commodore 64 make of a sunset with hundreds of colors? Turn a picture into one for an old computer, up to a disk that starts and shows it. | [27](27-export-machine-formats.md) |
 | <a href="https://youtu.be/x55BO_AxzYg" title="Paint by the rules of a machine"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Paint by the rules of a machine](https://youtu.be/x55BO_AxzYg) | 2:43 | A ZX Spectrum has two colors in each cell of 8 x 8 pixels. DRAW keeps such rules while you paint, shows where a picture breaks them, and mends it. | [10](10-file-io.md) |
 | <a href="https://youtu.be/r8t4V5Z94GU" title="Your art as a QB64 program"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Your art as a QB64 program](https://youtu.be/r8t4V5Z94GU) | 3:28 | DRAW remembers each step, and writes your picture as a BASIC program: all in one file, as a sprite for a game, or as SUBs that you can read and change. | [10](10-file-io.md) |
+| <a href="https://youtu.be/bTAREOYWdU8" title="Sixel, pixels in a terminal"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Sixel, pixels in a terminal](https://youtu.be/bTAREOYWdU8) | 2:15 | Some terminals can show real pixels, sent as text: sixel, from the DEC VT340 of 1987. Save a picture as sixel, choose its colors, dither and size, see it in xterm, and watch it arrive over a slow modem. | [10](10-file-io.md) |
 
 <!-- /films -->
 
@@ -377,6 +380,57 @@ DRAW in your own colors: ready looks, a color for one part or for all of it, sli
 | <a href="https://youtu.be/N2ZnZ3kxWjQ" title="Borrow a look, keep a look"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Borrow a look, keep a look](https://youtu.be/N2ZnZ3kxWjQ) | 1:54 | Take one part of another theme and leave the rest as it is. Then make it your own, save it under a name, and use it for other parts, or copy and paste a look just once. | [12](12-settings.md) |
 | <a href="https://youtu.be/YRDDbLmLeuU" title="A theme to give away"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[A theme to give away](https://youtu.be/YRDDbLmLeuU) | 2:10 | Make a theme out of your colors, for others to use: find the colors in DRAW's settings file, put them into a theme of four lines, and choose it among the others. | [12](12-settings.md) |
 | <a href="https://youtu.be/3Zag14ThiiE" title="DRAW in your own colors"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in your own colors](https://youtu.be/3Zag14ThiiE) | 3:04 | From gray to your own DRAW, start to finish: a forest look with dark green and warm light, one part that stands out, tinted pictures, and a name to keep it under. Then it is time to draw. | [12](12-settings.md) |
+
+<!-- /films -->
+
+## Make your own theme
+
+A whole theme for DRAW, from a copy of the default to a folder to give away: numbers and colors changed while you watch, icons and pointers you draw yourself, windows, and a way back for each save.
+
+<!-- films: playlist 13 -->
+**Watch it:** <a href="https://www.youtube.com/playlist?list=PLGpyg563mt7g" title="DRAW in detail 13: Make your own theme"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 13: Make your own theme](https://www.youtube.com/playlist?list=PLGpyg563mt7g)
+<!-- /films -->
+
+<!-- films: table 13 -->
+
+| Film | Length | What it shows | Chapter |
+|---|---|---|---|
+| <a href="https://youtu.be/EalI2iVCsRU" title="A theme of your own"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[A theme of your own](https://youtu.be/EalI2iVCsRU) | 1:36 | A theme is the whole look of DRAW: colors, sizes, pictures, fonts and sounds. Start the theme editor with one line, and get a copy of the default theme under a name of your own. Whatever you do to it, DRAW's own theme stays as it is. | [12](12-settings.md) |
+| <a href="https://youtu.be/q5aEd-a1qsU" title="Look inside DRAW"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Look inside DRAW](https://youtu.be/q5aEd-a1qsU) | 2:30 | The inspector shows what DRAW is made of. Point at a button, a bar or a panel, and read its name, its picture and its values. Or look for it in the tree, and put the inspector where it is not in your way. | [12](12-settings.md) |
+| <a href="https://youtu.be/NxpqLZn0m8o" title="Change it while you watch"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Change it while you watch](https://youtu.be/NxpqLZn0m8o) | 1:40 | Sizes and distances in DRAW, changed while you watch. Turn a number with the wheel or type it, see only the values a part uses, find any other by its name, and take back what you don't like. | [12](12-settings.md) |
+| <a href="https://youtu.be/_EfrjJWzVkY" title="Warm colors"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Warm colors](https://youtu.be/_EfrjJWzVkY) | 2:33 | Campfire colors for DRAW. Pick a color, type it, take it from your palette or from anywhere on the screen, and copy it to another part. Then one line with eight colors turns all of DRAW warm. | [12](12-settings.md) |
+| <a href="https://youtu.be/vGGHBBwa-Os" title="Draw your first icon"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Draw your first icon](https://youtu.be/vGGHBBwa-Os) | 2:08 | The picture on a button is a tiny PNG file, and you draw it in DRAW itself. The Brush becomes a burning stick: wood, edges, a flame, and with Ctrl+S it is on the button. | [12](12-settings.md) |
+| <a href="https://youtu.be/IZ8KXvdESgQ" title="Eight icons, one style"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Eight icons, one style](https://youtu.be/IZ8KXvdESgQ) | 2:21 | One new icon looks alone, so the other tools get theirs: a bucket, a compass, a marshmallow, a firefly. What makes them a family: the same few colors, the same outline, and light from one side. | [12](12-settings.md) |
+| <a href="https://youtu.be/UofacXp2Mwo" title="Pointers and the first picture"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Pointers and the first picture](https://youtu.be/UofacXp2Mwo) | 1:40 | The mouse pointers and the picture at the start belong to a theme, too. Draw a pointer that burns at its tip, tell DRAW which pixel clicks, and make a first picture for your theme. | [12](12-settings.md) |
+| <a href="https://youtu.be/SPn8mxA0CiQ" title="Windows, too"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Windows, too](https://youtu.be/SPn8mxA0CiQ) | 1:54 | DRAW's windows are not open while you work on a theme. Open one from the inspector, and color its frame, its buttons, tabs and sliders. Every other window takes the same colors. | [12](12-settings.md) |
+| <a href="https://youtu.be/39ZPEZRaMoI" title="Save, and go back in time"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Save, and go back in time](https://youtu.be/39ZPEZRaMoI) | 1:51 | Save your theme, and never lose a good one. DRAW can keep the last versions of the theme file and save by the clock. And after a bad day, yesterday's colors are one copied file away. | [12](12-settings.md) |
+| <a href="https://youtu.be/SBqc1r6yDxE" title="Give your theme away"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Give your theme away](https://youtu.be/SBqc1r6yDxE) | 1:48 | Your theme is a folder, so giving it away is easy. What to pack, how to try it in a DRAW that has never seen it, how others choose it, and what happens when DRAW gets newer. | [12](12-settings.md) |
+
+<!-- /films -->
+
+## UX for your own programs
+
+Windows, sliders and buttons for your own QB64-PE programs, with the UX library that DRAW itself uses: from the download to one file to give away. The library is [QB64_GJ_LIB](https://github.com/grymmjack/QB64_GJ_LIB).
+
+<!-- films: playlist 14 -->
+**Watch it:** <a href="https://www.youtube.com/playlist?list=PLWoV6m7eQpro" title="DRAW in detail 14: UX for your own programs"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 14: UX for your own programs](https://www.youtube.com/playlist?list=PLWoV6m7eQpro)
+<!-- /films -->
+
+<!-- films: table 14 -->
+
+| Film | Length | What it shows | Chapter |
+|---|---|---|---|
+| <a href="https://youtu.be/Ado6qkS3_oc" title="Windows for your BASIC program"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Windows for your BASIC program](https://youtu.be/Ado6qkS3_oc) | 2:03 | DRAW's windows, with their sliders, lists and tabs, come from UX, a free library for every QB64-PE program. Try its controls in the sandbox, see what your program gets from them, and meet PLANET MAKER, the program you build in this chapter. | [24](24-code-layer-forms.md) |
+| <a href="https://youtu.be/peXmriSdyxw" title="Get it running"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Get it running](https://youtu.be/peXmriSdyxw) | 1:54 | From the download to the first form on your screen: get QB64-PE and the library, build the part written in C++ once, compile the example, and fix the one error that everybody meets. | [24](24-code-layer-forms.md) |
+| <a href="https://youtu.be/iZl4tKycYc8" title="A tour of the samples"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[A tour of the samples](https://youtu.be/iZl4tKycYc8) | 2:00 | UX comes with many samples: a page and a short program for each control, and whole programs to study. Look at the pages in a browser, and copy one to make it yours. | [24](24-code-layer-forms.md) |
+| <a href="https://youtu.be/qpeiYUstDs0" title="Your first form"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Your first form](https://youtu.be/qpeiYUstDs0) | 2:07 | Your first window in BASIC: a small web page with a heading and a button, and the short program around it that loads the page, shows it and reads the mouse. And what to do when nothing shows up. | [24](24-code-layer-forms.md) |
+| <a href="https://youtu.be/EphjgKrbkaE" title="Sliders move a planet"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Sliders move a planet](https://youtu.be/EphjgKrbkaE) | 2:04 | Sliders and colors that change a picture at once. A name in the page becomes a value in your program, and a planet with sea, land and stars follows while you drag. | [24](24-code-layer-forms.md) |
+| <a href="https://youtu.be/ZUaYC-g6HPM" title="Buttons do something"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Buttons do something](https://youtu.be/ZUaYC-g6HPM) | 1:41 | Buttons for PLANET MAKER: one makes a new planet, one saves the picture. How a program asks what happened, and when to listen to a slider: while it moves, or when you let go. | [24](24-code-layer-forms.md) |
+| <a href="https://youtu.be/8OlK0UKI0w0" title="Rows that line up"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Rows that line up](https://youtu.be/8OlK0UKI0w0) | 1:46 | A form that looks tidy: labels in a column, sliders that begin at the same place, and numbers that don't make them jump. Try the page in a browser, and let ux-check tell you what UX would leave out. | [24](24-code-layer-forms.md) |
+| <a href="https://youtu.be/1nUv95729C0" title="No code for that"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[No code for that](https://youtu.be/1nUv95729C0) | 1:44 | Things a form does without any BASIC from you: a row that is only there when it is needed, buttons that set values, a reset, sums in the page, and rows that turn gray. | [24](24-code-layer-forms.md) |
+| <a href="https://youtu.be/GdQq0tFzH9A" title="Ask, and keep the values"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Ask, and keep the values](https://youtu.be/GdQq0tFzH9A) | 1:43 | Your program asks for a name in a window of its own, waits for OK or CANCEL, and keeps all values of the form in a file. The next day, one line brings the same planet back. | [24](24-code-layer-forms.md) |
+| <a href="https://youtu.be/dRqxdyAbvIk" title="A look for your program"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[A look for your program](https://youtu.be/dRqxdyAbvIk) | 1:49 | One line gives your program another look: light, an old computer, an amber monitor, or strong contrast for eyes that don't see well. Then give it a color of its own, and make everything larger. | [24](24-code-layer-forms.md) |
+| <a href="https://youtu.be/Oor0xhriABo" title="Look inside, then give it away"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Look inside, then give it away](https://youtu.be/Oor0xhriABo) | 2:04 | Look inside your form with the inspector, change a style while it runs, and find out why a slider does nothing. Then put the pages into the program, and you have one file to give away. | [24](24-code-layer-forms.md) |
 
 <!-- /films -->
 

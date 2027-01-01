@@ -593,6 +593,10 @@ A DOS file ends with a **SAUCE** record (its size and font). UTF-8 files have no
 
 ### Sixel pictures (**File → MORE EXPORTS → EXPORT SIXEL…**)
 
+<!-- films: 10.10 -->
+<a href="https://youtu.be/bTAREOYWdU8" title="Sixel, pixels in a terminal"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Sixel, pixels in a terminal](https://youtu.be/bTAREOYWdU8)
+<!-- /films -->
+
 Sixel is how terminals show real pixels: a DEC VT340 from 1987, and today xterm, foot, WezTerm, Windows Terminal, Konsole and others. `cat picture.six` shows the picture in the terminal.
 
 The menu entry opens the **EXPORT** window (Ch. 27) with SIXEL picked; it is on the tab TEXT. The picture there shows what the terminal will get, and the line under it the size of the file.
