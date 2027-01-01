@@ -268,7 +268,7 @@ In `.claude/instructions/`. Each holds the rules, dumps and tests of its area.
 | `draw-quickbasic.md` | BSAVE, GET / PUT, QuickBASIC libraries |
 | `draw-walkthrough.md` | Walkthrough recording, player, SAVE VIDEO. **A finished window is shown with `WALK_flip`, never `_DISPLAY`** |
 
-`.claude/skills/` holds step-by-step jobs (release, announcement posts, QA tests, bug fixing with state diagrams, the PDF manual, porting), run as slash commands.
+`.claude/skills/` holds step-by-step jobs (release, announcement posts, GitHub issues, QA tests, bug fixing with state diagrams, the PDF manual, porting), run as slash commands.
 
 ## Config
 

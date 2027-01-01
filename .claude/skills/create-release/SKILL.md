@@ -9,6 +9,12 @@ When the user invokes this skill (e.g. "do a release", "prep a release", "releas
 
 ---
 
+## Step 0 — What users wait for
+
+`python3 .claude/skills/work-on-issues/scripts/issues.py`. Tell Rick what is open before the release: a user's report may belong in it. After the release, answer and close what carries `fixed in next release` (`/work-on-issues`, step 7).
+
+---
+
 ## Step 1 — Determine version bump
 
 Ask the user:
