@@ -635,7 +635,7 @@ SUB THC_capture ()
 END SUB
 
 ''
-' A theme file's own COLORS= line over the colors in THC_RAW.
+' A theme file's own COLORS= line over the colors in THC_RAW (not over the ones its file marks EXACT).
 SUB THC_recipe_on (recipe AS STRING)
     DIM i AS INTEGER, sc AS INTEGER
     sc = THC_SCOPES
@@ -643,7 +643,9 @@ SUB THC_recipe_on (recipe AS STRING)
     FOR i = 1 TO THC.n: THC_SRC(i) = THC_RAW(i): NEXT i
     THC.shade0 = 0: THC.ground = 0: THC.nLv = 1: THC_LV(1) = sc: THC.nKn = 1: THC_KN(1) = sc
     THC_calc 0
-    FOR i = 1 TO THC.n: THC_RAW(i) = THC_COL(i, 0): NEXT i
+    FOR i = 1 TO THC.n
+        IF INSTR(THC.exact, "|" + THC_KEY(i) + "|") THEN THC_RAW(i) = THC_SRC(i) ELSE THC_RAW(i) = THC_COL(i, 0)
+    NEXT i
 END SUB
 
 ''
@@ -680,7 +682,7 @@ END SUB
 ''
 ' The place theme nm's colors are in (THC_LOOKC), read from its files the first time; 0 = there is no such theme.
 FUNCTION THC_look_of% (nm AS STRING)
-    DIM i AS INTEGER, k AS INTEGER, keep AS DRAW_THEME, wasTheme AS STRING, recipe AS STRING, was AS INTEGER, sh AS INTEGER
+    DIM i AS INTEGER, k AS INTEGER, keep AS DRAW_THEME, wasTheme AS STRING, recipe AS STRING, exact AS STRING, was AS INTEGER, sh AS INTEGER
     DIM raw(1 TO THC_MAX) AS _UNSIGNED LONG, col(1 TO THC_MAX) AS _UNSIGNED LONG
     FOR i = 1 TO THC_LOOKS
         IF UCASE$(THC_LOOKN(i)) = UCASE$(nm) THEN THC_look_of% = i: EXIT FUNCTION
@@ -689,7 +691,7 @@ FUNCTION THC_look_of% (nm AS STRING)
     IF k = 0 _ORELSE LEN(nm) = 0 _ORELSE INSTR(nm, "/") > 0 _ORELSE INSTR(nm, ".") > 0 THEN EXIT FUNCTION
     IF NOT _FILEEXISTS("ASSETS/THEMES/" + nm + "/THEME.CFG") THEN EXIT FUNCTION
     was = THC_part%(0)
-    keep = THEME: wasTheme = CFG.THEME$: recipe = THC.recipe: sh = THC.shade0
+    keep = THEME: wasTheme = CFG.THEME$: recipe = THC.recipe: exact = THC.exact: sh = THC.shade0
     FOR i = 1 TO THC.n: raw(i) = THC_RAW(i): col(i) = THC_COL(i, 0): NEXT i
     CFG.THEME$ = nm: THC.recipe = ""
     THEME_read_files
@@ -697,7 +699,7 @@ FUNCTION THC_look_of% (nm AS STRING)
     IF LEN(THC.recipe) THEN THC_recipe_on THC.recipe
     THC_LOOKH(k) = VAL(THC_get$(THC.recipe, "SHADE")): THC_LOOKI(k) = _IIF(VAL(THC_get$(THC.recipe, "ICONS")), 1, 0)
     FOR i = 1 TO THC.n: THC_LOOKC(i, k) = THC_RAW(i): THC_RAW(i) = raw(i): THC_COL(i, 0) = col(i): NEXT i
-    THEME = keep: CFG.THEME$ = wasTheme: THC.recipe = recipe: THC.shade0 = sh
+    THEME = keep: CFG.THEME$ = wasTheme: THC.recipe = recipe: THC.exact = exact: THC.shade0 = sh
     THC_LOOKN(k) = nm: THC_look_of% = k
     THC_go was
 END FUNCTION
@@ -825,8 +827,14 @@ END SUB
 
 ''
 ' A button's picture from its file for part p, in the colors the user or the theme wants. -1 = none (as _LOADIMAGE).
-FUNCTION THC_icon& (f AS STRING, p AS INTEGER)
-    DIM img AS LONG
+' A theme without this file (made before the button was there, or only a few icons in it) has DEFAULT's.
+FUNCTION THC_icon& (file AS STRING, p AS INTEGER)
+    DIM img AS LONG, f AS STRING, k AS INTEGER
+    f = file
+    IF LEFT$(f, 14) = "ASSETS/THEMES/" _ANDALSO _FILEEXISTS(f) = 0 THEN
+        k = INSTR(15, f, "/")
+        IF k > 0 _ANDALSO _FILEEXISTS("ASSETS/THEMES/DEFAULT" + MID$(f, k)) THEN f = "ASSETS/THEMES/DEFAULT" + MID$(f, k)
+    END IF
     img = _LOADIMAGE(f, 32)
     THC_dress img, p
     THC_icon& = img

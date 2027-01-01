@@ -1315,7 +1315,9 @@ def main():
         env['DISPLAY'] = ':' + os.read(r, 20).decode().strip()
         running.append(subprocess.Popen(['openbox', '--config-file', os.path.join(ROOT, 'DEV/tutorial/openbox.xml')], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)); time.sleep(.5)
         log = open(home + '/draw.log', 'w')
-        running.append(subprocess.Popen([draw, '--option', 'DOCK_DUMP=' + home + '/dump.txt', *opts], cwd=ROOT, env=env, stdout=log, stderr=log))
+        env.update(FILM_BIN=os.path.abspath(draw), FILM_PALETTE=getattr(ep, 'PALETTE', lambda h: '')(home))
+        own = {'executable': os.path.abspath(draw)} if getattr(ep, 'SECOND', False) else {}  # (a film in which DRAW opens another DRAW: second.sh)
+        running.append(subprocess.Popen([os.path.join(ROOT, 'DEV/tutorial/second.sh') if own else draw, '--option', 'DOCK_DUMP=' + home + '/dump.txt', *opts, *getattr(ep, 'ARGS', [])], cwd=ROOT, env=env, stdout=log, stderr=log, **own))
         win = ''
         for _ in range(100):
             time.sleep(.2); win = subprocess.run(['xdotool', 'search', '--name', '^DRAW v'], env=env, capture_output=True, text=True).stdout.split()

@@ -71,4 +71,5 @@ DIM SHARED UIP_CN         AS INTEGER
 DIM SHARED UIP_N(1 TO 1)  AS UIP_NODE
 DIM SHARED UIP_NN         AS INTEGER
 DIM SHARED UIP_DIRTY      AS INTEGER ' any property pending
+DIM SHARED UIP_COLOR_MARK AS STRING  ' the host: written after each color UIP_cfg_save% saves ("" = nothing)
 DIM SHARED UIP_LAST_ERROR AS STRING  ' why the last file operation failed

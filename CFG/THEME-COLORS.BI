@@ -55,6 +55,7 @@ TYPE THC_OBJ
     gen    AS LONG    ' counts each change that reached the theme (forms made before it are stale)
     spec   AS STRING  ' what is applied now ("ACCENT=FF8800,EDIT_BAR.HUE=20")
     recipe AS STRING  ' the theme file's own COLORS= line
+    exact  AS STRING  ' |KEY|KEY|: the file's values that line leaves alone ("TOOLBAR_BG = 9,9,9,255 EXACT")
     shade  AS INTEGER ' SHADE of the part that is on, percent
     shade0 AS INTEGER ' the recipe's
     icons0 AS INTEGER ' ICONS as the recipe has them: 0 = AS DRAWN, 1 = TINTED

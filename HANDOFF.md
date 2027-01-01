@@ -26,7 +26,7 @@
 **Status:** ✅ Released for Linux, macOS and Windows
 **What changed:** see the release page, https://github.com/grymmjack/DRAW/releases/tag/v3.5.0 (made from `PLANS/RELEASE-3.5.0-NOTES.md`, pictures in `docs/releases/3.5.0/`). README, manual, PDF, wiki, shortcuts card and cheatsheet are up to date. The ten films about styling DRAW are on YouTube. QB64_GJ_LIB's `vector-layers` is merged into its main.
 **Verified:** full suite 1150 of 1151, none new; the builds of all three systems; the Linux download says 3.5.0. The Windows and macOS downloads were not started by hand.
-**Decisions for you:** when to post the announcements in `PLANS/ANNOUNCE-3.5.0/`.
+**Decisions for you:** none; the announcements are posted (Reddit, QB64PE forum, 2027-01-01).
 **Next:** film chapter 13, Make your own theme, then 14, UX for your own programs (`PLANS/TUTORIAL/OUTLINE.md`).
 
 ## 2026-12-31 (evening) - the STYLE MAP

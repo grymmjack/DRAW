@@ -60,6 +60,11 @@ changed ones into `THEME`. Nothing set = every value exactly the file's (test `t
 - **Draw code keeps reading `THEME.*`.** Something that caches a theme color or a picture made of it
   compares `THC.gen`. A button fill drawn by hand gets `THC_shade` (BUTTON SHADE) over it; UX sheets
   have the host variables `--ux-shade-light` / `--ux-shade-dark`.
+- **`KEY = r,g,b,a EXACT`** in a theme with `COLORS=`: that line does not move this color (`THC.exact`, read in `THEME_load_theme`).
+  The inspector's SAVE writes it (`UIP_COLOR_MARK`): without it a picked color came back as another one after the next start.
+  An older DRAW reads such a line as the plain value. Tests `theme-edit-inspect.sh`, `theme-edit-live.sh`.
+- **A picture or pointer the theme's folder does not have is DEFAULT's** (`THC_icon&`, `CURSOR_load`): a theme may hold only the
+  icons it changes, and one made before a button existed shows that button. Test `theme-switch-icons.sh`.
 - **A button's picture is loaded with `THC_icon&(file)`, not `_LOADIMAGE`** (BUTTON ICONS: TINTED), and freed
   and loaded again in `THEME_icons_reload`. A theme's folder is `THEME_assets$`, never `CFG.THEME$`: a theme
   can be colors only (`BASE=DARK` and `COLORS=ACCENT=FF8800,...` before the first `[SECTION]`). A key
@@ -139,6 +144,8 @@ inspectable, give it a node - never a per-panel hit test. Two ways:
   spans to the bar's end).
 - QA: the dock dump (`DOCK_DUMP=`) carries `TESTATE` (the inspector's box + state), `TEN <depth>
   <x y w h> <nfiles> <nkey> <label>` per node (window px) and `TEPICK` / `TEELEM` while picking.
+  What the panel itself shows (`UIPI_dump$`): `TEBTN <name> <box>`, `TETR <box> <label>`, `TEROW <box> <value x> <kind> <key>`,
+  `TEVAL <key> <value>`, `TEMENU <box> <text>`. Take the places from there, not from constants.
 - **Modal dialogs** (every `DIALOG_CTX` dialog - Settings, Image adjustments, Lospec, Kit, AI,
   ...) run their own loop, so the main loop's hooks do not run; the `DIALOG_*` helpers call
   Theme Edit's instead: `DIALOG_init` -> `THEMEED_dialog_begin` (depth + 1: `THEMEED_render_screen0`
@@ -155,7 +162,7 @@ inspectable, give it a node - never a per-panel hit test. Two ways:
   button (the UIKIT host menu: `UIPI.hostBtn`, `UIPI_host_menu_add`, event `HOSTMENU <id>`)
   lists dialogs to open (`THEMEED_dialogs_menu`); the action runs at the next `THEMEED_tick`
   (never inside a modal loop) with picking on. The dock dump is not written while a dialog is
-  up (main loop only), so QA cannot see dialog nodes yet.
+  up (main loop only): the same TE lines are then in `<dump>.dialog` (`THEMEED_dialog_dump`).
 - Not reached: message / input boxes and the file dialog (QB64_GJ_LIB, their own loops, no
   `DIALOG_*`). The bodies of the Color Mixer / Advanced Color
   Picker / 3D Color Space / Browser (QB64_GJ_LIB renders), the Swatches grid, the Pen graph,

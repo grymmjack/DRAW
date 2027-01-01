@@ -73,21 +73,21 @@ def card(path, kind, title, items, art, colors, first=2.2, each=.75, last=3.5, h
 WORDS = 'CLS DIM AS FOR TO NEXT IF THEN ELSE LINE PAINT COS SIN VAL MOD STEP COMMAND$ ENVIRON$ MID$ _RGB32 _RGBA32 _NEWIMAGE _DEST _SAVEIMAGE SYSTEM ON ERROR GOTO _UNSIGNED LONG CIRCLE'.split()
 
 
-def code(path, name, rows, new=(), top=1, each=.45, last=4, bad=()):
+def code(path, name, rows, new=(), top=1, each=.45, last=4, bad=(), app='YOUR EDITOR'):
     """A program in an editor, as frames: the rows of new (their numbers from 0) come one after the other. bad = rows with a mistake in them."""
     import re
     f = font(8)
     def picture(shown):
         im = Image.new('RGB', (W, H), '#14141c'); d = ImageDraw.Draw(im); d.fontmode = '1'
-        d.rectangle((0, 0, W, 17), '#30303c'); d.text((10, 5), name, INK, f); d.text((W - 98, 5), 'YOUR EDITOR', SOFT, f)
+        d.rectangle((0, 0, W, 17), '#30303c'); d.text((10, 5), name, INK, f); d.text((W - 10 - 8 * len(app), 5), app, SOFT, f)
         y = 28; n = top
         for i, r in enumerate(rows):
             if i in new and i not in shown: continue
             assert len(r) <= 73, f'{len(r)} letters: {r}'
             if i in new: d.rectangle((36, y - 2, W - 8, y + 9), '#2c2c4c'); d.rectangle((36, y - 2, 37, y + 9), GOLD)
             d.text((6, y), f'{n:3}', '#5c5c6c', f); x = 44
-            for t in ([r] if r.lstrip().startswith("'") else re.findall(r'"[^"]*"?|\'.*|[A-Za-z_][\w$]*[&~%!#]*|[\d.]+|\s+|.', r)):
-                c = '#ffb464' if t.lstrip().startswith("'$") else '#78a078' if t.lstrip().startswith("'") else '#ff9696' if t[0] == '"' else '#78c8ff' if t.upper() in WORDS else '#c8a0ff' if t[0].isdigit() else INK
+            for t in ([r] if r.lstrip()[:1] in ("'", '#') and r.strip() else re.findall(r'"[^"]*"?|\'.*|[A-Za-z_][\w$]*[&~%!#]*|[\d.]+|\s+|.', r)):
+                c = '#ffb464' if t.lstrip().startswith("'$") else '#78a078' if t.lstrip()[:1] in ("'", '#') and len(t) > 1 else '#ff9696' if t[0] == '"' else '#78c8ff' if t.upper() in WORDS else '#c8a0ff' if t[0].isdigit() else INK
                 d.text((x, y), t, c, f); x += 8 * len(t)
             if i in bad: [d.line((k, y + 9 + (k // 2) % 2, k + 1, y + 9 + (k // 2) % 2), '#ff5050') for k in range(44, x, 2)]
             y += 12; n += 1

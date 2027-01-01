@@ -2967,7 +2967,7 @@ Shows:
 - COMPUTED: the values the picked part uses
 - Wheel, Shift+wheel, double-click to type, middle-click to go back
 - FILTER; amber = changed, * = not saved
-Result: A toolbox with more air between its buttons
+Result: An edit bar with more air between its buttons
 Next: Warm colors | Draw your first icon | Save, and go back in time
 
 ### 13.04 Warm colors

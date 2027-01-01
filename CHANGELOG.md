@@ -4,6 +4,13 @@ What changed in each DRAW release, newest first. A walkthrough of a major releas
 screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html) ·
 [1.0.0](docs/VERSION-1.0.0.html). Downloads: [Releases](https://github.com/grymmjack/DRAW/releases).
 
+## Unreleased
+
+- **THEME EDIT** has its own part of the manual (Ch. 12): start it, the inspector, colors, icons, pointers, saving, giving a theme away.
+- Fixed: in a theme with a `COLORS=` line (the ten made of colors), a color saved in THEME EDIT came back as another one after the
+  next start. It is now saved with the word `EXACT`, and the line leaves it alone.
+- Fixed: a theme without the picture of a toolbox button showed a black square. It takes DEFAULT's now, and so do pointers.
+
 ## 3.5.0
 
 Layers that are not pixels, real files for 36 old systems, lessons recorded as videos, new windows everywhere, and

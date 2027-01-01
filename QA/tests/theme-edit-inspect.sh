@@ -68,6 +68,16 @@ else
 fi
 rm -rf "$TE_DIR"
 
+# a theme made with a COLORS= line: a value marked EXACT (what the inspector saves there)
+# stays what it is, the same one without the mark is moved by the line (2027-01-01)
+mkdir -p "$TE_DIR"
+printf 'BASE=DEFAULT\nCOLORS=BACKGROUND=241A2C,BUTTON=5A3A2C,TEXT=FFF4DC\n\n[TOOLBAR]\nTOOLBAR_BG = 200,50,50,255 EXACT\nTOOLBAR_BORDER_FG = 200,50,50,255\n' > "$TE_DIR/THEME.CFG"
+OUT=$(_te --theme-edit --theme-name "$TE_NAME" --theme-edit-inspect TOOLBAR_BG)
+if [[ "$OUT" == "TOOLBAR_BG=200,50,50,255" ]]; then pass "COLORS= leaves an EXACT value alone"; else fail "EXACT: $OUT"; fi
+OUT=$(_te --theme-edit --theme-name "$TE_NAME" --theme-edit-inspect TOOLBAR_BORDER_FG)
+if [[ -n "$OUT" && "$OUT" != "TOOLBAR_BORDER_FG=200,50,50,255" ]]; then pass "and moves one without the mark ($OUT)"; else fail "not moved: $OUT"; fi
+rm -rf "$TE_DIR"
+
 assert_no_crash
 assert_window_exists
 info "=== Theme Edit inspect Test PASSED ==="
