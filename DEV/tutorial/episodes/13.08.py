@@ -4,7 +4,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import camp, campart
 from camp import ART, COLORS, ARGS, MID, LOW, OFF
 TITLE = '13.08 - Windows, too'
-LEARN = ['Open a window to inspect', 'Its frame and its title', 'Buttons, found by name', 'Tabs and sliders, too', 'One color, every window']
+LEARN = ['Open a window', 'Its frame and title', 'Buttons, by name', 'Tabs and sliders', 'One color everywhere']
 NEXT = ['Save, and go back in time', 'Give your theme away', 'Click a part, give it a color']
 GRAB = True
 W = '.dialog'  # (while a window is open, the inspector writes there)

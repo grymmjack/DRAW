@@ -37,11 +37,15 @@ def gone():
 
 def clear(): gone(); atexit.register(gone)
 
+# what film 13.04 sets by hand, before the eight colors: later films keep it
+BYHAND = [('MENU_BAR_FG', '255,215,90,255 EXACT'), ('MENU_BAR_BORDER', '255,163,0,255 EXACT'), ('STATUS_BG_COLOR', '90,58,44,255 EXACT'), ('ICON_BAR_BG', '90,58,44,255 EXACT')]
+
 
 def theme(colors=False, icons=(), pointer=False, splash=False, values=()):
     """CAMPFIRE as far as the films before have brought it. values = [('TOOLBAR', 'KEY', 'value')]."""
     clear(); shutil.copytree(os.path.join(ROOT, 'ASSETS/THEMES/DEFAULT'), MINE); open(MINE + '/.theme-base', 'w').write('DEFAULT\n')
     if colors: t = open(CFG, encoding='latin-1').read(); open(CFG, 'w', encoding='latin-1').write('# CAMPFIRE: a warm night outside\n\nCOLORS=' + campart.COLORS + '\n\n' + t)
+    if colors: values = BYHAND + list(values)
     if values:
         t = open(CFG, encoding='latin-1').read().split('\n')
         for key, v in values:

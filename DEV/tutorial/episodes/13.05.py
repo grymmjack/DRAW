@@ -9,7 +9,7 @@ NEXT = ['Eight icons, one style', 'Pointers and the first picture', 'Save, and g
 SECOND = True
 GRAB = True
 PALETTE = camp.palette
-AT = (350, 180, 1500, 1080)
+AT = (252, 140, 2304, 1296)  # (the smallest it goes at this scale; the toolbox stays in view)
 
 
 def first(home): camp.theme(colors=True)

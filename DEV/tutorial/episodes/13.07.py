@@ -9,7 +9,7 @@ NEXT = ['Windows, too', 'Save, and go back in time', 'Give your theme away']
 SECOND = True
 GRAB = True
 PALETTE = camp.palette
-AT = (350, 180, 1500, 1080)
+AT = (252, 140, 2304, 1296)  # (the smallest it goes at this scale; the toolbox stays in view)
 BOX = (900, 250)
 
 
@@ -31,7 +31,7 @@ def film(d):
     d.say('The place that clicks is called *hotspot*: two values in the theme, here left and top. They also take numbers.', at=camp.row(d, 'CURSOR_BRUSH_HOTSPOT_X'), box=(760, 560)); d.wait(3.5)
     with d.cut(): camp.on(d, False); d.key('b'); d.click(d.chip(23))
     d.say('Now you draw with fire.', box=MID, tail=False); d.stroke([d.px(20, 100), d.px(44, 92), d.px(60, 104), d.px(90, 112)], 2); d.move(d.px(70, 40), 1.4); d.wait(1.5); d.key('ctrl+z'); d.hush()
-    with d.cut(): camp.theme(colors=True, icons=campart.ICONS, pointer=True, splash=True); f = d.home + '/c1/splash.png'; cards.window(f, 'splash.png   91 x 146', campart.night(91, 146, .7, (.72, .13)), 2)
+    with d.cut(): camp.theme(colors=True, icons=campart.ICONS, pointer=True, splash=True); f = d.home + '/c1/splash.png'; cards.window(f, 'splash.png  91 x 146', campart.night(91, 146, .7, (.72, .13)), 2)
     d.say('The *first picture*: splash.png, 91 by 146 pixels. Draw it as any picture. Leave room for the version at the top left: its place and its color are values, too.', box=(1560, 900), tail=False); d.show(f, 7); d.hush()
     with d.cut():
         d.key('Escape'); d.wait(.5); camp.scene(d); env = {k: v for k, v in d.env.items() if k != 'DRAW_NO_SPLASH'}

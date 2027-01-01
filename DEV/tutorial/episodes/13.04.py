@@ -21,7 +21,7 @@ def film(d):
     d.say('The menu bar is picked. A color has a little square. Click it, and the *color window* opens.', at=v('MENU_BAR_BG'), box=BOX); d.click(v('MENU_BAR_BG')); d.wait(2)
     d.click(d.win('HEX', of='.clw')); d.key('ctrl+a'); d.type('3A2430', 130); d.wait(1); d.key('Return'); d.wait(.8); d.click(d.win('OK', of='.clw')); d.wait(1.5)
     d.say('Or type it: a double-click on the numbers, then `#FFD75A`, and `Enter`. The names of the menus are gold.', at=v('MENU_BAR_FG', 0), box=BOX); camp.typed(d, 'MENU_BAR_FG', '#FFD75A'); d.wait(2)
-    d.say('Your *palette* works, too. Take orange, then `Shift` and a click on the square: the line under the menu bar.', at=d.chip(22), box=(560, 1000)); d.click(d.chip(22)); d.wait(.6)
+    d.say('Your *palette* works, too. Take orange, then `Shift` and a click on the square: the line under the menu bar.', at=d.chip(21), box=(560, 1000)); d.click(d.chip(21)); d.wait(.6)
     d.move(v('MENU_BAR_BORDER')); d.hold('Shift_L'); d.click(v('MENU_BAR_BORDER')); d.let_go('Shift_L'); d.wait(2)
     d.say('Now the bar at the bottom. At the end of each row is a *pipette*: it takes a color from anywhere on the screen. From the tent!', at=camp.node(d, 'STATUS BAR', .62), box=(760, 760)); d.click(camp.btn(d, 'INSPECT')); d.wait(.4); d.click(camp.node(d, 'STATUS BAR', .62)); d.wait(1)
     d.click(v('STATUS_BG_COLOR', 'dropper')); d.wait(.8); d.move(d.px(107, 91)); d.wait(1); d.click(d.px(107, 91)); d.wait(2)

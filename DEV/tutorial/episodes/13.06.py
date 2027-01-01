@@ -9,14 +9,14 @@ NEXT = ['Pointers and the first picture', 'Windows, too', 'Save, and go back in 
 SECOND = True
 GRAB = True
 PALETTE = camp.palette
-AT = (350, 180, 1500, 1080)
+AT = (252, 140, 2304, 1296)  # (the smallest it goes at this scale; the toolbox stays in view)
 BOX = (900, 250)
 
 
 def first(home): camp.theme(colors=True, icons=['brush'])
 
 
-def before(d): camp.scene(d); camp.on(d); d.click(camp.node(d, 'BUTTON FILL')); d.wait(1); d.move(OFF)
+def before(d): camp.scene(d); camp.on(d); d.click(camp.node(d, 'BUTTON PAINT')); d.wait(1); d.move(OFF)
 
 
 def blank(d, s):
@@ -26,7 +26,7 @@ def blank(d, s):
 
 def film(d):
     a = campart.ICONS['fill']
-    d.say('The burning stick looks alone. Seven more tools, in the same style. The next one is FILL: a bucket.', at=camp.node(d, 'BUTTON FILL'), box=(420, 420)); d.wait(2.5)
+    d.say('The burning stick looks alone. Seven more tools, in the same style. The next one is the Fill tool, here called PAINT: a bucket.', at=camp.node(d, 'BUTTON PAINT'), box=(420, 420)); d.wait(2.5)
     d.click(camp.val(d, 'fill.png', 'edit')); d.wait(.6); d.hush()
     with d.cut(): s = camp.Second(d, *AT); s.fit(); blank(d, s)
     d.say('The same piece of wood again. And the same *twelve colors*: that alone makes a family of them.', at=s.chip('m'), box=(900, 1000)); d.wait(3)
@@ -48,7 +48,7 @@ def film(d):
         t = open(camp.CFG, encoding='latin-1').read(); open(camp.CFG, 'w', encoding='latin-1').write(t + '\n'); d.wait(4)
     d.say('And the others, made the same way. The eraser is a marshmallow.', at=camp.node(d, 'BUTTON ERASER'), box=(420, 420)); d.move(camp.node(d, 'BUTTON ERASER')); d.wait(2)
     for n, t in (('TEXT', 'Two logs are a T.'), ('ZOOM', 'A lantern, to look closer.'), ('SPRAY', 'Sparks.'), ('PICKER', 'And a firefly takes the color.')): d.say(t, at=camp.node(d, 'BUTTON ' + n), box=(420, 420)); d.move(camp.node(d, 'BUTTON ' + n)); d.wait(1.6)
-    d.say('The rest can wait. An icon you don\'t draw stays the one of DEFAULT, and ICONS=1 has given it the colors of wood.', at=camp.node(d, 'BUTTON RECTANGLE'), box=(420, 620)); d.move(OFF); d.wait(3)
+    d.say('The rest can wait. An icon you don\'t draw stays the one of DEFAULT, and ICONS=1 has given it the colors of wood.', at=camp.node(d, 'BUTTON LINE B'), box=(420, 620)); d.move(OFF); d.wait(3)
     d.say('What is left? IMAGES lists every picture of this part. Point at a file, and DRAW shows you the button.', at=camp.row(d, 'eraser.png'), box=(760, 560)); d.move(camp.row(d, 'eraser.png')); d.wait(3)
     d.hush()
     with d.cut(): camp.on(d, False)
