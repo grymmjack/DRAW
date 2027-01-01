@@ -1,0 +1,135 @@
+' =============================================================================
+' DRAW - INPUT/TRACKPAD.BM
+' Two fingers move the canvas, a pinch zooms at the pointer (INPUT/TRACKPAD.BI)
+' =============================================================================
+$INCLUDEONCE
+
+''
+' Once a frame until it is in (LOOP_start): the hook on the window's view, or a test's file.
+SUB TRK_start ()
+    IF TRK.hooked THEN EXIT SUB
+    IF LEN(TRK_FEED) THEN TRK.hooked = TRUE: EXIT SUB
+    $IF MAC THEN
+        TRK.hooked = gj_tp_start&(_WINDOWHANDLE)
+    $END IF
+END SUB
+
+
+''
+' Is there something for the TRACKPAD setting to switch (its row in SETTINGS)?
+FUNCTION TRK_has% ()
+    TRK_has% = (TRK.hooked <> 0)
+END FUNCTION
+
+
+''
+' What the fingers did since the last call, added to TRK.dx / .dy / .mag.
+SUB TRK_read ()
+    DIM f AS INTEGER, k AS STRING, a AS SINGLE, b AS SINGLE
+    TRK.mag = 0
+    IF LEN(TRK_FEED) THEN ' a test: lines PAN,<dx>,<dy> / PINCH,<magnification>,0, the file goes when it is read
+        IF _FILEEXISTS(TRK_FEED) = 0 THEN EXIT SUB
+        f = FREEFILE
+        OPEN TRK_FEED FOR INPUT AS #f
+        DO UNTIL EOF(f)
+            INPUT #f, k, a, b
+            IF k = "PAN" THEN TRK.dx = TRK.dx + a: TRK.dy = TRK.dy + b
+            IF k = "PINCH" THEN TRK.mag = TRK.mag + a
+        LOOP
+        CLOSE #f
+        KILL TRK_FEED
+        EXIT SUB
+    END IF
+    gj_tp_want CFG.TRACKPAD_PAN%
+    TRK.dx = TRK.dx + gj_tp_dx& / 100
+    TRK.dy = TRK.dy + gj_tp_dy& / 100
+    TRK.mag = gj_tp_zoom& / 10000
+END SUB
+
+
+''
+' The fingers as a wheel: whole notches, up = -1 (the rest waits). Shift turns a scroll sideways on
+' macOS, so both ways count.
+FUNCTION TRK_notches% ()
+    DIM n AS INTEGER
+    IF TRK.dx = 0 _ANDALSO TRK.dy = 0 THEN EXIT FUNCTION
+    IF ABS(TRK.dy) >= ABS(TRK.dx) THEN TRK.wheel = TRK.wheel + TRK.dy ELSE IF MODIFIERS.shift% THEN TRK.wheel = TRK.wheel + TRK.dx
+    TRK.dx = 0: TRK.dy = 0
+    n = FIX(TRK.wheel / TRK_NOTCH)
+    TRK.wheel = TRK.wheel - n * TRK_NOTCH
+    TRK_notches% = -n
+END FUNCTION
+
+
+''
+' A window with its own loop (GUI/DIALOG): the fingers are its wheel, a pinch does nothing.
+FUNCTION TRK_dialog% ()
+    IF TRK.hooked = 0 THEN EXIT FUNCTION
+    TRK_read
+    TRK.want = 0
+    TRK_dialog% = TRK_notches%
+END FUNCTION
+
+
+''
+' The main window, once a frame after the mouse was read: moves and zooms the canvas under the
+' pointer, or adds to the wheel (a panel, a menu, a held Ctrl / Shift / Alt: they mean something
+' else with a wheel).
+SUB TRK_frame (rawX AS INTEGER, rawY AS INTEGER, wheelDelta AS INTEGER)
+    DIM sx AS INTEGER, sy AS INTEGER
+    IF TRK.hooked = 0 THEN EXIT SUB
+    TRK_read
+    IF TRK.dx = 0 _ANDALSO TRK.dy = 0 _ANDALSO TRK.mag = 0 THEN
+        IF TRK.want > 0 THEN IF ABS(TIMER(.001) - TRK.last) > TRK_PINCH_END THEN TRK.want = 0
+        EXIT SUB
+    END IF
+    IF MOUSE.B1% THEN TRK.dx = 0: TRK.dy = 0: EXIT SUB ' (drawing: fingers resting on it must not move the canvas)
+    IF CFG.TRACKPAD_PAN% = 0 _ORELSE TRK_on_canvas%(rawX, rawY) = 0 THEN
+        wheelDelta = wheelDelta + TRK_notches%
+        EXIT SUB
+    END IF
+    IF MODIFIERS.ctrl% _ORELSE MODIFIERS.shift% _ORELSE MODIFIERS.alt% THEN
+        wheelDelta = wheelDelta + TRK_notches%
+    ELSE
+        TRK.wheel = 0
+        sx = FIX(TRK.dx / _MAX(1, SCRN.displayScale%)): sy = FIX(TRK.dy / _MAX(1, SCRN.displayScale%))
+        TRK.dx = TRK.dx - sx * _MAX(1, SCRN.displayScale%): TRK.dy = TRK.dy - sy * _MAX(1, SCRN.displayScale%)
+        IF sx <> 0 _ORELSE sy <> 0 THEN
+            SCRN.offsetX% = SCRN.offsetX% + sx
+            SCRN.offsetY% = SCRN.offsetY% + sy
+            GUI_NEEDS_REDRAW% = TRUE: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+        END IF
+    END IF
+    IF TRK.mag <> 0 THEN TRK_pinch
+END SUB
+
+
+''
+' The pinch: TRK.want follows the fingers, the canvas goes to the next zoom step (the wheel's, so
+' pixels stay even) when they are more than half way there.
+SUB TRK_pinch ()
+    DIM nz AS SINGLE, wider AS INTEGER, guard AS INTEGER
+    IF TRK.want <= 0 _ORELSE ABS(TIMER(.001) - TRK.last) > TRK_PINCH_END THEN TRK.want = SCRN.zoom!
+    TRK.last = TIMER(.001)
+    TRK.want = TRK.want * _MAX(0.5, _MIN(2, 1 + TRK.mag))
+    TRK.want = _MAX(SCRN.zoomMin!, _MIN(SCRN.zoomMax!, TRK.want))
+    wider = (TRK.want > SCRN.zoom!)
+    FOR guard = 1 TO 20
+        nz = WHEEL_zoom_next!(SCRN.zoom!, wider)
+        IF nz = SCRN.zoom! THEN EXIT FOR
+        IF wider THEN
+            IF TRK.want < SQR(nz * SCRN.zoom!) THEN EXIT FOR
+        ELSE
+            IF TRK.want > SQR(nz * SCRN.zoom!) THEN EXIT FOR
+        END IF
+        WHEEL_dispatch_canvas _IIF(wider, 406, 407)
+    NEXT guard
+END SUB
+
+
+''
+' Is the canvas under the pointer, with no menu or list open over DRAW?
+FUNCTION TRK_on_canvas% (rawX AS INTEGER, rawY AS INTEGER)
+    IF CMD_PALETTE.visible _ORELSE POPUP_any_open% _ORELSE MENU_BAR.openMenu% >= 0 THEN EXIT FUNCTION
+    TRK_on_canvas% = (REGION_hit_test%(rawX, rawY) = REGION_CANVAS)
+END FUNCTION

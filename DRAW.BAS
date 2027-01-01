@@ -1180,6 +1180,7 @@ SUB LOOP_start ()
         STATIC lsCursorKept AS LONG ' (asked again until the window is there)
         IF lsCursorKept& = 0 THEN lsCursorKept& = gj_mac_cursor_keep&(_WINDOWHANDLE)
     $END IF
+    TRK_start ' two fingers and a pinch [macOS] (INPUT/TRACKPAD)
     PAINT_aam_end ' (last frame's soft-stamp coverage)
     ' A modal dialog (About, message boxes, pickers, file dialogs...) runs its
     ' own loop and sets its own OS cursor, so the main loop stalls while it is

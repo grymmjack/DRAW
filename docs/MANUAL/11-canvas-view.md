@@ -60,6 +60,12 @@ You can pan **with any tool active**, no need to switch:
 
 Scrollbars appear automatically for canvases larger than the viewport. The canvas border (`#`) outlines the edge of the canvas at any zoom.
 
+### On a Mac's trackpad
+
+Two fingers move the canvas, and a **pinch** zooms at the pointer, in the same steps as the wheel so that pixels stay even. A Magic Mouse does the same when you stroke it. Over a panel, a menu or in a window two fingers scroll. With `Ctrl`, `Shift` or `Alt` held they do what the mouse wheel does with that key. A mouse wheel is not changed.
+
+To have two fingers turn the wheel everywhere, as up to DRAW 3.5.0, switch **SETTINGS > GENERAL > TRACKPAD** off.
+
 <div class="page-break"></div>
 
 ## Preview Window, Tile Mode & View Options
