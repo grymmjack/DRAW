@@ -16,4 +16,10 @@ diffs() { magick "$VX/$1.png" "$VX/$2.png" -compose difference -composite -alpha
 D=$(diffs a-before b-before); (( ${D:-0} > 10000 )) && pass "the two themes look different ($D px)" || fail "the two themes look alike (${D:-?} px)"
 D=$(diffs a-after b-before); [[ "$D" == 0 ]] && pass "DEFAULT -> DARK: as started in DARK" || fail "DEFAULT -> DARK: ${D:-?} px differ from a start in DARK"
 D=$(diffs b-after a-before); [[ "$D" == 0 ]] && pass "DARK -> DEFAULT: as started in DEFAULT" || fail "DARK -> DEFAULT: ${D:-?} px differ from a start in DEFAULT"
+# a theme with no pictures of its own (or an older one without a newer button's) has DEFAULT's: toolbox
+# buttons without a file were black squares (2027-01-01)
+TI="$DRAW_ROOT/ASSETS/THEMES/QATI$$"; mkdir -p "$TI"; cp "$DRAW_ROOT/ASSETS/THEMES/DEFAULT/THEME.CFG" "$TI/"
+shot c "QATI$$" DEFAULT
+D=$(diffs c-before c-after); [[ "$D" == 0 ]] && pass "a theme without pictures shows DEFAULT's" || fail "a theme without pictures: ${D:-?} px differ from DEFAULT"
+/bin/rm -rf -- "$TI"
 vx_done

@@ -46,7 +46,7 @@ SUB EXPD_formats ()
         EXPD_add "SYSTEMS", RFMT_get$(i, "SYS"), RFMT_get$(i, "ID"), "RFM", RFMT_get$(i, "EXT"), RFMT_get$(i, "NAME"), RFMT_get$(i, "SIZE"), RFMT_get$(i, "OPTS"), RFMT_get$(i, "NOTE")
     NEXT i
     rip = "COMPILE=CHECK:0:COMPILE THE PICTURE;FIT=CHECK:1:FIT INTO 640 X 350;"
-    six = "COLORS=NUM:256:COLORS:2:256;SCALE=NUM:1:SCALE:1:8;TRANSPARENT=CHECK:1:SEE-THROUGH;"
+    six = "COLORS=NUM:256:COLORS:2:256;SIXDITHER=NUM:0:DITHER %:0:100;SCALE=NUM:1:SCALE:1:8;TRANSPARENT=CHECK:1:SEE-THROUGH;"
     bsv = "SCREEN=LIST::SCREEN:~FROM THE PICTURE,1,2,7,8,9,10,11,12,13;LOADER=CHECK:1:A PROGRAM THAT LOADS IT;"
     arr = "SCREEN=LIST::SCREEN:~FROM THE PICTURE,1,2,7,8,9,10,11,12,13;MASK=LIST::MASKS:~WHEN SEE-THROUGH,1~ALWAYS,0~NEVER;"
     FOR k = 1 TO 3
@@ -63,7 +63,7 @@ SUB EXPD_formats ()
     NEXT k
     EXPD_add "SYSTEMS", "UNICODE 80X25", "UTF8ANS", "DOC", ".utf8ans", "ANSI, UTF-8", "", "", "FOR TODAY'S TERMINALS"
     EXPD_add "SYSTEMS", "UTF-8 ANSI", "UTF8ANS", "DOC", ".utf8ans", "ANSI, UTF-8", "", "", "FOR TODAY'S TERMINALS"
-    EXPD_add "SYSTEMS", "SIXEL", "SIXEL", "DOC", ".six", "SIXEL", "", six, "PICTURES IN A TERMINAL"
+    EXPD_add "SYSTEMS", "SIXEL", "SIXEL", "IMG", ".six", "SIXEL", "", six, "PICTURES IN A TERMINAL"
     EXPD_add "SYSTEMS", "TELETEXT", "TTI", "DOC", ".tti", "TTI PAGES", "", "", "THE TELETEXT LAYERS, A PAGE EACH"
     EXPD_add "SYSTEMS", "TELETEXT", "T42", "DOC", ".t42", "T42 PACKETS", "", "", "WHAT A TRANSMITTER SENDS"
     EXPD_add "SYSTEMS", "TELETEXT", "TTX-BIN", "DOC", ".bin", "RAW PAGE", "", "", "THE PAGE'S CODES"
@@ -100,7 +100,7 @@ SUB EXPD_formats ()
     EXPD_add "TEXT", "", "SEQ", "DOC", ".seq", "PETSCII SEQ", "", "", "A PETSCII LAYER"
     EXPD_add "TEXT", "", "PETMATE", "DOC", ".petmate", "PETMATE", "", "", "A PETSCII LAYER"
     EXPD_add "TEXT", "", "RIP", "DOC", ".rip", "RIPSCRIP 1.54", "", rip, "A TERMINAL DRAWS IT AGAIN"
-    EXPD_add "TEXT", "", "SIXEL", "DOC", ".six", "SIXEL", "", six, "PICTURES IN A TERMINAL"
+    EXPD_add "TEXT", "", "SIXEL", "IMG", ".six", "SIXEL", "", six, "PICTURES IN A TERMINAL"
     EXPD_add "TEXT", "", "TTI", "DOC", ".tti", "TELETEXT PAGES (TTI)", "", "", "THE TELETEXT LAYERS, A PAGE EACH"
     EXPD_add "TEXT", "", "EDIT-TF", "DOC", ".txt", "TELETEXT: EDIT.TF LINK", "", "", "THE PAGE AS A LINK"
     ' --- the systems: NEW IMAGE's presets, in their order ---
@@ -572,6 +572,7 @@ SUB EXPD_convert ()
     IF k = "IMG" THEN EXPD_shrink was
     EXPD.src = was
     IF NPM_kind_of%(EXPD_F_EXT(EXPD.fmt)) >= 0 THEN EXPD.res = EXPD_netpbm&(EXPD_F_EXT(EXPD.fmt), was)
+    IF EXPD_F_ID(EXPD.fmt) = "SIXEL" THEN EXPD.res = EXPD_sixel&(was)
     IF EXPD_F_ID(EXPD.fmt) = "JPG" _ORELSE EXPD_F_ID(EXPD.fmt) = "GIF" THEN EXPD.res = EXPD_trip&(EXPD_F_EXT(EXPD.fmt), was)
     IF was >= -1 THEN EXPD.src = 0: EXPD.said = "THIS LAYER HAS NO PICTURE": EXPD_say: EXPD_show: EXIT SUB
     IF k = "RFM" THEN
@@ -581,7 +582,7 @@ SUB EXPD_convert ()
         IF EXPD.ok _ANDALSO EXPD.clash > 0 _ANDALSO EXPD_v$("CLASH") = "STOP" THEN EXPD.ok = 0: EXPD.said = _TOSTR$(EXPD.clash) + " PLACES BREAK ITS COLOR RULES: FIX THEM FIRST, OR CLASHES = FIX"
     ELSE
         EXPD.ok = TRUE
-        IF k = "IMG" THEN EXPD.said = _TOSTR$(_WIDTH(EXPD.src)) + " X " + _TOSTR$(_HEIGHT(EXPD.src)) + _IIF(EXPD.res < -1, ", " + RFMT_commas$(EXPD.bytes) + " BYTES", "") + _IIF(EXPD_F_EXT(EXPD.fmt) = ".jpg", ". NO TRANSPARENCY, NOT EXACT", "")
+        IF k = "IMG" THEN EXPD.said = _TOSTR$(_WIDTH(EXPD.src) * EXPD_six_scale%) + " X " + _TOSTR$(_HEIGHT(EXPD.src) * EXPD_six_scale%) + _IIF(EXPD.res < -1, ", " + RFMT_commas$(EXPD.bytes) + " BYTES", "") + _IIF(EXPD_F_EXT(EXPD.fmt) = ".jpg", ". NO TRANSPARENCY, NOT EXACT", "")
     END IF
     EXPD_say: EXPD_show
 END SUB
@@ -796,8 +797,9 @@ FUNCTION EXPD_write_all$ (path0 AS STRING)
             ELSE
                 EXPD_shrink img
                 IF _FILEEXISTS(path) THEN KILL path
-                IF NPM_kind_of%(ext) >= 0 THEN ' (what it can hold of the picture is what goes out)
-                    vw = EXPD_netpbm&(ext, img): ok = 0
+                IF NPM_kind_of%(ext) >= 0 _ORELSE ext = ".six" THEN ' (what it can hold of the picture is what goes out)
+                    IF ext = ".six" THEN vw = EXPD_sixel&(img) ELSE vw = EXPD_netpbm&(ext, img)
+                    ok = 0
                     IF vw < -1 THEN _FREEIMAGE img: img = vw: bytes = bytes + EXPD.bytes: ok = CLAY_write_file%(path, EXPD_BYTES)
                     EXPD_BYTES = "": vw = 0
                     IF ok = 0 THEN bad = "COULD NOT WRITE " + path
@@ -850,6 +852,41 @@ FUNCTION EXPD_netpbm& (ext AS STRING, img AS LONG)
     IF n < 1 THEN EXIT FUNCTION
     EXPD.bytes = n: EXPD_BYTES = SPACE$(n): npm_data EXPD_BYTES
     EXPD_netpbm& = NPM_view&
+END FUNCTION
+
+' Picture img as sixel, with the form's options: what it shows, pixel for pixel (the caller's to free), its bytes,
+' SCALE times as large, in EXPD_BYTES. 0 = not.
+FUNCTION EXPD_sixel& (img AS LONG)
+    DIM m AS _MEM, n AS LONG, t AS STRING, v AS LONG, round AS INTEGER, sc AS INTEGER
+    EXPD_BYTES = "": EXPD.bytes = 0
+    IF img >= -1 THEN EXIT FUNCTION
+    FOR round = 1 TO 2 ' (first as it is, for the look; then at its scale)
+        sc = _IIF(round = 1, 1, _MAX(1, _MIN(8, EXPD_num%("SCALE", 1))))
+        IF round = 1 _ORELSE sc > 1 THEN
+            m = _MEMIMAGE(img): n = sxl_encode&(m.OFFSET, _WIDTH(img), _HEIGHT(img), EXPD_num%("COLORS", 256), _MAX(0, _MIN(100, EXPD_num%("SIXDITHER", 0))), ABS(EXPD_num%("TRANSPARENT", 1) <> 0), _RGB32(0, 0, 0), sc): _MEMFREE m
+            IF n < 1 THEN EXIT FOR
+            t = SPACE$(n): sxl_text t
+        END IF
+        IF round = 1 THEN v = SXL_picture&(t)
+    NEXT round
+    IF n < 1 _ORELSE v >= -1 THEN
+        IF v < -1 THEN _FREEIMAGE v
+        EXIT FUNCTION
+    END IF
+    EXPD.bytes = n: EXPD_BYTES = t
+    EXPD_sixel& = v
+END FUNCTION
+
+' The form's number k, d before the form is made (the picture is converted first).
+FUNCTION EXPD_num% (k AS STRING, d AS INTEGER)
+    DIM v AS STRING
+    v = EXPD_v$(k): EXPD_num% = _IIF(LEN(v), VAL(v), d)
+END FUNCTION
+
+' How many dots a pixel is in the file: a sixel picture's SCALE, else 1.
+FUNCTION EXPD_six_scale% ()
+    EXPD_six_scale% = 1
+    IF EXPD.fmt THEN IF EXPD_F_ID(EXPD.fmt) = "SIXEL" THEN EXPD_six_scale% = _MAX(1, _MIN(8, EXPD_num%("SCALE", 1)))
 END FUNCTION
 
 ' Picture img written as a file of extension ext and read back: what a format that loses colors makes of it
@@ -944,6 +981,12 @@ END FUNCTION
 ' The dialog
 ' =============================================================================
 
+' The window with a format picked already (File > MORE EXPORTS > EXPORT SIXEL).
+SUB EXPD_open_at (id AS STRING)
+    EXPD_WANT = id: EXPD_open: EXPD_WANT = ""
+END SUB
+
+' EXPORT...: the window.
 SUB EXPD_open ()
     DIM partWas AS INTEGER
     DIM ctx AS DIALOG_CTX, k AS LONG, th AS INTEGER, fw AS INTEGER, fh AS INTEGER, mx AS INTEGER, my AS INTEGER, b AS INTEGER, over AS INTEGER, keep AS LONG, typing AS INTEGER, ate AS INTEGER, f AS INTEGER
@@ -956,6 +999,7 @@ SUB EXPD_open ()
     docWas = SYSD_name$ + "|" + CURRENT_DRW_FILENAME$
     IF f = 0 _ANDALSO SYSD_active% THEN IF EXPD_v$("SYSTEM") = SYSD_name$ THEN f = EXPD_find%(SYSD_name$, EXPD_v$("FORMAT")) ELSE f = EXPD_first%("SYSTEMS", SYSD_name$)
     IF f = 0 _ANDALSO EXPD_v$("SYSTEM") = "" THEN f = EXPD_find%("", EXPD_v$("FORMAT"))
+    IF LEN(EXPD_WANT) THEN f = EXPD_find%("", EXPD_WANT)
     IF f = 0 THEN f = 1
     EXPD_to EXPD_F_TAB(f), _IIF(EXPD_F_TAB(f) = "QB", EXPD_v$("SYSTEM"), EXPD_F_SYS(f)), f
     EXPD_convert
@@ -1139,7 +1183,7 @@ SUB EXPD_qa (ctx AS DIALOG_CTX, th AS INTEGER)
     IF EXPD.frm > 0 THEN
         UX_use EXPD.frm
         DO
-            i = i + 1: id = CODEL_tok$("TAB_COMMON TAB_SYSTEMS TAB_QB TAB_TEXT TAB_USER OK CANCEL SAVE DEL RESET CLASHES FMT PICK PRESET SOURCE FRAMES LAYERS_AS MATCH DITHER SIZE SHRINK SHAPE SQUARE CLASH NAME INTO VERIFY VIEW MARKS PREVIEW BORDER BG SCREEN LOADER PLAIN UNDER BW BW_LEVEL UX_GB UX_GW UX_GT", i)
+            i = i + 1: id = CODEL_tok$("TAB_COMMON TAB_SYSTEMS TAB_QB TAB_TEXT TAB_USER OK CANCEL SAVE DEL RESET CLASHES FMT PICK PRESET SOURCE FRAMES LAYERS_AS MATCH DITHER SIZE SHRINK SHAPE SQUARE CLASH NAME INTO VERIFY VIEW MARKS PREVIEW BORDER BG SCREEN LOADER PLAIN UNDER BW BW_LEVEL COLORS SIXDITHER SCALE TRANSPARENT UX_GB UX_GW UX_GT", i)
             IF LEN(id) = 0 THEN EXIT DO
             t = t + EXPD_swap$(CFX_qa_box$(ctx, id, 1, th), "CFXB", "EXPDB") + nl
         LOOP

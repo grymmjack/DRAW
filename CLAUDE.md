@@ -209,7 +209,7 @@ In `.claude/instructions/`. Each holds the rules, dumps and tests of its area.
 | `draw-zorder.md` | What is on top wins the click: tiers, floating windows (`WZ_`), the popup registry. **A new menu or popup goes there** |
 | `draw-undo.md` | HISTORY: record kinds, the double-save guard |
 | `input-system.md` | The binding table: adding a key, regions, contexts |
-| `draw-mouse.md` | The path of a click through `INPUT/MOUSE.BM`, `UI_CHROME_CLICKED%` |
+| `draw-mouse.md` | The path of a click through `INPUT/MOUSE.BM`, `UI_CHROME_CLICKED%`; a trackpad's two fingers and pinch (`INPUT/TRACKPAD`) |
 | `draw-fileformat.md` | `.draw` files (PNG + chunks) and versions, config files |
 | `draw-multi-instance.md` | Several DRAWs at once, COPY / PASTE / SEND LAYER. **A fixed file name in the cache is a bug** |
 | `draw-sound.md` | Sound slots, music, SF2 MIDI |
@@ -268,7 +268,7 @@ In `.claude/instructions/`. Each holds the rules, dumps and tests of its area.
 | `draw-quickbasic.md` | BSAVE, GET / PUT, QuickBASIC libraries |
 | `draw-walkthrough.md` | Walkthrough recording, player, SAVE VIDEO. **A finished window is shown with `WALK_flip`, never `_DISPLAY`** |
 
-`.claude/skills/` holds step-by-step jobs (release, QA tests, bug fixing with state diagrams, the PDF manual, porting), run as slash commands.
+`.claude/skills/` holds step-by-step jobs (release, announcement posts, GitHub issues, QA tests, bug fixing with state diagrams, the PDF manual, porting), run as slash commands.
 
 ## Config
 

@@ -65,6 +65,11 @@ if [[ -n "$SWX" ]]; then
     if grep -q '^TEPICK STATUS_BAR .*FOREGROUND SWATCH' "$TL_DUMP"; then pass "picking names the status bar's FG swatch"; else fail "pick: $(grep '^TEPICK' "$TL_DUMP")"; fi
 fi
 
+# what the panel itself shows is in the dump, too: its buttons, tree rows and property rows
+for k in "TEBTN SAVE " "TEBTN INSPECT " "TEBTN FILTER " "TETR " "TEROW .* 2 "; do
+    if grep -q "^$k" "$TL_DUMP"; then pass "the dump has $k"; else fail "no $k in the dump"; fi
+done
+
 # pick the canvas: hover shows it, a click locks it
 hover "$CANVAS_CX" "$CANVAS_CY"; wait_for 0.5 "picking"
 click "$CANVAS_CX" "$CANVAS_CY"; wait_for 0.5 "locked"
@@ -135,6 +140,46 @@ if [[ -n "$LRX" ]]; then
     key Escape; wait_for 0.4 "menu closed"
 fi
 
+# a color saved into a theme with a COLORS= line is marked EXACT, and a window opened with
+# DIALOGS has its parts in <dump>.dialog
+{ printf 'COLORS=BACKGROUND=241A2C\n'; cat "$TL_CFG"; } > "$TL_CFG.new" && mv "$TL_CFG.new" "$TL_CFG"; wait_real 2.5 "the file is read again"
+_tl_mid() { read -r TX TY TW TH _ <<< "$(grep -m1 -E "$1" "${2:-$TL_DUMP}" | sed -E "s/^(TEBTN [A-Z]+|TEROW|TEMENU) //")"; TX=$(( (TX + TW / 2) / DISPLAY_SCALE )); TY=$(( (TY + TH / 2) / DISPLAY_SCALE )); }
+hover "$CANVAS_CX" "$CANVAS_CY"
+read -r RX RY RW RH RV _ RK <<< "$(grep -m1 -E '^TEROW .* 2 GRID_COLOR' "$TL_DUMP" | cut -d' ' -f2-)"
+if [[ -n "$RK" ]]; then
+    VX=$(( (RV + RH * 17 / 10) / DISPLAY_SCALE )); VY=$(( (RY + RH / 2) / DISPLAY_SCALE ))
+    click "$VX" "$VY"; wait_for 0.6 "armed"; scroll_up "$VX" "$VY"; scroll_down "$VX" "$VY"; scroll_down "$VX" "$VY"; scroll_up "$VX" "$VY"; scroll_up "$VX" "$VY"; wait_for 0.5 "one step"
+    _tl_mid '^TEBTN SAVE '; click "$TX" "$TY"; wait_real 1.2 "saved"
+    if grep -qE "^$RK *= [0-9,]+ EXACT" "$TL_CFG"; then pass "a color saved beside COLORS= is EXACT ($(grep -m1 "^$RK" "$TL_CFG"))"; else fail "$RK: $(grep -m1 "^$RK" "$TL_CFG")"; fi
+else fail "no GRID_COLOR row in the dump"; fi
+_tl_mid '^TEBTN DIALOGS '; click "$TX" "$TY"; wait_for 0.8 "the DIALOGS menu"
+_tl_mid '^TEMENU .* SETTINGS$'; click "$TX" "$TY"; wait_real 2 "the window opens"
+if grep -q '^TEN .* DLG' "$TL_DUMP.dialog" 2>/dev/null; then pass "a window's parts are in .dialog ($(grep -c '^TEN' "$TL_DUMP.dialog"))"; else fail "no DLG node in .dialog"; fi
+screenshot "theme-edit-live-dialog"
+# a color of its buttons (PANEL_*: the controls in windows are those of the panels), found with FILTER: the open window shows it at once, one opened later too
+_tl_apply() { read -r _ _ BX BY BW BH <<< "$(grep -m1 '^SETBTN APPLY ' "$TL_DUMP.settings" | tr -d '\r')"; hover $(( VIEWPORT_W / 2 )) 6; wait_real 1 "drawn"; snap_region "$BX" "$BY" "$BW" "$BH" "$1"; }
+_tl_apply "apply_before"; A1="$SNAP_RESULT"
+_tl_mid '^TEBTN ALL ' "$TL_DUMP.dialog"; click "$TX" "$TY"; wait_real 1 "every value"
+_tl_mid '^TEBTN FILTER ' "$TL_DUMP.dialog"; click "$TX" "$TY"; wait_for 0.5 "FILTER"; type_text "panel_button_bg"; wait_real 1.2 "filtered"
+read -r RX RY RW RH RV _ RK <<< "$(grep -m1 -E '^TEROW .* PANEL_BUTTON_BG$' "$TL_DUMP.dialog" | cut -d' ' -f2-)"
+if [[ -n "$RK" ]]; then
+    VX=$(( (RV + RH * 17 / 10) / DISPLAY_SCALE )); VY=$(( (RY + RH / 2) / DISPLAY_SCALE ))
+    click "$VX" "$VY"; wait_for 0.6 "armed"; raw_seq keydown shift; for _ in 1 2 3 4 5 6 7 8; do scroll_up "$VX" "$VY"; done; raw_seq keyup shift; wait_for 0.5 "redder"
+    _tl_apply "apply_open"; A2="$SNAP_RESULT"
+    assert_regions_differ "$A1" "$A2" "the open window's button has the new color at once"
+    [[ "$(grep -c '^SETTAB' "$TL_DUMP.settings")" -gt 5 ]] && pass "its tabs are still there" || fail "its tabs are gone"
+    screenshot "theme-edit-live-dialog-button"
+else fail "no PANEL_BUTTON_BG row in .dialog"; fi
+key Escape; wait_for 1.0 "typing off"; key Escape; wait_for 1.0 "closed"
+if [[ -n "$RK" ]]; then
+    _tl_mid '^TEBTN DIALOGS '; click "$TX" "$TY"; wait_for 0.8 "the DIALOGS menu"; rm -f "$TL_DUMP.settings"
+    _tl_mid '^TEMENU .* SETTINGS$'; click "$TX" "$TY"; wait_real 2 "the window opens again"
+    _tl_apply "apply_again"; A3="$SNAP_RESULT"
+    assert_regions_same "$A2" "$A3" "a window opened later has it, too"
+    key Escape; wait_for 1.0 "closed"
+fi
+key Escape; wait_for 0.8 "picking off"
+
 # Ctrl+Alt+` hides the inspector
 snap_region $(( VIEWPORT_W - 110 )) 40 100 120 "panel_shown"; S3="$SNAP_RESULT"
 park_mouse
@@ -146,7 +191,7 @@ assert_regions_differ "$S3" "$S4" "Ctrl+Alt+\` hid the inspector"
 assert_no_crash
 draw_quit
 draw_settle
-rm -f "$TL_DUMP"
+rm -f "$TL_DUMP" "$TL_DUMP.dialog"
 rm -rf "$TL_DIR"
 rm -f "$TL_STATE"
 DRAW_EXTRA_ARGS=""

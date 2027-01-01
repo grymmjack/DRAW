@@ -18,7 +18,7 @@ Inspired by Dazzle Draw, Deluxe Paint, Grafx2, Inkscape, The GIMP, and yes... Ph
 
 ![DRAW 3.5.0 in the Scene workspace: the X-sheet with its sound tracks above a carnival scene, with the Animation, Preview and Layers panels](docs/releases/3.5.0/animation.png)
 
-The last release is **3.5.0**: [everything that is new in it](CHANGELOG.md#350).
+The last release is **3.5.1**: 3.5.0 ([everything that is new in it](CHANGELOG.md#350)) with two-finger panning and pinch to zoom on a Mac, and fixes for small laptop screens ([the list](CHANGELOG.md#351)).
 
 ## New in 3.5.0
 
@@ -60,6 +60,8 @@ Short films of DRAW at work, on YouTube, from the first start to the finer trick
 </tr>
 <tr>
 <td width="25%" align="center" valign="top"><a href="https://www.youtube.com/playlist?list=PLE_0KQurPwxQ"><img src="docs/MANUAL/images/playlist-12.jpg" alt="Playlist" width="200"><br>DRAW in detail 12: Style DRAW</a></td>
+<td width="25%" align="center" valign="top"><a href="https://www.youtube.com/playlist?list=PLGpyg563mt7g"><img src="docs/MANUAL/images/playlist-13.jpg" alt="Playlist" width="200"><br>DRAW in detail 13: Make your own theme</a></td>
+<td width="25%" align="center" valign="top"><a href="https://www.youtube.com/playlist?list=PLWoV6m7eQpro"><img src="docs/MANUAL/images/playlist-14.jpg" alt="Playlist" width="200"><br>DRAW in detail 14: UX for your own programs</a></td>
 </tr>
 </table>
 <!-- /films -->

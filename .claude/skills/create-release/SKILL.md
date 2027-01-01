@@ -9,6 +9,12 @@ When the user invokes this skill (e.g. "do a release", "prep a release", "releas
 
 ---
 
+## Step 0 — What users wait for
+
+`python3 .claude/skills/work-on-issues/scripts/issues.py`. Tell Rick what is open before the release: a user's report may belong in it. After the release, answer and close what carries `fixed in next release` (`/work-on-issues`, step 7).
+
+---
+
 ## Step 1 — Determine version bump
 
 Ask the user:
@@ -222,6 +228,7 @@ Rick trusts this step to the skill (2026-11-06: "that should be part of this rel
    gh release edit vA.B.C --repo grymmjack/DRAW --title "DRAW vA.B.C" --notes-file release-notes-A.B.C.md
    ```
 7. Check the result (`gh release view vA.B.C --json name,body,assets,url`) and give the user the URL.
+8. Offer `/announce-release`: the posts for Reddit, the forum and Discord.
 
 ---
 

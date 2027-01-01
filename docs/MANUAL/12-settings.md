@@ -1,7 +1,7 @@
 # Ch. 12  ⚙️ UI Customization & Settings
 
-<!-- films: playlist 11 12 -->
-**Watch it:** <a href="https://www.youtube.com/playlist?list=PLHDy5DMRFJAI" title="DRAW in detail 11: Make DRAW yours"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 11: Make DRAW yours](https://www.youtube.com/playlist?list=PLHDy5DMRFJAI) · <a href="https://www.youtube.com/playlist?list=PLE_0KQurPwxQ" title="DRAW in detail 12: Style DRAW"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 12: Style DRAW](https://www.youtube.com/playlist?list=PLE_0KQurPwxQ)
+<!-- films: playlist 11 12 13 -->
+**Watch it:** <a href="https://www.youtube.com/playlist?list=PLHDy5DMRFJAI" title="DRAW in detail 11: Make DRAW yours"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 11: Make DRAW yours](https://www.youtube.com/playlist?list=PLHDy5DMRFJAI) · <a href="https://www.youtube.com/playlist?list=PLE_0KQurPwxQ" title="DRAW in detail 12: Style DRAW"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 12: Style DRAW](https://www.youtube.com/playlist?list=PLE_0KQurPwxQ) · <a href="https://www.youtube.com/playlist?list=PLGpyg563mt7g" title="DRAW in detail 13: Make your own theme"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 13: Make your own theme](https://www.youtube.com/playlist?list=PLGpyg563mt7g)
 <!-- /films -->
 
 > **What you'll learn:** How to configure DRAW to your taste — the fourteen-tab settings dialog, theming, panel docking, and the various ways `DRAW.cfg` works under the hood.
@@ -171,6 +171,117 @@ Text stays readable: when a background and its text come too close, DRAW moves t
 ![The STYLE MAP: DRAW as a picture, its parts by name below it, and the colors of the part you clicked](images/ch12-style-map.png)
 
 ![Every piece of a slider has a color of its own: knob, fill, small ticks and the large tick of the default (theme CANDY)](images/ch12-sliders.png)
+
+### Make your own theme: THEME EDIT
+
+<!-- films: 13.01 -->
+<a href="https://youtu.be/EalI2iVCsRU" title="A theme of your own"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[A theme of your own](https://youtu.be/EalI2iVCsRU)
+<!-- /films -->
+
+The STYLE MAP changes colors. **THEME EDIT** changes everything a theme is made of: each color, size and distance, the icons, the pointers, the fonts, the picture DRAW starts with. You work on a copy, and every change shows in DRAW at once.
+
+Start DRAW from a terminal, in its folder (`DRAW.exe` on Windows, `./DRAW` on Linux and a Mac):
+
+```
+DRAW --theme-edit --theme-name CAMPFIRE --theme-edit-base DEFAULT
+```
+
+| Option | What it does |
+|---|---|
+| `--theme-edit` | Start with the theme editor |
+| `--theme-name NAME` | The theme you edit. One that does not exist yet is made |
+| `--theme-edit-base NAME` | The theme a new one starts from, as a copy |
+| `--theme-edit-start-inspector` | Open the inspector at once |
+| `--theme-edit-autosave-mins N` | Save by itself every N minutes (1 to 60) |
+| `--theme-edit-keep-num-backups N` | Keep the last N versions of the file (1 to 10; without it, none) |
+
+Your theme is a folder, `ASSETS/THEMES/CAMPFIRE`: `THEME.CFG` (all colors and sizes, with comments), `IMAGES`, `CURSORS`, `FONTS`, `SOUNDS`, `MUSIC` and `splash.png`. The theme it was copied from is never touched. To leave, start DRAW without these options.
+
+### THEME EDIT: the inspector
+
+<!-- films: 13.02 -->
+<a href="https://youtu.be/q5aEd-a1qsU" title="Look inside DRAW"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Look inside DRAW](https://youtu.be/q5aEd-a1qsU)
+<!-- /films -->
+
+``Ctrl+Alt+` `` (the key left of the 1) turns the **inspector** on and off.
+
+- **INSPECT** is lit: point at any part of DRAW. It gets a frame, and the inspector names it. A click picks it.
+- **ELEMENTS** is the tree of all parts on the screen. Point at a row to see where that part is, click the row to pick it, click its arrow to open the branch. `Ctrl+H` hides the frames.
+- Below it are the pictures and the values of the picked part. **COMPUTED** lists only the values that draw it. The last line explains the row under the pointer.
+- The letters in the title dock the panel **L**eft, **R**ight, at the **T**op or **B**ottom, or let it **F**loat. The number is its size.
+
+### THEME EDIT: change a value
+
+<!-- films: 13.03 -->
+<a href="https://youtu.be/NxpqLZn0m8o" title="Change it while you watch"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Change it while you watch](https://youtu.be/NxpqLZn0m8o)
+<!-- /films -->
+
+| You do | What happens |
+|---|---|
+| Click a value, then turn the wheel | One step up or down. With `Shift`, ten |
+| Double-click a value | Type it, then `Enter`. A color also takes `#RRGGBB` |
+| Middle-click a value | Back to what it was when you started |
+| Click a color's square | The color window |
+| `Shift+click` the square | Takes the drawing color |
+| Right-click the square | Makes it the drawing color |
+| Click the pipette at the end of the row | Takes a color from anywhere on the screen |
+| `Ctrl+C`, `Ctrl+V` | Copies the row's value to another row |
+
+**FILTER** finds a value by a part of its name, **ALL** lists every value of the theme. Amber means changed, a star means not saved yet.
+
+### THEME EDIT: a whole family of colors
+
+<!-- films: 13.04 -->
+<a href="https://youtu.be/_EfrjJWzVkY" title="Warm colors"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Warm colors](https://youtu.be/_EfrjJWzVkY)
+<!-- /films -->
+
+Most colors of DRAW come from a few. Write them as one line above the first `[SECTION]` of `THEME.CFG`, and DRAW works out the others:
+
+```
+COLORS=BACKGROUND=241A2C,BUTTON=5A3A2C,FIELD=17101C,LINE=7E5540,TEXT=FFF4DC,ACCENT=FFB43C,SELECTED=8C3A1E,MENU_BAR=3A2430,ICONS=1
+```
+
+`ICONS=1` gives the gray icons the colors of BUTTON and TEXT; an icon with colors of its own keeps them. Save the file, and DRAW reads it again by itself. You can also find the colors with the mouse, in the STYLE MAP of a DRAW started as always: it keeps them in `DRAW.cfg`, at `THEME_COLORS`, after the theme's name and a colon.
+
+A color you set in the inspector of such a theme is saved with the word `EXACT` after it, and the line leaves it alone. Take the word away, and the line moves it with the others.
+
+### THEME EDIT: icons and pointers
+
+<!-- films: 13.05 13.06 13.07 -->
+<a href="https://youtu.be/vGGHBBwa-Os" title="Draw your first icon"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Draw your first icon](https://youtu.be/vGGHBBwa-Os) · <a href="https://youtu.be/IZ8KXvdESgQ" title="Eight icons, one style"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Eight icons, one style](https://youtu.be/IZ8KXvdESgQ) · <a href="https://youtu.be/UofacXp2Mwo" title="Pointers and the first picture"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Pointers and the first picture](https://youtu.be/UofacXp2Mwo)
+<!-- /films -->
+
+**EDIT** at the end of a picture's row opens the file in a second DRAW. Save it there, and the first DRAW shows it at once. A toolbox icon has 11 x 11 pixels. An icon your theme does not have is the one of DEFAULT.
+
+- **IMAGES** lists all pictures of the picked part, the ones on the screen first. Point at a file to see where it is used.
+- A pointer is a file in `CURSORS`. The place that clicks is its **hotspot**, two values beside it: `left`, `center`, `right`, `top`, `bottom`, or a number.
+- `splash.png` (91 x 146) is the picture DRAW starts with. The values under `SPLASH` place the version number on it.
+
+### THEME EDIT: windows
+
+<!-- films: 13.08 -->
+<a href="https://youtu.be/SPn8mxA0CiQ" title="Windows, too"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Windows, too](https://youtu.be/SPn8mxA0CiQ)
+<!-- /films -->
+
+**DIALOGS** in the inspector opens a window to edit, such as SETTINGS or NEW IMAGE. You can pick the window, its title bar and its close box. What is inside it can't be picked: press **ALL** and find those colors with **FILTER**. Buttons, fields and sliders are the same in windows and in panels, so their names begin with PANEL: write `panel_button`, `panel_field` or `panel_slider`. The tabs, lines, labels and the colored buttons (OK, CANCEL, RESET) begin with DIALOG, such as `dialog_tab` or `dialog_button_primary`. The open window changes at once, and every other window uses the same colors, also questions, OPEN and SAVE.
+
+### THEME EDIT: save and go back
+
+<!-- films: 13.09 -->
+<a href="https://youtu.be/39ZPEZRaMoI" title="Save, and go back in time"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Save, and go back in time](https://youtu.be/39ZPEZRaMoI)
+<!-- /films -->
+
+**SAVE** writes the changed values into `THEME.CFG` and leaves your comments alone. DRAW doesn't ask about unsaved values when you close it, so save, or start it with `--theme-edit-autosave-mins 5`. **DIR** opens the theme's folder, **CFG** the file.
+
+With `--theme-edit-keep-num-backups 10`, each save first puts the file as it was into the folder `.history` of your theme, with the date and time in its name. To go back, copy one of them over `THEME.CFG`: DRAW reads it again while it runs.
+
+### THEME EDIT: give your theme away
+
+<!-- films: 13.10 -->
+<a href="https://youtu.be/SBqc1r6yDxE" title="Give your theme away"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Give your theme away](https://youtu.be/SBqc1r6yDxE)
+<!-- /films -->
+
+Zip the theme's folder without `.history`. Whoever gets it unpacks it into `ASSETS/THEMES`, starts DRAW again and chooses it in **SETTINGS → APPEARANCE**. Values that a newer DRAW adds come from DEFAULT, so an older theme goes on working.
 
 ### Display & Toolbar scale
 

@@ -29,6 +29,7 @@ Q_APP=$(awk -v r="${Q_AP:-.5}" 'BEGIN { printf "%d", r * 100 + 0.5 }')
 
 su_open
 screenshot "general-settings-markup"
+[[ "$(uname)" == Darwin ]] || { grep -q "^SETTMB .*TRACKPAD_" "$DRAW_ROOT"/QA/.dock-dump.txt.settings && fail "a TRACKPAD row where DRAW has no trackpad gestures" || pass "no TRACKPAD row here (only on a Mac)"; }
 [[ "$SU_TAB" == 0 ]] && pass "the GENERAL tab (a click on its SETTAB box)" || fail "settings tab '$SU_TAB'"
 [[ "$(su_v FPS_LIMIT)|$(su_v APRON_SIZE_RATIO)" == "$Q_FPS|$Q_APP" ]] && pass "the page shows the cfg's values (FPS $Q_FPS, apron $Q_APP %)" || fail "values: fps '$(su_v FPS_LIMIT)' apron '$(su_v APRON_SIZE_RATIO)' (want $Q_FPS|$Q_APP)"
 

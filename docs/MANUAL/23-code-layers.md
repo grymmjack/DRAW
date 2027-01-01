@@ -122,7 +122,7 @@ bar on top of its form (see [Kept with the picture](#kept-with-the-picture)).
 ## What you need
 
 **QB64-PE**, the compiler that turns `.BAS` programs into programs your computer
-runs. Get it from <https://qb64phoenix.com>. DRAW looks for it on its own: on the
+runs. Get it from <https://www.qb64phoenix.com>. DRAW looks for it on its own: on the
 `PATH`, in `~/git/qb64pe`, and in the usual install places for your system. If DRAW
 says `QB64PE NOT FOUND - SET ITS PATH IN SETTINGS > CODE`, point **Settings > CODE >
 COMPILER** at the `qb64pe` program (`qb64pe.exe` on Windows).

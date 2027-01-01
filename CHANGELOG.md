@@ -4,6 +4,23 @@ What changed in each DRAW release, newest first. A walkthrough of a major releas
 screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html) ·
 [1.0.0](docs/VERSION-1.0.0.html). Downloads: [Releases](https://github.com/grymmjack/DRAW/releases).
 
+## 3.5.1
+
+Made for 3.5.0, a few hours too late for it: trackpads on a Mac, small laptop screens, and sixel with a preview. Who downloads
+3.5.0 now gets this version.
+
+- **SIXEL** in the EXPORT window: DITHER %, several layers or frames as files of their own, and the picture as the terminal will show it. File > MORE EXPORTS > EXPORT SIXEL opens it there; it asked only for a name (manual Ch. 10).
+- **TRACKPAD** [macOS] (manual Ch. 11): two fingers move the canvas, a pinch zooms at the pointer, a double-tap with two fingers fits the picture and the next one goes back. A Force Touch trackpad ticks under your finger when a drag snaps to something. Over panels and in windows two fingers scroll. A mouse wheel works as before, and SETTINGS > GENERAL switches it off, or only the glide after a flick (#172).
+- Fixed: while a tooltip was about to appear, or a selection's outline moved, a panel under the pointer could count as canvas.
+- Fixed: on a laptop's screen DRAW's window could not be made smaller than 90% of it. Two thirds is the most it asks for now; menus that don't fit are behind `>>` (#172).
+- Fixed: a panel with no room in a narrow window still showed an outline and a red X over the menu bar when the pointer was there, and a click hid it for good (#172).
+- Fixed: on a screen 900 pixels high, in full screen, the workspaces that come with DRAW had panels made for a large one (#172).
+- **THEME EDIT** has its own part of the manual (Ch. 12): start it, the inspector, colors, icons, pointers, saving, giving a theme away.
+- Fixed: in a theme with a `COLORS=` line (the ten made of colors), a color saved in THEME EDIT came back as another one after the
+  next start. It is now saved with the word `EXACT`, and the line leaves it alone.
+- Fixed: a theme without the picture of a toolbox button showed a black square. It takes DEFAULT's now, and so do pointers.
+- Fixed: a color of a window's buttons, fields or tabs changed in THEME EDIT did not show in the open window, and some not in one opened later. Both have it at once now.
+
 ## 3.5.0
 
 Layers that are not pixels, real files for 36 old systems, lessons recorded as videos, new windows everywhere, and

@@ -1021,7 +1021,7 @@ DO
     ' still counting toward a change (a tooltip / help card / preview tooltip to
     ' show, a resize snap, a dropped file not handled yet) = not settled.
     IF LEN(QASYNC_PATH) THEN
-        QASYNC_note k& <> 0 _ORELSE THM_waiting% _ORELSE mouseMoved% _ORELSE modifiersChanged% _ORELSE MOUSE.SW% <> 0 _ORELSE _
+        QASYNC_note k& <> 0 _ORELSE TRK_busy% _ORELSE THM_waiting% _ORELSE mouseMoved% _ORELSE modifiersChanged% _ORELSE MOUSE.SW% <> 0 _ORELSE _
             MOUSE.B1% _ORELSE MOUSE.B2% _ORELSE MOUSE.B3% _ORELSE MOUSE.OLD_B1% _ORELSE MOUSE.OLD_B2% _ORELSE _
             resizePending% _ORELSE (TOOLTIP.HOVER_BTN_IDX% >= 0 _ANDALSO (TOOLTIP.ACTIVE% = 0 _ORELSE TOOLTIP.NEEDS_REDRAW% <> 0)) _ORELSE _
             (HCARD.WANT% <> HCARD_NONE _ANDALSO HCARD.SHOWN% = HCARD_NONE) _ORELSE _
@@ -1180,6 +1180,7 @@ SUB LOOP_start ()
         STATIC lsCursorKept AS LONG ' (asked again until the window is there)
         IF lsCursorKept& = 0 THEN lsCursorKept& = gj_mac_cursor_keep&(_WINDOWHANDLE)
     $END IF
+    TRK_start ' two fingers and a pinch [macOS] (INPUT/TRACKPAD)
     PAINT_aam_end ' (last frame's soft-stamp coverage)
     ' A modal dialog (About, message boxes, pickers, file dialogs...) runs its
     ' own loop and sets its own OS cursor, so the main loop stalls while it is
@@ -1224,6 +1225,7 @@ END SUB
 SUB LOOP_end ()
     STATIC reapAt AS DOUBLE
     WALK_tick ' a walkthrough being recorded (TOOLS/WALK)
+    TRK_feel  ' a trackpad's tick when a drag snaps [macOS] (INPUT/TRACKPAD)
     DOCK_dump_refresh ' QA only (DOCK_DUMP=): state lines for hovers / tooltips
     QASYNC_frame_end  ' QA only (QA_SYNC=): the frame-sync record
     ' [Linux / macOS] each SHELL _DONTWAIT (an external editor, xdg-open ...) leaves a

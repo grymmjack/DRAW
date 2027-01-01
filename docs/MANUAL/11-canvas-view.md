@@ -60,6 +60,16 @@ You can pan **with any tool active**, no need to switch:
 
 Scrollbars appear automatically for canvases larger than the viewport. The canvas border (`#`) outlines the edge of the canvas at any zoom.
 
+### On a Mac's trackpad
+
+Two fingers move the canvas, and a **pinch** zooms at the pointer. When you let go, the zoom settles on the nearest whole step, so that pixels stay even. After a flick the canvas glides on a little. A Magic Mouse does the same when you stroke it. Over a panel, a menu or in a window two fingers scroll. With `Ctrl`, `Shift` or `Alt` held they do what the mouse wheel does with that key. A mouse wheel is not changed.
+
+To have two fingers turn the wheel everywhere, as in DRAW 3.0, switch **SETTINGS > GENERAL > TRACKPAD: TWO FINGERS MOVE THE CANVAS** off. The glide has a switch of its own, just below it.
+
+A **double-tap with two fingers** (one finger on a Magic Mouse) fits the whole picture. Double-tap again and you are back at the zoom and place you had. If the picture fits already, it gets twice as large at the pointer. This is macOS's Smart Zoom: it must be on in System Settings > Trackpad > Scroll & Zoom.
+
+A Force Touch trackpad **ticks** under your finger when something you drag snaps to the grid, a guide or another object, and when a pinch comes to 100%. **TRACKPAD: A TICK WHEN SOMETHING SNAPS** switches it off.
+
 <div class="page-break"></div>
 
 ## Preview Window, Tile Mode & View Options

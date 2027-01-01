@@ -34,6 +34,7 @@ FUNCTION UIP_host_set% (pk AS STRING, v AS STRING)
     k = UCASE$(_TRIM$(pk))
     IF THEME_apply_kv%(k, v) = 0 THEN EXIT FUNCTION
     UIP_host_set% = TRUE
+    THEMEED.gen = THEMEED.gen + 1
     IF THEMEED.applying THEN EXIT FUNCTION
     ' what has to be redone for the change to show
     i = UIP_prop_find%(k)
@@ -1127,6 +1128,7 @@ FUNCTION THEMEED_dialog_input% (wheel AS INTEGER)
     DIM ctl AS INTEGER, alt AS INTEGER, sh AS INTEGER, k AS LONG
     IF THEMEED.started = 0 THEN EXIT FUNCTION
     THEMEED_GEN = THEMEED_GEN + 1 ' a new frame: what the dialog draws now replaces the last
+    THEMEED_forms
     ctl = (_KEYDOWN(100305) _ORELSE _KEYDOWN(100306))
     alt = (_KEYDOWN(100307) _ORELSE _KEYDOWN(100308))
     sh = (_KEYDOWN(100303) _ORELSE _KEYDOWN(100304))
@@ -1152,6 +1154,21 @@ FUNCTION THEMEED_dialog_input% (wheel AS INTEGER)
 END FUNCTION
 
 ''
+' The open window's forms in the theme as it is now: made again with their values when one was
+' changed. Turning a value makes one change after the other: a fifth of the time goes to it at most.
+'
+SUB THEMEED_forms ()
+    DIM t AS DOUBLE, d AS LONG
+    t = TIMER(.001)
+    IF t < THEMEED.formDue _ANDALSO THEMEED.formDue - t < 5 THEN EXIT SUB ' (< 5: past midnight TIMER starts again)
+    IF UXD_theme_changed%(THEMEED.formGen) = 0 THEN EXIT SUB
+    d = _DEST: _DEST 0
+    UX_restyle
+    _DEST d
+    THEMEED.formDue = TIMER(.001) + _MIN(2, 4 * ABS(TIMER(.001) - t))
+END SUB
+
+''
 ' DIALOG_blit, after the dialog went on the window and before _DISPLAY: where
 ' its image is (dx, dy window px, sc window px per dialog px), the inspector's
 ' events, and the inspector + pick outline over it.
@@ -1165,8 +1182,20 @@ SUB THEMEED_dialog_present (img AS LONG, w AS INTEGER, h AS INTEGER, dx AS INTEG
     IF ABS(TIMER(.001) - THEMEED.lastPoll) >= .5 THEN
         THEMEED.lastPoll = TIMER(.001)
         THEMEED_tree_build
+        IF LEN(DOCK_DUMP_PATH) THEN THEMEED_dialog_dump
     END IF
     THEMEED_draw_panel
+END SUB
+
+''
+' QA (DOCK_DUMP): <dump>.dialog - a dialog's loop does not write the dock dump.
+'
+SUB THEMEED_dialog_dump ()
+    DIM f AS INTEGER
+    f = FREEFILE
+    OPEN DOCK_DUMP_PATH + ".dialog" + ".tmp" FOR OUTPUT AS #f
+    PRINT #f, THEMEED_dump$;
+    CLOSE #f: QASYNC_dump_swap ".dialog"
 END SUB
 
 ''
@@ -1631,6 +1660,8 @@ END SUB
 '   TEN <depth> <x> <y> <w> <h> <files> <nkey> <label>   every tree node, window px
 '   TEPICK <comp id> <x> <y> <w> <h> <label>            what picking points at (viewport px)
 '   TEELEM <files> <label>                              the element the inspector shows
+'   TEBTN / TETR / TEROW / TEVAL / TEMENU               what the panel itself shows (UIPI_dump$)
+' While a dialog is up the same lines are in <dump>.dialog (THEMEED_dialog_dump).
 '
 FUNCTION THEMEED_dump$ ()
     DIM i AS INTEGER, d AS STRING, lf AS STRING
@@ -1645,7 +1676,7 @@ FUNCTION THEMEED_dump$ ()
         d = d + "TEPICK " + UIP_C(_MAX(1, UIPI.hoverComp)).id + DOCK_n$(THEMEED.pickX) + DOCK_n$(THEMEED.pickY) + DOCK_n$(THEMEED.pickW) + DOCK_n$(THEMEED.pickH) + " " + THEMEED.pickLabel + lf
     END IF
     IF LEN(UIPI.elemLabel) THEN d = d + "TEELEM" + DOCK_n$(THEMEED_count_files%(UIPI.elemFiles)) + " " + UIPI.elemLabel + lf
-    THEMEED_dump$ = d
+    THEMEED_dump$ = d + UIPI_dump$
 END FUNCTION
 
 ''
@@ -1874,6 +1905,7 @@ FUNCTION THEMEED_save% (why AS STRING)
     n = UIP_pending_count%
     IF n = 0 THEN UIPI_message "NOTHING TO SAVE", FALSE: EXIT FUNCTION
     b = UIP_backup%(THEMEED.cfgPath, THEMEED.keepBackups)
+    UIP_COLOR_MARK = _IIF(LEN(THC.recipe), " EXACT", "") ' (what was picked is what comes back: COLORS= does not move it)
     IF UIP_cfg_save%(THEMEED.cfgPath) = 0 THEN
         UIPI_message "SAVE FAILED: " + UIP_LAST_ERROR, TRUE
         _LOGERROR "THEMEED: save failed: " + UIP_LAST_ERROR
@@ -1898,6 +1930,7 @@ SUB THEMEED_reload_assets ()
     THEME_reload_all            ' re-reads THEME.CFG (the saved values) ...
     UIP_reapply keep            ' ... so the unsaved ones go back on top
     THEMEED.applying = FALSE
+    THEMEED.gen = THEMEED.gen + 1
     CURSOR_load_all             ' these two loaded at once, from the file's names
     LAYER_PANEL_load_icons
     THEMEED.needReload = FALSE

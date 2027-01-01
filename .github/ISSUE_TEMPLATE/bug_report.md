@@ -2,7 +2,7 @@
 name: Bug report
 about: Something in DRAW does not work as it should
 title: ''
-labels: ''
+labels: 'bug, needs triage'
 assignees: ''
 
 ---

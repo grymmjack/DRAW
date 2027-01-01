@@ -2,7 +2,7 @@
 name: Feature request
 about: Something you would like DRAW to do
 title: ''
-labels: ''
+labels: 'enhancement, needs triage'
 assignees: ''
 
 ---

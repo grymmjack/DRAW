@@ -31,7 +31,7 @@ only remembers *which* workspace you were in, so it reopens there.
 
 ### Built-in workspaces
 
-The workspaces that come with DRAW fit their panels to your window: below 900 pixels of height every panel has its automatic size, below 1200 the toolbox is smaller than on a big screen. A size you set yourself (right-click a panel, **Scale**) stays as you set it.
+The workspaces that come with DRAW fit their panels to your window: up to 900 pixels of height every panel has its automatic size, below 1200 the toolbox is smaller than on a big screen. A size you set yourself (right-click a panel, **Scale**) stays as you set it.
 
 | Workspace | What it is |
 | --- | --- |

@@ -441,6 +441,7 @@ SUB MOUSE_drain_update_state (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS I
             CHARMAP_char_grid_snap_xy MOUSE.X%, MOUSE.Y%
         ELSE
             GRID_snap_xy MOUSE.X%, MOUSE.Y%
+            IF SNP_grid% THEN IF _MIN(GRID.gridWidth%, GRID.gridHeight%) * SCRN.zoom! >= TRK_TICK_GRID THEN TRK_snapped TRK_S_GRID, _TOSTR$(MOUSE.X%) + "," + _TOSTR$(MOUSE.Y%)
             IF GDL_tool% THEN GDL_snap_px MOUSE.X%, MOUSE.Y% ' (guides, slices - TOOLS/GUIDES)
         END IF
     END IF
@@ -4648,40 +4649,54 @@ FUNCTION WHEEL_action_for% (wheelDir AS INTEGER, requireMods AS INTEGER)
 END FUNCTION
 
 ''
+' The zoom one wheel step from `from` (the steps of WHEEL_zoom_at_cursor and of a pinch).
+FUNCTION WHEEL_zoom_next! (from AS SINGLE, zoomIn AS INTEGER)
+    DIM z AS SINGLE
+    z = from
+    IF zoomIn THEN
+        IF z < 0.25 - 0.0001 THEN
+            z = ZOOM_small_in!(z) ' Below 25%: next small level up
+        ELSEIF z < 1.0 THEN
+            z = (INT(z * 4 + 0.001) + 1) / 4 ' the next 25%: a tick in takes back a tick out (it went to 100%, Rick 2026-12-27)
+        ELSE
+            z = INT(z) + 1.0 ' Next whole 100% (200%, 300%, etc.)
+        END IF
+        IF z > SCRN.zoomMax! THEN z = SCRN.zoomMax!
+    ELSE
+        IF z > 1.0 THEN
+            z = -INT(-z) - 1.0 ' Above 100%: the next whole 100% down (240% -> 200%)
+            IF z < 1.0 THEN z = 1.0
+        ELSEIF z > 0.25 + 0.0001 THEN
+            z = (-INT(-z * 4 + 0.001) - 1) / 4 ' At/below 100%: the next 25% down (60% -> 50%)
+            IF z < 0.25 THEN z = 0.25
+        ELSE
+            z = ZOOM_small_out!(z) ' 25% and under: the small levels
+        END IF
+        IF z < SCRN.zoomMin! THEN z = SCRN.zoomMin!
+    END IF
+
+    WHEEL_zoom_next! = ZOOM_stop_actual!(from, z)
+END FUNCTION
+
+''
 ' Cursor-centered canvas zoom (one whole/quarter step). zoomIn TRUE = in, else out.
 ' Extracted so the wheel handler can drive it via a rebindable action id (406/407)
 ' rather than hard-coding the wheel direction.
 '
 SUB WHEEL_zoom_at_cursor (zoomIn AS INTEGER)
+    WHEEL_zoom_to WHEEL_zoom_next!(SCRN.zoom!, zoomIn%)
+END SUB
+
+''
+' The canvas at zoom newZ, what is under the pointer stays there.
+SUB WHEEL_zoom_to (newZ AS SINGLE)
     DIM oldZoom      AS SINGLE
     DIM mouseScreenX AS INTEGER, mouseScreenY AS INTEGER
     oldZoom!      = SCRN.zoom!
     mouseScreenX% = MOUSE_px%(_MOUSEX) \ SCRN.displayScale%
     mouseScreenY% = MOUSE_px%(_MOUSEY) \ SCRN.displayScale%
 
-    IF zoomIn% THEN
-        IF SCRN.zoom! < 0.25 - 0.0001 THEN
-            SCRN.zoom! = ZOOM_small_in!(SCRN.zoom!) ' Below 25%: next small level up
-        ELSEIF SCRN.zoom! < 1.0 THEN
-            SCRN.zoom! = (INT(SCRN.zoom! * 4 + 0.001) + 1) / 4 ' the next 25%: a tick in takes back a tick out (it went to 100%, Rick 2026-12-27)
-        ELSE
-            SCRN.zoom! = INT(SCRN.zoom!) + 1.0 ' Next whole 100% (200%, 300%, etc.)
-        END IF
-        IF SCRN.zoom! > SCRN.zoomMax! THEN SCRN.zoom! = SCRN.zoomMax!
-    ELSE
-        IF SCRN.zoom! > 1.0 THEN
-            SCRN.zoom! = -INT(-SCRN.zoom!) - 1.0 ' Above 100%: the next whole 100% down (240% -> 200%)
-            IF SCRN.zoom! < 1.0 THEN SCRN.zoom! = 1.0
-        ELSEIF SCRN.zoom! > 0.25 + 0.0001 THEN
-            SCRN.zoom! = (-INT(-SCRN.zoom! * 4 + 0.001) - 1) / 4 ' At/below 100%: the next 25% down (60% -> 50%)
-            IF SCRN.zoom! < 0.25 THEN SCRN.zoom! = 0.25
-        ELSE
-            SCRN.zoom! = ZOOM_small_out!(SCRN.zoom!) ' 25% and under: the small levels
-        END IF
-        IF SCRN.zoom! < SCRN.zoomMin! THEN SCRN.zoom! = SCRN.zoomMin!
-    END IF
-
-    SCRN.zoom! = ZOOM_stop_actual!(oldZoom!, SCRN.zoom!)
+    SCRN.zoom! = newZ
     IF SCRN.zoom! <> oldZoom! THEN
         GUI_NEEDS_REDRAW% = TRUE
         SCENE_DIRTY%      = TRUE
@@ -4850,6 +4865,8 @@ SUB MOUSE_handle_wheel (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS INTEGER
             MOUSE.SW% = 0    ' Consume — ignored
         ' CTRL+ALT+SHIFT: the grid, pixel grid and checkerboard opacity together
         ' (session only; Ctrl+Alt+Shift+middle-click resets - GRID_fade_*)
+        ELSEIF TRK.panel THEN
+            MOUSE.SW% = 0    ' (two fingers over a panel that has nothing to scroll: not the canvas)
         ELSEIF L3D_wheel%(MOUSE.SW%) THEN
             MOUSE.SW% = 0    ' (a 3D layer's camera nearer / further - TOOLS/LAYER-3D)
         ELSEIF MODIFIERS.ctrlShiftAlt% THEN
@@ -6508,6 +6525,7 @@ END SUB
 
 FUNCTION MOUSE_process_frame% (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS INTEGER)
     MOUSE_drain_update_state rawX%, rawY%, wheel_delta%
+    TRK_frame rawX%, rawY%, wheel_delta% ' (a trackpad's two fingers and pinch: INPUT/TRACKPAD)
     MOUSE_note_b1_origin rawX%, rawY%
 
     ' Suppress button input after native dialogs to prevent phantom clicks
