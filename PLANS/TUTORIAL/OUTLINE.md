@@ -2543,6 +2543,16 @@ Result: The house in a window of its own, drawn by BASIC
 Needs: the house, the tree and the title drawn in the filmed run, a layer each, the house with the plain Line, Rectangle and Fill tools (a .draw opened from disk has no history, its layers come out as PNGs); QB64-PE; a screenshot of the running program
 Next: EXPORT, one window for all | Code layers, a first look | Save it as a GIF
 
+### 10.10 Sixel, pixels in a terminal (to film; Rick promised it on r/bbs, 2027-01-01)
+
+Manual: Ch. 10 "Sixel pictures"
+You will learn: What sixel is|16 colors or 256|Dither and scale|See it in a terminal|At modem speed|From the command line
+Shows:
+- Not characters: real pixels, in bands of six rows, as the DEC VT340 showed them in 1987
+- EXPORT SIXEL: COLORS, DITHER, SCALE, TRANSPARENT; the size of the file with each
+- cat picture.six in a terminal that can show it
+- Open the .six again; View > MODEM PREVIEW
+
 ## 11 Make DRAW yours in detail
 
 ### 11.01 Settings that matter first
