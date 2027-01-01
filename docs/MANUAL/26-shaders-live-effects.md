@@ -1,5 +1,9 @@
 # Chapter 26 — ✨ Shaders and Live Effects
 
+<!-- films: playlist 9 3 -->
+**Watch it:** <a href="https://www.youtube.com/playlist?list=PLXrYICT3E7UM" title="DRAW in detail 9: Code, shaders and 3D"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 9: Code, shaders and 3D](https://www.youtube.com/playlist?list=PLXrYICT3E7UM) · <a href="https://www.youtube.com/playlist?list=PLJ0r4EPxWRj8" title="DRAW in detail 3: Color and effects"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 3: Color and effects](https://www.youtube.com/playlist?list=PLJ0r4EPxWRj8)
+<!-- /films -->
+
 > 🎯 **Goal:** Put a shadow, a glow or an old-television look on a layer without changing its
 > pixels, and use small graphics programs (shaders) as layers.
 
@@ -18,6 +22,10 @@ Both need a graphics card driver with OpenGL 2.1, which nearly every computer ha
 - [Good to know](#good-to-know)
 
 ## Live effects
+
+<!-- films: 3.11 -->
+<a href="https://youtu.be/Om-1oJv_o88" title="Live effects, shadow and glow"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Live effects, shadow and glow](https://youtu.be/Om-1oJv_o88)
+<!-- /films -->
 
 A **live effect** changes how a layer looks. The pixels underneath stay as they are: keep painting, or keep typing on a text layer, and the effect follows.
 
@@ -77,6 +85,10 @@ Six looks are ready under SAVED STYLES in the ADD list: FILM 35 MM, FILM SUPER 8
 
 ## Effects that change over the frames
 
+<!-- films: 3.12 -->
+<a href="https://youtu.be/yXZ4KQobnQ4" title="An effect that grows"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[An effect that grows](https://youtu.be/yXZ4KQobnQ4)
+<!-- /films -->
+
 In a document with frames ([chapter 28](28-animation.md)), an effect's settings can change from frame to frame: a glow that grows, a picture that dissolves.
 
 1. Go to the first frame and set the value.
@@ -100,6 +112,10 @@ A saved style keeps its keys.
 A **style** is a saved set of effects. DRAW has NEON SIGN, STICKER, GAME TITLE, OLD TELEVISION, PALETTE GLOW and the six FILM looks. Yours are in the ADD list under SAVED STYLES.
 
 ## Shader layers
+
+<!-- films: 9.07 -->
+<a href="https://youtu.be/e7fGZaIeqNc" title="Shader layers, backgrounds that move"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Shader layers, backgrounds that move](https://youtu.be/e7fGZaIeqNc)
+<!-- /films -->
 
 **Layer → NEW LAYER OF KIND → NEW SHADER LAYER** makes a layer that a shader draws: PLASMA, CLOUDS, STARFIELD, FIRE, RASTER BARS, TUNNEL, WATER, SYNTH GRID and others. Pick which one in LAYER PROPERTIES and change its settings there.
 

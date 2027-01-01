@@ -1,14 +1,26 @@
 # Ch. 10  💾 File I/O & Export
 
+<!-- films: playlist 10 -->
+**Watch it:** <a href="https://www.youtube.com/playlist?list=PLAn40ETx9rKA" title="DRAW in detail 10: Files and old computers"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 10: Files and old computers](https://www.youtube.com/playlist?list=PLAn40ETx9rKA)
+<!-- /films -->
+
 > **What you'll learn:** Every way to get artwork in and out of DRAW — the native `.draw` format, nine raster export formats, the famous QB64 source-code export, color-cycling formats (QB64 program, GrafX2 GIF, animated GIF, DeluxePaint LBM), and the Extract Images sprite-decomposition tools.
 
 ---
 
 ## Opening & Saving — Formats Explained
 
+<!-- films: 11 -->
+<a href="https://youtu.be/9YTdKqeIGAQ" title="Save, open, never lose it"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Save, open, never lose it](https://youtu.be/9YTdKqeIGAQ)
+<!-- /films -->
+
 > 🎯 **Goal:** Understand all file format options.
 
 ### New image (File → New…, `Ctrl+N`)
+
+<!-- films: 10 -->
+<a href="https://youtu.be/Embl1FmhSqs" title="Start a new picture"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Start a new picture](https://youtu.be/Embl1FmhSqs)
+<!-- /films -->
 
 File → New first asks about unsaved changes, then opens the **NEW IMAGE** dialog. The tabs of tiles are on the left; on the right are two columns of sections: CANVAS, and how you will draw (see *Setting up the drawing* below). A preset can hold all of it. If the dialog doesn't fit your window, the columns scroll. The tile list scrolls too: its last row peeks in at the edge to show there is more.
 
@@ -72,6 +84,10 @@ The dialog's icons are their own black-and-white images in the theme's `IMAGES/N
 
 ### System rules and MAKE LEGAL
 
+<!-- films: 10.08 -->
+<a href="https://youtu.be/x55BO_AxzYg" title="Paint by the rules of a machine"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Paint by the rules of a machine](https://youtu.be/x55BO_AxzYg)
+<!-- /films -->
+
 Some SYSTEMS presets (the ZX Spectrum, for one) also bring the machine's **rules**: how many colours an 8×8 cell may hold, which ones share a brightness, the screen-wide background and border. Such a picture shows the system as a **[SYSTEM]** chip at the right of the menu bar (click it: the rules on / off; the title says *RULES OFF*), and the apron around the canvas shows the border colour.
 
 - **With the rules on**, every stroke keeps them as it lands: the colours you draw win, the colour you painted over is replaced across the cell, and anything the palette lacks (soft edges, opacity) snaps to it. Each layer is kept legal on its own; a clear pixel shows what is behind it, and that colour counts.
@@ -106,6 +122,10 @@ Some SYSTEMS presets (the ZX Spectrum, for one) also bring the machine's **rules
 
 ### The file window
 
+<!-- films: 10.01 -->
+<a href="https://youtu.be/6YjEQpbVLVk" title="The file window and Browser"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[The file window and Browser](https://youtu.be/6YjEQpbVLVk)
+<!-- /films -->
+
 Open, Save As, every export and every "choose a folder" use the same window.
 
 | Do this | To |
@@ -136,6 +156,10 @@ The panel opens in the middle of the free area the first time, and after that wh
 - Click in the panel to type in FIND or use its keys; click the canvas and the keys are DRAW's again.
 
 ### Drag and drop
+
+<!-- films: 4.12 -->
+<a href="https://youtu.be/0Ccc2HHj-3Q" title="Place a picture"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Place a picture](https://youtu.be/0Ccc2HHj-3Q)
+<!-- /films -->
 
 Drag a file from your desktop or file manager onto DRAW. Where you let go decides what happens, and you choose each result in **Settings → General → Drag + Drop**:
 
@@ -227,6 +251,10 @@ The format is versioned for forward compatibility — newer DRAW builds still re
 
 ## Export As — 9 Image Formats
 
+<!-- films: 23 -->
+<a href="https://youtu.be/B_hKhmEXyrU" title="EXPORT, one window for all"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[EXPORT, one window for all](https://youtu.be/B_hKhmEXyrU)
+<!-- /films -->
+
 > 🎯 **Goal:** Export artwork in various formats.
 
 | Format | Use case |
@@ -273,6 +301,10 @@ From the command line: `DRAW ship.png --export ship.ppm --export-set PLAIN=1 --e
 
 ### QB64 Source Code Export
 
+<!-- films: 10.09 -->
+<a href="https://youtu.be/r8t4V5Z94GU" title="Your art as a QB64 program"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Your art as a QB64 program](https://youtu.be/r8t4V5Z94GU)
+<!-- /films -->
+
 The signature feature: **File → EXPORT QB64 PROJECT…** (`Ctrl+Shift+Q`) writes your artwork as a `.bas` program and an `_ASSETS` folder beside it. Each layer becomes a `SUB`: lines, shapes and fills as QB64 statements, text with its font, and any other layer as a PNG the program loads. Open it, hit compile, and your picture paints itself onto the screen. For one file with nothing beside it, use **EXPORT…** (`Alt+Shift+E`) → **QB** → **QB64 PROGRAM**. This is wonderful for:
 
 - BASIC tutorials.
@@ -286,6 +318,10 @@ The signature feature: **File → EXPORT QB64 PROJECT…** (`Ctrl+Shift+Q`) writ
 <div class="page-break"></div>
 
 ## Export Layers — Every Layer as Its Own File
+
+<!-- films: 10.02 -->
+<a href="https://youtu.be/Im2pvKHRoKg" title="Every layer its own file"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Every layer its own file](https://youtu.be/Im2pvKHRoKg)
+<!-- /films -->
 
 > 🎯 **Goal:** Get each layer out as a separate image named after the layer — for a game's sprites, a web page, or another program — with the files that describe where each one goes.
 
@@ -325,6 +361,10 @@ DRAW art.draw --export-layers out/ --export-layers-set SHEET=PACKED --export-lay
 
 ## Color Cycling Formats — Share the Motion
 
+<!-- films: 3.07 -->
+<a href="https://youtu.be/mMNvDTLaIT0" title="Color cycling"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Color cycling](https://youtu.be/mMNvDTLaIT0)
+<!-- /films -->
+
 > 🎯 **Goal:** Get color-cycling art out of DRAW in a form other people and programs can play, and bring cycling art in from DeluxePaint and GrafX2.
 
 Cycle ranges ([Chapter 3](03-color-palette.md#color-cycling--animate-the-palette)) are saved in every `.draw` file. To take them anywhere else, use **File → Color Cycling**:
@@ -352,6 +392,10 @@ The exported `.bas` needs no image files. A single `DATA` block, deflated and ba
 - **Saving** an opened `.lbm` or `.gif` with `Ctrl+S` writes a companion `.draw` next to it. The original file is never overwritten (see *Saving an image you opened* for the setting that changes this for `.gif`).
 
 ### The animated GIF
+
+<!-- films: 7.11 -->
+<a href="https://youtu.be/iF6iszP8GH4" title="Save it as a GIF"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Save it as a GIF](https://youtu.be/iF6iszP8GH4)
+<!-- /films -->
 
 Frame 1 is the whole picture. Each later frame holds only the box around the cycling pixels plus that step's colors, so the files stay small. The loop is the exact least common multiple of your ranges' periods. Speeds whose periods divide evenly loop in a few seconds; very mismatched speeds are cut at 60 seconds or 1000 frames, with a note in the log. Times are rounded to GIF's 1/50-second steps.
 
@@ -478,6 +522,10 @@ DRAW OLDGAME.PUT --export oldgame.png                      # and back
 
 ## ANSI Art — Import & Export
 
+<!-- films: 6.04 -->
+<a href="https://youtu.be/xQVex1QMkbA" title="ANSI art, your first screen"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[ANSI art, your first screen](https://youtu.be/xQVex1QMkbA)
+<!-- /films -->
+
 > 🎯 **Goal:** Bring classic ANSI/BBS art into DRAW as pixels, and turn your pixel art into shareable ANSI.
 
 DRAW reads and writes the ANSI-art family of formats, so you can drop lo-fi mockups into DRAW, refine them as pixels, and hand them back out as `.ans`.
@@ -561,6 +609,10 @@ Sixel files (`.six`, `.sixel`) open like any picture (**View → MODEM PREVIEW**
 
 ## Extract Images — Sprite Sheet Decomposition
 
+<!-- films: 10.04 -->
+<a href="https://youtu.be/sgI2s-_r1m4" title="Cut a sheet into sprites"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Cut a sheet into sprites](https://youtu.be/sgI2s-_r1m4)
+<!-- /films -->
+
 > 🎯 **Goal:** Extract sprites from sheets or compositions.
 
 **File → Extract Images…** cuts a finished picture into separate PNG files. The picture is at the left with a box round every file it is going to make, so you see the result before anything is written.
@@ -589,6 +641,10 @@ There is a related command, **Extract From Grid…**, which slices a regular gri
 ---
 
 ## Draw kits: share your brushes, palettes and presets
+
+<!-- films: 5.06 -->
+<a href="https://youtu.be/FFvyqaM5nUE" title="Share your brushes in a kit"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Share your brushes in a kit](https://youtu.be/FFvyqaM5nUE)
+<!-- /films -->
 
 A kit is one `.zip` with things of yours in it: palettes, brushes, patterns, gradients, fonts, text styles, themes and more. Use **File → INSTALL KIT…** and **File → MORE EXPORTS → EXPORT KIT…**, or the Command Palette (`?`).
 

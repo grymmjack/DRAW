@@ -1,10 +1,18 @@
 # Ch. 02  🖌️ Core Drawing Fundamentals
 
+<!-- films: playlist 2 1 -->
+**Watch it:** <a href="https://www.youtube.com/playlist?list=PLLKJWRBbI6b0" title="DRAW in detail 2: Drawing"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 2: Drawing](https://www.youtube.com/playlist?list=PLLKJWRBbI6b0) · <a href="https://www.youtube.com/playlist?list=PLBYvy-MhhJy0" title="DRAW Basics"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW Basics](https://www.youtube.com/playlist?list=PLBYvy-MhhJy0)
+<!-- /films -->
+
 > **What you'll learn:** Free-hand brushwork, geometric shapes, polygons, the flood-fill tool, the spray can, and the eraser — the seven tools that account for 90% of pixel art.
 
 ---
 
 ## Tool Options
+
+<!-- films: 2.01 -->
+<a href="https://youtu.be/K75JIg1Mvhk" title="Tool Options"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Tool Options](https://youtu.be/K75JIg1Mvhk)
+<!-- /films -->
 
 **Tool Options** is the bar of settings for the tool in your hand. It sits in a row above the canvas and changes when you change tools. The space stays reserved, so picking a tool never moves the canvas. Turn it off with **View → Panels → Tool Options**.
 
@@ -38,6 +46,10 @@ The values that belong to your setup (fill sample / tolerance / contiguous, spra
 
 ## Brush, Dot & Freehand Drawing
 
+<!-- films: 04 2.06 -->
+<a href="https://youtu.be/c7o8owWmRuo" title="Brush, Dot and Freehand"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Brush, Dot and Freehand](https://youtu.be/c7o8owWmRuo) · <a href="https://youtu.be/959CJN19myM" title="Smooth or crisp edges"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Smooth or crisp edges](https://youtu.be/959CJN19myM)
+<!-- /films -->
+
 > 🎯 **Goal:** Master basic freehand pixel drawing.
 
 The two beginner tools you'll meet first are the **Brush** (`B`) for freehand strokes and the **Dot** (`D`) for single-pixel placement. Both share the same brush size and shape state.
@@ -69,6 +81,10 @@ The Organizer widget on the left contains **four brush size presets** (1, 3, 5, 
 <div class="page-break"></div>
 
 ### Pen Tablets & Pressure
+
+<!-- films: 2.08 -->
+<a href="https://youtu.be/JSF1hgumxwM" title="Thick and thin lines"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Thick and thin lines](https://youtu.be/JSF1hgumxwM)
+<!-- /films -->
 
 DRAW reads **pen pressure** from a drawing tablet: Wacom, Huion, XP-Pen and Surface Pen are all supported, plus a Force Touch trackpad on a Mac. Pressure can change the Brush and Eraser **size** and **opacity**, and how much paint the mix brush lays down. It changes smoothly within a single stroke. A mouse is not affected - unless you turn on **Mouse Pressure** (below), which gives the mouse a made-up pressure.
 
@@ -138,6 +154,10 @@ The made-up pressure comes from `MOUSE_PRESSURE` in QB64_GJ_LIB, so other QB64-P
 
 ### Stroke Smoothing
 
+<!-- films: 2.07 -->
+<a href="https://youtu.be/EbPwoP2MFRM" title="Steady lines"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Steady lines](https://youtu.be/EbPwoP2MFRM)
+<!-- /films -->
+
 Shaky hands, a jittery tablet or a fast flick can make lines wobble. Pen Control can steady the **Brush** and **Eraser** while you draw, in the spirit of Lazy Nezumi. Position smoothing works with a **mouse as well as a pen**.
 
 **SMOOTHING tab — Smooth Position.** Turn it on, pick a mode and set the **Amount**:
@@ -200,6 +220,10 @@ Then make your own: start from the closest example, adjust it (each control's to
 
 ## Lines, Rectangles & Ellipses
 
+<!-- films: 05 -->
+<a href="https://youtu.be/54Vk8wQNWI8" title="Lines, rectangles, ellipses"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Lines, rectangles, ellipses](https://youtu.be/54Vk8wQNWI8)
+<!-- /films -->
+
 > 🎯 **Goal:** Draw clean geometric shapes.
 
 When freehand stops being precise enough you reach for the geometric trio. All three respect the current brush size, color, and symmetry settings.
@@ -233,6 +257,10 @@ The shared modifier vocabulary across all three:
 <div class="page-break"></div>
 
 ## Polygons & the Fill Tool
+
+<!-- films: 06 2.02 2.12 -->
+<a href="https://youtu.be/x3HStGUjDb4" title="Fill, picker and eraser"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Fill, picker and eraser](https://youtu.be/x3HStGUjDb4) · <a href="https://youtu.be/AfFXtsnl0Ro" title="Polygons and curves"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Polygons and curves](https://youtu.be/AfFXtsnl0Ro) · <a href="https://youtu.be/--LcVtQISY4" title="Patterns and banded fills"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Patterns and banded fills](https://youtu.be/--LcVtQISY4)
+<!-- /films -->
 
 > 🎯 **Goal:** Draw complex shapes and fill regions.
 
@@ -272,6 +300,10 @@ With the toolbox's **AA** button on, tiles that are turned or scaled get soft ed
 
 ## Spray Tool & Eraser
 
+<!-- films: 2.05 06 -->
+<a href="https://youtu.be/ADzL9m5pWSU" title="Spray and see-through paint"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Spray and see-through paint](https://youtu.be/ADzL9m5pWSU) · <a href="https://youtu.be/x3HStGUjDb4" title="Fill, picker and eraser"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Fill, picker and eraser](https://youtu.be/x3HStGUjDb4)
+<!-- /films -->
+
 > 🎯 **Goal:** Use spray-can effects and clean up mistakes.
 
 The **Spray** tool (`K`, ![spray](../../ASSETS/THEMES/DEFAULT/IMAGES/TOOLBOX/spray.png)) emits randomized dots within a circular nozzle. The nozzle radius is about **twice the brush size**, and density scales with radius — small brush = pinpoint mist, large brush = thick coverage. Spray respects custom brushes too: every "drop" stamps the brush instead of a single pixel, which is wonderful for foliage, dust, and confetti.
@@ -290,6 +322,10 @@ The eraser uses your current brush size, shape, and even custom-brush stamp. The
 ---
 
 ## Retouch Tools
+
+<!-- films: 2.15 2.16 -->
+<a href="https://youtu.be/XC_eVXFVn68" title="Repair a photo"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Repair a photo](https://youtu.be/XC_eVXFVn68) · <a href="https://youtu.be/09NcG3AvBkU" title="Light, shade and blur"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Light, shade and blur](https://youtu.be/09NcG3AvBkU)
+<!-- /films -->
 
 > 🎯 **Goal:** Fix a photo or a painting by hand: copy over it, take spots out, lighten, darken, sharpen, blur.
 
@@ -348,6 +384,10 @@ A toolbox you arranged yourself does not get new buttons on its own: add them wi
 > 🎯 **Goal:** Draw parametric shapes, 3D dice, and advanced curves.
 
 ### Smart Shapes Tool Group
+
+<!-- films: 2.03 2.04 -->
+<a href="https://youtu.be/h8uhVtjngIQ" title="Smart shapes"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Smart shapes](https://youtu.be/h8uhVtjngIQ) · <a href="https://youtu.be/vxod0ifkUHs" title="Dice, arrows, solid letters"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Dice, arrows, solid letters](https://youtu.be/vxod0ifkUHs)
+<!-- /films -->
 
 The **Smart Shapes** tool group is accessed from the toolbar or with `S` (press it twice quickly for the next shape). **Long-press or right-click** the Smart Shapes button to open a flyout menu and pick a sub-tool. Each shape has live drag-time arrow-key tweaks and unique modifiers.
 
@@ -452,12 +492,20 @@ Draws a regular polygon. While dragging, use:
 
 ### Bezier Curve Tool (`Q`)
 
+<!-- films: 2.02 -->
+<a href="https://youtu.be/AfFXtsnl0Ro" title="Polygons and curves"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Polygons and curves](https://youtu.be/AfFXtsnl0Ro)
+<!-- /films -->
+
 - **Click** — a corner point; **click and drag** — a smooth point with handles
 - `` ` `` — show or hide the handles
 - `Backspace` — take back the last point
 - `Enter` — draw the curve; `Escape` — cancel
 
 ### Line Tool — End Caps
+
+<!-- films: 2.01 -->
+<a href="https://youtu.be/K75JIg1Mvhk" title="Tool Options"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Tool Options](https://youtu.be/K75JIg1Mvhk)
+<!-- /films -->
 
 While dragging the Line tool, press `s` / `e` to cycle the start / end cap shape (none → arrow → cube → dot). End caps render in the same FG color as the line.
 ---

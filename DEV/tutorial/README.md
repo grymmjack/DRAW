@@ -1,5 +1,9 @@
 # Tutorial videos
 
+<!-- films: playlist all -->
+**Watch it:** <a href="https://www.youtube.com/playlist?list=PLBg0Wa1dzw5A" title="Claude's own DRAW Video Manual"><img src="../../docs/MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[Claude's own DRAW Video Manual](https://www.youtube.com/playlist?list=PLBg0Wa1dzw5A)
+<!-- /films -->
+
 `film.py` films an episode by itself and saves it as an `.mp4`. [Linux]
 
 ```bash

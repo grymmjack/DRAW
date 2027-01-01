@@ -1,10 +1,18 @@
 # Ch. 05  ✂️ Selection & Clipboard
 
+<!-- films: playlist 4 1 -->
+**Watch it:** <a href="https://www.youtube.com/playlist?list=PLMPCWAELh23Y" title="DRAW in detail 4: Layers and selections"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 4: Layers and selections](https://www.youtube.com/playlist?list=PLMPCWAELh23Y) · <a href="https://www.youtube.com/playlist?list=PLBYvy-MhhJy0" title="DRAW Basics"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW Basics](https://www.youtube.com/playlist?list=PLBYvy-MhhJy0)
+<!-- /films -->
+
 > **What you'll learn:** Every selection tool DRAW offers, how selections clip drawing tools, the full clipboard vocabulary, and the Stroke Selection effect.
 
 ---
 
 ## Selection Tools — Marquee, Freehand & Wand
+
+<!-- films: 12 -->
+<a href="https://youtu.be/ALnDjmroHhY" title="Selecting, boxes and lassos"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Selecting, boxes and lassos](https://youtu.be/ALnDjmroHhY)
+<!-- /films -->
 
 > 🎯 **Goal:** Select regions for editing and manipulation.
 
@@ -49,6 +57,10 @@ Pick any selection tool and **Tool Options** (Ch. 02, *Tool Options*) shows the 
 
 ### Magic Wand specials
 
+<!-- films: 4.01 -->
+<a href="https://youtu.be/kzD311x6kXI" title="The magic wand"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[The magic wand](https://youtu.be/kzD311x6kXI)
+<!-- /films -->
+
 - `Shift+Click` — add to selection.
 - `Alt+Click` — subtract.
 - **Hold `F` and click** — instant flood fill with FG, no selection step. This works on the current layer.
@@ -56,6 +68,10 @@ Pick any selection tool and **Tool Options** (Ch. 02, *Tool Options*) shows the 
 - **Hold `W` and click** — select that color everywhere on the current layer, touching or not. `Shift+W` and click does it on the merged picture of all visible layers.
 
 ### Selection commands
+
+<!-- films: 4.02 -->
+<a href="https://youtu.be/zMirnzTLIVM" title="Soft edges and outlines"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Soft edges and outlines](https://youtu.be/zMirnzTLIVM)
+<!-- /films -->
 
 | Command | Shortcut |
 | --- | --- |
@@ -73,6 +89,10 @@ Pick any selection tool and **Tool Options** (Ch. 02, *Tool Options*) shows the 
 <div class="page-break"></div>
 
 ## Copy, Cut, Paste & Clipboard Power
+
+<!-- films: 13 -->
+<a href="https://youtu.be/HX9tFjezWao" title="Copy, cut and paste"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Copy, cut and paste](https://youtu.be/HX9tFjezWao)
+<!-- /films -->
 
 > 🎯 **Goal:** Master clipboard operations.
 

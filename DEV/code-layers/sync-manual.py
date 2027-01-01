@@ -60,6 +60,8 @@ LINKS = [
     (r"\]\(FORMS\.md(#[^)]*)?\)", lambda m: "](" + CH24 + (m.group(1) or "") + ")"),
     (r"\]\(\.\./\.\./docs/MANUAL/", lambda m: "]("),
     (r"\]\(\.\./\.\./docs/MANUAL\.md", lambda m: "](../MANUAL.md"),
+    (r"\]\(BALLDROP\.md\)", lambda m: "](../../SAMPLES/CODE-LAYERS/BALLDROP.md)"),
+    (r'src="\.\./\.\./docs/MANUAL/', lambda m: 'src="'),  # the play button of DEV/video-links.py
 ]
 
 
@@ -79,7 +81,7 @@ def build(ch):
     text = once(text, ch["foot"][0], ch["foot"][1], f"{ch['src']} footer")
     for pat, fn in LINKS:
         text = re.sub(pat, fn, text)
-    left = re.findall(r"\]\((?:\.\./|[A-Z][A-Z-]*/)[^)]*\)", text)
+    left = re.findall(r"\]\((?:\.\./(?!\.\./SAMPLES/)|[A-Z][A-Z-]*/)[^)]*\)", text)
     if left:
         sys.exit(f"sync-manual: {ch['out']} would keep links into SAMPLES: {left[:5]}")
     return text

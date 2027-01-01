@@ -1,5 +1,9 @@
 # Chapter 22 — 🧰 Workspaces & Screenshot Annotation
 
+<!-- films: playlist 11 -->
+**Watch it:** <a href="https://www.youtube.com/playlist?list=PLHDy5DMRFJAI" title="DRAW in detail 11: Make DRAW yours"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 11: Make DRAW yours](https://www.youtube.com/playlist?list=PLHDy5DMRFJAI)
+<!-- /films -->
+
 > 🎯 **Goal:** Make DRAW fit the job in front of you. A workspace switches the
 > whole UI to a preset (fewer panels, a smaller toolbox, other keys), and
 > **Capture Screen** turns DRAW into a screenshot annotator.
@@ -7,6 +11,10 @@
 ---
 
 ## Workspaces
+
+<!-- films: 11.04 -->
+<a href="https://youtu.be/smEzHzlQm_8" title="Workspaces"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Workspaces](https://youtu.be/smEzHzlQm_8)
+<!-- /films -->
 
 A **workspace** is a named layout preset. It decides:
 - which panels show and where they dock;
@@ -129,6 +137,10 @@ Everything in the toolbox column follows its width:
 - **Empty space:** when a workspace hides the organizer and drawer, the column under the buttons is drawn as panel, not as a black gap.
 
 ### Moving, stacking, tabbing and floating panels
+
+<!-- films: 11.03 -->
+<a href="https://youtu.be/MQ4XKkwvIu0" title="Move and dock the panels"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Move and dock the panels](https://youtu.be/MQ4XKkwvIu0)
+<!-- /films -->
 
 Every panel can be arranged by hand, the way Photoshop, GIMP or Krita allow:
 the toolbox, organizer, drawer, layers, edit bar, advanced bar, PANELS bar, I/O
@@ -317,6 +329,10 @@ folder. It wins over the built-in until you press AS SHIPPED. The plain Default
 is not editable, since it means "no overlay": DUPLICATE it to start one of your own.
 
 ### Customizing toolbars
+
+<!-- films: 11.05 -->
+<a href="https://youtu.be/jm7v19fmSOU" title="Customize the toolbars"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Customize the toolbars](https://youtu.be/jm7v19fmSOU)
+<!-- /films -->
 
 **View → Customize Toolbars…** (also in the command palette, or right-click the
 toolbox / edit bar / advanced bar / PANELS bar / I/O bar handle → **Customize
@@ -520,6 +536,10 @@ workspace's keys, so **Ellipse Tool** reads `O` in Annotate.
 ---
 
 ## Screenshot capture
+
+<!-- films: 11.14 -->
+<a href="https://youtu.be/dDUWxHbkynU" title="Capture and mark up the screen"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Capture and mark up the screen](https://youtu.be/dDUWxHbkynU)
+<!-- /films -->
 
 **File → Capture Screen…** (`Ctrl+Shift+P`, also in the command palette), or
 `DRAW --capture` from a desktop shortcut.

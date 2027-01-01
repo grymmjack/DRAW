@@ -1,5 +1,9 @@
 # X-sheet examples: per-layer holds and keyframe lanes
 
+<!-- films: 7.02 7.03 -->
+<a href="https://youtu.be/Qxj3UCrtOus" title="The X-sheet"><img src="../../docs/MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[The X-sheet](https://youtu.be/Qxj3UCrtOus) · <a href="https://youtu.be/EQtYiRrzOnA" title="One drawing that moves"><img src="../../docs/MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[One drawing that moves](https://youtu.be/EQtYiRrzOnA)
+<!-- /films -->
+
 Three small projects (32 x 32 frames, 12 frames at 12 FPS). In each one, every layer holds one
 drawing (or two) and the motion comes from **keyframe lanes**. Open one, press `Num 0` for the
 lightbox and `Num 8` for the X-sheet, then click the arrow before a layer's name to see its lanes.

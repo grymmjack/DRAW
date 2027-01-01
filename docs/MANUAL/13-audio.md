@@ -1,10 +1,18 @@
 # Ch. 13  🔊 Audio: Music & Sound Effects
 
+<!-- films: playlist 11 -->
+**Watch it:** <a href="https://www.youtube.com/playlist?list=PLHDy5DMRFJAI" title="DRAW in detail 11: Make DRAW yours"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 11: Make DRAW yours](https://www.youtube.com/playlist?list=PLHDy5DMRFJAI)
+<!-- /films -->
+
 > **What you'll learn:** DRAW's per-theme sound effect bank and tracker-music player, plus how to swap, mute, and customize the audio experience — including MIDI playback and SF2 SoundFont configuration.
 
 ---
 
 ## Audio System — SFX, Music & Customization
+
+<!-- films: 11.08 -->
+<a href="https://youtu.be/bzyglW9KMn0" title="Music and sounds"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Music and sounds](https://youtu.be/bzyglW9KMn0)
+<!-- /films -->
 
 > 🎯 **Goal:** Configure the creative audio experience.
 

@@ -1,10 +1,18 @@
 # Ch. 03  🎨 Color & Palette Mastery
 
+<!-- films: playlist 3 -->
+**Watch it:** <a href="https://www.youtube.com/playlist?list=PLJ0r4EPxWRj8" title="DRAW in detail 3: Color and effects"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 3: Color and effects](https://www.youtube.com/playlist?list=PLJ0r4EPxWRj8)
+<!-- /films -->
+
 > **What you'll learn:** How DRAW thinks about color, the FG/BG/swap dance, the Color Picker and live Color Mixer, the 67 bundled palettes, and the palette-ops mode that lets you remap entire compositions in seconds.
 
 ---
 
 ## Color Basics — FG, BG & Palette Strip
+
+<!-- films: 07 -->
+<a href="https://youtu.be/hgZK9vCkBt0" title="Colors and the palette strip"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Colors and the palette strip](https://youtu.be/hgZK9vCkBt0)
+<!-- /films -->
 
 > 🎯 **Goal:** Select, swap, and manage colors.
 
@@ -32,6 +40,10 @@ With the Move tool `Alt`+drag copies, and with a selection tool it takes away fr
 <div class="page-break"></div>
 
 ### The Opacity Slider
+
+<!-- films: 2.05 -->
+<a href="https://youtu.be/ADzL9m5pWSU" title="Spray and see-through paint"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Spray and see-through paint](https://youtu.be/ADzL9m5pWSU)
+<!-- /films -->
 Use the opacity slider in the organizer of the toolbox to set whatever opacity level you wish from 1% to 100%.
 
 <div align="center">
@@ -50,6 +62,10 @@ Use the opacity slider in the organizer of the toolbox to set whatever opacity l
 <div class="page-break"></div>
 
 ## Color Picker, Color Mixer & Custom RGB
+
+<!-- films: 3.01 -->
+<a href="https://youtu.be/3I6mwmZoWuI" title="Any color you want"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Any color you want](https://youtu.be/3I6mwmZoWuI)
+<!-- /films -->
 
 > 🎯 **Goal:** Use the full RGB color picker and the live Color Mixer.
 
@@ -79,6 +95,10 @@ A double-click on any of the small colors takes it and closes the window. `Enter
 
 ### 3D Color Space — OKLab, CIELAB, XYZ & RGB
 
+<!-- films: 3.05 -->
+<a href="https://youtu.be/b26nJ0oWSQs" title="Colors in 3D"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Colors in 3D](https://youtu.be/b26nJ0oWSQs)
+<!-- /films -->
+
 `View → Panels → 3D Color Space` opens a floating panel that shows every color your screen can display (the sRGB gamut) as a 3D solid. Different color spaces arrange those same colors differently:
 
 - **OKLAB** (default): a perceptual space (Björn Ottosson, 2020). Equal distances look like equal differences to your eye. It looks like a tilted droplet with black at the bottom and white at the top.
@@ -98,6 +118,10 @@ The panel auto-hides while you draw over it and is included in `F11` (hide/show 
 
 ### Perceptual Gradients & OKLCh Ramps
 
+<!-- films: 3.02 -->
+<a href="https://youtu.be/8_3jC_Nfvtc" title="Ramps and color schemes"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Ramps and color schemes](https://youtu.be/8_3jC_Nfvtc)
+<!-- /films -->
+
 Gradient fills blend in **OKLab** by default (`Settings → Panels → Color Blending + Ramps → Gradient Blend`). Plain RGB blends sag in the middle: red→green passes through a muddy olive. OKLab passes through a clean yellow-orange instead. Choose *sRGB (classic)* for the old behavior, *Linear light* for physically mixed light, or *Pigment (paint)* to blend like mixed paint (see below).
 
 `Palette → Generate OKLCh Ramp from FG` turns the FG color into a new palette: an evenly spaced dark-to-light ramp of the same hue. It's saved under your *Created* palettes as `Ramp RRGGBB` and selected straight away. The same Settings section controls the number of colors, the darkest and lightest lightness, a hue shift at the ends (warmer lights and cooler darks), and how much color the ends keep.
@@ -116,6 +140,10 @@ Gradient fills blend in **OKLab** by default (`Settings → Panels → Color Ble
 For example, teal `#00B2A9` gives `#B27500`, `#80CFCB` and `#004441`. It's saved under your *Created* palettes as `Golden RRGGBB` and selected straight away.
 
 ### Pigment Mixing — Mix Brush & Mix Palettes
+
+<!-- films: 3.06 -->
+<a href="https://youtu.be/NOkEhZWsrRs" title="Mix paint like paint"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Mix paint like paint](https://youtu.be/NOkEhZWsrRs)
+<!-- /films -->
 
 Light mixes additively, so on a screen blue + yellow makes gray. Paint mixes *subtractively*: each pigment absorbs part of the spectrum, so blue + yellow paint makes green. DRAW models paint with **Kubelka–Munk** pigment mixing, using a port of [Spectral.js](https://github.com/rvanwijnen/spectral.js).
 
@@ -143,6 +171,10 @@ Light mixes additively, so on a screen blue + yellow makes gray. Paint mixes *su
 <div class="page-break"></div>
 
 ## Palette Management — 67 Built-in Palettes
+
+<!-- films: 18 -->
+<a href="https://youtu.be/R8NolR0gNJ0" title="Choose a palette"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Choose a palette](https://youtu.be/R8NolR0gNJ0)
+<!-- /films -->
 
 > 🎯 **Goal:** Switch, browse, and manage palettes.
 
@@ -189,6 +221,10 @@ How big the colors are and how many stand in a row is set in Settings > PALETTE.
 <div class="page-break"></div>
 
 ## Swatches Panel — Your Swatch Sets, Laid Out Your Way
+
+<!-- films: 3.04 -->
+<a href="https://youtu.be/Yl3Hgt7M_7o" title="Swatches"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Swatches](https://youtu.be/Yl3Hgt7M_7o)
+<!-- /films -->
 
 > 🎯 **Goal:** Keep your own swatch sets — ramps, gaps and all — one click away, beside the palette strip.
 
@@ -299,6 +335,10 @@ A locked swatch stays where it is: it survives Delete and Remove Duplicates, and
 
 ## Palette Ops — Edit Colors Directly
 
+<!-- films: 3.03 -->
+<a href="https://youtu.be/C9_hq40Ahnw" title="Palette Ops"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Palette Ops](https://youtu.be/C9_hq40Ahnw)
+<!-- /films -->
+
 > 🎯 **Goal:** Modify palette colors and remap on canvas.
 
 **Palette Ops mode** is one of DRAW's signature features. Toggle it from the Organizer panel. Once it's on, the palette strip becomes editable, and the canvas follows every change you make to the palette.
@@ -333,6 +373,10 @@ When you enter Palette Ops, the visible layers first take the nearest colors of 
 <div class="page-break"></div>
 
 ## Color Cycling — Animate the Palette
+
+<!-- films: 3.07 -->
+<a href="https://youtu.be/mMNvDTLaIT0" title="Color cycling"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Color cycling](https://youtu.be/mMNvDTLaIT0)
+<!-- /films -->
 
 > 🎯 **Goal:** Make art move by rotating palette colors, the way DeluxePaint and GrafX2 do, without redrawing a pixel.
 

@@ -1,10 +1,18 @@
 # Ch. 04  📚 Layer System Deep Dive
 
+<!-- films: playlist 4 1 -->
+**Watch it:** <a href="https://www.youtube.com/playlist?list=PLMPCWAELh23Y" title="DRAW in detail 4: Layers and selections"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 4: Layers and selections](https://www.youtube.com/playlist?list=PLMPCWAELh23Y) · <a href="https://www.youtube.com/playlist?list=PLBYvy-MhhJy0" title="DRAW Basics"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW Basics](https://www.youtube.com/playlist?list=PLBYvy-MhhJy0)
+<!-- /films -->
+
 > **What you'll learn:** How to use DRAW's 256-layer system, opacity and visibility, the 19 blend modes, layer groups, multi-layer selection, alignment, and the unique **symbol layer** system for repeated artwork.
 
 ---
 
 ## Layer Basics — Create, Delete & Reorder
+
+<!-- films: 14 -->
+<a href="https://youtu.be/_7Xl4hVCpLg" title="Layers, the basics"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Layers, the basics](https://youtu.be/_7Xl4hVCpLg)
+<!-- /films -->
 
 > 🎯 **Goal:** Work with multiple layers.
 
@@ -36,6 +44,10 @@ You can also **drag a layer row** with the left mouse button to reorder. The pan
 <div class="page-break"></div>
 
 ## Opacity, Visibility & Alpha Lock
+
+<!-- films: 15 -->
+<a href="https://youtu.be/UZVRkrLon2c" title="Hide, fade and lock layers"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Hide, fade and lock layers](https://youtu.be/UZVRkrLon2c)
+<!-- /films -->
 
 > 🎯 **Goal:** Control transparency and protect existing pixels.
 
@@ -107,6 +119,10 @@ In `DRAW.cfg`: `LAYER_THUMBNAILS=OFF|TINY|SMALL|MEDIUM`, `LAYER_THUMBNAIL_FIT=CO
 
 ## Blend Modes — All 19 Explained
 
+<!-- films: 4.03 -->
+<a href="https://youtu.be/oaw9PWwTD78" title="Blend modes, shadow and light"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Blend modes, shadow and light](https://youtu.be/oaw9PWwTD78)
+<!-- /films -->
+
 > 🎯 **Goal:** Use blend modes creatively.
 
 A layer's blend mode determines how its pixels combine with the composite below it. DRAW implements all the modes you would expect from a modern raster editor:
@@ -140,9 +156,17 @@ To step through the blend modes without opening the dropdown, turn the **mouse w
 
 ## Layer Groups, Symbols & Advanced Operations
 
+<!-- films: 4.07 -->
+<a href="https://youtu.be/3SdsnRfk9Jg" title="Layers, the fine tricks"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Layers, the fine tricks](https://youtu.be/3SdsnRfk9Jg)
+<!-- /films -->
+
 > 🎯 **Goal:** Organize complex artwork.
 
 ### Groups
+
+<!-- films: 4.04 -->
+<a href="https://youtu.be/zwjqhzWIWLA" title="Layer groups"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Layer groups](https://youtu.be/zwjqhzWIWLA)
+<!-- /films -->
 
 | Action | Shortcut |
 | --- | --- |
@@ -167,11 +191,19 @@ Groups can be nested arbitrarily and use a special **Pass Through** blend mode t
 
 ### Alignment & distribution
 
+<!-- films: 4.05 -->
+<a href="https://youtu.be/ePVyrjWf_Ik" title="Line up and spread layers"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Line up and spread layers](https://youtu.be/ePVyrjWf_Ik)
+<!-- /films -->
+
 DRAW provides six alignment commands (Left / Center H / Right and Top / Middle V / Bottom) and two distribution commands (horizontal, vertical). Combined with multi-layer selection, this is the fastest way to lay out drawn objects in pleasing ways.
 
 <div class="page-break"></div>
 
 ### Symbol Layers
+
+<!-- films: 4.06 -->
+<a href="https://youtu.be/xxAPTp04qfY" title="Symbols, draw once, use often"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Symbols, draw once, use often](https://youtu.be/xxAPTp04qfY)
+<!-- /films -->
 
 A **Symbol Parent** (the original) can have any number of **instances**. Paint on the original, and when you let go every instance shows it - and an undo takes it back everywhere. Each instance has its **own place, size, flip and rotation** (Move tool, V). Use this for repeated elements like coins, enemies, tiles, or recurring UI components.
 
@@ -187,6 +219,10 @@ Create them via `Layer → New Symbol Layer` or `Layer → Convert to Symbol`.
 </div>
 
 ### Code Layers
+
+<!-- films: 9.01 -->
+<a href="https://youtu.be/02nyGd94u_c" title="Code layers, a first look"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Code layers, a first look](https://youtu.be/02nyGd94u_c)
+<!-- /films -->
 
 A **code layer** is a layer whose picture is drawn by a small QB64-PE program — a `.DRAW.BAS` file. DRAW compiles the program, runs it, and puts the PNG it writes on the layer. Change the program, save it, and the layer redraws itself. Plasma, starfields, fractals, mazes, clocks: anything you can program, you can layer.
 
@@ -243,6 +279,10 @@ If a file is not a valid code layer, DRAW says what is missing and offers **Add 
 The whole story — writing programs, every value DRAW passes, refresh, saving, editors, the compile log, troubleshooting — is in **[Chapter 23 — Code Layers](23-code-layers.md)**.
 
 ### DRAW String Layers
+
+<!-- films: 9.04 9.05 -->
+<a href="https://youtu.be/jOSK9mmlG38" title="Draw with letters, the DRAW string"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Draw with letters, the DRAW string](https://youtu.be/jOSK9mmlG38) · <a href="https://youtu.be/zi5AW7ObKQc" title="A picture that draws itself"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[A picture that draws itself](https://youtu.be/zi5AW7ObKQc)
+<!-- /films -->
 
 A **DRAW string layer** holds one QB64 `DRAW` command string — `C4 R10 D10 L10 U10` — and draws it with QB64-PE's own `DRAW`, inside DRAW: nothing to compile, nothing to trust, it redraws as you type. `Layer → New Layer of Kind → New DRAW String Layer` (or the command palette) adds one, a star in the foreground colour from the middle of the canvas.
 

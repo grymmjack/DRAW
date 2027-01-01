@@ -1,10 +1,18 @@
 # Ch. 09  🪄 Custom Brushes & Drawer Panel
 
+<!-- films: playlist 5 -->
+**Watch it:** <a href="https://www.youtube.com/playlist?list=PLRGqrXK0_sLA" title="DRAW in detail 5: Brushes"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 5: Brushes](https://www.youtube.com/playlist?list=PLRGqrXK0_sLA)
+<!-- /films -->
+
 > **What you'll learn:** How to capture, transform, recolor and stamp custom brushes; the 96-slot Drawer panel for brush / pattern / gradient libraries; and DRAW's dithering algorithms.
 
 ---
 
 ## Custom Brushes — Capture, Transform & Paint
+
+<!-- films: 5.01 -->
+<a href="https://youtu.be/5OdDxl6hnCc" title="Make a brush from your art"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Make a brush from your art](https://youtu.be/5OdDxl6hnCc)
+<!-- /films -->
 
 > 🎯 **Goal:** Create and use custom brushes.
 
@@ -60,6 +68,10 @@ Non-rectangular shapes are preserved via the alpha channel.
 <div class="page-break"></div>
 
 ## MyPaint Brushes — Natural Media
+
+<!-- films: 5.05 -->
+<a href="https://youtu.be/YVZNasHG7SM" title="Paint with MyPaint brushes"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Paint with MyPaint brushes](https://youtu.be/YVZNasHG7SM)
+<!-- /films -->
 
 DRAW paints with **MyPaint's brush engine** (libmypaint 1.6.1, built in - nothing to install) and loads MyPaint's own `.myb` brush files: pencils, charcoal, inks, watercolours, smudge and blend brushes, airbrushes, knives. The brushes that come with MyPaint ship with DRAW, all seven sets (196 brushes, CC0 - free for any use): Classic, Deevad, Dieterle, Experimental, Kaerhon, Ramon and Tanda.
 
@@ -136,6 +148,10 @@ DRAW.cfg `[BRUSH_PALETTE]`: `BRUSH_PANEL` (it shows), `BRUSH_PANEL_SCALE`, `BRUS
 
 ## Drawer Panel — 96 Reusable Slots
 
+<!-- films: 5.02 -->
+<a href="https://youtu.be/_UqAoA5U9_g" title="Your brush drawer"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Your brush drawer](https://youtu.be/_UqAoA5U9_g)
+<!-- /films -->
+
 > 🎯 **Goal:** Organize and reuse brushes and patterns.
 
 The **Drawer panel** is a docked grid of 96 slots per mode that hold reusable brushes, patterns, or gradients. Each slot is one click away from being the active stamp.
@@ -205,6 +221,10 @@ set its columns in a workspace):
 
 ### Editing a pattern
 
+<!-- films: 5.03 -->
+<a href="https://youtu.be/wV4wPI67CaI" title="Patterns that repeat"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Patterns that repeat](https://youtu.be/wV4wPI67CaI)
+<!-- /films -->
+
 Right-click a pattern bin and choose **Edit Pattern…** (**New Pattern…** on an empty bin, which starts an 8×8 pattern). The pattern opens as a page of its own, zoomed in, with Tile Preview on, so you see it repeat and can paint across the edges. Every tool works on it. The picture you were working on is put aside and comes back when you finish, though its undo history does not come back with it.
 
 - **Inks:** the FG and BG colours when you start are the pattern's two *inks*. Pixels painted in exactly those colours are FG ink and BG ink: when you later paint or fill with the pattern, FG ink takes the FG colour of the moment and BG ink the BG colour (or stays clear while the BG is transparent). Any other colour stays as it is, so a pattern can mix inks with fixed colours. Clear pixels stay clear.
@@ -228,6 +248,10 @@ The drawer ties into three paint modes that affect Fill and Brush behaviour:
 - **Gradient** — interpolate between palette stops via the active gradient slot.
 
 ### GRADIENT EDITOR
+
+<!-- films: 5.04 -->
+<a href="https://youtu.be/Ga1c2iNWcko" title="Gradients for painting"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Gradients for painting](https://youtu.be/Ga1c2iNWcko)
+<!-- /films -->
 
 Right-click a gradient bin and pick **EDIT GRADIENT...**. The gradient is at the left, its colors on a bar at the right.
 

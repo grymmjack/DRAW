@@ -1,10 +1,18 @@
 # Ch. 17  ↩️ Undo, Redo & History
 
+<!-- films: playlist 11 1 -->
+**Watch it:** <a href="https://www.youtube.com/playlist?list=PLHDy5DMRFJAI" title="DRAW in detail 11: Make DRAW yours"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 11: Make DRAW yours](https://www.youtube.com/playlist?list=PLHDy5DMRFJAI) · <a href="https://www.youtube.com/playlist?list=PLBYvy-MhhJy0" title="DRAW Basics"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW Basics](https://www.youtube.com/playlist?list=PLBYvy-MhhJy0)
+<!-- /films -->
+
 > **What you'll learn:** How DRAW's unified history system works, why text-local undo is separate, and why you can experiment fearlessly.
 
 ---
 
 ## History System — Fearless Experimentation
+
+<!-- films: 09 -->
+<a href="https://youtu.be/C8JqdZ_7TWg" title="Undo and the history"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Undo and the history](https://youtu.be/C8JqdZ_7TWg)
+<!-- /films -->
 
 > 🎯 **Goal:** Understand the unified undo/redo system.
 
@@ -31,6 +39,10 @@ It is a dock panel like the others: dock it in any column or row, tab it, float 
 
 ### The Actions palette — record and replay
 
+<!-- films: 11.09 -->
+<a href="https://youtu.be/EX2qGWplBDE" title="Actions, record and replay"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Actions, record and replay](https://youtu.be/EX2qGWplBDE)
+<!-- /films -->
+
 **View > Panels > Actions** records what you do and plays it back, like Photoshop's Actions:
 
 - **Sets** hold **actions**, and actions hold **steps**. Each set is a file in DRAW's data folder (`ACTIONS/<set name>.dact`) and is saved as you change it. The first time, DRAW writes a starter set, *Default Actions*: Mirror Both Ways, Rotate 180 and Gray Negative.
@@ -49,6 +61,10 @@ It is a dock panel like the others: dock it in any column or row, tab it, float 
 Both palettes show a title strip when docked (HISTORY / ACTIONS, with a fold triangle and **[x]**). The Actions palette docks, floats, scales and closes like the History palette; workspaces remember `ACTIONS_PANEL` and `ACTIONS_PANEL_SCALE`.
 
 ### The INSPECTOR — what a layer is made of
+
+<!-- films: 11.10 -->
+<a href="https://youtu.be/NQjJIHIC2OM" title="Your drawing as code"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Your drawing as code](https://youtu.be/NQjJIHIC2OM)
+<!-- /films -->
 
 **View > PANELS > INSPECTOR** shows what the current layer is made of, and follows you from layer to layer. It docks in the bottom row under the canvas (beside the DRAW STRING panel) and is off until you turn it on. The **INSPECTOR button in the status bar**, left of the palette's name, turns it on and off too. The `<` on the divider folds the facts away, `>` brings them back. On the left are the facts: size, colors, what is selected. On the right is the source, colored as code.
 
@@ -97,6 +113,10 @@ PSET (12, 140), _RGB32(255, 255, 255)
 
 ### Canvas recording — a time-lapse of your work
 
+<!-- films: 11.11 -->
+<a href="https://youtu.be/OE8hIXghJss" title="Time-lapse of your picture"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Time-lapse of your picture](https://youtu.be/OE8hIXghJss)
+<!-- /films -->
+
 DRAW records how a picture comes together, so you can play it back as a time-lapse:
 
 - **It is on by default** and costs little: a frame is added only when a change is committed (a step, an undo, a redo), and only the part of the picture that changed is kept. Text you type counts too: while a text or TEXTMODE layer is being edited, each typing pause, undo or redo is a frame, so ANSI art records as you type it, not only when you finish editing.
@@ -131,6 +151,10 @@ The single biggest productivity unlock in DRAW is: **try things**. Symmetry, pal
 ---
 
 ## Walkthroughs: recording the whole window
+
+<!-- films: 11.12 -->
+<a href="https://youtu.be/NAA3LWrc5vE" title="Record a walkthrough"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Record a walkthrough](https://youtu.be/NAA3LWrc5vE)
+<!-- /films -->
 
 Canvas recording keeps your *picture* as it grows. A walkthrough keeps *how you did it*: the
 whole DRAW window with its menus and panels, where the pointer was, what you pressed and how
@@ -174,6 +198,10 @@ What you did is drawn on top of the picture, not into it, so you can change it w
 How they look is on the LOOK tab beside it: see *How it looks* below.
 
 ### Bubbles, pauses and cuts
+
+<!-- films: 11.13 -->
+<a href="https://youtu.be/e2bOnIB_REc" title="Edit a walkthrough and save it"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Edit a walkthrough and save it](https://youtu.be/e2bOnIB_REc)
+<!-- /films -->
 
 Under the picture is the time line: your keys, the mouse, and what you add. Click in it to go
 there. The pictures themselves are never changed, so everything can be taken back (`Ctrl+Z`), also

@@ -1,10 +1,18 @@
 # Ch. 01  🎬 Introduction & Setup
 
+<!-- films: playlist 1 all -->
+**Watch it:** <a href="https://www.youtube.com/playlist?list=PLBYvy-MhhJy0" title="DRAW Basics"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW Basics](https://www.youtube.com/playlist?list=PLBYvy-MhhJy0) · <a href="https://www.youtube.com/playlist?list=PLBg0Wa1dzw5A" title="Claude's own DRAW Video Manual"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Claude's own DRAW Video Manual](https://www.youtube.com/playlist?list=PLBg0Wa1dzw5A)
+<!-- /films -->
+
 > **What you'll learn:** What DRAW is, why it exists, how to install or build it on Windows / Linux / macOS, and how to find your way around the interface in five minutes.
 
 ---
 
 ## What Is DRAW?
+
+<!-- films: 01 -->
+<a href="https://youtu.be/mx4uVD6CJc0" title="What is DRAW"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[What is DRAW](https://youtu.be/mx4uVD6CJc0)
+<!-- /films -->
 
 > 🎯 **Goal:** Understand what DRAW is and why it exists.
 
@@ -21,6 +29,10 @@ DRAW is **cross-platform** (Windows, Linux, macOS), **open source** (MIT license
 <div class="page-break"></div>
 
 ## Getting DRAW — Download, Build & Install
+
+<!-- films: 02 -->
+<a href="https://youtu.be/AfhSJIxxXZ0" title="Get DRAW and start it"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Get DRAW and start it](https://youtu.be/AfhSJIxxXZ0)
+<!-- /films -->
 
 > 🎯 **Goal:** Get DRAW running on your machine.
 
@@ -55,6 +67,10 @@ On first run, DRAW probes your monitor with `_DESKTOPWIDTH`/`_DESKTOPHEIGHT` and
 <div class="page-break"></div>
 
 ## Your First 5 Minutes — UI Tour
+
+<!-- films: 03 -->
+<a href="https://youtu.be/aUo_pAuONa4" title="A tour of the window"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[A tour of the window](https://youtu.be/aUo_pAuONa4)
+<!-- /films -->
 
 > 🎯 **Goal:** Navigate the interface confidently.
 
@@ -109,6 +125,10 @@ The single most important keystroke to remember on day one is `?` — that opens
 </div>
 
 ## Menus
+
+<!-- films: 24 -->
+<a href="https://youtu.be/UrGVeuaHuDw" title="Find any command"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Find any command](https://youtu.be/UrGVeuaHuDw)
+<!-- /films -->
 
 The menu bar's menus and every right-click menu look and work the same way.
 

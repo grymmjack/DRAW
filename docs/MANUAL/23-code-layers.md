@@ -3,6 +3,10 @@
 > 🎯 **Goal:** Make layers that draw themselves. A code layer's picture comes from
 > a small QB64-PE program: edit the program, save it, and the layer redraws.
 
+<!-- films: playlist 9 -->
+**Watch it:** <a href="https://www.youtube.com/playlist?list=PLXrYICT3E7UM" title="DRAW in detail 9: Code, shaders and 3D"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 9: Code, shaders and 3D](https://www.youtube.com/playlist?list=PLXrYICT3E7UM)
+<!-- /films -->
+
 A **code layer** is a layer whose picture is drawn by a small QB64-PE program, a
 `.DRAW.BAS` file. DRAW compiles the program, runs it, and puts the PNG it writes on
 the layer. Edit the program, save it, and the layer draws itself again.
@@ -45,6 +49,10 @@ and what to do when something goes wrong.
 
 ## Quick start
 
+<!-- films: 9.01 -->
+<a href="https://youtu.be/02nyGd94u_c" title="Code layers, a first look"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Code layers, a first look](https://youtu.be/02nyGd94u_c)
+<!-- /films -->
+
 1. Start DRAW.
 2. **FILE > OPEN...** (`Alt+O`) and pick `SAMPLES/CODE-LAYERS/SUNSET.draw.bas`.
 3. DRAW opens a new 320 x 200 picture with one code layer, **SUNSET**. Its code
@@ -64,6 +72,10 @@ It becomes a code layer in the open picture.
 ---
 
 ## The samples
+
+<!-- films: 9.10 7.13 -->
+<a href="https://youtu.be/9ahbxpehxTw" title="A New Year's show in one layer"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[A New Year's show in one layer](https://youtu.be/9ahbxpehxTw) · <a href="https://youtu.be/dXpEjbygjFM" title="Direct the ball drop"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Direct the ball drop](https://youtu.be/dXpEjbygjFM)
+<!-- /films -->
 
 | File | What it draws | Redraws |
 |------|---------------|---------|
@@ -121,6 +133,10 @@ you keep drawing.
 ---
 
 ## Making a code layer
+
+<!-- films: 9.03 -->
+<a href="https://youtu.be/zro9ACZ8Iz8" title="Write your own code layer"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Write your own code layer](https://youtu.be/zro9ACZ8Iz8)
+<!-- /films -->
 
 There are five ways in.
 
@@ -489,6 +505,10 @@ An input may not use the name of one of DRAW's own values (`DO_CW`, `DL_NAME` ..
   back. DRAW remembers the AMOUNT (`LAYER_PROPS_RANDOM` in DRAW.cfg).
 
 ### Keyframes: values that change over the frames
+
+<!-- films: 9.02 7.12 -->
+<a href="https://youtu.be/mzMv5NcdA-c" title="A code layer that moves"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[A code layer that moves](https://youtu.be/mzMv5NcdA-c) · <a href="https://youtu.be/3Kozq2fJb2E" title="Keys on a code layer"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Keys on a code layer](https://youtu.be/3Kozq2fJb2E)
+<!-- /films -->
 
 When the document has frames (ANIM: a sprite sheet), the LAYER PROPERTIES panel
 shows a diamond left of each slider, number box, checkbox, dropdown and radio group -
@@ -896,6 +916,10 @@ exported instead.
 ---
 
 ## Effects: programs that change a picture
+
+<!-- films: 9.06 -->
+<a href="https://youtu.be/p0i6jsdFi4w" title="Fire, snow and other code effects"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Fire, snow and other code effects](https://youtu.be/p0i6jsdFi4w)
+<!-- /films -->
 
 An **effect** is the same kind of program as a code layer, with one difference: DRAW
 hands it a picture and it hands back a changed one. **EFFECTS > CODE EFFECT...** (or

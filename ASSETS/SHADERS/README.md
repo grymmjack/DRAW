@@ -1,5 +1,9 @@
 # Shaders in DRAW
 
+<!-- films: 9.07 -->
+<a href="https://youtu.be/e7fGZaIeqNc" title="Shader layers, backgrounds that move"><img src="../../docs/MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[Shader layers, backgrounds that move](https://youtu.be/e7fGZaIeqNc)
+<!-- /films -->
+
 A shader is a small GLSL program that the graphics card runs once for every pixel. DRAW uses fragment
 shaders (GLSL 1.20) in two places:
 

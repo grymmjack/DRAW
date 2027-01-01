@@ -1,5 +1,9 @@
 # One picture on every machine
 
+<!-- films: 10.07 10.08 -->
+<a href="https://youtu.be/mGkUku4Swwk" title="Art for old computers"><img src="../../docs/MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[Art for old computers](https://youtu.be/mGkUku4Swwk) · <a href="https://youtu.be/x55BO_AxzYg" title="Paint by the rules of a machine"><img src="../../docs/MANUAL/images/youtube.png" alt="Video" height="14"></a>&nbsp;[Paint by the rules of a machine](https://youtu.be/x55BO_AxzYg)
+<!-- /films -->
+
 The same waterfall (and a ship, for sprites) in every machine format of **File > EXPORT...**. `DEV/retro/samples.sh`
 makes them all again with DRAW's own command line; `DEV/retro/samples.sh 'C64.*'` only some.
 

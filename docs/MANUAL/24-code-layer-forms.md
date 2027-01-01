@@ -3,6 +3,10 @@
 > 🎯 **Goal:** Give a code layer controls of its own. Write its form in HTML and
 > CSS, and read each value in your QB64-PE program by name.
 
+<!-- films: playlist 9 -->
+**Watch it:** <a href="https://www.youtube.com/playlist?list=PLXrYICT3E7UM" title="DRAW in detail 9: Code, shaders and 3D"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[DRAW in detail 9: Code, shaders and 3D](https://www.youtube.com/playlist?list=PLXrYICT3E7UM)
+<!-- /films -->
+
 A code layer's **form** is the set of controls DRAW shows for it in the **LAYER
 PROPERTIES** panel: sliders, colours, lists, text, tabs. Move one and the layer draws
 again with the new value. You write the form in **HTML and CSS**, as for a web page, and
@@ -545,6 +549,10 @@ starts in its own folder (QB64 programs do), which is not always that one.
 
 ## Presets and keyframes
 
+<!-- films: 9.02 -->
+<a href="https://youtu.be/mzMv5NcdA-c" title="A code layer that moves"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[A code layer that moves](https://youtu.be/mzMv5NcdA-c)
+<!-- /films -->
+
 **Presets** are saved values. The bar on top of every form lists them: **SAVE**, **REN**,
 **DEL**, and RANDOM **GO** ([Kept with the picture](23-code-layers.md#kept-with-the-picture)).
 Each preset is a text file of `NAME=value` lines, `<name>.uxp`, in DRAW's data folder
@@ -592,6 +600,10 @@ A program can also use `DRAW_FRAME` / `DRAW_FRAMES` itself to move with no keys 
 ---
 
 ## Tutorial: a star, from scratch
+
+<!-- films: 9.03 -->
+<a href="https://youtu.be/zro9ACZ8Iz8" title="Write your own code layer"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Write your own code layer](https://youtu.be/zro9ACZ8Iz8)
+<!-- /films -->
 
 Six steps, each a working code layer in `TUTORIAL/` beside this page. Open any one
 (FILE > OPEN..., or drag it onto the canvas) to see where that step ends.
