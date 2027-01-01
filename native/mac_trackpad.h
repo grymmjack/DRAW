@@ -9,6 +9,8 @@
 // gj_tp_want(1): keep the gestures, 0: give them to GLFW as wheel turns. Asked for again every
 // frame: GJ_TP_STALE seconds after the last time (a window with its own loop) it is 0 by itself.
 // gj_tp_dx / _dy / _zoom: what came since the last call: 1/100 point, 1/10000 of magnification.
+// gj_tp_flags: what kind it was, since the last call: 1 two fingers began anew, 2 a glide (the fingers are
+// up, macOS lets the scroll run out), 4 fingers, 8 a pinch ended.
 // The events come on GLFW's thread, the calls from BASIC's: atomics.
 #ifndef GJ_MAC_TRACKPAD_H
 #define GJ_MAC_TRACKPAD_H
@@ -24,7 +26,7 @@
 static void *gj_tp_send = 0; // objc_msgSend
 static void (*gj_tp_wheel)(id, SEL, id) = 0;
 static SEL gj_tp_s_x, gj_tp_s_y, gj_tp_s_precise, gj_tp_s_phase, gj_tp_s_glide, gj_tp_s_mag;
-static int32_t gj_tp_ax = 0, gj_tp_ay = 0, gj_tp_az = 0;
+static int32_t gj_tp_ax = 0, gj_tp_ay = 0, gj_tp_az = 0, gj_tp_af = 0;
 static int64_t gj_tp_until = 0; // ns: gestures are kept until then
 
 static int64_t gj_tp_now(void) { return (int64_t)clock_gettime_nsec_np(CLOCK_UPTIME_RAW); }
@@ -33,8 +35,12 @@ static unsigned long gj_tp_bits(id ev, SEL s) { return ((unsigned long (*)(id, S
 static int gj_tp_kept(void) { return gj_tp_now() < __atomic_load_n(&gj_tp_until, __ATOMIC_RELAXED); }
 static void gj_tp_add(int32_t *to, double v) { __atomic_fetch_add(to, (int32_t)(v < 0 ? v - .5 : v + .5), __ATOMIC_RELAXED); }
 
+static void gj_tp_flag(int32_t f) { __atomic_fetch_or(&gj_tp_af, f, __ATOMIC_RELAXED); }
+
 static void gj_tp_scroll(id self, SEL cmd, id ev) {
     if (ev && gj_tp_kept() && ((BOOL (*)(id, SEL))gj_tp_send)(ev, gj_tp_s_precise) && (gj_tp_bits(ev, gj_tp_s_phase) || gj_tp_bits(ev, gj_tp_s_glide))) {
+        unsigned long ph = gj_tp_bits(ev, gj_tp_s_phase); // NSEventPhaseBegan 1, Ended 8, Cancelled 16
+        gj_tp_flag(gj_tp_bits(ev, gj_tp_s_glide) ? 2 : (ph & 1) ? 5 : 4);
         gj_tp_add(&gj_tp_ax, gj_tp_num(ev, gj_tp_s_x) * 100);
         gj_tp_add(&gj_tp_ay, gj_tp_num(ev, gj_tp_s_y) * 100);
         return;
@@ -44,7 +50,9 @@ static void gj_tp_scroll(id self, SEL cmd, id ev) {
 
 static void gj_tp_pinch(id self, SEL cmd, id ev) {
     (void)self; (void)cmd;
-    if (ev && gj_tp_kept()) gj_tp_add(&gj_tp_az, gj_tp_num(ev, gj_tp_s_mag) * 10000);
+    if (!ev || !gj_tp_kept()) return;
+    gj_tp_add(&gj_tp_az, gj_tp_num(ev, gj_tp_s_mag) * 10000);
+    if (gj_tp_bits(ev, gj_tp_s_phase) & 24) gj_tp_flag(8);
 }
 
 static int32_t gj_tp_start(uintptr_t win) {
@@ -74,11 +82,13 @@ static void gj_tp_want(int32_t on) { __atomic_store_n(&gj_tp_until, on ? gj_tp_n
 static int32_t gj_tp_dx(void) { return __atomic_exchange_n(&gj_tp_ax, 0, __ATOMIC_RELAXED); }
 static int32_t gj_tp_dy(void) { return __atomic_exchange_n(&gj_tp_ay, 0, __ATOMIC_RELAXED); }
 static int32_t gj_tp_zoom(void) { return __atomic_exchange_n(&gj_tp_az, 0, __ATOMIC_RELAXED); }
+static int32_t gj_tp_flags(void) { return __atomic_exchange_n(&gj_tp_af, 0, __ATOMIC_RELAXED); }
 #else
 static int32_t gj_tp_start(uintptr_t win) { (void)win; return 0; }
 static void gj_tp_want(int32_t on) { (void)on; }
 static int32_t gj_tp_dx(void) { return 0; }
 static int32_t gj_tp_dy(void) { return 0; }
 static int32_t gj_tp_zoom(void) { return 0; }
+static int32_t gj_tp_flags(void) { return 0; }
 #endif
 #endif

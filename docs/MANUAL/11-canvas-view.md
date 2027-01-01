@@ -62,9 +62,9 @@ Scrollbars appear automatically for canvases larger than the viewport. The canva
 
 ### On a Mac's trackpad
 
-Two fingers move the canvas, and a **pinch** zooms at the pointer, in the same steps as the wheel so that pixels stay even. A Magic Mouse does the same when you stroke it. Over a panel, a menu or in a window two fingers scroll. With `Ctrl`, `Shift` or `Alt` held they do what the mouse wheel does with that key. A mouse wheel is not changed.
+Two fingers move the canvas, and a **pinch** zooms at the pointer. When you let go, the zoom settles on the nearest whole step, so that pixels stay even. After a flick the canvas glides on a little. A Magic Mouse does the same when you stroke it. Over a panel, a menu or in a window two fingers scroll. With `Ctrl`, `Shift` or `Alt` held they do what the mouse wheel does with that key. A mouse wheel is not changed.
 
-To have two fingers turn the wheel everywhere, as up to DRAW 3.5.0, switch **SETTINGS > GENERAL > TRACKPAD** off.
+To have two fingers turn the wheel everywhere, as up to DRAW 3.5.0, switch **SETTINGS > GENERAL > TRACKPAD: TWO FINGERS MOVE THE CANVAS** off. The glide has a switch of its own, just below it.
 
 <div class="page-break"></div>
 
