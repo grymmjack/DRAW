@@ -197,7 +197,7 @@ Film order: playlist 1 first, then the others in any order. Needed by an episode
 
 ## 13 Make your own theme
 
-_Plan, 2027-01-01: waits for Rick's yes._
+_Signed off by Rick 2027-01-01._
 
 01. **A theme of your own**: Start the theme editor, A copy you can break, A name for it, Where its files are, Back to DEFAULT
 02. **Look inside DRAW**: Turn the inspector on, Every part has a name, Point and it tells you, The tree of parts, Dock it where you like
@@ -212,18 +212,19 @@ _Plan, 2027-01-01: waits for Rick's yes._
 
 ## 14 UX for your own programs
 
-_Plan, 2027-01-01: waits for Rick's yes._
+_Signed off by Rick 2027-01-01._
 
 01. **Windows for your BASIC program**: What UX is, Every control to try, Values and events, live, Change the page, What you will build
 02. **Get it running**: Get the library, Build it once, Compile the example, If it does not start
-03. **Your first form**: A form is a web page, Load it with one line, The loop, The two lines at the end, When it says 0
-04. **Sliders move a planet**: A name makes a value, Read it as a number, A color, Show the number, Draw first, form on top
-05. **Buttons do something**: What happened?, Ask for the button, While it moves, or when let go, Save the picture
-06. **Rows that line up**: One row, one line, A column for the labels, A number that stays put, Try it in the browser, What UX leaves out
-07. **No code for that**: Show it only when needed, Gray it out, A sum in the page, A click that sets a value, Back to the start
-08. **Ask, and keep the values**: A question in a window, OK or Cancel, Save all values, Load them again
-09. **A look for your program**: Nine themes, One line changes it, Your own colors, Larger for tired eyes
-10. **Look inside, then give it away**: Point at any part, Change it live, A name typed wrong, The pages inside the program, One file to send
+03. **A tour of the samples**: Where they are, One page for each control, Open it in the browser, Copy one and change it, A whole program to study
+04. **Your first form**: A form is a web page, Load it with one line, The loop, The two lines at the end, When it says 0
+05. **Sliders move a planet**: A name makes a value, Read it as a number, A color, Show the number, Draw first, form on top
+06. **Buttons do something**: What happened?, Ask for the button, While it moves, or when let go, Save the picture
+07. **Rows that line up**: One row, one line, A column for the labels, A number that stays put, Try it in the browser, What UX leaves out
+08. **No code for that**: Show it only when needed, Gray it out, A sum in the page, A click that sets a value, Back to the start
+09. **Ask, and keep the values**: A question in a window, OK or Cancel, Save all values, Load them again
+10. **A look for your program**: Nine themes, One line changes it, Your own colors, Larger for tired eyes
+11. **Look inside, then give it away**: Point at any part, Change it live, A name typed wrong, The pages inside the program, One file to send
 
 ---
 
@@ -3062,13 +3063,24 @@ Next: Get it running | Your first form | Sliders move a planet
 Old: new   Manual: QB64_GJ_LIB/UX/README.md
 You will learn: Get the library|Build it once|Compile the example|If it does not start
 Shows:
-- git clone, or the zip from GitHub
+- Where to download: github.com/grymmjack/QB64_GJ_LIB, Code > Download ZIP, or git clone; where to put the folder, and QB64-PE 4.8 from qb64phoenix.com
 - native/build.sh; on Windows native\build.bat and the folder of QB64-PE
 - UX-EXAMPLE compiled and started; 'ux_link.bi not found' and what to do
 Result: UX-EXAMPLE on the screen
+Next: A tour of the samples | Your first form | Sliders move a planet
+
+### 14.03 A tour of the samples
+
+Old: new   Manual: QB64_GJ_LIB/UX/README.md
+You will learn: Where they are|One page for each control|Open it in the browser|Copy one and change it|A whole program to study
+Shows:
+- The folder SAMPLES: 33 controls, each a page and a short program; slider.html and SLIDER.BAS side by side, started
+- The same page in a browser and in the sandbox; the code copied, one line changed
+- DEMO (a live plasma), and APP/VIEWER: a picture viewer with menus, a panel and a status line
+Result: a sample of your own, and the picture viewer running
 Next: Your first form | Sliders move a planet | Buttons do something
 
-### 14.03 Your first form
+### 14.04 Your first form
 
 Old: new   Manual: QB64_GJ_LIB/UX/README.md
 You will learn: A form is a web page|Load it with one line|The loop|The two lines at the end|When it says 0
@@ -3078,7 +3090,7 @@ Shows:
 Result: A window with a form at its right side
 Next: Sliders move a planet | Buttons do something | Rows that line up
 
-### 14.04 Sliders move a planet
+### 14.05 Sliders move a planet
 
 Old: new   Manual: QB64_GJ_LIB/UX/README.md
 You will learn: A name makes a value|Read it as a number|A color|Show the number|Draw first, form on top
@@ -3088,7 +3100,7 @@ Shows:
 Result: A planet that follows the sliders
 Next: Buttons do something | Rows that line up | No code for that
 
-### 14.05 Buttons do something
+### 14.06 Buttons do something
 
 Old: new   Manual: QB64_GJ_LIB/UX/README.md
 You will learn: What happened?|Ask for the button|While it moves, or when let go|Save the picture
@@ -3098,7 +3110,7 @@ Shows:
 Result: A new planet with each click, and planet.png
 Next: Rows that line up | No code for that | Ask, and keep the values
 
-### 14.06 Rows that line up
+### 14.07 Rows that line up
 
 Old: new   Manual: QB64_GJ_LIB/UX/README.md
 You will learn: One row, one line|A column for the labels|A number that stays put|Try it in the browser|What UX leaves out
@@ -3108,7 +3120,7 @@ Shows:
 Result: A tidy panel
 Next: No code for that | A look for your program | Look inside, then give it away
 
-### 14.07 No code for that
+### 14.08 No code for that
 
 Old: new   Manual: QB64_GJ_LIB/UX/README.md
 You will learn: Show it only when needed|Gray it out|A sum in the page|A click that sets a value|Back to the start
@@ -3118,7 +3130,7 @@ Shows:
 Result: Three planets on three buttons
 Next: Ask, and keep the values | A look for your program | Look inside, then give it away
 
-### 14.08 Ask, and keep the values
+### 14.09 Ask, and keep the values
 
 Old: new   Manual: QB64_GJ_LIB/UX/README.md
 You will learn: A question in a window|OK or Cancel|Save all values|Load them again
@@ -3128,7 +3140,7 @@ Shows:
 Result: A planet saved under its name
 Next: A look for your program | Look inside, then give it away
 
-### 14.09 A look for your program
+### 14.10 A look for your program
 
 Old: new   Manual: QB64_GJ_LIB/UX/README.md
 You will learn: Nine themes|One line changes it|Your own colors|Larger for tired eyes
@@ -3138,7 +3150,7 @@ Shows:
 Result: PLANET MAKER in four looks
 Next: Look inside, then give it away | A theme of your own
 
-### 14.10 Look inside, then give it away
+### 14.11 Look inside, then give it away
 
 Old: new   Manual: QB64_GJ_LIB/UX/README.md
 You will learn: Point at any part|Change it live|A name typed wrong|The pages inside the program|One file to send
