@@ -1,47 +1,386 @@
 ## DRAW v3.5.0
 
-> Released 2027-01-01
+**DRAW draws more than pixels now.** Vector shapes, 3D models, shaders, little programs, teletext and RIP screens are layers in your picture, beside the pixels. DRAW can look any way you like. And there is a video manual: **154 short films** that show how all of it is done.
 
-DRAW now has layers that are not pixels: vector, 3D, shader, code, RIPscrip, teletext and UNICODE text. It records lessons and turns them into videos, writes real files for 36 old machines, and every window is new. And you can make it look the way you like.
+<p align="center"><a href="https://youtu.be/9ahbxpehxTw"><img src="https://raw.githubusercontent.com/grymmjack/DRAW/dca75cbcdde8825cdb16d507c5e779ab1a439cf4/docs/releases/3.5.0/fireworks.gif" alt="A New Year's fireworks show over a city, drawn by one code layer in DRAW" width="640"></a><br>
+<sub>This whole show is <b>one layer</b>, drawn by a QB64-PE program. Click it to see how it is made.</sub></p>
 
-The full list is in [CHANGELOG.md](https://github.com/grymmjack/DRAW/blob/main/CHANGELOG.md). The manual has every part of it.
+**[▶ Video manual](https://www.youtube.com/playlist?list=PLBg0Wa1dzw5A)** · **[📖 Manual](https://github.com/grymmjack/DRAW/blob/main/docs/MANUAL.md)** · **[⌨ Cheatsheet](https://grymmjack.github.io/DRAW/cheatsheet.html)** · **[All changes](https://github.com/grymmjack/DRAW/blob/main/CHANGELOG.md#350)** · the downloads are at the end of this page, under **Assets**
 
-### New kinds of layers
+*Click a picture to see it large. 🎬 opens a film, and the steps behind it jump straight to that moment.*
 
-- **Vector**: lines, shapes, curves and text that stay editable. Nodes, strokes, dashes, gradients, patterns and painted brushes, with the Slice, Warp and Transparency tools.
-- **3D**: move, turn, scale and light objects, with a workspace of their own.
-- **Shader and code layers**: pictures drawn by a small program, and **live effects** on any layer whose settings can change over the frames.
-- **RIPscrip, teletext, sixel and UNICODE** pages, and **MODEM PREVIEW**, which plays them at the speed of an old modem.
+## Make DRAW yours
 
-### Make DRAW yours
+<table>
+<tr>
+<td width="50%" valign="top"><a href="https://raw.githubusercontent.com/grymmjack/DRAW/dca75cbcdde8825cdb16d507c5e779ab1a439cf4/docs/releases/3.5.0/themes.png"><img src="https://raw.githubusercontent.com/grymmjack/DRAW/dca75cbcdde8825cdb16d507c5e779ab1a439cf4/docs/releases/3.5.0/themes.png" alt="The twelve themes of DRAW, each with the same picture of a planet" width="440"></a></td>
+<td width="50%" valign="top"><h3>Twelve themes, ten of them new</h3>From SYNTHWAVE and CANDY to C64, WORKBENCH and GREEN-SCREEN. HIGH-CONTRAST and PAPER are made for tired eyes.<br><br>🎬 <a href="https://youtu.be/AZD2ZfavL2A"><b>A new look with one click</b></a> (2:13): <a href="https://youtu.be/AZD2ZfavL2A?t=28">Twelve ready looks</a> · <a href="https://youtu.be/AZD2ZfavL2A?t=56">Large and clear</a><br>📖 <a href="https://github.com/grymmjack/DRAW/blob/main/docs/MANUAL/12-settings.md#your-own-colors-and-looks-the-style-map">Ch. 12</a></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="https://raw.githubusercontent.com/grymmjack/DRAW/v3.5.0/docs/releases/3.5.0/style-map.png"><img src="https://raw.githubusercontent.com/grymmjack/DRAW/v3.5.0/docs/releases/3.5.0/style-map.png" alt="The STYLE MAP: DRAW as a picture, its parts by name, and the colors of the part you clicked" width="440"></a></td>
+<td width="50%" valign="top"><h3>The STYLE MAP</h3>DRAW shown as a picture of itself. Click any part, give it a color: for that part, its group or everything. Save your look, borrow one from another theme, give it to a friend.<br><br>🎬 <a href="https://youtu.be/Yg0e7ZZu4F8"><b>Click a part, give it a color</b></a> (2:04): <a href="https://youtu.be/Yg0e7ZZu4F8?t=19">Click what you mean</a> · <a href="https://youtu.be/Yg0e7ZZu4F8?t=34">Give it a color</a><br>🎬 <a href="https://www.youtube.com/playlist?list=PLE_0KQurPwxQ">All ten films about styling DRAW</a><br>📖 <a href="https://github.com/grymmjack/DRAW/blob/main/docs/MANUAL/12-settings.md#your-own-colors-and-looks-the-style-map">Ch. 12</a></td>
+</tr>
+</table>
 
-- **STYLE MAP** (Edit menu): click any part of DRAW and give it a color, for that part, its group or all of it. Save looks, borrow them, give them away.
-- **Ten new themes**: CANDY, C64, DOS-BLUE, GRAY-95, GREEN-SCREEN, HIGH-CONTRAST, PAPER, PLUM, SYNTHWAVE and WORKBENCH.
-- **Sliders** show their default as a large tick. A middle-click goes back to it.
-- CUSTOMIZE TOOLBARS and CUSTOMIZE CONTROLS are new, and every command has a picture for the bars.
+## New kinds of layers
 
-### New windows everywhere
+<table>
+<tr>
+<td width="50%" valign="top"><a href="https://raw.githubusercontent.com/grymmjack/DRAW/v3.5.0/docs/releases/3.5.0/vector.png"><img src="https://raw.githubusercontent.com/grymmjack/DRAW/v3.5.0/docs/releases/3.5.0/vector.png" alt="A sunset made of vector shapes, with a speech bubble" width="440"></a></td>
+<td width="50%" valign="top"><h3>Vector layers</h3>Lines, shapes and text that stay editable. Nodes, arrows, dashes, gradients and patterns, as hard pixels or smooth. SVG in and out, and PDF.<br><br>🎬 <a href="https://youtu.be/Vi7EXlmcFW8"><b>Bend shapes with nodes</b></a> (2:27): <a href="https://youtu.be/Vi7EXlmcFW8?t=40">Bend a line</a> · <a href="https://youtu.be/Vi7EXlmcFW8?t=94">Round a corner</a><br>🎬 <a href="https://youtu.be/fhm5HNbjpKY"><b>Colors that flow, gradients on shapes</b></a> (3:20): <a href="https://youtu.be/fhm5HNbjpKY?t=53">Round like a ball</a> · <a href="https://youtu.be/fhm5HNbjpKY?t=127">Letters of gold</a><br>🎬 <a href="https://youtu.be/06k8QOIEjEM"><b>Trace a picture into shapes</b></a> (2:46): <a href="https://youtu.be/06k8QOIEjEM?t=10">Trace a drawing</a><br>📖 <a href="https://github.com/grymmjack/DRAW/blob/main/docs/MANUAL/25-vector-layers.md">Ch. 25</a></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="https://raw.githubusercontent.com/grymmjack/DRAW/dca75cbcdde8825cdb16d507c5e779ab1a439cf4/docs/releases/3.5.0/logo-3d.gif"><img src="https://raw.githubusercontent.com/grymmjack/DRAW/dca75cbcdde8825cdb16d507c5e779ab1a439cf4/docs/releases/3.5.0/logo-3d.gif" alt="A red letter D and a globe turning in 3D, as pixel art" width="440"></a></td>
+<td width="50%" valign="top"><h3>3D that comes out as pixel art</h3>Open a model, or make your own drawing thick. Turn it, light it, put it on few colors with an outline, and save the turn as a GIF.<br><br>🎬 <a href="https://youtu.be/xST4VmTw2CE"><b>Your logo in 3D, turning</b></a> (2:49): <a href="https://youtu.be/xST4VmTw2CE?t=10">Make a layer thick</a> · <a href="https://youtu.be/xST4VmTw2CE?t=117">Once around</a><br>🎬 <a href="https://youtu.be/NfT9m_C8Y-g"><b>A 3D model as pixel art</b></a> (2:29): <a href="https://youtu.be/NfT9m_C8Y-g?t=48">Light it</a> · <a href="https://youtu.be/NfT9m_C8Y-g?t=113">Eight sides on a sheet</a><br>📖 <a href="https://github.com/grymmjack/DRAW/blob/main/docs/MANUAL/25-vector-layers.md#3d-layers">Ch. 25</a></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="https://raw.githubusercontent.com/grymmjack/DRAW/v3.5.0/docs/releases/3.5.0/code-layer.png"><img src="https://raw.githubusercontent.com/grymmjack/DRAW/v3.5.0/docs/releases/3.5.0/code-layer.png" alt="Fireworks over a pixel art castle, drawn by a code layer with its settings beside it" width="440"></a></td>
+<td width="50%" valign="top"><h3>Layers made of code</h3>A QB64-PE program draws the layer, and its settings are sliders in a panel. Shader layers work the same way, and every setting can change over the frames.<br><br>🎬 <a href="https://youtu.be/02nyGd94u_c"><b>Code layers, a first look</b></a> (3:13): <a href="https://youtu.be/02nyGd94u_c?t=10">A layer that draws</a> · <a href="https://youtu.be/02nyGd94u_c?t=26">Move its sliders</a><br>🎬 <a href="https://youtu.be/e7fGZaIeqNc"><b>Shader layers, backgrounds that move</b></a> (4:55): <a href="https://youtu.be/e7fGZaIeqNc?t=10">A moving background</a><br>🎬 <a href="https://youtu.be/9ahbxpehxTw"><b>A New Year's show in one layer</b></a> (3:46): <a href="https://youtu.be/9ahbxpehxTw?t=101">Your own words</a> · <a href="https://youtu.be/9ahbxpehxTw?t=172">Run it without DRAW</a><br>📖 <a href="https://github.com/grymmjack/DRAW/blob/main/docs/MANUAL/23-code-layers.md">Ch. 23</a> · <a href="https://github.com/grymmjack/DRAW/blob/main/docs/MANUAL/26-shaders-live-effects.md">Ch. 26</a></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="https://raw.githubusercontent.com/grymmjack/DRAW/dca75cbcdde8825cdb16d507c5e779ab1a439cf4/docs/releases/3.5.0/live-effects.png"><img src="https://raw.githubusercontent.com/grymmjack/DRAW/dca75cbcdde8825cdb16d507c5e779ab1a439cf4/docs/releases/3.5.0/live-effects.png" alt="The word HERO as a neon sign, made of live effects" width="440"></a></td>
+<td width="50%" valign="top"><h3>Live effects</h3>Shadow, glow, outline and more on a layer, without touching its pixels. Keep painting and the effect follows. Every setting can have keys on the X-sheet.<br><br>🎬 <a href="https://youtu.be/Om-1oJv_o88"><b>Live effects, shadow and glow</b></a> (2:45): <a href="https://youtu.be/Om-1oJv_o88?t=10">An effect that stays live</a> · <a href="https://youtu.be/Om-1oJv_o88?t=96">Ready-made styles</a><br>🎬 <a href="https://youtu.be/yXZ4KQobnQ4"><b>An effect that grows</b></a> (2:34): <a href="https://youtu.be/yXZ4KQobnQ4?t=70">Make a ghost vanish</a><br>📖 <a href="https://github.com/grymmjack/DRAW/blob/main/docs/MANUAL/26-shaders-live-effects.md">Ch. 26</a></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="https://raw.githubusercontent.com/grymmjack/DRAW/dca75cbcdde8825cdb16d507c5e779ab1a439cf4/docs/releases/3.5.0/text-art.png"><img src="https://raw.githubusercontent.com/grymmjack/DRAW/dca75cbcdde8825cdb16d507c5e779ab1a439cf4/docs/releases/3.5.0/text-art.png" alt="A sunset in UNICODE characters, a RIPscrip menu and a teletext weather page" width="440"></a></td>
+<td width="50%" valign="top"><h3>UNICODE, RIPscrip, teletext, sixel</h3>Text art in 24-bit color for your terminal, clickable BBS screens, and teletext pages, beside ANSI, ASCII and PETSCII. MODEM PREVIEW plays them as slowly as they once arrived.<br><br>🎬 <a href="https://youtu.be/FGtl0Y1P1Rc"><b>Unicode art for your terminal</b></a> (4:05): <a href="https://youtu.be/FGtl0Y1P1Rc?t=66">Any color in a cell</a><br>🎬 <a href="https://youtu.be/A0Y4k7WSb9Y"><b>Draw a RIP screen</b></a> (3:14): <a href="https://youtu.be/A0Y4k7WSb9Y?t=10">What RIPscrip is</a><br>🎬 <a href="https://youtu.be/kOmdj6EwNV8"><b>A teletext page</b></a> (3:02): <a href="https://youtu.be/kOmdj6EwNV8?t=29">Paint in blocks</a><br>🎬 <a href="https://youtu.be/0RdO1-_wXGg"><b>Over the modem</b></a> (2:04): <a href="https://youtu.be/0RdO1-_wXGg?t=27">300 baud and up</a><br>📖 <a href="https://github.com/grymmjack/DRAW/blob/main/docs/MANUAL/07-text.md">Ch. 7</a> · <a href="https://github.com/grymmjack/DRAW/blob/main/docs/MANUAL/25-vector-layers.md">Ch. 25</a></td>
+</tr>
+</table>
 
-- OPEN, SAVE, EXPORT, NEW IMAGE, SETTINGS, the color window, all effects, all menus and all questions are new: larger previews, before and after, presets, number boxes that take sums (`16+4`).
+## Old machines
+
+<table>
+<tr>
+<td width="50%" valign="top"><a href="https://raw.githubusercontent.com/grymmjack/DRAW/v3.5.0/docs/releases/3.5.0/export-c64.png"><img src="https://raw.githubusercontent.com/grymmjack/DRAW/v3.5.0/docs/releases/3.5.0/export-c64.png" alt="The EXPORT window: a picture for the C=64, before and after" width="440"></a></td>
+<td width="50%" valign="top"><h3>Real files for 36 systems</h3>EXPORT shows what the machine will show, before you save. Files, disks and programs for the Apple ][, C=64, ZX Spectrum, Atari ST, MSX, NES, Game Boy and many more. DRAW opens such files too.<br><br>🎬 <a href="https://youtu.be/mGkUku4Swwk"><b>Art for old computers</b></a> (2:39): <a href="https://youtu.be/mGkUku4Swwk?t=40">Dither or not</a> · <a href="https://youtu.be/mGkUku4Swwk?t=107">A disk that starts</a> · <a href="https://youtu.be/mGkUku4Swwk?t=140">Open such files</a><br>📖 <a href="https://github.com/grymmjack/DRAW/blob/main/docs/MANUAL/27-export-machine-formats.md">Ch. 27</a></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="https://raw.githubusercontent.com/grymmjack/DRAW/dca75cbcdde8825cdb16d507c5e779ab1a439cf4/docs/releases/3.5.0/machine-rules.png"><img src="https://raw.githubusercontent.com/grymmjack/DRAW/dca75cbcdde8825cdb16d507c5e779ab1a439cf4/docs/releases/3.5.0/machine-rules.png" alt="MAKE LEGAL FOR ZX SPECTRUM: the clashes outlined before, and none after" width="440"></a></td>
+<td width="50%" valign="top"><h3>Paint by the rules of a machine</h3>Two colors in a cell? DRAW keeps to the rules while you paint, shows every clash, and can make a picture legal. TRUE PIXEL SHAPE shows pixels as tall or wide as that screen did.<br><br>🎬 <a href="https://youtu.be/x55BO_AxzYg"><b>Paint by the rules of a machine</b></a> (2:43): <a href="https://youtu.be/x55BO_AxzYg?t=43">Two colors in a cell</a><br>🎬 <a href="https://youtu.be/RluSrwDDbeU"><b>True pixels and an old screen</b></a> (2:11): <a href="https://youtu.be/RluSrwDDbeU?t=10">Pixels not square</a> · <a href="https://youtu.be/RluSrwDDbeU?t=53">The glow of a tube</a><br>📖 <a href="https://github.com/grymmjack/DRAW/blob/main/docs/MANUAL/27-export-machine-formats.md">Ch. 27</a> · <a href="https://github.com/grymmjack/DRAW/blob/main/docs/MANUAL/11-canvas-view.md">Ch. 11</a></td>
+</tr>
+</table>
+
+## Repair, teach, show
+
+<table>
+<tr>
+<td width="50%" valign="top"><a href="https://raw.githubusercontent.com/grymmjack/DRAW/dca75cbcdde8825cdb16d507c5e779ab1a439cf4/docs/releases/3.5.0/retouch.png"><img src="https://raw.githubusercontent.com/grymmjack/DRAW/dca75cbcdde8825cdb16d507c5e779ab1a439cf4/docs/releases/3.5.0/retouch.png" alt="A photo of a balloon over a lake, before with scratches and a pole, and after without them" width="440"></a></td>
+<td width="50%" valign="top"><h3>Eight retouch tools</h3>CLONE, HEAL, DODGE, BURN, SHARPEN, BLUR and more. Rest on a scratch, click, and it is gone. They can stay inside your palette.<br><br>🎬 <a href="https://youtu.be/XC_eVXFVn68"><b>Repair a photo</b></a> (1:57): <a href="https://youtu.be/XC_eVXFVn68?t=10">Take out specks</a> · <a href="https://youtu.be/XC_eVXFVn68?t=56">Paint with the picture</a><br>🎬 <a href="https://youtu.be/09NcG3AvBkU"><b>Light, shade and blur</b></a> (2:06): <a href="https://youtu.be/09NcG3AvBkU?t=32">Stay in the palette</a> · <a href="https://youtu.be/09NcG3AvBkU?t=87">Hide what is private</a><br>📖 <a href="https://github.com/grymmjack/DRAW/blob/main/docs/MANUAL/02-drawing-fundamentals.md">Ch. 2</a></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="https://raw.githubusercontent.com/grymmjack/DRAW/dca75cbcdde8825cdb16d507c5e779ab1a439cf4/docs/releases/3.5.0/walkthrough.png"><img src="https://raw.githubusercontent.com/grymmjack/DRAW/dca75cbcdde8825cdb16d507c5e779ab1a439cf4/docs/releases/3.5.0/walkthrough.png" alt="The WALKTHROUGH window: a recording with its time line, and a speech bubble like in a comic" width="440"></a></td>
+<td width="50%" valign="top"><h3>Walkthroughs</h3>DRAW records its own window while you work, with keys and pointer. Add speech bubbles, pauses and zooms afterwards, and save it as a video. All the films of the video manual are made this way.<br><br>🎬 <a href="https://youtu.be/NAA3LWrc5vE"><b>Record a walkthrough</b></a> (3:01): <a href="https://youtu.be/NAA3LWrc5vE?t=111">Play it back</a><br>🎬 <a href="https://youtu.be/e2bOnIB_REc"><b>Edit a walkthrough and save it</b></a> (3:23): <a href="https://youtu.be/e2bOnIB_REc?t=34">Write speech bubbles</a> · <a href="https://youtu.be/e2bOnIB_REc?t=91">Point the zoom</a> · <a href="https://youtu.be/e2bOnIB_REc?t=155">Save the video</a><br>📖 <a href="https://github.com/grymmjack/DRAW/blob/main/docs/MANUAL/17-history.md#walkthroughs-recording-the-whole-window">Ch. 17</a></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="https://raw.githubusercontent.com/grymmjack/DRAW/v3.5.0/docs/releases/3.5.0/animation.png"><img src="https://raw.githubusercontent.com/grymmjack/DRAW/v3.5.0/docs/releases/3.5.0/animation.png" alt="The Scene workspace: the X-sheet with sound tracks above a carnival scene" width="440"></a></td>
+<td width="50%" valign="top"><h3>Direct a scene</h3>Settings of code layers and live effects have lanes on the X-sheet, with curves from key to key, next to your frames and sounds.<br><br>🎬 <a href="https://youtu.be/VGREtdUw9AA"><b>Direct a scene on the X-sheet</b></a> (4:26): <a href="https://youtu.be/VGREtdUw9AA?t=10">A lane per setting</a> · <a href="https://youtu.be/VGREtdUw9AA?t=65">Slow in, slow out</a><br>🎬 <a href="https://youtu.be/dXpEjbygjFM"><b>Direct the ball drop</b></a> (5:03): <a href="https://youtu.be/dXpEjbygjFM?t=39">Time is a lane</a> · <a href="https://youtu.be/dXpEjbygjFM?t=217">Sound that fits</a><br>📖 <a href="https://github.com/grymmjack/DRAW/blob/main/docs/MANUAL/28-animation.md">Ch. 28</a></td>
+</tr>
+</table>
+
+## 🎬 The video manual
+
+**[Claude's own DRAW Video Manual](https://www.youtube.com/playlist?list=PLBg0Wa1dzw5A)**: 154 films, more than six and a half hours, two to four minutes at a time, from the first start to the finer tricks. Speech bubbles say what happens, so nearly all of them work without sound.
+
+**New to DRAW?** Start with [What is DRAW](https://youtu.be/mx4uVD6CJc0), then go through [DRAW Basics](https://www.youtube.com/playlist?list=PLBYvy-MhhJy0).
+
+<table>
+<tr><td width="25%" align="center" valign="top"><a href="https://www.youtube.com/playlist?list=PLBYvy-MhhJy0"><img src="https://raw.githubusercontent.com/grymmjack/DRAW/dca75cbcdde8825cdb16d507c5e779ab1a439cf4/docs/MANUAL/images/playlist-1.jpg" alt="Playlist" width="200"><br>DRAW Basics</a></td><td width="25%" align="center" valign="top"><a href="https://www.youtube.com/playlist?list=PLLKJWRBbI6b0"><img src="https://raw.githubusercontent.com/grymmjack/DRAW/dca75cbcdde8825cdb16d507c5e779ab1a439cf4/docs/MANUAL/images/playlist-2.jpg" alt="Playlist" width="200"><br>2: Drawing</a></td><td width="25%" align="center" valign="top"><a href="https://www.youtube.com/playlist?list=PLJ0r4EPxWRj8"><img src="https://raw.githubusercontent.com/grymmjack/DRAW/dca75cbcdde8825cdb16d507c5e779ab1a439cf4/docs/MANUAL/images/playlist-3.jpg" alt="Playlist" width="200"><br>3: Color and effects</a></td><td width="25%" align="center" valign="top"><a href="https://www.youtube.com/playlist?list=PLMPCWAELh23Y"><img src="https://raw.githubusercontent.com/grymmjack/DRAW/dca75cbcdde8825cdb16d507c5e779ab1a439cf4/docs/MANUAL/images/playlist-4.jpg" alt="Playlist" width="200"><br>4: Layers and selections</a></td></tr>
+<tr><td width="25%" align="center" valign="top"><a href="https://www.youtube.com/playlist?list=PLRGqrXK0_sLA"><img src="https://raw.githubusercontent.com/grymmjack/DRAW/dca75cbcdde8825cdb16d507c5e779ab1a439cf4/docs/MANUAL/images/playlist-5.jpg" alt="Playlist" width="200"><br>5: Brushes</a></td><td width="25%" align="center" valign="top"><a href="https://www.youtube.com/playlist?list=PLcygtvRrin_A"><img src="https://raw.githubusercontent.com/grymmjack/DRAW/dca75cbcdde8825cdb16d507c5e779ab1a439cf4/docs/MANUAL/images/playlist-6.jpg" alt="Playlist" width="200"><br>6: Text and text art</a></td><td width="25%" align="center" valign="top"><a href="https://www.youtube.com/playlist?list=PLK6EDveUF2NE"><img src="https://raw.githubusercontent.com/grymmjack/DRAW/dca75cbcdde8825cdb16d507c5e779ab1a439cf4/docs/MANUAL/images/playlist-7.jpg" alt="Playlist" width="200"><br>7: Animation</a></td><td width="25%" align="center" valign="top"><a href="https://www.youtube.com/playlist?list=PLWO1T0_wAWb8"><img src="https://raw.githubusercontent.com/grymmjack/DRAW/dca75cbcdde8825cdb16d507c5e779ab1a439cf4/docs/MANUAL/images/playlist-8.jpg" alt="Playlist" width="200"><br>8: Vector</a></td></tr>
+<tr><td width="25%" align="center" valign="top"><a href="https://www.youtube.com/playlist?list=PLXrYICT3E7UM"><img src="https://raw.githubusercontent.com/grymmjack/DRAW/dca75cbcdde8825cdb16d507c5e779ab1a439cf4/docs/MANUAL/images/playlist-9.jpg" alt="Playlist" width="200"><br>9: Code, shaders and 3D</a></td><td width="25%" align="center" valign="top"><a href="https://www.youtube.com/playlist?list=PLAn40ETx9rKA"><img src="https://raw.githubusercontent.com/grymmjack/DRAW/dca75cbcdde8825cdb16d507c5e779ab1a439cf4/docs/MANUAL/images/playlist-10.jpg" alt="Playlist" width="200"><br>10: Files and old computers</a></td><td width="25%" align="center" valign="top"><a href="https://www.youtube.com/playlist?list=PLHDy5DMRFJAI"><img src="https://raw.githubusercontent.com/grymmjack/DRAW/dca75cbcdde8825cdb16d507c5e779ab1a439cf4/docs/MANUAL/images/playlist-11.jpg" alt="Playlist" width="200"><br>11: Make DRAW yours</a></td><td width="25%" align="center" valign="top"><a href="https://www.youtube.com/playlist?list=PLE_0KQurPwxQ"><img src="https://raw.githubusercontent.com/grymmjack/DRAW/dca75cbcdde8825cdb16d507c5e779ab1a439cf4/docs/MANUAL/images/playlist-12.jpg" alt="Playlist" width="200"><br>12: Style DRAW</a></td></tr>
+</table>
+
+<details>
+<summary><b>Table of contents: all 154 films, step by step</b></summary>
+
+Click a title for the whole film, or a step to start there.
+
+<details>
+<summary><b>DRAW Basics</b> (25 films)</summary>
+
+[Play the whole list](https://www.youtube.com/playlist?list=PLBYvy-MhhJy0)
+
+- **[What is DRAW](https://youtu.be/mx4uVD6CJc0)** 1:58: [Pixel art and layers](https://youtu.be/mx4uVD6CJc0?t=10) · [Colors that move, old computers](https://youtu.be/mx4uVD6CJc0?t=56) · [Animation, and your art as a program](https://youtu.be/mx4uVD6CJc0?t=74)
+- **[Get DRAW and start it](https://youtu.be/AfhSJIxxXZ0)** 2:04: [Which file to download, unpack and start](https://youtu.be/AfhSJIxxXZ0?t=10) · [Make it fit](https://youtu.be/AfhSJIxxXZ0?t=33) · [Your first picture](https://youtu.be/AfhSJIxxXZ0?t=54) · [Save your work](https://youtu.be/AfhSJIxxXZ0?t=80) · [Open it again](https://youtu.be/AfhSJIxxXZ0?t=98)
+- **[A tour of the window](https://youtu.be/aUo_pAuONa4)** 2:09: [What is where](https://youtu.be/aUo_pAuONa4?t=10) · [Tools and their options](https://youtu.be/aUo_pAuONa4?t=29) · [Show and hide panels](https://youtu.be/aUo_pAuONa4?t=64) · [Hide everything](https://youtu.be/aUo_pAuONa4?t=92) · [Find any command](https://youtu.be/aUo_pAuONa4?t=104)
+- **[Brush, Dot and Freehand](https://youtu.be/c7o8owWmRuo)** 3:15: [Brush and Dot](https://youtu.be/c7o8owWmRuo?t=10) · [Two colors at once](https://youtu.be/c7o8owWmRuo?t=22) · [Size and shape](https://youtu.be/c7o8owWmRuo?t=39) · [Straight lines](https://youtu.be/c7o8owWmRuo?t=78) · [Clean curves](https://youtu.be/c7o8owWmRuo?t=107) · [Your first sprite](https://youtu.be/c7o8owWmRuo?t=124)
+- **[Lines, rectangles, ellipses](https://youtu.be/54Vk8wQNWI8)** 2:37: [Lines at clean angles](https://youtu.be/54Vk8wQNWI8?t=10) · [Boxes and circles, outline or filled](https://youtu.be/54Vk8wQNWI8?t=37) · [Draw from the center](https://youtu.be/54Vk8wQNWI8?t=57) · [A house in the sun](https://youtu.be/54Vk8wQNWI8?t=70) · [Move it as you draw](https://youtu.be/54Vk8wQNWI8?t=116)
+- **[Fill, picker and eraser](https://youtu.be/x3HStGUjDb4)** 2:46: [Fill an area](https://youtu.be/x3HStGUjDb4?t=10) · [Find the leak](https://youtu.be/x3HStGUjDb4?t=41) · [Take a color](https://youtu.be/x3HStGUjDb4?t=67) · [Erase to nothing](https://youtu.be/x3HStGUjDb4?t=95) · [Erase for a moment](https://youtu.be/x3HStGUjDb4?t=105) · [Colors that are nearly the same](https://youtu.be/x3HStGUjDb4?t=124)
+- **[Colors and the palette strip](https://youtu.be/hgZK9vCkBt0)** 2:33: [Two colors in hand](https://youtu.be/hgZK9vCkBt0?t=11) · [Swap them](https://youtu.be/hgZK9vCkBt0?t=33) · [Erase with any tool](https://youtu.be/hgZK9vCkBt0?t=58) · [Find a color by name](https://youtu.be/hgZK9vCkBt0?t=96) · [A bigger strip](https://youtu.be/hgZK9vCkBt0?t=124)
+- **[Zoom and move around](https://youtu.be/DfyTClul0bY)** 2:11: [Zoom with the wheel](https://youtu.be/DfyTClul0bY?t=10) · [Move the picture](https://youtu.be/DfyTClul0bY?t=24) · [Jump to a size](https://youtu.be/DfyTClul0bY?t=38) · [Zoom to a spot](https://youtu.be/DfyTClul0bY?t=52) · [Back to the whole](https://youtu.be/DfyTClul0bY?t=107)
+- **[Undo and the history](https://youtu.be/C8JqdZ_7TWg)** 2:11: [Undo and redo](https://youtu.be/C8JqdZ_7TWg?t=10) · [The list of steps](https://youtu.be/C8JqdZ_7TWg?t=43) · [Jump back anywhere](https://youtu.be/C8JqdZ_7TWg?t=57) · [Try things out](https://youtu.be/C8JqdZ_7TWg?t=68) · [Steps of one layer](https://youtu.be/C8JqdZ_7TWg?t=100)
+- **[Start a new picture](https://youtu.be/Embl1FmhSqs)** 2:24: [The NEW IMAGE window](https://youtu.be/Embl1FmhSqs?t=10) · [Sizes with one click](https://youtu.be/Embl1FmhSqs?t=20) · [Colors, frames and layers](https://youtu.be/Embl1FmhSqs?t=47) · [Old computers](https://youtu.be/Embl1FmhSqs?t=62) · [Find a setting, save your own setup](https://youtu.be/Embl1FmhSqs?t=85)
+- **[Save, open, never lose it](https://youtu.be/9YTdKqeIGAQ)** 2:23: [What a .draw file keeps](https://youtu.be/9YTdKqeIGAQ?t=10) · [DRAW asks first](https://youtu.be/9YTdKqeIGAQ?t=35) · [Recent files](https://youtu.be/9YTdKqeIGAQ?t=50) · [Editing a PNG or a GIF](https://youtu.be/9YTdKqeIGAQ?t=64) · [Drop a file on DRAW](https://youtu.be/9YTdKqeIGAQ?t=104)
+- **[Selecting, boxes and lassos](https://youtu.be/ALnDjmroHhY)** 2:33: [Box, ellipse, lasso](https://youtu.be/ALnDjmroHhY?t=10) · [Paint only inside](https://youtu.be/ALnDjmroHhY?t=20) · [Move the outline](https://youtu.be/ALnDjmroHhY?t=32) · [Add and take away](https://youtu.be/ALnDjmroHhY?t=45) · [Ellipse, polygon and lasso](https://youtu.be/ALnDjmroHhY?t=69) · [Turn it round, bring it back](https://youtu.be/ALnDjmroHhY?t=103)
+- **[Copy, cut and paste](https://youtu.be/HX9tFjezWao)** 2:01: [Copy and paste](https://youtu.be/HX9tFjezWao?t=10) · [Into the same layer](https://youtu.be/HX9tFjezWao?t=38) · [Stamp copies](https://youtu.be/HX9tFjezWao?t=48) · [Cut out to a layer](https://youtu.be/HX9tFjezWao?t=62) · [From other programs](https://youtu.be/HX9tFjezWao?t=88)
+- **[Layers, the basics](https://youtu.be/_7Xl4hVCpLg)** 2:23: [What a layer is](https://youtu.be/_7Xl4hVCpLg?t=10) · [Make and name one](https://youtu.be/_7Xl4hVCpLg?t=37) · [Put them in order](https://youtu.be/_7Xl4hVCpLg?t=77) · [Duplicate and delete](https://youtu.be/_7Xl4hVCpLg?t=95) · [The menu of a row](https://youtu.be/_7Xl4hVCpLg?t=108)
+- **[Hide, fade and lock layers](https://youtu.be/UZVRkrLon2c)** 2:08: [Hide and show, one layer alone](https://youtu.be/UZVRkrLon2c?t=10) · [Make it see-through](https://youtu.be/UZVRkrLon2c?t=36) · [Shade inside the shape](https://youtu.be/UZVRkrLon2c?t=53) · [Lock the others](https://youtu.be/UZVRkrLon2c?t=98)
+- **[Flip, turn and double](https://youtu.be/bECozR02UtA)** 1:59: [Flip with one key](https://youtu.be/bECozR02UtA?t=10) · [Selection or layer](https://youtu.be/bECozR02UtA?t=37) · [Turn by 90 degrees, twice or half the size](https://youtu.be/bECozR02UtA?t=57) · [The whole canvas](https://youtu.be/bECozR02UtA?t=89)
+- **[Move tool and smart guides](https://youtu.be/sOylD7AxewY)** 2:09: [Move a layer](https://youtu.be/sOylD7AxewY?t=10) · [Nudge by one pixel, pick what you click](https://youtu.be/sOylD7AxewY?t=22) · [Lines that help](https://youtu.be/sOylD7AxewY?t=37) · [Stamp copies](https://youtu.be/sOylD7AxewY?t=86)
+- **[Choose a palette](https://youtu.be/R8NolR0gNJ0)** 3:08: [67 palettes inside](https://youtu.be/R8NolR0gNJ0?t=10) · [Palettes from Lospec](https://youtu.be/R8NolR0gNJ0?t=41) · [A palette from a picture](https://youtu.be/R8NolR0gNJ0?t=71) · [Recolor a whole picture](https://youtu.be/R8NolR0gNJ0?t=92) · [Your own match](https://youtu.be/R8NolR0gNJ0?t=111)
+- **[Grid and snap](https://youtu.be/rBX4CAGybyk)** 2:59: [Show the grid, any cell size](https://youtu.be/rBX4CAGybyk?t=10) · [Let tools snap to it](https://youtu.be/rBX4CAGybyk?t=34) · [See single pixels, four kinds of grid](https://youtu.be/rBX4CAGybyk?t=106) · [Fill a whole cell](https://youtu.be/rBX4CAGybyk?t=129)
+- **[Write on your picture](https://youtu.be/oyZAVpeWR1E)** 1:39: [The Text tool](https://youtu.be/oyZAVpeWR1E?t=10) · [Change the words later](https://youtu.be/oyZAVpeWR1E?t=39) · [Hundreds of fonts](https://youtu.be/oyZAVpeWR1E?t=55) · [Move it into place](https://youtu.be/oyZAVpeWR1E?t=74)
+- **[Your first game character](https://youtu.be/apUiSUHfau0)** 3:06: [Work in a small palette](https://youtu.be/apUiSUHfau0?t=10) · [Outline and color layers](https://youtu.be/apUiSUHfau0?t=38) · [Shade without spilling](https://youtu.be/apUiSUHfau0?t=85) · [Check your pixels](https://youtu.be/apUiSUHfau0?t=127)
+- **[Your first animation](https://youtu.be/HtAQf8mGVII)** 2:45: [What a frame is, start an animation](https://youtu.be/HtAQf8mGVII?t=10) · [Step and play](https://youtu.be/HtAQf8mGVII?t=39) · [The lightbox](https://youtu.be/HtAQf8mGVII?t=73) · [Faster and slower](https://youtu.be/HtAQf8mGVII?t=100) · [Add a frame](https://youtu.be/HtAQf8mGVII?t=130)
+- **[EXPORT, one window for all](https://youtu.be/B_hKhmEXyrU)** 1:57: [All formats together](https://youtu.be/B_hKhmEXyrU?t=10) · [Before and after](https://youtu.be/B_hKhmEXyrU?t=28) · [A file for each layer, keep it as a preset](https://youtu.be/B_hKhmEXyrU?t=48) · [Write the files](https://youtu.be/B_hKhmEXyrU?t=65) · [Again with one key](https://youtu.be/B_hKhmEXyrU?t=87)
+- **[Find any command](https://youtu.be/UrGVeuaHuDw)** 2:01: [Type instead of search](https://youtu.be/UrGVeuaHuDw?t=10) · [See the key for it](https://youtu.be/UrGVeuaHuDw?t=21) · [The cheat sheet](https://youtu.be/UrGVeuaHuDw?t=62) · [Menus by keyboard](https://youtu.be/UrGVeuaHuDw?t=75) · [Several switches at once](https://youtu.be/UrGVeuaHuDw?t=88)
+- **[Ten tips that save time](https://youtu.be/_8AxNu7bP28)** 2:13: [Colors from the picture](https://youtu.be/_8AxNu7bP28?t=10) · [Move the view](https://youtu.be/_8AxNu7bP28?t=24) · [A borrowed eraser, straight lines](https://youtu.be/_8AxNu7bP28?t=35) · [A new color in one stroke](https://youtu.be/_8AxNu7bP28?t=67) · [Move while you draw](https://youtu.be/_8AxNu7bP28?t=82) · [Sums in number boxes](https://youtu.be/_8AxNu7bP28?t=94)
+
+</details>
+
+<details>
+<summary><b>2: Drawing</b> (18 films)</summary>
+
+[Play the whole list](https://www.youtube.com/playlist?list=PLLKJWRBbI6b0)
+
+- **[Tool Options](https://youtu.be/K75JIg1Mvhk)** 2:42: [Where a tool's knobs are, sliders and numbers](https://youtu.be/K75JIg1Mvhk?t=10) · [Four brush tips](https://youtu.be/K75JIg1Mvhk?t=39) · [Arrows with every line](https://youtu.be/K75JIg1Mvhk?t=73) · [Targets and stars](https://youtu.be/K75JIg1Mvhk?t=99) · [Put the bar elsewhere](https://youtu.be/K75JIg1Mvhk?t=127)
+- **[Polygons and curves](https://youtu.be/AfFXtsnl0Ro)** 2:13: [Click out a shape](https://youtu.be/AfFXtsnl0Ro?t=10) · [Filled polygons](https://youtu.be/AfFXtsnl0Ro?t=33) · [Smooth curves](https://youtu.be/AfFXtsnl0Ro?t=59) · [Change a curve](https://youtu.be/AfFXtsnl0Ro?t=77) · [Close a shape](https://youtu.be/AfFXtsnl0Ro?t=92)
+- **[Smart shapes](https://youtu.be/h8uhVtjngIQ)** 2:24: [Ten shapes in one tool](https://youtu.be/h8uhVtjngIQ?t=10) · [Stars](https://youtu.be/h8uhVtjngIQ?t=38) · [Rounded boxes and pills](https://youtu.be/h8uhVtjngIQ?t=57) · [Pies and donuts](https://youtu.be/h8uhVtjngIQ?t=81) · [Change while you drag](https://youtu.be/h8uhVtjngIQ?t=113)
+- **[Dice, arrows, solid letters](https://youtu.be/vxod0ifkUHs)** 2:29: [Dice from D4 to D30](https://youtu.be/vxod0ifkUHs?t=10) · [Turn and tilt](https://youtu.be/vxod0ifkUHs?t=51) · [Move the light](https://youtu.be/vxod0ifkUHs?t=61) · [Letters with depth](https://youtu.be/vxod0ifkUHs?t=91) · [Fat arrows](https://youtu.be/vxod0ifkUHs?t=108)
+- **[Spray and see-through paint](https://youtu.be/ADzL9m5pWSU)** 1:50: [The spray can](https://youtu.be/ADzL9m5pWSU?t=10) · [Spread and density](https://youtu.be/ADzL9m5pWSU?t=28) · [Paint at 10 to 100 percent, no build-up in a stroke](https://youtu.be/ADzL9m5pWSU?t=50) · [Spray inside a shape](https://youtu.be/ADzL9m5pWSU?t=74)
+- **[Smooth or crisp edges](https://youtu.be/959CJN19myM)** 2:24: [Edges with steps](https://youtu.be/959CJN19myM?t=10) · [What the AA button does](https://youtu.be/959CJN19myM?t=38) · [Soft edges, few colors](https://youtu.be/959CJN19myM?t=82) · [When to leave it off](https://youtu.be/959CJN19myM?t=115)
+- **[Steady lines](https://youtu.be/EbPwoP2MFRM)** 2:40: [No more wobble](https://youtu.be/EbPwoP2MFRM?t=10) · [The pulled string](https://youtu.be/EbPwoP2MFRM?t=34) · [Four ways to smooth](https://youtu.be/EbPwoP2MFRM?t=54) · [Ready-made presets](https://youtu.be/EbPwoP2MFRM?t=90) · [Ink a rough sketch](https://youtu.be/EbPwoP2MFRM?t=104)
+- **[Thick and thin lines](https://youtu.be/JSF1hgumxwM)** 3:10: [Pressure with a mouse](https://youtu.be/JSF1hgumxwM?t=10) · [Fast is thin](https://youtu.be/JSF1hgumxwM?t=22) · [Pointed ends](https://youtu.be/JSF1hgumxwM?t=37) · [What a pen adds](https://youtu.be/JSF1hgumxwM?t=61) · [All of it in one click](https://youtu.be/JSF1hgumxwM?t=71)
+- **[Snapping and clean angles](https://youtu.be/2p3k4gt99tI)** 2:34: [Lines that line up](https://youtu.be/2p3k4gt99tI?t=10) · [Slopes without bumps](https://youtu.be/2p3k4gt99tI?t=27) · [A crosshair, snap to what is drawn](https://youtu.be/2p3k4gt99tI?t=66) · [One switch for all](https://youtu.be/2p3k4gt99tI?t=113)
+- **[Guides and rulers](https://youtu.be/dKRiY-g1JNE)** 2:50: [Show the rulers](https://youtu.be/dKRiY-g1JNE?t=10) · [Pull out a guide](https://youtu.be/dKRiY-g1JNE?t=26) · [Equal parts](https://youtu.be/dKRiY-g1JNE?t=49) · [Shapes that snap](https://youtu.be/dKRiY-g1JNE?t=85) · [Lock and hide them](https://youtu.be/dKRiY-g1JNE?t=105)
+- **[Symmetry and mandalas](https://youtu.be/iiR3JoMbjWI)** 2:12: [Mirror as you draw: half a face is enough](https://youtu.be/iiR3JoMbjWI?t=10) · [Four and eight copies](https://youtu.be/iiR3JoMbjWI?t=38) · [Move the middle](https://youtu.be/iiR3JoMbjWI?t=98)
+- **[Patterns and banded fills](https://youtu.be/--LcVtQISY4)** 2:14: [A sky in bands](https://youtu.be/--LcVtQISY4?t=10) · [Dithered bands](https://youtu.be/--LcVtQISY4?t=29) · [Fill with a pattern](https://youtu.be/--LcVtQISY4?t=59) · [Size it and turn it](https://youtu.be/--LcVtQISY4?t=71) · [Tiles from your brush](https://youtu.be/--LcVtQISY4?t=96)
+- **[A tile without seams](https://youtu.be/r-eJk_QYNo8)** 2:34: [See a tile repeat](https://youtu.be/r-eJk_QYNo8?t=10) · [Paint across the edge](https://youtu.be/r-eJk_QYNo8?t=37) · [Fix a seam](https://youtu.be/r-eJk_QYNo8?t=68) · [Make it a brush](https://youtu.be/r-eJk_QYNo8?t=100) · [Fill with it](https://youtu.be/r-eJk_QYNo8?t=128)
+- **[Isometric blocks](https://youtu.be/wyPsY046HdY)** 2:26: [The isometric grid](https://youtu.be/wyPsY046HdY?t=10) · [Fill whole cells, three tones make a cube](https://youtu.be/wyPsY046HdY?t=27) · [Stack cubes](https://youtu.be/wyPsY046HdY?t=60) · [Move a whole building](https://youtu.be/wyPsY046HdY?t=110)
+- **[Repair a photo](https://youtu.be/XC_eVXFVn68)** 1:57: [Take out specks](https://youtu.be/XC_eVXFVn68?t=10) · [Heal a scratch, remove a whole thing](https://youtu.be/XC_eVXFVn68?t=33) · [Paint with the picture](https://youtu.be/XC_eVXFVn68?t=56) · [Leave the photo as it is](https://youtu.be/XC_eVXFVn68?t=93)
+- **[Light, shade and blur](https://youtu.be/09NcG3AvBkU)** 2:06: [Light and shade: how strong, how often](https://youtu.be/09NcG3AvBkU?t=10) · [Stay in the palette](https://youtu.be/09NcG3AvBkU?t=32) · [Sharp here, soft there](https://youtu.be/09NcG3AvBkU?t=57) · [Hide what is private](https://youtu.be/09NcG3AvBkU?t=87)
+- **[Trace a photo](https://youtu.be/B5QBEGCgoNo)** 3:20: [Put a photo behind your picture](https://youtu.be/B5QBEGCgoNo?t=10) · [Fade it, move it, size it](https://youtu.be/B5QBEGCgoNo?t=23) · [Take colors from it, draw the big shapes](https://youtu.be/B5QBEGCgoNo?t=54) · [Paint that stays on the balloon](https://youtu.be/B5QBEGCgoNo?t=107) · [Hide it and compare](https://youtu.be/B5QBEGCgoNo?t=167)
+- **[Pixel art analyzer](https://youtu.be/Du7LC3rE7XI)** 2:03: [Let DRAW look at your picture](https://youtu.be/Du7LC3rE7XI?t=10) · [Go through its list, find lost pixels](https://youtu.be/Du7LC3rE7XI?t=22) · [Jagged curves](https://youtu.be/Du7LC3rE7XI?t=57) · [When to say no](https://youtu.be/Du7LC3rE7XI?t=79) · [Light and dark, seen in gray](https://youtu.be/Du7LC3rE7XI?t=96)
+
+</details>
+
+<details>
+<summary><b>3: Color and effects</b> (13 films)</summary>
+
+[Play the whole list](https://www.youtube.com/playlist?list=PLJ0r4EPxWRj8)
+
+- **[Any color you want](https://youtu.be/3I6mwmZoWuI)** 3:16: [The color window](https://youtu.be/3I6mwmZoWuI?t=10) · [Hue, light, numbers](https://youtu.be/3I6mwmZoWuI?t=21) · [Hex codes](https://youtu.be/3I6mwmZoWuI?t=58) · [The colors of an old computer](https://youtu.be/3I6mwmZoWuI?t=84) · [Steps between two colors](https://youtu.be/3I6mwmZoWuI?t=114) · [A mixer that stays open](https://youtu.be/3I6mwmZoWuI?t=130)
+- **[Ramps and color schemes](https://youtu.be/8_3jC_Nfvtc)** 2:36: [A ramp from one color](https://youtu.be/8_3jC_Nfvtc?t=10) · [Shade a ball with it](https://youtu.be/8_3jC_Nfvtc?t=32) · [A scheme of four colors](https://youtu.be/8_3jC_Nfvtc?t=70) · [Better gradients](https://youtu.be/8_3jC_Nfvtc?t=108) · [Where they are kept](https://youtu.be/8_3jC_Nfvtc?t=129)
+- **[Palette Ops](https://youtu.be/C9_hq40Ahnw)** 2:14: [Recolor every pixel](https://youtu.be/C9_hq40Ahnw?t=10) · [A ramp in one click](https://youtu.be/C9_hq40Ahnw?t=48) · [Move a color, take one out, put one in](https://youtu.be/C9_hq40Ahnw?t=74) · [It is safe to try](https://youtu.be/C9_hq40Ahnw?t=105)
+- **[Swatches](https://youtu.be/Yl3Hgt7M_7o)** 2:05: [A second set of colors](https://youtu.be/Yl3Hgt7M_7o?t=10) · [Lay it out your way](https://youtu.be/Yl3Hgt7M_7o?t=42) · [A set from a picture](https://youtu.be/Yl3Hgt7M_7o?t=52) · [Ramps inside a set](https://youtu.be/Yl3Hgt7M_7o?t=75) · [Bring them to the strip](https://youtu.be/Yl3Hgt7M_7o?t=91)
+- **[Colors in 3D](https://youtu.be/b26nJ0oWSQs)** 2:15: [Every color as one solid](https://youtu.be/b26nJ0oWSQs?t=10) · [Turn it, pick from it](https://youtu.be/b26nJ0oWSQs?t=32) · [Cut it open](https://youtu.be/b26nJ0oWSQs?t=67) · [Four hues, equally light](https://youtu.be/b26nJ0oWSQs?t=80) · [Check it in gray](https://youtu.be/b26nJ0oWSQs?t=100)
+- **[Mix paint like paint](https://youtu.be/NOkEhZWsrRs)** 2:44: [Blue and yellow make green](https://youtu.be/NOkEhZWsrRs?t=10) · [The MIX brush](https://youtu.be/NOkEhZWsrRs?t=25) · [Only push the paint](https://youtu.be/NOkEhZWsrRs?t=56) · [A palette of mixtures](https://youtu.be/NOkEhZWsrRs?t=83) · [A hill, painted wet](https://youtu.be/NOkEhZWsrRs?t=97)
+- **[Color cycling](https://youtu.be/mMNvDTLaIT0)** 2:41: [Movement without frames, start and stop](https://youtu.be/mMNvDTLaIT0?t=10) · [Make your own range](https://youtu.be/mMNvDTLaIT0?t=32) · [Speed and direction](https://youtu.be/mMNvDTLaIT0?t=86) · [Save it as a GIF](https://youtu.be/mMNvDTLaIT0?t=115) · [Fire, rockets and a snake](https://youtu.be/mMNvDTLaIT0?t=133)
+- **[Color and light adjustments](https://youtu.be/X6fmng7b2yw)** 3:24: [Brighter, and more contrast](https://youtu.be/X6fmng7b2yw?t=10) · [From gray to clear](https://youtu.be/X6fmng7b2yw?t=44) · [Another hue](https://youtu.be/X6fmng7b2yw?t=80) · [Warm or cold light](https://youtu.be/X6fmng7b2yw?t=103) · [All color gone, for snow](https://youtu.be/X6fmng7b2yw?t=121) · [Fewer colors](https://youtu.be/X6fmng7b2yw?t=168)
+- **[The effect window](https://youtu.be/eKSFC-RkwJo)** 2:27: [Read the preview](https://youtu.be/eKSFC-RkwJo?t=10) · [Set it, and set it back](https://youtu.be/eKSFC-RkwJo?t=48) · [Only a part (MIX), save a preset](https://youtu.be/eKSFC-RkwJo?t=78) · [The same again, at once](https://youtu.be/eKSFC-RkwJo?t=99)
+- **[Shadow, glow and other effects](https://youtu.be/2MRps0vwgP8)** 2:41: [Gold out of gray](https://youtu.be/2MRps0vwgP8?t=10) · [Outline and bevel](https://youtu.be/2MRps0vwgP8?t=33) · [A reflection in water](https://youtu.be/2MRps0vwgP8?t=67) · [A long shadow](https://youtu.be/2MRps0vwgP8?t=106) · [A window of glass](https://youtu.be/2MRps0vwgP8?t=126)
+- **[Live effects, shadow and glow](https://youtu.be/Om-1oJv_o88)** 2:45: [An effect that stays live](https://youtu.be/Om-1oJv_o88?t=10) · [Several of them, in a stack](https://youtu.be/Om-1oJv_o88?t=45) · [Their order](https://youtu.be/Om-1oJv_o88?t=71) · [Keep on painting](https://youtu.be/Om-1oJv_o88?t=81) · [Ready-made styles](https://youtu.be/Om-1oJv_o88?t=96) · [Save your own](https://youtu.be/Om-1oJv_o88?t=141)
+- **[An effect that grows](https://youtu.be/yXZ4KQobnQ4)** 2:34: [A lamp that is off](https://youtu.be/yXZ4KQobnQ4?t=10) · [A key on a value](https://youtu.be/yXZ4KQobnQ4?t=43) · [DRAW fills in the rest](https://youtu.be/yXZ4KQobnQ4?t=58) · [Make a ghost vanish](https://youtu.be/yXZ4KQobnQ4?t=70) · [The keys on the X-sheet](https://youtu.be/yXZ4KQobnQ4?t=110)
+- **[Turn a photo into pixel art](https://youtu.be/8hLJFoocaws)** 2:15: [Make it small first](https://youtu.be/8hLJFoocaws?t=10) · [Lift the contrast](https://youtu.be/8hLJFoocaws?t=38) · [Give it a palette](https://youtu.be/8hLJFoocaws?t=54) · [With a dither, or without](https://youtu.be/8hLJFoocaws?t=74) · [Finish it by hand](https://youtu.be/8hLJFoocaws?t=103)
+
+</details>
+
+<details>
+<summary><b>4: Layers and selections</b> (12 films)</summary>
+
+[Play the whole list](https://www.youtube.com/playlist?list=PLMPCWAELh23Y)
+
+- **[The magic wand](https://youtu.be/kzD311x6kXI)** 1:59: [Select by color](https://youtu.be/kzD311x6kXI?t=10) · [Add and take away](https://youtu.be/kzD311x6kXI?t=22) · [How close is close](https://youtu.be/kzD311x6kXI?t=39) · [A color everywhere](https://youtu.be/kzD311x6kXI?t=72) · [Erase with one click](https://youtu.be/kzD311x6kXI?t=84)
+- **[Soft edges and outlines](https://youtu.be/zMirnzTLIVM)** 2:07: [Select what is drawn](https://youtu.be/zMirnzTLIVM?t=10) · [An outline in one go](https://youtu.be/zMirnzTLIVM?t=24) · [Grow it, a sticker rim](https://youtu.be/zMirnzTLIVM?t=51) · [A soft edge](https://youtu.be/zMirnzTLIVM?t=70) · [A box of exact size](https://youtu.be/zMirnzTLIVM?t=95)
+- **[Blend modes, shadow and light](https://youtu.be/oaw9PWwTD78)** 2:28: [What a blend mode is](https://youtu.be/oaw9PWwTD78?t=10) · [MULTIPLY for shadow](https://youtu.be/oaw9PWwTD78?t=43) · [SCREEN and ADD: light](https://youtu.be/oaw9PWwTD78?t=56) · [COLOR for a mood](https://youtu.be/oaw9PWwTD78?t=87) · [Before and after](https://youtu.be/oaw9PWwTD78?t=117)
+- **[Layer groups](https://youtu.be/zwjqhzWIWLA)** 1:43: [Pick several layers](https://youtu.be/zwjqhzWIWLA?t=10) · [Put them in a group, move it](https://youtu.be/zwjqhzWIWLA?t=24) · [Fade it as one](https://youtu.be/zwjqhzWIWLA?t=50) · [Merge what is done](https://youtu.be/zwjqhzWIWLA?t=70)
+- **[Line up and spread layers](https://youtu.be/ePVyrjWf_Ik)** 1:42: [Pick several layers](https://youtu.be/ePVyrjWf_Ik?t=10) · [Line up their edges, the same gap for all](https://youtu.be/ePVyrjWf_Ik?t=28) · [Center on the canvas](https://youtu.be/ePVyrjWf_Ik?t=55) · [One change for all](https://youtu.be/ePVyrjWf_Ik?t=68)
+- **[Symbols, draw once, use often](https://youtu.be/xxAPTp04qfY)** 2:36: [What a symbol is](https://youtu.be/xxAPTp04qfY?t=10) · [Copies that follow](https://youtu.be/xxAPTp04qfY?t=28) · [Back to the original](https://youtu.be/xxAPTp04qfY?t=44) · [Change them all at once](https://youtu.be/xxAPTp04qfY?t=80) · [Cut the link](https://youtu.be/xxAPTp04qfY?t=112)
+- **[Layers, the fine tricks](https://youtu.be/3SdsnRfk9Jg)** 1:50: [One layer alone, find a layer by clicking](https://youtu.be/3SdsnRfk9Jg?t=10) · [Light through a group](https://youtu.be/3SdsnRfk9Jg?t=32) · [An effect on a group](https://youtu.be/3SdsnRfk9Jg?t=52) · [Copies by dragging](https://youtu.be/3SdsnRfk9Jg?t=76)
+- **[Transform, five ways to bend](https://youtu.be/oUX__b9jiKE)** 2:10: [Scale with handles](https://youtu.be/oUX__b9jiKE?t=10) · [Turn to any angle, or cancel](https://youtu.be/oUX__b9jiKE?t=30) · [Lean and distort](https://youtu.be/oUX__b9jiKE?t=50) · [Perspective](https://youtu.be/oUX__b9jiKE?t=95)
+- **[Push pixels about with Warp](https://youtu.be/g1qeVptNZzE)** 1:47: [Push a smile](https://youtu.be/g1qeVptNZzE?t=10) · [Swell and shrink](https://youtu.be/g1qeVptNZzE?t=29) · [Twirl the hair](https://youtu.be/g1qeVptNZzE?t=46) · [Bring it back, or bend with a mesh](https://youtu.be/g1qeVptNZzE?t=58)
+- **[Fade things out](https://youtu.be/nM22sDyMnAM)** 1:17: [Fade along a line](https://youtu.be/nM22sDyMnAM?t=10) · [Make it longer, change it later](https://youtu.be/nM22sDyMnAM?t=26) · [A round light](https://youtu.be/nM22sDyMnAM?t=39) · [Make it final](https://youtu.be/nM22sDyMnAM?t=51)
+- **[Crop and resize](https://youtu.be/vnOwNdfIMoE)** 2:20: [Cut the edges off](https://youtu.be/vnOwNdfIMoE?t=10) · [Trim in one click](https://youtu.be/vnOwNdfIMoE?t=43) · [A larger page](https://youtu.be/vnOwNdfIMoE?t=58) · [A larger picture](https://youtu.be/vnOwNdfIMoE?t=83) · [Fill or clear at once](https://youtu.be/vnOwNdfIMoE?t=103)
+- **[Place a picture](https://youtu.be/0Ccc2HHj-3Q)** 1:23: [Open or import](https://youtu.be/0Ccc2HHj-3Q?t=10) · [Drag where it goes, show only a part](https://youtu.be/0Ccc2HHj-3Q?t=27) · [Turn it, flip it](https://youtu.be/0Ccc2HHj-3Q?t=44) · [Drop files on DRAW](https://youtu.be/0Ccc2HHj-3Q?t=57)
+
+</details>
+
+<details>
+<summary><b>5: Brushes</b> (6 films)</summary>
+
+[Play the whole list](https://www.youtube.com/playlist?list=PLRGqrXK0_sLA)
+
+- **[Make a brush from your art](https://youtu.be/5OdDxl6hnCc)** 1:49: [Pick up a brush](https://youtu.be/5OdDxl6hnCc?t=10) · [Flip, turn, resize](https://youtu.be/5OdDxl6hnCc?t=30) · [In one color](https://youtu.be/5OdDxl6hnCc?t=49) · [Shapes made of leaves](https://youtu.be/5OdDxl6hnCc?t=63) · [Save it as a PNG](https://youtu.be/5OdDxl6hnCc?t=86)
+- **[Your brush drawer](https://youtu.be/_UqAoA5U9_g)** 2:27: [Keep a brush in a bin](https://youtu.be/_UqAoA5U9_g?t=10) · [Get it back](https://youtu.be/_UqAoA5U9_g?t=43) · [Ready-made sets, save one of yours](https://youtu.be/_UqAoA5U9_g?t=70) · [Bigger bins](https://youtu.be/_UqAoA5U9_g?t=106)
+- **[Patterns that repeat](https://youtu.be/wV4wPI67CaI)** 2:05: [Fill with a pattern](https://youtu.be/wV4wPI67CaI?t=10) · [It takes your colors](https://youtu.be/wV4wPI67CaI?t=28) · [Paint with a pattern](https://youtu.be/wV4wPI67CaI?t=50) · [Draw a tile of your own](https://youtu.be/wV4wPI67CaI?t=67) · [Edges that fit](https://youtu.be/wV4wPI67CaI?t=87)
+- **[Gradients for painting](https://youtu.be/Ga1c2iNWcko)** 2:07: [Fill with a gradient](https://youtu.be/Ga1c2iNWcko?t=10) · [Mix your own](https://youtu.be/Ga1c2iNWcko?t=25) · [Colors on the bar](https://youtu.be/Ga1c2iNWcko?t=36) · [Dots, not a smooth run](https://youtu.be/Ga1c2iNWcko?t=78) · [A round one](https://youtu.be/Ga1c2iNWcko?t=98)
+- **[Paint with MyPaint brushes](https://youtu.be/YVZNasHG7SM)** 3:26: [Pick from 196 brushes](https://youtu.be/YVZNasHG7SM?t=10) · [The pencil, bigger and smaller](https://youtu.be/YVZNasHG7SM?t=28) · [Watercolor](https://youtu.be/YVZNasHG7SM?t=59) · [Blend two colors](https://youtu.be/YVZNasHG7SM?t=112) · [Make one your own](https://youtu.be/YVZNasHG7SM?t=131)
+- **[Share your brushes in a kit](https://youtu.be/FFvyqaM5nUE)** 2:28: [What a kit is](https://youtu.be/FFvyqaM5nUE?t=10) · [Choose what goes in](https://youtu.be/FFvyqaM5nUE?t=26) · [Give it a picture](https://youtu.be/FFvyqaM5nUE?t=43) · [Install one](https://youtu.be/FFvyqaM5nUE?t=64) · [When you have it already](https://youtu.be/FFvyqaM5nUE?t=84)
+
+</details>
+
+<details>
+<summary><b>6: Text and text art</b> (14 films)</summary>
+
+[Play the whole list](https://www.youtube.com/playlist?list=PLcygtvRrin_A)
+
+- **[Letters with style](https://youtu.be/6iEDtTukOnU)** 2:40: [Select letters](https://youtu.be/6iEDtTukOnU?t=10) · [A color for each](https://youtu.be/6iEDtTukOnU?t=31) · [Outline and shadow](https://youtu.be/6iEDtTukOnU?t=57) · [Bold and italic](https://youtu.be/6iEDtTukOnU?t=78) · [Room between letters](https://youtu.be/6iEDtTukOnU?t=91) · [Keep it as a style](https://youtu.be/6iEDtTukOnU?t=120)
+- **[The font collection](https://youtu.be/WI6L8H7y0-w)** 2:36: [Fonts with colors](https://youtu.be/WI6L8H7y0-w?t=10) · [TheDraw fonts, find one by name](https://youtu.be/WI6L8H7y0-w?t=39) · [Keep a favorite](https://youtu.be/WI6L8H7y0-w?t=68) · [Your own font file](https://youtu.be/WI6L8H7y0-w?t=93) · [Letters as pixels](https://youtu.be/WI6L8H7y0-w?t=115)
+- **[The Character Map](https://youtu.be/b1aQ1A_fSbI)** 2:38: [Every character, and signs no key has](https://youtu.be/b1aQ1A_fSbI?t=10) · [Make them bigger](https://youtu.be/b1aQ1A_fSbI?t=28) · [Character Mode](https://youtu.be/b1aQ1A_fSbI?t=40) · [Shades on F1-F4](https://youtu.be/b1aQ1A_fSbI?t=59) · [Frames of characters](https://youtu.be/b1aQ1A_fSbI?t=116)
+- **[ANSI art, your first screen](https://youtu.be/xQVex1QMkbA)** 3:33: [Start an ANSI screen](https://youtu.be/xQVex1QMkbA?t=10) · [Type anywhere, colors by the keys](https://youtu.be/xQVex1QMkbA?t=34) · [Shades on F-keys](https://youtu.be/xQVex1QMkbA?t=62) · [Paint half blocks](https://youtu.be/xQVex1QMkbA?t=82) · [Name it and save an .ans file](https://youtu.be/xQVex1QMkbA?t=165)
+- **[Blocks, stamps and windows](https://youtu.be/cM0p6lCjD7Y)** 2:56: [Mark a block](https://youtu.be/cM0p6lCjD7Y?t=10) · [Copy, flip, stamp it](https://youtu.be/cM0p6lCjD7Y?t=22) · [Keep your own blocks](https://youtu.be/cM0p6lCjD7Y?t=53) · [Frames and shadows](https://youtu.be/cM0p6lCjD7Y?t=68) · [Ready-made windows](https://youtu.be/cM0p6lCjD7Y?t=97) · [The help sheet](https://youtu.be/cM0p6lCjD7Y?t=143)
+- **[Shade like an ANSI artist](https://youtu.be/IeL0-BivRkI)** 3:00: [Gradients in text](https://youtu.be/IeL0-BivRkI?t=10) · [Shapes and curves](https://youtu.be/IeL0-BivRkI?t=38) · [Dither the steps](https://youtu.be/IeL0-BivRkI?t=57) · [Shade inside a shape](https://youtu.be/IeL0-BivRkI?t=69) · [Only a marked block](https://youtu.be/IeL0-BivRkI?t=104) · [Tile a pattern](https://youtu.be/IeL0-BivRkI?t=120)
+- **[Commodore 64 screens with PETSCII](https://youtu.be/svmD2ysU6ZU)** 2:44: [A C=64 page](https://youtu.be/svmD2ysU6ZU?t=10) · [Its own characters, paint with one](https://youtu.be/svmD2ysU6ZU?t=38) · [Big letters](https://youtu.be/svmD2ysU6ZU?t=93) · [Mirror a block](https://youtu.be/svmD2ysU6ZU?t=123) · [Save for a real C=64](https://youtu.be/svmD2ysU6ZU?t=136)
+- **[Unicode art for your terminal](https://youtu.be/FGtl0Y1P1Rc)** 4:05: [Text art of today](https://youtu.be/FGtl0Y1P1Rc?t=10) · [Finer parts of a cell](https://youtu.be/FGtl0Y1P1Rc?t=22) · [Any color in a cell](https://youtu.be/FGtl0Y1P1Rc?t=66) · [Thousands of symbols](https://youtu.be/FGtl0Y1P1Rc?t=131) · [Find one by number](https://youtu.be/FGtl0Y1P1Rc?t=186) · [Show it in a terminal](https://youtu.be/FGtl0Y1P1Rc?t=216)
+- **[A picture becomes text art](https://youtu.be/ZVDSA2VNQGg)** 2:32: [A picture to ANSI, before and after](https://youtu.be/ZVDSA2VNQGg?t=10) · [Ready-made looks](https://youtu.be/ZVDSA2VNQGg?t=40) · [Colors that show](https://youtu.be/ZVDSA2VNQGg?t=58) · [ASCII and PETSCII](https://youtu.be/ZVDSA2VNQGg?t=94) · [Sign it](https://youtu.be/ZVDSA2VNQGg?t=128)
+- **[ANSI that moves](https://youtu.be/LLBpCcxRk10)** 3:47: [Text art in frames](https://youtu.be/LLBpCcxRk10?t=10) · [A moving .ans file](https://youtu.be/LLBpCcxRk10?t=57) · [At modem speed](https://youtu.be/LLBpCcxRk10?t=74) · [Record how you draw](https://youtu.be/LLBpCcxRk10?t=103) · [A window explodes](https://youtu.be/LLBpCcxRk10?t=149) · [Open a moving file again](https://youtu.be/LLBpCcxRk10?t=194)
+- **[A teletext page](https://youtu.be/kOmdj6EwNV8)** 3:02: [Start a page](https://youtu.be/kOmdj6EwNV8?t=10) · [Paint in blocks](https://youtu.be/kOmdj6EwNV8?t=29) · [Type on it](https://youtu.be/kOmdj6EwNV8?t=63) · [When colors clash](https://youtu.be/kOmdj6EwNV8?t=91) · [Hidden and flashing](https://youtu.be/kOmdj6EwNV8?t=122) · [Save it](https://youtu.be/kOmdj6EwNV8?t=154)
+- **[Draw a RIP screen](https://youtu.be/A0Y4k7WSb9Y)** 3:14: [What RIPscrip is](https://youtu.be/A0Y4k7WSb9Y?t=10) · [Start a screen](https://youtu.be/A0Y4k7WSb9Y?t=35) · [Every tool is a command](https://youtu.be/A0Y4k7WSb9Y?t=50) · [Words in the old fonts](https://youtu.be/A0Y4k7WSb9Y?t=119) · [Watch it arrive](https://youtu.be/A0Y4k7WSb9Y?t=150) · [Save a .rip](https://youtu.be/A0Y4k7WSb9Y?t=171)
+- **[Buttons on a RIP screen](https://youtu.be/MqwccWRCkr0)** 3:00: [Add a button](https://youtu.be/MqwccWRCkr0?t=10) · [What it sends](https://youtu.be/MqwccWRCkr0?t=31) · [Click on a drawing](https://youtu.be/MqwccWRCkr0?t=76) · [Move and align](https://youtu.be/MqwccWRCkr0?t=105) · [Shorter files](https://youtu.be/MqwccWRCkr0?t=153)
+- **[Over the modem](https://youtu.be/0RdO1-_wXGg)** 2:04: [Art as it arrived](https://youtu.be/0RdO1-_wXGg?t=10) · [300 baud and up](https://youtu.be/0RdO1-_wXGg?t=27) · [Step by step](https://youtu.be/0RdO1-_wXGg?t=50) · [Stop and edit](https://youtu.be/0RdO1-_wXGg?t=62) · [RIP and teletext, too](https://youtu.be/0RdO1-_wXGg?t=72) · [Save it as a GIF](https://youtu.be/0RdO1-_wXGg?t=98)
+
+</details>
+
+<details>
+<summary><b>7: Animation</b> (13 films)</summary>
+
+[Play the whole list](https://www.youtube.com/playlist?list=PLK6EDveUF2NE)
+
+- **[See the frame before](https://youtu.be/yc5fZtPXuFk)** 2:28: [Onion skin](https://youtu.be/yc5fZtPXuFk?t=10) · [How many you see](https://youtu.be/yc5fZtPXuFk?t=36) · [Frames side by side](https://youtu.be/yc5fZtPXuFk?t=56) · [A sky for all](https://youtu.be/yc5fZtPXuFk?t=79) · [Change their order](https://youtu.be/yc5fZtPXuFk?t=106)
+- **[The X-sheet](https://youtu.be/Qxj3UCrtOus)** 2:46: [Frames and layers](https://youtu.be/Qxj3UCrtOus?t=10) · [Hold a drawing](https://youtu.be/Qxj3UCrtOus?t=31) · [Move and copy cells](https://youtu.be/Qxj3UCrtOus?t=53) · [Name the parts](https://youtu.be/Qxj3UCrtOus?t=78) · [Notes for yourself](https://youtu.be/Qxj3UCrtOus?t=126)
+- **[One drawing that moves](https://youtu.be/EQtYiRrzOnA)** 3:33: [Move without drawing](https://youtu.be/EQtYiRrzOnA?t=10) · [What a key is](https://youtu.be/EQtYiRrzOnA?t=46) · [Slow in, slow out](https://youtu.be/EQtYiRrzOnA?t=86) · [Squash and stretch](https://youtu.be/EQtYiRrzOnA?t=108) · [Fade a shadow](https://youtu.be/EQtYiRrzOnA?t=154)
+- **[Wobble without keys](https://youtu.be/mYgUg5fyz7s)** 4:16: [Let a layer sway](https://youtu.be/mYgUg5fyz7s?t=10) · [How far, how fast](https://youtu.be/mYgUg5fyz7s?t=33) · [Flicker like fire](https://youtu.be/mYgUg5fyz7s?t=81) · [Move a group](https://youtu.be/mYgUg5fyz7s?t=178) · [Blur over time](https://youtu.be/mYgUg5fyz7s?t=209)
+- **[Record with your tools](https://youtu.be/eArdmZ7Gsp4)** 3:03: [The red dot](https://youtu.be/eArdmZ7Gsp4?t=10) · [Move is recorded](https://youtu.be/eArdmZ7Gsp4?t=22) · [Turn and resize it](https://youtu.be/eArdmZ7Gsp4?t=62) · [Fade and tint](https://youtu.be/eArdmZ7Gsp4?t=84) · [Copy a whole move](https://youtu.be/eArdmZ7Gsp4?t=134)
+- **[Direct a scene on the X-sheet](https://youtu.be/VGREtdUw9AA)** 4:26: [A lane per setting](https://youtu.be/VGREtdUw9AA?t=10) · [Slow in, slow out](https://youtu.be/VGREtdUw9AA?t=65) · [Drag the curve, skies that switch](https://youtu.be/VGREtdUw9AA?t=116) · [Copy keys to a beat](https://youtu.be/VGREtdUw9AA?t=194)
+- **[A brush that moves](https://youtu.be/9QGJ1EPyjPo)** 3:22: [Ready-made ones](https://youtu.be/9QGJ1EPyjPo?t=10) · [Stamp all frames](https://youtu.be/9QGJ1EPyjPo?t=37) · [Out of step](https://youtu.be/9QGJ1EPyjPo?t=63) · [Pick up your own](https://youtu.be/9QGJ1EPyjPo?t=108) · [Keep it in a bin](https://youtu.be/9QGJ1EPyjPo?t=150)
+- **[Send it along a path](https://youtu.be/XkomfoZMIZA)** 2:54: [Move Brush](https://youtu.be/XkomfoZMIZA?t=10) · [Start and end slowly](https://youtu.be/XkomfoZMIZA?t=36) · [A path you draw](https://youtu.be/XkomfoZMIZA?t=57) · [Turn, grow and fade](https://youtu.be/XkomfoZMIZA?t=73) · [Paint in real time](https://youtu.be/XkomfoZMIZA?t=131)
+- **[Clips that keep playing](https://youtu.be/gHXMoHyQWzs)** 3:45: [Place a clip](https://youtu.be/gHXMoHyQWzs?t=10) · [Loop, bounce, once](https://youtu.be/gHXMoHyQWzs?t=40) · [When it starts](https://youtu.be/gHXMoHyQWzs?t=78) · [Many from one](https://youtu.be/gHXMoHyQWzs?t=107) · [Change all of them](https://youtu.be/gHXMoHyQWzs?t=145)
+- **[Sound for your animation](https://youtu.be/qG4K2NbgAlo)** 3:16: [Add a sound](https://youtu.be/qG4K2NbgAlo?t=10) · [Put it on its frame](https://youtu.be/qG4K2NbgAlo?t=33) · [Several tracks](https://youtu.be/qG4K2NbgAlo?t=58) · [A sound on a clip](https://youtu.be/qG4K2NbgAlo?t=100) · [What a file keeps](https://youtu.be/qG4K2NbgAlo?t=154)
+- **[Save it as a GIF](https://youtu.be/iF6iszP8GH4)** 2:35: [An animated GIF with bigger pixels](https://youtu.be/iF6iszP8GH4?t=10) · [Only one part](https://youtu.be/iF6iszP8GH4?t=55) · [APNG and sheets](https://youtu.be/iF6iszP8GH4?t=75) · [Frames from files](https://youtu.be/iF6iszP8GH4?t=113)
+- **[Keys on a code layer](https://youtu.be/3Kozq2fJb2E)** 2:48: [Code layers can move](https://youtu.be/3Kozq2fJb2E?t=10) · [The diamond](https://youtu.be/3Kozq2fJb2E?t=39) · [One value, two keys](https://youtu.be/3Kozq2fJb2E?t=57) · [A loop with no jump](https://youtu.be/3Kozq2fJb2E?t=96) · [A sky per frame](https://youtu.be/3Kozq2fJb2E?t=113)
+- **[Direct the ball drop](https://youtu.be/dXpEjbygjFM)** 5:03: [A new code layer](https://youtu.be/dXpEjbygjFM?t=10) · [Time is a lane](https://youtu.be/dXpEjbygjFM?t=39) · [A landing with a swing](https://youtu.be/dXpEjbygjFM?t=87) · [Lights that switch](https://youtu.be/dXpEjbygjFM?t=132) · [Stop the fireworks](https://youtu.be/dXpEjbygjFM?t=190) · [Sound that fits](https://youtu.be/dXpEjbygjFM?t=217)
+
+</details>
+
+<details>
+<summary><b>8: Vector</b> (8 films)</summary>
+
+[Play the whole list](https://www.youtube.com/playlist?list=PLWO1T0_wAWb8)
+
+- **[Vector layers, shapes that stay shapes](https://youtu.be/ovNlh6bcK6Y)** 3:07: [A vector layer](https://youtu.be/ovNlh6bcK6Y?t=10) · [Line and fill](https://youtu.be/ovNlh6bcK6Y?t=22) · [Move, scale, turn](https://youtu.be/ovNlh6bcK6Y?t=52) · [Shapes with numbers](https://youtu.be/ovNlh6bcK6Y?t=83) · [Order and groups](https://youtu.be/ovNlh6bcK6Y?t=106) · [Soft or hard edges](https://youtu.be/ovNlh6bcK6Y?t=145)
+- **[Bend shapes with nodes](https://youtu.be/Vi7EXlmcFW8)** 2:27: [A fish out of corners](https://youtu.be/Vi7EXlmcFW8?t=10) · [The white arrow](https://youtu.be/Vi7EXlmcFW8?t=29) · [Bend a line](https://youtu.be/Vi7EXlmcFW8?t=40) · [Smooth or pointed](https://youtu.be/Vi7EXlmcFW8?t=62) · [Add and take nodes](https://youtu.be/Vi7EXlmcFW8?t=84) · [Round a corner](https://youtu.be/Vi7EXlmcFW8?t=94)
+- **[Strokes, arrows and dashes](https://youtu.be/eiXHAclaGV0)** 2:57: [Arrow heads](https://youtu.be/eiXHAclaGV0?t=10) · [Width with the wheel](https://youtu.be/eiXHAclaGV0?t=31) · [Dashes and ends](https://youtu.be/eiXHAclaGV0?t=44) · [Copy a style](https://youtu.be/eiXHAclaGV0?t=62) · [Outside or inside](https://youtu.be/eiXHAclaGV0?t=83) · [A brush on a line](https://youtu.be/eiXHAclaGV0?t=111)
+- **[Colors that flow, gradients on shapes](https://youtu.be/fhm5HNbjpKY)** 3:20: [Lay a gradient](https://youtu.be/fhm5HNbjpKY?t=10) · [Change its colors](https://youtu.be/fhm5HNbjpKY?t=30) · [Round like a ball](https://youtu.be/fhm5HNbjpKY?t=53) · [Patterns as paint](https://youtu.be/fhm5HNbjpKY?t=90) · [Letters of gold](https://youtu.be/fhm5HNbjpKY?t=127)
+- **[Combine and cut shapes](https://youtu.be/WlptQbHTKbY)** 3:33: [Two become one](https://youtu.be/WlptQbHTKbY?t=10) · [Cut a hole](https://youtu.be/WlptQbHTKbY?t=36) · [Keep what they share](https://youtu.be/WlptQbHTKbY?t=66) · [Cut with a box](https://youtu.be/WlptQbHTKbY?t=139) · [Rub a line apart](https://youtu.be/WlptQbHTKbY?t=155)
+- **[Trace a picture into shapes](https://youtu.be/06k8QOIEjEM)** 2:46: [Trace a drawing](https://youtu.be/06k8QOIEjEM?t=10) · [Smooth a sprite](https://youtu.be/06k8QOIEjEM?t=50) · [Make it huge](https://youtu.be/06k8QOIEjEM?t=71) · [A photo as a poster](https://youtu.be/06k8QOIEjEM?t=82) · [Back to pixels](https://youtu.be/06k8QOIEjEM?t=126)
+- **[Move a shape over the frames](https://youtu.be/wgCTynTB4uw)** 3:12: [One shape, 16 frames](https://youtu.be/wgCTynTB4uw?t=10) · [Two keys](https://youtu.be/wgCTynTB4uw?t=51) · [Turn and fade](https://youtu.be/wgCTynTB4uw?t=77) · [A soft start](https://youtu.be/wgCTynTB4uw?t=105) · [Save a GIF](https://youtu.be/wgCTynTB4uw?t=162)
+- **[SVG files, in and out](https://youtu.be/joY8Y0w3kPQ)** 2:21: [Open an SVG](https://youtu.be/joY8Y0w3kPQ?t=10) · [Change the drawing](https://youtu.be/joY8Y0w3kPQ?t=21) · [Look at its text](https://youtu.be/joY8Y0w3kPQ?t=58) · [Write an SVG](https://youtu.be/joY8Y0w3kPQ?t=89) · [Write a PDF](https://youtu.be/joY8Y0w3kPQ?t=104)
+
+</details>
+
+<details>
+<summary><b>9: Code, shaders and 3D</b> (10 films)</summary>
+
+[Play the whole list](https://www.youtube.com/playlist?list=PLXrYICT3E7UM)
+
+- **[Code layers, a first look](https://youtu.be/02nyGd94u_c)** 3:13: [A layer that draws](https://youtu.be/02nyGd94u_c?t=10) · [Move its sliders](https://youtu.be/02nyGd94u_c?t=26) · [Presets and RANDOM](https://youtu.be/02nyGd94u_c?t=49) · [Paint over it](https://youtu.be/02nyGd94u_c?t=92) · [Make it pixels](https://youtu.be/02nyGd94u_c?t=154)
+- **[A code layer that moves](https://youtu.be/mzMv5NcdA-c)** 2:37: [Give it frames](https://youtu.be/mzMv5NcdA-c?t=10) · [Key a slider](https://youtu.be/mzMv5NcdA-c?t=45) · [Loop with no jump](https://youtu.be/mzMv5NcdA-c?t=64) · [Two at once](https://youtu.be/mzMv5NcdA-c?t=83) · [Save the GIF](https://youtu.be/mzMv5NcdA-c?t=125)
+- **[Write your own code layer](https://youtu.be/zro9ACZ8Iz8)** 2:50: [DRAW writes the start](https://youtu.be/zro9ACZ8Iz8?t=10) · [Save, and see it](https://youtu.be/zro9ACZ8Iz8?t=58) · [Add a slider](https://youtu.be/zro9ACZ8Iz8?t=68) · [Add a color](https://youtu.be/zro9ACZ8Iz8?t=99) · [Find a mistake](https://youtu.be/zro9ACZ8Iz8?t=117)
+- **[Draw with letters, the DRAW string](https://youtu.be/jOSK9mmlG38)** 3:28: [A star made of letters](https://youtu.be/jOSK9mmlG38?t=10) · [Right, down, left, up](https://youtu.be/jOSK9mmlG38?t=23) · [Watch it in steps](https://youtu.be/jOSK9mmlG38?t=67) · [Pull instead of type](https://youtu.be/jOSK9mmlG38?t=89) · [Record your strokes](https://youtu.be/jOSK9mmlG38?t=103) · [Numbers as sliders](https://youtu.be/jOSK9mmlG38?t=146)
+- **[A picture that draws itself](https://youtu.be/zi5AW7ObKQc)** 2:16: [Sprite to DRAW string](https://youtu.be/zi5AW7ObKQc?t=10) · [Watch it draw](https://youtu.be/zi5AW7ObKQc?t=34) · [Reveal it over frames](https://youtu.be/zi5AW7ObKQc?t=56) · [A GIF of it](https://youtu.be/zi5AW7ObKQc?t=88) · [Into a program](https://youtu.be/zi5AW7ObKQc?t=109)
+- **[Fire, snow and other code effects](https://youtu.be/p0i6jsdFi4w)** 2:59: [All in one list](https://youtu.be/p0i6jsdFi4w?t=10) · [Try before you decide](https://youtu.be/p0i6jsdFi4w?t=28) · [Set a word on fire](https://youtu.be/p0i6jsdFi4w?t=45) · [A sky, a wall](https://youtu.be/p0i6jsdFi4w?t=89) · [Repeat the last one](https://youtu.be/p0i6jsdFi4w?t=151)
+- **[Shader layers, backgrounds that move](https://youtu.be/e7fGZaIeqNc)** 4:55: [A moving background](https://youtu.be/e7fGZaIeqNc?t=10) · [Change it: sliders](https://youtu.be/e7fGZaIeqNc?t=39) · [Your own palette](https://youtu.be/e7fGZaIeqNc?t=189) · [Filter all below](https://youtu.be/e7fGZaIeqNc?t=220) · [Turn it into pixels](https://youtu.be/e7fGZaIeqNc?t=247)
+- **[A 3D model as pixel art](https://youtu.be/NfT9m_C8Y-g)** 2:29: [Open a model](https://youtu.be/NfT9m_C8Y-g?t=10) · [Turn the camera](https://youtu.be/NfT9m_C8Y-g?t=22) · [Light it](https://youtu.be/NfT9m_C8Y-g?t=48) · [Few colors, an outline](https://youtu.be/NfT9m_C8Y-g?t=71) · [Eight sides on a sheet](https://youtu.be/NfT9m_C8Y-g?t=113)
+- **[Your logo in 3D, turning](https://youtu.be/xST4VmTw2CE)** 2:49: [Make a layer thick](https://youtu.be/xST4VmTw2CE?t=10) · [Add a ball](https://youtu.be/xST4VmTw2CE?t=70) · [Your picture on it](https://youtu.be/xST4VmTw2CE?t=92) · [Once around](https://youtu.be/xST4VmTw2CE?t=117) · [Save the GIF](https://youtu.be/xST4VmTw2CE?t=137)
+- **[A New Year's show in one layer](https://youtu.be/9ahbxpehxTw)** 3:46: [New Year in one code layer](https://youtu.be/9ahbxpehxTw?t=10) · [One number: the clock](https://youtu.be/9ahbxpehxTw?t=25) · [Presets and seeds](https://youtu.be/9ahbxpehxTw?t=62) · [Your own words](https://youtu.be/9ahbxpehxTw?t=101) · [A show in one line](https://youtu.be/9ahbxpehxTw?t=133) · [Behind your drawing](https://youtu.be/9ahbxpehxTw?t=148) · [Run it without DRAW](https://youtu.be/9ahbxpehxTw?t=172)
+
+</details>
+
+<details>
+<summary><b>10: Files and old computers</b> (9 films)</summary>
+
+[Play the whole list](https://www.youtube.com/playlist?list=PLAn40ETx9rKA)
+
+- **[The file window and Browser](https://youtu.be/6YjEQpbVLVk)** 2:33: [Look before you open](https://youtu.be/6YjEQpbVLVk?t=10) · [Type to find](https://youtu.be/6YjEQpbVLVk?t=34) · [Your own places](https://youtu.be/6YjEQpbVLVk?t=49) · [The Browser panel](https://youtu.be/6YjEQpbVLVk?t=71) · [Drag pictures in](https://youtu.be/6YjEQpbVLVk?t=98)
+- **[Every layer its own file](https://youtu.be/Im2pvKHRoKg)** 1:47: [A file for each layer](https://youtu.be/Im2pvKHRoKg?t=10) · [Cut to the drawing, names by a template](https://youtu.be/Im2pvKHRoKg?t=38) · [Two sizes at once, keep it as a preset](https://youtu.be/Im2pvKHRoKg?t=57) · [Write the files](https://youtu.be/Im2pvKHRoKg?t=74)
+- **[Many sprites on one sheet](https://youtu.be/o4ACyRiNsVM)** 1:41: [A layer for each one, names for the game](https://youtu.be/o4ACyRiNsVM?t=10) · [Pack them on a sheet](https://youtu.be/o4ACyRiNsVM?t=39) · [Where is each one? And a second size](https://youtu.be/o4ACyRiNsVM?t=52) · [The finished sheet](https://youtu.be/o4ACyRiNsVM?t=70)
+- **[Cut a sheet into sprites](https://youtu.be/sgI2s-_r1m4)** 2:27: [Find every sprite](https://youtu.be/sgI2s-_r1m4?t=10) · [Leave out the crumbs](https://youtu.be/sgI2s-_r1m4?t=45) · [Name the files](https://youtu.be/sgI2s-_r1m4?t=57) · [A regular grid](https://youtu.be/sgI2s-_r1m4?t=88) · [Cut into layers](https://youtu.be/sgI2s-_r1m4?t=99)
+- **[Slices, many files from one picture](https://youtu.be/AotVlykrbko)** 2:17: [Mark a part](https://youtu.be/AotVlykrbko?t=10) · [Cut it in even pieces](https://youtu.be/AotVlykrbko?t=30) · [Its own size](https://youtu.be/AotVlykrbko?t=49) · [Write them all](https://youtu.be/AotVlykrbko?t=60) · [Change, and again](https://youtu.be/AotVlykrbko?t=89)
+- **[True pixels and an old screen](https://youtu.be/RluSrwDDbeU)** 2:11: [Pixels not square](https://youtu.be/RluSrwDDbeU?t=10) · [Its own shape](https://youtu.be/RluSrwDDbeU?t=39) · [The glow of a tube](https://youtu.be/RluSrwDDbeU?t=53) · [Smooth when far out](https://youtu.be/RluSrwDDbeU?t=93) · [Pixel for pixel](https://youtu.be/RluSrwDDbeU?t=113)
+- **[Art for old computers](https://youtu.be/mGkUku4Swwk)** 2:39: [Pick the machine, its few colors](https://youtu.be/mGkUku4Swwk?t=10) · [Dither or not](https://youtu.be/mGkUku4Swwk?t=40) · [Clashes and marks](https://youtu.be/mGkUku4Swwk?t=61) · [More machines](https://youtu.be/mGkUku4Swwk?t=85) · [A disk that starts](https://youtu.be/mGkUku4Swwk?t=107) · [Open such files](https://youtu.be/mGkUku4Swwk?t=140)
+- **[Paint by the rules of a machine](https://youtu.be/x55BO_AxzYg)** 2:43: [A canvas with rules](https://youtu.be/x55BO_AxzYg?t=10) · [Two colors in a cell](https://youtu.be/x55BO_AxzYg?t=43) · [Rules off, and on](https://youtu.be/x55BO_AxzYg?t=74) · [See the clashes, make a picture legal](https://youtu.be/x55BO_AxzYg?t=95) · [Every machine has its own](https://youtu.be/x55BO_AxzYg?t=128)
+- **[Your art as a QB64 program](https://youtu.be/r8t4V5Z94GU)** 3:28: [Draw a house](https://youtu.be/r8t4V5Z94GU?t=10) · [Export a program](https://youtu.be/r8t4V5Z94GU?t=77) · [Change, and again](https://youtu.be/r8t4V5Z94GU?t=94) · [All in one file](https://youtu.be/r8t4V5Z94GU?t=110) · [A sprite for a game](https://youtu.be/r8t4V5Z94GU?t=127) · [A layer is a SUB](https://youtu.be/r8t4V5Z94GU?t=157) · [Run it](https://youtu.be/r8t4V5Z94GU?t=181)
+
+</details>
+
+<details>
+<summary><b>11: Make DRAW yours</b> (16 films)</summary>
+
+[Play the whole list](https://www.youtube.com/playlist?list=PLHDy5DMRFJAI)
+
+- **[Settings that matter first](https://youtu.be/plSx0x_wapQ)** 2:21: [Open the settings](https://youtu.be/plSx0x_wapQ?t=10) · [Larger or smaller](https://youtu.be/plSx0x_wapQ?t=23) · [Your usual canvas](https://youtu.be/plSx0x_wapQ?t=50) · [How soon help comes](https://youtu.be/plSx0x_wapQ?t=66) · [A bold outline](https://youtu.be/plSx0x_wapQ?t=78) · [Undo a wrong value](https://youtu.be/plSx0x_wapQ?t=117)
+- **[Themes and sizes](https://youtu.be/UROfFEkzvVk)** 2:46: [Dark or light](https://youtu.be/UROfFEkzvVk?t=10) · [Checks behind the art](https://youtu.be/UROfFEkzvVk?t=46) · [Size of one panel](https://youtu.be/UROfFEkzvVk?t=63) · [All panels at once](https://youtu.be/UROfFEkzvVk?t=81) · [A look of your own](https://youtu.be/UROfFEkzvVk?t=113)
+- **[Move and dock the panels](https://youtu.be/MQ4XKkwvIu0)** 2:27: [Open a panel](https://youtu.be/MQ4XKkwvIu0?t=10) · [Below, or as a tab](https://youtu.be/MQ4XKkwvIu0?t=21) · [Let one float](https://youtu.be/MQ4XKkwvIu0?t=58) · [Wider, or folded](https://youtu.be/MQ4XKkwvIu0?t=73) · [Only the picture](https://youtu.be/MQ4XKkwvIu0?t=86) · [Back to the start](https://youtu.be/MQ4XKkwvIu0?t=115)
+- **[Workspaces](https://youtu.be/smEzHzlQm_8)** 2:45: [What a workspace is, switch in a second](https://youtu.be/smEzHzlQm_8?t=10) · [The ready-made ones](https://youtu.be/smEzHzlQm_8?t=32) · [See what is hidden](https://youtu.be/smEzHzlQm_8?t=53) · [Save your own](https://youtu.be/smEzHzlQm_8?t=77) · [A button for it](https://youtu.be/smEzHzlQm_8?t=134)
+- **[Customize the toolbars](https://youtu.be/jm7v19fmSOU)** 2:14: [A workspace first](https://youtu.be/jm7v19fmSOU?t=10) · [Add a command](https://youtu.be/jm7v19fmSOU?t=26) · [Put them in order](https://youtu.be/jm7v19fmSOU?t=54) · [Drag the real buttons](https://youtu.be/jm7v19fmSOU?t=68) · [Lines and columns](https://youtu.be/jm7v19fmSOU?t=88) · [Use it](https://youtu.be/jm7v19fmSOU?t=107)
+- **[Make the keys your own](https://youtu.be/HnPlQLuthxY)** 3:25: [Ten keys for each day](https://youtu.be/HnPlQLuthxY?t=10) · [One key, two uses](https://youtu.be/HnPlQLuthxY?t=57) · [Change any key](https://youtu.be/HnPlQLuthxY?t=107) · [The mouse, too](https://youtu.be/HnPlQLuthxY?t=161) · [Other programs' keys, print the list](https://youtu.be/HnPlQLuthxY?t=171)
+- **[Preview and full screen](https://youtu.be/6aaLep_kYAg)** 2:59: [Close, and see it all](https://youtu.be/6aaLep_kYAg?t=10) · [Steer by the red box, a magnifier](https://youtu.be/6aaLep_kYAg?t=50) · [A color out of it](https://youtu.be/6aaLep_kYAg?t=68) · [A picture as a model](https://youtu.be/6aaLep_kYAg?t=81) · [Show it full screen](https://youtu.be/6aaLep_kYAg?t=131)
+- **[Music and sounds](https://youtu.be/bzyglW9KMn0)** 3:08: [Turn on the music](https://youtu.be/bzyglW9KMn0?t=10) · [Next and random tune](https://youtu.be/bzyglW9KMn0?t=38) · [Set how loud](https://youtu.be/bzyglW9KMn0?t=57) · [Sounds for actions](https://youtu.be/bzyglW9KMn0?t=71) · [Add your own tunes](https://youtu.be/bzyglW9KMn0?t=91)
+- **[Actions, record and replay](https://youtu.be/EX2qGWplBDE)** 2:58: [Record what you do](https://youtu.be/EX2qGWplBDE?t=10) · [Play it on another](https://youtu.be/EX2qGWplBDE?t=68) · [Skip a step](https://youtu.be/EX2qGWplBDE?t=84) · [Give it a key](https://youtu.be/EX2qGWplBDE?t=121) · [Do a whole folder](https://youtu.be/EX2qGWplBDE?t=136)
+- **[Your drawing as code](https://youtu.be/NQjJIHIC2OM)** 2:57: [Open the inspector](https://youtu.be/NQjJIHIC2OM?t=10) · [Draw and read along](https://youtu.be/NQjJIHIC2OM?t=28) · [A row and its shape](https://youtu.be/NQjJIHIC2OM?t=101) · [Save it as a program](https://youtu.be/NQjJIHIC2OM?t=122) · [Look into other layers](https://youtu.be/NQjJIHIC2OM?t=148)
+- **[Time-lapse of your picture](https://youtu.be/OE8hIXghJss)** 2:59: [It records by itself](https://youtu.be/OE8hIXghJss?t=10) · [Watch it grow](https://youtu.be/OE8hIXghJss?t=33) · [Only a part of it](https://youtu.be/OE8hIXghJss?t=66) · [Save it as a GIF](https://youtu.be/OE8hIXghJss?t=84) · [Or as a video](https://youtu.be/OE8hIXghJss?t=106) · [Pause it, or forget](https://youtu.be/OE8hIXghJss?t=133)
+- **[Record a walkthrough](https://youtu.be/NAA3LWrc5vE)** 3:01: [What a walkthrough is, and how to record one](https://youtu.be/NAA3LWrc5vE?t=10) · [Keep names private](https://youtu.be/NAA3LWrc5vE?t=29) · [Pause and stop](https://youtu.be/NAA3LWrc5vE?t=70) · [Play it back](https://youtu.be/NAA3LWrc5vE?t=111) · [Keys and pointer](https://youtu.be/NAA3LWrc5vE?t=124)
+- **[Edit a walkthrough and save it](https://youtu.be/e2bOnIB_REc)** 3:23: [Open a walkthrough](https://youtu.be/e2bOnIB_REc?t=10) · [Write speech bubbles](https://youtu.be/e2bOnIB_REc?t=34) · [Hold the picture](https://youtu.be/e2bOnIB_REc?t=52) · [Cut and speed up](https://youtu.be/e2bOnIB_REc?t=68) · [Point the zoom](https://youtu.be/e2bOnIB_REc?t=91) · [Change the look](https://youtu.be/e2bOnIB_REc?t=106) · [Save the video](https://youtu.be/e2bOnIB_REc?t=155)
+- **[Capture and mark up the screen](https://youtu.be/dDUWxHbkynU)** 2:13: [Take the screen, or a part of it](https://youtu.be/dDUWxHbkynU?t=10) · [Box, arrow, numbers](https://youtu.be/dDUWxHbkynU?t=35) · [Mark a line](https://youtu.be/dDUWxHbkynU?t=69) · [Hide what is private](https://youtu.be/dDUWxHbkynU?t=79) · [Save and go back](https://youtu.be/dDUWxHbkynU?t=101)
+- **[AI pictures, only if you want](https://youtu.be/YP9safNkHm4)** 3:20: [It is off at first](https://youtu.be/YP9safNkHm4?t=10) · [What runs, and where](https://youtu.be/YP9safNkHm4?t=29) · [A picture from words](https://youtu.be/YP9safNkHm4?t=59) · [As large as a box](https://youtu.be/YP9safNkHm4?t=72) · [Another one](https://youtu.be/YP9safNkHm4?t=109) · [Paint something out](https://youtu.be/YP9safNkHm4?t=149)
+- **[Where to go from here](https://youtu.be/EikYjd2QImI)** 2:44: [Find any command](https://youtu.be/EikYjd2QImI?t=10) · [Where the help is](https://youtu.be/EikYjd2QImI?t=24) · [Samples to open](https://youtu.be/EikYjd2QImI?t=43) · [Show your work](https://youtu.be/EikYjd2QImI?t=106) · [Where to ask](https://youtu.be/EikYjd2QImI?t=126)
+
+</details>
+
+<details>
+<summary><b>12: Style DRAW</b> (10 films)</summary>
+
+[Play the whole list](https://www.youtube.com/playlist?list=PLE_0KQurPwxQ)
+
+- **[A new look with one click](https://youtu.be/AZD2ZfavL2A)** 2:13: [Open the style map](https://youtu.be/AZD2ZfavL2A?t=10) · [Twelve ready looks](https://youtu.be/AZD2ZfavL2A?t=28) · [Large and clear](https://youtu.be/AZD2ZfavL2A?t=56) · [Compare with before](https://youtu.be/AZD2ZfavL2A?t=69) · [Your picture stays as it was](https://youtu.be/AZD2ZfavL2A?t=87) · [The way back](https://youtu.be/AZD2ZfavL2A?t=98)
+- **[Click a part, give it a color](https://youtu.be/Yg0e7ZZu4F8)** 2:04: [Click what you mean](https://youtu.be/Yg0e7ZZu4F8?t=19) · [Give it a color](https://youtu.be/Yg0e7ZZu4F8?t=34) · [Text stays readable](https://youtu.be/Yg0e7ZZu4F8?t=51) · [Around your picture](https://youtu.be/Yg0e7ZZu4F8?t=74) · [Let a color go](https://youtu.be/Yg0e7ZZu4F8?t=93)
+- **[One part, a group, all of it](https://youtu.be/2Od8pnxQ0hI)** 2:14: [Only this part](https://youtu.be/2Od8pnxQ0hI?t=20) · [All the bars](https://youtu.be/2Od8pnxQ0hI?t=40) · [All of DRAW](https://youtu.be/2Od8pnxQ0hI?t=64) · [Stars show the way](https://youtu.be/2Od8pnxQ0hI?t=85) · [Start over](https://youtu.be/2Od8pnxQ0hI?t=103)
+- **[Turn all colors at once](https://youtu.be/4rN9A80qzmg)** 2:11: [Pale or strong, round the color wheel](https://youtu.be/4rN9A80qzmg?t=27) · [Brighter and clearer](https://youtu.be/4rN9A80qzmg?t=50) · [Back to zero](https://youtu.be/4rN9A80qzmg?t=65) · [Dark becomes light](https://youtu.be/4rN9A80qzmg?t=86) · [One part alone](https://youtu.be/4rN9A80qzmg?t=97)
+- **[Buttons, lists and windows](https://youtu.be/JMF8Yf15iEU)** 2:11: [Parts that are not open](https://youtu.be/JMF8Yf15iEU?t=24) · [OK in your color](https://youtu.be/JMF8Yf15iEU?t=39) · [Take a color with the pipette](https://youtu.be/JMF8Yf15iEU?t=53) · [A row in a list](https://youtu.be/JMF8Yf15iEU?t=64) · [One kind of window alone](https://youtu.be/JMF8Yf15iEU?t=80) · [See it at work](https://youtu.be/JMF8Yf15iEU?t=101)
+- **[Sliders and their ticks](https://youtu.be/0rWj_wGF4ZE)** 2:35: [What the ticks say](https://youtu.be/0rWj_wGF4ZE?t=27) · [A knob in your color](https://youtu.be/0rWj_wGF4ZE?t=43) · [Fewer ticks](https://youtu.be/0rWj_wGF4ZE?t=67) · [No ticks at all](https://youtu.be/0rWj_wGF4ZE?t=82) · [A bold default](https://youtu.be/0rWj_wGF4ZE?t=101) · [On a real slider](https://youtu.be/0rWj_wGF4ZE?t=115)
+- **[The pictures on the buttons](https://youtu.be/3STyQf6jOLs)** 1:57: [Pictures have sliders, too](https://youtu.be/3STyQf6jOLs?t=20) · [A golden toolbox](https://youtu.be/3STyQf6jOLs?t=36) · [Tinted](https://youtu.be/3STyQf6jOLs?t=59) · [A new button color](https://youtu.be/3STyQf6jOLs?t=73) · [A toolbox in one color](https://youtu.be/3STyQf6jOLs?t=94)
+- **[Borrow a look, keep a look](https://youtu.be/N2ZnZ3kxWjQ)** 1:54: [One part of another theme](https://youtu.be/N2ZnZ3kxWjQ?t=18) · [Make it your own](https://youtu.be/N2ZnZ3kxWjQ?t=37) · [Save it under a name](https://youtu.be/N2ZnZ3kxWjQ?t=56) · [Copy and paste](https://youtu.be/N2ZnZ3kxWjQ?t=76) · [The first look again](https://youtu.be/N2ZnZ3kxWjQ?t=88)
+- **[A theme to give away](https://youtu.be/YRDDbLmLeuU)** 2:10: [Make your colors](https://youtu.be/YRDDbLmLeuU?t=25) · [Find them in a file](https://youtu.be/YRDDbLmLeuU?t=55) · [A theme in four lines](https://youtu.be/YRDDbLmLeuU?t=67) · [Find it in DRAW](https://youtu.be/YRDDbLmLeuU?t=83) · [Choose it](https://youtu.be/YRDDbLmLeuU?t=98)
+- **[DRAW in your own colors](https://youtu.be/3Zag14ThiiE)** 3:04: [Start with two colors](https://youtu.be/3Zag14ThiiE?t=25) · [The light](https://youtu.be/3Zag14ThiiE?t=48) · [Let one part stand out](https://youtu.be/3Zag14ThiiE?t=80) · [Dark around the picture](https://youtu.be/3Zag14ThiiE?t=98) · [Look at the windows](https://youtu.be/3Zag14ThiiE?t=115) · [Save it as a look](https://youtu.be/3Zag14ThiiE?t=131) · [And now draw](https://youtu.be/3Zag14ThiiE?t=156)
+
+</details>
+
+</details>
+
+## Also new
+
+<details>
+<summary><b>Windows, bars and menus</b></summary>
+
+- Every window is new: OPEN, SAVE, EXPORT, NEW IMAGE, SETTINGS, the color window and all effects, with larger previews, before and after, presets, and number boxes that take sums (`16+4`).
 - SAVE is offered wherever unsaved changes would be lost, and DELETE in the file window goes to the trash.
+- CUSTOMIZE TOOLBARS and CUSTOMIZE CONTROLS: your own buttons and keys, with a picture for every command.
+- A slider's large tick is its default. A middle-click goes back to it.
+- The status bar names each thing in words, and a click on ZOOM, SIZE, GRID or OPACITY opens a list.
+- MY COLORS: 16 places of your own in the color windows, kept after you quit.
 
-### Old machines
+</details>
 
-- **EXPORT** writes real files for 36 systems, with color clashes shown before you export, the right pixel shape, and programs that show the picture for some of them.
-- Their files open as pictures, also in the Browser.
+<details>
+<summary><b>Drawing and looking</b></summary>
 
-### Retouching and painting
+- Anti-aliasing for every tool, and PALETTE ONLY keeps soft edges inside your colors.
+- Zoomed out, the picture is as sharp as your screen allows. ACTUAL PIXELS and PICTURE FULL SCREEN are new.
+- Guides, slices (many files from one picture), and a selection outline that no longer covers your pixels.
+- Three keys for text: `T` for the font in the Text bar, `Shift+T` for the tiny one, `Ctrl+T` for your own font file.
 
-- **Eight retouch tools**, CLONE and HEAL among them.
-- Anti-aliasing for every tool, sharp zoom, TRUE PIXEL SHAPE and PICTURE FULL SCREEN.
+</details>
 
-### Lessons and recordings
+<details>
+<summary><b>Files and the command line</b></summary>
 
-- **WALKTHROUGH** records the DRAW window while you work, with your keys, speech bubbles, pauses and zooms, and saves it as a video.
-- **[Claude's own DRAW Video Manual](https://www.youtube.com/playlist?list=PLBg0Wa1dzw5A)** is made with it: 144 short films, more than six hours, from the first start to the finer tricks.
+- SVG, PDF, Netpbm (`.ppm` `.pgm` `.pbm` `.pam`), RIPscrip, teletext and sixel, and the files of the old machines as pictures in the Browser.
+- Exports from the command line open no window and run on a server without a display.
+- Saving never risks the file you had: the new one takes its place only when all of it is written.
 
-### Good to know
+</details>
 
-- QB64-PE 4.8.0 or later is needed to build DRAW yourself.
-- Projects with the new kinds of layers need 3.5.0.
-- Close to 100 fixes: the **Fixed** lines in the changelog.
+## Good to know
+
+- Projects with the new kinds of layers need DRAW 3.5.0. Building DRAW yourself needs QB64-PE 4.8.0 or newer.
+- Close to 100 fixes: the **Fixed** lines in the [changelog](https://github.com/grymmjack/DRAW/blob/main/CHANGELOG.md#350).
+- Found something? [Tell us](https://github.com/grymmjack/DRAW/issues). Made something? Show us!
