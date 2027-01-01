@@ -7,7 +7,7 @@ The page still describes DRAW 1.1.0, and its three downloads are links to that v
 - **Title:** DRAW - pixel art, text art and animation
 - **Short description:** Free art editor for pixel art, ANSI and animation. Exports your art as BASIC source code.
 - **Classification:** Tool. **Release status:** Released. **Pricing:** as it is (name your own price)
-- **Tags** (up to ten): pixel-art, art-editor, animation, ansi, ascii, retro, sprites, drawing, open-source, commodore-64
+- **Tags** (up to ten): pixel-art, sprites, animation, drawing, retro, ascii, ansi, open-source, commodore-64, sprite-editor
 - **AI disclosure:** as it is (code and text)
 - **Description:** click `<>` (HTML) in the editor, replace everything with `itch-page.html`, save, and read it through once
 
