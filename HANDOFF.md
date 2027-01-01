@@ -22,6 +22,13 @@
 **Next:** v3.5 together: merge, `APP_VERSION$` 3.5.0, CHANGELOG "Unreleased" -> 3.5.0, release notes, tag
 **Briefing:** docs/briefings/2027-01-01-slider-ticks.html (https://claude.ai/artifact/A3z3LnsEvw8zeuszPSaJt8)
 
+## 2027-01-01 — DRAW 3.5.0
+**Status:** ✅ Released for Linux, macOS and Windows
+**What changed:** see the release page, https://github.com/grymmjack/DRAW/releases/tag/v3.5.0 (made from `PLANS/RELEASE-3.5.0-NOTES.md`, pictures in `docs/releases/3.5.0/`). README, manual, PDF, wiki, shortcuts card and cheatsheet are up to date. The ten films about styling DRAW are on YouTube. QB64_GJ_LIB's `vector-layers` is merged into its main.
+**Verified:** full suite 1150 of 1151, none new; the builds of all three systems; the Linux download says 3.5.0. The Windows and macOS downloads were not started by hand.
+**Decisions for you:** when to post the announcements in `PLANS/ANNOUNCE-3.5.0/`.
+**Next:** film chapter 13, Make your own theme, then 14, UX for your own programs (`PLANS/TUTORIAL/OUTLINE.md`).
+
 ## 2026-12-31 (evening) - the STYLE MAP
 **Status:** ✅ full test run on Linux, Windows / macOS / Linux builds pass; Windows and macOS are built, not played by hand
 **What changed:**
