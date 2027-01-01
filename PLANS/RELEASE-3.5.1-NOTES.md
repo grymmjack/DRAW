@@ -12,7 +12,7 @@ Everything else is as in 3.5.0, a few hours older: **[see what is new there](htt
 - A Force Touch trackpad **ticks** under your finger when something you drag snaps.
 - Three switches in SETTINGS > GENERAL. A mouse wheel works as before. [Manual, Ch. 11](https://github.com/grymmjack/DRAW/blob/main/docs/MANUAL/11-canvas-view.md#on-a-macs-trackpad)
 
-The double-tap and the tick are brand new and not yet tried by hand: [tell us](https://github.com/grymmjack/DRAW/issues/172) how they feel.
+[Tell us](https://github.com/grymmjack/DRAW/issues/172) how they feel, and which gesture you miss.
 
 ## On a small screen
 
