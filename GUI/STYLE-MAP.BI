@@ -54,6 +54,8 @@ TYPE SMAP_OBJ
     colWas AS STRING
     lkWas  AS STRING
     late   AS INTEGER ' the button pictures are to be made again when the hand rests
+    ink    AS STRING ' this window's text and its mark for what is chosen, as it opened: the form keeps its first colors when another theme is picked
+    mark   AS STRING
     qa     AS STRING
 END TYPE
 DIM SHARED SMAP AS SMAP_OBJ
