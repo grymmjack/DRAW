@@ -39,23 +39,8 @@ butler push DRAW-lnx-x64.tar.gz grymmjack/draw:linux   --userversion 3.5.0
 
 ## 4. Devlog post (type: Major update)
 
-**Title:** DRAW 3.5.0: vector and 3D layers, real files for 36 old systems, and a video manual
+**Title:** DRAW 3.5.0: four years of "it doesn't work yet"
 
-DRAW has come a long way since 1.1.0, the version you could get here until today.
-
-If you don't know it yet: DRAW is a free, open source editor for pixel art, text art and animation, written in BASIC. Here is some of what is new.
-
-- **Make it yours.** The STYLE MAP shows DRAW as a picture. Click any part and give it a color. There are ten new themes too.
-- **Vector layers.** Shapes and text that stay editable, as hard pixels if you want.
-- **3D layers.** Load a model, turn it, light it, and get pixel art out. It can make a sheet of eight sides for a game sprite.
-- **Layers made of code.** A small BASIC program or a shader draws the layer, and its settings are sliders you can animate.
-- **Real files for 36 old systems.** C64, Apple II, Spectrum, NES, Game Boy and more. You see the color clashes before you export.
-- **More text art.** Unicode, teletext and RIPscrip beside ANSI, ASCII and PETSCII, and a preview at the speed of an old modem.
-- **A video manual.** 154 short films. Claude, an AI, wrote and filmed them by driving the real program.
-
-If you have an older DRAW: unpack the new one into a folder of its own.
-
-Everything new, with pictures: https://github.com/grymmjack/DRAW/releases/tag/v3.5.0
-Video manual: https://www.youtube.com/playlist?list=PLBg0Wa1dzw5A
-
-Tell me what you make with it!
+Text: `itch-devlog.html`. Dashboard > DRAW > Devlog > new post, click `<>` (HTML), paste, save. Its pictures come from GitHub.
+If itch leaves them out, upload them by hand from docs/releases/3.5.0: fireworks.gif, style-map.png, text-art-four.png, export-c64.png, 3d.png.
+Attach the three 3.5.0 downloads to the post.
