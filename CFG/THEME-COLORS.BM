@@ -29,7 +29,7 @@ FUNCTION THC_name$ (i AS INTEGER)
     SELECT CASE i
         CASE 1 TO 18: THC_name$ = THC_item$("BACKGROUND|BUTTON|FIELD|LINE|TEXT|QUIET TEXT|ACCENT|SELECTED|MENU BAR|OPEN MENU|CHOSEN ITEM|TOOLBOX AND BARS|PANEL|TITLE BAR|CHOSEN LAYER|AROUND CANVAS|STATUS BAR|TOOLTIP", i)
         CASE ELSE: THC_name$ = THC_item$("BUTTON TEXT|PRESSED BUTTON|OK BUTTON|OK TEXT|CANCEL BUTTON|CANCEL TEXT|DELETE BUTTON|DELETE TEXT|RESET BUTTON|RESET TEXT|SPECIAL BUTTON|SPECIAL TEXT|" + _
-                     "SLIDER|CHECK MARK|SCROLLBAR|CHOSEN TAB|HEADING|TITLE TEXT|FIELD TEXT|CHOSEN ROW|CLOSE MARK|WARNING", i - 18)
+                     "SLIDER KNOB|CHECK MARK|SCROLLBAR|CHOSEN TAB|HEADING|TITLE TEXT|FIELD TEXT|CHOSEN ROW|CLOSE MARK|WARNING|SLIDER TRACK|SLIDER OUTLINE|SLIDER FILL|SLIDER TICKS|DEFAULT TICK", i - 18)
     END SELECT
 END FUNCTION
 
@@ -43,7 +43,13 @@ FUNCTION THC_under$ (n AS STRING)
 END FUNCTION
 
 FUNCTION THC_cfg_name$ (i AS INTEGER)
-    THC_cfg_name$ = THC_under$(THC_name$(i))
+    THC_cfg_name$ = _IIF(i = 31, "SLIDER", THC_under$(THC_name$(i))) ' (the knob's first name stays in the files)
+END FUNCTION
+
+''
+' The slot of a slider's piece j (1 to THC_OPAS); its opacity is its name + _OPACITY in the config.
+FUNCTION THC_opa_slot% (j AS INTEGER)
+    THC_opa_slot% = _IIF(j = 1, 31, 39 + j)
 END FUNCTION
 
 FUNCTION THC_knob_name$ (i AS INTEGER)
@@ -117,7 +123,7 @@ FUNCTION THC_anchor$ (i AS INTEGER)
         CASE 17: THC_anchor$ = "STATUS_BG_COLOR"
         CASE 18: THC_anchor$ = "TOOLTIP_BG_COLOR"
         CASE 19 TO 30: THC_anchor$ = THC_item$("PANEL_BUTTON_FG|PANEL_BUTTON_ON_BG|DIALOG_BUTTON_PRIMARY_BG|DIALOG_BUTTON_PRIMARY_FG|DIALOG_BUTTON_CANCEL_BG|DIALOG_BUTTON_CANCEL_FG|DIALOG_BUTTON_DANGER_BG|DIALOG_BUTTON_DANGER_FG|DIALOG_BUTTON_WARN_BG|DIALOG_BUTTON_WARN_FG|DIALOG_BUTTON_ACCENT_BG|DIALOG_BUTTON_ACCENT_FG", i - 18)
-        CASE 31 TO 40: THC_anchor$ = THC_item$("PANEL_SLIDER_FILL|PANEL_SLIDER_FILL|PANEL_SCROLLBAR_THUMB|DIALOG_TAB_SEL_BG|DIALOG_SECTION_FG|PANEL_TITLE_FG|PANEL_FIELD_FG|PANEL_LIST_SEL_BG|PANEL_CLOSE_FG|PANEL_WARNING_FG", i - 30)
+        CASE 31 TO 45: THC_anchor$ = THC_item$("PANEL_SLIDER_THUMB|PANEL_SLIDER_FILL|PANEL_SCROLLBAR_THUMB|DIALOG_TAB_SEL_BG|DIALOG_SECTION_FG|PANEL_TITLE_FG|PANEL_FIELD_FG|PANEL_LIST_SEL_BG|PANEL_CLOSE_FG|PANEL_WARNING_FG|PANEL_SLIDER_BG|PANEL_SLIDER_BORDER|PANEL_SLIDER_BAR|PANEL_SLIDER_TICK|PANEL_SLIDER_DEFAULT_TICK", i - 30)
     END SELECT
 END FUNCTION
 
@@ -146,11 +152,12 @@ FUNCTION THC_follows% (i AS INTEGER)
     SELECT CASE i
         CASE 9, 14: THC_follows% = 2
         CASE 11, 15, 38: THC_follows% = 8
-        CASE 16: THC_follows% = 3
+        CASE 16, 41, 43: THC_follows% = 3
+        CASE 42: THC_follows% = 4
         CASE 10, 12, 13, 17, 18, 34: THC_follows% = 1
-        CASE 19, 35, 36, 37: THC_follows% = 5
+        CASE 19, 35, 36, 37, 45: THC_follows% = 5
         CASE 20, 31, 32: THC_follows% = 7
-        CASE 33: THC_follows% = 6
+        CASE 33, 44: THC_follows% = 6
     END SELECT
 END FUNCTION
 
@@ -249,6 +256,7 @@ SUB THC_parse_scope (spec AS STRING, pre AS STRING, sc AS INTEGER)
     NEXT i
     FOR i = 1 TO THC_KNOBS: THC_KNOB(i, sc) = 0: NEXT i
     FOR i = 1 TO THC_PICS: THC_PIC(i, sc) = 0: NEXT i
+    FOR i = 1 TO THC_OPAS: THC_OPA(i, sc) = -1: NEXT i
     IF LEN(pre) THEN IF INSTR("," + UCASE$(spec), "," + pre) = 0 THEN EXIT SUB
     FOR i = 1 TO THC_PICS
         t = THC_get$(spec, pre + "P_" + THC_knob_name$(i))
@@ -259,6 +267,10 @@ SUB THC_parse_scope (spec AS STRING, pre AS STRING, sc AS INTEGER)
     FOR i = 1 TO THC_SLOTS
         THC_SET(i, sc) = THC_hex_color~&(THC_get$(spec, pre + THC_cfg_name$(i)))
         IF THC_SET(i, sc) THEN THC_ANY(sc) = TRUE
+    NEXT i
+    FOR i = 1 TO THC_OPAS
+        t = THC_get$(spec, pre + THC_cfg_name$(THC_opa_slot%(i)) + "_OPACITY")
+        IF LEN(t) THEN THC_OPA(i, sc) = _MAX(0, _MIN(100, VAL(t))): THC_ANY(sc) = TRUE
     NEXT i
     FOR i = 1 TO THC_KNOBS
         v = THC_knob_in%(i, VAL(THC_get$(spec, pre + THC_knob_name$(i))))
@@ -473,6 +485,13 @@ SUB THC_calc (p AS INTEGER)
             END IF
         END IF
     NEXT i
+    FOR i = 1 TO THC_OPAS ' (how much of a slider's pieces shows)
+        b = THC_opa_at%(i, 1)
+        IF b >= 0 THEN
+            k = THC_find%(THC_anchor$(THC_opa_slot%(i))): IF k THEN t(k) = (t(k) AND &HFFFFFF~&) OR _RGBA32(0, 0, 0, CINT(b * 2.55))
+            IF i = 1 THEN k = THC_find%("PANEL_SLIDER_ACTIVE_THUMB"): IF k THEN t(k) = (t(k) AND &HFFFFFF~&) OR _RGBA32(0, 0, 0, CINT(b * 2.55))
+        END IF
+    NEXT i
     FOR i = 1 TO THC.n: THC_COL(i, p) = t(i): NEXT i
     FOR i = 19 TO THC_SLOTS ' (a form asks for these: UXD_theme_var$)
         THC_CTLC(i, p) = 0
@@ -485,6 +504,16 @@ SUB THC_calc (p AS INTEGER)
     FOR k = 1 TO THC.nKn: b = b + THC_KNOB(5, THC_KN(k)): NEXT k
     THC_SHD(p) = _MIN(40, b)
 END SUB
+
+''
+' The opacity given to a slider's piece j by the scopes of THC_LV from the first-th on, -1 = by none.
+FUNCTION THC_opa_at% (j AS INTEGER, first AS INTEGER)
+    DIM k AS INTEGER
+    THC_opa_at% = -1
+    FOR k = first TO THC.nLv
+        IF THC_OPA(j, THC_LV(k)) >= 0 THEN THC_opa_at% = THC_OPA(j, THC_LV(k)): EXIT FUNCTION
+    NEXT k
+END FUNCTION
 
 SUB THC_defs (p AS INTEGER)
     DIM i AS INTEGER, k AS INTEGER
@@ -712,6 +741,16 @@ FUNCTION THC_shown~& (slot AS INTEGER, p AS INTEGER)
         IF m THEN IF THC_SET(m, c) THEN THC_shown~& = THC_shift~&(THC_DEF(i), THC_DEF(m), THC_SET(m, c), _IIF(m = 7, .25, _IIF(m = 8, .4, 1))): EXIT FUNCTION
     NEXT k
     THC_shown~& = THC_DEF(i)
+END FUNCTION
+
+''
+' How much of a slider's piece j shows in part p (below 0: a group), in percent; without = TRUE: if it had no word of its own on it.
+FUNCTION THC_opa_shown% (j AS INTEGER, p AS INTEGER, without AS INTEGER)
+    DIM v AS INTEGER
+    IF THC_shown~&(THC_opa_slot%(j), p) = 0 THEN EXIT FUNCTION ' (it sets THC_LV and THC_SRC for p; a color is never 0)
+    v = THC_opa_at%(j, _IIF(without, 2, 1))
+    IF v < 0 THEN v = CINT(_ALPHA32(THC_SRC(_MAX(1, THC_find%(THC_anchor$(THC_opa_slot%(j)))))) / 2.55)
+    THC_opa_shown% = v
 END FUNCTION
 
 ''

@@ -25,8 +25,9 @@ END DECLARE
 
 CONST THC_MAX   = 700 ' color keys (THEMEP_color_table$ has 652)
 CONST THC_MAINS = 8   ' slots 1 to 8: the main colors
-CONST THC_SLOTS = 40  ' 9 to 18: surfaces, 19 to 40: one kind of control (OK BUTTON, SLIDER ...)
+CONST THC_SLOTS = 45  ' 9 to 18: surfaces, 19 to 45: one kind of control (OK BUTTON, SLIDER ...)
 CONST THC_KNOBS = 6   ' HUE SATURATION BRIGHTNESS CONTRAST SHADE INVERT
+CONST THC_OPAS  = 6   ' a slider's pieces, each with an opacity: knob, track, outline, fill, ticks, default tick (THC_opa_slot%)
 CONST THC_PICS  = 4   ' the pictures' HUE SATURATION BRIGHTNESS CONTRAST
 
 ' The parts, in the groups' order (THC_part_name$, THC_part_group%).
@@ -73,7 +74,7 @@ DIM SHARED THC_KEY(1 TO THC_MAX) AS STRING
 DIM SHARED THC_KIND(1 TO THC_MAX) AS INTEGER ' 0 = never touched, 1 = follows, 2 = only the sliders (and its own control color)
 DIM SHARED THC_MAIN(1 TO THC_MAX) AS INTEGER ' 1 to 8
 DIM SHARED THC_SURF(1 TO THC_MAX) AS INTEGER ' 1 to 10: a surface (slot 8 + it), 0 = none
-DIM SHARED THC_CTL(1 TO THC_MAX) AS INTEGER ' 1 to 22: a kind of control (slot 18 + it), 0 = none
+DIM SHARED THC_CTL(1 TO THC_MAX) AS INTEGER ' 1 to 27: a kind of control (slot 18 + it), 0 = none
 DIM SHARED THC_BACK(1 TO THC_MAX) AS INTEGER ' a text: the key it is read on
 DIM SHARED THC_RAW(1 TO THC_MAX) AS _UNSIGNED LONG ' as the theme's files have it
 DIM SHARED THC_SRC(1 TO THC_MAX) AS _UNSIGNED LONG ' what is being worked out starts from (THC_RAW, or another theme's)
@@ -86,6 +87,7 @@ DIM SHARED THC_CTLC(1 TO THC_SLOTS, 0 TO THC_P_PLAIN) AS _UNSIGNED LONG ' its co
 DIM SHARED THC_SET(1 TO THC_SLOTS, 0 TO THC_SCOPES) AS _UNSIGNED LONG ' the color given to a slot (0 = none)
 DIM SHARED THC_KNOB(1 TO THC_KNOBS, 0 TO THC_SCOPES) AS INTEGER
 DIM SHARED THC_PIC(1 TO THC_PICS, 0 TO THC_SCOPES) AS INTEGER
+DIM SHARED THC_OPA(1 TO THC_OPAS, 0 TO THC_SCOPES) AS INTEGER ' -1 = not said, else 0 to 100: how much of it shows
 DIM SHARED THC_ICO(0 TO THC_SCOPES) AS INTEGER ' -1 = not said, 0 = AS DRAWN, 1 = TINTED
 DIM SHARED THC_LOOK(0 TO THC_SCOPES) AS STRING ' another theme's name
 DIM SHARED THC_ANY(0 TO THC_SCOPES) AS INTEGER ' the scope has a color, a slider or a look (1 = pictures only)

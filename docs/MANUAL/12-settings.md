@@ -131,7 +131,7 @@ A part's own color wins over its group's, and a group's over EVERYTHING's. Slide
 The four pages at the right:
 
 1. **COLORS**: ACCENT, BACKGROUND, BUTTON, FIELD, LINE, TEXT, QUIET TEXT, SELECTED. Below them are HUE, SATURATION, BRIGHTNESS, CONTRAST, SHADE (buttons lighter at the top) and INVERT for all of them at once. The colors you chose are kept as you chose them.
-2. **CONTROLS**: OK, CANCEL, DELETE, warning and special buttons, pressed buttons, sliders, checks, fields, lists, headings and more, each with a color of its own.
+2. **CONTROLS**: OK, CANCEL, DELETE, warning and special buttons, pressed buttons, sliders, checks, fields, lists, headings and more, each with a color of its own. **SLIDERS** has one for each piece: knob, track, outline, fill, small ticks and the default's large tick. **HOW MUCH OF IT SHOWS** below them goes from 100 % down to 0, which takes a piece away: TICKS 0 leaves only the large ones, DEFAULT TICK 0 takes those away too.
 3. **PICTURES**: HUE, SATURATION, BRIGHTNESS and CONTRAST for the pictures on the buttons, and AS DRAWN or TINTED (in your BUTTON and TEXT colors). The sliders of COLORS never touch the pictures. Only the screen changes, the picture files stay as they are.
 4. **LOOKS**: a part or a group as another theme has it. **SAVE AS MY LOOK** keeps what you made under a name, for any other part. **COPY LOOK** and **PASTE LOOK** carry it over once. At EVERYTHING you choose the theme itself.
 

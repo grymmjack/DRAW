@@ -8,7 +8,7 @@
 
 **Tool Options** is the bar of settings for the tool in your hand. It sits in a row above the canvas and changes when you change tools. The space stays reserved, so picking a tool never moves the canvas. Turn it off with **View → Panels → Tool Options**.
 
-- **Sliders** take the same input everywhere: **drag** or **click** the track, turn the **wheel** over it (`Shift` = ×10), **double-click the value** to type one, and **middle-click** (or double-click the track) to reset it.
+- **Sliders** take the same input everywhere: **drag** or **click** the track, turn the **wheel** over it (`Shift` = ×10), **double-click the value** to type one, and **middle-click** (or double-click the track) to reset it. The **large tick** in the track is that default, and the knob has a dark line while it stands on it. Sliders with few steps show a **small tick** for each. Where values go below 0, the filled part starts at the default. What the ticks look like, and whether they show at all, is up to you (Chapter 12, CONTROLS).
 - **Values stick.** What you set on the bar is what the next stroke or shape starts with. Keys pressed while you drag (arrow keys, digits) change only the shape you are drawing.
 - **Docking.** It is a normal dock panel. Drag its handle to a column on the left or right, a row along the top or bottom, or let it float. In a narrow place its controls wrap into more lines, and the bar is always exactly as tall as its lines. If it is ever given less height than it needs, turn the wheel over it (away from a slider) to scroll it. Right-click the handle for its own **Scale**.
 - **The text tool's options are the Text Bar.** It shows in the same place, moves with Tool Options and shares its Scale.

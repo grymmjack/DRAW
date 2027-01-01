@@ -135,7 +135,8 @@ C_PART = [(3, r"^(MENU_BAR|MENU_SUB|PALETTE_MENU|BAR_DROPDOWN|TEXT_BAR_DROPDOWN)
           (5, r"^(PANEL_BG|LAYER_PANEL_BG|LAYER_PANEL_ROW_BG|LAYER_PANEL_BTN_BAR_BG|CP_BG|CP_BUTTON_BAR_BG|PREVIEW_BG|PANEL_TAB_SEL_BG|CHARMAP_BG|"
               r"CODEV_BG|DIALOG_BG|DIALOG_BAR_BG|DIALOG_TAB_BAR_BG|CMD_PALETTE_BG|FILE_DIALOG_(PLACES_|BAR_|PREVIEW_)?BG)$")]
 C_PART_MAIN = {1: "BUTTON", 2: "BACK", 3: "SELECTED", 4: "BACK", 5: "BACK", 6: "BUTTON", 7: "SELECTED", 8: "FIELD", 9: "BACK", 10: "BACK"}
-C_ROLE = [("TEXT", r"(HOVER|SEL|SELECTED|ACTIVE|ON)_FG$"), ("FIELD", r"OPACITY_SLIDER_TEXT_BG"), ("SELECTED", r"SEL_UNFOCUSED"),
+C_ROLE = [("FIELD", r"PANEL_SLIDER_BAR$|(^|_)BAR_SLIDER_FILL$"), ("QUIET", r"PANEL_SLIDER_TICK$"), ("TEXT", r"PANEL_SLIDER_DEFAULT_TICK$"), ("ACCENT", r"PANEL_SLIDER_THUMB$"),  # a slider: the fill stays near its track
+          ("TEXT", r"(HOVER|SEL|SELECTED|ACTIVE|ON)_FG$"), ("FIELD", r"OPACITY_SLIDER_TEXT_BG"), ("SELECTED", r"SEL_UNFOCUSED"),
           ("LINE", r"BORDER|OUTLINE|DIVIDER|SEAM|_SEP|SEPARATOR|STROKE|_GRID|GUIDE|SHEET_GRID|FRAME|SPLIT|_GAP"),
           ("QUIET", r"(DIM|HINT|DISABLED|PLACEHOLDER|COUNT|_OFF|SECTION|REC_IDLE|EMPTY)(_FG|_TEXT)?(_COLOR)?$|TEXT_DIM|SCROLLBAR_(THUMB|FG)|SLIDER_DISABLED|LANE_ARROW$|AUTHOR"),
           ("ACCENT", r"SLIDER_FILL|SLIDER_FG|_ON_BG|CHECKED_BG|TOGGLE_SEL_BG|SEEK_FILL|METER_FILL|CHECKBOX_FILL|OPACITY_BAR_FG|BTN_ACTIVE|ACCENT|FOCUS|SET_MARK|CHECKBOX_FG|"
@@ -154,13 +155,14 @@ C_CTL = [(3, r"BUTTON_PRIMARY(_HOVER)?_(BG|BORDER)$|BTN_DL_(BG|HOVER|BORDER)$"),
          (11, r"BUTTON_ACCENT(_HOVER)?_(BG|BORDER)$"), (12, r"BUTTON_ACCENT_FG$"),
          (2, r"BUTTON_ON_BG$|TOGGLE_SEL_BG$|BTN_ACTIVE_COLOR$|BTN_OVERLAY$"),
          (1, r"(BUTTON|TOGGLE)(_HOVER|_SEC|_COLOR)?_(FG|TEXT)(_COLOR)?$"),
-         (13, r"SLIDER_FILL$|SLIDER_FG$|SEEK_FILL$|METER_FILL(_ACTIVE)?$|OPACITY_BAR_FG$"), (14, r"CHECKBOX_(CHECKED_BG|FILL|FG)$|PANEL_CHECKBOX_MARK$"),
+         (13, r"PANEL_SLIDER_(ACTIVE_)?THUMB$"), (23, r"PANEL_SLIDER_BG$|BAR_SLIDER_BG$"), (24, r"PANEL_SLIDER_BORDER$|BAR_SLIDER_BORDER$"), (26, r"PANEL_SLIDER_TICK$"), (27, r"PANEL_SLIDER_DEFAULT_TICK$"),
+         (25, r"PANEL_SLIDER_BAR$|DIALOG_SLIDER_FILL$|BAR_SLIDER_FILL$|SLIDER_FG$|SEEK_FILL$|METER_FILL(_ACTIVE)?$|OPACITY_BAR_FG$"), (14, r"CHECKBOX_(CHECKED_BG|FILL|FG)$|PANEL_CHECKBOX_MARK$"),
          (15, r"SCROLLBAR_(THUMB|FG)(_HOVER)?$"), (16, r"TAB_SEL_BG$"), (17, r"SECTION_FG$"), (18, r"(TITLE|HEADER)_FG$"),
          (19, r"(VALUE|FIELD|SEARCH)_FG$"), (20, r"(LIST|RESULT|DIALOG)_SEL_BG$"), (21, r"CLOSE_FG$"), (22, r"WARNING_FG$|STATUS_ERROR_FG$")]
 
 
 def classify(keys):
-    """key -> (kind 0 = never / 1 = follows / 2 = only all-at-once, main 1-8, part 0-10, index of the key it is read on, control 0-22)"""
+    """key -> (kind 0 = never / 1 = follows / 2 = only all-at-once, main 1-8, part 0-10, index of the key it is read on, control 0-27)"""
     n = {k: i + 1 for i, k in enumerate(keys)}
     out = []
     for k in keys:
@@ -255,7 +257,7 @@ def generate():
         "''",
         "' The color keys, for the STYLE MAP (CFG/THEME-COLORS): a line each, in THEMEP_color_get's order: KEY kind main part on control",
         "' (kind 0 = never touched, 1 = follows main color 1-8, 2 = only ALL COLORS AT ONCE; part 1-10 it is the surface of; on = the",
-        "' color key a text is read on; control 1-22, CFG/THEME-COLORS). The rules: C_SKIP .. C_CTL in DEV/theme-props-gen.py.",
+        "' color key a text is read on; control 1-27, CFG/THEME-COLORS). The rules: C_SKIP .. C_CTL in DEV/theme-props-gen.py.",
         "'",
         "FUNCTION THEMEP_color_table$ ()",
         "    DIM t AS STRING",

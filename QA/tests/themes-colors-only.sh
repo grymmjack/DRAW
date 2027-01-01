@@ -2,7 +2,7 @@
 # =============================================================================
 # themes-colors-only.sh - the themes that are colors only (BASE= and COLORS= in
 # their THEME.CFG): each loads, its background is the one it names, its texts read
-# on their grounds (4.5, gray rows 3), and it has every key of the theme under it.
+# on their grounds (4.5, gray rows 3), a slider's knob and ticks show, and it has every key of the theme under it.
 # QA-LAUNCH: self
 # =============================================================================
 info "=== Themes made of colors ==="
@@ -11,7 +11,8 @@ insp() { ( cd "$DRAW_ROOT" && env -u DISPLAY -u WAYLAND_DISPLAY timeout 60 "$DRA
 insp DARK; KEYS=$(wc -l < "$TC/DARK")
 PAIRS="PANEL_LABEL_FG:PANEL_BG PANEL_HINT_FG:PANEL_BG PANEL_BUTTON_FG:PANEL_BUTTON_BG DIALOG_LABEL_FG:DIALOG_BG DIALOG_BUTTON_FG:DIALOG_BUTTON_BG DIALOG_BUTTON_PRIMARY_FG:DIALOG_BUTTON_PRIMARY_BG
 MENU_SUB_FG:MENU_SUB_BG MENU_SUB_KEY_FG:MENU_SUB_BG MENU_SUB_DISABLED_FG:MENU_SUB_BG:3 MENU_SUB_SEL_FG:MENU_SUB_SEL_BG MENU_BAR_FG:MENU_BAR_BG MENU_BAR_SEL_FG:MENU_BAR_SEL_BG
-LAYER_PANEL_ROW_FG:LAYER_PANEL_ROW_BG STATUS_FG_COLOR:STATUS_BG_COLOR TOOLTIP_FG_COLOR:TOOLTIP_BG_COLOR TOOLTIP_BOLD_FG_COLOR:TOOLTIP_BG_COLOR"
+LAYER_PANEL_ROW_FG:LAYER_PANEL_ROW_BG STATUS_FG_COLOR:STATUS_BG_COLOR TOOLTIP_FG_COLOR:TOOLTIP_BG_COLOR TOOLTIP_BOLD_FG_COLOR:TOOLTIP_BG_COLOR
+PANEL_SLIDER_THUMB:PANEL_SLIDER_BG:3 PANEL_SLIDER_DEFAULT_TICK:PANEL_SLIDER_BG:3 PANEL_SLIDER_DEFAULT_TICK:PANEL_SLIDER_BAR:3 PANEL_SLIDER_TICK:PANEL_SLIDER_BG:1.6"
 n=0
 for d in "$DRAW_ROOT"/ASSETS/THEMES/*/; do
     t=$(basename "$d"); grep -q '^COLORS=' "$d/THEME.CFG" || continue

@@ -29,6 +29,10 @@ Spec: `PLANS/THEME-EDIT.md`. For theme keys, the inspector (UIKIT) and `--theme-
 `CFG.THEME_COLORS` holds one entry per theme (`DARK:ACCENT=FF8800,ALL_BARS.HUE=20,EDIT_BAR.ACCENT=44AAFF|TEAL:...`).
 A name in front = a group or a part; without one = EVERYTHING. Colors: part, group, EVERYTHING, theme (a `LOOK=`
 stops the broader ones). Sliders: the part's, the group's, EVERYTHING's on top. Pictures: `P_HUE` ... and `ICONS`.
+A slider's pieces: slots 31 knob, 41 track, 42 outline, 43 fill, 44 ticks, 45 default tick; `THC_OPA` = how much of each shows
+(`SLIDER_TICKS_OPACITY=0`, scoped like a color, also in a theme's `COLORS=`). The library's sliders get them as
+`--ux-slider-*` (`UXD_theme_var$`); a slider DRAW paints itself reads `PANEL_SLIDER_BG/_BORDER/_BAR/_TICK/_DEFAULT_TICK/_THUMB`,
+alpha included. `PANEL_SLIDER_FILL` is the ACCENT, not a slider's filled part.
 `THEME_LOOKS` = the user's MY LOOKS. Tests `style-map.sh`, `style-map-looks.sh` (`QA/style-map-lib.sh`, dump `.smap`).
 
 - **A new panel, bar or window gets a part** (`THC_P_*`, `THC_part_name$`, `THC_part_group%`, `THC_panel_part%` /
@@ -255,7 +259,7 @@ widgets are `FPANEL_chip` / `_checkbox` / `_track` / `_disclosure` / `_title_bar
 | section | `SECTION_FG/_HOVER_FG`, `DIVIDER` | `FPANEL_disclosure`, headings, rules |
 | button | `BUTTON_BG/_FG/_BORDER/_HOVER_BG/_HOVER_FG/_ON_BG/_ON_FG`; bare icon buttons `ICON_FG/_HOVER_FG` | `FPANEL_chip` (on = chosen chip / active mode), panel push buttons, the gear / menu icons |
 | checkbox | `CHECKBOX_BG/_BORDER/_HOVER_BORDER/_MARK` | `FPANEL_checkbox`, Pixel Analyzer |
-| slider | `SLIDER_BG/_BORDER/_FILL/_THUMB/_DISABLED` | `FPANEL_track`, the layer bar's opacity, the 3D panel's slider |
+| slider | `SLIDER_BG/_BORDER/_BAR/_TICK/_DEFAULT_TICK/_THUMB/_ACTIVE_THUMB/_DISABLED` | `FPANEL_track`, the layer bar's opacity, the 3D panel's slider |
 | field | `FIELD_BG/_BORDER/_FG/_ACTIVE_BORDER` | value boxes, search boxes, the layer bar's blend dropdown |
 | list | `LIST_BG/_BORDER/_FG/_HOVER_BG/_HOVER_FG/_SEL_BG/_SEL_FG/_HEADER_FG` | pickable rows / item grids (toolbar editor, swatch list view, Pixel Analyzer issues) |
 | scrollbar | `SCROLLBAR_TRACK/_THUMB` | every panel scrollbar (Layers too) |

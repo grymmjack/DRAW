@@ -28,6 +28,8 @@ cw_close CANCEL; park_mouse; cs crt-cancel; assert_regions_same "$OFF" "$SNAP_RE
 cw_open "CRT Effect Settings" CRT; sleep 0.3; fx_is "$(grep '^CVWV' <<< "$CW")" "$V0" "... with every value as before"
 
 pre 4; cw_type N_INTENSITY 33; fx_is "$(cw_v INTENSITY) [$(cw_v PRESET)]" "33 []" "GREEN SCREEN with another INTENSITY"
+cw_box S_INTENSITY && middle_click $(( BX + BW * 3 / 4 )) $(( BY + BH / 2 )); wait_for 0.5 "middle-clicked"; cw_read; fx_is "$(cw_v INTENSITY)" 10 "a middle-click on its slider: what it is in a new DRAW, not 0"
+cw_type N_INTENSITY 33
 cw_click SAVE; wait_for 0.8 "the name"; key ctrl+a; type_text "QA Tube"; key Return Return; wait_for 0.8 "saved"; sleep 0.4; cw_read
 fx_is "$(cw_v PRESET)" "QA Tube" "SAVE: your own preset"
 [[ -f "$FX_DATA/DRAW/CRT-PRESETS/QA Tube.uxp" ]] && pass "its file" || fail "no preset file: $(ls "$FX_DATA/DRAW/CRT-PRESETS" 2>&1)"
