@@ -195,6 +195,37 @@ Film order: playlist 1 first, then the others in any order. Needed by an episode
 09. **A theme to give away**: Make your colors, Find them in a file, A theme in four lines, Choose it, Give it to a friend
 10. **DRAW in your own colors**: Start with two colors, Let one part stand out, Calm buttons, Save it as a look, And now draw
 
+## 13 Make your own theme
+
+_Signed off by Rick 2027-01-01._
+
+01. **A theme of your own**: Start the theme editor, A copy you can break, A name for it, Where its files are, Back to DEFAULT
+02. **Look inside DRAW**: Turn the inspector on, Every part has a name, Point and it tells you, The tree of parts, Dock it where you like
+03. **Change it while you watch**: Turn a number with the wheel, Type it, Only what this part uses, Find one of 962, The way back
+04. **Warm colors**: Pick a color, Take it from your palette, Take it from the screen, Copy a value, A family of eight
+05. **Draw your first icon**: 11 by 11 pixels, Open it with EDIT, Draw a burning stick, Save, and there it is, Look at it small
+06. **Eight icons, one style**: One palette for all, The same outline, A shape you know at once, Light from one side, The rest can wait
+07. **Pointers and the first picture**: A pointer of your own, Where it points, The first picture, See it start
+08. **Windows, too**: Open a window to inspect, Buttons in windows, Lists and fields, Readable text, What it cannot reach
+09. **Save, and go back in time**: Save, Every save is kept, Save by the clock, Look at the file, Undo a bad day
+10. **Give your theme away**: What belongs in it, Pack the folder, Try it as a stranger, Choose it, When DRAW gets newer
+
+## 14 UX for your own programs
+
+_Signed off by Rick 2027-01-01._
+
+01. **Windows for your BASIC program**: What UX is, Every control to try, Values and events, live, Change the page, What you will build
+02. **Get it running**: Get the library, Build it once, Compile the example, If it does not start
+03. **A tour of the samples**: Where they are, One page for each control, Open it in the browser, Copy one and change it, A whole program to study
+04. **Your first form**: A form is a web page, Load it with one line, The loop, The two lines at the end, When it says 0
+05. **Sliders move a planet**: A name makes a value, Read it as a number, A color, Show the number, Draw first, form on top
+06. **Buttons do something**: What happened?, Ask for the button, While it moves, or when let go, Save the picture
+07. **Rows that line up**: One row, one line, A column for the labels, A number that stays put, Try it in the browser, What UX leaves out
+08. **No code for that**: Show it only when needed, Gray it out, A sum in the page, A click that sets a value, Back to the start
+09. **Ask, and keep the values**: A question in a window, OK or Cancel, Save all values, Load them again
+10. **A look for your program**: Nine themes, One line changes it, Your own colors, Larger for tired eyes
+11. **Look inside, then give it away**: Point at any part, Change it live, A name typed wrong, The pages inside the program, One file to send
+
 ---
 
 # The episodes in detail
@@ -2903,3 +2934,229 @@ Shows:
 - SAVE AS MY LOOK, before and after, OK, and a few birds with the Brush
 Result: a forest green DRAW and a farm with birds
 Next: Workspaces | Customize the toolbars | Where to go from here
+
+## 13 Make your own theme in detail
+
+### 13.01 A theme of your own
+
+Old: new   Manual: Ch. 12 "THEME EDIT" (to be written)
+You will learn: Start the theme editor|A copy you can break|A name for it|Where its files are|Back to DEFAULT
+Shows:
+- The terminal: DRAW --theme-edit --theme-name CAMPFIRE --theme-edit-base DEFAULT; what each word means
+- The inspector beside DRAW; the new folder ASSETS/THEMES/CAMPFIRE
+- Nothing in DEFAULT can change
+Result: CAMPFIRE, still a twin of DEFAULT
+Next: Look inside DRAW | Change it while you watch | Draw your first icon
+
+### 13.02 Look inside DRAW
+
+Old: new   Manual: Ch. 12 "THEME EDIT" (to be written)
+You will learn: Turn the inspector on|Every part has a name|Point and it tells you|The tree of parts|Dock it where you like
+Shows:
+- Ctrl+Alt+` on and off; INSPECT, hover, the outline and the PICK line
+- ELEMENTS: open a branch, click a part; Ctrl+H hides the outlines
+- The title bar: size, left, right, top, bottom, floating
+Result: The BRUSH button picked, with its picture and its values
+Next: Change it while you watch | Warm colors | Draw your first icon
+
+### 13.03 Change it while you watch
+
+Old: new   Manual: Ch. 12 "THEME EDIT" (to be written)
+You will learn: Turn a number with the wheel|Type it|Only what this part uses|Find one of 962|The way back
+Shows:
+- COMPUTED: the values the picked part uses
+- Wheel, Shift+wheel, double-click to type, middle-click to go back
+- FILTER; amber = changed, * = not saved
+Result: A toolbox with more air between its buttons
+Next: Warm colors | Draw your first icon | Save, and go back in time
+
+### 13.04 Warm colors
+
+Old: new   Manual: Ch. 12 "THEME EDIT" (to be written)
+You will learn: Pick a color|Take it from your palette|Take it from the screen|Copy a value|A family of eight
+Shows:
+- A click on a swatch, #RRGGBB typed, Shift+click takes the drawing color, the pipette at the row's end
+- Ctrl+C and Ctrl+V from one value to another
+- Background, button, field, line, text, accent, selected, around the canvas
+Result: DRAW in the colors of a campfire
+Next: Draw your first icon | Eight icons, one style | Save, and go back in time
+
+### 13.05 Draw your first icon
+
+Old: new   Manual: Ch. 12 "THEME EDIT" (to be written)
+You will learn: 11 by 11 pixels|Open it with EDIT|Draw a burning stick|Save, and there it is|Look at it small
+Shows:
+- BRUSH picked, EDIT: brush.png opens in a second DRAW
+- Outline, wood, flame; save; the toolbox of the first DRAW shows it at once
+Result: A burning stick on the BRUSH button
+Next: Eight icons, one style | Pointers and the first picture | Save, and go back in time
+
+### 13.06 Eight icons, one style
+
+Old: new   Manual: Ch. 12 "THEME EDIT" (to be written)
+You will learn: One palette for all|The same outline|A shape you know at once|Light from one side|The rest can wait
+Shows:
+- MOVE a compass, FILL a bucket, ERASER a marshmallow, TEXT two logs, ZOOM a lantern, SPRAY sparks, PICKER a firefly
+- The bucket drawn in full, the others quicker
+- IMAGES: what is left; an icon you do not draw stays the one of DEFAULT
+Result: Eight camp icons in the toolbox
+Next: Pointers and the first picture | Windows, too | Save, and go back in time
+
+### 13.07 Pointers and the first picture
+
+Old: new   Manual: Ch. 12 "THEME EDIT" (to be written)
+You will learn: A pointer of your own|Where it points|The first picture|See it start
+Shows:
+- A picture of CURSORS, and the point that clicks
+- splash.png, 91 x 146: a night sky over the fire
+- DRAW started again with the new theme
+Result: The campfire greets you when DRAW starts
+Next: Windows, too | Save, and go back in time | Give your theme away
+
+### 13.08 Windows, too
+
+Old: new   Manual: Ch. 12 "THEME EDIT" (to be written)
+You will learn: Open a window to inspect|Buttons in windows|Lists and fields|Readable text|What it cannot reach
+Shows:
+- DIALOGS opens windows while you edit
+- A button, a field and a list row in the camp's colors
+- Message boxes and the file window are not in the inspector
+Result: A window that fits the theme
+Next: Save, and go back in time | Give your theme away | Click a part, give it a color
+
+### 13.09 Save, and go back in time
+
+Old: new   Manual: Ch. 12 "THEME EDIT" (to be written)
+You will learn: Save|Every save is kept|Save by the clock|Look at the file|Undo a bad day
+Shows:
+- SAVE, DIR, CFG: THEME.CFG keeps its comments
+- The folder .history, and an older THEME.CFG put back
+- --theme-edit-autosave-mins and --theme-edit-keep-num-backups
+Result: Yesterday's colors are back
+Next: Give your theme away | A theme of your own | Workspaces
+
+### 13.10 Give your theme away
+
+Old: new   Manual: Ch. 12 "THEME EDIT" (to be written)
+You will learn: What belongs in it|Pack the folder|Try it as a stranger|Choose it|When DRAW gets newer
+Shows:
+- What to leave out: .history
+- The zip in a fresh DRAW, chosen in SETTINGS
+- --theme-sync-from and --theme-sync-to for values a new version brings
+Result: CAMPFIRE in a friend's DRAW
+Next: Windows for your BASIC program | DRAW in your own colors | Where to go from here
+
+## 14 UX for your own programs in detail
+
+### 14.01 Windows for your BASIC program
+
+Old: new   Manual: QB64_GJ_LIB/UX/README.md
+You will learn: What UX is|Every control to try|Values and events, live|Change the page|What you will build
+Shows:
+- The sandbox: the tree, VALUES, EVENTS, HTML with APPLY
+- The finished PLANET MAKER: under 100 lines
+Result: A form changed in the sandbox
+Next: Get it running | Your first form | Sliders move a planet
+
+### 14.02 Get it running
+
+Old: new   Manual: QB64_GJ_LIB/UX/README.md
+You will learn: Get the library|Build it once|Compile the example|If it does not start
+Shows:
+- Where to download: github.com/grymmjack/QB64_GJ_LIB, Code > Download ZIP, or git clone; where to put the folder, and QB64-PE 4.8 from qb64phoenix.com
+- native/build.sh; on Windows native\build.bat and the folder of QB64-PE
+- UX-EXAMPLE compiled and started; 'ux_link.bi not found' and what to do
+Result: UX-EXAMPLE on the screen
+Next: A tour of the samples | Your first form | Sliders move a planet
+
+### 14.03 A tour of the samples
+
+Old: new   Manual: QB64_GJ_LIB/UX/README.md
+You will learn: Where they are|One page for each control|Open it in the browser|Copy one and change it|A whole program to study
+Shows:
+- The folder SAMPLES: 33 controls, each a page and a short program; slider.html and SLIDER.BAS side by side, started
+- The same page in a browser and in the sandbox; the code copied, one line changed
+- DEMO (a live plasma), and APP/VIEWER: a picture viewer with menus, a panel and a status line
+Result: a sample of your own, and the picture viewer running
+Next: Your first form | Sliders move a planet | Buttons do something
+
+### 14.04 Your first form
+
+Old: new   Manual: QB64_GJ_LIB/UX/README.md
+You will learn: A form is a web page|Load it with one line|The loop|The two lines at the end|When it says 0
+Shows:
+- planet.html with a title and a button; planet.bas: UX_load%, UX_place, UX_size, UX_frame
+- UX_LAST_ERROR shows a wrong file name
+Result: A window with a form at its right side
+Next: Sliders move a planet | Buttons do something | Rows that line up
+
+### 14.05 Sliders move a planet
+
+Old: new   Manual: QB64_GJ_LIB/UX/README.md
+You will learn: A name makes a value|Read it as a number|A color|Show the number|Draw first, form on top
+Shows:
+- SIZE and STARS with UX_num#, SEA and GROUND with UX_color~&
+- {SIZE} beside its slider
+Result: A planet that follows the sliders
+Next: Buttons do something | Rows that line up | No code for that
+
+### 14.06 Buttons do something
+
+Old: new   Manual: QB64_GJ_LIB/UX/README.md
+You will learn: What happened?|Ask for the button|While it moves, or when let go|Save the picture
+Shows:
+- UX_poll% and UX_EVENT; ANOTHER PLANET and SAVE PICTURE
+- INPUT for each step, CHANGE at the end
+Result: A new planet with each click, and planet.png
+Next: Rows that line up | No code for that | Ask, and keep the values
+
+### 14.07 Rows that line up
+
+Old: new   Manual: QB64_GJ_LIB/UX/README.md
+You will learn: One row, one line|A column for the labels|A number that stays put|Try it in the browser|What UX leaves out
+Shows:
+- display: flex, a fixed width for labels and outputs
+- The same file in a browser; ux-check names what UX would ignore
+Result: A tidy panel
+Next: No code for that | A look for your program | Look inside, then give it away
+
+### 14.08 No code for that
+
+Old: new   Manual: QB64_GJ_LIB/UX/README.md
+You will learn: Show it only when needed|Gray it out|A sum in the page|A click that sets a value|Back to the start
+Shows:
+- RING, and WIDTH with show-if; enable-if
+- on-click presets: EARTH, MARS, ICE; a RESET button
+Result: Three planets on three buttons
+Next: Ask, and keep the values | A look for your program | Look inside, then give it away
+
+### 14.09 Ask, and keep the values
+
+Old: new   Manual: QB64_GJ_LIB/UX/README.md
+You will learn: A question in a window|OK or Cancel|Save all values|Load them again
+Shows:
+- UX_run% with a second form: a name for the planet
+- UX_preset_save% and UX_preset_load%
+Result: A planet saved under its name
+Next: A look for your program | Look inside, then give it away
+
+### 14.10 A look for your program
+
+Old: new   Manual: QB64_GJ_LIB/UX/README.md
+You will learn: Nine themes|One line changes it|Your own colors|Larger for tired eyes
+Shows:
+- UX_theme%: light, c64, amber, contrast
+- --ux-accent in the page; UX_set_scale 2
+Result: PLANET MAKER in four looks
+Next: Look inside, then give it away | A theme of your own
+
+### 14.11 Look inside, then give it away
+
+Old: new   Manual: QB64_GJ_LIB/UX/README.md
+You will learn: Point at any part|Change it live|A name typed wrong|The pages inside the program|One file to send
+Shows:
+- The inspector with F12 in the sandbox, planet.html opened in it
+- UX_values$ and UX_report$
+- $EMBED and UX_load_string%; the program alone in an empty folder
+Result: One file, started from an empty folder
+Next: Windows for your BASIC program | Your art as a QB64 program | Where to go from here
