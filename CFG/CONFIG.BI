@@ -297,6 +297,7 @@ TYPE DRAW_CONFIG
     NUDGE_N                         AS INTEGER        ' Multi-pixel nudge distance (default 10)
     TRACKPAD_PAN                    AS INTEGER        ' [macOS] two fingers move the canvas, a pinch zooms; FALSE = they are a mouse wheel (INPUT/TRACKPAD)
     TRACKPAD_GLIDE                  AS INTEGER        ' [macOS] ... and after a flick it glides on a little
+    TRACKPAD_HAPTIC                 AS INTEGER        ' [macOS] the trackpad ticks when a drag snaps, a pinch comes to 100%
     MOUSE_TILT_AXIS                 AS INTEGER        ' _MOUSEWHEEL axis for horizontal wheel-tilt (default 1 = horizontal; 0 = disable tilt).
     NUM_LAYERS                      AS INTEGER        ' Initial number of layers on new file
     FPS_LIMIT                       AS INTEGER        ' Maximum frames per second when active (default 30)

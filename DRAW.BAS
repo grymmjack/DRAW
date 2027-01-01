@@ -1225,6 +1225,7 @@ END SUB
 SUB LOOP_end ()
     STATIC reapAt AS DOUBLE
     WALK_tick ' a walkthrough being recorded (TOOLS/WALK)
+    TRK_feel  ' a trackpad's tick when a drag snaps [macOS] (INPUT/TRACKPAD)
     DOCK_dump_refresh ' QA only (DOCK_DUMP=): state lines for hovers / tooltips
     QASYNC_frame_end  ' QA only (QA_SYNC=): the frame-sync record
     ' [Linux / macOS] each SHELL _DONTWAIT (an external editor, xdg-open ...) leaves a

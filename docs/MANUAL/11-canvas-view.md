@@ -66,6 +66,10 @@ Two fingers move the canvas, and a **pinch** zooms at the pointer. When you let 
 
 To have two fingers turn the wheel everywhere, as up to DRAW 3.5.0, switch **SETTINGS > GENERAL > TRACKPAD: TWO FINGERS MOVE THE CANVAS** off. The glide has a switch of its own, just below it.
 
+A **double-tap with two fingers** (one finger on a Magic Mouse) fits the whole picture. Double-tap again and you are back at the zoom and place you had. If the picture fits already, it gets twice as large at the pointer. This is macOS's Smart Zoom: it must be on in System Settings > Trackpad > Scroll & Zoom.
+
+A Force Touch trackpad **ticks** under your finger when something you drag snaps to the grid, a guide or another object, and when a pinch comes to 100%. **TRACKPAD: A TICK WHEN SOMETHING SNAPS** switches it off.
+
 <div class="page-break"></div>
 
 ## Preview Window, Tile Mode & View Options
