@@ -37,7 +37,18 @@ sm_click LCOPY; sm_click A_$P_TOOLBOX; sm_click LPASTE; sm_changes "*TOOLBOX.LOO
 sm_click L_0; sm_changes "EDIT_BAR.LOOK=*" "THE THEME'S OWN: let go"
 sm_click M_1; sm_changes "*TOOLBOX.LOOK=*" "MY LOOKS: on again"
 # ----- all of DRAW in another theme -----
-T="$(sm_v SMAPT)"; sm_lev 2; wait_for 0.4 "THE THEME"; sm_click L_4; wait_for 1.0 "the theme"
+T="$(sm_v SMAPT)"; sm_lev 2; wait_for 0.4 "THE THEME";
+# ----- the sample of EVERYTHING has the pictures as they will be -----
+sm_click VIEW_1; sm_page PICTURES; park_mouse; wait_for 0.5 "the sample"; sm_piece 1 && snap_region $BX $BY $BW $BH pics0; P0=$SNAP_RESULT
+sm_slide S_Q2 60; park_mouse; wait_for 0.8 "away"; sm_piece 1 && snap_region $BX $BY $BW $BH pics1
+assert_regions_differ "$P0" "$SNAP_RESULT" "EVERYTHING: its sample shows the pictures with more color"
+sm_click R1; sm_page LOOKS; wait_for 0.4 "LOOKS"
+look6() { sm_box L_6 && snap_region $BX $BY $BW $BH "$1"; }
+park_mouse; wait_for 0.4 "no hint"; look6 look0; L0=$SNAP_RESULT
+sm_click L_9; sm_is SMAPT "PAPER" "a light theme"; park_mouse; wait_for 0.4 "no hint"; look6 look1
+assert_regions_same "$L0" "$SNAP_RESULT" "the names of the looks can be read as before"
+sm_click UNDO; sm_is SMAPT "$T" "UNDO: the first theme"
+sm_click L_4; wait_for 1.0 "the theme"
 [[ "$(sm_v SMAPT)" != "$T" ]] && pass "another theme ($(sm_v SMAPT))" || fail "the theme is still $T"
 sm_is SMAPC "" "it has no changes yet"
 sm_click UNDO; sm_is SMAPT "$T" "UNDO: the first theme"

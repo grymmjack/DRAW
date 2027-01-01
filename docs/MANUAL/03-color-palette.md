@@ -182,6 +182,8 @@ DRAW ships with **67 palettes** in [GIMP's `.gpl` format](https://docs.gimp.org/
 
 **$COLOR:32** is for QB64-PE programmers: 256 of the color names QB64-PE knows, sorted by family (grays, browns, reds, oranges and yellows, greens, blues, purples) and dark to light in each. Every color in the file carries its name exactly as QB64-PE spells it, so with `$COLOR:32` at the top of your program you can write `LINE (0, 0)-(99, 99), CornflowerBlue, BF`. QB64-PE has 14 more names than a palette has places. They are nearly the same as a color that is there, and are listed with their values at the top of `ASSETS/PALETTES/$COLOR-32 (256).GPL`.
 
+**VGA REAL (256)** holds the 256 colors a VGA card starts SCREEN 13 with, in order; the older **VGA (256)** rounds some of them another way. **APPLE2GS (16)** is the Apple IIGS's standard 320-mode set.
+
 Click the palette name above the strip to open the dropdown. The round mark shows the palette in use. `↑` `↓` move through the list, **a letter** goes to the next palette that starts with it, `Enter` loads the lit one and `Esc` closes the list.
 
 Palette workflows DRAW supports natively:

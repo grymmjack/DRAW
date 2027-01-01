@@ -714,6 +714,45 @@ class Film:
             self.move(((int(t[2]) + int(t[4]) + 12) * self.k, (int(clip[1]) + int(clip[2])) / 2 * self.k)); self.wheel(not down, 1); time.sleep(.35)
         raise SystemExit(f'film: no {name} in SETTINGS')
 
+    def smap(self, name, fx=.5, fy=.5):
+        """STYLE MAP: a control by its id in the dump (OK TAB_2 LEV_0 UNDO BEFORE S_K1 C_7 ...), or 'part:MENU BAR' (in the picture), 'list:EFFECTS'
+        (its button below), 'color:ACCENT' 'pipette:ACCENT' 'let go:ACCENT' (a row), 'slider:HUE', 'shows:TICKS', 'look:CANDY', 'piece:OK BUTTON' (in the sample)."""
+        kind, _, what = name.partition(':'); bi = open(os.path.join(ROOT, 'CFG/THEME-COLORS.BM'), encoding='latin-1').read()
+        items = lambda sub: '|'.join(re.findall(r'"([A-Z0-9 |]{9,})"', bi[bi.index(f'FUNCTION {sub}$ ('):].split('END FUNCTION')[0])).replace('||', '|').split('|')
+        slot = lambda: items('THC_name').index(what) + 1
+        key, ident = 'SMAPB', name
+        if kind == 'part': key, ident = 'SMAPR', what.replace(' ', '_')
+        elif kind == 'piece': key, ident = 'SMAPE', f'E_{slot()}'
+        elif kind == 'list': ident = f"A_{items('THC_part_name').index(what) + 1}"
+        elif kind in ('color', 'pipette', 'let go'): ident = {'color': 'C', 'pipette': 'P', 'let go': 'X'}[kind] + f'_{slot()}'
+        elif kind == 'look': ident = f"L_{(['DEFAULT'] + sorted(f for f in os.listdir(ROOT + '/ASSETS/THEMES') if f != 'DEFAULT')).index(what) + 1}"
+        below = 0
+        if kind == 'slider': n = 'HUE SATURATION BRIGHTNESS CONTRAST SHADE INVERT'.split().index(what) + 1; ident = f'S_K{min(n, 5)}'; below = 26 * (n == 6)  # (INVERT: two buttons under SHADE, without a name)
+        if kind == 'shows': ident = f"S_O{'KNOB|TRACK|OUTLINE|FILL|TICKS|DEFAULT TICK'.split('|').index(what) + 1}"
+        side = re.match(r'[CPXSNLM]_', ident) or ident in ('ICO_1', 'LSAVE', 'LCOPY', 'LPASTE', 'LNAME')
+        for _ in range(60):
+            rows = {tuple(p[:2]): p[2:6] for p in (l.split() for l in open(self.dump + '.smap', encoding='latin-1')) if len(p) >= 6}; b = rows.get((key, ident))
+            if b:
+                x, y, w, h = map(int, b); y += below
+                if not side or key != 'SMAPB': return self._mid((x, y, w, h), fx, fy)
+                top, foot = (int(rows['SMAPB', n][1]) for n in ('TAB_1', 'R1')); top += int(rows['SMAPB', 'TAB_1'][3])
+                if y >= top and y + h <= foot: return self._mid((x, y, w, h), fx, fy)
+                self.move(((int(rows['SMAPB', 'TAB_1'][0]) + 20) * self.k, (top + foot) / 2 * self.k)); self.wheel(y < top, 1)  # (over the names: over a slider the wheel moves it)
+            time.sleep(.3)
+        raise SystemExit(f'film: no {name} in the STYLE MAP')
+
+    def paint(self, name, color):
+        """STYLE MAP: a color's row, its window, the color typed, OK."""
+        self.click(self.smap('color:' + name)); time.sleep(1.2); self.click(self.win('HEX', of='.clw')); self.key('ctrl+a'); self.type(color, 110); time.sleep(1)
+        for _ in range(3):
+            if not self._up('.clw', 'CLW 1'): break
+            self.key('Return'); time.sleep(.7)
+        time.sleep(.6)
+
+    def held(self, to, secs=2):
+        """A button held down for a while."""
+        self.move(to); self._button(1, True); time.sleep(secs); self._button(1, False); time.sleep(.8)
+
     def modem(self, name, fx=.5, fy=.5):
         """A button of the MODEM PREVIEW, or its SEEK bar."""
         for l in open(self.dump, encoding='latin-1'):

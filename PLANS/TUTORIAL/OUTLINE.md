@@ -182,6 +182,19 @@ Film order: playlist 1 first, then the others in any order. Needed by an episode
 15. **AI pictures, only if you want them**: It is off until you ask, What runs, and where, A picture from words, Fit it to a selection, Paint something out
 16. **Where to go from here**: Where the help is, Samples to open, Where to ask, How to show your work
 
+## 12 Style DRAW
+
+01. **A new look with one click**: Open the style map, Twelve ready looks, Large and clear, Compare with before, The way back
+02. **Click a part, give it a color**: Click what you mean, Give it a color, Text stays readable, Around your picture, Let a color go
+03. **One part, a group, all of it**: Only this part, All the bars, All of DRAW, Who wins?, Stars show the way, Start over
+04. **Turn all colors at once**: Round the color wheel, Pale or strong, Brighter, clearer, Dark becomes light, Back to zero
+05. **Buttons, lists and windows**: Parts that are not open, Click a piece, OK in your color, Take a color with a pipette, See it at work
+06. **Sliders and their ticks**: What the ticks say, A knob in your color, Fewer ticks, No ticks at all, A bold default
+07. **The pictures on the buttons**: Pictures have sliders, too, A golden toolbox, Tinted, As they were drawn, Nothing is lost
+08. **Borrow a look, keep a look**: One part of another theme, Make it your own, Save it under a name, Use it somewhere else, Copy and paste
+09. **A theme to give away**: Make your colors, Find them in a file, A theme in four lines, Choose it, Give it to a friend
+10. **DRAW in your own colors**: Start with two colors, Let one part stand out, Calm buttons, Save it as a look, And now draw
+
 ---
 
 # The episodes in detail
@@ -2779,3 +2792,114 @@ Shows:
 Result: a wall of the pictures made in the playlist
 Needs: the result picture of every episode; film it last, and name no number of episodes
 Next: A tour of the window
+
+## 12 Style DRAW in detail
+
+### 12.01 A new look with one click
+
+Old: new   Manual: Ch. 12 "Your own colors and looks: the STYLE MAP"
+You will learn: Open the style map|Twelve ready looks|Large and clear|Compare with before|The way back
+Shows:
+- EDIT > STYLE MAP..., EVERYTHING, LOOKS: CANDY, WORKBENCH, GREEN-SCREEN, SYNTHWAVE
+- HIGH-CONTRAST and PAPER for tired eyes
+- HOLD: BEFORE, OK; the picture is unchanged; DEFAULT again
+Result: DRAW in SYNTHWAVE, the picture unchanged
+Next: Click a part, color it | Turn all colors at once | Borrow a look
+
+### 12.02 Click a part, give it a color
+
+Old: new   Manual: Ch. 12 "Your own colors and looks: the STYLE MAP"
+You will learn: Click what you mean|Give it a color|Text stays readable|Around your picture|Let a color go
+Shows:
+- Click the MENU BAR in the picture, BACKGROUND, the color window, a typed color
+- A light color: the text turns dark by itself; UNDO
+- AROUND CANVAS, and X lets its color go; OK or CANCEL
+Result: a blue menu bar on an otherwise unchanged DRAW
+Next: One part, a group, all | Turn all colors at once | Buttons, lists, windows
+
+### 12.03 One part, a group, all of it
+
+Old: new   Manual: Ch. 12 "Your own colors and looks: the STYLE MAP"
+You will learn: Only this part|All the bars|All of DRAW|Who wins?|Stars show the way|Start over
+Shows:
+- EDIT BAR with THIS PART, then ALL BARS, then EVERYTHING (ACCENT)
+- A part wins over its group, a group over EVERYTHING; the * beside a name
+- RESET THIS, RESET ALL, UNDO
+Result: green bars, orange accents
+Next: Turn all colors at once | Buttons, lists, windows | Borrow a look
+
+### 12.04 Turn all colors at once
+
+Old: new   Manual: Ch. 12 "Your own colors and looks: the STYLE MAP"
+You will learn: Round the color wheel|Pale or strong|Brighter, clearer|Dark becomes light|Back to zero
+Shows:
+- SATURATION first (gray has no hue), then HUE, BRIGHTNESS, CONTRAST
+- The large tick is 0, a middle-click goes there; SHADE; INVERT
+- The same sliders for the LAYERS alone
+Result: DRAW in a shade of its own
+Next: Buttons, lists, windows | Sliders and their ticks | The pictures on the buttons
+
+### 12.05 Buttons, lists and windows
+
+Old: new   Manual: Ch. 12 "Your own colors and looks: the STYLE MAP"
+You will learn: Parts that are not open|Click a piece|OK in your color|Take a color with a pipette|See it at work
+Shows:
+- SAMPLE: a piece of each kind; a click on OK opens CONTROLS at its row
+- The pipette: HEADING takes the color of the OK button; CHOSEN ROW
+- QUESTIONS alone with a red DELETE; then SETTINGS as it is now
+Result: SETTINGS with a teal OK
+Next: Sliders and their ticks | The pictures on the buttons | Borrow a look
+
+### 12.06 Sliders and their ticks
+
+Old: new   Manual: Ch. 12 "Your own colors and looks: the STYLE MAP"
+You will learn: What the ticks say|A knob in your color|Fewer ticks|No ticks at all|A bold default
+Shows:
+- What the large and the small ticks say
+- SLIDER KNOB and SLIDER FILL; HOW MUCH OF IT SHOWS: TICKS 0, DEFAULT TICK 0, and back by a middle-click
+- DEFAULT TICK in yellow; seen in IMAGE > BRIGHTNESS/CONTRAST
+Result: BRIGHTNESS / CONTRAST with an orange knob and a yellow default tick
+Next: The pictures on the buttons | Borrow a look | A theme to give away
+
+### 12.07 The pictures on the buttons
+
+Old: new   Manual: Ch. 12 "Your own colors and looks: the STYLE MAP"
+You will learn: Pictures have sliders, too|A golden toolbox|Tinted|As they were drawn|Nothing is lost
+Shows:
+- TOOLBOX, PICTURES: SATURATION, HUE, BRIGHTNESS; the files stay as they are
+- TINTED for EVERYTHING, then a new BUTTON color takes them along
+Result: a toolbox in one color
+Next: Borrow a look, keep a look | A theme to give away | DRAW in your own colors
+
+### 12.08 Borrow a look, keep a look
+
+Old: new   Manual: Ch. 12 "Your own colors and looks: the STYLE MAP"
+You will learn: One part of another theme|Make it your own|Save it under a name|Use it somewhere else|Copy and paste
+Shows:
+- LAYERS, LOOKS, DOS-BLUE; SELECTED in another color
+- SAVE AS MY LOOK, used on the TOOLBOX; COPY LOOK and PASTE LOOK for the STATUS BAR
+- RESET THIS, OK
+Result: the Layers and the toolbox in a look of one's own
+Next: A theme to give away | DRAW in your own colors | Workspaces
+
+### 12.09 A theme to give away
+
+Old: new   Manual: Ch. 12 "Your own colors and looks: the STYLE MAP"
+You will learn: Make your colors|Find them in a file|A theme in four lines|Choose it|Give it to a friend
+Shows:
+- Two colors for EVERYTHING; the line THEME_COLORS in DRAW.cfg
+- A folder in ASSETS/THEMES with THEME.CFG: BASE= and COLORS=
+- DRAW again, LOOKS has it; zip the folder
+Result: OCEAN, a theme of four lines
+Next: DRAW in your own colors | Workspaces | Where to go from here
+
+### 12.10 DRAW in your own colors
+
+Old: new   Manual: Ch. 12 "Your own colors and looks: the STYLE MAP"
+You will learn: Start with two colors|Let one part stand out|Calm buttons|Save it as a look|And now draw
+Shows:
+- BACKGROUND, BUTTON, ACCENT, SELECTED for EVERYTHING; PICTURES TINTED
+- MENU BAR and AROUND CANVAS of their own; SAMPLE and SHADE
+- SAVE AS MY LOOK, before and after, OK, and a few birds with the Brush
+Result: a forest green DRAW and a farm with birds
+Next: Workspaces | Customize the toolbars | Where to go from here

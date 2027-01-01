@@ -28,6 +28,8 @@ is "DELETE is its last row" "$(awk '$1=="LPMENUR" {v=$3} END {print v}' "$DK_DUM
 key B; dk_settle; key Right; dk_settle
 is "B, Right: into BLEND MODE" "$(lit)" "0 1"
 screenshot menu-blend
+hover $(( P_X + P_W / 2 + 1 )) $(( P_Y + 26 )); qa_frames 3 0.3; dk_settle
+is "the pointer moved by a pixel: the row stays" "$(lit)" "0 1"
 key M; dk_settle; V=$(lit); [[ "$V" == *" 1" && "$V" != "0 1" ]] && pass "M: a mode that starts with M ($V)" || fail "M: '$V'"
 key Escape; dk_settle; is "Esc: only the second menu closes" "$(lopen) $(awk '$1=="LPMENUR" && $10==1' "$DK_DUMP" | wc -l)" "-1 0"
 key Escape; dk_settle; is "Esc again: the menu" "$(lopen)" 0

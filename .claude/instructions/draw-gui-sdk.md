@@ -293,6 +293,9 @@ as the fallback. One form at a time: another tab's page closes the last one and 
   `SETTINGS_resolve_shadow_sentinels` - so a "0 = the theme's" key resets to the theme's value
   (the loupe zoom: the DEFAULT theme's 3). A page's `value=` is only what a web browser shows;
   keep it near the factory value (the AUDIO test still checks its sliders against DRAW.cfg.default).
+- **Every slider says its default**: `default='100'` in its HTML, or `UX_set_default` after loading. `value=` alone is what it has
+  now, and a middle-click would give that (shipped: HUE went to -180). The default is also its large tick. A place in a film or
+  list has none: `ticks='none' mark='none'`. Steps show as small ticks by themselves; `ticks='10'` = one every 10. Test `slider-ticks.sh`.
 - **Lists DRAW knows at run time**: `<!--#OPTIONS KEY-->` inside a `<select>` - `SETUX_load_page%`
   reads the page, replaces each marker with `SETUX_options$(KEY)` (`<option>`s, HTML-escaped by
   `SETUX_html$`; THEME = the installed themes) and loads the text with the page's folder as its base

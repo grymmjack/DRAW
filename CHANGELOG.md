@@ -4,10 +4,18 @@ What changed in each DRAW release, newest first. A walkthrough of a major releas
 screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html) ·
 [1.0.0](docs/VERSION-1.0.0.html). Downloads: [Releases](https://github.com/grymmjack/DRAW/releases).
 
-## Unreleased
+## 3.5.0
+
+Layers that are not pixels, real files for 36 old systems, lessons recorded as videos, new windows everywhere, and
+your own look for all of DRAW.
+
+- **Heads-up**: a project that uses the new kinds of layers (vector, 3D, shader, code, RIP, teletext, UNICODE) needs DRAW 3.5.0.
+  Building DRAW yourself needs QB64-PE 4.8.0 or newer.
 
 - **TEN THEMES** (manual Ch. 12): HIGH-CONTRAST, PAPER, PLUM, CANDY, SYNTHWAVE, WORKBENCH, C64, DOS-BLUE, GRAY-95 and GREEN-SCREEN.
 - **STYLE MAP** (EDIT, or SETTINGS > APPEARANCE; manual Ch. 12): make DRAW's own look yours. DRAW is shown as a large picture: click a part and give it colors, for that part alone, its whole group or everything. OK, CANCEL and DELETE buttons, sliders, checks and lists have colors of their own, the pictures on the buttons have HUE, SATURATION, BRIGHTNESS and CONTRAST of their own, and a part can take the look of another theme or of one you saved. A pipette takes any color you see. Your artwork is never touched, and the themes look as before until you change something.
+- **SLIDERS** (manual Ch. 2): a large tick in the track marks the default, where a middle-click goes, and small ones mark the steps. The STYLE MAP (CONTROLS) has a color for each piece of a slider and says how much of it shows, down to none. All twelve themes have their own.
+- Fixed: in the windows for CRT EFFECT, blending an effect, GRADIENT, NEW IMAGE, EXPORT and WALKTHROUGH, and in the panels for shapes and MyPaint brushes, a middle-click on a slider gives the value of a new DRAW, not the lowest or the one it had.
 - **STATUS BAR** (manual Ch. 1): each thing has its own place, in words. Click ZOOM, SIZE, GRID, OPACITY or the brush for a list. A narrow window gets the short words.
 - **TOOLTIPS**: the name first, its key as a key cap, then the text, which wraps. Keys named in the text are caps too.
 - **HELP CARD** over the palette strip: every line in full, in the theme's colors.
@@ -20,6 +28,7 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **Three keys for text** (manual Ch. 7): `T` takes the font in the Text bar, `Shift+T` the tiny one, `Ctrl+T` your own font file (a middle-click on the Text button loads it). They all did the same. Your own font files stay in the list after a restart, so a document that uses one looks right.
 - **Larger pictures in CUSTOMIZE TOOLBARS** (manual Ch. 22): PICTURES 1X to 8X, for a large screen or tired eyes.
 - **SIMULATED VIEW** in CUSTOMIZE TOOLBARS: the lists show just the pictures; tick it to see each button as it looks on the screen now, framed when it is on and dim when it cannot be used.
+- Fixed: in a menu or list you walk through with the keys, a tiny movement of the mouse no longer takes the lit row away.
 - Fixed: in THEDRAW FONTS a middle-click on SPACING or SCALE gives 0 and 100 % again, not the lowest value.
 - Fixed: CUSTOMIZE TOOLBARS lay a few pixels over a Browser docked along the bottom; a row of a menu as tall as the screen that lay over the color strip also picked the color under it.
 - **The retouch tools are in the toolbox** of every drawing workspace, two rows at the bottom.

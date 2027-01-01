@@ -1,6 +1,6 @@
 # DRAW — Keyboard & Mouse Shortcuts
 
-**Quick reference · v3.0.0 · 2026-12-29**
+**Quick reference · v3.5.0 · 2027-01-01**
 
 The keys you use every day. All of them: [SHORTCUTS.md](SHORTCUTS.md), or press `?` in DRAW. `Ctrl` is `Ctrl` on
 macOS too, and `Alt` is ⌥ Option. **Hold X + …** = hold that key, then press, click or drag.

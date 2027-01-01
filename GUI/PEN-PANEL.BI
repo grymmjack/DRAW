@@ -186,6 +186,7 @@ DIM SHARED PENP_ctlX0(1 TO PENP_CTL_COUNT) AS INTEGER, PENP_ctlX1(1 TO PENP_CTL_
 DIM SHARED PENP_ctlTX0(1 TO PENP_CTL_COUNT) AS INTEGER, PENP_ctlTX1(1 TO PENP_CTL_COUNT) AS INTEGER
 DIM SHARED PENP_WAS(1 TO PENP_CTL_COUNT) AS STRING, PENP_WASN(1 TO PENP_CTL_COUNT) AS STRING ' the form's value (a number's: PENP_WASN) as last read
 DIM SHARED PENP_SENT(1 TO PENP_CTL_COUNT) AS INTEGER ' the config's value the form shows (PENP_push)
+DIM SHARED PENP_OWNR(1 TO PENP_CTL_COUNT) AS INTEGER, PENP_OWNV(1 TO PENP_CTL_COUNT) AS INTEGER ' a slider's default: its place, 0..1000, and its number (PENP_own)
 DIM SHARED PENP_WASE(1 TO PENP_CTL_COUNT) AS INTEGER ' ... and whether it is greyed
 CONST PENP_ROW_COL_W = 130 ' a group's column in a row (native px): the width it asks for
 CONST PENP_ROW_COL_MIN = 84 ' ... and the narrowest, short of room

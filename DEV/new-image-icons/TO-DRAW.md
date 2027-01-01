@@ -42,7 +42,7 @@ DRAW reads them when it starts.
 
 ## All other commands (2026-12-30)
 
-380 placeholders for commands that showed letters. Two ways to change one:
+381 placeholders for commands that showed letters. Two ways to change one:
 
 - draw over its PNG (the same four places as above; the name is the command's name in lower case with `-`), or
 - change its grid of `#` in `DEV/tools/command-icons/newer-2026-12.txt` and run

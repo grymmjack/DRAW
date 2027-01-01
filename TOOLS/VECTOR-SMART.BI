@@ -11,6 +11,7 @@
 '
 $INCLUDEONCE
 
+CONST VSM_NO_OWN = -9999 ' (VSM_own#: this number has no start value)
 CONST VSM_ACT_NUMS = 3595 ' VECT > SHAPE NUMBERS: shows them in the panel
 
 ' A die turned and in its place: corners, edges (VSM_dice%)

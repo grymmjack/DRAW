@@ -145,7 +145,7 @@ Common pairings:
 - **Color** — apply hue and saturation while preserving the underlying luminosity. The classic photograph-tinting trick.
 - **Luminosity** — the inverse: apply brightness while preserving the underlying color.
 
-To step through the blend modes without opening the dropdown, turn the **mouse wheel** over it in the layer bar.
+To step through the blend modes without opening the dropdown, turn the **mouse wheel** over it in the layer bar. It stops at NORMAL and at LUMINOSITY; **Settings → General → THE WHEEL GOES ROUND AT THE ENDS** makes it start again at the other end. A middle-click is NORMAL.
 
 > 🎨 **Try it — three-layer lighting study**
 > 1. Base sprite on layer 1, Normal mode.

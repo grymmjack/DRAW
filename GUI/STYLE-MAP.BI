@@ -10,7 +10,7 @@
 '
 $INCLUDEONCE
 
-CONST SMAP_ACT_OPEN = 1003 ' EDIT > STYLE MAP
+CONST SMAP_ACT_OPEN = 1004 ' EDIT > STYLE MAP
 CONST SMAP_SIDE_W   = 268
 CONST SMAP_UNDO_MAX = 80
 CONST SMAP_RECTS    = 60
@@ -21,6 +21,7 @@ TYPE SMAP_OBJ
     lev    AS INTEGER ' 0 = the part, 1 = its group, 2 = EVERYTHING
     view   AS INTEGER ' 0 = DRAW, 1 = the sample
     sel    AS INTEGER ' the slot the pointer picked (its row is lit), 0 = none
+    show   AS INTEGER ' ... it was picked just now: its row is to be scrolled into view
     pick   AS INTEGER ' the slot the pipette is out for, 0 = it is not
     hov    AS INTEGER ' the part under the pointer
     before AS INTEGER ' HOLD: BEFORE is held
@@ -54,6 +55,8 @@ TYPE SMAP_OBJ
     colWas AS STRING
     lkWas  AS STRING
     late   AS INTEGER ' the button pictures are to be made again when the hand rests
+    ink    AS STRING ' this window's text and its mark for what is chosen, as it opened: the form keeps its first colors when another theme is picked
+    mark   AS STRING
     qa     AS STRING
 END TYPE
 DIM SHARED SMAP AS SMAP_OBJ

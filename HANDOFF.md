@@ -1,3 +1,27 @@
+## 2027-01-01 - sliders: ticks, true defaults, colors for every piece
+**Status:** ✅ full test run on Linux: 1150 of 1151 passed; what it found is fixed and those tests pass. Windows / macOS / Linux builds pass; Windows and macOS are built, not played by hand
+**What changed:**
+- A large tick in the track marks a slider's default, where a middle-click goes; small ones mark its steps; the part up to the knob is filled, from the default when values go below 0; the knob has a line while it stands on the default
+- A middle-click gives the value of a new DRAW everywhere, not the lowest or the current one
+- STYLE MAP > CONTROLS > SLIDERS: a color for knob, track, outline, fill, ticks and default tick, and how much of each shows (0 = gone), for a part, its group or EVERYTHING
+- All twelve themes have slider colors of their own
+- STYLE MAP: a click right on a slider's knob picks it, its row comes into view, LOOKS can be read after a light theme is picked, the SAMPLE's pictures follow PICTURES at EVERYTHING too; WORKBENCH's labels are white again
+- Ten films, chapter 12 "Style DRAW", and 5.01 and 20 again with the new look
+- Found by the full run: STYLE MAP had no picture in CUSTOMIZE TOOLBARS; in menus and lists a mouse moved by one pixel took the lit row away from the keys (now it takes more than two)
+- Code: UX library `ux_slider.cpp` (submodule pushed), `CFG/THEME-COLORS`, theme keys `PANEL_SLIDER_BAR/_TICK/_DEFAULT_TICK`
+
+**How to see it:** `make run`, EDIT > STYLE MAP..., CONTROLS, down to SLIDERS; or any effect window
+**Verified:** full suite on e38f41fd (1151 tests, 20,372 checks, 2 workers, 4 h 35 min); `tbed-list-pictures` again after its fix; the two fixes after it with five tests (menus, lists, color cycling), not with the whole suite again; 3-OS build 53153927796 on fd4746fc (everything in it); all twelve films looked at on contact sheets, without sound
+**Decisions for you:**
+1. Merge into main and release as v3.5.0? (my pick: yes) Draft notes: `PLANS/RELEASE-3.5.0-NOTES.md`
+2. The ten films: nothing is uploaded. Look at the preview (`cd ~/git/yta-cli/projects/draw && ../../yta project preview`, playlist 12), then say yes in the yta-cli chat. My pick: unlisted, with or right after v3.5, because they show the STYLE MAP
+3. 5.01 and 20 were filmed again; YouTube still has the old ones. Replace them? A new upload gets a new address (my pick: leave them until other films change too)
+
+- The placeholder picture for STYLE MAP is mine, yours to draw over: `ASSETS/THEMES/DEFAULT/IMAGES/COMMANDS/style-map.png` and `TOOLBOX/style-map.png`
+
+**Next:** v3.5 together: merge, `APP_VERSION$` 3.5.0, CHANGELOG "Unreleased" -> 3.5.0, release notes, tag
+**Briefing:** docs/briefings/2027-01-01-slider-ticks.html (https://claude.ai/artifact/A3z3LnsEvw8zeuszPSaJt8)
+
 ## 2026-12-31 (evening) - the STYLE MAP
 **Status:** ✅ full test run on Linux, Windows / macOS / Linux builds pass; Windows and macOS are built, not played by hand
 **What changed:**

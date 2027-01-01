@@ -8,7 +8,7 @@
 
 ---
 
-## Settings Dialog — All 15 Tabs Explained
+## Settings Dialog — All 14 Tabs Explained
 
 <!-- films: 11.01 -->
 <a href="https://youtu.be/plSx0x_wapQ" title="Settings that matter first"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Settings that matter first](https://youtu.be/plSx0x_wapQ)
@@ -28,8 +28,7 @@ Every tab is drawn from a web page in `ASSETS/UI` (`settings-general.html`, `set
 | **Panels** | Default visibility for Toolbox, Layers, Edit Bar, Advanced Bar, PANELS Bar, I/O Bar, Preview, Character Map, Drawer, Color Mixer; Layers panel options, including **Thumbnails** (Off / Tiny / Small / Medium), **Thumbnail Shows** (Content / Canvas), **Min Crop (px)** and **Layer Bar** (Off / Top / Bottom); the animation **Lightbox Strip**: **Strip Layout** (Tray / Row), **Min Cell (px)** and **Cell Size (px)**, and **X-Sheet Rows** (Text / Tiny / Small / Medium: the layer rows and the SOUND rows, whose waveform grows with them). |
 | **Audio** | SFX and music enable/disable, master volume, mute. |
 | **Fonts & Text** | The Text tool's default size; which font sources the pickers list (OS, DRAW's own, yours); the **Character Grid** (cell width / height - 0 is off - its opacity and colour - versions up to 3.0.0 ignored the colour); **Font Previews** (on / off, size, the strip's largest width and height, colours, and the sample text - `{Font}`, `{FONT}`, `{font}` put in the font's name, `{NumGlyphs}` its character count; the + buttons add a snippet). The preset buttons under SIZE, MAX WIDTH and MAX HEIGHT set those numbers in one click. |
-| **Appearance** | Various color scheme configurations; **Show Checks** (the transparency checkerboard on / off - off shows one flat tone; a palette chip dropped on a see-through part of the canvas recolors the squares it lands on, or that flat tone; middle-click the status bar's **X** chip to put them all back) and **Check Strength** (0-255: how far the two check colors stand apart). The NEW IMAGE dialog's OVERLAYS can set these too. A colour field takes `#RRGGBB`, or `#RRGGBBAA` for a see-through one (the default layer background is `#00000000`, clear). The wheel steps a slider, number or the theme list; a middle-click puts a slider, number or colour back to DRAW's default (the theme's, for the loupe). |
-| **Colors** | DRAW's own colors, changed to suit you: **Look** (the theme), **All Colors at Once** (hue, saturation, brightness, contrast, button shade, invert), eight **Main Colors**, and the parts that follow one of them or have a color of their own. See *Your own colors* below. |
+| **Appearance** | **Theme**, and the **STYLE MAP** button for colors of your own (see *Your own colors and looks* below); the scrollbars, the picker's loupe and the color of a new layer; **Show Checks** (the transparency checkerboard on / off - off shows one flat tone; a palette chip dropped on a see-through part of the canvas recolors the squares it lands on, or that flat tone; middle-click the status bar's **X** chip to put them all back) and **Check Strength** (0-255: how far the two check colors stand apart). The NEW IMAGE dialog's OVERLAYS can set these too. A colour field takes `#RRGGBB`, or `#RRGGBBAA` for a see-through one (the default layer background is `#00000000`, clear). The wheel steps a slider, number or the theme list; a middle-click puts a slider, number or colour back to DRAW's default (the theme's, for the loupe). |
 | **Directories** | DRAW's own folders (config, data, cache - read-only, and whether they are the OS's places or portable); the folders Save and Open dialogs start in and the templates folder; the last folders used for open, save, import, exports, extract and palettes; the drawer sets (`.dset`) DRAW starts with. Type a path, or pick one with **...**; **OPEN** shows that folder in your file manager. |
 | **Browser** | The image browser's size and place (or let it remember them), the folder it opens in, how it shows files at first (view, thumbnail size, hidden files, preview pane, sort), and its **Places** - folder shortcuts: choose a folder under ADD FOLDER and press **ADD**, **X** takes one off. **RESET TO DEFAULTS** puts this tab's values back and keeps the places. |
 | **Animation** | The X-sheet's default zoom (**Default Zoom: Show All Frames** - every frame across, or a thumbnail a tick), the X-sheet's **Contrast** (its grid, guides and dotted lines stronger or softer; also `Ctrl+Alt+Shift+wheel` over the X-sheet, `Ctrl+Alt+Shift+middle-click` resets), the transform widget's **Opacity %** (what it starts at and what `Ctrl+Alt+Shift+middle-click` over it restores), the lane curves' **Line Thickness** (1-4 px), **Lane Thumbnails** (Off / Keyframes / Every Frame: thumbnails drawn through the lanes on a laned layer's main X-sheet row), and **Keyframe Lane Colors** - one colour per lane (X, Y, SCALE X / Y, ROTATE, OPACITY, TINT, PIVOT X / Y, VOLUME, PAN) for its curve on the X-sheet and its swatch on the Animation panel's LANES page; **Default Colors** puts them back. Also **ANIM → Set Up → Animation Settings…**. Click a lane's swatch for the colour picker, or click its `#RRGGBB` field and type one (`Esc` leaves the field; `Esc` again closes Settings). |
@@ -143,7 +142,7 @@ A part's own color wins over its group's, and a group's over EVERYTHING's. Slide
 The four pages at the right:
 
 1. **COLORS**: ACCENT, BACKGROUND, BUTTON, FIELD, LINE, TEXT, QUIET TEXT, SELECTED. Below them are HUE, SATURATION, BRIGHTNESS, CONTRAST, SHADE (buttons lighter at the top) and INVERT for all of them at once. The colors you chose are kept as you chose them.
-2. **CONTROLS**: OK, CANCEL, DELETE, warning and special buttons, pressed buttons, sliders, checks, fields, lists, headings and more, each with a color of its own.
+2. **CONTROLS**: OK, CANCEL, DELETE, warning and special buttons, pressed buttons, sliders, checks, fields, lists, headings and more, each with a color of its own. **SLIDERS** has one for each piece: knob, track, outline, fill, small ticks and the default's large tick. **HOW MUCH OF IT SHOWS** below them goes from 100 % down to 0, which takes a piece away: TICKS 0 leaves only the large ones, DEFAULT TICK 0 takes those away too.
 3. **PICTURES**: HUE, SATURATION, BRIGHTNESS and CONTRAST for the pictures on the buttons, and AS DRAWN or TINTED (in your BUTTON and TEXT colors). The sliders of COLORS never touch the pictures. Only the screen changes, the picture files stay as they are.
 4. **LOOKS**: a part or a group as another theme has it. **SAVE AS MY LOOK** keeps what you made under a name, for any other part. **COPY LOOK** and **PASTE LOOK** carry it over once. At EVERYTHING you choose the theme itself.
 
@@ -152,6 +151,10 @@ The **pipette** beside a color takes the next color you click, anywhere in the w
 **UNDO** (Ctrl+Z) goes back step by step, **HOLD: BEFORE** shows how it was while you hold it down. **RESET THIS** clears what is named at the top, **RESET ALL** every change to this theme. **OK** keeps it, **CANCEL** puts back what was there when you opened the map.
 
 Text stays readable: when a background and its text come too close, DRAW moves the text. Each theme remembers its own changes (`THEME_COLORS` and `THEME_LOOKS` in `DRAW.cfg`); the theme's files are not touched.
+
+![The STYLE MAP: DRAW as a picture, its parts by name below it, and the colors of the part you clicked](images/ch12-style-map.png)
+
+![Every piece of a slider has a color of its own: knob, fill, small ticks and the large tick of the default (theme CANDY)](images/ch12-sliders.png)
 
 ### Display & Toolbar scale
 
