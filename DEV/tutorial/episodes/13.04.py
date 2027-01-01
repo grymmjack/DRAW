@@ -18,7 +18,7 @@ def before(d): camp.scene(d); camp.on(d); d.click(camp.node(d, 'MENU BAR', .7));
 
 def film(d):
     v = lambda n, part='swatch': camp.val(d, n, part)
-    d.say('The menu bar is picked. A color has a little square. Click it, and the *color window* opens.', at=v('MENU_BAR_BG'), box=BOX); d.click(v('MENU_BAR_BG')); d.wait(2)
+    d.say('The menu bar is picked. A color has a little square. Click it, and the *color window* opens.', at=v('MENU_BAR_BG'), box=(700, 290)); d.click(v('MENU_BAR_BG')); d.wait(2)
     d.click(d.win('HEX', of='.clw')); d.key('ctrl+a'); d.type('3A2430', 130); d.wait(1); d.key('Return'); d.wait(.8); d.click(d.win('OK', of='.clw')); d.wait(1.5)
     d.say('Or type it: a double-click on the numbers, then `#FFD75A`, and `Enter`. The names of the menus are gold.', at=v('MENU_BAR_FG', 0), box=BOX); camp.typed(d, 'MENU_BAR_FG', '#FFD75A'); d.wait(2)
     d.say('Your *palette* works, too. Take orange, then `Shift` and a click on the square: the line under the menu bar.', at=d.chip(21), box=(560, 1000)); d.click(d.chip(21)); d.wait(.6)
