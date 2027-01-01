@@ -16,6 +16,10 @@ dk_begin; dk_settle; park_mouse
 sm_open || return 0
 sm_click A_39; sm_is SMAPN "QUESTIONS" "a window's sample"; sm_page CONTROLS; sm_lev 2; park_mouse; wait_for 0.5 "its sample"
 screenshot "slider-ticks"
+sm_page COLORS; sm_piece 31 && click $(( BX + BW * 6 / 10 )) $(( BY + BH / 2 )); wait_for 0.8 "the knob"
+sm_is SMAP "1 39 2 1 31 *" "a click right on the sample's knob picks SLIDER KNOB"
+sm_box TAB_1; TOP=$(( BY + BH )); sm_box R1; FOOT=$BY; sm_box C_31 && (( BY >= TOP && BY + BH <= FOOT )) && pass "its row is in view ($TOP <= $BY <= $FOOT)" || fail "its row is at $BY, the column is $TOP to $FOOT"
+park_mouse; wait_for 0.3 "away"
 page down; steps t0; T0=$SNAP_RESULT
 num N_O5 0; sm_changes "SLIDER_TICKS_OPACITY=0" "TICKS 0 for EVERYTHING"
 steps t1; T1=$SNAP_RESULT; assert_regions_differ "$T0" "$T1" "the small ticks are gone"

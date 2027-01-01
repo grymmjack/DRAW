@@ -21,6 +21,7 @@ TYPE SMAP_OBJ
     lev    AS INTEGER ' 0 = the part, 1 = its group, 2 = EVERYTHING
     view   AS INTEGER ' 0 = DRAW, 1 = the sample
     sel    AS INTEGER ' the slot the pointer picked (its row is lit), 0 = none
+    show   AS INTEGER ' ... it was picked just now: its row is to be scrolled into view
     pick   AS INTEGER ' the slot the pipette is out for, 0 = it is not
     hov    AS INTEGER ' the part under the pointer
     before AS INTEGER ' HOLD: BEFORE is held

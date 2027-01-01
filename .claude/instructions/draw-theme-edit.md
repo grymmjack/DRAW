@@ -44,6 +44,8 @@ alpha included. `PANEL_SLIDER_FILL` is the ACCENT, not a slider's filled part.
   part by name in `UX_host_image&`, and no sample uses it.
 - Never keep a color of `THEME.*` over a frame without `THC.gen` and the part in the key.
 - The map's own window is `THC_P_PLAIN`: the theme as it came, so it stays readable whatever is set.
+- A form keeps the colors it was opened with, also after a click on another theme. What the map makes anew while it is open (LOOKS, the rows) takes its text and mark from `SMAP.ink` / `SMAP.mark`, never from `THEME`: dark on dark for PAPER otherwise (2027-01-01).
+- The library keeps a host picture for good under its source name, so the sample's pictures are named `theme:NAME.png?PART-LOOK` (`THC_dress_sig$`): a new look = a new name. At EVERYTHING they stand for a tool with nothing of its own. A press right on a slider's knob gives no event (`SMAP_slider_at%`); a picked slot's row is scrolled into view (`SMAP_row_in_view`).
  `THC_loaded`
 runs at the end of `THEME_load`: it keeps the colors as the files have them (`THC_RAW`) and puts the
 changed ones into `THEME`. Nothing set = every value exactly the file's (test `theme-colors.sh`).
