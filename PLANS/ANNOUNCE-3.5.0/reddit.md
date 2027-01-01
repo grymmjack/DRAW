@@ -16,11 +16,11 @@ I've been building DRAW, an art editor for pixel art, text art and animation. It
 
 It can also still do the thing it was born for: export your picture or animation as BASIC source code.
 
-**There's a video manual.** 144 short films, more than six hours, from the first start to the finer tricks. I had Claude (an AI) script and film them by driving the real program, using the walkthrough recorder above. That's why it's called Claude's own DRAW Video Manual: https://www.youtube.com/playlist?list=PLBg0Wa1dzw5A
+**There's a video manual.** 154 short films, more than six and a half hours, from the first start to the finer tricks. I had Claude (an AI) script and film them by driving the real program, using the walkthrough recorder above. That's why it's called Claude's own DRAW Video Manual: https://www.youtube.com/playlist?list=PLBg0Wa1dzw5A
 
 **Links**
 
-* Download: https://github.com/grymmjack/DRAW/releases/latest
+* Download, with pictures of everything new: https://github.com/grymmjack/DRAW/releases/tag/v3.5.0
 * Screenshots and source: https://github.com/grymmjack/DRAW
 * Manual: https://github.com/grymmjack/DRAW/blob/main/docs/MANUAL.md
 
