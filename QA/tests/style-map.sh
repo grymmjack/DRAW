@@ -50,6 +50,11 @@ sm_click UNDO; sm_is "SMAPV BACKGROUND" "#802040 OWN COLOR" "UNDO: its own again
 # ----- pictures -----
 sm_part TOOLBOX && click $(( BX + BW / 2 )) $(( BY + BH - 4 )); wait_for 0.6 "TOOLBOX"
 sm_is SMAPN "TOOLBOX" "the toolbox"
+sm_page PICTURES
+for q in S_Q1 S_Q2 S_Q3; do sm_box $q && middle_click $(( BX + BW / 4 )) $(( BY + BH / 2 )); wait_for 0.6 "$q middle-clicked"; done
+[[ "$(sm_v SMAPC)" != *TOOLBOX* ]] && pass "a middle-click on a slider: 0, not its lowest value" || fail "a middle-click changed it: $(sm_v SMAPC)"
+sm_page COLORS; sm_box S_K1 && middle_click $(( BX + BW / 4 )) $(( BY + BH / 2 )); wait_for 0.6 "HUE middle-clicked"
+[[ "$(sm_v SMAPC)" != *TOOLBOX* ]] && pass "... the colors' sliders too" || fail "a middle-click changed it: $(sm_v SMAPC)"
 sm_page PICTURES; sm_slide S_Q1 5; sm_box S_Q2 || fail "no SATURATION slider"; click $(( BX + BW * 4 / 5 )) $(( BY + BH / 2 )); wait_for 0.8 "SATURATION"
 sm_changes "*TOOLBOX.P_HUE=*,TOOLBOX.P_SATURATION=*" "its pictures have a hue and more color"
 park_mouse; pic TOOLBOX box2; assert_regions_differ "$T0" "$SNAP_RESULT" "they are turned in the map"
