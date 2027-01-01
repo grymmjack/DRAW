@@ -29,6 +29,10 @@ k Up; [[ "$LIT" == "$A" ]] && pass "Up: back" || fail "Up: $(say)"
 for i in $(seq 1 "$ROWS"); do k Right; [[ "$SUB" == 1 ]] && break; k Down; done
 [[ "$SUB" == 1 && "$LIT" -ge 0 ]] && pass "Right goes into a folder: $(say)" || fail "no folder: $(say)"
 screenshot "text-list-folder"
+# a pixel or two is a bumped desk, not a move: the row lit by the key stays
+x=$(( T_FX + T_FW / 2 )); y=$(( T_FY + 6 )); N="$NAME"
+hover $(( x + 1 )) "$y"; qa_frames 3 0.3; rd; hover "$x" "$y"; qa_frames 3 0.3
+[[ "$SUB" == 1 && "$NAME" == "$N" ]] && pass "the pointer moved by a pixel: still $(say)" || fail "a pixel let go of the row: $(say)"
 k Down; F="$NAME"; k Left; [[ "$ON" == 1 && "$SUB" == 0 ]] && pass "Left: back on the folder $NAME" || fail "Left: $(say)"
 FOLDER="$NAME"; k Right; k Escape; [[ "$ON" == 1 && "$SUB" == 0 && "$NAME" == "$FOLDER" ]] && pass "Esc: out of the folder first" || fail "Esc: on=$ON $(say)"
 L="${FOLDER:0:1}"; k "${L,,}"; [[ "${NAME:0:1}" == "$L" || "${NAME:0:1}" == "${L,,}" ]] && pass "the letter $L: $(say)" || fail "letter $L: $(say)"

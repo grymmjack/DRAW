@@ -77,7 +77,7 @@ ON_A="$SNAP_RESULT"
 # whole number of loops of the 0.4 s range apart and catch the same colors
 # (this check failed every run that way, 2026-11-07..15; see palette-cycle-gestures)
 for i in 1 2 3 4; do
-    wait_for 0.15 "a few steps later"
+    wait_for "0.$(( 5 + i * 10 ))" "a few steps later" # (each gap a step longer: even gaps of 0.4 s saw one picture four times)
     snap_region $(( ART_X + 10 )) $(( ART_Y + 10 )) 100 60 "cyc-on-b$i"
     ON_B="$SNAP_RESULT"
     [[ "$(magick compare -metric AE "$ON_A" "$ON_B" null: 2>&1 | cut -d' ' -f1)" == 0 ]] || break
