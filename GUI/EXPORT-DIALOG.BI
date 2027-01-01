@@ -52,6 +52,7 @@ TYPE EXPD_OBJ
     prCur   AS STRING
 END TYPE
 DIM SHARED EXPD AS EXPD_OBJ
+DIM SHARED EXPD_WANT AS STRING ' (EXPD_open_at: the format it opens with)
 DIM SHARED EXPD_VALS AS STRING, EXPD_BYTES AS STRING ' (a Netpbm file, made and not written yet)
 DIM SHARED EXPD_LAST AS STRING ' EXPORT AGAIN: the settings (the file: EXPORT_LAST_FILE)
 DIM SHARED EXPD_FIRST_STEM AS STRING ' the name offered (several files: a name typed instead of it leads theirs)

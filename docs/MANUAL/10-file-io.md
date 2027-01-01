@@ -595,14 +595,16 @@ A DOS file ends with a **SAUCE** record (its size and font). UTF-8 files have no
 
 Sixel is how terminals show real pixels: a DEC VT340 from 1987, and today xterm, foot, WezTerm, Windows Terminal, Konsole and others. `cat picture.six` shows the picture in the terminal.
 
+The menu entry opens the **EXPORT** window (Ch. 27) with SIXEL picked; it is on the tab TEXT. The picture there shows what the terminal will get, and the line under it the size of the file.
+
 | Control | What it does |
 | --- | --- |
-| **COLORS** | 2 – 256 registers; a VT340 has 16 |
-| **DITHER** | How much it mixes colors when there are more |
-| **SCALE** | Each pixel as 1 – 8, for screens with small pixels |
-| **TRANSPARENT** | See-through pixels stay the terminal's background |
+| **COLORS** | 2 – 256; a VT340 has 16. Fewer make a smaller file |
+| **DITHER %** | 0 – 100: how much it mixes its colors where the picture has more |
+| **SCALE** | Each pixel 1 – 8 times as large, for screens with small pixels |
+| **SEE-THROUGH** | See-through pixels stay the terminal's background |
 
-Sixel files (`.six`, `.sixel`) open like any picture (**View → MODEM PREVIEW** then plays them as they came in), also when they sit in the middle of other terminal output. From the command line: `DRAW art.png --export art.six --export-set COLORS=16 --export-set SCALE=2`.
+Sixel files (`.six`, `.sixel`) open like any picture (**View → MODEM PREVIEW** then plays them as they came in), also when they sit in the middle of other terminal output. From the command line: `DRAW art.png --export art.six --export-set COLORS=16 --export-set DITHER=60 --export-set SCALE=2`.
 
 > 💡 **Round-trip tip:** `1PX = 1 CELL` keeps every pixel but renders ~8× larger in a terminal/viewer; `1 CELL = 8PX` maps 8×16-pixel blocks to one cell, so exported terminal art re-imports at its original size.
 
