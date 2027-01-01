@@ -203,3 +203,4 @@
 - [BALLDROP code layer](balldrop-code-layer.md) — ball drop sample: generated parts, CLAY_VAR_MAX, UX_changed$, sync-manual hazard, muted sound tests
 - [FOR line: no second =](qb64pe-for-no-equals.md) — `FOR i = 1 TO _IIF(a = 7, ..)` stops the build; `base` is a reserved name
 - [Films into the folder](feedback-films-into-folder.md) — each finished, checked tutorial video goes into Rick's Videos folder at once
+- [QB64-PE link needs www](qb64pe-www-link.md) — www.qb64phoenix.com is the home page, without www the forum opens

@@ -3073,7 +3073,7 @@ Next: Get it running | Your first form | Sliders move a planet
 Old: new   Manual: QB64_GJ_LIB/UX/README.md
 You will learn: Get the library|Build it once|Compile the example|If it does not start
 Shows:
-- Where to download: github.com/grymmjack/QB64_GJ_LIB, Code > Download ZIP, or git clone; where to put the folder, and QB64-PE 4.8 from qb64phoenix.com
+- Where to download: github.com/grymmjack/QB64_GJ_LIB, Code > Download ZIP, or git clone; where to put the folder, and QB64-PE 4.8 from www.qb64phoenix.com
 - native/build.sh; on Windows native\build.bat and the folder of QB64-PE
 - UX-EXAMPLE compiled and started; 'ux_link.bi not found' and what to do
 Result: UX-EXAMPLE on the screen

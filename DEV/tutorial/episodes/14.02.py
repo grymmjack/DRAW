@@ -10,7 +10,7 @@ NEXT = ['A tour of the samples', 'Your first form', 'Sliders move a planet']
 GRAB = True
 SAID = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'said.json')))
 for _n in ('compile', 'missing'): SAID[_n] = [l.replace('\x01', '') for l in SAID[_n] if not l.startswith('[') or l.endswith('100%')]
-WHERE = ['QB64-PE, version 4.8 or newer', '    https://qb64phoenix.com', '', 'The library', '    https://github.com/grymmjack/QB64_GJ_LIB', '    the green button CODE, then DOWNLOAD ZIP']
+WHERE = ['QB64-PE, version 4.8 or newer', '    https://www.qb64phoenix.com', '', 'The library', '    https://github.com/grymmjack/QB64_GJ_LIB', '    the green button CODE, then DOWNLOAD ZIP']
 TREE = ['MY PROGRAMS', '    planet.bas              your program', '    QB64_GJ_LIB             the library', '        UX                  this part of it', '            native          the part in C++', '            SAMPLES', '            UX-EXAMPLE.BAS']
 
 
