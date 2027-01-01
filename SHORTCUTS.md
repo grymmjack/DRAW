@@ -233,6 +233,7 @@ Opens by itself when the `[SYSTEM]` chip turns the rules on for a picture that b
 | `Space + L-Drag` | Pan canvas |
 | Two fingers on a trackpad [macOS] | Pan canvas (over a panel: scroll; SETTINGS > GENERAL > TRACKPAD) |
 | Pinch on a trackpad [macOS] | Zoom at the pointer |
+| Double-tap with two fingers [macOS] | Fit the picture; again: back to the zoom and place before |
 | `Dbl M-Click` | Reset zoom & pan |
 
 **Zoom levels:** whole hundreds from 100 to 3200%; below, 75 (wheel only), 50, 25, 20, 15, 10, 7.5, 5, 3, 2, 1%.

@@ -1,6 +1,6 @@
 ' =============================================================================
 ' DRAW - INPUT/TRACKPAD.BM
-' Two fingers move the canvas, a pinch zooms at the pointer (INPUT/TRACKPAD.BI)
+' Two fingers move the canvas, a pinch zooms at the pointer, a double-tap fits it (INPUT/TRACKPAD.BI)
 ' =============================================================================
 $INCLUDEONCE
 
@@ -27,7 +27,7 @@ END FUNCTION
 SUB TRK_read ()
     DIM f AS INTEGER, k AS STRING, a AS SINGLE, b AS SINGLE
     TRK.mag = 0: TRK.flags = 0
-    IF LEN(TRK_FEED) THEN ' a test: lines PAN,<dx>,<dy> / GLIDE,<dx>,<dy> / PINCH,<magnification>,0 / END,0,0 (the pinch), the file goes when it is read
+    IF LEN(TRK_FEED) THEN ' a test: lines PAN,<dx>,<dy> / GLIDE,<dx>,<dy> / PINCH,<magnification>,0 / END,0,0 (the pinch) / TWICE,0,0 (the double-tap), the file goes when it is read
         IF _FILEEXISTS(TRK_FEED) = 0 THEN EXIT SUB
         f = FREEFILE
         OPEN TRK_FEED FOR INPUT AS #f
@@ -39,6 +39,7 @@ SUB TRK_read ()
                     TRK.flags = TRK.flags OR _IIF(k = "PAN", TRK_FINGERS, TRK_GLIDE)
                 CASE "PINCH": TRK.mag = TRK.mag + a
                 CASE "END": TRK.flags = TRK.flags OR TRK_PINCHED
+                CASE "TWICE": TRK.flags = TRK.flags OR TRK_DOUBLE
             END SELECT
         LOOP
         CLOSE #f
@@ -97,6 +98,11 @@ SUB TRK_frame (rawX AS INTEGER, rawY AS INTEGER, wheelDelta AS INTEGER)
     IF pressed THEN TRK.dx = 0: TRK.dy = 0: TRK.spot = TRK_SPOT_NONE: EXIT SUB ' (drawing: fingers resting on it must not move the canvas)
     here = TRK_spot%(rawX, rawY)
     held = (MODIFIERS.ctrl% _ORELSE MODIFIERS.shift% _ORELSE MODIFIERS.alt%)
+    IF TRK.flags AND TRK_DOUBLE THEN ' (over a panel, a menu, a window: nothing)
+        TRK.dx = 0: TRK.dy = 0
+        IF here = REGION_CANVAS _ANDALSO CFG.TRACKPAD_PAN% <> 0 _ANDALSO SCRN.patternTileMode% = 0 THEN TRK_twice
+        EXIT SUB
+    END IF
     glide = (TRK.flags AND (TRK_GLIDE OR TRK_FINGERS)) = TRK_GLIDE
     IF CFG.TRACKPAD_PAN% <> 0 THEN
         IF TRK.mag <> 0 THEN IF TRK.want > 0 _ORELSE here = REGION_CANVAS THEN TRK_pinch
@@ -134,6 +140,7 @@ END SUB
 SUB TRK_taps ()
     DIM pinched AS INTEGER, moved AS INTEGER
     pinched = (TRK.mag <> 0 _ORELSE TRK.want > 0 _ORELSE ABS(TIMER(.001) - TRK.last) < TRK_TAP)
+    IF TRK.flags AND TRK_DOUBLE THEN pinched = TRUE: TRK.seen = TIMER(.001)
     moved = (pinched _ORELSE ABS(TIMER(.001) - TRK.seen) < TRK_TAP)
     IF MOUSE.B1% = 0 THEN TRK.eat1 = FALSE ELSE IF MOUSE.OLD_B1% = 0 _ANDALSO pinched THEN TRK.eat1 = TRUE
     IF MOUSE.B2% = 0 THEN TRK.eat2 = FALSE ELSE IF MOUSE.OLD_B2% = 0 _ANDALSO moved THEN TRK.eat2 = TRUE
@@ -161,6 +168,7 @@ SUB TRK_pinch ()
             IF TRK.want > SCRN.zoom! + (nz - SCRN.zoom!) * 0.66 THEN EXIT FOR
         END IF
         WHEEL_zoom_to nz
+        IF nz = 1 THEN TRK_tick
     NEXT guard
 END SUB
 
@@ -180,19 +188,88 @@ END FUNCTION
 ''
 ' The pinch is over: above 100% the canvas goes to the nearest whole zoom, so its pixels are even.
 SUB TRK_settle ()
-    DIM z AS SINGLE, w AS SINGLE, guard AS INTEGER, wider AS INTEGER
+    DIM z AS SINGLE
     TRK.want = 0: TRK.mag = 0
     IF SCRN.zoom! = TRK.from THEN EXIT SUB
     z = SCRN.zoom!
     IF z > 1 THEN WHEEL_zoom_to _MAX(1, _MIN(SCRN.zoomMax!, INT(z + 0.5)))
-    ' a walkthrough being recorded gets it as the wheel's steps
-    w = TRK.from: wider = (SCRN.zoom! > w)
+    TRK_walk TRK.from
+END SUB
+
+
+''
+' A walkthrough being recorded gets a zoom by the fingers as the wheel's steps.
+SUB TRK_walk (from AS SINGLE)
+    DIM z AS SINGLE, w AS SINGLE, guard AS INTEGER, wider AS INTEGER
+    w = from: wider = (SCRN.zoom! > w)
     FOR guard = 1 TO 60
         IF w = SCRN.zoom! _ORELSE (w > SCRN.zoom!) = wider THEN EXIT FOR
         WALK_did _IIF(wider, 406, 407)
         z = WHEEL_zoom_next!(w, wider): IF z = w THEN EXIT FOR
         w = z
     NEXT guard
+END SUB
+
+
+''
+' A double-tap with two fingers: the whole picture fits, the next one goes back to the zoom and place
+' before. Nothing to go back to and it fits already: twice as large, at the pointer.
+SUB TRK_twice ()
+    DIM z AS SINGLE, x AS INTEGER, y AS INTEGER
+    z = SCRN.zoom!: x = SCRN.offsetX%: y = SCRN.offsetY%
+    IF TRK.docW <> SCRN.canvasW& _ORELSE TRK.docH <> SCRN.canvasH& THEN TRK.backZ = 0
+    ZOOM_fit_canvas
+    IF z = SCRN.zoom! _ANDALSO ABS(x - SCRN.offsetX%) < 2 _ANDALSO ABS(y - SCRN.offsetY%) < 2 THEN
+        IF TRK.backZ > 0 THEN
+            SCRN.zoom! = TRK.backZ: SCRN.offsetX% = TRK.backX: SCRN.offsetY% = TRK.backY
+        ELSE
+            WHEEL_zoom_to _MIN(SCRN.zoomMax!, _IIF(z < 1, z * 2, INT(z * 2 + 0.5)))
+        END IF
+        TRK.backZ = 0
+    ELSE
+        TRK.backZ = z: TRK.backX = x: TRK.backY = y: TRK.docW = SCRN.canvasW&: TRK.docH = SCRN.canvasH&
+    END IF
+    GUI_NEEDS_REDRAW% = TRUE: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+    TRK_walk z
+END SUB
+
+
+''
+' The trackpad taps the finger on it (macOS, a Force Touch trackpad).
+SUB TRK_tick ()
+    IF TRK.hooked = 0 _ORELSE CFG.TRACKPAD_HAPTIC% = 0 _ORELSE ABS(TIMER(.001) - TRK.ticked) < TRK_TICK_GAP THEN EXIT SUB
+    TRK.ticked = TIMER(.001): TRK.ticks = TRK.ticks + 1
+    gj_tp_tick
+END SUB
+
+
+''
+' Something being dragged stands on a line, a place, a grid point now (kind: TRK_S_): said again in
+' every frame it does, without a button too: a press where the pointer stands already is no new one.
+SUB TRK_snapped (kind AS INTEGER, where AS STRING)
+    IF TRK.hooked THEN TRK_NOW(kind) = TRK_NOW(kind) + where + " "
+END SUB
+
+
+''
+' Once at a frame's end: a tick when a drag came to another snap than before. What it was on counts
+' until the pointer moves away: a tool that snaps only in frames with movement would tick for ever.
+SUB TRK_feel ()
+    DIM k AS INTEGER, moved AS INTEGER, new AS INTEGER
+    IF TRK.hooked = 0 THEN EXIT SUB
+    moved = (TRK.px <> MOUSE.RAW_X% _ORELSE TRK.py <> MOUSE.RAW_Y%)
+    TRK.px = MOUSE.RAW_X%: TRK.py = MOUSE.RAW_Y%
+    FOR k = 1 TO 4
+        IF LEN(TRK_NOW(k)) THEN
+            IF TRK_NOW(k) <> TRK_HAD(k) THEN new = TRUE
+            TRK_HAD(k) = TRK_NOW(k)
+        ELSEIF moved _ORELSE MOUSE.B1% = 0 THEN
+            TRK_HAD(k) = ""
+        END IF
+        TRK_NOW(k) = ""
+    NEXT k
+    IF new _ANDALSO TRK.down <> 0 _ANDALSO MOUSE.B1% <> 0 THEN TRK_tick ' (not for the press itself)
+    TRK.down = (MOUSE.B1% <> 0)
 END SUB
 
 
