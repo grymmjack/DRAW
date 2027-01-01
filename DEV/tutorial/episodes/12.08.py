@@ -1,0 +1,39 @@
+"""EP12.08: LOOKS for one part: the Layers as in DOS-BLUE, a look of one's own saved and used on another part, COPY LOOK and PASTE LOOK."""
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from style import before, into, ok, PIC, LOW, TOP, OFF
+TITLE = '12.08 - Borrow a look, keep a look'
+LEARN = ['One part of another theme', 'Make it your own', 'Save it under a name', 'Use it somewhere else', 'Copy and paste']
+NEXT = ['A theme to give away', 'DRAW in your own colors', 'Workspaces']
+COLORS = dict(k='#1e1e28', g='#6e6e78', b='#0000a8', c='#54fcfc', y='#fcfc54', w='#e6e6f0')
+ART = """
+kkkkkkk.........
+kgggggk.........
+kgwwggk.........
+kgggggk...k.....
+kgwwwgk...kk....
+kgggggkkkkkyk...
+kkkkkkkyyyyyyk..
+......kyyyyyyyk.
+......kyyyyyyk..
+.kkkkkkkkkkyk...
+.kbbbbbk..kk....
+.kbccbbk..k.....
+.kbbbbbk........
+.kbcccbk........
+.kbbbbbk........
+.kkkkkkk........""".split()
+
+
+def film(d):
+    m = d.smap
+    d.say('You like *one* part of another theme? Then take only that.', box=TOP, tail=False); into(d)
+    d.say('The ==LAYERS== panel, and the tab ==LOOKS==.', at=m('part:LAYERS'), box=PIC); d.click(m('part:LAYERS')); d.wait(1.2); d.click(m('TAB_4')); d.wait(1.6)
+    d.say('*DOS-BLUE*: the Layers as an old file manager, all the rest as before.', at=m('look:DOS-BLUE'), box=PIC); d.click(m('look:DOS-BLUE')); d.wait(1.6)
+    with d.near(m('part:LAYERS'), 2): d.wait(2.2)
+    d.say('You can go on from there. COLORS: SELECTED in a strong green, 00A850.', at=m('TAB_1'), box=PIC); d.click(m('TAB_1')); d.wait(1); d.paint('SELECTED', '00A850'); d.wait(1.8)
+    d.click(m('TAB_4')); d.wait(1); d.say('A good one! LOOKS, a name, ==SAVE AS MY LOOK==.', at=m('LNAME'), box=PIC); d.click(m('LNAME')); d.type('BBS NIGHT', 120); d.wait(.6); d.click(m('LSAVE')); d.wait(2)
+    d.say('It stands below, at ==MY LOOKS==. Now the ==TOOLBOX==, and a click on it.', at=m('M_1'), box=PIC); d.click(m('list:TOOLBOX')); d.wait(1.2); d.click(m('M_1')); d.wait(2.6)
+    d.say('Just once, without a name? ==COPY LOOK==, click the ==STATUS BAR==, ==PASTE LOOK==.', at=m('LCOPY'), box=PIC); d.click(m('LCOPY')); d.wait(1); d.click(m('list:STATUS BAR')); d.wait(1.2); d.click(m('LPASTE')); d.wait(2.4)
+    d.say('Changed your mind? ==RESET THIS== gives a part back its first look.', at=m('R1'), box=PIC); d.click(m('R1')); d.wait(2)
+    d.say('==OK==. Your looks are kept, for every theme.', at=m('OK'), box=PIC); ok(d); d.wait(1.6)
