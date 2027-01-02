@@ -317,14 +317,15 @@ FLASH turns the colors while the mouse button is down, and CLEAR SCREEN wipes th
 
 IGS, **Instant Graphics and Sound**, is what bulletin boards sent to callers with an Atari ST: lines, boxes, circles, fills and text, and also loops, pauses and color changes, so a screen can move. Larry G. Mears wrote it in 1988. An **IGS layer** keeps such a file as it is and shows the picture it ends with.
 
-**File > OPEN** takes a `.ig` / `.igs` and makes a document of the right size. **Layer > NEW LAYER OF KIND > NEW IGS LAYER FROM FILE...** adds one to a document of 320 x 200, 640 x 200 or 640 x 400.
+**File > OPEN** takes a `.ig` / `.igs` and makes a document of the right size, with the picture's own colors as its palette (16 in LOW, 4 in MEDIUM, black and white in HIGH). **Layer > NEW LAYER OF KIND > NEW IGS LAYER FROM FILE...** adds one to a document of 320 x 200, 640 x 200 or 640 x 400.
 
 The **IGS** panel (where LAYER PROPERTIES is) plays it:
 
 - **PLAY** shows it as a caller saw it, with its pauses and its sound. At the end the finished picture stays.
 - **<** and **>** go one command back or on, the slider anywhere, **ALL** to the finished picture. The list shows what each command does; click one to see the picture after it.
 - **SPEED** is the modem's. It is the one MODEM PREVIEW uses too. Pauses keep their own time.
-- **SCREEN** is the Atari's: LOW has 320 x 200 dots and 16 colors, MEDIUM 640 x 200 and 4, HIGH 640 x 400 in black and white. A file seldom says which, so DRAW guesses from its coordinates. If it looks wrong, try another.
+- **SCREEN** is the Atari's: LOW has 320 x 200 dots and 16 colors, MEDIUM 640 x 200 and 4, HIGH 640 x 400 in black and white. A file seldom says which, so DRAW guesses from its coordinates. If it looks wrong, try another. The canvas shows the pixels as tall as the ST's monitor did; the **PX** box in the status bar makes them square ([Ch. 11](11-canvas-view.md)).
+- The list and the INSPECTOR name each sound: **SOUND 8 - LONG BELL**. A note names the sound it is played with.
 - **SOUND** is there when the file has any: the twenty effects and the notes of the Atari's sound chip. It is as loud as an animation's soundtrack. MIDI in a file is not played.
 - **EXPORT...** writes the file again, byte for byte. A name that ends in `.wav` gets its sound.
 

@@ -814,6 +814,9 @@ inline std::string what(int c) {
     for (const char *k : n) if (k[0] == (char)c) return k + 1;
     return "NOT A COMMAND";
 }
+inline std::string effect(int v) { // " - LONG BELL": the twenty sounds as IG's own manual names them
+    return v < 0 || v > 19 ? std::string() : " - " + pick("ALIEN INVASION|RED ALERT|GUNSHOT|LASER 1|JACKHAMMER|TELEPORT|EXPLOSION|LASER 2|LONG BELL|SURPRISE|RADIO BROADCAST|BOUNCE BALL|EERIE SOUND|HARLEY MOTORCYCLE|HELICOPTER|STEAM LOCOMOTIVE|WAVE|ROBOT WALK|PASSING PLANE|LANDING", v);
+}
 inline std::string words(const Item &i) {
     if (i.kind == 'T') { int n = 0; for (unsigned char c : i.s) n += c > 32; return n ? "TEXT ON THE SCREEN" : "LINE END"; }
     if (i.kind != 'C') return "NOT A COMMAND";
@@ -844,8 +847,8 @@ inline std::string words(const Item &i) {
         case 't': return w + " " + at(0) + " S";
         case 'q': return k > 9000 ? std::string("COPIES TWICE") : w + " " + at(0) + " / 60 S";
         case 'c': return w + " " + at(1) + (k ? " FOR LETTERS" : " BEHIND THEM");
-        case 'b': return k < 20 ? w + " " + at(0) : w + ": " + pick("CHANGED|STOP|RESET|HOW OFTEN", k, 20);
-        case 'n': return w + " " + (a[3] >> 20 ? num(a[3]) : !a[3] ? std::string("OFF") : pick("C|C#|D|D#|E|F|F#|G|G#|A|A#|B", a[3] % 12) + std::to_string(a[3] / 12 - 1)) + ", VOICE " + (k1 >> 20 ? num(k1) : std::to_string(k1 + 1)) + ", " + at(4) + " / 200 S";
+        case 'b': return k < 20 || k >> 20 ? w + " " + at(0) + effect(k) : w + ": " + pick("CHANGED|STOP|RESET|HOW OFTEN", k, 20) + (k == 20 && a.size() > 2 ? effect(a[2]) : k == 22 ? effect(k1) : "");
+        case 'n': return w + " " + (a[3] >> 20 ? num(a[3]) : !a[3] ? std::string("OFF") : pick("C|C#|D|D#|E|F|F#|G|G#|A|A#|B", a[3] % 12) + std::to_string(a[3] / 12 - 1)) + (a[3] ? effect(k) : "") + ", VOICE " + (k1 >> 20 ? num(k1) : std::to_string(k1 + 1)) + ", " + at(4) + " / 200 S";
         case '&': return w + " " + i.s + " FROM " + at(0) + " TO " + at(1) + (a[2] > 1 || a[2] >> 20 ? " BY " + at(2) : "");
         case 'X': switch (k) {
             case 0: return a[3] || a[4] ? "SPRAY " + at(5) + " POINTS" : "COLORS TAKE TURNS";

@@ -15,6 +15,7 @@ $INCLUDEONCE
 
 CONST PXS_MAX = 64          ' the biggest number in a shape
 CONST PXS_KEY = "PIXEL_SHAPE"
+CONST PXS_VIEW_KEY = "PIXEL_VIEW" ' 1 = saved while it was shown in its shape, 0 = switched to square (PXV_DOC%); none = the user's setting
 
 DIM SHARED PXS_W AS INTEGER, PXS_H AS INTEGER ' the document's
 PXS_W = 1: PXS_H = 1

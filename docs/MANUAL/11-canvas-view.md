@@ -48,7 +48,9 @@ On many old machines a pixel is not square. **View → TRUE PIXEL SHAPE** shows 
 - The Preview window, the full-screen preview and the lightbox show the same shape.
 - While it is on, `Shift` makes circles and squares that are round and square **on the screen**. In pixels they are wider or taller.
 - A **SYSTEMS** tile of NEW IMAGE turns it on for the picture it makes (**SHOW**, beside **PX SHAPE**). With the next picture your own setting is back.
-- DRAW remembers the switch. A document with square pixels looks the same with it on or off, and its menu row is grey.
+- A **file of an old machine** opens in its shape by itself, whatever the switch says: `.ig`, `.rip`, `.vt52`, ATASCII, PETSCII (`.seq`, `.petmate`), teletext, and the picture formats of Ch. 27. There the **PX** box switches that document only.
+- A `.draw` opens as you saved it, in its shape or square.
+- For every other document DRAW remembers the switch. A document with square pixels looks the same with it on or off, and its menu row is grey.
 
 The shape comes with the machine you pick in NEW IMAGE (**PX SHAPE**, Ch. 10) or with the machine file you open, and the `.draw` keeps it.
 

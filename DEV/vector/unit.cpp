@@ -87,8 +87,10 @@ int main() {
     check("igs the picture before the last wipe", igsp("G#Z>0,0,1,0:t>5:s>4:I>0:"), "FF........../............/............/............/............/............");
     { std::string t = "G#Z>0,0,99,99:t>5:C>2,0:Z>0,0,319,199:t>1:Z>5,5,6,6:"; igs_load(t.data(), (int)t.size(), 0); igs_still(); // (ends with an empty screen)
       check("igs a show that ends empty", std::to_string(igs::st().px[50 * 320 + 50]) + " " + std::to_string(igs::st().px[150 * 320 + 250]), "15 0"); }
+    { const char *t = "G#b>0:b>8:b>19:b>22,6:b>21:"; igs_load(t, (int)strlen(t), 0); std::string o; for (int i = 0; i < 5; i++) { std::string w(igs_words(i), ' '); igs_text(&w[0]); o += w + ";"; }
+      check("igs sounds have names", o, "SOUND 0 - ALIEN INVASION;SOUND 8 - LONG BELL;SOUND 19 - LANDING;SOUND: RESET - EXPLOSION;SOUND: STOP;"); }
     { const char *t = "G#C>1,4:L>0,0,9,9:n>4,0,12,60,30,1:t>2:P>3,4:"; igs_load(t, (int)strlen(t), 0); std::string o; for (int i = 0; i < 5; i++) { std::string w(igs_words(i), ' '); igs_text(&w[0]); o += w + ";"; }
-      check("igs in words", o, "COLOR 4 FOR LINES;LINE 0,0 TO 9,9;NOTE C4, VOICE 1, 30 / 200 S;WAIT 2 S;POINT 3,4;"); igs_play_begin(0, 0); igs_play_items(2); int a = igs_at(), b = igs::st().px[0]; double c = igs_clock(); igs_play_items(5);
+      check("igs in words", o, "COLOR 4 FOR LINES;LINE 0,0 TO 9,9;NOTE C4 - JACKHAMMER, VOICE 1, 30 / 200 S;WAIT 2 S;POINT 3,4;"); igs_play_begin(0, 0); igs_play_items(2); int a = igs_at(), b = igs::st().px[0]; double c = igs_clock(); igs_play_items(5);
       check("igs step by step", std::to_string(a) + std::to_string(b) + std::to_string(c > 0) + std::to_string(igs_at()) + std::to_string(igs_clock() > 2), "24051"); check("igs has sound, time", std::to_string(igs_has()), "3"); }
     { // IGS: the sound
         auto run = [](const char *t) { igs_load(t, (int)strlen(t), 0); return igs_track(0, 0, 48000); };

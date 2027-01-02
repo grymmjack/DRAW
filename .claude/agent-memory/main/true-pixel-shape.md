@@ -5,7 +5,7 @@ metadata:
   type: project
 ---
 
-View > TRUE PIXEL SHAPE (2026-12-28, Rick took all five picks of the mockup): off at first, remembered; menu + a PX box in the status bar; Shift = round on the screen; Preview / full screen / lightbox too; only ever stretches bigger.
+View > TRUE PIXEL SHAPE (2026-12-28, Rick took all five picks of the mockup): off at first, remembered (since 2027-01-02 an old machine's FILE opens in its shape whatever the setting: `PXS_machine`, `PXV_DOC%`, saved in the .draw as PIXEL_VIEW=; ANSI files don't; `--rip` / `--teletext` don't); menu + a PX box in the status bar; Shift = round on the screen; Preview / full screen / lightbox too; only ever stretches bigger.
 
 **Why:** WATERFALL.prg looked wide in DRAW and thin on the C=128: its pixels are 15:32.
 

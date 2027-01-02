@@ -29,7 +29,7 @@ END FUNCTION
 
 ' The shape of the ST's pixels in resolution res, for this document.
 SUB IGSL_shape (res AS INTEGER)
-    PXS_set _IIF(res = 2, 1, 5), _IIF(res = 0, 6, _IIF(res = 1, 12, 1))
+    PXS_machine _IIF(res = 2, 1, 5), _IIF(res = 0, 6, _IIF(res = 1, 12, 1))
 END SUB
 
 ' =============================================================================
@@ -171,6 +171,35 @@ SUB IGSL_render (slot AS INTEGER)
 END SUB
 
 ''
+' The colors of slot's finished picture become the palette, in the order of the ST's color registers: 16 in LOW,
+' 4 in MEDIUM, 2 in HIGH. A file that leaves the screen's own colors gets that palette by its name. undoable: a step
+' of the history.
+SUB IGSL_palette (slot AS INTEGER, undoable AS INTEGER)
+    DIM n AS INTEGER, i AS INTEGER, j AS INTEGER, same AS INTEGER, before AS STRING
+    IF IGSL_use%(slot) = 0 THEN EXIT SUB
+    IGSL.ran = 0: igs_play_begin IGSL_res%(slot), 0: igs_still
+    n = VAL(VEC_word$("16 4 2", IGSL_res%(slot))): before = PALETTE_snapshot$
+    IF PALETTE_OPS.ACTIVE% THEN PALETTE_OPS_deactivate
+    i = NEWIMG_palette_index%(_IIF(n = 16, "ATARI-ST (16)", _IIF(n = 4, "ATARI-ST-MED (4)", "1BIT (2)")))
+    IF i >= 0 THEN same = (PALETTE_LOADER_load_by_index%(i) = n)
+    FOR i = 0 TO n - 1
+        j = _IIF(n = 2, 1 - i, i) ' (1BIT has black first)
+        IF same THEN same = (((PAL(j).value XOR igs_color~&(i)) AND &HFFFFFF~&) = 0)
+    NEXT i
+    IF same = 0 THEN
+        FOR i = 0 TO n - 1: PAL(i).value = igs_color~&(i) OR &HFF000000~&: PAL(i).label = "REGISTER " + _TOSTR$(i): NEXT i
+        PAL_COLOR_COUNT% = n
+    END IF
+    PALETTE_STRIP_SCROLL_OFFSET% = 0: PCYC_validate
+    PAL_FG_IDX% = n - 1: PAL_BG_IDX% = 0: IF same _ANDALSO n = 2 THEN PAL_FG_IDX% = 0: PAL_BG_IDX% = 1
+    PAL_FG_IS_TRANSPARENT% = FALSE: PAL_BG_IS_TRANSPARENT% = FALSE
+    PAINT_COLOR~& = PAL(PAL_FG_IDX%).value: PAINT_BG_COLOR~& = PAL(PAL_BG_IDX%).value
+    IF same = 0 THEN PALETTE_OPS_mark_document_palette
+    IF undoable THEN HISTORY_record_palette before, PALETTE_snapshot$, "IGS Palette"
+    GUI_NEEDS_REDRAW% = TRUE: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
 ' Draws slot again (CLAY_tick: the document changed its size). Half played it stays at the command it is at:
 ' that check is up to a second late, MODEM PREVIEW's STOP HERE AND EDIT can be in between.
 SUB IGSL_again (slot AS INTEGER)
@@ -238,7 +267,7 @@ FUNCTION IGSL_open% (f AS STRING)
     t = _READFILE$(f): n = IGSL_load&(t, IGSL_file_res%(f)): r = igs_res&
     DRW_create_canvas_at_size igs_w&, igs_h&
     IGSL_shape r
-    r = IGSL_file_layer%(f)
+    r = IGSL_file_layer%(f): IF r THEN IGSL_palette r, 0
     HISTORY_clear: CANVAS_DIRTY% = FALSE
     IF r THEN IF IGSL_use%(r) THEN STATUS_flash "IGS: " + _TOSTR$(igs_commands&) + " COMMANDS. PLAY IS IN THE IGS PANEL"
     IGSL_open% = (r <> 0)
@@ -306,9 +335,10 @@ SUB IGSL_set_res (slot AS INTEGER, res AS INTEGER)
     IF w <> SCRN.canvasW& _ORELSE h <> SCRN.canvasH& THEN CANVAS_resize w, h
     CLAY_VALS(k) = "IGS=" + _TOSTR$(res) + MID$(CLAY_VALS(k), 6)
     CLAY_record slot, before, "IGS Resolution"
+    IGSL_palette slot, -1
     HISTORY_end_group
     HISTORY_saved_this_frame% = TRUE: CANVAS_DIRTY% = TRUE
-    IGSL_shape res
+    w = PXV_DOC%: IGSL_shape res: IF w = 1 _ANDALSO PXS_odd% THEN PXV_DOC% = 1 ' (switched to square: it stays)
     IGSL_render slot
 END SUB
 
@@ -503,14 +533,15 @@ END SUB
 ''
 ' --igs: the first one is the document when the command line has none.
 SUB IGSL_cli_apply
-    DIM p AS LONG, f AS STRING, d AS LONG, r AS INTEGER, t AS STRING, n AS LONG
+    DIM p AS LONG, f AS STRING, d AS LONG, r AS INTEGER, t AS STRING, n AS LONG, made AS INTEGER
     DO WHILE LEN(IGSL_CLI)
-        p = INSTR(IGSL_CLI, CHR$(0)): f = LEFT$(IGSL_CLI, p - 1): IGSL_CLI = MID$(IGSL_CLI, p + 1)
+        made = 0: p = INSTR(IGSL_CLI, CHR$(0)): f = LEFT$(IGSL_CLI, p - 1): IGSL_CLI = MID$(IGSL_CLI, p + 1)
         IF CLI_HAS_DOC = 0 _ANDALSO CANVAS_DIRTY% = 0 _ANDALSO LEN(CURRENT_DRW_FILENAME$) = 0 _ANDALSO _FILEEXISTS(f) THEN
-            t = _READFILE$(f): n = IGSL_load&(t, IGSL_file_res%(f)): r = igs_res&: DRW_create_canvas_at_size igs_w&, igs_h&: IGSL_shape r
+            t = _READFILE$(f): n = IGSL_load&(t, IGSL_file_res%(f)): r = igs_res&: DRW_create_canvas_at_size igs_w&, igs_h&: IGSL_shape r: made = -1
         END IF
         r = IGSL_file_layer%(f)
         IF r THEN
+            IF made THEN IGSL_palette r, 0
             d = _DEST: CLI_begin: CLI_line CLI_c$("32") + "IGS layer " + CLI_reset$ + f: _DEST d
         ELSE
             BATCH_say FALSE, f, IGSL_ERR: BATCH_FAILED% = TRUE

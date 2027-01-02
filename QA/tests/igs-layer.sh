@@ -6,7 +6,7 @@
 #      another size of document
 #   2. the panel: STEP, BACK, a row, ALL, PLAY to the end
 #   3. an export while it is half drawn has the finished picture
-#   4. SCREEN: another resolution, undo
+#   4. SCREEN: another resolution, undo; the palette is the picture's colors: 16 in LOW, 4 in MEDIUM
 #   5. MODEM PREVIEW: the pauses keep their time; a faster modem makes it shorter, not faster than that;
 #      STOP HERE AND EDIT leaves the panel at that command
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt LAYER_PROPS_PANEL=TRUE VIEWPORT_ZOOM=1 MODEM_COMPRESSION=FALSE MODEM_LOOP=FALSE MODEM_CODE=FALSE MODEM_BAUD=2400
@@ -50,11 +50,12 @@ b ROW1; b ALL; is "$(g 6)" "$FULL" "ALL: the finished picture"
 b PLAY; wait_real 4 "it plays 2 seconds"; vx_settle; is "$(g 6) $(g 7)" "$FULL 0" "PLAY ends with the finished picture"
 
 info "--- 4. SCREEN ---"
-is "$(g 3) $(v RES)" "0 LOW" "low resolution"
+np() { grep -m1 '^NEWDOC ' "$VX_DUMP" | tr -d '\r' | sed -E 's/^NEWDOC ([^ ]+ ){5}([0-9]+) \|/\2 /'; }
+is "$(g 3) $(v RES)" "0 LOW" "low resolution"; is "$(np)" "16 " "the palette: the file's own 16 colors"
 read -r _ _ X Y W H <<< "$(grep -m1 '^LPPB RES ' "$VX_DUMP")"
 click $((X + W / 2)) $((Y + H / 2)); wait_for 0.5 "list"; click $((X + W / 2)) $((Y + H + H / 2 + H)); wait_for 0.8 "picked"; vx_settle; screenshot "igs-layer-medium"
-is "$(g 3) $(v RES)" "1 MEDIUM" "SCREEN: MEDIUM"
-park_mouse; key ctrl+z; wait_for 0.8 "undo"; vx_settle; is "$(g 3) $(v RES)" "0 LOW" "one undo step back"
+is "$(g 3) $(v RES)" "1 MEDIUM" "SCREEN: MEDIUM"; is "$(np)" "4 " "4 colors of its own"
+park_mouse; key ctrl+z; wait_for 0.8 "undo"; vx_settle; is "$(g 3) $(v RES)" "0 LOW" "one undo step back"; is "$(np)" "16 " "the palette too"
 b BACK; K=$(g 6); wait_real 1.6 "the once-a-second check of the document's size"; vx_settle; is "$(( K > 0 )) $(g 6)" "1 $K" "a step right after that stays where it is"
 
 info "--- 5. MODEM PREVIEW ---"
