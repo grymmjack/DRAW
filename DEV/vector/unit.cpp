@@ -6,6 +6,7 @@
 #include "../../native/rip_script.h"
 #include "../../native/rip_words.h"
 #include "../../native/rip_edit.h"
+#include "../../native/igs_script.h"
 #include "../../native/modem.h"
 #include "../../native/sixel.h"
 #include "../../native/uni_cell.h"
@@ -35,6 +36,16 @@ static std::string rip(const char *s) {
     for (int y = 0; y < 5; y++) { if (y) m += "/"; for (int x = 0; x < 8; x++) { int k = 0; while (k < 15 && rip_color(k) != p[y * 640 + x]) k++; m += k ? "0123456789ABCDEF"[k] : '.'; } }
     return m;
 }
+// native/igs_script.h: 12 columns, 6 rows after a script, a letter a register ("." = 0); how many items, and whether they are the whole of it
+static std::string igsp(const std::string &t, int res = 0, int x0 = 0, int y0 = 0) {
+    igs_load(t.data(), (int)t.size(), res); igs_still(); std::string m;
+    for (int y = 0; y < 6; y++) { if (y) m += "/"; for (int x = 0; x < 12; x++) { int k = igs::st().px[(size_t)(y0 + y) * igs_w() + x0 + x]; m += k ? "0123456789ABCDEF"[k] : '.'; } }
+    return m;
+}
+static std::string igsi(const std::string &t) { // the items: a letter and its numbers each
+    int n = igs_load(t.data(), (int)t.size(), -1); std::string o, back; for (int i = 0; i < n; i++) { back += t.substr(igs_item(i, 0), igs_item(i, 1)); int c = igs_item(i, 2); o += c ? std::string(1, (char)c) : "text"; for (int k = 0; k < igs_item(i, 4); k++) { char b[24]; int v = igs_item(i, 10 + k); if (v >> 20) snprintf(b, sizeof b, " %c%d", "?rRxy+-!]"[v >> 20], v & 0xFFFF); else snprintf(b, sizeof b, " %d", v); o += b; } if (igs_item(i, 3)) o += "!"; o += ";"; }
+    return o + (back == t ? "" : " LOST BYTES");
+}
 static std::string text(int which) { std::string s(rip_text_len(which, 0), 0); if (s.size()) rip_text(which, &s[0]); return s; }
 static std::string traced(const char *m, int w) { // a mask as a path
     int h = (int)strlen(m) / w; std::vector<vtrace::Loop> l; std::string d;
@@ -45,6 +56,28 @@ static std::string bl(int op, const std::string &a, const std::string &b, int ap
 }
 static std::string st(const char *d, double w, int cap, int join, const char *dash = "") { std::string o(vo_stroke(d, (int)strlen(d), w, cap, join, 4, dash, (int)strlen(dash), 0), 0); if (o.size()) vo_text(&o[0]); return o; }
 int main() {
+    // IGS: the reader
+    check("igs chain", igsi("G#C>1,2:L>10,10,90,50:L 90,50,10,90:"), "C 1 2;L 10 10 90 50;L 90 50 10 90;");
+    check("igs text between", igsi("Hi\r\nG#s>0:\r\nG#P 1,2:"), "text;s 0;P 1 2;");
+    check("igs number over two lines", igsi("G#f>3,1,2,3,_\r\n4,5,6:P>1,2:\r\n"), "f 3 1 2 3 4 5 6;P 1 2;");
+    check("igs W and what follows", igsi("G#W>20,50,HE:LLO@L 0,0,9,9:"), "W 20 50;L 0 0 9 9;");
+    check("igs a number too many, a letter for a 0", igsi("G#Z>1,2,3,4,5:P>1,2:\r\nG#E>5,20,O:P>3,4:"), "Z 1 2 3 4!;P 1 2;E 5 20 0!;P 3 4;");
+    check("igs a number missing", igsi("G#b>S>1,2,3,4:P>1,2:"), "b 0!;S 1 2 3 4;P 1 2;");
+    check("igs loop", igsi("G#&>0,9,3,0,L,4,x,0,!9,+5:P>1,2:"), "& 0 9 3 0 x0 0 !9 +5;P 1 2;");
+    check("igs raw bytes", igsi("G#N>3,6,G#L>1:P>1,2:"), "N 3 6;P 1 2;");
+    check("igs blits", igsi("G#G>1,3,0,0,9,9:G>2,3,5,5:G>0,3,0,0,9,9,1,1:"), "G 1 3 0 0 9 9;G 2 3 5 5;G 0 3 0 0 9 9 1 1;");
+    // ... the picture
+    check("igs box and line", igsp("G#C>2,2:B>1,1,4,3,0:C>1,4:L>6,0,11,5:"), "......4...../.1111..4..../.1111...4.../.1111....4../..........4./...........4");
+    check("igs pens are registers", igsp("G#C>2,1:Z>0,0,1,0:C>2,6:Z>2,0,3,0:C>2,15:Z>4,0,5,0:"), "FF33DD....../............/............/............/............/............");
+    check("igs xor twice", igsp("G#M>3:Z>0,0,5,2:Z>0,0,2,2:"), "...FFF....../...FFF....../...FFF....../............/............/............");
+    check("igs pattern, see-through", igsp("G#M>2:C>2,1:A>2,4,0:Z>0,0,11,1:"), "F.F.F.F.F.F./.F.F.F.F.F.F/............/............/............/............");
+    check("igs loop draws", igsp("G#C>1,1:&>0,9,3,0,P,2,x,1:"), "............/F..F..F..F../............/............/............/............");
+    check("igs grab and put", igsp("G#Z>0,0,1,1:G>1,3,0,0,2,2:G>2,3,6,3:"), "FF........../FF........../............/......FF..../......FF..../............");
+    check("igs flood stops at a line", igsp("G#L>4,0,4,5:L>0,5,4,5:C>2,2:F>1,1:"), "1111F......./1111F......./1111F......./1111F......./1111F......./FFFFF.......");
+    check("igs the picture before the last wipe", igsp("G#Z>0,0,1,0:t>5:s>4:I>0:"), "FF........../............/............/............/............/............");
+    check("igs resolution", std::to_string((igsi("G#L>0,0,600,100:"), igs_res())) + std::to_string((igsi("G#L>0,0,300,100:"), igs_res())) + std::to_string((igsi("G#R>1,2:"), igs_res())), "101");
+    { const char *t = "G#Z>0,0,1,0:t>2:Z>3,0,4,0:"; igs_load(t, (int)strlen(t), 0); igs_play_begin(0, 0); int a = igs_play_to(1), b = igs::st().px[3]; int c = igs_play_to(1.5), d = igs_play_to(2.1);
+      check("igs the clock", std::to_string(a) + std::to_string(b) + std::to_string(c) + std::to_string(d) + std::to_string(igs::st().px[3]), "100315"); igs_play_begin(0, 1200); igs_play_to(.05); a = igs::st().px[0]; igs_play_to(.11); check("igs comes in at the modem's speed", std::to_string(a) + std::to_string(igs::st().px[0]), "015"); }
     begin(6, 4, 0); vg_flat(0xFF102030); path("M1 1L5 1L5 3L1 3Z"); vg_fill(0, 1); end();
     check("fill on edges", map(), "....../.####./.####./......"); check("its colour", hex(1, 1), "FF102030");
     begin(6, 5, 0); vg_flat(-1); path("M1.5 1.5L4.5 1.5L4.5 3.5L1.5 3.5Z"); vg_fill(0, 1); end();
