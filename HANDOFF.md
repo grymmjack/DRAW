@@ -1,3 +1,21 @@
+## 2027-01-01 (night) - the Atari work for 3.6
+**Status:** ⚠️ built and tested on Linux, on branch `theme-course` (c7e32b35), not released; CONVERT TO still missing for the two new kinds
+**What changed:**
+- TEXTMODE has two more kinds: VT-52 (Atari ST, three screens) and ATASCII (8-bit Atari, one of 128 colors). They open and save as `.vt52` / `.ata`, with NEW IMAGE presets, MODEM PREVIEW and INSPECTOR
+- IGS layers: Atari ST Instant Graphics opens, plays with its sound, exports
+- Blinking text in ANSI and the other kinds; SIXEL has FIT TO
+- Fixed: ENTER in a number box of the TEXTMODE panel moved the text cursor
+- UX library: `on-change=` reads the new value (26d6045)
+
+**How to see it:** `./DRAW.run --textmode vt52` or `--textmode atascii`; SAMPLES/IGS/HELLO.IG
+**Verified:** textmode-atari, igs-layer, textmode-blink and their neighbors, unit tests, 21 library tests, and a look at the windows on a hidden screen. No full run; Windows and macOS: see the build run 53244172600, not played by hand
+**Decisions for you:**
+1. CONVERT TO with VT-52 and ATASCII: https://claude.ai/artifact/7zUgm9EC5vJxVTH4PBwmph (my picks: LETTERS, the Atari's blue, one screen)
+2. Release 3.6 after that? (my pick: yes)
+3. Icons: two system pictures, one layer mark, 15 buttons in `DEV/new-image-icons/TO-DRAW.md` (placeholders work until then)
+
+**Next:** build CONVERT TO, then the release; after it a mockup for drawing and composing IGS
+
 ## 2027-01-01 - DRAW 3.5.1: Mac trackpad, sixel preview
 **Status:** ✅ released (v3.5.1; the v3.5.0 page has the same files). Linux: 467 of 467 related tests pass. Rick tried it on the Mac: fine
 **What changed:**
