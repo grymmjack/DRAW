@@ -933,12 +933,13 @@ inline int32_t igs_play_items(int32_t n) {
     return r.over ? 2 : 1;
 }
 // The item that gave the picture's pixel x, y what it has now, -1 = none. It runs the script.
-inline int32_t igs_who(int32_t x, int32_t y) {
+inline int32_t igs_who_by(int32_t x, int32_t y, int32_t upto) { // ... when upto items are done (-1: the finished picture)
     igs::Run &r = igs::ru(); igs::State &s = igs::st(); int res = s.res; if (x < 0 || y < 0 || x >= s.w || y >= s.h) return -1;
-    igs::still(); size_t end = r.stop, at = (size_t)y * s.w + x; igs::rewind(res); int32_t who = -1; int was = s.px[at];
+    size_t end = upto, at = (size_t)y * s.w + x; if (upto < 0) { igs::rewind(res); igs::still(); end = r.stop; } igs::rewind(res); int32_t who = -1; int was = s.px[at];
     while (!r.over && (r.stack.empty() || r.stack[0].i < end || r.in || !r.redo.empty() || r.stack.size() > 1)) { igs::unit(); if (s.px[at] != was) { was = s.px[at]; who = r.stack.empty() ? -1 : (int32_t)r.stack[0].i - 1; } }
     return who;
 }
+inline int32_t igs_who(int32_t x, int32_t y) { return igs_who_by(x, y, -1); }
 // What item i is and does, in words: how long, then igs_text has it.
 inline int32_t igs_words(int32_t i) { std::vector<igs::Item> &v = igs::ru().items; igs::said() = i < 0 || i >= (int32_t)v.size() ? "" : igs::words(v[i]); return (int32_t)igs::said().size(); }
 inline void igs_text(char *d) { memcpy(d, igs::said().data(), igs::said().size()); }

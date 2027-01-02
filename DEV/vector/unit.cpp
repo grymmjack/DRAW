@@ -9,6 +9,8 @@
 #include "../../native/igs_script.h"
 #include "../../native/igs_sound.h"
 #include "../../native/igs_edit.h"
+#include "../../native/igs_compile.h"
+#include "../../native/igs_tune.h"
 #include "../../native/atari_text.h"
 #include "../../native/modem.h"
 #include "../../native/sixel.h"
@@ -121,6 +123,8 @@ int main() {
       load("G#C>2,2:Z>0,0,1,1:\r\n"); std::string l = std::to_string(igs_ob_loop(1, 2, 4, 3, 0, 20)); check("igs loop across", l + " " + got(igs_ed_done()), "1 G#C>2,2:Z>0,0,1,1:/G#&>3,9,3,20,Z,4,+0,0,+1,1:/"); load(igs::ed().src); igs_still(); std::string m; for (int x = 0; x < 12; x++) m += igs::st().px[x] ? '#' : '.'; check("igs loop across, drawn", m, "##.##.##.##.");
       load("G#Z>0,9,1,9:P>5,9:\r\n"); l = std::to_string(igs_ob_loop(0, 2, 3, 2, -2, 0)); check("igs loop of two, up and right", l + " " + got(igs_ed_done()), "1 G#Z>0,9,1,9:P>5,9:/G#&>2,4,2,0,>ZP@,8,0,+0,!9,+1,!9,1,+5,!9:/"); load(igs::ed().src); igs_still(); check("igs loop of two, drawn", std::to_string(igs::st().px[5 * 320 + 4] > 0) + std::to_string(igs::st().px[5 * 320 + 9] > 0) + std::to_string(igs::st().px[7 * 320 + 7] > 0) + std::to_string(igs::st().px[7 * 320 + 5] > 0), "1110");
       load("G#P>1,1:\r\n"); l = std::to_string(igs_ob_loop(0, 1, 3, 2, 1, 100)); check("igs two steps that differ: no loop", l + " " + got(igs_ed_done()), "2 G#P>1,1:/G#P>3,2:q>30:P>5,3:q>30:/");
+      load("G#C>2,2:Z>0,0,3,3:C>2,4:Z>8,8,9,9:\r\n"); igs_ob_move(1, 2, 2, 1); igs_ed_done(); igs_ed_look(-1); std::string lk = std::to_string(igs::st().px[0]) + " " + std::to_string(igs::st().px[4 * 320 + 5]); check("igs a look at the new file", lk + " " + std::to_string(igs_ob_next(0, 1)) + " " + std::to_string(igs_ob_next(3, -1)) + " " + std::to_string(igs_who_by(9, 9, 3)) + " " + std::to_string(igs_who(9, 9)), "0 1 1 1 -1 3");
+      load(""); igs_ed_begin(-1, -1); igs_ed_pt(-4, 2); igs_ed_pt(4, 2); igs_ed_pt(4, -4); igs_ed_pt(8, 0); igs_ed_poly(0, 0); igs_ed_pt(-4, 1); igs_ed_pt(4, 1); igs_ed_pt(4, 5); igs_ed_pt(-4, 5); igs_ed_poly(1, 0); check("igs edit: nothing below 0", got(igs_ed_done()), "G#z>3,0,2,4,2,4,0:L>8,0,8,0:f>4,0,1,4,1,4,5,0,5:/");
       load("G#P>1,1:\r\nG#&>2,4,2,0,P,2,+1,1:\r\n"); igs_ob_move(1, 2, 3, 1); check("igs a loop moved", got(igs_ed_done()), "G#P>1,1:/G#&>2,4,2,0,P,2,+4,2:/"); }
     { const char *t = "G#C>1,4:L>0,0,9,9:n>4,0,12,60,30,1:t>2:P>3,4:"; igs_load(t, (int)strlen(t), 0); std::string o; for (int i = 0; i < 5; i++) { std::string w(igs_words(i), ' '); igs_text(&w[0]); o += w + ";"; }
       check("igs in words", o, "COLOR 4 FOR LINES;LINE 0,0 TO 9,9;NOTE C4 - JACKHAMMER, VOICE 1, 30 / 200 S;WAIT 2 S;POINT 3,4;"); igs_play_begin(0, 0); igs_play_items(2); int a = igs_at(), b = igs::st().px[0]; double c = igs_clock(); igs_play_items(5);
@@ -502,6 +506,23 @@ int main() {
       auto mv = [&](const std::string &t) { return std::to_string(apl_moves(t.data(), (int)t.size(), 80)); }; std::string art, wall(1600, 'x'), over; for (int i = 0; i < 40; i++) art += std::string(40, 'a') + "\x1b[s\r\n\x1b[u" + std::string(39, 'b') + "\x1b[A\x1b[B\r\n"; for (int i = 0; i < 60; i++) over += "\x1b[2;3H\x1b[" + std::to_string(31 + i % 6) + "mROW" + std::string(300, ' ');
       check("moves: art, a clear first, a clear in the middle, over itself, pauses", mv(art) + mv("\x1b[2J" + art) + mv(wall + "\x1b[2J" + wall) + mv(wall + "\x1b[H" + std::string(400, 'y')) + mv(over) + mv("A" + over.substr(0, 0) + [] { std::string o; for (int i = 0; i < 60; i++) o += "\x1b[s"; return o; }() + "B"), "001111");
       apl_load(junk.data(), (int)junk.size(), 80, 1, (const char *)pal); std::vector<apl::Cell> w1 = apl::play().cell; for (size_t i = 0; i <= junk.size(); i += 1 + i % 5) apl::run(apl::play(), i); apl::run(apl::play(), junk.size()); bool same = w1.size() == apl::play().cell.size(); for (size_t i = 0; same && i < w1.size(); i++) same = w1[i].ch == apl::play().cell[i].ch && w1[i].fg == apl::play().cell[i].fg; check("play: in small parts = all at once", same ? "same" : "other", "same"); apl_free(); }
+    { // native/igs_tune.h: the sounds and tunes of a file, as clips and notes
+      auto load = [&](const std::string &t) { igs_load(t.data(), (int)t.size(), 0); return igs_tn_scan(0); }; auto got = [&]() { std::string t(igs_ed_done(), 0); igs_ed_get(&t[0]); return t; };
+      auto clips = [&]() { std::string o; for (int i = 0; i < igs_tn_scan(0); i++) { char b[60]; snprintf(b, sizeof b, "%s%c%d-%d@%.2f", i ? " " : "", "?STO"[igs_tn_clip(i, 0)], igs_tn_clip(i, 1), igs_tn_clip(i, 2), igs_tn_time(i, 0)); o += b; } return o; };
+      auto notes = [&]() { std::string o; for (int i = 0; i < igs_tn_count(); i++) { o += i ? " " : ""; for (int k = 0; k < 6; k++) o += (k ? "." : "") + std::to_string(igs_tn_note(i, k)); } return o; };
+      auto again = [&]() { std::string t = got(); igs_load(t.data(), (int)t.size(), 0); return clips(); };
+      load("G#b>3:t>2:\r\nG#n>0,0,15,60,100,1:L>0,0,9,9:n>0,0,15,62,100,1:q>59:b>7:&>0,3,1,0,n,6,0,0,9,60,20,1:\r\n");
+      check("igs tune: the clips", clips(), "S0-1@0.00 T2-5@2.00 S6-7@4.00 O7-8@4.00");
+      igs_tn_read(1); check("igs tune: its notes", notes(), "0.100.0.60.0.15 100.100.0.62.0.15");
+      igs_tn_set(-1, 50, 100, 1, 72, 4, 10); igs_tn_store(2, 5, 0); std::string w = got(); again(); igs_tn_read(1); check("igs tune: written and read again", notes(), "0.100.0.60.0.15 50.100.1.72.4.10 100.100.0.62.0.15");
+      check("igs tune: in the file", w.substr(0, 130), std::string("G#b>3:t>2:\r\nG#n>0,0,15,60,50,0:n>4,1,10,72,50,0:L>0,0,9,9:n>0,0,15,62,50,0:n>4,1,0,0,0,1:\r\nG#n>0,0,0,0,50,0:n>0,0,0,0,0,1:q>59:b>7").substr(0, 130));
+      load("G#b>3:t>3:L>0,0,9,9:\r\n"); igs_tn_sound(5, 1); check("igs tune: a sound inside a pause", got(), "G#b>3:t>1:b>5:t>2:L>0,0,9,9:\r\n"); check("igs tune: it begins then", again(), "S0-1@0.00 S2-3@1.00");
+      igs_tn_move(1, 4.5); check("igs tune: moved past the end", got(), "G#b>3:t>1:t>2:L>0,0,9,9:\r\nG#t>1:q>29:b>5:\r\n"); igs_tn_sound(1, 0); igs_tn_change(0, 9); check("igs tune: another sound", got().substr(0, 14), "G#b>9:t>1:t>2:");
+      load("G#I>0:\r\nG#Z>0,0,1,1:Z>2,2,3,3:Z>4,4,5,5:\r\n"); igs_tn_none(); for (int i = 0; i < 4; i++) igs_tn_set(-1, i * 50, 50, 0, 60 + i, 0, 15); igs_tn_store(-1, -1, 0); check("igs tune: a new one, the picture comes while it plays", got(), "G#I>0:\r\nG#Z>0,0,1,1:Z>2,2,3,3:Z>4,4,5,5:\r\nG#n>0,0,15,60,50,0:n>0,0,15,61,50,0:n>0,0,15,62,50,0:n>0,0,15,63,50,1:\r\n");
+      igs_tn_play_in("T120 O4 L8 ML C E G, >C4 V50 <B.", 32, 2); check("igs tune: PLAY", notes(), "0.50.0.84.2.15 50.50.0.88.2.15 100.50.0.91.2.15 100.100.1.96.2.15 200.75.0.95.2.8");
+      { std::string t(igs_tn_play_out(120), 0); igs_tn_play_get(&t[0]); check("igs tune: as PLAY", t, "T120 ML L8 O4C E G,O5C4 V53O4B."); igs_tn_play_in(t.data(), (int)t.size(), 2); check("igs tune: and back", notes(), "0.50.0.84.2.15 50.50.0.88.2.15 100.50.0.91.2.15 100.100.1.96.2.15 200.75.0.95.2.8"); }
+      check("igs tune: a mistake", std::to_string(igs_tn_play_in("C D X", 5, 0)), "-3"); load("G#n>0,0,15,60,100,1:"); igs_tn_read(0); igs_tn_del(0); igs_tn_store(0, 1, 0); check("igs tune: no notes, no tune", got(), "");
+      igs_tn_none(); for (int i = 0; i < 9; i++) igs_tn_set(-1, i * 30, 30, 0, 60, 0, 15); check("igs tune: its speed", std::to_string(igs_tn_bpm()), "100"); }
     { std::string z = "!|*|c0C\r\n!|L00000200|1K|c0A|X0001|#|#|#\r\n"; int n = mdm_load(z.data(), (int)z.size(), mdm::RIP, 1, 1); check("modem: rip steps", std::to_string(n) + " " + std::to_string(mdm_end(1)) + " " + std::to_string(mdm_through(mdm_end(3) - 1)) + " " + std::to_string(mdm_end(n)), "9 3 2 " + std::to_string(z.size()));
       rip("!|c0E|B00000505"); auto look = [&](int k) { mdm_draw(k, 640, 350); std::vector<uint32_t> v(640 * 350); mdm_image((uintptr_t)&v[0]); char b[40]; snprintf(b, sizeof b, "%06X %06X", v[0] & 0xFFFFFF, v[640] & 0xFFFFFF); return std::string(b); };
       check("modem: rip, forward and back", look(3) + ", " + look(6) + ", " + look(2), "FF5555 000000, FF5555 55FF55, 000000 000000"); check("modem: the interpreter as it was", std::to_string(rip_index(3, 3)), "15"); }
@@ -511,6 +532,18 @@ int main() {
       auto look = [&](int k) { std::vector<uint32_t> v(32); mdm_sixel(mdm_end(k), (uintptr_t)&v[0], 4, 8); char b[40]; snprintf(b, sizeof b, "%06X %06X %06X", v[0] & 0xFFFFFF, v[16] & 0xFFFFFF, v[24] & 0xFFFFFF); return std::string(b); };
       check("modem: sixel, band by band", look(3) + "/" + look(4) + "/" + look(5) + "/" + look(6), "000000 000000 000000/FF0000 000000 000000/FF0000 0000FF 000000/FF0000 0000FF 0000FF"); }
     { uint32_t a[12] = {0}, b[12] = {0}; b[5] = 0xFF010203; b[10] = 0xFF040506; int n = mdm_part((uintptr_t)a, (uintptr_t)b, 4, 3); std::string px(4, 0), pal(9, 0); mdm_part_px(&px[0]); mdm_part_pal(&pal[0]); check("modem: the changed part", std::to_string(n) + " " + std::to_string(mdm_part_n(0)) + std::to_string(mdm_part_n(1)) + std::to_string(mdm_part_n(2)) + std::to_string(mdm_part_n(3)) + " " + std::to_string(px[0]) + std::to_string(px[1]) + std::to_string(px[3]) + " " + std::to_string(pal[8]) + " " + std::to_string(mdm_part((uintptr_t)a, (uintptr_t)a, 4, 3)), "3 1122 012 6 0"); }
+    { // a picture as IGS
+        auto back = [&](const char *nm, int res, std::vector<uint32_t> &p, int most) {
+            int n = igs_compile((uintptr_t)p.data(), res); std::string f(n, 0); igs_compile_get(&f[0]); igs_load(f.data(), n, -1); igs_still(); std::vector<uint32_t> q(p.size()); if (igs_w() * igs_h() == (int)p.size()) igs_image((uintptr_t)q.data());
+            check((std::string("igs compile: ") + nm + " comes back").c_str(), q == p ? "yes" : "no", "yes"); check((std::string("igs compile: ") + nm + " is short").c_str(), n > 0 && n < most ? "yes" : "no", "yes"); if (n >= most) printf("     %d bytes\n", n); };
+        const uint32_t K = 0xFF000000u, R = 0xFFFF0000u, G = 0xFF00FF00u, W = 0xFFFFFFFFu;
+        std::vector<uint32_t> p(320 * 200, K); for (int y = 0; y < 200; y++) for (int x = 0; x < 320; x++) { if ((x - 90) * (x - 90) + (y - 90) * (y - 90) < 2500) p[y * 320 + x] = R; if (x > 150 && x < 290 && y > 20 && y < 20 + x - 150) p[y * 320 + x] = G; }
+        back("a disc and a wedge", 0, p, 700);
+        std::vector<uint32_t> d(640 * 200, W); for (int y = 0; y < 200; y++) for (int x = 0; x < 640; x++) if (x > 99 && x < 500 && y > 49 && y < 150 && ((x ^ y) & 1)) d[y * 640 + x] = K; back("a dither", 1, d, 400);
+        std::vector<uint32_t> e(640 * 400, W); for (int i = 0; i < 400; i++) { e[i * 640 + i] = K; e[i * 640 + 639 - i] = K; e[i * 640] = K; } back("lines", 2, e, 200);
+        std::vector<uint32_t> o(320 * 200, K); back("nothing", 0, o, 60);
+        unsigned s = 5; for (uint32_t &c : o) { s = s * 1103515245u + 12345u; c = s >> 20 & 1 ? R : G; } back("noise", 0, o, 32200); check("igs compile: noise is screen memory", std::to_string(igs_compile_says(2)), "1");
+    }
     printf("%d pass, %d fail\n", passes, fails);
     return fails != 0;
 }

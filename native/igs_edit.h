@@ -22,6 +22,7 @@ struct Edit {
     std::string src;        // the new file
     int added;              // items written
     std::string said;
+    bool ready;             // src is made already (native/igs_tune.h)
 };
 inline Edit &ed() { static Edit e; return e; }
 
@@ -143,7 +144,7 @@ inline std::string splice(const std::string &src, const std::vector<Item> &v, si
     return src.substr(0, from) + t + src.substr(to);
 }
 inline void finish() {
-    Edit &e = ed(); for (int k = 0; k < K_ALL; k++) if (!same(e.now, e.want, k) && needed(e.b, k)) bring(e.want, k);
+    Edit &e = ed(); if (e.ready) return; for (int k = 0; k < K_ALL; k++) if (!same(e.now, e.want, k) && needed(e.b, k)) bring(e.want, k);
     std::vector<Item> v; if (!e.out.empty()) parse("G#" + chained(e.out), v);
     e.added = (int)v.size(); e.src = splice(ru().src, ru().items, e.a, e.b, e.out);
 }
@@ -153,6 +154,11 @@ inline void show() {
     parse("G#" + chained(e.out), r.items); Frame f = {&r.items, 0}; r.stack.push_back(f); r.in = false; r.item = 0; r.x = 0; r.clock = r.per = 0; r.over = false; r.units = 0; r.live = r.asking = false; r.stop = 0; r.pass = 0; r.at = 0; r.again = false; r.kind = r.echo = r.redo_n = 0; r.redo_wait = r.until = 0;
     while (!r.over) unit();
     State s = std::move(st()); ru() = std::move(keep); if (!ru().stack.empty()) ru().stack[0].v = &ru().items; st() = std::move(s);
+}
+// The new file (finish made it) run to where item upto begins, < 0: its finished picture. The screen is that then; the model keeps its file.
+inline void look(int upto) {
+    int res = st().res; Run keep = std::move(ru()); ru() = Run(); parse(ed().src, ru().items); rewind(res); if (upto < 0) still(); else go_to(upto);
+    ru() = std::move(keep); if (!ru().stack.empty()) ru().stack[0].v = &ru().items;
 }
 // Points that lie within tol of the line between those that stay (Douglas-Peucker), not more than most.
 inline std::vector<Pt> thinned(const std::vector<Pt> &p, size_t most, double tol = 0) {
@@ -168,6 +174,25 @@ inline std::vector<Pt> thinned(const std::vector<Pt> &p, size_t most, double tol
     }
 }
 inline std::string run_of(int c, const std::vector<Pt> &p) { std::vector<int> a(1, (int)p.size()); for (const Pt &q : p) { a.push_back(std::max(0, q.x)); a.push_back(std::max(0, q.y)); } return cmd_of(c, a); }
+// A number in a file is never below 0: what is left of the screen or above it is cut off.
+inline std::vector<Pt> shape_in(std::vector<Pt> p) {
+    for (int k = 0; k < 2; k++) {
+        std::vector<Pt> o; for (size_t i = 0; i < p.size(); i++) { const Pt &a = p[i], &b = p[(i + 1) % p.size()]; int u = k ? a.y : a.x, v = k ? b.y : b.x; if (u >= 0) o.push_back(a); if ((u < 0) != (v < 0)) { double t = u / (double)(u - v); Pt q = {(int)floor(a.x + (b.x - a.x) * t + .5), (int)floor(a.y + (b.y - a.y) * t + .5)}; o.push_back(q); } }
+        p.swap(o);
+    }
+    return p;
+}
+inline std::vector<std::vector<Pt>> lines_in(const std::vector<Pt> &p) {
+    std::vector<std::vector<Pt>> o; bool on = false;
+    for (size_t i = 0; i + 1 < p.size(); i++) {
+        double x0 = p[i].x, y0 = p[i].y, x1 = p[i + 1].x, y1 = p[i + 1].y, a = 0, b = 1;
+        for (int k = 0; k < 2; k++) { double u = k ? y0 : x0, v = k ? y1 : x1; if (u < 0 && v < 0) { a = 2; break; } if (u < 0) a = std::max(a, u / (u - v)); else if (v < 0) b = std::min(b, u / (u - v)); }
+        if (a > b) { on = false; continue; }
+        Pt q = {(int)floor(x0 + (x1 - x0) * a + .5), (int)floor(y0 + (y1 - y0) * a + .5)}, r = {(int)floor(x0 + (x1 - x0) * b + .5), (int)floor(y0 + (y1 - y0) * b + .5)};
+        if (!on || a > 0) { o.push_back(std::vector<Pt>(1, q)); } o.back().push_back(r); on = b == 1;
+    }
+    return o;
+}
 inline int pen_of(int reg) { for (int p = 0; p < 16; p++) if (reg_of(p) == reg) return p; return 0; }
 
 // The object item i belongs to: a line and the D's that go on from it are one.
@@ -182,7 +207,7 @@ inline void whole(size_t i, size_t &a, size_t &b) {
 
 // Items a ... b - 1 are to be replaced (b < a: nothing is, it goes in before a). a < 0: where the finished picture ends. Returns a.
 inline int32_t igs_ed_begin(int32_t a, int32_t b) {
-    igs::Edit &e = igs::ed(); int res = igs::st().res; igs::rewind(res); e.out.clear(); e.pts.clear(); e.said.clear();
+    igs::Edit &e = igs::ed(); int res = igs::st().res; igs::rewind(res); e.out.clear(); e.pts.clear(); e.said.clear(); e.ready = false;
     if (a < 0) { e.a = e.b = (int)igs::picture_end(); e.was = e.now = e.want = igs::st(); return e.a; }
     e.a = a; e.b = std::max(a, b); igs::go_to(e.a); e.was = e.now = igs::st(); igs::go_to(e.b); e.want = igs::st(); igs::st() = e.was; return e.a;
 }
@@ -204,12 +229,12 @@ inline int32_t igs_ed_points() { return (int32_t)igs::ed().pts.size(); }
 // The points so far as a command: 0 lines (128 a command, more go on from the last), 1 a filled shape (128 at most: the flattest corners go). freehand: points on a line go.
 inline void igs_ed_poly(int32_t filled, int32_t freehand) {
     igs::Edit &e = igs::ed(); std::vector<igs::Pt> p; p.swap(e.pts); if (p.empty()) return;
-    if (p.size() == 1) { if (filled) igs::add(igs::cmd_of('Z', {p[0].x, p[0].y, p[0].x, p[0].y})); else { p.push_back(p[0]); } if (filled) return; }
-    if (filled) { p = igs::thinned(p, 128); igs::add(igs::run_of('f', p)); return; }
+    if (filled) { p = igs::shape_in(p); if (p.size() > 1) igs::add(igs::run_of('f', igs::thinned(p, 128))); else if (p.size() == 1) igs::add(igs::cmd_of('Z', {p[0].x, p[0].y, p[0].x, p[0].y})); return; }
+    if (p.size() == 1) p.push_back(p[0]);
     if (freehand) p = igs::thinned(p, 100000, .7);
-    for (size_t k = 0; k + 1 < p.size(); k += 127) {
-        std::vector<igs::Pt> q(p.begin() + k, p.begin() + std::min(p.size(), k + 128));
-        if (q.size() == 2) { std::vector<int> a = {q[0].x, q[0].y, q[1].x, q[1].y}; for (int &v : a) v = std::max(0, v); igs::add(igs::cmd_of('L', a)); e.now.dx = a[2]; e.now.dy = a[3]; } else igs::add(igs::run_of('z', q));
+    for (const std::vector<igs::Pt> &l : igs::lines_in(p)) for (size_t k = 0; k + 1 < l.size(); k += 127) {
+        std::vector<igs::Pt> q(l.begin() + k, l.begin() + std::min(l.size(), k + 128));
+        if (q.size() == 2) { igs::add(igs::cmd_of('L', {q[0].x, q[0].y, q[1].x, q[1].y})); e.now.dx = q[1].x; e.now.dy = q[1].y; } else igs::add(igs::run_of('z', q));
     }
 }
 // The colour register nearest to c on the screen there; its distance (0 = it is that one) in the upper half.
@@ -222,11 +247,16 @@ inline int32_t igs_ed_pen_of(int32_t reg) { return igs::pen_of(reg); }
 inline int32_t igs_ed_used(int32_t reg) { for (unsigned char c : igs::ed().was.px) if (c == reg) return 1; for (int i = 0; i < 4; i++) if (igs::reg_of(igs::ed().now.pen[i]) == reg) return 1; return 0; }
 // Register reg gets the ST's colour nearest to c, from here on; the colour it then is.
 inline uint32_t igs_ed_set(int32_t reg, uint32_t c) { auto l = [](int v) { return (v * 7 + 127) / 255; }; int r = l(c >> 16 & 255), g = l(c >> 8 & 255), b = l(c & 255); igs::add(igs::cmd_of('S', {igs::pen_of(reg), r, g, b})); return igs::rgb(r << 8 | g << 4 | b); }
+inline uint32_t igs_ed_st(uint32_t c) { auto l = [](int v) { return (v * 7 + 127) / 255; }; return igs::rgb(l(c >> 16 & 255) << 8 | l(c >> 8 & 255) << 4 | l(c & 255)); } // the ST's colour nearest to c
+inline int32_t igs_ed_reg(int32_t reg, uint32_t c) { return (igs::rgb(igs::ed().was.reg[reg & 15]) & 0xFFFFFF) == (c & 0xFFFFFF); } // register reg is that colour
+inline int32_t igs_ed_mem(int32_t down) { igs::State &s = igs::ed().was; int m = s.route & 1, n = down ? s.gy1[m] - s.gy0[m] : s.gx1[m] - s.gx0[m]; return s.gx1[m] || s.gy1[m] ? n + 1 : 0; } // how wide (high) the box kept in memory is there
 inline int32_t igs_ed_size() { return (int32_t)igs::ed().out.size(); }
 inline int32_t igs_ed_last() { return igs::ed().b >= (int)igs::ru().items.size(); } // nothing comes after it
 inline void igs_ed_show() { igs::show(); }
 // The new file: how long it is (igs_ed_get has it); igs_ed_at: how many of its items are done after what was written.
 inline int32_t igs_ed_done() { igs::finish(); return (int32_t)igs::ed().src.size(); }
+inline void igs_ed_look(int32_t upto) { igs::look(upto); }
+inline int32_t igs_ed_items() { std::vector<igs::Item> v; igs::parse(igs::ed().src, v); return (int32_t)v.size(); }
 inline void igs_ed_get(char *d) { memcpy(d, igs::ed().src.data(), igs::ed().src.size()); }
 inline int32_t igs_ed_at() { return igs::ed().a + igs::ed().added; }
 inline int32_t igs_ed_textw(int32_t n) { igs::State &s = igs::ed().now; igs::Face f = igs::face(s.points); return n * (f.w * f.by + (s.effects & 16 ? 2 : 0)); }
@@ -245,6 +275,8 @@ inline int32_t igs_ob(int32_t i, int32_t what) {
     }
     return what < 0 ? 0 : r[std::min(what, 5)];
 }
+// The first item from i on that draws (by 1) or the last one before i (by -1), -1 = none.
+inline int32_t igs_ob_next(int32_t i, int32_t by) { const std::vector<igs::Item> &v = igs::ru().items; if (by < 0) i--; for (; i >= 0 && i < (int32_t)v.size(); i += by) if (igs::pictures(v[i])) return i; return -1; }
 // Items a ... b - 1 moved by dx, dy, in place (then igs_ed_done). 0 = there is nothing to move in them.
 inline int32_t igs_ob_move(int32_t a, int32_t b, int32_t dx, int32_t dy) {
     igs_ed_begin(a, b); igs::Edit &e = igs::ed(); int n = 0;

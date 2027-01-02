@@ -121,3 +121,16 @@ To try for the mockup: one drawing made there, its `.ig` opened in DRAW - the tw
 - **Start and end clean**: `I>0:s>0:` first, and last when the colors were changed, or the board's text stays in them.
 - **The calling card**: a box `B>50,30,590,150,1`, under 3000 bytes and a minute, with a name, a place and how to reach you. A
   good NEW IMAGE preset, a walkthrough, and something to ask people for when 3.6 is out.
+
+## Drawing, sound and music in DRAW (Rick, 2027-01-02)
+
+Mockup: https://claude.ai/artifact/MDJcoBEqSZZpHigzz6s6vR . Rick asked for, in this order of work:
+
+1. **Drawing** (`TOOLS/IGS-DRAW`, `native/igs_edit.h`): DRAW's tools add commands after the one shown (the finished picture: where
+   it ends). Text in all the ST's sizes (8 9 10 16 18 20), turns and styles, as JoshDraw has them.
+2. **Picking** with the Move tool: move, recolor, remove, earlier, later.
+3. **Pauses, delays, loops** put in between the commands; a loop (`&`) where one can do it, else the commands again.
+4. **Blits**: an area copied on the screen, to memory and back, with the 16 modes.
+5. X-sheet rows **IGS MUSIC** and **IGS SOUND**, the sounds with little icons (Rick draws them: TO-DRAW.md; a number until then).
+6. **Piano roll**: three voices, the 20 instruments, a PLAY string both ways. Later the same one for ANSI MUSIC on ANSI layers.
+7. **COMPILED...**: any picture as an .ig.

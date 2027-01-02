@@ -272,10 +272,27 @@ FUNCTION VRP_crosses% (px() AS DOUBLE, py() AS DOUBLE, n AS LONG)
 END FUNCTION
 
 ''
+' The n corners of a closed outline, from first on, half a pixel in.
+SUB VRP_inset (px() AS DOUBLE, py() AS DOUBLE, first AS LONG, n AS LONG)
+    DIM i AS LONG, k AS LONG, p AS LONG, ar AS DOUBLE, ax AS DOUBLE, ay AS DOUBLE, bx AS DOUBLE, by2 AS DOUBLE, d AS DOUBLE
+    IF n < 2 THEN EXIT SUB
+    FOR i = 0 TO n - 1: k = first + (i + 1) MOD n: ar = ar + px(first + i) * py(k) - px(k) * py(first + i): NEXT i
+    REDIM nx(0 TO n) AS DOUBLE, ny(0 TO n) AS DOUBLE
+    FOR i = 0 TO n - 1
+        k = first + (i + 1) MOD n: p = first + (i + n - 1) MOD n
+        ax = px(first + i) - px(p): ay = py(first + i) - py(p): d = _MAX(0.000001, _HYPOT(ax, ay)): ax = ax / d: ay = ay / d
+        bx = px(k) - px(first + i): by2 = py(k) - py(first + i): d = _MAX(0.000001, _HYPOT(bx, by2)): bx = bx / d: by2 = by2 / d
+        d = SGN(ar) * 0.5 / _MAX(0.35, 1 + ax * bx + ay * by2)
+        nx(i) = px(first + i) - (ay + by2) * d: ny(i) = py(first + i) + (ax + bx) * d
+    NEXT i
+    FOR i = 0 TO n - 1: px(first + i) = nx(i): py(first + i) = ny(i): NEXT i
+END SUB
+
+''
 ' Object j (its nodes are used up). w, h: the size of what is drawn on.
 SUB VRP_object (j AS LONG, w AS LONG, h AS LONG)
     DIM fil AS INTEGER, stk AS INTEGER, fi AS INTEGER, si AS INTEGER, wide AS INTEGER, id AS INTEGER, k AS LONG, i AS LONG, n AS LONG, x AS DOUBLE, y AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, pat AS LONG
-    DIM c(0 TO 7) AS DOUBLE, curved AS INTEGER, subs AS LONG, s AS STRING, a AS DOUBLE, st AS LONG, q AS LONG, l AS DOUBLE, ax AS DOUBLE, ay AS DOUBLE, bx AS DOUBLE, by2 AS DOUBLE, d AS DOUBLE, closes AS INTEGER, ar AS DOUBLE, share AS INTEGER
+    DIM c(0 TO 7) AS DOUBLE, curved AS INTEGER, subs AS LONG, s AS STRING, a AS DOUBLE, st AS LONG, q AS LONG, l AS DOUBLE, closes AS INTEGER, share AS INTEGER
     fil = (VEC_O(j).fk <> VEC_P_NONE): stk = (VEC_O(j).sk <> VEC_P_NONE _ANDALSO VEC_O(j).sw > 0)
     IF fil = 0 _ANDALSO stk = 0 THEN EXIT SUB
     IF VEC_O(j).fk >= VEC_P_GRAD _ORELSE (stk _ANDALSO (VEC_O(j).sk >= VEC_P_GRAD _ORELSE VEC_align%(j) <> 0)) _ORELSE LEN(VEC_O(j).tg + VEC_O(j).tf + VEC_O(j).ts) > 0 _ORELSE VEC_O(j).op < 0.9999 _ORELSE (fil _ANDALSO _ALPHA32(VEC_O(j).fc) < 255) _ORELSE (stk _ANDALSO (_ALPHA32(VEC_O(j).sc) < 255 _ORELSE VEC_O(j).sw > 4)) THEN VRP_as_pixels j, w, h: EXIT SUB
@@ -356,16 +373,7 @@ SUB VRP_object (j AS LONG, w AS LONG, h AS LONG)
         END IF
         IF q = 1 THEN VRP_color si: VRP_cmd "X" + VRP_xy$(px(0) - 0.5, py(0) - 0.5): _CONTINUE
         IF fil _ANDALSO stk = 0 THEN ' (no outline: its corners half a pixel in, as the outline is drawn over the edge)
-            ar = 0: FOR i = 0 TO q - 1: k = (i + 1) MOD q: ar = ar + px(i) * py(k) - px(k) * py(i): NEXT i
-            REDIM nx(0 TO q) AS DOUBLE, ny(0 TO q) AS DOUBLE
-            FOR i = 0 TO q - 1
-                k = (i + 1) MOD q: n = (i + q - 1) MOD q
-                ax = px(i) - px(n): ay = py(i) - py(n): d = _MAX(0.000001, _HYPOT(ax, ay)): ax = ax / d: ay = ay / d
-                bx = px(k) - px(i): by2 = py(k) - py(i): d = _MAX(0.000001, _HYPOT(bx, by2)): bx = bx / d: by2 = by2 / d
-                d = SGN(ar) * 0.5 / _MAX(0.35, 1 + ax * bx + ay * by2)
-                nx(i) = px(i) - (ay + by2) * d: ny(i) = py(i) + (ax + bx) * d
-            NEXT i
-            FOR i = 0 TO q - 1: px(i) = nx(i): py(i) = ny(i): NEXT i
+            VRP_inset px(), py(), 0, q
         END IF
         s = VRP_m$(q, 2): FOR i = 0 TO q - 1: s = s + VRP_xy$(px(i) - 0.5, py(i) - 0.5): NEXT i
         VRP_color _IIF(stk, si, fi): VRP_linestyle _IIF(stk, wide, 1), _IIF(stk = 0 _ANDALSO fil <> 0 _ANDALSO share < 32, 0, pat)

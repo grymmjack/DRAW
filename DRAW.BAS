@@ -740,6 +740,7 @@ DO
     THC_go THC_P_MYPSET: MPS_frame: THC_go 0 ' the MyPaint Brush Settings' form (GUI/MYPAINT-SET)
     THC_go THC_P_LAYERPROPS: LPP_frame: THC_go 0 ' the Layer Properties form: the mouse, what it draws, its changes to the code layer (GUI/LAYER-PROPS)
     THC_go THC_P_DRAWSTR: DSP_frame: THC_go 0 ' the DRAW STRING panel: the editor's mouse, live render, one undo step per pause (GUI/DRAW-STR-PANEL)
+    IGSX_frame ' the IGS X-SHEET's mouse, its playhead (GUI/IGS-SHEET)
     AB_tick ' AnimBrush: the click step moves on at a release; the brush shows the next cel (TOOLS/ANIM-BRUSH)
     ANIM_LB_view_pop
     PALETTE_OPS_tick

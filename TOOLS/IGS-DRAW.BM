@@ -1,0 +1,886 @@
+''
+' DRAW - TOOLS/IGS-DRAW.BM
+' =============================================================================
+' Drawing on IGS layers. See IGS-DRAW.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+SUB IGSD_reset ' (a new document)
+    IGSD.on1 = 0: IGSD.tx = 0: IGSD_TX = "": IGSD.lastId = 0: IGSD.a = -1: IGSD.drag = 0: IGSD.stamp = 0: IGSD_UN = 0
+END SUB
+
+''
+' TRUE when tool works on the current layer because it is an IGS layer.
+FUNCTION IGSD_tool_ok% (tool AS INTEGER)
+    IF IGSL_is%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    IF tool = TOOL_MOVE _ORELSE IGSD.stamp <> 0 THEN IGSD_tool_ok% = -1: EXIT FUNCTION
+    SELECT CASE tool
+        CASE TOOL_LINE, TOOL_RECT, TOOL_RECT_FILLED, TOOL_ELLIPSE, TOOL_ELLIPSE_FILLED, TOOL_POLYGON, TOOL_POLYGON_FILLED, TOOL_BEZIER, TOOL_FILL, TOOL_BRUSH, TOOL_DOT, TOOL_SPRAY, TOOL_ERASER, TOOL_TEXT, _
+             TOOL_SS_POLYGON, TOOL_SS_PIE_DONUT, TOOL_SS_ROUNDED_RECT, TOOL_SS_TAB, TOOL_SS_PILL, TOOL_SS_PACMAN, TOOL_SS_3D_CUBE, TOOL_SS_BEVEL_RECT, TOOL_SS_ARROW, TOOL_SS_3D_TEXT
+            IGSD_tool_ok% = -1
+    END SELECT
+END FUNCTION
+
+' =============================================================================
+' WRITING INTO THE FILE
+' =============================================================================
+
+' How many commands slot shows, IGSL_DONE = its finished picture.
+FUNCTION IGSD_shown& (slot AS INTEGER)
+    IGSD_shown& = IGSL_DONE
+    IF IGSL.id THEN IF IGSL.id = LAYERS(slot).historyId& THEN IGSD_shown& = IGSL.at
+END FUNCTION
+
+' The item of the file what slot shows ends before, -1 = its finished picture.
+FUNCTION IGSD_item& (slot AS INTEGER)
+    DIM n AS LONG
+    n = IGSD_shown&(slot)
+    IF n = IGSL_DONE THEN IGSD_item& = -1 ELSE IF n > 0 THEN IGSD_item& = IGSL_IX(_MIN(n, IGSL.n)) + 1
+END FUNCTION
+
+''
+' slot's file in the model, its player stopped where it is. FALSE = it is no IGS layer.
+FUNCTION IGSD_hold% (slot AS INTEGER)
+    IF IGSL_use%(slot) = 0 THEN EXIT FUNCTION
+    IF IGSL.playing THEN IGSL_snd_stop: IGSL.playing = 0: IGSL.asks = -1: GUI_NEEDS_REDRAW% = TRUE
+    IGSL.ran = 0: IGSD_hold% = -1
+END FUNCTION
+
+''
+' Commands are written from here on, after what slot shows.
+FUNCTION IGSD_begin% (slot AS INTEGER)
+    DIM n AS LONG
+    IGSD.sets = 0: IGSD.note = 0
+    IF IGSD_hold%(slot) = 0 THEN EXIT FUNCTION
+    n = IGSD_item&(slot): n = igs_ed_begin&(n, n): IGSD_begin% = -1
+END FUNCTION
+
+' The writing again from its start: the colors it sets stay.
+SUB IGSD_again
+    DIM i AS INTEGER, c AS _UNSIGNED LONG
+    igs_ed_again
+    FOR i = 1 TO IGSD.sets: c = igs_ed_set~&(IGSD_SREG(i), IGSD_SCOL(i)): NEXT i
+END SUB
+
+SUB IGSD_cmd (t AS STRING)
+    igs_ed_cmd t, LEN(t)
+END SUB
+
+FUNCTION IGSD_n$ (x AS LONG, y AS LONG) ' "x,y" (a file has no number below 0)
+    IGSD_n$ = _TOSTR$(_MAX(0, x)) + "," + _TOSTR$(_MAX(0, y))
+END FUNCTION
+
+''
+' The register for color c: the one that is it - or, when nothing comes after what is drawn, one that is nowhere
+' in the picture becomes it - or the nearest.
+FUNCTION IGSD_ink% (c AS _UNSIGNED LONG)
+    DIM i AS INTEGER, k AS INTEGER, q AS _UNSIGNED LONG, r AS LONG
+    q = igs_ed_st~&(c)
+    FOR i = 1 TO IGSD.sets: IF IGSD_SCOL(i) = c THEN IGSD_ink% = IGSD_SREG(i): EXIT FUNCTION
+    NEXT i
+    r = igs_ed_near&(c)
+    IF r \ 65536 = 0 _ORELSE igs_ed_reg&(r AND 255, q) <> 0 THEN IGSD_ink% = r AND 255: EXIT FUNCTION
+    IF igs_ed_last& _ANDALSO IGSL_res%(CURRENT_LAYER%) < 2 _ANDALSO IGSD.sets < 16 THEN
+        FOR i = VAL(VEC_word$("15 3", IGSL_res%(CURRENT_LAYER%))) TO 1 STEP -1
+            FOR k = 1 TO IGSD.sets: IF IGSD_SREG(k) = i THEN EXIT FOR
+            NEXT k
+            IF k > IGSD.sets _ANDALSO igs_ed_used&(i) = 0 THEN
+                IGSD.sets = k: IGSD_SREG(k) = i: IGSD_SCOL(k) = c: q = igs_ed_set~&(i, c)
+                IGSD_ink% = i: EXIT FUNCTION
+            END IF
+        NEXT i
+    END IF
+    IGSD.note = -1: IGSD_ink% = r AND 255
+END FUNCTION
+
+SUB IGSD_noted
+    IF IGSD.note THEN STATUS_flash "IGS: NOT ONE OF THE SCREEN'S COLORS, AND NO COLOR IS FREE: THE NEAREST ONE TAKEN"
+    IGSD.note = 0
+END SUB
+
+' Lines from here on: register reg, wide pixels. plain: a solid one without ends (the Eraser).
+SUB IGSD_line (reg AS INTEGER, wide AS INTEGER, round1 AS INTEGER, plain AS INTEGER)
+    DIM k AS INTEGER, e AS INTEGER
+    k = _IIF(wide > 1 _ORELSE plain <> 0, 1, CFG.IGS_LINE%): e = _IIF(plain, 0, CFG.IGS_ENDS%)
+    IF e = 0 _ANDALSO wide > 2 _ANDALSO round1 <> 0 THEN e = 60
+    igs_ed_pen 1, igs_ed_pen_of&(reg)
+    igs_ed_line k, _MAX(1, _MIN(39, wide OR 1)), e
+    igs_ed_mode _IIF(plain, 1, CFG.IGS_MODE%), (k = 1)
+END SUB
+
+' Fills from here on: register reg, the panel's pattern; flat: a full one.
+SUB IGSD_fill (reg AS INTEGER, flat AS INTEGER)
+    DIM k AS INTEGER
+    k = _IIF(flat, 101, CFG.IGS_FILL%)
+    igs_ed_pen 2, igs_ed_pen_of&(reg)
+    igs_ed_fill k \ 100, k MOD 100, _IIF(k = 101, CFG.IGS_MODE% <> 3, CFG.IGS_BORDER%) ' (without its border a shape has no first and last row)
+    igs_ed_mode CFG.IGS_MODE%, (k = 101)
+END SUB
+
+''
+' What was written goes in slot's file: one undo step.
+SUB IGSD_commit (slot AS INTEGER, label AS STRING)
+    DIM n AS LONG, t AS STRING, at AS LONG
+    IF IGSL_use%(slot) = 0 THEN EXIT SUB
+    IF igs_ed_size& = 0 THEN IGSD_show_again slot: EXIT SUB
+    n = igs_ed_done&: t = SPACE$(n): igs_ed_get t: at = igs_ed_at&
+    IGSD_store slot, t, at, label
+    IGSD_noted
+END SUB
+
+''
+' slot's file is t from here on: one undo step. done1: how many of its items a layer half played shows then, -1: as
+' many more or less as the file has now.
+SUB IGSD_store (slot AS INTEGER, t AS STRING, done1 AS LONG, label AS STRING)
+    DIM k AS INTEGER, before AS STRING, at AS LONG, c AS LONG, i AS LONG, n AS LONG
+    k = CLAY_of%(slot): IF k = 0 THEN EXIT SUB
+    at = IGSD_shown&(slot): n = IGSL.n
+    IGSD_keep slot, at
+    before = CLAY_state$(slot)
+    CLAY_VALS(k) = LEFT$(CLAY_VALS(k), 5) + t
+    CLAY_record slot, before, "IGS " + label
+    HISTORY_saved_this_frame% = TRUE
+    IF at = IGSL_DONE THEN
+        IGSL_render slot
+    ELSEIF IGSL_use%(slot) THEN
+        IF done1 < 0 THEN
+            c = _MAX(0, at + IGSL.n - n)
+        ELSE
+            FOR i = 1 TO IGSL.n: IF IGSL_IX(i) < done1 THEN c = i
+            NEXT i
+        END IF
+        IGSL_goto slot, _MIN(c, IGSL.n)
+    END IF
+    IGSD_keep slot, IGSD_shown&(slot)
+    LAYER_THUMB_GEN = LAYER_THUMB_GEN + 1
+    CANVAS_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+' With slot's file as it is the layer was at command at.
+SUB IGSD_keep (slot AS INTEGER, at AS LONG)
+    DIM i AS LONG
+    IGSD_UN = IGSD_UN MOD IGSD_UNDOS + 1: i = IGSD_UN
+    IGSD_UID(i) = LAYERS(slot).historyId&: IGSD_ULEN(i) = LEN(CLAY_VALS(CLAY_of%(slot))): IGSD_UAT(i) = at
+END SUB
+
+''
+' The command slot is at after Ctrl+Z / Ctrl+Y (IGSL_again): where it was when its file was this long.
+FUNCTION IGSD_back& (slot AS INTEGER)
+    DIM i AS LONG, k AS LONG
+    IGSD_back& = IGSL.at
+    FOR k = 0 TO IGSD_UNDOS - 1
+        i = (IGSD_UN - 1 - k + 2 * IGSD_UNDOS) MOD IGSD_UNDOS + 1
+        IF IGSD_UID(i) = LAYERS(slot).historyId& _ANDALSO IGSD_ULEN(i) = LEN(CLAY_VALS(CLAY_of%(slot))) THEN
+            IF IGSD_UAT(i) <> IGSL_DONE THEN IGSD_back& = IGSD_UAT(i)
+            EXIT FUNCTION
+        END IF
+    NEXT k
+END FUNCTION
+
+''
+' Ctrl+Z / Ctrl+Y (act 301, 302) is about a change of the layer that is half played: it stays where it is.
+FUNCTION IGSD_undoes% (act AS INTEGER)
+    DIM i AS INTEGER
+    i = HISTORY.current% + (act - 301)
+    IF (act <> 301 _ANDALSO act <> 302) _ORELSE i < 1 _ORELSE i > HISTORY_MAX_RECORDS THEN EXIT FUNCTION
+    IF HISTORY_RECORDS(i).kind% <> HISTORY_KIND_CODE THEN EXIT FUNCTION
+    IGSD_undoes% = (HISTORY_RECORDS(i).primaryLayerId& = IGSL.id _ANDALSO LEFT$(HISTORY_RECORDS(i).label$, 4) = "IGS ")
+END FUNCTION
+
+' slot's picture again as it was (a stroke taken back, nothing typed).
+SUB IGSD_show_again (slot AS INTEGER)
+    IF IGSD_shown&(slot) = IGSL_DONE THEN IGSL_render slot ELSE IGSL_goto slot, IGSL.at
+END SUB
+
+' What is written so far, on slot.
+SUB IGSD_show (slot AS INTEGER)
+    IGSL.ran = 0: igs_ed_show: IGSL_put slot
+END SUB
+
+' =============================================================================
+' SHAPES
+' =============================================================================
+
+''
+' VECT_finish on an IGS layer: what is in the vector model is written.
+SUB IGSD_take (label AS STRING)
+    DIM i AS LONG
+    IF IGSD_begin%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).kind <> VEC_GROUP THEN IGSD_object i
+    NEXT i
+    VEC_clear SCRN.canvasW&, SCRN.canvasH&
+    IGSD_commit CURRENT_LAYER%, _IIF(LEFT$(label, 7) = "Vector ", MID$(label, 8), label)
+END SUB
+
+''
+' Object j of the vector model (its nodes are used up).
+SUB IGSD_object (j AS LONG)
+    DIM fil AS INTEGER, stk AS INTEGER, fi AS INTEGER, si AS INTEGER, wide AS INTEGER, rnd1 AS INTEGER, x AS DOUBLE, y AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, id AS INTEGER, a AS DOUBLE
+    DIM st AS LONG, k AS LONG, n AS LONG, i AS LONG, c(0 TO 7) AS DOUBLE, l AS DOUBLE, steps AS LONG, all AS LONG, parts AS LONG, p AS LONG, xs AS STRING, closes AS INTEGER
+    fil = (VEC_O(j).fk <> VEC_P_NONE): stk = (VEC_O(j).sk <> VEC_P_NONE _ANDALSO VEC_O(j).sw > 0)
+    IF fil = 0 _ANDALSO stk = 0 THEN EXIT SUB
+    IF fil THEN fi = IGSD_ink%(VEC_O(j).fc OR &HFF000000~&)
+    IF stk THEN si = IGSD_ink%(VEC_O(j).sc OR &HFF000000~&)
+    wide = VEC_O(j).sw: rnd1 = (VEC_O(j).cap = VEC_CAP_ROUND)
+    id = VEC_mat_is_id%(j): x = VEC_O(j).p1: y = VEC_O(j).p2: x2 = VEC_O(j).p3: y2 = VEC_O(j).p4
+    IF id _ANDALSO VEC_O(j).kind = VEC_RECT _ANDALSO VEC_O(j).p5 * VEC_O(j).p6 = 0 THEN
+        IF fil _ANDALSO x + x2 > 0 _ANDALSO y + y2 > 0 THEN
+            IGSD_fill fi, 0
+            xs = IGSD_n$(-INT(0.5 - x), -INT(0.5 - y)) + "," + IGSD_n$(-INT(0.5 - x - x2) - 1, -INT(0.5 - y - y2) - 1)
+            IF CFG.IGS_FILL% <> 101 _ANDALSO CFG.IGS_BORDER% <> 0 THEN IGSD_cmd "B>" + xs + ",0:" ELSE IGSD_cmd "Z>" + xs + ":"
+        END IF
+        IF stk THEN
+            IGSD_line si, wide, rnd1, 0
+            igs_ed_pt INT(x), INT(y): igs_ed_pt INT(x + x2), INT(y): igs_ed_pt INT(x + x2), INT(y + y2): igs_ed_pt INT(x), INT(y + y2): igs_ed_pt INT(x), INT(y)
+            igs_ed_poly 0, 0
+        END IF
+        EXIT SUB
+    END IF
+    IF id _ANDALSO VEC_O(j).kind = VEC_ELLIPSE _ANDALSO x >= 0.5 _ANDALSO y >= 0.5 _ANDALSO x2 >= 1 _ANDALSO y2 >= 1 THEN
+        a = _IIF(stk, 0, 0.5): xs = IGSD_n$(INT(x), INT(y)) + ","
+        IF fil THEN IGSD_fill fi, 0: IGSD_cmd "Q>" + xs + IGSD_n$(CLNG(x2 - a), CLNG(y2 - a)) + ":"
+        IF stk THEN IGSD_line si, wide, 0, 0: IGSD_cmd "J>" + xs + IGSD_n$(CLNG(x2), CLNG(y2)) + ",0,360:"
+        EXIT SUB
+    END IF
+    VEC_nodes_of j: VEC_bake: IF VEC_NC = 0 THEN EXIT SUB
+    REDIM px(0 TO 255) AS DOUBLE, py(0 TO 255) AS DOUBLE, from1(0 TO VEC_NC + 1) AS LONG, shut(0 TO VEC_NC + 1) AS INTEGER
+    st = 1
+    DO WHILE st <= VEC_NC ' each part: its corners, curves in pieces
+        k = st + 1
+        DO WHILE k <= VEC_NC: IF VEC_ND(k).st THEN EXIT DO
+            k = k + 1
+        LOOP
+        n = k - st: closes = VEC_ND(st).cl: from1(parts) = all: shut(parts) = closes
+        FOR i = st TO st + n - 1
+            steps = 0
+            IF n > 1 _ANDALSO (i < st + n - 1 _ORELSE closes <> 0) THEN
+                VEC_seg i, _IIF(i < st + n - 1, i + 1, st), c()
+                l = _HYPOT(c(2) - c(0), c(3) - c(1)) + _HYPOT(c(4) - c(2), c(5) - c(3)) + _HYPOT(c(6) - c(4), c(7) - c(5))
+                steps = 1: IF ABS(c(0) - c(2)) + ABS(c(1) - c(3)) + ABS(c(4) - c(6)) + ABS(c(5) - c(7)) > 0.001 THEN steps = _MAX(2, _MIN(40, CLNG(SQR(l) * 1.2)))
+            END IF
+            IF all + steps + 2 > UBOUND(px) THEN REDIM _PRESERVE px(0 TO all * 2 + 64) AS DOUBLE, py(0 TO all * 2 + 64) AS DOUBLE
+            FOR k = 0 TO steps - 1: VEC_cub_at c(), k / steps, px(all), py(all): all = all + 1: NEXT k
+            IF steps = 0 THEN px(all) = VEC_ND(i).x: py(all) = VEC_ND(i).y: all = all + 1
+        NEXT i
+        st = st + n: parts = parts + 1
+    LOOP
+    from1(parts) = all
+    IF fil THEN
+        IF stk = 0 THEN FOR p = 0 TO parts - 1: VRP_inset px(), py(), from1(p), from1(p + 1) - from1(p): NEXT p
+        IGSD_fill fi, 0
+        IF parts > 1 THEN igs_ed_fill CFG.IGS_FILL% \ 100, CFG.IGS_FILL% MOD 100, 0 ' (the seams between its parts would show)
+        FOR p = 0 TO parts - 1 ' (all its parts in one: there and back from the first corner, holes are holes)
+            FOR i = from1(p) TO from1(p + 1) - 1: igs_ed_pt INT(px(i)), INT(py(i)): NEXT i
+            IF parts > 1 THEN igs_ed_pt INT(px(from1(p))), INT(py(from1(p))): igs_ed_pt INT(px(0)), INT(py(0))
+        NEXT p
+        igs_ed_poly 1, 0
+        IF parts > 1 _ANDALSO stk = 0 _ANDALSO CFG.IGS_MODE% <> 3 _ANDALSO (CFG.IGS_FILL% = 101 _ORELSE CFG.IGS_BORDER% <> 0) THEN stk = -1: si = fi: wide = 1: rnd1 = 0
+    END IF
+    IF stk = 0 THEN EXIT SUB
+    IGSD_line si, wide, rnd1, 0
+    FOR p = 0 TO parts - 1
+        IF from1(p + 1) - from1(p) = 1 THEN
+            IF px(from1(p)) >= 0 _ANDALSO py(from1(p)) >= 0 THEN igs_ed_dot: igs_ed_pen 0, igs_ed_pen_of&(si): IGSD_cmd "P>" + IGSD_n$(INT(px(from1(p))), INT(py(from1(p)))) + ":"
+        ELSE
+            FOR i = from1(p) TO from1(p + 1) - 1: igs_ed_pt INT(px(i)), INT(py(i)): NEXT i
+            IF shut(p) THEN igs_ed_pt INT(px(from1(p))), INT(py(from1(p)))
+            igs_ed_poly 0, 0
+        END IF
+    NEXT p
+END SUB
+
+' =============================================================================
+' BRUSH, ERASER, DOT, SPRAY, FILL
+' =============================================================================
+
+FUNCTION IGSD_wants%
+    IF TRANSFORM.ACTIVE THEN EXIT FUNCTION
+    IF IGSD.stamp THEN IGSD_wants% = IGSL_is%(CURRENT_LAYER%): EXIT FUNCTION
+    SELECT CASE CURRENT_TOOL%
+        CASE TOOL_BRUSH, TOOL_ERASER, TOOL_DOT, TOOL_SPRAY, TOOL_FILL, TOOL_TEXT, TOOL_MOVE: IGSD_wants% = IGSL_is%(CURRENT_LAYER%)
+    END SELECT
+END FUNCTION
+
+SUB IGSD_mouse
+    DIM k AS INTEGER, had AS LONG, t0 AS DOUBLE, t1 AS DOUBLE, z AS SINGLE, sx AS INTEGER, sy AS INTEGER
+    IF IGSD.stamp THEN IGSD_stamp_mouse: MOUSE_SMP_N = 0: EXIT SUB
+    IF CURRENT_TOOL% = TOOL_MOVE THEN IGSD_pick_mouse: MOUSE_SMP_N = 0: EXIT SUB
+    IF IGSD.on1 = 0 THEN
+        IF MOUSE.B1% _ANDALSO MOUSE.OLD_B1% = 0 THEN IGSD_press 1 ELSE IF MOUSE.B2% _ANDALSO MOUSE.OLD_B2% = 0 _ANDALSO CURRENT_TOOL% <> TOOL_ERASER THEN IGSD_press 2
+        EXIT SUB
+    END IF
+    IF IGSD.on1 = 2 THEN
+        IF MOUSE.B1% = 0 _ANDALSO MOUSE.B2% = 0 THEN IGSD.on1 = 0
+        EXIT SUB
+    END IF
+    IF (IGSD.btn = 1 _ANDALSO MOUSE.B1% = 0) _ORELSE (IGSD.btn = 2 _ANDALSO MOUSE.B2% = 0) THEN IGSD_finish: EXIT SUB
+    had = IGSD.n
+    IF IGSD.tool = TOOL_SPRAY THEN
+        IGSD_spray MOUSE.X%, MOUSE.Y%
+        MOUSE_SMP_N = 0
+        IGSD_write: IGSD_show CURRENT_LAYER%
+        EXIT SUB
+    END IF
+    z = SCRN.zoom!: IF z <= 0 THEN z = 1
+    t1 = TIMER(.001): t0 = TABLET.stepT: IF t0 <= 0 _ORELSE t0 > t1 THEN t0 = t1
+    FOR k = 1 TO MOUSE_SMP_N ' (where the pointer was between the frames)
+        IF TABLET.stabOn THEN
+            STAB_step MOUSE_SMP_FX(k), MOUSE_SMP_FY(k), t0 + (t1 - t0) * k / (MOUSE_SMP_N + 1), STAB.amount / z
+            IGSD_pt INT(STAB.x), INT(STAB.y)
+        ELSE
+            IGSD_pt INT(MOUSE_SMP_FX(k)), INT(MOUSE_SMP_FY(k))
+        END IF
+    NEXT k
+    MOUSE_SMP_N = 0
+    PENC_stroke_step sx, sy
+    IF TABLET.stabOn THEN IGSD_pt INT(STAB.x), INT(STAB.y) ELSE IGSD_pt INT(PENC_fx#), INT(PENC_fy#)
+    IF IGSD.n > had THEN IGSD_write: IGSD_show CURRENT_LAYER%
+END SUB
+
+SUB IGSD_press (btn AS INTEGER)
+    DIM c AS _UNSIGNED LONG
+    IGSD.on1 = 2
+    IF REGION_hit_test%(MOUSE.RAW_X%, MOUSE.RAW_Y%) > REGION_CANVAS THEN EXIT SUB
+    IGSD.btn = btn: IGSD.tool = CURRENT_TOOL%: IGSD.n = 0: IGSD.layerId = LAYERS(CURRENT_LAYER%).historyId&
+    IF IGSD.tool <> TOOL_ERASER THEN
+        IF (btn = 1 _ANDALSO PAL_FG_IS_TRANSPARENT%) _ORELSE (btn = 2 _ANDALSO PAL_BG_IS_TRANSPARENT%) THEN STATUS_flash "IGS: A COLOR TO DRAW WITH, PLEASE (THIS ONE IS NONE)": EXIT SUB
+    END IF
+    IF IGSD.tool = TOOL_TEXT THEN
+        IF IGSD.tx THEN IGSD_text_end
+        IF MOUSE.X% < 0 _ORELSE MOUSE.Y% < 0 _ORELSE MOUSE.X% >= SCRN.canvasW& _ORELSE MOUSE.Y% >= SCRN.canvasH& THEN EXIT SUB
+        IGSD.tx = btn: IGSD.txX = MOUSE.X%: IGSD.txY = MOUSE.Y%: IGSD_TX = ""
+        DO WHILE LEN(INKEY$): LOOP
+        IF IGSD_hold%(CURRENT_LAYER%) THEN IGSD_text_show
+        EXIT SUB
+    END IF
+    IF IGSD_begin%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+    c = _IIF(btn = 1, PAINT_COLOR~&, PAINT_BG_COLOR~&)
+    IF IGSD.tool = TOOL_ERASER THEN IGSD.ink = 0 ELSE IGSD.ink = IGSD_ink%(c)
+    IF IGSD.tool = TOOL_FILL THEN
+        IF MOUSE.UNSNAPPED_X% < 0 _ORELSE MOUSE.UNSNAPPED_Y% < 0 _ORELSE MOUSE.UNSNAPPED_X% >= SCRN.canvasW& _ORELSE MOUSE.UNSNAPPED_Y% >= SCRN.canvasH& THEN EXIT SUB
+        SOUND_play SND_FILL
+        IGSD_fill IGSD.ink, 0
+        IGSD_cmd "F>" + IGSD_n$(MOUSE.UNSNAPPED_X%, MOUSE.UNSNAPPED_Y%) + ":"
+        IGSD_commit CURRENT_LAYER%, "Fill"
+        EXIT SUB
+    END IF
+    MOUSE_SMP_N = 0
+    IGSD_DOTS = "": IGSD_SEEN = ""
+    IF IGSD.tool = TOOL_SPRAY THEN
+        IGSD_SEEN = STRING$(SCRN.canvasW& * SCRN.canvasH&, 0)
+        IGSD_spray MOUSE.X%, MOUSE.Y%
+    ELSEIF IGSD.tool = TOOL_DOT THEN
+        SOUND_play SND_POINT
+        IGSD_pt MOUSE.X%, MOUSE.Y%: IGSD_finish: IGSD.on1 = 2: EXIT SUB
+    ELSE
+        PENC_stroke_begin FALSE
+        IF MODIFIERS.shift% _ANDALSO IGSD.lastId = IGSD.layerId THEN ' from the last stroke's end, straight
+            IGSD_pt IGSD.lastX, IGSD.lastY: IGSD_pt MOUSE.X%, MOUSE.Y%
+            IGSD_finish: IGSD.on1 = 2: EXIT SUB
+        END IF
+        IGSD_pt INT(PENC_fx#), INT(PENC_fy#)
+    END IF
+    IGSD.on1 = 1
+    IGSD_write: IGSD_show CURRENT_LAYER%
+END SUB
+
+SUB IGSD_pt (x AS INTEGER, y AS INTEGER)
+    IF IGSD.n >= RIPL_PTS THEN EXIT SUB
+    IF IGSD.n > 0 THEN IF IGSD_X(IGSD.n) = x _ANDALSO IGSD_Y(IGSD.n) = y THEN EXIT SUB
+    IGSD.n = IGSD.n + 1: IGSD_X(IGSD.n) = x: IGSD_Y(IGSD.n) = y
+END SUB
+
+''
+' One puff of the spray around x, y (SPRAY_on's cloud): each dot is a point, each pixel once.
+SUB IGSD_spray (x AS INTEGER, y AS INTEGER)
+    DIM r AS INTEGER, n AS INTEGER, i AS INTEGER, a AS SINGLE, d AS SINGLE, px AS INTEGER, py AS INTEGER, m AS INTEGER, k AS INTEGER, u AS LONG
+    DIM mx(0 TO 7) AS INTEGER, my(0 TO 7) AS INTEGER
+    r = _MAX(4, BRUSH_PIXEL_SIZES(BRUSH_SIZE.CURRENT) * 2 + 2): n = _MIN(40, INT(r * r * 0.1) + 3)
+    r = _MAX(1, r * CFG.SPRAY_SPREAD% \ 100): n = _MAX(1, n * CFG.SPRAY_DENSITY% \ 100)
+    FOR i = 1 TO n
+        IF BRUSH_SIZE.SHAPE = 0 THEN
+            a = RND * 6.2831853: d = SQR(RND) * r: px = x + INT(d * COS(a) + 0.5): py = y + INT(d * SIN(a) + 0.5)
+        ELSE
+            px = x + INT((RND * 2 - 1) * r + 0.5): py = y + INT((RND * 2 - 1) * r + 0.5)
+        END IF
+        m = 0: SYMMETRY_get_mirrored_points px, py, mx(), my(), m
+        FOR k = -1 TO m - 1
+            IF k >= 0 THEN px = mx(k): py = my(k)
+            IF px >= 0 _ANDALSO py >= 0 _ANDALSO px < SCRN.canvasW& _ANDALSO py < SCRN.canvasH& THEN
+                u = py * SCRN.canvasW& + px + 1
+                IF ASC(IGSD_SEEN, u) = 0 THEN ASC(IGSD_SEEN, u) = 1: IGSD_DOTS = IGSD_DOTS + MKI$(px) + MKI$(py): IGSD.n = IGSD.n + 1
+            END IF
+        NEXT k
+    NEXT i
+END SUB
+
+''
+' The stroke as commands.
+SUB IGSD_write
+    DIM k AS INTEGER, m AS INTEGER, i AS LONG, n AS INTEGER, wide AS INTEGER, x AS INTEGER, y AS INTEGER
+    DIM mx(0 TO 7) AS INTEGER, my(0 TO 7) AS INTEGER
+    IF IGSL_use%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+    IGSD_again
+    IF IGSD.tool = TOOL_SPRAY THEN
+        igs_ed_dot: igs_ed_pen 0, igs_ed_pen_of&(IGSD.ink): igs_ed_mode CFG.IGS_MODE%, -1
+        FOR i = 1 TO LEN(IGSD_DOTS) STEP 4: IGSD_cmd "P>" + IGSD_n$(CVI(MID$(IGSD_DOTS, i, 2)), CVI(MID$(IGSD_DOTS, i + 2, 2))) + ":": NEXT i
+        EXIT SUB
+    END IF
+    wide = BRUSH_SIZE_pixels%
+    SYMMETRY_get_mirrored_points IGSD_X(1), IGSD_Y(1), mx(), my(), m
+    IF IGSD.n = 1 THEN
+        FOR k = -1 TO m - 1
+            IF k < 0 THEN x = IGSD_X(1): y = IGSD_Y(1) ELSE x = mx(k): y = my(k)
+            IF x >= 0 _ANDALSO y >= 0 _ANDALSO x < SCRN.canvasW& _ANDALSO y < SCRN.canvasH& THEN IGSD_dot x, y, wide
+        NEXT k
+        EXIT SUB
+    END IF
+    IGSD_line IGSD.ink, wide, (BRUSH_SIZE.SHAPE = BRUSH_SHAPE_ROUND), (IGSD.tool = TOOL_ERASER)
+    FOR k = -1 TO m - 1
+        FOR i = 1 TO IGSD.n
+            x = IGSD_X(i): y = IGSD_Y(i)
+            IF k >= 0 THEN SYMMETRY_get_mirrored_points x, y, mx(), my(), n: x = mx(k): y = my(k)
+            igs_ed_pt x, y
+        NEXT i
+        igs_ed_poly 0, -1
+    NEXT k
+END SUB
+
+''
+' A dot as big as the brush at x, y: a point, a bar or a disc, in the stroke's color.
+SUB IGSD_dot (x AS INTEGER, y AS INTEGER, wide AS INTEGER)
+    DIM r AS INTEGER
+    IF wide < 2 THEN
+        igs_ed_dot: igs_ed_pen 0, igs_ed_pen_of&(IGSD.ink): igs_ed_mode _IIF(IGSD.tool = TOOL_ERASER, 1, CFG.IGS_MODE%), -1
+        IGSD_cmd "P>" + IGSD_n$(x, y) + ":": EXIT SUB
+    END IF
+    IGSD_fill IGSD.ink, -1: r = wide \ 2
+    IF IGSD.tool = TOOL_ERASER THEN igs_ed_mode 1, -1
+    IF BRUSH_SIZE.SHAPE = BRUSH_SHAPE_ROUND _ANDALSO wide > 3 THEN
+        IGSD_cmd "Q>" + IGSD_n$(x, y) + "," + IGSD_n$(r, r) + ":"
+    ELSE
+        IGSD_cmd "Z>" + IGSD_n$(x - r, y - r) + "," + IGSD_n$(x - r + wide - 1, y - r + wide - 1) + ":"
+    END IF
+END SUB
+
+SUB IGSD_finish
+    DIM k AS INTEGER, t AS STRING
+    IF IGSD.on1 = 1 _ANDALSO IGSD.tool <> TOOL_SPRAY THEN
+        IF TABLET.stabOn THEN
+            FOR k = 1 TO STAB_CATCH_MAX
+                IF STAB_catch_step% = 0 THEN EXIT FOR
+                IGSD_pt INT(STAB.x), INT(STAB.y)
+            NEXT k
+        END IF
+    END IF
+    IF IGSD.tool = TOOL_BRUSH _ORELSE IGSD.tool = TOOL_ERASER THEN PENC_stroke_end
+    IGSD.on1 = 0
+    IF IGSD.n = 0 THEN IGSD_show_again CURRENT_LAYER%: EXIT SUB
+    IF IGSD.tool <> TOOL_SPRAY THEN IGSD.lastX = IGSD_X(IGSD.n): IGSD.lastY = IGSD_Y(IGSD.n): IGSD.lastId = IGSD.layerId
+    SELECT CASE IGSD.tool
+        CASE TOOL_BRUSH: t = "Brush"
+        CASE TOOL_ERASER: t = "Eraser"
+        CASE TOOL_DOT: t = "Dot"
+        CASE ELSE: t = "Spray"
+    END SELECT
+    IGSD_write
+    IGSD_commit CURRENT_LAYER%, t
+    IGSD_DOTS = "": IGSD_SEEN = ""
+END SUB
+
+' =============================================================================
+' TEXT
+' =============================================================================
+
+FUNCTION IGSD_text_look$ ' what its look depends on
+    IGSD_text_look$ = STR$(CFG.IGS_TEXT_SIZE%) + STR$(CFG.IGS_TEXT_FX%) + STR$(CFG.IGS_TEXT_TURN%) + STR$(CFG.IGS_MODE%) + STR$(_IIF(IGSD.tx = 1, PAINT_COLOR~&, PAINT_BG_COLOR~&))
+END FUNCTION
+
+''
+' The text being typed as commands, on slot: its color, its letters, the text.
+FUNCTION IGSD_text_write% (slot AS INTEGER)
+    DIM k AS INTEGER
+    IF IGSD_begin%(slot) = 0 THEN EXIT FUNCTION
+    IGSD.txLook = IGSD_text_look$
+    k = IGSD_ink%(_IIF(IGSD.tx = 1, PAINT_COLOR~&, PAINT_BG_COLOR~&)): igs_ed_pen 3, igs_ed_pen_of&(k)
+    igs_ed_text CFG.IGS_TEXT_FX%, CFG.IGS_TEXT_SIZE%, CFG.IGS_TEXT_TURN%
+    igs_ed_mode CFG.IGS_MODE%, 0
+    IF LEN(IGSD_TX) THEN igs_ed_write IGSD.txX, IGSD.txY + _IIF(CFG.IGS_TEXT_TURN%, 0, igs_ed_texth&(1)), IGSD_TX, LEN(IGSD_TX)
+    IGSD_text_write% = -1
+END FUNCTION
+
+SUB IGSD_text_show
+    IF IGSD_text_write%(CURRENT_LAYER%) THEN IGSD_show CURRENT_LAYER%
+END SUB
+
+''
+' It goes in the file (nothing typed: nothing does).
+SUB IGSD_text_end
+    DIM s AS INTEGER
+    s = HISTORY_find_layer_slot_by_id%(IGSD.layerId)
+    IF s THEN
+        IF IGSL_is%(s) THEN
+            IF LEN(IGSD_TX) = 0 THEN
+                IGSD_show_again s
+            ELSEIF IGSD_text_write%(s) THEN
+                IGSD_commit s, "Text"
+            END IF
+        END IF
+    END IF
+    IGSD.tx = 0: IGSD_TX = "": SCENE_DIRTY% = TRUE
+END SUB
+
+''
+' The keys while text is typed are the text's (KEYBOARD_input_handler; TBED_typing% keeps the shortcuts still).
+' Enter: the next line below it; Esc: done; the arrows move it.
+FUNCTION IGSD_keys%
+    DIM k AS STRING, c AS INTEGER, h AS INTEGER, again AS INTEGER
+    IF IGSD.tx = 0 THEN EXIT FUNCTION
+    IGSD_keys% = -1
+    DO
+        k = INKEY$: IF LEN(k) = 0 THEN EXIT DO
+        IF MODIFIERS.ctrl% THEN _CONTINUE
+        c = ASC(k)
+        IF LEN(k) = 2 THEN
+            SELECT CASE ASC(k, 2)
+                CASE 72: IGSD.txY = _MAX(0, IGSD.txY - 1): again = -1
+                CASE 80: IGSD.txY = _MIN(SCRN.canvasH& - 1, IGSD.txY + 1): again = -1
+                CASE 75: IGSD.txX = _MAX(0, IGSD.txX - 1): again = -1
+                CASE 77: IGSD.txX = _MIN(SCRN.canvasW& - 1, IGSD.txX + 1): again = -1
+            END SELECT
+        ELSEIF c = 27 THEN
+            IGSD_text_end: DO WHILE LEN(INKEY$): LOOP
+            EXIT FUNCTION
+        ELSEIF c = 13 THEN
+            IF LEN(IGSD_TX) = 0 THEN IGSD_text_end: EXIT FUNCTION
+            h = igs_ed_texth&(0): c = IGSD.tx: IGSD_text_end: IGSD.tx = c
+            SELECT CASE CFG.IGS_TEXT_TURN%
+                CASE 0: IGSD.txY = IGSD.txY + h
+                CASE 1: IGSD.txX = IGSD.txX + h
+                CASE 2: IGSD.txY = IGSD.txY - h
+                CASE ELSE: IGSD.txX = IGSD.txX - h
+            END SELECT
+            IGSD.txX = _MAX(0, _MIN(SCRN.canvasW& - 1, IGSD.txX)): IGSD.txY = _MAX(0, _MIN(SCRN.canvasH& - 1, IGSD.txY)): again = -1
+        ELSEIF c = 8 THEN
+            IF LEN(IGSD_TX) THEN IGSD_TX = LEFT$(IGSD_TX, LEN(IGSD_TX) - 1): again = -1
+        ELSEIF c = 64 THEN
+            STATUS_flash "IGS: AN @ ENDS A TEXT: IT CANNOT HAVE ONE"
+        ELSEIF c >= 32 _ANDALSO c <> 127 _ANDALSO LEN(IGSD_TX) < 127 THEN
+            IGSD_TX = IGSD_TX + k: again = -1
+        END IF
+    LOOP
+    IF again THEN IGSD_text_show
+END FUNCTION
+
+''
+' Every frame: a stroke whose layer or tool went away is dropped, text is kept; what is picked is let go when its
+' layer changed.
+SUB IGSD_tick
+    DIM s AS INTEGER, here AS LONG
+    IF IGSD.tx = 0 _ANDALSO IGSD.on1 <> 1 _ANDALSO IGSD.a < 0 _ANDALSO IGSD.stamp = 0 THEN EXIT SUB
+    here = LAYERS(CURRENT_LAYER%).historyId&
+    IF IGSD.tx THEN
+        IF CURRENT_TOOL% <> TOOL_TEXT _ORELSE here <> IGSD.layerId _ORELSE IGSL_is%(CURRENT_LAYER%) = 0 THEN
+            IGSD_text_end
+        ELSEIF IGSD.txLook <> IGSD_text_look$ THEN
+            IGSD_text_show
+        END IF
+    END IF
+    IF IGSD.a >= 0 THEN IF IGSD_picked% = 0 THEN IGSD_none
+    IF IGSD.stamp THEN IF IGSL_is%(CURRENT_LAYER%) = 0 _ORELSE here <> IGSD.layerId THEN IGSD_stamp_off
+    IF IGSD.on1 <> 1 THEN EXIT SUB
+    IF IGSD_wants% THEN IF CURRENT_TOOL% = IGSD.tool _ANDALSO here = IGSD.layerId THEN EXIT SUB
+    s = HISTORY_find_layer_slot_by_id%(IGSD.layerId)
+    IGSD.on1 = 0: IF IGSD.tool <> TOOL_SPRAY THEN PENC_stroke_end
+    IF s THEN IF IGSL_is%(s) THEN IGSD_show_again s
+END SUB
+
+FUNCTION IGSD_escape%
+    IF IGSD.stamp THEN IGSD_stamp_off: IGSD_escape% = -1: EXIT FUNCTION
+    IF IGSD.on1 = 1 THEN
+        IF IGSD.tool <> TOOL_SPRAY THEN PENC_stroke_end
+        IGSD.on1 = 2: IGSD_show_again CURRENT_LAYER%: IGSD_escape% = -1: EXIT FUNCTION
+    END IF
+    IF IGSD.a < 0 _ORELSE CURRENT_TOOL% <> TOOL_MOVE THEN EXIT FUNCTION
+    IF IGSD.drag THEN
+        IF IGSD.drag = 2 THEN IGSD_show_again CURRENT_LAYER%
+        IGSD.drag = 0: IGSD.dx = 0: IGSD.dy = 0
+    ELSE
+        IGSD_none
+    END IF
+    IGSD_escape% = -1
+END FUNCTION
+
+' =============================================================================
+' PICKING (the Move tool)
+' =============================================================================
+
+FUNCTION IGSD_picked% ' something of the current layer is picked, and it is still that
+    IF IGSD.a < 0 _ORELSE IGSL_is%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    IGSD_picked% = (IGSD.pickId = LAYERS(CURRENT_LAYER%).historyId& _ANDALSO IGSD.pickLen = LEN(CLAY_VALS(CLAY_of%(CURRENT_LAYER%))) _ANDALSO (IGSD.pickAt = IGSD_shown&(CURRENT_LAYER%)))
+END FUNCTION
+
+SUB IGSD_none
+    IGSD.a = -1: IGSD.drag = 0: IGSD.dx = 0: IGSD.dy = 0
+    SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' The object item i of the current layer's file is part of is picked (the model is used for it).
+SUB IGSD_pick (i AS LONG)
+    IGSD_none
+    IF i < 0 _ORELSE IGSD_hold%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+    IGSD.a = igs_ob&(i, 0): IGSD.b = igs_ob&(i, 1)
+    IGSD.x0 = igs_ob&(i, 2): IGSD.y0 = igs_ob&(i, 3): IGSD.x1 = igs_ob&(i, 4): IGSD.y1 = igs_ob&(i, 5)
+    IGSD.pickId = LAYERS(CURRENT_LAYER%).historyId&: IGSD.pickLen = LEN(CLAY_VALS(CLAY_of%(CURRENT_LAYER%))): IGSD.pickAt = IGSD_shown&(CURRENT_LAYER%)
+END SUB
+
+''
+' The file igs_edit made (n bytes) is the layer's, and what was picked still is.
+SUB IGSD_changed (n AS LONG, label AS STRING)
+    DIM t AS STRING, a AS LONG, e AS LONG
+    IF n < 1 THEN EXIT SUB
+    t = SPACE$(n): igs_ed_get t: e = igs_ed_at&
+    IGSD_store CURRENT_LAYER%, t, -1, label
+    IF IGSL_use%(CURRENT_LAYER%) = 0 THEN IGSD_none: EXIT SUB
+    a = igs_ob_next&(e, -1): IF a >= 0 THEN IGSD_pick a ELSE IGSD_none
+END SUB
+
+SUB IGSD_pick_mouse
+    DIM i AS LONG, x AS LONG, y AS LONG, n AS LONG, t AS DOUBLE
+    IF MOUSE.B1% _ANDALSO MOUSE.OLD_B1% = 0 THEN
+        IF REGION_hit_test%(MOUSE.RAW_X%, MOUSE.RAW_Y%) > REGION_CANVAS THEN EXIT SUB
+        x = MOUSE.UNSNAPPED_X%: y = MOUSE.UNSNAPPED_Y%
+        IF IGSD_hold%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+        i = igs_who_by&(x, y, IGSD_item&(CURRENT_LAYER%))
+        IF IGSD_picked% = 0 THEN IGSD_none
+        n = 0: IF IGSD.a >= 0 THEN n = (i >= IGSD.a _ANDALSO i < IGSD.b) _ORELSE (i < 0 _ANDALSO x >= IGSD.x0 _ANDALSO x <= IGSD.x1 _ANDALSO y >= IGSD.y0 _ANDALSO y <= IGSD.y1)
+        IF n = 0 THEN ' (else it is held again)
+            IF i < 0 THEN IGSD_none: STATUS_flash "IGS: NOTHING DRAWN THERE": EXIT SUB
+            IGSD_pick i: IF IGSD.a < 0 THEN EXIT SUB
+            STATUS_flash "IGS: " + IGSL_words$(i)
+        END IF
+        IGSD.drag = 1: IGSD.px = MOUSE.X%: IGSD.py = MOUSE.Y%: IGSD.dx = 0: IGSD.dy = 0: IGSD.slow = 0
+        EXIT SUB
+    END IF
+    IF IGSD.drag = 0 THEN EXIT SUB
+    IF MOUSE.B1% THEN
+        x = MOUSE.X% - IGSD.px: y = MOUSE.Y% - IGSD.py
+        IF x = IGSD.dx _ANDALSO y = IGSD.dy THEN EXIT SUB
+        IGSD.dx = x: IGSD.dy = y: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+        IF IGSD.slow THEN EXIT SUB
+        t = TIMER(.001)
+        IF IGSD_hold%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+        n = IGSD_item&(CURRENT_LAYER%)
+        IF igs_ob_move&(IGSD.a, IGSD.b, x, y) = 0 THEN IGSD.slow = -1: EXIT SUB
+        IF igs_ed_done& THEN igs_ed_look n: IGSL_put CURRENT_LAYER%
+        IGSD.drag = 2: IF TIMER(.001) - t > .09 THEN IGSD.slow = -1
+        EXIT SUB
+    END IF
+    IGSD.drag = 0: x = IGSD.dx: y = IGSD.dy: IGSD.dx = 0: IGSD.dy = 0
+    IF x <> 0 _ORELSE y <> 0 THEN IGSD_shift x, y
+END SUB
+
+''
+' What is picked goes dx, dy further: one undo step.
+SUB IGSD_shift (dx AS LONG, dy AS LONG)
+    IF IGSD_picked% = 0 THEN EXIT SUB
+    IF IGSD_hold%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+    IF igs_ob_move&(IGSD.a, IGSD.b, dx, dy) = 0 THEN STATUS_flash "IGS: THIS HAS NO PLACE OF ITS OWN TO MOVE": IGSD_show_again CURRENT_LAYER%: EXIT SUB
+    IGSD_changed igs_ed_done&, "Move"
+END SUB
+
+SUB IGSD_delete
+    DIM n AS LONG, t AS STRING
+    IF IGSD_picked% = 0 THEN EXIT SUB
+    IF IGSD_hold%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+    igs_ob_cut IGSD.a, IGSD.b, 0
+    n = igs_ed_done&: t = SPACE$(n): igs_ed_get t
+    IGSD_none
+    IGSD_store CURRENT_LAYER%, t, -1, "Remove"
+END SUB
+
+SUB IGSD_recolor
+    DIM r AS LONG, n AS LONG
+    IF IGSD_picked% = 0 THEN EXIT SUB
+    IF IGSD_hold%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+    n = igs_ed_begin&(IGSD.a, IGSD.b): r = igs_ed_near&(PAINT_COLOR~&) AND 255: n = igs_ed_pen_of&(r)
+    IF igs_ob_pen&(IGSD.a, IGSD.b, n) = 0 THEN STATUS_flash "IGS: THIS HAS NO COLOR OF ITS OWN": EXIT SUB
+    IGSD_changed igs_ed_done&, "Color"
+END SUB
+
+''
+' What is picked is drawn earlier (by1 -1: before the thing before it) or later.
+SUB IGSD_order (by1 AS INTEGER)
+    DIM k AS LONG, p AS LONG
+    IF IGSD_picked% = 0 THEN EXIT SUB
+    IF IGSD_hold%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+    k = igs_ob_next&(_IIF(by1 < 0, IGSD.a, IGSD.b), by1)
+    p = IGSD_item&(CURRENT_LAYER%): IF p >= 0 _ANDALSO k >= p THEN k = -1
+    IF k < 0 THEN STATUS_flash "IGS: IT IS THE " + _IIF(by1 < 0, "FIRST", "LAST") + " THING DRAWN": EXIT SUB
+    IGSD_changed igs_ob_order&(IGSD.a, IGSD.b, igs_ob&(k, _IIF(by1 < 0, 0, 1))), _IIF(by1 < 0, "Earlier", "Later")
+END SUB
+
+''
+' Commands that are about what is picked. TRUE = done here.
+FUNCTION IGSD_cmd_filter% (act AS INTEGER)
+    SELECT CASE act
+        CASE 306, 308, 307, 707
+        CASE ELSE: EXIT FUNCTION
+    END SELECT
+    IF CURRENT_TOOL% <> TOOL_MOVE _ORELSE MULTI_SELECT_COUNT% > 1 THEN EXIT FUNCTION
+    IF IGSD_picked% = 0 THEN EXIT FUNCTION
+    IGSD_cmd_filter% = -1
+    SELECT CASE act
+        CASE 306, 308: IGSD_delete
+        CASE 307: IGSD_none
+        CASE 707: IGSD_repeat 2, 8, 8, 0, "Duplicate"
+    END SELECT
+END FUNCTION
+
+' =============================================================================
+' PAUSES, LOOPS, COPIES (the panel's ADD tab)
+' =============================================================================
+
+''
+' The command t (a pause, a sound ...) after what the layer shows.
+SUB IGSD_add_cmd (t AS STRING, label AS STRING)
+    IF IGSD.tx THEN IGSD_text_end
+    IF IGSD_begin%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+    IGSD_cmd t: IGSD_commit CURRENT_LAYER%, label
+END SUB
+
+''
+' IGS text t (a sound) is heard now, as loud as a layer's (a layer that plays stops).
+SUB IGSD_hear (t AS STRING)
+    DIM n AS LONG
+    IF CFG.IGS_SOUND% = 0 THEN STATUS_flash "IGS: THE SOUND IS OFF (PLAY TAB)": EXIT SUB
+    IF IGSD_hold%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+    n = IGSL_load&(t, 0): IF n = 0 THEN EXIT SUB
+    IGSL_IN = "IGS=0" + t: IGSL_snd_play 0, IGSL_baud&, 0: IGSL_IN = ""
+END SUB
+
+SUB IGSD_pause (secs AS SINGLE)
+    DIM w AS LONG, f AS LONG
+    IF IGSD.tx THEN IGSD_text_end
+    IF IGSD_begin%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+    w = INT(secs): f = INT((secs - w) * 60 + .5) ' (t: whole seconds, a key ends it; q: sixtieths)
+    IF w THEN IGSD_cmd "t>" + _TOSTR$(_MIN(30, w)) + ":"
+    IF f THEN IGSD_cmd "q>" + _TOSTR$(_MAX(1, f - 1)) + ":"
+    IF w = 0 _ANDALSO f = 0 THEN EXIT SUB
+    IGSD_commit CURRENT_LAYER%, "Pause"
+END SUB
+
+''
+' What is picked - else the thing drawn last before what the layer shows - times times in all, each dx, dy from the
+' one before, wait1 seconds after it.
+SUB IGSD_repeat (times AS INTEGER, dx AS LONG, dy AS LONG, wait1 AS SINGLE, label AS STRING)
+    DIM a AS LONG, b AS LONG, n AS LONG
+    IF IGSD.tx THEN IGSD_text_end
+    IF IGSD_hold%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+    IF IGSD_picked% THEN
+        a = IGSD.a: b = IGSD.b
+    ELSE
+        n = IGSD_item&(CURRENT_LAYER%): IF n < 0 THEN n = igs_ed_begin&(-1, -1)
+        a = igs_ob_next&(n, -1): IF a < 0 THEN STATUS_flash "IGS: NOTHING IS DRAWN YET THAT COULD BE REPEATED": EXIT SUB
+        b = igs_ob&(a, 1): a = igs_ob&(a, 0)
+    END IF
+    n = igs_ob_loop&(a, b, times, dx, dy, INT(wait1 * 200 + .5))
+    IF n = 0 THEN STATUS_flash "IGS: THIS ONE CANNOT BE REPEATED": EXIT SUB
+    a = (IGSD_picked% <> 0)
+    IF a THEN IGSD_changed igs_ed_done&, label ELSE IGSD_commit CURRENT_LAYER%, label
+    STATUS_flash "IGS: " + _TOSTR$(times) + " TIMES, " + _IIF(n = 1, "A LOOP", "EACH WRITTEN OUT (A LOOP CANNOT DO THIS ONE)")
+END SUB
+
+''
+' The box of the selection, FALSE = there is none (said).
+FUNCTION IGSD_box%
+    IF MARQUEE.ACTIVE% = 0 _ORELSE MARQUEE.USER_CREATED% = 0 THEN STATUS_flash "IGS: SELECT A BOX WITH THE MARQUEE TOOL (M) FIRST": EXIT FUNCTION
+    IGSD.sx0 = _MAX(0, MARQUEE.BOX.x): IGSD.sy0 = _MAX(0, MARQUEE.BOX.y)
+    IGSD.sx1 = _MIN(SCRN.canvasW&, MARQUEE.BOX.x + MARQUEE.BOX.w) - 1: IGSD.sy1 = _MIN(SCRN.canvasH&, MARQUEE.BOX.y + MARQUEE.BOX.h) - 1
+    IGSD_box% = (IGSD.sx1 >= IGSD.sx0 _ANDALSO IGSD.sy1 >= IGSD.sy0)
+END FUNCTION
+
+''
+' COPY (what 1: the selected box), KEEP (0: it goes in the memory), PLACE (2: what is there): the next click places it.
+SUB IGSD_stamp (what AS INTEGER)
+    IF IGSD.tx THEN IGSD_text_end
+    IF what < 2 THEN IF IGSD_box% = 0 THEN EXIT SUB
+    IF what = 0 THEN IGSD_add_cmd "G>1,3," + IGSD_n$(IGSD.sx0, IGSD.sy0) + "," + IGSD_n$(IGSD.sx1, IGSD.sy1) + ":", "Keep": STATUS_flash "IGS: KEPT IN THE ST'S MEMORY. PLACE PUTS IT DOWN": EXIT SUB
+    IF what = 2 THEN
+        IF IGSD_begin%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+        IF igs_ed_mem&(0) = 0 THEN STATUS_flash "IGS: NOTHING IS IN THE ST'S MEMORY HERE: KEEP PUTS A BOX THERE": EXIT SUB
+        IGSD.sx0 = 0: IGSD.sy0 = 0: IGSD.sx1 = igs_ed_mem&(0) - 1: IGSD.sy1 = igs_ed_mem&(1) - 1
+    END IF
+    MARQUEE_reset
+    IGSD.stamp = what: IGSD.on1 = 0: IGSD.layerId = LAYERS(CURRENT_LAYER%).historyId&
+    STATUS_flash "IGS: CLICK WHERE ITS TOP LEFT CORNER GOES. ESC: NOWHERE": GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+SUB IGSD_stamp_off
+    IGSD.stamp = 0: SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+SUB IGSD_stamp_mouse
+    DIM k AS INTEGER, t AS STRING
+    STATIC x AS INTEGER, y AS INTEGER
+    IF MOUSE.X% <> x _ORELSE MOUSE.Y% <> y THEN x = MOUSE.X%: y = MOUSE.Y%: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+    IF MOUSE.B1% = 0 _ORELSE MOUSE.OLD_B1% <> 0 THEN EXIT SUB
+    IF REGION_hit_test%(MOUSE.RAW_X%, MOUSE.RAW_Y%) > REGION_CANVAS THEN EXIT SUB
+    k = IGSD.stamp
+    t = "G>" + _IIF(k = 1, "0", "2") + "," + _TOSTR$(CFG.IGS_COPY%)
+    IF k = 1 THEN t = t + "," + IGSD_n$(IGSD.sx0, IGSD.sy0) + "," + IGSD_n$(IGSD.sx1, IGSD.sy1)
+    IGSD_stamp_off: IGSD.on1 = 2
+    IGSD_add_cmd t + "," + IGSD_n$(x, y) + ":", _IIF(k = 1, "Copy", "Place")
+END SUB
+
+' =============================================================================
+' OVER THE PICTURE, DUMP
+' =============================================================================
+
+' A box of the picture's pixels, over it.
+SUB IGSD_frame (dx AS LONG, dy AS LONG, x0 AS LONG, y0 AS LONG, x1 AS LONG, y1 AS LONG, dashes AS LONG)
+    DIM a AS LONG, b AS LONG, c AS LONG, d AS LONG, z AS DOUBLE
+    z = SCRN.zoom!: a = dx + INT(x0 * z * PXV_X!) - 1: b = dy + INT(y0 * z * PXV_Y!) - 1: c = dx + INT((x1 + 1) * z * PXV_X!): d = dy + INT((y1 + 1) * z * PXV_Y!)
+    LINE (a, b)-(c, d), _RGB32(30, 30, 30), B
+    LINE (a, b)-(c, d), THEME.TRANSFORM_FRAME_HANDLE_COLOR~&, B, dashes
+END SUB
+
+''
+' What is picked, where a copy goes, where the next letter goes. Over the picture, never in it.
+SUB IGSD_overlay (dx AS LONG, dy AS LONG)
+    DIM w AS LONG, h AS LONG, x AS LONG, y AS LONG, k AS LONG
+    IF IGSL_is%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+    IF IGSD.stamp THEN IGSD_frame dx, dy, MOUSE.X%, MOUSE.Y%, MOUSE.X% + IGSD.sx1 - IGSD.sx0, MOUSE.Y% + IGSD.sy1 - IGSD.sy0, &HF0F0: EXIT SUB
+    IF CURRENT_TOOL% = TOOL_MOVE THEN
+        IF IGSD_picked% THEN IF IGSD.x1 >= IGSD.x0 THEN IGSD_frame dx, dy, IGSD.x0 + IGSD.dx, IGSD.y0 + IGSD.dy, IGSD.x1 + IGSD.dx, IGSD.y1 + IGSD.dy, &HFFFF
+        EXIT SUB
+    END IF
+    IF IGSD.tx = 0 THEN EXIT SUB
+    w = igs_ed_textw&(LEN(IGSD_TX)): h = igs_ed_texth&(0): k = igs_ed_texth&(1): x = IGSD.txX: y = IGSD.txY
+    SELECT CASE CFG.IGS_TEXT_TURN% ' (a line from the letters' top to their bottom)
+        CASE 0: IGSD_frame dx, dy, x + w, y, x + w, y + h - 1, &HFFFF
+        CASE 1: IGSD_frame dx, dy, x - k, y - w, x - k + h - 1, y - w, &HFFFF
+        CASE 2: IGSD_frame dx, dy, x - w, y + k - h + 1, x - w, y + k, &HFFFF
+        CASE ELSE: IGSD_frame dx, dy, x + k - h + 1, y + w, x + k, y + w, &HFFFF
+    END SELECT
+END SUB
+
+FUNCTION IGSD_over% ' there is something for IGSD_overlay
+    IF IGSD.stamp = 0 _ANDALSO IGSD.tx = 0 _ANDALSO IGSD.a < 0 THEN EXIT FUNCTION
+    IGSD_over% = IGSL_is%(CURRENT_LAYER%)
+END FUNCTION
+
+' IGSD stroke points text-typing length-of-it item-picked item-after box stamp, then the file's last 200 bytes
+FUNCTION IGSD_dump$
+    DIM t AS STRING, i AS LONG
+    IF IGSL_is%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    t = RIGHT$(IGSL_src$(CURRENT_LAYER%), 200)
+    FOR i = 1 TO LEN(t): IF ASC(t, i) < 32 THEN ASC(t, i) = 47
+    NEXT i
+    IGSD_dump$ = "IGSD" + DOCK_n$(IGSD.on1) + DOCK_n$(IGSD.n) + DOCK_n$(IGSD.tx) + DOCK_n$(LEN(IGSD_TX)) + DOCK_n$(IGSD.a) + DOCK_n$(IGSD.b) + DOCK_n$(IGSD.x0) + DOCK_n$(IGSD.y0) + DOCK_n$(IGSD.x1) + DOCK_n$(IGSD.y1) + DOCK_n$(IGSD.stamp) + CHR$(10) _
+        + "IGST " + t + CHR$(10)
+END FUNCTION

@@ -97,6 +97,16 @@ DRAW reads them when it starts.
 `ASSETS/THEMES/DEFAULT/IMAGES/COMMANDS/reselect.png`, 16 x 16: Select > RESELECT as a button on the
 bars (a placeholder is in since 2026-12-30). Idea: `deselect.png` with an arrow that comes back.
 
+## IGS X-SHEET, its button on the PANELS bar (2027-01-02)
+
+`igssheet.png` in `ASSETS/THEMES/DEFAULT/IMAGES/COMMANDS/` (16 x 16) and in `COMMANDS/TOOLBOX/` (11 x 11), as `textmodehelp.png` has them (an idea: a note over a few lines). Until then the button shows letters.
+
+## X-sheet: the 20 IGS sounds (Rick, 2027-01-02: "maybe little icons for the sounds on the x-sheet")
+
+9 x 9, one color on transparent, in `ASSETS/THEMES/DEFAULT/IMAGES/XSHEET/`. Until one is there DRAW shows the sound's number.
+
+`igs-sound-00` alien invasion, `igs-sound-01` red alert, `igs-sound-02` gunshot, `igs-sound-03` laser 1, `igs-sound-04` jackhammer, `igs-sound-05` teleport, `igs-sound-06` explosion, `igs-sound-07` laser 2, `igs-sound-08` long bell, `igs-sound-09` surprise, `igs-sound-10` radio broadcast, `igs-sound-11` bounce ball, `igs-sound-12` eerie sound, `igs-sound-13` harley motorcycle, `igs-sound-14` helicopter, `igs-sound-15` steam locomotive, `igs-sound-16` wave, `igs-sound-17` robot walk, `igs-sound-18` passing plane, `igs-sound-19` landing
+
 ## RIP workspace: RIP SELECT
 
 Done 2026-12-24 (`IMAGES/TOOLBOX/rip-select.png`, DEFAULT and DARK).

@@ -1,0 +1,805 @@
+''
+' DRAW - GUI/IGS-SHEET.BM
+' =============================================================================
+' The IGS X-SHEET and its piano roll. See IGS-SHEET.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+FUNCTION IGSX_wanted% ' (it shows with an IGS layer)
+    IF CFG.IGS_SHEET% = 0 _ORELSE SCRN.textBarHiddenByToggleAll% THEN EXIT FUNCTION
+    IGSX_wanted% = (IGSL_is%(CURRENT_LAYER%) <> 0)
+END FUNCTION
+
+SUB IGSX_redraw
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+SUB IGSX_toggle
+    CFG.IGS_SHEET% = _NEGATE CFG.IGS_SHEET%
+    IF CFG.IGS_SHEET% THEN IGSX_place: WZ_raise DP_IGSX
+    CONFIG_save
+    STATUS_flash "IGS X-SHEET " + _IIF(CFG.IGS_SHEET%, "ON", "OFF") + _IIF(CFG.IGS_SHEET% _ANDALSO IGSX_wanted% = 0, " (IT SHOWS WITH AN IGS LAYER)", "")
+    SCENE_DIRTY% = TRUE: IGSX_redraw
+END SUB
+
+''
+' Its first place: along the bottom of the canvas. Not from SCREEN_render: what asks for a redraw there is
+' lost, and the panel stood in its old place until the mouse moved (2027-01-02).
+SUB IGSX_place
+    DIM l AS INTEGER, t AS INTEGER, r AS INTEGER, b AS INTEGER, w AS LONG, h AS LONG
+    IF IGSX.unplaced = 0 THEN EXIT SUB
+    ZOOM_viewport_rect l, t, r, b
+    w = _MIN(r - l - 8, PSURF_v%(DP_IGSX, 620)): h = _MIN((b - t) * 2 \ 3, PSURF_v%(DP_IGSX, 236))
+    IF w < 40 _ORELSE h < 40 THEN EXIT SUB
+    DPANEL(DP_IGSX).fw = w: DPANEL(DP_IGSX).fh = h
+    DPANEL(DP_IGSX).fx = (l + r - w) \ 2: DPANEL(DP_IGSX).fy = b - h - 4
+    IGSX.unplaced = FALSE: DOCK_redraw
+END SUB
+
+' =============================================================================
+' The file
+' =============================================================================
+
+''
+' The current layer's file in the model, its clips found, what was picked found again. FALSE = it is no IGS layer.
+FUNCTION IGSX_sync%
+    DIM i AS LONG, best AS LONG, d AS DOUBLE, bd AS DOUBLE, tune AS INTEGER
+    IF IGSL_use%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    IGSX_sync% = TRUE
+    IF IGSX.layerId <> LAYERS(CURRENT_LAYER%).historyId& THEN IGSX_pick 0, -1: IGSX.layerId = LAYERS(CURRENT_LAYER%).historyId&: IGSX.scr = 0: IGSX_IN = ""
+    IF IGSX_IN = IGSL_IN _ANDALSO IGSX.baud = IGSL_baud& THEN EXIT FUNCTION
+    IGSX_IN = IGSL_IN: IGSX.baud = IGSL_baud&
+    IGSX.clips = igs_tn_scan&(IGSX.baud): IGSL.ran = 0
+    IF IGSX.kind = 0 THEN EXIT FUNCTION
+    IF IGSX.kind = IGSX_TUNE _ANDALSO IGSX.a < 0 THEN IGSX.clip = -1: EXIT FUNCTION ' (not in the file yet)
+    best = -1: bd = .5
+    FOR i = 0 TO IGSX.clips - 1
+        IF igs_tn_clip&(i, 0) = IGSX.kind THEN
+            IF igs_tn_clip&(i, 1) = IGSX.a THEN best = i: EXIT FOR
+            d = ABS(igs_tn_time#(i, 0) - IGSX.t): IF d < bd THEN bd = d: best = i
+        END IF
+    NEXT i
+    tune = IGSX.kind
+    IF best < 0 THEN IGSX_pick 0, -1 ELSE IGSX_pick tune, best
+END FUNCTION
+
+''
+' Clip i (of that kind) is picked; kind 0: nothing.
+SUB IGSX_pick (kind AS INTEGER, i AS LONG)
+    DIM n AS LONG, k AS LONG, hi AS LONG, lo AS LONG, was AS LONG
+    was = IGSX.a
+    IGSX.kind = kind: IGSX.clip = i: IGSX.changed = FALSE
+    IF kind = 0 THEN IGSX.a = -1: IGSX.b = -1: igs_tn_none: EXIT SUB
+    IF i < 0 THEN IGSX.a = -1: igs_tn_none: IGSX.rscr = 0: EXIT SUB
+    IGSX.a = igs_tn_clip&(i, 1): IGSX.b = igs_tn_clip&(i, 2): IGSX.t = igs_tn_time#(i, 0)
+    IF kind = IGSX_SOUND THEN k = igs_tn_clip&(i, 3): IF k < 20 THEN IGSD_ADD.snd = k
+    IF kind = IGSX_TUNE THEN
+        n = igs_tn_read&(i)
+        IF was <> IGSX.a THEN ' another one: where its notes are, at their speed
+            k = igs_tn_bpm&: IF k THEN IGSX.bpm = k
+            IGSX.rscr = 0
+            lo = 127: FOR k = 0 TO n - 1: hi = _MAX(hi, igs_tn_note&(k, 3)): lo = _MIN(lo, igs_tn_note&(k, 3)): NEXT k
+            IF hi THEN IGSX.top1 = _MIN(108, hi + _MAX(0, _MIN(5, 16 - hi + lo))) ' (17 keys show at the least: the lowest too if they all fit)
+            IF n THEN IGSX.inst = igs_tn_note&(0, 4): IGSX.vol = igs_tn_note&(0, 5)
+        END IF
+    END IF
+END SUB
+
+''
+' The layer can be changed now (a player stops), its file is in the model.
+FUNCTION IGSX_open%
+    IF IGSD.tx THEN IGSD_text_end
+    IF IGSD_hold%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    IGSX_open% = IGSX_sync%
+END FUNCTION
+
+''
+' The file native/igs_tune.h made is the layer's: one undo step. What was written is picked.
+SUB IGSX_store (label AS STRING)
+    DIM n AS LONG, t AS STRING, a AS LONG, at AS LONG
+    n = igs_ed_done&: t = SPACE$(n): IF n THEN igs_ed_get t
+    a = igs_tn_sel&: at = IGSD_item&(CURRENT_LAYER%)
+    IF at >= 0 _ANDALSO a >= 0 _ANDALSO a < at THEN at = -1 ' (before what the layer shows: that much further)
+    IGSX.a = a: IGSX_IN = "": IGSL_IN = ""
+    IGSD_store CURRENT_LAYER%, t, at, label
+    IF a < 0 THEN IGSX_pick 0, -1
+    IF IGSX_sync% THEN IF IGSX.a >= 0 THEN IGSX.t = igs_tn_when#(IGSX.a)
+    IGSX_redraw
+END SUB
+
+SUB IGSX_add_sound (t AS DOUBLE)
+    IF IGSX_open% = 0 THEN EXIT SUB
+    igs_tn_sound IGSD_ADD.snd, t
+    IGSX.kind = IGSX_SOUND: IGSX.t = t: IGSX_store "Sound"
+    IGSD_hear "G#b>" + _TOSTR$(IGSD_ADD.snd) + ":"
+END SUB
+
+SUB IGSX_remove
+    IF IGSX.kind = 0 THEN EXIT SUB
+    IF IGSX.clip < 0 THEN IGSX_pick 0, -1: IGSX_redraw: EXIT SUB
+    IF IGSX_open% = 0 _ORELSE IGSX.clip < 0 THEN EXIT SUB
+    igs_tn_cut IGSX.a, IGSX.b
+    IGSX_store _IIF(IGSX.kind = IGSX_TUNE, "Remove Tune", "Remove Sound")
+END SUB
+
+SUB IGSX_move (t AS DOUBLE)
+    IF IGSX.clip < 0 THEN IGSX.t = t: IGSX_redraw: EXIT SUB
+    IF IGSX_open% = 0 _ORELSE IGSX.clip < 0 THEN EXIT SUB
+    igs_tn_move IGSX.clip, t: IGSX.t = t
+    IGSX_store _IIF(IGSX.kind = IGSX_TUNE, "Move Tune", "Move Sound")
+END SUB
+
+''
+' The notes are the picked tune's, in the file. None left: the tune is gone from it, and stays picked for a new one.
+SUB IGSX_keep (label AS STRING)
+    DIM t AS DOUBLE, n AS LONG
+    IGSX.changed = FALSE: n = igs_tn_count&: t = IGSX.t
+    IF n = 0 _ANDALSO IGSX.a < 0 THEN IGSX_redraw: EXIT SUB
+    IF IGSD.tx THEN IGSD_text_end
+    IF IGSD_hold%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+    IF IGSL_use%(CURRENT_LAYER%) = 0 THEN EXIT SUB ' (a note heard was in the model)
+    n = igs_tn_scan&(IGSL_baud&): IGSL.ran = 0
+    igs_tn_store IGSX.a, IGSX.b, t
+    IGSX_store label
+    IF IGSX.kind = 0 THEN IGSX_pick IGSX_TUNE, -1: IGSX.t = t
+END SUB
+
+SUB IGSX_hear
+    DIM n AS LONG, t AS STRING
+    IF IGSX.heard > 0 THEN IGSL_snd_stop: IGSX.heard = 0: IGSX_redraw: EXIT SUB
+    n = igs_tn_alone&(0): IF n = 0 THEN STATUS_flash "IGS: NO NOTES YET": EXIT SUB
+    t = SPACE$(n): igs_tn_get t: IGSD_hear t
+    IF CFG.IGS_SOUND% THEN IGSX.heard = TIMER(.001): IGSX.hearLen = igs_tn_long& / 200
+    IGSX_redraw
+END SUB
+
+SUB IGSX_play_string
+    DIM t AS STRING, r AS STRING, n AS LONG
+    n = igs_tn_play_out&(IGSX.bpm)
+    IF igs_tn_count& THEN t = SPACE$(n): igs_tn_play_get t
+    r = ACTS_ask$("igs_play", "PLAY STRING", "THE TUNE AS A QB64-PE PLAY STRING. PASTE ANOTHER ONE TO USE IT:", t, "")
+    IF LEN(_TRIM$(r)) = 0 _ORELSE r = t THEN EXIT SUB
+    n = igs_tn_play_in&(r, LEN(r), IGSX.inst)
+    IF n < 0 THEN STATUS_flash "PLAY: NOT UNDERSTOOD FROM HERE: " + UCASE$(MID$(AI_replace$(r, " ", ""), -n, 12)): EXIT SUB
+    IF n = 0 THEN STATUS_flash "PLAY: NO NOTES IN IT": EXIT SUB
+    IGSX.bpm = igs_tn_play_bpm&(r, LEN(r)): IGSX.rscr = 0
+    IGSX.top1 = _MIN(108, igs_tn_note&(0, 3) + 12)
+    IGSX_keep "Tune"
+END SUB
+
+' =============================================================================
+' Drawing it
+' =============================================================================
+
+FUNCTION IGSX_t_x% (t AS DOUBLE)
+    DIM x AS DOUBLE
+    x = IGSX.gx + (t - IGSX.scr) * IGSX_pps!
+    IGSX_t_x% = _MAX(-3000, _MIN(9000, INT(x)))
+END FUNCTION
+
+FUNCTION IGSX_x_t# (x AS INTEGER)
+    IGSX_x_t# = _MAX(0, IGSX.scr + (x - IGSX.gx) / IGSX_pps!)
+END FUNCTION
+
+FUNCTION IGSX_all# ' the seconds there are to show
+    DIM i AS LONG, t AS DOUBLE
+    t = igs_tn_ends#
+    FOR i = 0 TO IGSX.clips - 1: t = _MAX(t, igs_tn_time#(i, 0) + _MIN(3, igs_tn_time#(i, 1))): NEXT i
+    IF IGSX.kind = IGSX_TUNE _ANDALSO IGSX.clip < 0 THEN t = _MAX(t, IGSX.t + 1)
+    IGSX_all# = _MAX(4, t * 1.15)
+END FUNCTION
+
+FUNCTION IGSX_pps!
+    IF IGSX.pps > 0 THEN IGSX_pps! = IGSX.pps ELSE IGSX_pps! = _MAX(.01, IGSX.gw / IGSX_all#)
+END FUNCTION
+
+FUNCTION IGSX_voice_color~& (v AS LONG, lit AS INTEGER)
+    SELECT CASE v
+        CASE 0: IGSX_voice_color~& = _IIF(lit, _RGB32(120, 184, 255), _RGB32(64, 128, 216))
+        CASE 1: IGSX_voice_color~& = _IIF(lit, _RGB32(136, 232, 144), _RGB32(72, 168, 84))
+        CASE ELSE: IGSX_voice_color~& = _IIF(lit, _RGB32(255, 190, 110), _RGB32(216, 128, 40))
+    END SELECT
+END FUNCTION
+
+''
+' The next button of the row (it goes on in the next row when this one is full).
+SUB IGSX_btn (code AS STRING, label AS STRING, isOn AS INTEGER)
+    DIM w AS INTEGER
+    w = _UPRINTWIDTH(UCASE$(label)) + 8
+    IF IGSX_CX + w > IGSX.x + IGSX.w - 4 THEN IGSX_CX = IGSX.x + 4: IGSX_CY = IGSX_CY + IGSX.rh + 2
+    IGSX_box code, label, IGSX_CX, IGSX_CY, w, IGSX.rh, isOn
+    IGSX_CX = IGSX_CX + w + 2
+END SUB
+
+SUB IGSX_box (code AS STRING, label AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, isOn AS INTEGER)
+    DIM hot AS INTEGER
+    IF IGSX_N >= IGSX_CTLS THEN EXIT SUB
+    IGSX_N = IGSX_N + 1
+    IGSX_C(IGSX_N).code = code: IGSX_C(IGSX_N).x = x: IGSX_C(IGSX_N).y = y: IGSX_C(IGSX_N).w = w: IGSX_C(IGSX_N).h = h
+    hot = (IGSX.hot = IGSX_N)
+    FPANEL_chip x, y, w, h, label, isOn, hot
+    IF isOn THEN LINE (x, y)-(x + w - 1, y + h - 1), THEME.PANEL_button_on_fg~&, B ' (one of many: it must be seen)
+END SUB
+
+' A word before the buttons it is for; next1: they begin at least this much further (so they stay with it).
+SUB IGSX_word (t AS STRING, next1 AS INTEGER)
+    DIM w AS INTEGER
+    w = _UPRINTWIDTH(t)
+    IF IGSX_CX > IGSX.x + 4 THEN IGSX_CX = IGSX_CX + 5
+    IF IGSX_CX + w + next1 > IGSX.x + IGSX.w - 4 THEN IGSX_CX = IGSX.x + 4: IGSX_CY = IGSX_CY + IGSX.rh + 2
+    FPANEL_text IGSX_CX, IGSX_CY + (IGSX.rh - _UFONTHEIGHT) \ 2, t, THEME.PANEL_label_fg~&
+    IGSX_CX = IGSX_CX + w + 3
+END SUB
+
+' Only inside this box from now on (VIEW alone ends it).
+SUB IGSX_clip (x0 AS INTEGER, y0 AS INTEGER, x1 AS INTEGER, y1 AS INTEGER)
+    DIM a AS INTEGER, b AS INTEGER, c AS INTEGER, d AS INTEGER
+    c = _MAX(0, _MIN(_WIDTH - 1, x1)): d = _MAX(0, _MIN(_HEIGHT - 1, y1)): a = _MAX(0, _MIN(c, x0)): b = _MAX(0, _MIN(d, y0))
+    VIEW SCREEN (a, b)-(c, d)
+END SUB
+
+' Sound k's picture in the middle of a box, its number until there is one.
+SUB IGSX_sound_mark (k AS LONG, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, c AS _UNSIGNED LONG)
+    DIM f AS STRING, i AS INTEGER, t AS STRING
+    IF IGSX_ICON_TRY <> THEME_assets$ THEN
+        IGSX_ICON_TRY = THEME_assets$
+        FOR i = 0 TO 19
+            IF IGSX_ICON(i) < -1 THEN _FREEIMAGE IGSX_ICON(i)
+            IGSX_ICON(i) = 0
+            f = "/IMAGES/XSHEET/igs-sound-" + RIGHT$("0" + _TOSTR$(i), 2) + ".png"
+            IF _FILEEXISTS(THEME_assets$ + f) THEN f = THEME_assets$ + f ELSE f = "ASSETS/THEMES/DEFAULT" + f
+            IF _FILEEXISTS(f) THEN IGSX_ICON(i) = _LOADIMAGE(f, 32)
+        NEXT i
+    END IF
+    IF k >= 0 _ANDALSO k < 20 THEN IF IGSX_ICON(k) < -1 THEN _PUTIMAGE (x + (w - _WIDTH(IGSX_ICON(k))) \ 2, y + (h - _HEIGHT(IGSX_ICON(k))) \ 2), IGSX_ICON(k): EXIT SUB
+    IF k = 21 THEN t = "X" ELSE t = _TOSTR$(k)
+    FPANEL_text x + (w - _UPRINTWIDTH(t)) \ 2 + 1, y + (h - _UFONTHEIGHT) \ 2, t, c
+END SUB
+
+SUB IGSX_render
+    DIM oldFont AS LONG, y AS INTEGER, i AS INTEGER, ok AS INTEGER, a AS STRING, x AS INTEGER
+    IF IGSX.visible = 0 _ORELSE IGSX.w <= 0 _ORELSE IGSX.h <= 0 THEN EXIT SUB
+    LINE (IGSX.x, IGSX.y)-(IGSX.x + IGSX.w - 1, IGSX.y + IGSX.h - 1), THEME.PANEL_bg~&, BF
+    REGION_set_bounds REGION_IGSX, IGSX.x, IGSX.y, IGSX.w, IGSX.h, ZORDER_PANEL
+    DOCK_header_draw DP_IGSX, IGSX.x, IGSX.y, IGSX.w
+    IGSX_N = 0: IGSX.roll = 0
+    ok = IGSX_sync%: IF ok = 0 THEN EXIT SUB
+    oldFont = _FONT
+    IF MENU_BAR.fontHandle& > 0 THEN _FONT MENU_BAR.fontHandle&
+    _PRINTMODE _KEEPBACKGROUND
+    IGSX.rh = _MAX(12, _UFONTHEIGHT + 4)
+    IGSX_CX = IGSX.x + 4: IGSX_CY = IGSX.y + DOCK_own_header_u%(DP_IGSX) + 3
+    IGSX_btn "PLAY", _IIF(IGSL.playing, "STOP", "PLAY"), IGSL.playing
+    IGSX_btn "START", "|<", FALSE
+    IGSX_word "ZOOM", 40
+    IGSX_btn "ZOUT", "-", FALSE: IGSX_btn "ZIN", "+", FALSE: IGSX_btn "ZALL", "ALL", IGSX.pps = 0
+    IGSX_CX = IGSX_CX + 5
+    IF IGSX.kind THEN IGSX_btn "REMOVE", "REMOVE", FALSE
+    a = IGSX_what$: x = _MAX(IGSX_CX + 4, IGSX.x + IGSX.w - 6 - _UPRINTWIDTH(a))
+    FPANEL_text x, IGSX_CY + (IGSX.rh - _UFONTHEIGHT) \ 2, DSP_fit$(a, IGSX.x + IGSX.w - 4 - x), THEME.PANEL_hint_fg~&
+    y = IGSX_CY + IGSX.rh + 3
+    IGSX_render_rows y
+    y = IGSX.ry1 + 4 * IGSX.rh + 2
+    IF y + 2 * IGSX.rh < IGSX.y + IGSX.h THEN
+        LINE (IGSX.x + 4, y)-(IGSX.x + IGSX.w - 5, y), THEME.PANEL_border~&
+        IF IGSX.kind = IGSX_TUNE THEN IGSX_render_tune y + 4 ELSE IGSX_render_sounds y + 4
+    END IF
+    IF THEMEED.started THEN THEMEED_seen _DEST, "", "IGSX", "IGS X-SHEET", IGSX.x, IGSX.y, IGSX.w, IGSX.h, "@IGSX_render|@IGSX_render_rows|@IGSX_render_tune|@FPANEL_chip"
+    i = oldFont: _FONT oldFont
+END SUB
+
+FUNCTION IGSX_what$ ' what is under the pointer, else what is picked
+    DIM t AS STRING
+    IF LEN(IGSX_INFO) THEN IGSX_what$ = IGSX_INFO: EXIT FUNCTION
+    SELECT CASE IGSX.kind
+        CASE IGSX_SOUND: t = "SOUND " + IGSX_sound_name$(igs_tn_clip&(IGSX.clip, 3)) + " AT " + IGSX_secs$(IGSX.t)
+        CASE IGSX_TUNE: t = _IIF(igs_tn_count&, _TOSTR$(igs_tn_count&) + _IIF(igs_tn_count& = 1, " NOTE AT ", " NOTES AT "), "A NEW TUNE AT ") + IGSX_secs$(IGSX.t)
+        CASE ELSE: t = "CLICK A ROW: A TUNE OR A SOUND BEGINS THERE"
+    END SELECT
+    IGSX_what$ = t
+END FUNCTION
+
+FUNCTION IGSX_secs$ (t AS DOUBLE)
+    DIM k AS LONG
+    k = INT(t * 100 + .5): IGSX_secs$ = _TOSTR$(k \ 100) + "." + RIGHT$("0" + _TOSTR$(k MOD 100), 2) + " S"
+END FUNCTION
+
+FUNCTION IGSX_sound_name$ (k AS LONG)
+    DIM t AS STRING
+    t = "ALIEN INVASION|RED ALERT|GUNSHOT|LASER 1|JACKHAMMER|TELEPORT|EXPLOSION|LASER 2|LONG BELL|SURPRISE|RADIO BROADCAST|BOUNCE BALL|EERIE SOUND|HARLEY MOTORCYCLE|HELICOPTER|STEAM LOCOMOTIVE|WAVE|ROBOT WALK|PASSING PLANE|LANDING"
+    IF k = 21 THEN IGSX_sound_name$ = "STOP: SILENCE" ELSE IF k >= 0 _ANDALSO k < 20 THEN IGSX_sound_name$ = EXPL_item$(t, k + 1)
+END FUNCTION
+
+''
+' The seconds, PICTURE, IGS MUSIC, IGS SOUND from y on.
+SUB IGSX_render_rows (y AS INTEGER)
+    DIM i AS LONG, x AS INTEGER, x2 AS INTEGER, k AS LONG, t AS DOUBLE, st AS DOUBLE, yy AS INTEGER, rh AS INTEGER, nm AS STRING, r AS INTEGER, c AS _UNSIGNED LONG, right1 AS INTEGER, last AS INTEGER
+    rh = IGSX.rh: IGSX.ry1 = y: IGSX.gx = IGSX.x + 4 + IGSX_LW: IGSX.gw = _MAX(20, IGSX.x + IGSX.w - 5 - IGSX.gx): right1 = IGSX.gx + IGSX.gw - 1
+    IF IGSX.pps = 0 THEN IGSX.scr = 0
+    IGSX.scr = _MAX(0, _MIN(_MAX(0, IGSX_all# - IGSX.gw / IGSX_pps!), IGSX.scr))
+    FOR r = 0 TO 3
+        yy = y + r * rh
+        nm = EXPL_item$("SECONDS|PICTURE|IGS MUSIC|IGS SOUND", r + 1)
+        FPANEL_text IGSX.x + 4, yy + (rh - _UFONTHEIGHT) \ 2, nm, _IIF(r, THEME.PANEL_label_fg~&, THEME.PANEL_hint_fg~&)
+        IF r THEN LINE (IGSX.gx, yy)-(right1, yy + rh - 2), THEME.PANEL_list_bg~&, BF
+    NEXT r
+    IGSX_clip IGSX.gx, y, right1, y + 4 * rh
+    ' a line every so many seconds that there is room for its number
+    st = .1: DO WHILE st * IGSX_pps! < 26
+        IF st < .15 THEN st = .5 ELSE IF st < .6 THEN st = 1 ELSE IF st < 1.5 THEN st = 2 ELSE IF st < 2.5 THEN st = 5 ELSE st = st * 2
+    LOOP
+    t = INT(IGSX.scr / st) * st
+    DO
+        x = IGSX_t_x%(t): IF x > right1 THEN EXIT DO
+        IF x >= IGSX.gx THEN
+            LINE (x, y + rh - 3)-(x, y + 4 * rh - 2), THEME.PANEL_border~&
+            nm = IGSX_num$(t): IF x + _UPRINTWIDTH(nm) < right1 THEN FPANEL_text x + 2, y + (rh - _UFONTHEIGHT) \ 2, nm, THEME.PANEL_hint_fg~&
+        END IF
+        t = t + st
+    LOOP
+    last = IGSX_t_x%(igs_tn_ends#)
+    FOR x = IGSX.gx TO _MIN(right1, last)
+        k = igs_tn_mark&(IGSX_x_t#(x), IGSX_x_t#(x + 1))
+        IF k AND 1 THEN
+            LINE (x, y + rh + 2)-(x, y + 2 * rh - 4), THEME.PANEL_value_fg~&
+        ELSEIF k AND 2 THEN
+            LINE (x, y + rh + rh \ 2 - 1)-(x, y + rh + rh \ 2), THEME.PANEL_disabled_fg~&
+        END IF
+    NEXT x
+    IF last >= IGSX.gx _ANDALSO last <= right1 THEN LINE (last, y + rh)-(last, y + 4 * rh - 2), THEME.PANEL_hint_fg~&, , &H5555
+    FOR i = 0 TO IGSX.clips - 1
+        k = igs_tn_clip&(i, 0): t = igs_tn_time#(i, 0)
+        IF IGSX.drag = 1 _ANDALSO i = IGSX.clip _ANDALSO IGSX.moved THEN t = IGSX.dt
+        x = IGSX_t_x%(t): x2 = _MAX(x + 11, IGSX_t_x%(t + igs_tn_time#(i, 1)) - 1)
+        IF x2 >= IGSX.gx _ANDALSO x <= right1 THEN
+            r = _IIF(k = IGSX_SOUND, 3, 2): yy = y + r * rh
+            IF k = IGSX_OTHER THEN
+                c = THEME.PANEL_disabled_fg~&
+                LINE (x, yy + 1)-(x2, yy + rh - 3), c, B: nm = "LOOP"
+                IF x2 - x > _UPRINTWIDTH(nm) + 4 THEN FPANEL_text x + 3, yy + (rh - _UFONTHEIGHT) \ 2, nm, c
+            ELSE
+                IF k = IGSX.kind _ANDALSO i = IGSX.clip THEN c = THEME.PANEL_button_on_bg~& ELSE c = THEME.PANEL_button_bg~&
+                LINE (x, yy + 1)-(x2, yy + rh - 3), c, BF: LINE (x, yy + 1)-(x2, yy + rh - 3), THEME.PANEL_label_fg~&, B
+                IF k = IGSX.kind _ANDALSO i = IGSX.clip THEN c = THEME.PANEL_button_on_fg~& ELSE c = THEME.PANEL_button_fg~&
+                IF k = IGSX_SOUND THEN
+                    IGSX_sound_mark igs_tn_clip&(i, 3), x, yy, 12, rh - 1, c
+                ELSEIF x2 - x > _UPRINTWIDTH("TUNE") + 4 THEN
+                    FPANEL_text x + 3, yy + (rh - _UFONTHEIGHT) \ 2, "TUNE", c
+                END IF
+            END IF
+        END IF
+    NEXT i
+    IF IGSX.kind = IGSX_TUNE _ANDALSO IGSX.clip < 0 THEN ' begun, not in the file yet
+        t = IGSX.t: IF IGSX.drag = 1 _ANDALSO IGSX.moved THEN t = IGSX.dt
+        x = IGSX_t_x%(t): yy = y + 2 * rh
+        LINE (x, yy + 1)-(x + 30, yy + rh - 3), THEME.PANEL_button_on_bg~&, B , &HCCCC
+        FPANEL_text x + 3, yy + (rh - _UFONTHEIGHT) \ 2, "NEW", THEME.PANEL_label_fg~&
+    END IF
+    t = IGSX_now#
+    IF t >= 0 THEN x = IGSX_t_x%(t): IF x >= IGSX.gx _ANDALSO x <= right1 THEN LINE (x, y)-(x, y + 4 * rh - 2), THEME.ANIM_FRAME_current~&
+    VIEW
+END SUB
+
+' Where the layer is: the second played, or the one its commands so far take. -1 = its finished picture.
+FUNCTION IGSX_now#
+    DIM n AS LONG
+    n = IGSD_item&(CURRENT_LAYER%): IGSX_now# = -1
+    IF n < 0 THEN EXIT FUNCTION
+    IF IGSL.playing THEN IGSX_now# = IGSL.clk ELSE IGSX_now# = igs_tn_when#(n)
+END FUNCTION
+
+FUNCTION IGSX_num$ (t AS DOUBLE)
+    DIM k AS LONG
+    k = INT(t * 10 + .5): IF k MOD 10 THEN IGSX_num$ = _TOSTR$(k \ 10) + "." + _TOSTR$(k MOD 10) ELSE IGSX_num$ = _TOSTR$(k \ 10)
+END FUNCTION
+
+''
+' The twenty sounds with their names, in columns; the picked one lit.
+SUB IGSX_render_sounds (y0 AS INTEGER)
+    DIM k AS INTEGER, cols AS INTEGER, rows AS INTEGER, w AS INTEGER, x AS INTEGER, y AS INTEGER, lit AS INTEGER, i AS INTEGER, c AS _UNSIGNED LONG, nm AS STRING, most AS INTEGER
+    FOR k = 0 TO 19: most = _MAX(most, _UPRINTWIDTH(IGSX_sound_name$(k))): NEXT k
+    cols = _MAX(1, _MIN(5, (IGSX.w - 8) \ (most + 22))): rows = (20 + cols - 1) \ cols: w = (IGSX.w - 8) \ cols
+    FPANEL_text IGSX.x + 4, y0 + (IGSX.rh - _UFONTHEIGHT) \ 2, DSP_fit$(_IIF(IGSX.kind = IGSX_SOUND, "THE SOUND PICKED IS", "THE NEXT CLICK IN IGS SOUND PUTS"), IGSX.w - 8), THEME.PANEL_hint_fg~&
+    y0 = y0 + IGSX.rh
+    FOR k = 0 TO 19
+        x = IGSX.x + 4 + (k \ rows) * w: y = y0 + (k MOD rows) * (IGSX.rh + 1)
+        IF y + IGSX.rh <= IGSX.y + IGSX.h - 1 THEN
+            lit = (IGSD_ADD.snd = k)
+            IGSX_box "SND" + _TOSTR$(k), "", x, y, w - 2, IGSX.rh, lit
+            i = (IGSX.hot = IGSX_N)
+            c = _IIF(lit, THEME.PANEL_button_on_fg~&, _IIF(i, THEME.PANEL_button_hover_fg~&, THEME.PANEL_button_fg~&))
+            IGSX_sound_mark k, x + 1, y, 16, IGSX.rh, c
+            nm = IGSX_sound_name$(k)
+            FPANEL_text x + 19, y + (IGSX.rh - _UFONTHEIGHT) \ 2, DSP_fit$(nm, w - 24), c
+        END IF
+    NEXT k
+END SUB
+
+''
+' The picked tune: its buttons and the piano roll.
+SUB IGSX_render_tune (y0 AS INTEGER)
+    DIM k AS INTEGER, y AS INTEGER, x AS INTEGER, x2 AS INTEGER, i AS LONG, n AS LONG, gx AS INTEGER, right1 AS INTEGER, rows AS INTEGER, black AS INTEGER, st AS DOUBLE, t AS DOUBLE, c AS _UNSIGNED LONG, bar AS LONG, w AS INTEGER
+    IGSX_CX = IGSX.x + 4: IGSX_CY = y0
+    IGSX_word "VOICE", 40
+    FOR k = 0 TO 2
+        IGSX_btn "VOICE" + _TOSTR$(k + 1), _TOSTR$(k + 1), IGSX.voice = k
+        LINE (IGSX_CX - 3 - 8, IGSX_CY + IGSX.rh - 2)-(IGSX_CX - 5, IGSX_CY + IGSX.rh - 2), IGSX_voice_color~&(k, FALSE)
+    NEXT k
+    IGSX_word "STEP", 70
+    FOR k = 0 TO 3: n = 4 * 2 ^ k: IGSX_btn "STEP" + _TOSTR$(n), "1/" + _TOSTR$(n), IGSX.div = n: NEXT k
+    IGSX_word "SPEED", 50
+    IGSX_btn "SLOWER", "-", FALSE: FPANEL_text IGSX_CX + 1, IGSX_CY + (IGSX.rh - _UFONTHEIGHT) \ 2, RIGHT$("  " + _TOSTR$(IGSX.bpm), 3), THEME.PANEL_value_fg~&: IGSX_CX = IGSX_CX + _UPRINTWIDTH("000") + 4: IGSX_btn "FASTER", "+", FALSE
+    IGSX_word "VOLUME", 46
+    IGSX_btn "SOFTER", "-", FALSE: FPANEL_text IGSX_CX + 1, IGSX_CY + (IGSX.rh - _UFONTHEIGHT) \ 2, RIGHT$("  " + _TOSTR$(IGSX.vol), 2), THEME.PANEL_value_fg~&: IGSX_CX = IGSX_CX + _UPRINTWIDTH("00") + 4: IGSX_btn "LOUDER", "+", FALSE
+    IGSX_CX = IGSX_CX + 5
+    IGSX_btn "HEAR", _IIF(IGSX.heard > 0, "STOP", "HEAR"), IGSX.heard > 0: IGSX_btn "PSTRING", "PLAY STRING...", FALSE: IGSX_btn "CLEAR", "CLEAR", FALSE
+    IGSX_CX = IGSX.x + 4: IGSX_CY = IGSX_CY + IGSX.rh + 2
+    IGSX_word "INSTRUMENT", 20
+    w = _MAX(14, _UPRINTWIDTH("00") + 4)
+    FOR k = 0 TO 19
+        IF IGSX_CX + w > IGSX.x + IGSX.w - 4 THEN IGSX_CX = IGSX.x + 4: IGSX_CY = IGSX_CY + IGSX.rh + 2
+        IGSX_box "INST" + _TOSTR$(k), "", IGSX_CX, IGSX_CY, w, IGSX.rh, IGSX.inst = k
+        IGSX_sound_mark k, IGSX_CX, IGSX_CY, w, IGSX.rh, _IIF(IGSX.inst = k, THEME.PANEL_button_on_fg~&, _IIF(IGSX.hot = IGSX_N, THEME.PANEL_button_hover_fg~&, THEME.PANEL_button_fg~&))
+        IGSX_CX = IGSX_CX + w + 1
+    NEXT k
+    IF IGSX_CX + _UPRINTWIDTH(IGSX_sound_name$(IGSX.inst)) + 4 < IGSX.x + IGSX.w THEN FPANEL_text IGSX_CX + 4, IGSX_CY + (IGSX.rh - _UFONTHEIGHT) \ 2, IGSX_sound_name$(IGSX.inst), THEME.PANEL_value_fg~&
+    ' the roll
+    y = IGSX_CY + IGSX.rh + 4: IF y + 5 * IGSX_KH > IGSX.y + IGSX.h THEN EXIT SUB
+    rows = (IGSX.y + IGSX.h - 2 - y) \ IGSX_KH: rows = _MIN(85, rows)
+    IGSX.roll = y: IGSX.rollH = rows * IGSX_KH
+    IGSX.top1 = _MAX(_MIN(108, 23 + rows), _MIN(108, IGSX.top1))
+    IF IGSX.rw <= 0 THEN IGSX.rw = .36
+    gx = IGSX.gx: right1 = gx + IGSX.gw - 1
+    FOR k = 0 TO rows - 1
+        n = IGSX.top1 - k: black = INSTR(" 1 3 6 8 10 ", " " + _TOSTR$(n MOD 12) + " ")
+        LINE (IGSX.x + 4, y + k * IGSX_KH)-(gx - 2, y + (k + 1) * IGSX_KH - 2), _IIF(black, _RGB32(40, 40, 40), _RGB32(224, 224, 224)), BF
+        LINE (gx, y + k * IGSX_KH)-(right1, y + (k + 1) * IGSX_KH - 2), _IIF(black, THEME.PANEL_bg~&, THEME.PANEL_list_bg~&), BF
+        IF n MOD 12 = 0 THEN LINE (gx, y + (k + 1) * IGSX_KH - 1)-(right1, y + (k + 1) * IGSX_KH - 1), THEME.PANEL_border~&
+    NEXT k
+    FOR k = 0 TO rows - 1 ' the octaves' names over the keys
+        n = IGSX.top1 - k: IF n MOD 12 = 0 _ANDALSO k > 0 THEN FPANEL_text IGSX.x + 26, y + (k + 1) * IGSX_KH - _UFONTHEIGHT, "C" + _TOSTR$(n \ 12 - 1), _RGB32(0, 0, 0)
+    NEXT k
+    st = 48000 / IGSX.bpm / IGSX.div: i = INT(IGSX.rscr / st)
+    DO
+        x = gx + (i * st - IGSX.rscr) * IGSX.rw: IF x > right1 THEN EXIT DO
+        bar = IGSX.div: IF x >= gx THEN LINE (x, y)-(x, y + IGSX.rollH - 2), THEME.PANEL_border~&, , _IIF(i MOD bar = 0, &HFFFF, _IIF(i MOD (bar \ 4) = 0, &HAAAA, &H1111))
+        i = i + 1
+    LOOP
+    IGSX_clip gx, y, right1, y + IGSX.rollH - 1
+    FOR i = 0 TO igs_tn_count& - 1
+        k = IGSX.top1 - igs_tn_note&(i, 3)
+        x = _MAX(gx - 9, _MIN(9000, gx + (igs_tn_note&(i, 0) - IGSX.rscr) * IGSX.rw)): x2 = _MAX(x + 2, _MIN(9000, gx + (igs_tn_note&(i, 0) + igs_tn_note&(i, 1) - IGSX.rscr) * IGSX.rw - 1))
+        IF k >= 0 _ANDALSO k < rows _ANDALSO x2 >= gx _ANDALSO x <= right1 THEN
+            c = IGSX_voice_color~&(igs_tn_note&(i, 2), igs_tn_note&(i, 2) = IGSX.voice)
+            LINE (x, y + k * IGSX_KH)-(x2, y + (k + 1) * IGSX_KH - 2), c, BF
+            LINE (x, y + k * IGSX_KH)-(x, y + (k + 1) * IGSX_KH - 2), _RGB32(255, 255, 255)
+        END IF
+    NEXT i
+    t = -1: IF IGSX.heard > 0 THEN t = TIMER(.001) - IGSX.heard
+    IF IGSL.playing _ANDALSO IGSX.clip >= 0 THEN t = IGSL.clk - IGSX.t
+    IF t >= 0 THEN x = gx + _MIN(9000, (t * 200 - IGSX.rscr) * IGSX.rw): IF x >= gx THEN LINE (x, y)-(x, y + IGSX.rollH - 2), THEME.ANIM_FRAME_current~&
+    VIEW
+END SUB
+
+' =============================================================================
+' The mouse
+' =============================================================================
+
+FUNCTION IGSX_is_over_area% (inX AS INTEGER, inY AS INTEGER)
+    IF IGSX.visible = 0 _ORELSE DOCK_live%(DP_IGSX) = 0 THEN EXIT FUNCTION
+    IF WZ_blocked%(DP_IGSX, inX, inY) THEN EXIT FUNCTION
+    IF PSURF_on%(DP_IGSX) THEN IGSX_is_over_area% = PSURF_in%(DP_IGSX, inX, inY): EXIT FUNCTION
+    IGSX_is_over_area% = (inX >= IGSX.x _ANDALSO inX < IGSX.x + IGSX.w _ANDALSO inY >= IGSX.y _ANDALSO inY < IGSX.y + IGSX.h)
+END FUNCTION
+
+FUNCTION IGSX_click% (inX AS INTEGER, inY AS INTEGER)
+    IF IGSX_is_over_area%(inX, inY) = 0 THEN EXIT FUNCTION
+    IGSX_click% = TRUE: IGSX.gotL = TRUE: IGSX_redraw ' (IGSX_frame, later this frame, takes it)
+END FUNCTION
+
+FUNCTION IGSX_right% (inX AS INTEGER, inY AS INTEGER)
+    IF IGSX_is_over_area%(inX, inY) = 0 THEN EXIT FUNCTION
+    IGSX_right% = TRUE: IGSX.gotR = TRUE: IGSX_redraw
+END FUNCTION
+
+FUNCTION IGSX_drag_frame% (held AS INTEGER) ' the mouse is its own while something is dragged
+    IF IGSX.drag _ANDALSO held THEN IGSX_drag_frame% = TRUE
+END FUNCTION
+
+FUNCTION IGSX_wheel% (inX AS INTEGER, inY AS INTEGER, delta AS INTEGER)
+    DIM my AS INTEGER, mx AS INTEGER, ctrl AS INTEGER, shift AS INTEGER, k AS LONG
+    IF delta = 0 _ORELSE IGSX_is_over_area%(inX, inY) = 0 THEN EXIT FUNCTION
+    IGSX_wheel% = TRUE
+    ctrl = MODIFIERS.ctrl%: shift = MODIFIERS.shift%
+    mx = PSURF_mx%(DP_IGSX, inX): my = PSURF_my%(DP_IGSX, inY)
+    IF IGSX.roll _ANDALSO my >= IGSX.roll THEN
+        IF ctrl THEN
+            k = IGSX.rscr + (mx - IGSX.gx) / IGSX.rw
+            IGSX.rw = _MAX(.03, _MIN(2, IGSX.rw * 1.25 ^ -SGN(delta))): IGSX.rscr = _MAX(0, k - (mx - IGSX.gx) / IGSX.rw)
+        ELSEIF shift THEN
+            IGSX.rscr = _MAX(0, _MIN(igs_tn_long& + 200, IGSX.rscr + SGN(delta) * 100))
+        ELSE
+            IGSX.top1 = IGSX.top1 - SGN(delta) * 3
+        END IF
+    ELSEIF my < IGSX.ry1 + 4 * IGSX.rh THEN
+        IF ctrl THEN IGSX_zoom 1.25 ^ -SGN(delta), mx ELSE IGSX.scr = IGSX.scr + SGN(delta) * IGSX.gw / IGSX_pps! / 8
+    END IF
+    IGSX_redraw
+END FUNCTION
+
+' The seconds f times as wide, what is at mx stays there.
+SUB IGSX_zoom (f AS SINGLE, mx AS INTEGER)
+    DIM t AS DOUBLE, all1 AS SINGLE
+    t = IGSX_x_t#(mx): all1 = IGSX.gw / IGSX_all#
+    IGSX.pps = _MIN(400, IGSX_pps! * f)
+    IF IGSX.pps <= all1 THEN IGSX.pps = 0 ELSE IGSX.scr = _MAX(0, t - (mx - IGSX.gx) / IGSX.pps)
+    IGSX_redraw
+END SUB
+
+''
+' Each frame (DRAW.BAS, after MOUSE_input_handler).
+SUB IGSX_frame
+    DIM mx AS INTEGER, my AS INTEGER, over AS INTEGER, hot AS INTEGER, i AS INTEGER, t AS STRING, now AS DOUBLE
+    IF IGSX.visible = 0 THEN
+        IF IGSX.changed THEN IGSX_keep "Tune"
+        IGSX.drag = 0: IGSX.gotL = FALSE: IGSX.gotR = FALSE: IGSX.hot = 0: EXIT SUB
+    END IF
+    IGSX_place
+    mx = PSURF_mx%(DP_IGSX, MOUSE.RAW_X%): my = PSURF_my%(DP_IGSX, MOUSE.RAW_Y%)
+    over = IGSX_is_over_area%(MOUSE.RAW_X%, MOUSE.RAW_Y%): IF DOCK_UI.menuOpen THEN over = FALSE
+    IF over THEN
+        FOR i = 1 TO IGSX_N
+            IF mx >= IGSX_C(i).x _ANDALSO mx < IGSX_C(i).x + IGSX_C(i).w _ANDALSO my >= IGSX_C(i).y _ANDALSO my < IGSX_C(i).y + IGSX_C(i).h THEN hot = i
+        NEXT i
+    END IF
+    IF IGSX.gotL THEN
+        IGSX.gotL = FALSE
+        IF over THEN IF hot THEN IGSX_do IGSX_C(hot).code ELSE IGSX_press mx, my
+    ELSEIF IGSX.gotR THEN
+        IGSX.gotR = FALSE
+        IF over _ANDALSO IGSX.roll > 0 _ANDALSO my >= IGSX.roll THEN IGSX_erase mx, my
+    ELSEIF IGSX.drag THEN
+        IF MOUSE.B1% THEN IGSX_hold mx, my ELSE IGSX_release
+    END IF
+    IF over THEN t = IGSX_hint$(mx, my, hot)
+    IF hot <> IGSX.hot _ORELSE t <> IGSX_INFO THEN IGSX.hot = hot: IGSX_INFO = t: IGSX_redraw
+    now = TIMER(.001)
+    IF IGSX.heard > 0 THEN IF now - IGSX.heard > IGSX.hearLen _ORELSE now < IGSX.heard THEN IGSX.heard = 0: IGSX_redraw
+    IF IGSX.heard > 0 _ORELSE IGSL.playing THEN IF ABS(now - IGSX.drawn) > .05 THEN IGSX.drawn = now: IGSX_redraw
+END SUB
+
+''
+' What the pointer is on.
+FUNCTION IGSX_hint$ (mx AS INTEGER, my AS INTEGER, hot AS INTEGER)
+    DIM r AS INTEGER, i AS LONG, n AS LONG, c AS STRING
+    IF hot THEN
+        c = IGSX_C(hot).code
+        IF LEFT$(c, 4) = "INST" THEN IGSX_hint$ = "INSTRUMENT " + MID$(c, 5) + ": " + IGSX_sound_name$(VAL(MID$(c, 5)))
+        SELECT CASE c
+            CASE "PLAY": IGSX_hint$ = "PLAY THE WHOLE FILE FROM HERE"
+            CASE "START": IGSX_hint$ = "BACK TO THE START"
+            CASE "ZOUT", "ZIN": IGSX_hint$ = "ALSO CTRL+WHEEL"
+            CASE "ZALL": IGSX_hint$ = "ALL OF IT FITS"
+            CASE "REMOVE": IGSX_hint$ = "TAKE THIS ONE OUT OF THE FILE"
+            CASE "VOICE1", "VOICE2", "VOICE3": IGSX_hint$ = "THE ST PLAYS THREE NOTES AT ONCE, A VOICE EACH"
+            CASE "STEP4", "STEP8", "STEP16", "STEP32": IGSX_hint$ = "WHERE NOTES BEGIN AND END"
+            CASE "SLOWER", "FASTER": IGSX_hint$ = "BEATS A MINUTE: THE WHOLE TUNE"
+            CASE "SOFTER", "LOUDER": IGSX_hint$ = "HOW LOUD THE NEXT NOTES ARE, 0 TO 15"
+            CASE "HEAR": IGSX_hint$ = "ONLY THIS TUNE"
+            CASE "PSTRING": IGSX_hint$ = "AS QB64-PE'S PLAY HAS IT, OR FROM ONE"
+            CASE "CLEAR": IGSX_hint$ = "TAKE ALL ITS NOTES OUT"
+        END SELECT
+        EXIT FUNCTION
+    END IF
+    IF IGSX.roll _ANDALSO my >= IGSX.roll _ANDALSO my < IGSX.roll + IGSX.rollH THEN
+        n = IGSX.top1 - (my - IGSX.roll) \ IGSX_KH
+        IF n >= 24 THEN IGSX_hint$ = EXPL_item$("C|C#|D|D#|E|F|F#|G|G#|A|A#|B", n MOD 12 + 1) + _TOSTR$(n \ 12 - 1)
+        EXIT FUNCTION
+    END IF
+    IF my < IGSX.ry1 _ORELSE mx < IGSX.gx _ORELSE mx >= IGSX.gx + IGSX.gw THEN EXIT FUNCTION
+    r = (my - IGSX.ry1) \ IGSX.rh
+    IF r > 3 THEN EXIT FUNCTION
+    i = IGSX_clip_at&(mx, r)
+    IF IGSX.drag = 1 _ANDALSO IGSX.moved THEN IGSX_hint$ = "TO " + IGSX_secs$(IGSX.dt): EXIT FUNCTION
+    IF i >= 0 THEN
+        SELECT CASE igs_tn_clip&(i, 0)
+            CASE IGSX_SOUND: c = IGSX_sound_name$(igs_tn_clip&(i, 3))
+            CASE IGSX_TUNE: c = "A TUNE"
+            CASE ELSE: c = "SOUND OUT OF A LOOP OR A BUFFER: ONLY SHOWN"
+        END SELECT
+        IGSX_hint$ = c + ", AT " + IGSX_secs$(igs_tn_time#(i, 0))
+    ELSE
+        IGSX_hint$ = _IIF(r = 2, "A TUNE FROM ", _IIF(r = 3, IGSX_sound_name$(CLNG(IGSD_ADD.snd)) + " AT ", "")) + IGSX_secs$(IGSX_x_t#(mx))
+    END IF
+END FUNCTION
+
+' The clip at mx in row r, -1 = none (the last one: it is drawn on top).
+FUNCTION IGSX_clip_at& (mx AS INTEGER, r AS INTEGER)
+    DIM i AS LONG, k AS LONG, x AS INTEGER
+    IGSX_clip_at& = -1
+    FOR i = IGSX.clips - 1 TO 0 STEP -1
+        k = igs_tn_clip&(i, 0)
+        IF _IIF(k = IGSX_SOUND, 3, 2) = r THEN
+            x = IGSX_t_x%(igs_tn_time#(i, 0))
+            IF mx >= x _ANDALSO mx <= _MAX(x + 11, IGSX_t_x%(igs_tn_time#(i, 0) + igs_tn_time#(i, 1)) - 1) THEN IGSX_clip_at& = i: EXIT FUNCTION
+        END IF
+    NEXT i
+END FUNCTION
+
+SUB IGSX_press (mx AS INTEGER, my AS INTEGER)
+    DIM r AS INTEGER, i AS LONG, k AS LONG, x AS LONG, kind AS INTEGER
+    IGSX.px = mx: IGSX.py = my: IGSX.moved = FALSE
+    IF IGSX.roll _ANDALSO my >= IGSX.roll THEN IGSX_press_note mx, my: EXIT SUB
+    IF my < IGSX.ry1 _ORELSE mx < IGSX.gx _ORELSE mx >= IGSX.gx + IGSX.gw THEN EXIT SUB
+    r = (my - IGSX.ry1) \ IGSX.rh: IF r > 3 THEN EXIT SUB
+    IF r < 2 THEN ' the layer as it is then
+        k = igs_tn_item&(IGSX_x_t#(mx))
+        FOR i = 1 TO IGSL.n: IF IGSL_IX(i) < k THEN x = i
+        NEXT i
+        IF IGSX_x_t#(mx) >= igs_tn_ends# THEN x = IGSL.n + 1
+        IGSL_goto CURRENT_LAYER%, x: EXIT SUB
+    END IF
+    IF r = 2 _ANDALSO IGSX.kind = IGSX_TUNE _ANDALSO IGSX.clip < 0 THEN
+        x = IGSX_t_x%(IGSX.t): IF mx >= x _ANDALSO mx <= x + 30 THEN IGSX.drag = 1: IGSX.dt = IGSX.t: EXIT SUB
+    END IF
+    i = IGSX_clip_at&(mx, r)
+    IF i < 0 THEN
+        IF r = 3 THEN
+            IGSX_add_sound IGSX_x_t#(mx)
+        ELSE
+            IGSX_pick IGSX_TUNE, -1: IGSX.t = IGSX_x_t#(mx)
+            STATUS_flash "IGS: PUT ITS NOTES IN THE PIANO ROLL BELOW"
+        END IF
+        EXIT SUB
+    END IF
+    k = igs_tn_clip&(i, 0)
+    IF k = IGSX_OTHER THEN STATUS_flash "IGS: A LOOP OR A BUFFER PLAYS THIS: IT IS ONLY SHOWN": EXIT SUB
+    kind = k: IGSX_pick kind, i
+    IGSX.drag = 1: IGSX.dt = IGSX.t
+    IF k = IGSX_SOUND THEN IF igs_tn_clip&(i, 3) < 20 THEN IGSD_hear "G#b>" + _TOSTR$(igs_tn_clip&(i, 3)) + ":"
+    i = IGSX_sync%
+END SUB
+
+FUNCTION IGSX_step# ' the notes' grid, 1/200 s
+    IGSX_step# = 48000 / IGSX.bpm / IGSX.div
+END FUNCTION
+
+FUNCTION IGSX_snap& (t AS DOUBLE)
+    IGSX_snap& = INT(INT(t / IGSX_step# + .5) * IGSX_step# + .5)
+END FUNCTION
+
+SUB IGSX_press_note (mx AS INTEGER, my AS INTEGER)
+    DIM n AS LONG, t AS LONG, k AS LONG, a AS LONG
+    IF my >= IGSX.roll + IGSX.rollH THEN EXIT SUB
+    n = IGSX.top1 - (my - IGSX.roll) \ IGSX_KH: IF n < 24 THEN EXIT SUB
+    IF mx < IGSX.gx THEN IGSX_hear_note n: EXIT SUB ' (a key)
+    IF mx >= IGSX.gx + IGSX.gw THEN EXIT SUB
+    t = IGSX.rscr + (mx - IGSX.gx) / IGSX.rw
+    k = igs_tn_hit&(t, n, IGSX.voice)
+    IF k < 0 THEN
+        a = INT(INT(t / IGSX_step#) * IGSX_step# + .5)
+        k = igs_tn_set&(-1, a, IGSX.len1, IGSX.voice, n, IGSX.inst, IGSX.vol)
+        IGSX.drag = 2: IGSX.changed = TRUE: IGSX_hear_note n
+    ELSE
+        IGSX.drag = 3: IF (igs_tn_note&(k, 0) + igs_tn_note&(k, 1) - t) * IGSX.rw < 4 THEN IGSX.drag = 4
+        IGSX.voice = igs_tn_note&(k, 2)
+    END IF
+    IGSX.note = k: IGSX.nt = igs_tn_note&(k, 0): IGSX.nl = igs_tn_note&(k, 1): IGSX.nn = n
+    IGSX_redraw
+END SUB
+
+SUB IGSX_hear_note (n AS LONG)
+    IGSD_hear "G#n>" + _TOSTR$(IGSX.inst) + ",0," + _TOSTR$(IGSX.vol) + "," + _TOSTR$(n) + ",50,1:"
+END SUB
+
+SUB IGSX_hold (mx AS INTEGER, my AS INTEGER)
+    DIM t AS LONG, l AS LONG, n AS LONG, k AS LONG
+    IF IGSX.moved = 0 THEN IF ABS(mx - IGSX.px) < 3 _ANDALSO ABS(my - IGSX.py) < 3 THEN EXIT SUB
+    IGSX.moved = TRUE
+    IF IGSX.drag = 1 THEN IGSX.dt = _MAX(0, IGSX.t + (mx - IGSX.px) / IGSX_pps!): IGSX_redraw: EXIT SUB
+    t = IGSX.nt: l = IGSX.nl: n = IGSX.nn: k = IGSX.note
+    IF IGSX.drag = 3 THEN
+        t = _MAX(0, IGSX_snap&(t + (mx - IGSX.px) / IGSX.rw)): n = _MAX(24, _MIN(108, IGSX.top1 - INT((my - IGSX.roll) / IGSX_KH)))
+    ELSE
+        l = IGSX_snap&(IGSX.rscr + (mx - IGSX.gx) / IGSX.rw + IGSX_step# / 2) - t: l = _MAX(INT(IGSX_step# + .5), l)
+    END IF
+    IF t = igs_tn_note&(k, 0) _ANDALSO l = igs_tn_note&(k, 1) _ANDALSO n = igs_tn_note&(k, 3) THEN EXIT SUB
+    IF n <> igs_tn_note&(k, 3) THEN IGSX_hear_note n
+    IGSX.note = igs_tn_set&(k, t, l, igs_tn_note&(k, 2), n, igs_tn_note&(k, 4), igs_tn_note&(k, 5))
+    IGSX.changed = TRUE: IGSX_redraw
+END SUB
+
+SUB IGSX_release
+    DIM d AS INTEGER, k AS LONG
+    d = IGSX.drag: IGSX.drag = 0: k = IGSX.note
+    SELECT CASE d
+        CASE 1: IF IGSX.moved THEN IGSX_move IGSX.dt
+        CASE 2, 4: IGSX.len1 = igs_tn_note&(k, 1): IF IGSX.changed THEN IGSX_keep _IIF(d = 2, "Note", "Note Length")
+        CASE 3: IF IGSX.moved = 0 THEN igs_tn_del k: IGSX_keep "Remove Note" ELSE IF IGSX.changed THEN IGSX_keep "Move Note"
+    END SELECT
+    IGSX_redraw
+END SUB
+
+SUB IGSX_erase (mx AS INTEGER, my AS INTEGER)
+    DIM k AS LONG
+    IF my >= IGSX.roll + IGSX.rollH _ORELSE mx < IGSX.gx THEN EXIT SUB
+    k = igs_tn_hit&(IGSX.rscr + (mx - IGSX.gx) / IGSX.rw, IGSX.top1 - (my - IGSX.roll) \ IGSX_KH, IGSX.voice)
+    IF k >= 0 THEN igs_tn_del k: IGSX_keep "Remove Note"
+END SUB
+
+''
+' All notes at another speed: bpm1 beats a minute.
+SUB IGSX_speed (bpm1 AS INTEGER)
+    DIM i AS LONG, f AS DOUBLE, n AS LONG, b AS INTEGER
+    b = _MAX(30, _MIN(255, bpm1)): IF b = IGSX.bpm THEN EXIT SUB
+    f = IGSX.bpm / b: IGSX.bpm = b: n = igs_tn_count&
+    IGSX.len1 = _MAX(1, INT(IGSX.len1 * f + .5))
+    IF n = 0 THEN IGSX_redraw: EXIT SUB
+    DIM v(0 TO n - 1, 0 TO 5) AS LONG, j AS INTEGER, e AS LONG
+    FOR i = 0 TO n - 1: FOR j = 0 TO 5: v(i, j) = igs_tn_note&(i, j): NEXT j, i
+    igs_tn_none
+    FOR i = 0 TO n - 1
+        j = INT(v(i, 0) * f + .5): e = INT((v(i, 0) + v(i, 1)) * f + .5)
+        e = igs_tn_set&(-1, CLNG(INT(v(i, 0) * f + .5)), e - CLNG(INT(v(i, 0) * f + .5)), v(i, 2), v(i, 3), v(i, 4), v(i, 5))
+    NEXT i
+    IGSX_keep "Tune Speed"
+END SUB
+
+SUB IGSX_do (code AS STRING)
+    DIM k AS LONG
+    IGSX_INFO = ""
+    IF LEFT$(code, 3) = "SND" THEN
+        k = VAL(MID$(code, 4)): IGSD_ADD.snd = k
+        IF IGSX.kind = IGSX_SOUND _ANDALSO IGSX.clip >= 0 THEN IF IGSX_open% THEN IGSD_ADD.snd = k: igs_tn_change IGSX.a, k: IGSX_store "Sound"
+        IGSD_ADD.snd = k: IGSD_hear "G#b>" + _TOSTR$(k) + ":": IGSX_redraw: EXIT SUB
+    END IF
+    IF LEFT$(code, 4) = "INST" THEN IGSX.inst = VAL(MID$(code, 5)): IGSX_hear_note 60: IGSX_redraw: EXIT SUB
+    IF LEFT$(code, 5) = "VOICE" THEN IGSX.voice = VAL(MID$(code, 6)) - 1: IGSX_redraw: EXIT SUB
+    IF LEFT$(code, 4) = "STEP" THEN IGSX.div = VAL(MID$(code, 5)): IGSX.len1 = INT(IGSX_step# + .5): IGSX_redraw: EXIT SUB
+    SELECT CASE code
+        CASE "PLAY": IGSL_action IGSL_ACT_PLAY
+        CASE "START": IGSL_goto CURRENT_LAYER%, 0
+        CASE "ZIN": IGSX_zoom 1.5, IGSX.gx + IGSX.gw \ 2
+        CASE "ZOUT": IGSX_zoom 1 / 1.5, IGSX.gx + IGSX.gw \ 2
+        CASE "ZALL": IGSX.pps = 0
+        CASE "REMOVE": IGSX_remove
+        CASE "SLOWER": IGSX_speed IGSX.bpm - 10
+        CASE "FASTER": IGSX_speed IGSX.bpm + 10
+        CASE "SOFTER": IGSX.vol = _MAX(0, IGSX.vol - 1)
+        CASE "LOUDER": IGSX.vol = _MIN(15, IGSX.vol + 1)
+        CASE "HEAR": IGSX_hear
+        CASE "PSTRING": IGSX_play_string
+        CASE "CLEAR": igs_tn_none: IGSX_keep "Clear Tune"
+    END SELECT
+    IGSX_redraw
+END SUB
+
+' =============================================================================
+' QA
+' =============================================================================
+
+''
+' "IGSX visible x y w h clips kind a notes bpm gx ry rowH roll rollH top" (places in viewport px), "IGSXS pps*100 scr*100 rw*1000 rscr",
+' "IGSXB code x y w h", "IGSXC kind a b t*100 len*100 fx", "IGSXN t len voice note inst vol".
+FUNCTION IGSX_dump$
+    DIM d AS STRING, i AS LONG, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, lf AS STRING, k AS INTEGER, gx AS INTEGER, ry AS INTEGER, rh AS INTEGER, ro AS INTEGER, rhh AS INTEGER, g2 AS INTEGER
+    lf = CHR$(10)
+    IF IGSX.visible = 0 THEN IGSX_dump$ = "IGSX 0" + lf: EXIT FUNCTION
+    gx = IGSX.gx: ry = IGSX.ry1: w = IGSX.gw: rh = IGSX.rh: PSURF_rect_to_view DP_IGSX, gx, ry, w, rh: g2 = w
+    ro = IGSX.roll: rhh = IGSX.rollH: IF ro THEN x = IGSX.gx: w = IGSX.gw: PSURF_rect_to_view DP_IGSX, x, ro, w, rhh
+    d = "IGSX 1" + DOCK_n$(IGSX.x) + DOCK_n$(IGSX.y) + DOCK_n$(IGSX.w) + DOCK_n$(IGSX.h) + DOCK_n$(IGSX.clips) + DOCK_n$(IGSX.kind) + DOCK_n$(IGSX.a) + DOCK_n$(igs_tn_count&) + DOCK_n$(IGSX.bpm) _
+        + DOCK_n$(gx) + DOCK_n$(ry) + DOCK_n$(rh) + DOCK_n$(ro) + DOCK_n$(rhh) + DOCK_n$(IGSX.top1) + DOCK_n$(g2) + DOCK_n$(IGSX.gw) + lf
+    d = d + "IGSXS" + DOCK_n$(INT(IGSX_pps! * 100)) + DOCK_n$(INT(IGSX.scr * 100)) + DOCK_n$(INT(IGSX.rw * 1000)) + DOCK_n$(IGSX.rscr) + lf
+    FOR k = 1 TO IGSX_N
+        x = IGSX_C(k).x: y = IGSX_C(k).y: w = IGSX_C(k).w: h = IGSX_C(k).h: PSURF_rect_to_view DP_IGSX, x, y, w, h
+        d = d + "IGSXB " + IGSX_C(k).code + DOCK_n$(x) + DOCK_n$(y) + DOCK_n$(w) + DOCK_n$(h) + lf
+    NEXT k
+    FOR i = 0 TO _MIN(40, IGSX.clips) - 1: d = d + "IGSXC" + DOCK_n$(igs_tn_clip&(i, 0)) + DOCK_n$(igs_tn_clip&(i, 1)) + DOCK_n$(igs_tn_clip&(i, 2)) + DOCK_n$(INT(igs_tn_time#(i, 0) * 100 + .5)) + DOCK_n$(INT(igs_tn_time#(i, 1) * 100 + .5)) + DOCK_n$(igs_tn_clip&(i, 3)) + lf: NEXT i
+    FOR i = 0 TO _MIN(40, igs_tn_count&) - 1
+        d = d + "IGSXN": FOR k = 0 TO 5: d = d + DOCK_n$(igs_tn_note&(i, k)): NEXT k
+        d = d + lf
+    NEXT i
+    IGSX_dump$ = d
+END FUNCTION

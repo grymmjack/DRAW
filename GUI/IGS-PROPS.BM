@@ -47,8 +47,33 @@ FUNCTION IGSP_vals$
         IF k = 0 THEN w = "EMPTY SCREEN"
         s = s + "C" + _TOSTR$(i) + "=" + UX_value_esc$(LEFT$(a, 60)) + lf + "W" + _TOSTR$(i) + "=" + UX_value_esc$(LEFT$(w, 60)) + lf
     NEXT i
+    s = s + IGSP_pen$ + "TAB=" + IGSP_TAB + lf + "WHERE=" + _IIF(at > IGSL.n, "THE FINISHED PICTURE", _IIF(at = 0, "THE EMPTY SCREEN", "COMMAND " + _TOSTR$(at) + " OF " + _TOSTR$(IGSL.n))) + lf
+    k = -1: IF IGSD_picked% THEN k = igs_ob_next&(IGSD.a, 1)
+    s = s + "PICKED=" + _IIF(k >= 0, "1", "0") + lf + "THING=" + UX_value_esc$(LEFT$(IGSL_words$(k), 60)) + lf + "WHAT=" + _IIF(k >= 0, "WHAT IS PICKED", "THE LAST THING DRAWN") + lf
     IGSP_LAST = s: IGSP_T = TIMER(.001): IGSP_vals$ = s
 END FUNCTION
+
+FUNCTION IGSP_pen$ ' the PEN and ADD tabs' values
+    DIM lf AS STRING, f AS INTEGER
+    lf = CHR$(10): f = CFG.IGS_TEXT_FX%
+    IGSP_pen$ = "LINE=" + _TOSTR$(CFG.IGS_LINE%) + lf + "ENDS=" + _TOSTR$(CFG.IGS_ENDS%) + lf + "FILL=" + _TOSTR$(CFG.IGS_FILL%) + lf + "BORDER=" + _IIF(CFG.IGS_BORDER%, "1", "0") + lf + "MODE=" + _TOSTR$(CFG.IGS_MODE%) + lf _
+        + "TSIZE=" + _TOSTR$(CFG.IGS_TEXT_SIZE%) + lf + "TTURN=" + _TOSTR$(CFG.IGS_TEXT_TURN%) + lf + "COPY=" + _TOSTR$(CFG.IGS_COPY%) + lf _
+        + "T_BOLD=" + _IIF(f AND 1, "1", "0") + lf + "T_LIGHT=" + _IIF(f AND 2, "1", "0") + lf + "T_SLANT=" + _IIF(f AND 4, "1", "0") + lf + "T_UNDER=" + _IIF(f AND 8, "1", "0") + lf + "T_OUTLINE=" + _IIF(f AND 16, "1", "0") + lf _
+        + "A_SECS=" + VEC_f$(IGSD_ADD.secs) + lf + "A_SND=" + _TOSTR$(IGSD_ADD.snd) + lf + "A_TIMES=" + _TOSTR$(IGSD_ADD.times) + lf + "A_WAIT=" + VEC_f$(IGSD_ADD.wait1) + lf + "A_DX=" + _TOSTR$(IGSD_ADD.dx) + lf + "A_DY=" + _TOSTR$(IGSD_ADD.dy) + lf
+END FUNCTION
+
+' The PEN and ADD tabs' values from the form's (v): the next thing drawn or added has them.
+SUB IGSP_take_pen (v AS STRING)
+    DIM f AS INTEGER, was AS STRING
+    was = IGSP_pen$
+    CFG.IGS_LINE% = _MAX(1, VAL(CLAY_val_of$(v, "LINE", f))): CFG.IGS_ENDS% = VAL(CLAY_val_of$(v, "ENDS", f)): CFG.IGS_FILL% = VAL(CLAY_val_of$(v, "FILL", f))
+    CFG.IGS_BORDER% = (VAL(CLAY_val_of$(v, "BORDER", f)) <> 0): CFG.IGS_MODE% = _MAX(1, VAL(CLAY_val_of$(v, "MODE", f)))
+    CFG.IGS_TEXT_SIZE% = _MAX(8, VAL(CLAY_val_of$(v, "TSIZE", f))): CFG.IGS_TEXT_TURN% = VAL(CLAY_val_of$(v, "TTURN", f)): CFG.IGS_COPY% = VAL(CLAY_val_of$(v, "COPY", f))
+    CFG.IGS_TEXT_FX% = ABS(VAL(CLAY_val_of$(v, "T_BOLD", f)) <> 0) + 2 * ABS(VAL(CLAY_val_of$(v, "T_LIGHT", f)) <> 0) + 4 * ABS(VAL(CLAY_val_of$(v, "T_SLANT", f)) <> 0) + 8 * ABS(VAL(CLAY_val_of$(v, "T_UNDER", f)) <> 0) + 16 * ABS(VAL(CLAY_val_of$(v, "T_OUTLINE", f)) <> 0)
+    IGSD_ADD.secs = VAL(CLAY_val_of$(v, "A_SECS", f)): IGSD_ADD.snd = VAL(CLAY_val_of$(v, "A_SND", f)): IGSD_ADD.times = _MAX(2, VAL(CLAY_val_of$(v, "A_TIMES", f)))
+    IGSD_ADD.wait1 = VAL(CLAY_val_of$(v, "A_WAIT", f)): IGSD_ADD.dx = VAL(CLAY_val_of$(v, "A_DX", f)): IGSD_ADD.dy = VAL(CLAY_val_of$(v, "A_DY", f))
+    IF IGSP_pen$ <> was THEN CONFIG_save
+END SUB
 
 ''
 ' The form's values v; was: what they were. Only what was changed in the form counts: the layer may have
@@ -56,12 +81,14 @@ END FUNCTION
 SUB IGSP_take (v AS STRING, was AS STRING)
     DIM f AS INTEGER, r AS INTEGER, n AS LONG
     IGSP_LAST = ""
+    IF LEN(CLAY_val_of$(v, "TAB", f)) > 0 _ANDALSO LEN(was) > 0 THEN IGSP_TAB = CLAY_val_of$(v, "TAB", f)
     IF LEN(CLAY_val_of$(was, "AT", f)) = 0 THEN EXIT SUB ' (a form just made: what it says is its own start values)
     r = VEC_word_of%(IGSL_SIZES, CLAY_val_of$(v, "RES", f))
     IF r >= 0 _ANDALSO CLAY_val_of$(v, "RES", f) <> CLAY_val_of$(was, "RES", f) _ANDALSO r <> IGSL_res%(CURRENT_LAYER%) THEN IGSL_set_res CURRENT_LAYER%, r: EXIT SUB
+    IGSP_take_pen v
     n = VAL(CLAY_val_of$(v, "SPEED", f)): IF n <> VAL(CLAY_val_of$(was, "SPEED", f)) THEN IGSL_speed n: EXIT SUB
     IF CLAY_val_of$(v, "SOUND", f) <> CLAY_val_of$(was, "SOUND", f) THEN
-        CFG.IGS_SOUND% = (CLAY_val_of$(v, "SOUND", f) = "1"): CONFIG_save
+        CFG.IGS_SOUND% = (VAL(CLAY_val_of$(v, "SOUND", f)) <> 0): CONFIG_save
         IF IGSL.playing _ANDALSO IGSL.asks < 0 THEN IF CFG.IGS_SOUND% THEN IGSL_snd_play IGSL_res%(CURRENT_LAYER%), IGSL_baud&, IGSL.clk ELSE IGSL_snd_stop
         EXIT SUB
     END IF
@@ -77,6 +104,18 @@ SUB IGSP_button (b AS STRING)
         CASE "STEP": IGSL_action IGSL_ACT_STEP
         CASE "ALL": IGSL_action IGSL_ACT_ALL
         CASE "EXPORT": IGSL_action IGSL_ACT_EXPORT
+        CASE "P_COLOR": IGSD_recolor
+        CASE "P_EARLIER": IGSD_order -1
+        CASE "P_LATER": IGSD_order 1
+        CASE "P_REMOVE": IGSD_delete
+        CASE "ADD_PAUSE": IGSD_pause IGSD_ADD.secs
+        CASE "ADD_SOUND": IGSD_add_cmd "b>" + _TOSTR$(IGSD_ADD.snd) + ":", "Sound"
+        CASE "HEAR": IGSD_hear "G#b>" + _TOSTR$(IGSD_ADD.snd) + ":"
+        CASE "SHEET": IGSX_toggle
+        CASE "ADD_LOOP": IGSD_repeat IGSD_ADD.times, IGSD_ADD.dx, IGSD_ADD.dy, IGSD_ADD.wait1, "Repeat"
+        CASE "BLIT_COPY": IGSD_stamp 1
+        CASE "BLIT_KEEP": IGSD_stamp 0
+        CASE "BLIT_PLACE": IGSD_stamp 2
         CASE "ROW1", "ROW2", "ROW3", "ROW4", "ROW5", "ROW6", "ROW7", "ROW8", "ROW9"
             k = IGSP_at& + VAL(MID$(b, 4)) - (IGSP_ROWS + 1) \ 2
             IF k >= 0 _ANDALSO k <= IGSL.n + 1 THEN IGSL_goto CURRENT_LAYER%, k

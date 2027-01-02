@@ -250,7 +250,7 @@ SUB IGSL_again (slot AS INTEGER)
     DIM k AS INTEGER, p AS INTEGER
     IF IGSL.id <> LAYERS(slot).historyId& _ORELSE IGSL.at = IGSL_DONE THEN IGSL_render slot: EXIT SUB
     k = CLAY_of%(slot): IF k THEN CLAY(k).queued = 0: CLAY(k).force = 0
-    p = IGSL.playing: IGSL_goto slot, IGSL.at
+    p = IGSL.playing: IF IGSL_use%(slot) THEN IGSL_goto slot, _MIN(IGSD_back&(slot), IGSL.n)
     IF p THEN IGSL_play slot
 END SUB
 
@@ -344,12 +344,39 @@ END FUNCTION
 FUNCTION IGSL_export% (f AS STRING)
     DIM s AS INTEGER, t AS STRING
     IGSL_ERR = "": s = IGSL_pick%
+    IF UCASE$(RIGHT$(f, 4)) <> ".WAV" THEN
+        IF s = 0 _ORELSE QBGX_opt$("COMPILE") = "1" THEN IGSL_export% = IGSL_compile_to%(f): EXIT FUNCTION
+    END IF
     IF s = 0 THEN IGSL_ERR = "there is no visible IGS layer": EXIT FUNCTION
     t = IGSL_src$(s)
     IF UCASE$(RIGHT$(f, 4)) = ".WAV" THEN IGSL_export% = IGSL_export_wav%(s, f): EXIT FUNCTION
     IF CLAY_write_file%(f, t) = 0 THEN IGSL_ERR = "cannot write " + f: EXIT FUNCTION
     IF IGSL_use%(s) THEN VSV_INFO = _TOSTR$(igs_commands&) + " commands," + STR$(LEN(t)) + " bytes"
     IGSL_export% = -1
+END FUNCTION
+
+''
+' What shows of the document as IGS commands that draw it pixel for pixel (native/igs_compile.h: they were run and
+' compared), in the ST's colors. "" = IGSL_ERR. VSV_INFO says how it went.
+FUNCTION IGSL_compile$
+    DIM src AS LONG, m AS _MEM, n AS LONG, t AS STRING
+    IGSL_ERR = ""
+    IF IGSL_fits% = 0 THEN IGSL_ERR = "an Atari ST screen is 320 x 200, 640 x 200 or 640 x 400: this document is" + STR$(SCRN.canvasW&) + " x" + STR$(SCRN.canvasH&): EXIT FUNCTION
+    src = LAYERS_flatten&: IF src >= -1 THEN IGSL_ERR = "no memory": EXIT FUNCTION
+    m = _MEMIMAGE(src): n = igs_compile&(m.OFFSET, IGSL_res_of%(SCRN.canvasW&, SCRN.canvasH&)): _MEMFREE m: _FREEIMAGE src
+    IGSL_IN = "": IGSL.ran = 0 ' (the model has that file now)
+    IF n = 0 THEN IGSL_ERR = "the commands did not draw the same picture": EXIT FUNCTION
+    t = SPACE$(n): igs_compile_get t: IGSL_compile$ = t
+    VSV_INFO = _TOSTR$(igs_compile_says&(0)) + " colors, " + _TOSTR$(n) + " bytes, " + IGSP_secs$(n / 1920) + " at 19200"
+    IF igs_compile_says&(1) THEN VSV_INFO = VSV_INFO + "; some colors: the nearest the ST has"
+    IF igs_compile_says&(2) THEN VSV_INFO = VSV_INFO + "; as screen memory (Instant Graphics 2.20 or later)"
+END FUNCTION
+
+FUNCTION IGSL_compile_to% (f AS STRING)
+    DIM t AS STRING
+    t = IGSL_compile$: IF LEN(t) = 0 THEN EXIT FUNCTION
+    IF CLAY_write_file%(f, t) = 0 THEN IGSL_ERR = "cannot write " + f: EXIT FUNCTION
+    IGSL_compile_to% = -1
 END FUNCTION
 
 ''
@@ -443,6 +470,7 @@ END SUB
 FUNCTION IGSL_needs_rest% (act AS INTEGER)
     DIM i AS INTEGER
     IF act >= IGSL_ACT_FIRST _ANDALSO act <= IGSL_ACT_LAST THEN EXIT FUNCTION
+    IF IGSD_undoes%(act) THEN EXIT FUNCTION ' (its own change taken back)
     FOR i = 1 TO CMD_COUNT
         IF CMD_LIST(i).action_id = act THEN
             SELECT CASE CMD_LIST(i).category
@@ -602,6 +630,20 @@ SUB IGSL_action (act AS INTEGER)
             CFG.LAST_DIR_OPEN$ = CONFIG_extract_dir$(f): LAST_DIRECTORY$ = CFG.LAST_DIR_OPEN$: CONFIG_save
             IF IGSL_file_layer%(f) = 0 THEN STATUS_flash "NEW IGS LAYER: " + UCASE$(IGSL_ERR): EXIT SUB
             SOUND_play SND_NEW_LAYER
+        CASE IGSL_ACT_NEW
+            IF IGSL_fits% = 0 THEN STATUS_flash "IGS LAYERS NEED A 320 X 200, 640 X 200 OR 640 X 400 DOCUMENT: THIS ONE IS" + STR$(SCRN.canvasW&) + " X" + STR$(SCRN.canvasH&) + ". FILE > NEW > SYSTEMS HAS ATARI ST IGS": EXIT SUB
+            IF IGSL_add_layer%(IGSL_START + CHR$(13) + CHR$(10), "") = 0 THEN STATUS_flash "NEW IGS LAYER: " + UCASE$(IGSL_ERR): EXIT SUB
+            SOUND_play SND_NEW_LAYER: STATUS_flash "NEW IGS LAYER: THE DRAWING TOOLS WRITE IGS COMMANDS HERE. ITS PEN IS IN THE IGS PANEL"
+        CASE IGSL_ACT_COMPILE
+            f = CYCX_save_dialog$("Export the Picture as IGS", "IGS, Atari ST (*.ig)|*.ig", ".ig")
+            IF f = "" THEN EXIT SUB
+            IF IGSL_compile_to%(f) THEN STATUS_flash "EXPORTED " + RECENT_extract_filename$(f) + ": " + UCASE$(VSV_INFO): SOUND_play SND_NEW_FILE ELSE STATUS_flash "NOT EXPORTED: " + UCASE$(IGSL_ERR)
+        CASE IGSL_ACT_MAKE
+            IF IGSD.tx THEN IGSD_text_end
+            IGSL_rest: f = IGSL_compile$: dp = VSV_INFO
+            IF LEN(f) THEN IF IGSL_add_layer%(f, "IGS PICTURE") = 0 THEN f = ""
+            IF LEN(f) = 0 THEN STATUS_flash "IGS LAYER: " + UCASE$(IGSL_ERR): EXIT SUB
+            SOUND_play SND_NEW_LAYER: STATUS_flash "IGS LAYER FROM THE PICTURE: " + UCASE$(dp)
         CASE IGSL_ACT_EXPORT
             f = CYCX_save_dialog$("Export IGS", "IGS, Atari ST (*.ig)|*.ig|Its sound (*.wav)|*.wav", ".ig")
             IF f = "" THEN EXIT SUB
@@ -621,12 +663,15 @@ SUB IGSL_action (act AS INTEGER)
 END SUB
 
 FUNCTION IGSL_enabled% (act AS INTEGER)
-    IF act = IGSL_ACT_FILE THEN IGSL_enabled% = IGSL_fits% ELSE IF act = IGSL_ACT_EXPORT THEN IGSL_enabled% = (IGSL_pick% <> 0) ELSE IGSL_enabled% = IGSL_is%(CURRENT_LAYER%)
+    IF act = IGSL_ACT_FILE _ORELSE act = IGSL_ACT_NEW _ORELSE act = IGSL_ACT_COMPILE _ORELSE act = IGSL_ACT_MAKE THEN IGSL_enabled% = IGSL_fits% ELSE IF act = IGSL_ACT_EXPORT THEN IGSL_enabled% = (IGSL_pick% <> 0) ELSE IGSL_enabled% = IGSL_is%(CURRENT_LAYER%)
 END FUNCTION
 
 FUNCTION IGSL_menu_label$ (act AS INTEGER)
     SELECT CASE act
+        CASE IGSL_ACT_NEW: IGSL_menu_label$ = "NEW IGS LAYER" + _IIF(IGSL_fits%, "", " (NEEDS 320 X 200 OR 640 X 200)")
         CASE IGSL_ACT_FILE: IGSL_menu_label$ = "NEW IGS LAYER FROM FILE..." + _IIF(IGSL_fits%, "", " (NEEDS 320 X 200 OR 640 X 200)")
+        CASE IGSL_ACT_COMPILE: IGSL_menu_label$ = "EXPORT IGS PICTURE..." + _IIF(IGSL_fits%, "", " (NEEDS 320 X 200 OR 640 X 200)")
+        CASE IGSL_ACT_MAKE: IGSL_menu_label$ = "IGS LAYER FROM THE PICTURE" + _IIF(IGSL_fits%, "", " (NEEDS 320 X 200 OR 640 X 200)")
         CASE IGSL_ACT_EXPORT: IGSL_menu_label$ = "EXPORT IGS..."
         CASE IGSL_ACT_PLAY: IGSL_menu_label$ = "PLAY / PAUSE"
         CASE IGSL_ACT_STEP: IGSL_menu_label$ = "STEP"

@@ -28,6 +28,17 @@ Plan and reasons: `PLANS/RETRO-LAYERS.md`. RIP and teletext layers are code laye
 - **Input** (`IGSL.asks`: -1 none, 0 key, 1 line, 2 click): `igs_live` mode stops the script at `<`, `igs_key` / `igs_click` answer it; loopback
   zones too. While it asks `IGSL_typing%` keeps every key from DRAW: **a handler that reads `_KEYDOWN` itself must check it**
   (KEYBOARD.BM's hold-E eraser did not). The palette strip follows the moment (dump `IGSC follows color0 color1`). QA `igs-input.sh`.
+- **Drawing** (`TOOLS/IGS-DRAW`, `IGSD_`): `native/igs_edit.h` writes. Order: `IGSD_begin%` (place = what the layer shows), `igs_ed_*`, then
+  `IGSD_show` (live) or `IGSD_commit` (undo step). A number in a file is never below 0: give points through `igs_ed_pt` + `igs_ed_poly`, they are
+  cut there. Any use of the model in between is fine as long as the file is the layer's (`IGSL_use%`). A half-played layer stays at its command, also
+  after undo (`IGSD_keep`, `IGSD_back&`). Changes of what is there: `igs_ob_*`, then `IGSD_changed`. Move picks (no tool of its own).
+  Shapes: `VECT_writes%` = RIP or IGS. QA `igs-draw.sh`, `igs-pick.sh`, `igs-add.sh` (`QA/igs-lib.sh`); dumps `IGSD`, `IGST` (the file's last 200 bytes).
+- **A picture as IGS** (`native/igs_compile.h`, `IGSL_compile$`): its own file goes through the model at the end (run and compared), so `IGSL_IN = ""` after it.
+  `.ig` export without an IGS layer, or `COMPILE=1`. QA `igs-compile.sh`.
+- **Time and music** (`GUI/IGS-SHEET`, `IGSX_`, dock panel `DP_IGSX`): `native/igs_tune.h` runs the file (`igs_tn_scan`), finds clips (1 sound, 2 tune, 3 only
+  shown) and writes them; then `IGSX_store`. The scan uses the model's run: `IGSL.ran = 0` after it. A note heard (`IGSD_hear`) leaves another file in the
+  model: `IGSL_use%` before any call that reads items. A tune with no note is not in the file (`IGSX.clip = -1`). Presses are only noted by the mouse code,
+  `IGSX_frame` takes them. QA `igs-sheet.sh`, `igs-tune.sh`; dumps `IGSX`, `IGSXS`, `IGSXB`, `IGSXC`, `IGSXN`.
 - Panel `GUI/IGS-PROPS` (`IGSP_`), form `ASSETS/UI/igs.html`. Dump `IGSL slot res bytes commands at playing starts track-ms asks` (at -1 = finished).
 - Sound: `native/igs_sound.h` renders the whole track from `State::sounds` (`IGSL_snd_play` keeps it until file or speed change);
   the effects' records are `native/igs_effects.h` (Mears' source: credit him). cfg `IGS_SOUND`, volume `ANIM_SOUND_VOLUME`.

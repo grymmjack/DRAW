@@ -333,7 +333,74 @@ The **IGS** panel (where LAYER PROPERTIES is) plays it:
 
 The INSPECTOR lists the commands too. Click the picture there and the one that drew that spot lights up.
 
-An IGS layer can't be drawn on. Right-click it > RASTERIZE makes paint of it. Its letters are the Atari's own, in all six sizes; the fill patterns are DRAW's, so they can differ a little.
+### Drawing IGS
+
+**File > NEW > SYSTEMS > ATARI ST IGS** starts with an empty one; **Layer > NEW LAYER OF KIND > NEW IGS LAYER** adds one to a document of an ST's size. The tools you know write commands on it: Line, the boxes, ellipses, polygons and curves, Smart Shapes, Brush, Dot, Spray, Fill, Eraser and Text. FG draws lines, BG fills, as on a vector layer. Every action is one undo step.
+
+What you draw goes **after the command the panel shows**. That is the end for the finished picture; `<`, a click on a row, or the slider takes you anywhere else, and what comes later stays as it was.
+
+A color that is not on the screen becomes one of its free colors, as near as the ST can have it; when none is free, or something is drawn later, the nearest one is taken.
+
+The **PEN** tab has what an ST draws with:
+
+| Row | What it does |
+|---|---|
+| LINE, ENDS | Six line styles; plain ends, arrows or round ones. Lines wider than a pixel (the brush size) are always solid |
+| FILL, EDGE | Nothing, solid, 24 patterns, 12 kinds of lines; EDGE draws the outline of a patterned shape |
+| MODE | REPL: the gaps of a pattern are color 0. CLEAR: they are see-through. XOR: turns what is there, twice is gone. REV: draws the gaps |
+| SIZE | The Text tool's letters: **8** is 6 x 6 pixels, **9** is 8 x 8, **10** is 8 x 16; **16**, **18** and **20** are the same twice as big |
+| TURN, BOLD ... | Four directions; bold, light, slanted, outlined, underlined, together if you like |
+
+For text click where it starts and type. `Enter` goes on a line below, the arrow keys move it, `Esc` is done.
+
+### Changing what is there
+
+With the **Move tool** (`V`) click anything drawn: a frame shows it, and the panel says what it is. Drag it, or move it with the arrow keys (`Shift`: bigger steps). `Del` takes it out. **COLOR** draws it in the FG color, **EARLIER** and **LATER** change what covers what. Nothing else in the file changes.
+
+### Pauses, loops and copies
+
+The **ADD** tab puts things between the commands that no tool draws:
+
+- **PAUSE**: so many seconds. A whole second can be ended by the caller with a key.
+- **SOUND**: one of the twenty sounds IGS has. HEAR plays it first.
+- **REPEAT**: what is picked, or else the last thing drawn, again and again, each a step further and after a wait. Where the ST's own loop can do it, it is one short command.
+- **COPY**: select a box with the Marquee tool, COPY, and click where it goes. **KEEP** puts the box in the ST's memory and **PLACE** takes it out again, also after the screen was drawn over. MODE has the ST's sixteen ways of putting one picture over another.
+
+### Music and sounds: the IGS X-SHEET
+
+**View > PANELS > IGS X-SHEET**, `Num 8` on an IGS layer, or the button in the ADD tab opens a panel that shows the file in time, from left to right, at the speed the PLAY tab has:
+
+- **SECONDS** and **PICTURE**: the marks are things being drawn, the thin line is a pause. Click there and the layer is as it was at that moment.
+- **IGS MUSIC**: the tunes. Click an empty place and a new one begins there.
+- **IGS SOUND**: the sound effects. Pick one of the twenty below (you hear it) and click where it should start. With a sound picked, clicking another name changes it.
+
+Drag a tune or a sound to another time; **REMOVE** takes out the one picked. `Ctrl+wheel` zooms, the wheel scrolls, **ALL** shows everything. A gray box is sound out of a loop or the ST's memory: it is shown, but not changed here. The ST does one thing after another, so a sound put into a pause cuts the pause in two, and what comes after it stays where it was in time.
+
+With a tune picked the panel has a **piano roll**. Up is higher, each line of a C has its name.
+
+| To | Do |
+|---|---|
+| Put a note | Click. Drag to the right for a longer one |
+| Move it | Drag it |
+| Make it longer or shorter | Drag its right end |
+| Take it out | Click it, or right-click |
+| See more | The wheel for higher and lower, `Shift+wheel` for earlier and later, `Ctrl+wheel` to zoom |
+
+The ST plays three notes at once: **VOICE** 1, 2 and 3, each in its color. **STEP** is where notes begin and end, **SPEED** is beats a minute for the whole tune, **VOLUME** and **INSTRUMENT** are for the next notes. An instrument is one of the twenty sounds, played at the note's height. **HEAR** plays only this tune.
+
+**PLAY STRING...** shows the tune as a QB64-PE `PLAY` string to copy, and takes one: paste yours, press `Enter`, and it is the tune. Notes with commas between them sound together.
+
+What is drawn while a tune plays goes between its notes, as it did in the files of the time. A new tune spreads what comes after it over its own length, up to the next pause.
+
+### Any picture as IGS
+
+**File > EXPORT IGS PICTURE...** writes what you see, whatever layers it is made of, as Instant Graphics commands: boxes, polygons, lines and fill patterns that draw it again pixel for pixel. DRAW runs the file and compares it before it is saved. The document has to have an ST's size, 320 x 200 (16 colors), 640 x 200 (4) or 640 x 400 (2); colors the ST does not have become the nearest one. The message afterwards says how long the file is and how long a caller waits for it. Clean shapes and few colors make short files. A photo or noise gets long: then the picture goes out as the ST's screen memory, 32000 bytes, which needs Instant Graphics 2.20 or later.
+
+**Layer > NEW LAYER OF KIND > IGS LAYER FROM THE PICTURE** makes an IGS layer of it instead, to go on with: sounds, music, pauses, more drawing.
+
+From the command line: `DRAW --export picture.ig picture.png`, and `--export-set COMPILE=1` when the document has an IGS layer whose own file you don't want.
+
+Right-click an IGS layer > RASTERIZE makes paint of it. Its letters are the Atari's own, in all six sizes; the fill patterns are DRAW's, so they can differ a little.
 
 From the command line: `--igs FILE`, with `--export OUT.ig`, `OUT.png` or `OUT.wav`.
 

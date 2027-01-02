@@ -24,13 +24,17 @@
 '
 $INCLUDEONCE
 
-CONST IGSL_ACT_FIRST = 4050, IGSL_ACT_LAST = 4079
+CONST IGSL_ACT_FIRST = 4050, IGSL_ACT_LAST = 4058
 CONST IGSL_ACT_FILE = 4050   ' Layer > NEW LAYER OF KIND > NEW IGS LAYER FROM FILE...
 CONST IGSL_ACT_EXPORT = 4051 ' the file
 CONST IGSL_ACT_PLAY = 4052   ' play / pause
 CONST IGSL_ACT_STEP = 4053   ' the next command
 CONST IGSL_ACT_BACK = 4054   ' the one before
 CONST IGSL_ACT_ALL = 4055    ' the finished picture
+CONST IGSL_ACT_NEW = 4056    ' Layer > NEW IGS LAYER
+CONST IGSL_ACT_COMPILE = 4057 ' File > EXPORT IGS PICTURE: what shows, as commands
+CONST IGSL_ACT_MAKE = 4058   ' Layer > IGS LAYER FROM THE PICTURE: the same, as a layer
+CONST IGSL_START = "G#I>0:s>0:" ' what a new one begins with: the ST's own colors and settings, a clear screen
 CONST IGSL_SIZES = "LOW MEDIUM HIGH"
 CONST IGSL_FILTER = "|*.ig|*.igs|*.ig0|*.ig1|*.ig2|*.gr1"
 CONST IGSL_DONE = -1 ' IGSL.at: the finished picture
@@ -61,6 +65,11 @@ DECLARE LIBRARY "../native/igs_script"
     FUNCTION igs_click& (BYVAL x AS LONG, BYVAL y AS LONG)
     FUNCTION igs_pause# (BYVAL t AS DOUBLE)
     FUNCTION igs_who& (BYVAL x AS LONG, BYVAL y AS LONG)
+END DECLARE
+DECLARE LIBRARY "../native/igs_compile"
+    FUNCTION igs_compile& (BYVAL px AS _OFFSET, BYVAL res AS LONG)
+    SUB igs_compile_get (d AS STRING)
+    FUNCTION igs_compile_says& (BYVAL what AS LONG)
 END DECLARE
 DECLARE LIBRARY "../native/igs_sound"
     FUNCTION igs_track& (BYVAL res AS LONG, BYVAL baud AS LONG, BYVAL rate AS LONG)

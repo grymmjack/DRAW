@@ -458,6 +458,22 @@ The manual's [Ch. 25](docs/MANUAL/25-vector-layers.md) has the whole story. On a
 | `R-Click` | Place Code: take up the code that is there |
 | `T`, click, type | Text on the character grid; Enter = next line, Esc = done |
 
+### IGS layers (Atari ST Instant Graphics)
+
+| Keys / mouse | What it does |
+|---|---|
+| The shape tools, Brush, Dot, Spray, Fill, Eraser, Text | Write commands after the one the IGS panel shows |
+| `V`, click something drawn | Pick it: drag or arrows move it (`Shift`: bigger steps), `Del` takes it out |
+| `Num 8` | IGS X-SHEET on / off (in a document without frames) |
+| IGS X-SHEET: click SECONDS or PICTURE | The layer as it is at that moment |
+| Click IGS MUSIC / IGS SOUND | A tune / the sound picked below begins there |
+| Drag a clip | Another time |
+| Wheel, `Ctrl+Wheel` on the rows | Earlier and later, zoom |
+| Piano roll: click, drag right | A note, a longer one |
+| Drag a note, its right end | Move it, change its length |
+| Click a note, or right-click | Take it out |
+| Wheel, `Shift+Wheel`, `Ctrl+Wheel` on the roll | Higher and lower, earlier and later, zoom |
+
 ### Direct Select (`A`, the white arrow)
 | Input | Action |
 |-------|--------|

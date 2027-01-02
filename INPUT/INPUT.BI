@@ -134,6 +134,7 @@ CONST REGION_LAYER_PROPS          = 44              ' LAYER PROPERTIES dock pane
 CONST REGION_DRAWSTR              = 45              ' DRAW STRING dock panel (GUI/DRAW-STR-PANEL)
 CONST REGION_CODEVIEW             = 46              ' the INSPECTOR's dock panel (GUI/CODE-VIEW)
 CONST REGION_TMHELP               = 47              ' TEXTMODE HELP's dock panel (GUI/TEXTMODE-HELP)
+CONST REGION_IGSX                 = 48              ' the IGS X-SHEET's dock panel (GUI/IGS-SHEET)
 ' --- 47-63 reserved ---
 
 CONST REGION_TABLE_SIZE = 64                        ' max regions; bumps require type fitness check

@@ -729,6 +729,8 @@ TYPE DRAW_CONFIG
     TEXTMODE_HELP                   AS INTEGER        ' TRUE = TEXTMODE HELP is open (GUI/TEXTMODE-HELP)
     TEXTMODE_HELP_PLACED            AS INTEGER        ' TRUE = the user moved / sized it: it opens there (FALSE: as large as it needs, over the canvas)
     TEXTMODE_HELP_SCALE             AS SINGLE         ' its own Scale (0 = the UI Scale)
+    IGS_SHEET                       AS INTEGER        ' TRUE = View > PANELS > IGS X-SHEET: it shows with an IGS layer (GUI/IGS-SHEET)
+    IGS_SHEET_SCALE                 AS SINGLE         ' its own Scale (0 = the UI Scale)
     CODE_VIEW_EXACT                 AS INTEGER        ' TRUE = its statements are the pixels each step changed (EXACT), not QB64's shapes
     CODE_VIEW_FONT                  AS INTEGER        ' its font: 8 / 14 / 16 = QB64's built-in 8x8 / 8x14 / 8x16, 0 = CODE_VIEW_FONT_FILE
     CODE_VIEW_FONT_FILE             AS STRING         ' a TTF / OTF font file (CODE_VIEW_FONT = 0), loaded monospaced
@@ -804,6 +806,15 @@ TYPE DRAW_CONFIG
     MODEM_LOOP                      AS INTEGER        ' ... starts over at the end
     MODEM_CODE                      AS INTEGER        ' ... the code shows while it plays too
     IGS_SOUND                       AS INTEGER        ' IGS layers: PLAY and the modem preview have the file's sound
+    IGS_LINE                        AS INTEGER        ' ... the line style, 1 - 6 (1 = solid)
+    IGS_ENDS                        AS INTEGER        ' ... its ends: 0 none, 50 - 54 arrows, 60 - 64 round
+    IGS_FILL                        AS INTEGER        ' ... the fill: kind * 100 + pattern (0 none, 101 solid, 201 - 224, 301 - 312)
+    IGS_BORDER                      AS INTEGER        ' ... TRUE = a pattern has its edge drawn
+    IGS_MODE                        AS INTEGER        ' ... 1 replace, 2 transparent, 3 xor, 4 reverse
+    IGS_TEXT_SIZE                   AS INTEGER        ' ... the Text tool's size in points: 8 9 10 16 18 20
+    IGS_TEXT_FX                     AS INTEGER        ' ... 1 bold + 2 light + 4 slanted + 8 underlined + 16 outlined
+    IGS_TEXT_TURN                   AS INTEGER        ' ... 0 - 3 quarter turns to the left
+    IGS_COPY                        AS INTEGER        ' ... how a copied box goes down, 0 - 15 (3 = replace)
     RIP_XOR                         AS INTEGER        ' ... TRUE = lines turn what is under them
     RIP_ONE_UNDO                    AS INTEGER        ' ... TRUE = one step back only
     RIP_FONT                        AS INTEGER        ' ... the Text tool's font: 0 the 8x8 one, 1 - 10 the BGI's stroke fonts
