@@ -34,6 +34,13 @@ A code layer of its own kind, as RIP and teletext are (`draw-code-layers.md`): `
 3. Layer, File > Open / EXPORT, INSPECTOR, command line.
 4. Loops, blits, pauses, color rotation: player in the panel and in MODEM PREVIEW.
 5. Sound: chip, effects, notes, music; also in SAVE VIDEO.
+   - MODEM PREVIEW keeps the tempo: a note (`G#n`) waits its own time, what came in early waits in the buffer; a modem too
+     slow for the notes drags, as it did (a 21 byte note of 30/200 s: fine at 2400 baud, late at 1200). `N` is loaded, then plays.
+   - **PLAY to IGS** (Rick, 2027-01-01): a QB64-PE `PLAY` string becomes `G#n effect, voice, volume, MIDI note, time in 1/200 s,
+     stop` lines: O and letters / N = the note number, T and L (dots too) = the time, V = 0-15, MS / MN / ML = when the note is
+     let go, its voices = the chip's three. Notes of a chord have time 0 but the last. With the music editor (step 7) the
+     other way too.
+   - Check every step with the real thing: `DEV/bbs-test.py` and SyncTERM.
 6. Tools, panel, workspace, selecting and editing items.
 7. Music editor (three voices), mouse zones, compiler.
 

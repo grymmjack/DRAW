@@ -205,3 +205,4 @@
 - [Films into the folder](feedback-films-into-folder.md) — each finished, checked tutorial video goes into Rick's Videos folder at once
 - [QB64-PE link needs www](qb64pe-www-link.md) — www.qb64phoenix.com is the home page, without www the forum opens
 - [12-hour times](feedback-12-hour-times.md) — write "7:30 pm" to Rick, never 19:30
+- [bbs-test + SyncTERM](bbs-test-syncterm.md) — see exported art in a real terminal: DEV/bbs-test.py, syncterm-dev has IGS
