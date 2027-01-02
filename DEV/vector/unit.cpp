@@ -8,6 +8,7 @@
 #include "../../native/rip_edit.h"
 #include "../../native/igs_script.h"
 #include "../../native/igs_sound.h"
+#include "../../native/igs_edit.h"
 #include "../../native/atari_text.h"
 #include "../../native/modem.h"
 #include "../../native/sixel.h"
@@ -87,8 +88,40 @@ int main() {
     check("igs the picture before the last wipe", igsp("G#Z>0,0,1,0:t>5:s>4:I>0:"), "FF........../............/............/............/............/............");
     { std::string t = "G#Z>0,0,99,99:t>5:C>2,0:Z>0,0,319,199:t>1:Z>5,5,6,6:"; igs_load(t.data(), (int)t.size(), 0); igs_still(); // (ends with an empty screen)
       check("igs a show that ends empty", std::to_string(igs::st().px[50 * 320 + 50]) + " " + std::to_string(igs::st().px[150 * 320 + 250]), "15 0"); }
+    { // < waits only when live: a key, a line, a click on a zone that sends a command back
+      std::string o; auto go = [&](const char *t, bool live) { igs_load(t, (int)strlen(t), 0); igs_play_begin(0, 0); if (live) igs_live(); o += " "; }; auto add = [&](int v) { o += std::to_string(v) + ","; };
+      go("G#C>1,1:<>0,0,0:P>3,4:", true); add(igs_play_to(9)); add(igs_asks()); add(igs_key('x')); add(igs_play_to(9));
+      go("G#<>0,1,1:P>3,4:", true); add(igs_play_to(9)); add(igs_asks()); add(igs_key('A')); add(igs_key(8)); add(igs_key(13)); add(igs_play_to(9));
+      go("G#C>2,1:X>4,9998:X>4,3,10,10,20,20,11,G#Z>0,0,1,1:<>0,2,0:", true); add(igs_play_to(9)); add(igs_asks()); add(igs_click(5, 5)); add(igs_click(15, 20)); add(igs_play_to(9)); add(igs::st().px[321] != 0);
+      go("G#t>5:P>1,1:", true); igs_play_to(1); add((int)igs_pause(1)); add((int)igs_pause(6));
+      go("G#<>0,0,0:P>3,4:", false); add(igs_play_to(9));
+      check("igs input", o, " 5,0,1,3, 5,1,0,0,1,3, 5,2,0,1,3,1, 5,-1, 3,"); }
     { const char *t = "G#b>0:b>8:b>19:b>22,6:b>21:"; igs_load(t, (int)strlen(t), 0); std::string o; for (int i = 0; i < 5; i++) { std::string w(igs_words(i), ' '); igs_text(&w[0]); o += w + ";"; }
       check("igs sounds have names", o, "SOUND 0 - ALIEN INVASION;SOUND 8 - LONG BELL;SOUND 19 - LANDING;SOUND: RESET - EXPLOSION;SOUND: STOP;"); }
+    { // native/igs_edit.h: writing into a file
+      auto load = [](const std::string &t) { igs_load(t.data(), (int)t.size(), 0); }; auto got = [](int n) { std::string s(n, ' '); igs_ed_get(&s[0]); std::string o; for (char c : s) o += c == 13 ? std::string() : c == 10 ? std::string("/") : std::string(1, c); return o; };
+      load("G#C>2,2:Z>0,0,3,3:\r\n"); igs_ed_begin(-1, -1); igs_ed_pen(2, 4); igs_ed_pen(2, 4); igs_ed_cmd("Z>5,0,6,1:", 10); check("igs edit: at the end", got(igs_ed_done()), "G#C>2,2:Z>0,0,3,3:/G#C>2,4:Z>5,0,6,1:/");
+      load("G#C>2,2:Z>0,0,3,3:Z>8,0,9,1:\r\nG#L>0,0,1,1:\r\n"); igs_ed_begin(2, 2); igs_ed_pen(2, 4); igs_ed_cmd("Z>5,0,6,1:", 10); check("igs edit: inside a chain, the color back", got(igs_ed_done()), "G#C>2,2:Z>0,0,3,3:C>2,4:Z>5,0,6,1:C>2,2:Z>8,0,9,1:/G#L>0,0,1,1:/"); check("igs edit: where it goes on", std::to_string(igs_ed_at()), "5");
+      load("G#P 1,1:G#P 2,2:"); igs_ed_begin(1, 1); igs_ed_cmd("F>5,5:", 6); check("igs edit: between two that are no chain", got(igs_ed_done()), "G#P 1,1:G#F>5,5:/G#P 2,2:");
+      load("G#P>1,1:D>9,9:\r\n"); igs_ed_begin(1, 1); igs_ed_cmd("L>0,0,5,5:", 10); check("igs edit: a D goes on from where it did", got(igs_ed_done()), "G#P>1,1:L>0,0,5,5:X>10,1,1:D>9,9:/");
+      load(""); igs_ed_begin(-1, -1); igs_ed_line(2, 1, 0); igs_ed_line(1, 5, 60); igs_ed_mode(2, 1); igs_ed_mode(2, 0); igs_ed_text(5, 18, 1); igs_ed_write(4, 9, "A@B", 3); check("igs edit: settings", got(igs_ed_done()), "G#T>2,2,1:T>2,1,5:T>2,1,60:M>2:E>5,18,1:W>4,9,A B@/");
+      load("G#I>0:s>0:\r\n"); igs_ed_begin(-1, -1); igs_ed_cmd("P>1,1:", 6); check("igs edit: an empty picture keeps its start", got(igs_ed_done()), "G#I>0:s>0:/G#P>1,1:/");
+      load(""); igs_ed_begin(-1, -1); for (int i = 0; i < 300; i++) igs_ed_pt(i, (i & 1) * 9); igs_ed_poly(0, 0); igs_ed_done(); std::vector<igs::Item> v; igs::parse(igs::ed().src, v); std::string n; for (const igs::Item &i : v) n += std::string(1, (char)i.cmd) + std::to_string(i.a[0]) + (i.odd ? "!" : "") + " "; check("igs edit: 300 points", n, "z128 z128 z46 ");
+      igs_ed_begin(-1, -1); for (int i = 0; i < 300; i++) igs_ed_pt(150 + (int)(140 * cos(i * .021)), 100 + (int)(90 * sin(i * .021))); igs_ed_poly(1, 0); igs_ed_done(); igs::parse(igs::ed().src, v); check("igs edit: a filled shape has 128 at most", v.size() == 1 && v[0].cmd == 'f' && v[0].a[0] <= 128 && v[0].a[0] > 30 ? "yes" : std::to_string(v[0].a[0]), "yes");
+      igs_ed_begin(-1, -1); igs_ed_pen(2, 1); igs_ed_cmd("Z>0,0,1,0:", 10); igs_ed_show(); std::string a = std::to_string(igs::st().px[0]) + " " + std::to_string(igs::st().px[2]); igs_ed_again(); igs_ed_cmd("Z>2,0,2,0:", 10); igs_ed_show(); check("igs edit: a look at it", a + " " + std::to_string(igs::st().px[0]) + " " + std::to_string(igs::st().px[2]), "15 0 0 15");
+      // what is there
+      load("G#C>1,2:L>1,1,5,1:D>5,4:C>2,4:Z>8,0,9,1:G>0,3,0,0,1,1,7,7:\r\n"); std::string b; for (int k = 0; k < 6; k++) b += std::to_string(igs_ob(2, k)) + " "; check("igs object: a line and its D's", b, "1 3 1 1 5 4 ");
+      igs_ob_move(1, 3, 2, 1); check("igs object moved", got(igs_ed_done()), "G#C>1,2:L>3,2,7,2:D>7,5:C>2,4:Z>8,0,9,1:G>0,3,0,0,1,1,7,7:/"); igs_ob_move(5, 6, 2, 1); check("igs a copy moved: where it goes", got(igs_ed_done()), "G#C>1,2:L>1,1,5,1:D>5,4:C>2,4:Z>8,0,9,1:G>0,3,0,0,1,1,9,8:/");
+      igs_ob_pen(4, 5, 6); check("igs object in another color", got(igs_ed_done()), "G#C>1,2:L>1,1,5,1:D>5,4:C>2,4:C>2,6:Z>8,0,9,1:G>0,3,0,0,1,1,7,7:/");
+      igs_ob_cut(4, 5, 0); check("igs object gone", got(igs_ed_done()), "G#C>1,2:L>1,1,5,1:D>5,4:C>2,4:G>0,3,0,0,1,1,7,7:/"); igs_ob_cut(5, 6, 0); check("igs the last one gone", got(igs_ed_done()), "G#C>1,2:L>1,1,5,1:D>5,4:C>2,4:Z>8,0,9,1:/");
+      load("G#C>2,2:Z>0,0,3,3:C>2,4:Z>2,2,5,5:C>2,6:Z>4,4,7,7:\r\n"); std::string p0 = std::to_string(igs_ob_order(1, 2, 6)); load("G#C>2,2:Z>0,0,3,3:C>2,4:Z>2,2,5,5:C>2,6:Z>4,4,7,7:\r\n"); igs_ob_order(1, 2, 4); std::string q = got((int)igs::ed().src.size()); int at = igs_ed_at();
+      load(igs::ed().src); igs_still(); check("igs object later", q + " " + std::to_string(at) + " " + std::to_string(igs::st().px[2 * 320 + 2]) + " " + std::to_string(igs::st().px[5 * 320 + 5]), "G#C>2,2:C>2,4:Z>2,2,5,5:C>2,2:Z>0,0,3,3:C>2,6:Z>4,4,7,7:/ 5 1 3");
+      load("G#C>2,2:Z>0,0,3,3:C>2,4:Z>2,2,5,5:C>2,6:Z>4,4,7,7:\r\n"); igs_ob_order(5, 6, 1); q = got((int)igs::ed().src.size()); at = igs_ed_at(); load(igs::ed().src); igs_still(); check("igs object earlier", q + " " + std::to_string(at) + " " + std::to_string(igs::st().px[5 * 320 + 5]), "G#C>2,2:C>2,6:Z>4,4,7,7:C>2,2:Z>0,0,3,3:C>2,4:Z>2,2,5,5:C>2,6:/ 4 4");
+      // loops
+      load("G#C>2,2:Z>0,0,1,1:\r\n"); std::string l = std::to_string(igs_ob_loop(1, 2, 4, 3, 0, 20)); check("igs loop across", l + " " + got(igs_ed_done()), "1 G#C>2,2:Z>0,0,1,1:/G#&>3,9,3,20,Z,4,+0,0,+1,1:/"); load(igs::ed().src); igs_still(); std::string m; for (int x = 0; x < 12; x++) m += igs::st().px[x] ? '#' : '.'; check("igs loop across, drawn", m, "##.##.##.##.");
+      load("G#Z>0,9,1,9:P>5,9:\r\n"); l = std::to_string(igs_ob_loop(0, 2, 3, 2, -2, 0)); check("igs loop of two, up and right", l + " " + got(igs_ed_done()), "1 G#Z>0,9,1,9:P>5,9:/G#&>2,4,2,0,>ZP@,8,0,+0,!9,+1,!9,1,+5,!9:/"); load(igs::ed().src); igs_still(); check("igs loop of two, drawn", std::to_string(igs::st().px[5 * 320 + 4] > 0) + std::to_string(igs::st().px[5 * 320 + 9] > 0) + std::to_string(igs::st().px[7 * 320 + 7] > 0) + std::to_string(igs::st().px[7 * 320 + 5] > 0), "1110");
+      load("G#P>1,1:\r\n"); l = std::to_string(igs_ob_loop(0, 1, 3, 2, 1, 100)); check("igs two steps that differ: no loop", l + " " + got(igs_ed_done()), "2 G#P>1,1:/G#P>3,2:q>30:P>5,3:q>30:/");
+      load("G#P>1,1:\r\nG#&>2,4,2,0,P,2,+1,1:\r\n"); igs_ob_move(1, 2, 3, 1); check("igs a loop moved", got(igs_ed_done()), "G#P>1,1:/G#&>2,4,2,0,P,2,+4,2:/"); }
     { const char *t = "G#C>1,4:L>0,0,9,9:n>4,0,12,60,30,1:t>2:P>3,4:"; igs_load(t, (int)strlen(t), 0); std::string o; for (int i = 0; i < 5; i++) { std::string w(igs_words(i), ' '); igs_text(&w[0]); o += w + ";"; }
       check("igs in words", o, "COLOR 4 FOR LINES;LINE 0,0 TO 9,9;NOTE C4 - JACKHAMMER, VOICE 1, 30 / 200 S;WAIT 2 S;POINT 3,4;"); igs_play_begin(0, 0); igs_play_items(2); int a = igs_at(), b = igs::st().px[0]; double c = igs_clock(); igs_play_items(5);
       check("igs step by step", std::to_string(a) + std::to_string(b) + std::to_string(c > 0) + std::to_string(igs_at()) + std::to_string(igs_clock() > 2), "24051"); check("igs has sound, time", std::to_string(igs_has()), "3"); }

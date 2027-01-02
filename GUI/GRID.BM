@@ -53,22 +53,48 @@ SUB GRID_init ()
     GRID.GRID_MODE%  = CFG.GRID_MODE%                                 ' Grid mode from config (0=square default)
     GRID.CELL_FILL%  = (CFG.GRID_CELL_FILL% <> 0)                     ' Cell fill mode from config
 
-    ' Screen-space cache starts empty; RENDER_grids builds on first use
-    IF GRID.ssCacheImg& < -1 THEN SAFE_FREEIMAGE GRID.ssCacheImg&
-    GRID.ssCacheImg&     = 0
-    GRID.ssCacheW%       = 0
-    GRID.ssCacheH%       = 0
-    GRID.ssCacheZoom!    = 0
-    GRID.ssCacheColor~&  = 0
-    GRID.ssCacheStepX%   = 0
-    GRID.ssCacheStepY%   = 0
-    GRID.ssCacheOffsetX% = 0
-    GRID.ssCacheOffsetY% = 0
-
     ' Draw the grid image once
     GRID_draw
 END SUB
 
+
+''
+' The lines of a square grid (which: 1 the grid, 2 the character grid) over the canvas, which is zw x zh at
+' dx, dy of the viewport: every gw x gh canvas px from ox, oy. Drawn at the screen's size, so each is as thick as
+' the others: a picture of them stretched by 1.2 (TRUE PIXEL SHAPE) or 1.5 (a zoom) has 1 px lines and 2 px ones
+' (Rick 2027-01-02: "why is the character grid funky looking"). A side of 1 has no lines: they would fill it.
+SUB GRID_lines (which AS INTEGER, dx AS LONG, dy AS LONG, zw AS LONG, zh AS LONG, gw AS INTEGER, gh AS INTEGER, ox AS INTEGER, oy AS INTEGER, c AS _UNSIGNED LONG)
+    DIM fx AS DOUBLE, fy AS DOUBLE, k AS STRING, x0 AS LONG, y0 AS LONG, x1 AS LONG, y1 AS LONG, i AS LONG, p AS LONG, th AS LONG, od AS LONG
+    IF gw < 1 _ORELSE gh < 1 _ORELSE SCRN.canvasW& < 1 _ORELSE SCRN.canvasH& < 1 THEN EXIT SUB
+    fx = zw / SCRN.canvasW&: fy = zh / SCRN.canvasH&
+    IF (gw > 1 _ANDALSO gw * fx < 2) _ORELSE (gh > 1 _ANDALSO gh * fy < 2) THEN EXIT SUB ' (nothing but lines)
+    x0 = _MAX(0, dx): y0 = _MAX(0, dy): x1 = _MIN(SCRN.w&, dx + zw) - 1: y1 = _MIN(SCRN.h&, dy + zh) - 1
+    IF x1 < x0 _ORELSE y1 < y0 THEN EXIT SUB
+    k = MKL$(dx) + MKL$(dy) + MKL$(zw) + MKL$(zh) + MKL$(SCRN.w&) + MKL$(SCRN.h&) + MKL$(SCRN.canvasW&) + MKL$(SCRN.canvasH&) + MKI$(gw) + MKI$(gh) + MKI$(ox) + MKI$(oy) + _MK$(_UNSIGNED LONG, c)
+    IF k <> GRID_LINES_KEY(which) _ORELSE GRID_LINES_IMG(which) >= -1 THEN
+        IF GRID_LINES_IMG(which) < -1 THEN IF _WIDTH(GRID_LINES_IMG(which)) <> SCRN.w& _ORELSE _HEIGHT(GRID_LINES_IMG(which)) <> SCRN.h& THEN SAFE_FREEIMAGE GRID_LINES_IMG(which): GRID_LINES_IMG(which) = 0
+        IF GRID_LINES_IMG(which) >= -1 THEN GRID_LINES_IMG(which) = _NEWIMAGE(SCRN.w&, SCRN.h&, 32): IF GRID_LINES_IMG(which) >= -1 THEN GRID_LINES_IMG(which) = 0: EXIT SUB
+        GRID_LINES_KEY(which) = k
+        od = _DEST: _DEST GRID_LINES_IMG(which): _DONTBLEND GRID_LINES_IMG(which) ' (a crossing is no brighter)
+        CLS , _RGBA32(0, 0, 0, 0)
+        th = _MAX(1, INT(_MIN(fx, fy) + .001)) ' (as thick as a canvas px, both ways)
+        IF gw > 1 THEN
+            FOR i = ox TO SCRN.canvasW& - 1 STEP gw
+                p = dx + INT(i * fx + .001)
+                IF p <= x1 _ANDALSO p + th > x0 THEN LINE (_MAX(x0, p), _MAX(y0, dy + INT(oy * fy)))-(_MIN(x1, p + th - 1), y1), c, BF
+            NEXT i
+        END IF
+        IF gh > 1 THEN
+            FOR i = oy TO SCRN.canvasH& - 1 STEP gh
+                p = dy + INT(i * fy + .001)
+                IF p <= y1 _ANDALSO p + th > y0 THEN LINE (_MAX(x0, dx + INT(ox * fx)), _MAX(y0, p))-(x1, _MIN(y1, p + th - 1)), c, BF
+            NEXT i
+        END IF
+        _BLEND GRID_LINES_IMG(which): _DEST od
+    END IF
+    _BLEND SCRN.CANVAS&
+    _PUTIMAGE (x0, y0), GRID_LINES_IMG(which), SCRN.CANVAS&, (x0, y0)-(x1, y1)
+END SUB
 
 ''
 ' GRID_reinit_preserve — recreate the grid image at the CURRENT canvas size while
@@ -88,7 +114,7 @@ SUB GRID_reinit_preserve ()
     sFill%    = GRID.CELL_FILL% : sAlign% = GRID.ALIGN_MODE%
     sGW%      = GRID.gridWidth% : sGH%   = GRID.gridHeight%
     sPixShow% = PIXEL_GRID.SHOW%
-    GRID_init ' recreates image at SCRN.canvasW/H; resets ssCache + settings
+    GRID_init ' recreates image at SCRN.canvasW/H; resets the settings
     GRID.SHOW%      = sShow% : GRID.SNAP%      = sSnap% : GRID.GRID_MODE% = sMode%
     GRID.CELL_FILL% = sFill% : GRID.ALIGN_MODE% = sAlign%
     GRID.gridWidth% = sGW%   : GRID.gridHeight% = sGH%
@@ -1173,7 +1199,6 @@ END SUB
 
 SUB GRID_fade_changed ()
     IF GRID.imgHandle& < -1 THEN GRID_draw ' the grid image holds its opacity
-    IF CHARMAP.charGridImg& < -1 THEN CHARMAP_char_grid_draw ' (so does the character grid's)
     STATUS_flash "Overlay opacity: grid" + STR$(GRID_opacity_now%) + ", pixel grid" + STR$(PIXEL_GRID_opacity_now%) + ", char grid" + STR$(CHAR_GRID_opacity_now%) + ", checks" + STR$(TRANSPARENCY_opacity_now%) + _IIF(OVERLAY_FADE = 0, " (as configured)", " (" + _IIF(OVERLAY_FADE > 0, "+", "") + _TRIM$(STR$(OVERLAY_FADE)) + "; Ctrl+Alt+Shift+middle-click resets)")
     SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
 END SUB

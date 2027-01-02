@@ -114,6 +114,7 @@ END FUNCTION
 ' rows / columns ...). Marks the text layer for re-compositing either way.
 SUB TM_changed (slot AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER, full AS INTEGER)
     IF TM_ok%(slot) = FALSE THEN EXIT SUB
+    TMA_close slot, c1, r1, c2, r2, full
     TM_GEN(slot) = TM_GEN(slot) + 1
     IF full _ORELSE TM_IMG_OK(slot) = FALSE THEN
         TM_IMG_OK(slot) = FALSE
@@ -804,7 +805,7 @@ SUB TM_action (id AS INTEGER)
     ' (9PX / TEXTMODE with no layer: the character grid takes the next one's cells)
     IF id = TM_ACT_NINE _ORELSE id = TM_ACT_TOGGLE THEN
         CHARMAP_char_grid_update_size
-        IF CHARMAP.charGridShow% THEN CHARMAP_char_grid_draw: SCENE_DIRTY% = TRUE
+        IF CHARMAP.charGridShow% THEN SCENE_DIRTY% = TRUE
     END IF
     IF id >= TM_ACT_KIND _ANDALSO id <= TM_ACT_FONT + 2 THEN TM_bar_font_sync
     TEXT_BAR.needsRedraw% = TRUE
@@ -863,7 +864,7 @@ END SUB
 ' FG / BG to the kind's default colours (-1: left as they are).
 SUB TM_new_defaults (s AS INTEGER)
     DIM f AS INTEGER, b AS INTEGER
-    IF TM_atari%(TM(s).kind) THEN TMA_fill s: TMA_pens s: EXIT SUB ' (their files have no SAUCE)
+    IF TM_atari%(TM(s).kind) THEN TMA_fill s: TMA_pens s: TMA_strip_take s: EXIT SUB ' (their files have no SAUCE)
     IF LEN(CFG.TEXTMODE_SAUCE_AUTHOR) THEN TM_sauce_set s, "AUTHOR", CFG.TEXTMODE_SAUCE_AUTHOR
     IF LEN(CFG.TEXTMODE_SAUCE_GROUP) THEN TM_sauce_set s, "GROUP", CFG.TEXTMODE_SAUCE_GROUP
     IF TM(s).kind = TM_KIND_PETSCII THEN
@@ -1079,7 +1080,7 @@ SUB TM_apply_grid (s AS INTEGER, mode AS INTEGER)
     IF mode = 1 _ORELSE mode = 2 THEN TM_FONT(s) = TM_fontsel_name$(TMS.fontSel): TM(s).fontIdx = -1
     TM_pal_switch s ' (PETSCII: the C=64 / PET colours; ASCII / ANSI: EGA)
     IF was <> TM(s).kind _ANDALSO TM_atari%(TM(s).kind) THEN
-        TMA_pens s
+        TMA_pens s: TMA_strip_take s
     ELSEIF TM(s).kind = TM_KIND_ANSI _ANDALSO (was = TM_KIND_PETSCII _ORELSE TM_atari%(was)) THEN ' (its FG / BG were C=64 colours: as the 16 have them, not two more of its own)
         TM_set_color s, TM_near16%(s, PAINT_COLOR~&), FALSE: TM_set_color s, TM_near16%(s, PAINT_BG_COLOR~&), TRUE
     END IF
@@ -1102,7 +1103,6 @@ SUB TM_grids_follow (s AS INTEGER, ocw AS INTEGER, och AS INTEGER)
         GRID_draw
     END IF
     CHARMAP_char_grid_update_size
-    IF CHARMAP.charGridShow% THEN CHARMAP_char_grid_draw
     GUI_NEEDS_REDRAW% = TRUE
 END SUB
 
@@ -3240,7 +3240,7 @@ END FUNCTION
 ' grid changed since the editing began.
 SUB TM_session_end (li AS INTEGER)
     DIM s AS INTEGER, after AS STRING
-    TGRX_release: TGRX.armed = FALSE ' (GRADIENT ends with the editing: TOOLS/TM-GRAD-RUN)
+    TGRX_release ' (GRADIENT stays on: the drawing tools take it - TOOLS/TM-GRAD-RUN)
     TM_float_drop ' (first: a stamp float comes off the grid, so the step records the grid without it)
     IF li >= 1 _ANDALSO li <= MAX_LAYERS THEN
         s = LAYERS(li).textDataIdx%

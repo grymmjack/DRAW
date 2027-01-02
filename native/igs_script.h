@@ -184,8 +184,11 @@ struct Sound { double t; int kind; std::vector<int> a; std::string s; }; // kind
 struct Fill { unsigned short row[16]; int high; };
 struct Pt { int x, y; };
 
+struct Zone { int id, x1, y1, x2, y2; std::string s; }; // X 4: what a click there sends
+
 struct State {
     int res, w, h, planes;
+    std::vector<Zone> zones; bool loopback;     // loopback: what a zone sends comes back as commands
     std::vector<unsigned char> px, mem[2];      // registers
     int reg[16], first[16];                     // 0RGB, 0 - 7 each; the ones X 8 kept
     int pen[4], mode, mtype, msize, ltype, lwide, lend, urow; // pens: marker, line, fill, text
@@ -238,7 +241,7 @@ inline void fresh(int res) {
     s.dx = s.dy = 0; s.scale = 0; s.sw = s.w; s.sh = s.h; s.lo[0] = s.lo[1] = 0; s.hi[0] = s.hi[1] = 199; s.seed = 20270101; s.cycle = false; s.cyclepen = 0;
     memset(s.gx0, 0, sizeof s.gx0); memset(s.gy0, 0, sizeof s.gy0); memset(s.gx1, 0, sizeof s.gx1); memset(s.gy1, 0, sizeof s.gy1); memset(s.math, 0, sizeof s.math);
     s.cx = s.cy = 0; s.fg = (1 << s.planes) - 1; s.bg = 0; s.sx = s.sy = 0; s.rev = false; s.wrap = true; s.saved = false; s.esc = 0; s.e1 = 0;
-    s.bytes.clear(); s.text.clear(); s.drew = false; s.sounds.clear();
+    s.bytes.clear(); s.text.clear(); s.drew = false; s.sounds.clear(); s.zones.clear(); s.loopback = false;
 }
 inline int rnd(int lo, int hi) { State &s = st(); s.seed = s.seed * 1103515245u + 12345u; if (hi < lo) std::swap(lo, hi); return lo + (int)((s.seed >> 16) % (uint32_t)(hi - lo + 1)); }
 
@@ -604,6 +607,7 @@ struct Run {
     double clock, until, per;    // now, asked for; seconds a byte (0 = at once)
     bool over; int64_t units;
     size_t stop;                 // the item the finished picture ends before
+    bool live, asking; int kind, echo; std::string typed; // live: < waits for an answer (igs_key, igs_click). kind: 0 a key, 1 a line, more: a click
 };
 inline Run &ru() { static Run r; return r; }
 
@@ -687,6 +691,11 @@ inline double exec(int c, std::vector<int> a, const std::string &t) {
         case 'N': if (a.size() == 2) s.bytes = t;
             switch (a[0]) { case 1: case 2: return midi(); case 4: case 5: return notes(0, s.bytes.size() / 6); case 6: return notes(std::max(0, a[1]), std::max(0, a[2])); } break;
         case 'X': switch (a[0]) {
+            case 4: if (a[1] == 9999) s.zones.clear(); else if (a[1] == 9998 || a[1] == 9997) s.loopback = a[1] == 9998;
+                else if (a.size() > 6 && a[1] >= 0 && a[1] < 48) { Zone z = {a[1], std::min(a[2], a[4]), std::min(a[3], a[5]), std::max(a[2], a[4]), std::max(a[3], a[5]), t.substr(0, (size_t)in(a[6], 0, 80, 0))};
+                    for (size_t k = 0; k < s.zones.size(); k++) if (s.zones[k].id == z.id) { s.zones.erase(s.zones.begin() + k); break; }
+                    s.zones.push_back(z); }
+                break;
             case 0: if (!a[1] || a[2] || a[3] || a[4] || a[5]) { int keep = s.pen[0]; s.drew = true; for (int i = std::max(0, std::min(9999, a[5])); i > 0; i--) { int x = a[1] + rnd(0, std::max(0, a[3])), y = a[2] + rnd(0, std::max(0, a[4])); if (s.cycle) { s.cyclepen = s.cyclepen % ((1 << s.planes) - 1) + 1; s.pen[0] = s.cyclepen; } marker(x, y); } s.pen[0] = keep; } else { s.cycle = true; s.cyclepen = a[1]; }
                 if (!a[1] && !a[2] && !a[3] && !a[4] && !a[5]) s.cycle = false;
                 break;
@@ -715,6 +724,7 @@ inline double unit() {
         if (r.stack.empty() || r.units > 3000000) { r.over = true; return 0; }
         const Item &i = (*r.stack.back().v)[r.stack.back().i++];
         if (i.kind == 'T') { for (unsigned char c : i.s) console(c); return 0; }
+        if (i.kind == 'C' && i.cmd == '<' && r.live) { r.asking = true; r.kind = value(i.a[1]); r.echo = value(i.a[2]); r.typed.clear(); return 0; }
         if (i.kind != 'C' || i.cmd == '<' || i.cmd == '?') return 0;
         r.item = &i; r.pass = 0; r.at = 4; r.again = false;
         if (i.cmd == '&') { if (i.a.size() < 5 || i.s.empty()) return 0; r.in = true; r.x = i.a[0]; }
@@ -754,7 +764,7 @@ inline double unit() {
     return w + wait;
 }
 
-inline void rewind(int res) { Run &r = ru(); fresh(res); r.stack.clear(); Frame f = {&r.items, 0}; r.stack.push_back(f); r.in = false; r.item = 0; r.x = 0; r.redo.clear(); r.clock = 0; r.per = 0; r.over = false; r.units = 0; }
+inline void rewind(int res) { Run &r = ru(); fresh(res); r.stack.clear(); Frame f = {&r.items, 0}; r.stack.push_back(f); r.in = false; r.item = 0; r.x = 0; r.redo.clear(); r.clock = 0; r.per = 0; r.over = false; r.units = 0; r.live = r.asking = false; }
 
 // At a modem's speed a command of the file waits until it is in.
 inline void arrive() { Run &r = ru(); if (r.per > 0 && !r.in && r.redo.empty() && r.stack.size() == 1 && r.stack[0].i < r.items.size()) { const Item &i = r.items[r.stack[0].i]; r.clock = std::max(r.clock, (i.at + i.len) * r.per); } }
@@ -849,11 +859,12 @@ inline std::string words(const Item &i) {
         case 'c': return w + " " + at(1) + (k ? " FOR LETTERS" : " BEHIND THEM");
         case 'b': return k < 20 || k >> 20 ? w + " " + at(0) + effect(k) : w + ": " + pick("CHANGED|STOP|RESET|HOW OFTEN", k, 20) + (k == 20 && a.size() > 2 ? effect(a[2]) : k == 22 ? effect(k1) : "");
         case 'n': return w + " " + (a[3] >> 20 ? num(a[3]) : !a[3] ? std::string("OFF") : pick("C|C#|D|D#|E|F|F#|G|G#|A|A#|B", a[3] % 12) + std::to_string(a[3] / 12 - 1)) + (a[3] ? effect(k) : "") + ", VOICE " + (k1 >> 20 ? num(k1) : std::to_string(k1 + 1)) + ", " + at(4) + " / 200 S";
+        case '<': return w + " FOR A " + (k1 == 0 ? "KEY" : k1 == 1 ? "LINE" : "CLICK");
         case '&': return w + " " + i.s + " FROM " + at(0) + " TO " + at(1) + (a[2] > 1 || a[2] >> 20 ? " BY " + at(2) : "");
         case 'X': switch (k) {
             case 0: return a[3] || a[4] ? "SPRAY " + at(5) + " POINTS" : "COLORS TAKE TURNS";
             case 1: case 12: return k == 1 ? "COLOR REGISTER " + at(1) : std::string("FOUR COLOR REGISTERS");
-            case 2: return "RANGE OF RANDOM NUMBERS"; case 3: case 6: return "MOUSE BUTTON"; case 4: return "MOUSE ZONE"; case 5: return "MODEM SETTING"; case 7: return "OWN PATTERN " + at(1);
+            case 2: return "RANGE OF RANDOM NUMBERS"; case 3: case 6: return "MOUSE BUTTON"; case 4: return k1 == 9999 ? "NO MOUSE ZONES" : k1 == 9998 ? "ZONES SEND COMMANDS BACK" : k1 == 9997 ? "ZONES SEND TO THE BOARD" : "MOUSE ZONE " + at(1) + " " + xy(i, 2) + " TO " + xy(i, 4); case 5: return "MODEM SETTING"; case 7: return "OWN PATTERN " + at(1);
             case 8: return "TURN COLORS " + at(1) + " TO " + at(2); case 9: return pick("COMMANDS INTO MEMORY|RUN THE COMMANDS IN MEMORY|FORGET THE COMMANDS", k1);
             case 10: return "LINES GO ON FROM " + xy(i, 1); case 11: return k1 ? "PICTURE LOADED" : "MEMORY CLEARED"; case 13: return "ARITHMETIC"; case 14: return "MEMORY SCREEN " + at(1); case 15: return "FAN OF LINES";
         } return w;
@@ -876,16 +887,45 @@ inline int32_t igs_h() { return igs::st().h; }
 inline void igs_still() { igs::still(); }
 // From the start, as a modem of baud bits a second brings it (0 = all at once).
 inline void igs_play_begin(int32_t res, int32_t baud) { igs::rewind(res); igs::ru().per = baud > 0 ? 10.0 / baud : 0; }
-// On to t seconds: 1 = something was drawn, + 2 = that was the end.
+// On to t seconds: 1 = something was drawn, + 2 = that was the end, + 4 = it waits for an answer (igs_live).
 inline int32_t igs_play_to(double t) {
     igs::Run &r = igs::ru(); int32_t did = 0;
     while (!r.over) {
+        if (r.asking) return did | 4;
         igs::arrive();
         if (r.clock > t) break;
         r.clock += igs::unit(); did = 1;
     }
     return did | (r.over && r.clock <= t ? 2 : 0);
 }
+// From here on < waits. (A run from the start, for the picture or the sound, passes it by.)
+inline void igs_live() { igs::ru().live = true; }
+// What it waits for: 0 a key, 1 a line, 2 and more a click; -1 nothing.
+inline int32_t igs_asks() { igs::Run &r = igs::ru(); return !r.asking ? -1 : r.kind < 0 ? 0 : r.kind; }
+// A key: 1 = that was the answer. ENTER ends every kind, so nothing can hang.
+inline int32_t igs_key(int32_t c) {
+    igs::Run &r = igs::ru(); if (!r.asking) return 0;
+    bool show = r.echo == 1 || r.echo == 2;
+    if (r.kind == 1 && c == 8) { if (!r.typed.empty()) { r.typed.pop_back(); if (show) for (char k : std::string("\10 \10")) igs::console(k); } return 0; }
+    if (r.kind == 1 && c != 13) { if (c >= 32 && c < 256 && r.typed.size() < 255) { r.typed += (char)c; if (show) igs::console(c); } return 0; }
+    if (r.kind > 1 && c != 13) return 0;
+    if (show && r.kind < 2) { igs::console(c); if (c == 13) igs::console(10); }
+    r.asking = false; return 1;
+}
+// A click at the picture's x, y: 1 = that was the answer. The lowest zone counts, 47 is "nowhere"; without that one a
+// click beside the zones is none.
+inline int32_t igs_click(int32_t x, int32_t y) {
+    igs::Run &r = igs::ru(); igs::State &s = igs::st(); if (!r.asking || r.kind < 2) return 0;
+    const igs::Zone *z = 0;
+    for (const igs::Zone &k : s.zones) if (k.id == 47 || (x >= k.x1 && x <= k.x2 && y >= k.y1 && y <= k.y2)) if (!z || k.id < z->id) z = &k;
+    if (!z && !s.zones.empty()) return 0;
+    r.asking = false; if (!z) return 1;
+    std::string t = z->s; if (r.echo == 1 || r.echo == 2) for (unsigned char k : t) igs::console(k);
+    if (s.loopback && r.stack.size() < 2) { igs::parse(t, r.script); igs::Frame f = {&r.script, 0}; r.stack.push_back(f); }
+    return 1;
+}
+// In a pause (t) at t seconds: when it is over; -1 = in none.
+inline double igs_pause(double t) { igs::Run &r = igs::ru(); return r.item && r.item->cmd == 't' && !r.in && !r.over && r.clock > t ? r.clock : -1; }
 // On until n items are done, whatever time that takes (igs_clock says); 2 = that was the end.
 inline int32_t igs_play_items(int32_t n) {
     igs::Run &r = igs::ru();

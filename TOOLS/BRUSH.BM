@@ -200,7 +200,7 @@ END SUB
 ' is drawn with QB64's own _BLEND doing the composite (out = src*a + dst*(1-a)). At
 ' coverage >= 1.0 the code takes the verbatim original PSET path, so an AA-OFF caller
 ' (which always passes 1.0) is BYTE-IDENTICAL to today. Fractional coverage only ever
-' comes from AA geometry when CFG.ANTIALIAS% is on.
+' comes from AA geometry when AA_DRAW is on.
 '
 ' @param x INTEGER - X coordinate
 ' @param y INTEGER - Y coordinate
@@ -780,7 +780,7 @@ SUB PAINT_on ()
                 END IF
             LOOP
         END IF
-    ELSEIF pixel_size% = 3 AND BRUSH_SIZE.SHAPE = 0 AND NOT CFG.ANTIALIAS% AND BRUSH_SIZE.SOFT = 0 THEN
+    ELSEIF pixel_size% = 3 AND BRUSH_SIZE.SHAPE = 0 AND NOT AA_DRAW AND BRUSH_SIZE.SOFT = 0 THEN
         ' Plus sign for size 3 circle only (crisp mode). With AA on this size falls
         ' through to the ELSE branch below, which stamps the soft AA circle instead.
         dx% = end_x% - start_x%
@@ -823,7 +823,7 @@ SUB PAINT_on ()
             IF BRUSH_SIZE_special% THEN
                 PAINT_shape_dab cx%, cy%, pixel_size%, DRAW_COLOR~& ' a slant / a soft round (the brush palette)
             ELSEIF BRUSH_SIZE.SHAPE = 0 THEN
-                IF CFG.ANTIALIAS% THEN
+                IF AA_DRAW THEN
                     IF _ALPHA32(DRAW_COLOR~&) = 0 AND radius% >= 1 THEN
                         ' Erasing with AA on: coverage-SUBTRACT for a soft feathered edge
                         ' (BUG-7, v2.0.0). Without this the transparent color hard-erases
@@ -837,7 +837,7 @@ SUB PAINT_on ()
                 ELSE
                     PAINT_draw_filled_circle cx%, cy%, radius%, DRAW_COLOR~&
                 END IF
-            ELSEIF CFG.ANTIALIAS% THEN ' the square swept from the last step to this one: soft slanted edges
+            ELSEIF AA_DRAW THEN ' the square swept from the last step to this one: soft slanted edges
                 DIM sq0 AS SINGLE: sq0! = _MAX(0, i% - 1) / steps%
                 PAINT_aa_box start_x% + dx% * sq0!, start_y% + dy% * sq0!, start_x% + dx% * t!, start_y% + dy% * t!, PAINT_aa_box_half!(pixel_size%, pixel_size%), DRAW_COLOR~&
             ELSE
@@ -1045,7 +1045,7 @@ END FUNCTION
 ' square one in any (transparent erases).
 '
 FUNCTION PAINT_aa_thick_line% (col AS _UNSIGNED LONG)
-    PAINT_aa_thick_line% = (CFG.ANTIALIAS% <> 0 _ANDALSO BRUSH_SIZE_pixels% > 1 _ANDALSO (BRUSH_SIZE.SHAPE = BRUSH_SHAPE_SQUARE _ORELSE (BRUSH_SIZE.SHAPE = BRUSH_SHAPE_ROUND _ANDALSO _ALPHA32(col~&) > 0)) _ANDALSO CUSTOM_BRUSH_is_active% = 0)
+    PAINT_aa_thick_line% = (AA_DRAW <> 0 _ANDALSO BRUSH_SIZE_pixels% > 1 _ANDALSO (BRUSH_SIZE.SHAPE = BRUSH_SHAPE_SQUARE _ORELSE (BRUSH_SIZE.SHAPE = BRUSH_SHAPE_ROUND _ANDALSO _ALPHA32(col~&) > 0)) _ANDALSO CUSTOM_BRUSH_is_active% = 0)
 END FUNCTION
 
 ''
@@ -1056,7 +1056,7 @@ END FUNCTION
 ' those is what put steps into its edges.
 '
 FUNCTION PAINT_aa_curve_ok% (col AS _UNSIGNED LONG)
-    PAINT_aa_curve_ok% = (CFG.ANTIALIAS% <> 0 _ANDALSO (BRUSH_SIZE.SHAPE = BRUSH_SHAPE_ROUND _ORELSE BRUSH_SIZE.SHAPE = BRUSH_SHAPE_SQUARE _ORELSE BRUSH_SIZE_pixels% <= 1) _ANDALSO _ALPHA32(col~&) > 0 _ANDALSO CUSTOM_BRUSH_is_active% = 0)
+    PAINT_aa_curve_ok% = (AA_DRAW <> 0 _ANDALSO (BRUSH_SIZE.SHAPE = BRUSH_SHAPE_ROUND _ORELSE BRUSH_SIZE.SHAPE = BRUSH_SHAPE_SQUARE _ORELSE BRUSH_SIZE_pixels% <= 1) _ANDALSO _ALPHA32(col~&) > 0 _ANDALSO CUSTOM_BRUSH_is_active% = 0)
 END FUNCTION
 
 ''
@@ -1180,7 +1180,7 @@ END SUB
 ' Anti-aliased filled circle (soft edge). Same solid interior as
 ' PAINT_draw_filled_circle (dist <= radius-0.5 stays full coverage), plus a 1px
 ' coverage feather across [radius-0.5, radius+0.5] drawn through PAINT_blend_pixel_sym.
-' Only reached when CFG.ANTIALIAS% is on; the hard-edged SUB above is the AA-off path.
+' Only reached when AA_DRAW is on; the hard-edged SUB above is the AA-off path.
 '
 ' @param x INTEGER Center X coordinate
 ' @param y INTEGER Center Y coordinate
@@ -1340,8 +1340,8 @@ SUB PAINT_shape_dab (x AS INTEGER, y AS INTEGER, px AS INTEGER, col AS _UNSIGNED
         x0! = x%: y0! = y%: x1! = x%: y1! = y%: r! = px% / 2! - 0.5
         IF r! < 0.5 THEN r! = 0.5
     END IF
-    soft% = BRUSH_SIZE.SOFT
-    hard% = (soft% = 0 _ANDALSO CFG.ANTIALIAS% = 0)
+    soft% = _IIF(AA_CELLS, 0, BRUSH_SIZE.SOFT)
+    hard% = (soft% = 0 _ANDALSO AA_DRAW = 0)
     ro! = r! + 0.5
     f! = 1: IF soft% > 0 THEN f! = ro! * soft% / 100!: IF f! < 1 THEN f! = 1
     er% = (_ALPHA32(col~&) = 0)
@@ -1385,7 +1385,7 @@ SUB PAINT_stamp_size (x AS INTEGER, y AS INTEGER, size AS INTEGER, col AS _UNSIG
     IF pixel_size% <= 1 THEN
         ' Single pixel
         PAINT_pset_with_symmetry x%, y%, col~&, TRUE
-    ELSEIF pixel_size% = 3 AND BRUSH_SIZE.SHAPE = 0 AND NOT CFG.ANTIALIAS% AND BRUSH_SIZE.SOFT = 0 THEN
+    ELSEIF pixel_size% = 3 AND BRUSH_SIZE.SHAPE = 0 AND NOT AA_DRAW AND BRUSH_SIZE.SOFT = 0 THEN
         ' Plus sign for size 3 circle (crisp mode). With AA on this falls through to
         ' the ELSE branch below, which stamps the soft AA circle instead.
         DIM py AS INTEGER, px AS INTEGER
@@ -1401,7 +1401,7 @@ SUB PAINT_stamp_size (x AS INTEGER, y AS INTEGER, size AS INTEGER, col AS _UNSIG
         IF BRUSH_SIZE_special% THEN
             PAINT_shape_dab x%, y%, pixel_size%, col~& ' a slant / a soft round (the brush palette)
         ELSEIF BRUSH_SIZE.SHAPE = 0 THEN
-            IF CFG.ANTIALIAS% THEN
+            IF AA_DRAW THEN
                 IF _ALPHA32(col~&) = 0 AND radius% >= 1 THEN
                     ' Soft coverage-subtract erase for a transparent stamp (BUG-7, v2.0.0).
                     PAINT_erase_circle_aa x%, y%, radius%

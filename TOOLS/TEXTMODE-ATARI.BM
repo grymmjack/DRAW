@@ -52,6 +52,26 @@ FUNCTION TMA_art% (s AS INTEGER)
 END FUNCTION
 
 ''
+' Cells of slot changed (TM_changed): on an Atari's screen what was erased is the screen's color, never a hole
+' the layers below show through - also half of a half block.
+SUB TMA_close (s AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER, full AS INTEGER)
+    DIM c AS INTEGER, r AS INTEGER, p AS LONG, fl AS INTEGER, b AS STRING
+    IF TM_atari%(TM(s).kind) = 0 THEN EXIT SUB
+    b = TM_make_cell$(32, TM(s).palN - 1, 0, 0)
+    FOR r = _IIF(full, 0, _MAX(0, r1)) TO _IIF(full, TM(s).rows - 1, _MIN(TM(s).rows - 1, r2))
+        FOR c = _IIF(full, 0, _MAX(0, c1)) TO _IIF(full, TM(s).cols - 1, _MIN(TM(s).cols - 1, c2))
+            p = TM_ofs&(s, c, r): fl = ASC(TM_CELLS(s), p + 3)
+            IF fl AND TM_F_EMPTY THEN
+                MID$(TM_CELLS(s), p, TM_CELL_BYTES) = b
+            ELSEIF fl AND TM_F_CLEARBG THEN
+                ASC(TM_CELLS(s), p + 2) = 0: ASC(TM_CELLS(s), p + 3) = fl AND NOT TM_F_CLEARBG
+                IF ASC(TM_CELLS(s), p + 1) = 0 THEN ASC(TM_CELLS(s), p + 1) = TM(s).palN - 1
+            END IF
+        NEXT c
+    NEXT r
+END SUB
+
+''
 ' An Atari's screen has no holes: slot s's empty cells become spaces on color 0. (Other kinds: nothing.)
 SUB TMA_fill (s AS INTEGER)
     DIM p AS LONG, b AS STRING, hit AS INTEGER
@@ -185,8 +205,8 @@ END FUNCTION
 ''
 ' Slot s becomes kind v, one of the two being an Atari's (TMU_switch). Its undo point is set.
 SUB TMA_switch (s AS INTEGER, v AS INTEGER)
-    DIM lost AS LONG, was AS INTEGER, pal AS STRING, cells AS STRING
-    was = TM(s).kind
+    DIM lost AS LONG, was AS INTEGER, pal AS STRING, cells AS STRING, art AS INTEGER
+    was = TM(s).kind: art = TMA_art%(s)
     IF was = v _ANDALSO (v = TM_KIND_ATASCII _ORELSE TM(s).palN = TM_VT_N) THEN EXIT SUB
     IF TM_atari%(v) = 0 THEN TMA_leave s, v: TM_changed s, 0, 0, 0, 0, TRUE: EXIT SUB
     cells = TM_CELLS(s)
@@ -195,8 +215,9 @@ SUB TMA_switch (s AS INTEGER, v AS INTEGER)
     TM(s).kind = v: TM(s).ice = FALSE: TM(s).nineCol = FALSE: TM(s).bgMode = TM_BG_FREE
     TM_pal_kind s: TM_hb_glyphs_std s
     atx_turn cells, LEN(cells) \ TM_CELL_BYTES, was, v, pal, TMA_pal$(s), TM(s).palN
+    IF art = 0 THEN cells = TM_fill_cells$(TM_make_cell$(32, TM(s).palN - 1, 0, 0), LEN(cells) \ TM_CELL_BYTES) ' (an empty page: the new kind's own)
     TM_CELLS(s) = cells: TMA_fill s
-    lost = lost + atx_lost&
+    IF art THEN lost = lost + atx_lost&
     IF lost THEN STATUS_flash _TOSTR$(lost) + " CHARACTERS HAVE NO LIKENESS IN " + TM_kind_label$(v) + ": ?"
     TM_changed s, 0, 0, 0, 0, TRUE
 END SUB
@@ -245,6 +266,79 @@ END SUB
 ' =============================================================================
 ' Colors
 ' =============================================================================
+
+''
+' The palette strip while an Atari's text layer is current: its own colors, 2 on ATASCII (Rick 2027-01-02: "shouldn't
+' the palette be 2 colors at the bottom instead of 16?"). It follows them - a HUE, a KIND, a SCREEN, an undo, another
+' text layer - for as long as it is the strip put there; one the user picked or changed is left alone. Every frame.
+SUB TMA_strip
+    DIM s AS INTEGER, i AS INTEGER, n AS INTEGER, same AS INTEGER
+    s = TM_hb_slot%(CURRENT_LAYER%): IF s = 0 THEN EXIT SUB
+    n = _MAX(1, _MIN(16, TM(s).palN))
+    IF TMA_strip_mine% = 0 THEN
+        TMA_STRIP_N = 0
+        IF TM_atari%(TM(s).kind) = 0 _ORELSE PAL_COLOR_COUNT% <> n THEN EXIT SUB
+        FOR i = 0 TO n - 1: IF (PAL(i).value XOR TM_PAL(s, i)) AND &HFFFFFF~& THEN EXIT SUB
+        NEXT i
+        TMA_strip_note: EXIT SUB ' (it has them already)
+    END IF
+    same = (n = TMA_STRIP_N)
+    FOR i = 0 TO n - 1: IF (TMA_STRIP_C(i) XOR TM_PAL(s, i)) AND &HFFFFFF~& THEN same = 0
+    NEXT i
+    IF same = 0 THEN TMA_strip_put s
+END SUB
+
+''
+' Slot s just became an Atari's layer: the strip gets its colors. A document's own palette stays.
+SUB TMA_strip_take (s AS INTEGER)
+    IF PALETTE_EMBEDDED_ACTIVE% _ANDALSO TMA_strip_mine% = 0 THEN EXIT SUB
+    TMA_strip_put s
+END SUB
+
+FUNCTION TMA_strip_mine%
+    DIM i AS INTEGER
+    IF TMA_STRIP_N = 0 _ORELSE PAL_COLOR_COUNT% <> TMA_STRIP_N THEN EXIT FUNCTION
+    FOR i = 0 TO TMA_STRIP_N - 1: IF PAL(i).value <> TMA_STRIP_C(i) THEN EXIT FUNCTION
+    NEXT i
+    TMA_strip_mine% = TRUE
+END FUNCTION
+
+SUB TMA_strip_note
+    DIM i AS INTEGER
+    TMA_STRIP_N = PAL_COLOR_COUNT%
+    FOR i = 0 TO TMA_STRIP_N - 1: TMA_STRIP_C(i) = PAL(i).value: NEXT i
+END SUB
+
+SUB TMA_strip_put (s AS INTEGER)
+    DIM n AS INTEGER, i AS INTEGER, same AS INTEGER, nm AS STRING, f AS _UNSIGNED LONG, b AS _UNSIGNED LONG, fT AS INTEGER, bT AS INTEGER
+    f = PAINT_COLOR~&: b = PAINT_BG_COLOR~&: fT = PAL_FG_IS_TRANSPARENT%: bT = PAL_BG_IS_TRANSPARENT% ' (loading a palette picks others)
+    n = _MAX(1, _MIN(16, TM(s).palN))
+    IF PALETTE_OPS.ACTIVE% THEN PALETTE_OPS_deactivate
+    SELECT CASE TM(s).kind
+        CASE TM_KIND_VT52: nm = _IIF(n = 16, "ATARI-ST (16)", _IIF(n = 4, "ATARI-ST-MED (4)", ""))
+        CASE TM_KIND_ATASCII: nm = "ATARI-ATASCII (2)"
+        CASE TM_KIND_PETSCII: nm = "C=64 (16)"
+        CASE ELSE: nm = "EGA (16)"
+    END SELECT
+    IF LEN(nm) THEN i = NEWIMG_palette_index%(nm): IF i >= 0 THEN same = (PALETTE_LOADER_load_by_index%(i) = n)
+    FOR i = 0 TO n - 1
+        IF same THEN same = (((PAL(i).value XOR TM_PAL(s, i)) AND &HFFFFFF~&) = 0)
+    NEXT i
+    IF same = 0 THEN ' (colors of no palette file: the document's own)
+        FOR i = 0 TO n - 1
+            PAL(i).value = TM_PAL(s, i) OR &HFF000000~&
+            PAL(i).label = _IIF(TM_atari%(TM(s).kind), TMA_color_name$(s, i), "COLOR " + _TOSTR$(i))
+        NEXT i
+        PAL_COLOR_COUNT% = n
+        PALETTE_OPS_mark_document_palette
+    END IF
+    PALETTE_STRIP_SCROLL_OFFSET% = 0: PCYC_validate
+    PAINT_COLOR~& = f: PAINT_BG_COLOR~& = b: PAL_FG_IS_TRANSPARENT% = fT: PAL_BG_IS_TRANSPARENT% = bT
+    i = PAL_find_index%(PAINT_COLOR~&): PAL_FG_IDX% = _IIF(i < 0, n - 1, i)
+    i = PAL_find_index%(PAINT_BG_COLOR~&): PAL_BG_IDX% = _MAX(0, i)
+    TMA_strip_note
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
 
 FUNCTION TMA_color_name$ (s AS INTEGER, i AS INTEGER)
     IF TM(s).kind = TM_KIND_ATASCII THEN TMA_color_name$ = _IIF(i, "LETTERS", "SCREEN"): EXIT FUNCTION
@@ -403,6 +497,7 @@ FUNCTION TMA_import% (fn AS STRING, raw AS STRING, kind AS INTEGER)
     TM_fit_canvas s
     TM_begin_edit li
     TMA_pens s
+    TMA_strip_take s
     TMA_import% = li
     IF lost THEN STATUS_flash _TOSTR$(lost) + " CHARACTERS OF THE ST ARE SHOWN BY THE NEAREST LETTER"
     _LOGINFO "TMA_import: " + TM_kind_label$(kind) + " " + fn + " ->" + STR$(TM(s).cols) + " x" + STR$(TM(s).rows) + ", layer" + STR$(li)

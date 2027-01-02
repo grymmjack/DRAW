@@ -12,9 +12,13 @@
 '            command at a time (IGSL.at). Only the pixels change: no undo step, and a save, an export
 '            or any other command that needs the picture has the finished one (IGSL_rest)
 '   export   the bytes as they are
+'   asked    a file can wait for its caller (<): PLAY stops there and gives it what is typed (IGSL_key%)
+'            or where the picture is clicked (IGSL_mouse); a key also ends a pause (t)
+'   palette  while it plays or is stepped through the palette shows the colors of that moment, if it was the
+'            picture's (IGSL_strip_*). No undo step
 ' The model is one for all layers: IGSL_use% puts a layer's file in it, IGSL.ran says it still is where
 ' the player left it.
-' QA: igs-layer.sh; DEV/vector/unit.cpp. Dump: IGSL slot res bytes commands at playing.
+' QA: igs-layer.sh; DEV/vector/unit.cpp. Dump: IGSL slot res bytes commands at playing starts soundms asks.
 '
 ' @author Rick Christy <grymmjack@gmail.com>
 '
@@ -51,6 +55,11 @@ DECLARE LIBRARY "../native/igs_script"
     FUNCTION igs_words& (BYVAL i AS LONG)
     SUB igs_text (d AS STRING)
     FUNCTION igs_has& ()
+    SUB igs_live ()
+    FUNCTION igs_asks& ()
+    FUNCTION igs_key& (BYVAL c AS LONG)
+    FUNCTION igs_click& (BYVAL x AS LONG, BYVAL y AS LONG)
+    FUNCTION igs_pause# (BYVAL t AS DOUBLE)
     FUNCTION igs_who& (BYVAL x AS LONG, BYVAL y AS LONG)
 END DECLARE
 DECLARE LIBRARY "../native/igs_sound"
@@ -75,9 +84,14 @@ TYPE IGSL_OBJ
     sndLen  AS DOUBLE  ' ... seconds
     sndB    AS LONG    ' ... at this speed
     starts  AS LONG    ' how often it was started (QA)
+    asks    AS LONG    ' the file waits for its caller: 0 a key, 1 a line, 2 and more a click; -1 = no
+    held    AS LONG    ' a key it got that is still down: not DRAW's either
+    press   AS INTEGER ' ... and a click
+    strip   AS INTEGER ' the palette is the picture's (so many colors) and follows it; negative: in the other order
 END TYPE
 DIM SHARED IGSL AS IGSL_OBJ
-IGSL.at = IGSL_DONE
+IGSL.at = IGSL_DONE: IGSL.asks = -1
+DIM SHARED IGSL_PAL_END(0 TO 15) AS _UNSIGNED LONG, IGSL_PAL_NOW(0 TO 15) AS _UNSIGNED LONG ' the finished picture's, the ones the palette has now
 REDIM SHARED IGSL_IX(1 TO 64) AS LONG
 DIM SHARED IGSL_IN AS STRING ' the file in the model is this layer text
 DIM SHARED IGSL_SND_IN AS STRING ' the file the sound was made of

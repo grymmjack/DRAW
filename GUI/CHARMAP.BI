@@ -77,7 +77,6 @@ TYPE CHARMAP_OBJ
     charGridSnap     AS INTEGER ' TRUE when snap-to-char-grid is active
     charGridW        AS INTEGER ' Character grid cell width (pixels)
     charGridH        AS INTEGER ' Character grid cell height (pixels)
-    charGridImg      AS LONG    ' Pre-rendered character grid image handle
     ' Unicode mode
     unicodeMode      AS INTEGER ' TRUE when showing Unicode codepoints (not CP437)
     unicodePage      AS INTEGER ' Current page index (0-based)

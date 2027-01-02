@@ -657,6 +657,7 @@ DO
         IF BRF_key%(k&) THEN k& = 0 ' ...the Browser's path or FIND (GUI/BROWSER-FORM)
         IF COLORMIXER_key%(k&) THEN k& = 0 ' ...a number or the hex code of the Color Mixer (GUI/COLOR-MIXER)
         IF DSP_key%(k&) THEN k& = 0 ' the DRAW STRING panel's editor has the focus: it takes the keys (GUI/DRAW-STR-PANEL)
+        IF IGSL_key%(k&) THEN k& = 0 ' an IGS file plays: what is typed is its caller's (TOOLS/IGS-LAYER)
     END IF
     LAST_KEYHIT_RAW& = k&
     IF k& <> 0 THEN INPUT_keyhit_note k& ' (a tap inside one slow frame: INPUT/INPUT.BM, R4-110; one event - the drains sync the modifiers)
@@ -1023,7 +1024,7 @@ DO
     ' still counting toward a change (a tooltip / help card / preview tooltip to
     ' show, a resize snap, a dropped file not handled yet) = not settled.
     IF LEN(QASYNC_PATH) THEN
-        QASYNC_note k& <> 0 _ORELSE IGSL.playing <> 0 _ORELSE TRK_busy% _ORELSE THM_waiting% _ORELSE mouseMoved% _ORELSE modifiersChanged% _ORELSE MOUSE.SW% <> 0 _ORELSE _
+        QASYNC_note k& <> 0 _ORELSE (IGSL.playing <> 0 _ANDALSO IGSL.asks < 0) _ORELSE TRK_busy% _ORELSE THM_waiting% _ORELSE mouseMoved% _ORELSE modifiersChanged% _ORELSE MOUSE.SW% <> 0 _ORELSE _
             MOUSE.B1% _ORELSE MOUSE.B2% _ORELSE MOUSE.B3% _ORELSE MOUSE.OLD_B1% _ORELSE MOUSE.OLD_B2% _ORELSE _
             resizePending% _ORELSE (TOOLTIP.HOVER_BTN_IDX% >= 0 _ANDALSO (TOOLTIP.ACTIVE% = 0 _ORELSE TOOLTIP.NEEDS_REDRAW% <> 0)) _ORELSE _
             (HCARD.WANT% <> HCARD_NONE _ANDALSO HCARD.SHOWN% = HCARD_NONE) _ORELSE _
@@ -1213,6 +1214,7 @@ SUB LOOP_start ()
     TM_font_follow
     ' stacked TEXTMODE layers: which lie under which (TM_BELOW - a clear cell draws the stack)
     TM_stack_follow
+    TMA_strip ' (the palette of an Atari's text layer: TOOLS/TEXTMODE-ATARI)
     TMBL_tick ' blinking text comes and goes (TOOLS/TM-BLINK)
     ' a document opened on a TEXTMODE layer: the TEXTMODE workspace (GUI/WORKSPACE-APPLY)
     IF WS_DOC_OPENED THEN WS_after_open
@@ -1375,7 +1377,8 @@ SUB MAIN_shutdown ()
     ' =====================================================================
     ' Grid system
     IF GRID.imgHandle& < -1 THEN _FREEIMAGE GRID.imgHandle&
-    IF GRID.ssCacheImg& < -1 THEN _FREEIMAGE GRID.ssCacheImg&
+    IF GRID_LINES_IMG(1) < -1 THEN _FREEIMAGE GRID_LINES_IMG(1)
+    IF GRID_LINES_IMG(2) < -1 THEN _FREEIMAGE GRID_LINES_IMG(2)
     IF PIXEL_GRID.imgHandle& < -1 THEN _FREEIMAGE PIXEL_GRID.imgHandle&
     ' Symmetry guides
     IF SYMMETRY.imgHandle& < -1 THEN _FREEIMAGE SYMMETRY.imgHandle&

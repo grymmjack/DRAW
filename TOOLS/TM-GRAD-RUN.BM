@@ -329,11 +329,26 @@ END FUNCTION
 ' =============================================================================
 
 ''
-' The region a gradient lays on: the marked block, else the whole grid.
+' The region a gradient lays on: the marked block, else the cells of DRAW's own selection (Rick 2027-01-02:
+' "gradients are only the entire page?"), those whose middle it covers (TGRX_MASK), else the whole grid.
 SUB TGRX_region (s AS INTEGER)
-    IF TM_sel_rect%(s, TGRX.c1, TGRX.r1, TGRX.c2, TGRX.r2) = FALSE THEN
-        TGRX.c1 = 0: TGRX.r1 = 0: TGRX.c2 = TM(s).cols - 1: TGRX.r2 = TM(s).rows - 1
+    DIM c AS INTEGER, r AS INTEGER, m AS STRING
+    TGRX_MASK = ""
+    IF TM_sel_rect%(s, TGRX.c1, TGRX.r1, TGRX.c2, TGRX.r2) THEN EXIT SUB
+    IF SELECTION_has_active% THEN
+        m = STRING$(CLNG(TM(s).cols) * TM(s).rows, 0)
+        TGRX.c1 = 32767: TGRX.r1 = 32767: TGRX.c2 = -1: TGRX.r2 = -1
+        FOR r = 0 TO TM(s).rows - 1
+            FOR c = 0 TO TM(s).cols - 1
+                IF SELECTION_touches%(TEXT_LAYER_DATA(s).startX + c * TM(s).cellW + TM(s).cellW \ 2, TEXT_LAYER_DATA(s).startY + r * TM(s).cellH + TM(s).cellH \ 2) THEN
+                    ASC(m, CLNG(r) * TM(s).cols + c + 1) = 1
+                    TGRX.c1 = _MIN(TGRX.c1, c): TGRX.c2 = _MAX(TGRX.c2, c): TGRX.r1 = _MIN(TGRX.r1, r): TGRX.r2 = _MAX(TGRX.r2, r)
+                END IF
+            NEXT c
+        NEXT r
+        IF TGRX.c2 >= 0 THEN TGRX_MASK = m: EXIT SUB ' (one that covers no cell's middle: as none)
     END IF
+    TGRX.c1 = 0: TGRX.r1 = 0: TGRX.c2 = TM(s).cols - 1: TGRX.r2 = TM(s).rows - 1
 END SUB
 
 ''
@@ -435,7 +450,6 @@ SUB TGRX_apply_now (s AS INTEGER)
     IF TM_ok%(s) = FALSE THEN EXIT SUB
     IF TGRX_setup%(s) = FALSE THEN EXIT SUB
     TM_float_drop
-    TGRX_MASK = ""
     TGRX_region s
     TEXT_UNDO_push
     TGRX_default_line s
@@ -459,13 +473,19 @@ SUB TGRX_arm (onOff AS INTEGER)
         SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
         EXIT SUB
     END IF
+    IF TM_hb_slot%(CURRENT_LAYER%) <> 0 _ANDALSO (TGRX_tool% <> 0 _ORELSE CURRENT_TOOL% = TOOL_FILL) THEN ' (Rick 2027-01-02: "whenever i choose gradient on it goes to text mode")
+        TGRX.armed = TRUE
+        STATUS_flash "TEXTMODE GRADIENT: " + _IIF(CURRENT_TOOL% = TOOL_FILL, "FILL AND DRAG", "WHAT YOU DRAW GETS IT, ALONG YOUR DRAG") + " - THE TEXT TOOL DRAGS IT OVER THE PAGE OR THE SELECTION"
+        GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+        EXIT SUB
+    END IF
     s = TM_edit_slot%
     IF s = 0 THEN s = TM_open_target%
     IF s = 0 THEN STATUS_flash "TEXTMODE GRADIENT: NO TEXTMODE LAYER": EXIT SUB
     IF CURRENT_TOOL% <> TOOL_TEXT THEN CURRENT_TOOL% = TOOL_TEXT
     TM_float_drop
     TGRX.armed = TRUE
-    STATUS_flash "TEXTMODE GRADIENT: DRAG ON THE GRID (THE MARKED BLOCK, ELSE ALL OF IT) - A CLICK LAYS IT ACROSS - SHIFT / CTRL+SHIFT SNAP THE ANGLE - ESC ENDS"
+    STATUS_flash "TEXTMODE GRADIENT: DRAG ON THE GRID (THE MARKED BLOCK OR THE SELECTION, ELSE ALL OF IT) - A CLICK LAYS IT ACROSS - SHIFT / CTRL+SHIFT SNAP THE ANGLE - ESC ENDS"
     SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
 END SUB
 
@@ -479,13 +499,55 @@ FUNCTION TGRX_press% (s AS INTEGER, x AS LONG, y AS LONG)
     IF TGRX_setup%(s) = FALSE THEN EXIT FUNCTION
     TM_float_drop
     IF TMSEL.state = TM_SEL_MARKING THEN TM_sel_fix
-    TGRX_MASK = ""
     TGRX_region s
     TEXT_UNDO_push
     TGRX_BEFORE = TM_CELLS(s)
     TGRX.slot = s: TGRX.drag = TRUE: TGRX.moved = FALSE: TGRX.fill = FALSE
     TGRX.x0 = x - TEXT_LAYER_DATA(s).startX: TGRX.y0 = y - TEXT_LAYER_DATA(s).startY
     TGRX.x1 = TGRX.x0: TGRX.y1 = TGRX.y0
+END FUNCTION
+
+''
+' TRUE: a tool whose strokes and shapes take the gradient while GRADIENT is on.
+FUNCTION TGRX_tool%
+    SELECT CASE CURRENT_TOOL%
+        CASE TOOL_BRUSH, TOOL_DOT, TOOL_SPRAY, TOOL_MYPAINT, TOOL_LINE, TOOL_RECT, TOOL_RECT_FILLED, TOOL_ELLIPSE, TOOL_ELLIPSE_FILLED: TGRX_tool% = TRUE
+        CASE TOOL_POLYGON, TOOL_POLYGON_FILLED, TOOL_BEZIER, TOOL_SS_POLYGON TO TOOL_SS_ARROW: TGRX_tool% = TRUE
+    END SELECT
+END FUNCTION
+
+FUNCTION TGRX_paints%
+    TGRX_paints% = (TGRX.armed <> 0 _ANDALSO PAL_FG_IS_TRANSPARENT% = 0 _ANDALSO TGRX_tool% <> 0)
+END FUNCTION
+
+''
+' A stroke or shape on TEXTMODE layer li is done and GRADIENT is on: the cells it covers get the gradient, one
+' gradient across them (TM_hb_commit%; the cells are as before the stroke). LINEAR runs the way the shape was
+' dragged, level or upright; the others start in its middle. FALSE = nothing done: an ordinary stroke.
+FUNCTION TGRX_stroke% (s AS INTEGER, li AS INTEGER, beforeImg AS LONG)
+    DIM dx AS LONG, dy AS LONG, m AS LONG
+    IF TGRX_paints% = 0 THEN EXIT FUNCTION
+    IF TGRX_setup%(s) = FALSE THEN EXIT FUNCTION
+    TGRX_stroke% = TRUE
+    TM_HB_MARK = STRING$(CLNG(TM(s).cols) * TM(s).rows, 0)
+    IF TM_hb_convert%(li, beforeImg, TGRX.c1, TGRX.r1, TGRX.c2, TGRX.r2) THEN
+        TGRX_MASK = TM_HB_MARK
+        TGRX_default_line s
+        IF TGRXS.shape = TGR_LINEAR _ANDALSO CURRENT_TOOL% <> TOOL_POLYGON _ANDALSO CURRENT_TOOL% <> TOOL_POLYGON_FILLED _ANDALSO CURRENT_TOOL% <> TOOL_BEZIER THEN
+            dx = MOUSE.X% - TGRX.px: dy = MOUSE.Y% - TGRX.py
+            IF ABS(dy) > ABS(dx) THEN
+                m = CLNG(TGRX.c1 + TGRX.c2 + 1) * TM(s).cellW \ 2
+                TGRX.x0 = m: TGRX.x1 = m
+                TGRX.y0 = CLNG(_IIF(dy > 0, TGRX.r1, TGRX.r2 + 1)) * TM(s).cellH: TGRX.y1 = CLNG(_IIF(dy > 0, TGRX.r2 + 1, TGRX.r1)) * TM(s).cellH
+            ELSEIF dx < 0 THEN
+                SWAP TGRX.x0, TGRX.x1
+            END IF
+        END IF
+        TGRX_lay s
+        TGRX.laid = TGRX.laid + 1
+        TGRX_MASK = ""
+    END IF
+    TM_HB_MARK = ""
 END FUNCTION
 
 ''
@@ -617,7 +679,7 @@ END FUNCTION
 ' with the pattern at once, one undo step.
 FUNCTION TGRX_fill_press% (li AS INTEGER, x AS LONG, y AS LONG, bgFirst AS INTEGER)
     DIM s AS INTEGER, c0 AS INTEGER, r0 AS INTEGER, rv AS INTEGER
-    IF CFG.FILL_TEXTMODE_STYLE% = 0 THEN EXIT FUNCTION
+    IF CFG.FILL_TEXTMODE_STYLE% = 0 _ANDALSO TGRX.armed = 0 THEN EXIT FUNCTION
     s = TM_hb_slot%(li)
     IF s = 0 THEN EXIT FUNCTION
     TGRX_fill_press% = TRUE

@@ -43,9 +43,8 @@ A code layer of its own kind, as RIP and teletext are (`draw-code-layers.md`): `
    - Check every step with the real thing: `DEV/bbs-test.py` and SyncTERM.
 6. Tools, panel, workspace, selecting and editing items.
 7. Music editor (three voices), mouse zones, compiler.
-8. Input while it plays (Rick 2027-01-02: "how do we send input commands to IGS?"): today `<` (a key, a line, a click on a mouse zone), `?` and
-   the zones of `X 4` are read and skipped. Part: PLAY waits at `<` for a key or a click, a key ends a `t` pause; the answer goes nowhere without a board,
-   except loopback zones (`X 4,9998`). Mockup first. Files with a `<`: IGS-DEMO, FUNCT, FUNCT-215, TYPE3.
+8. Input while it plays: **built 2027-01-02** (`<`, zones of `X 4`, a key ends a `t` pause; loopback zones). The answer goes nowhere without a
+   board. Files with a `<`: IGS-DEMO, FUNCT, FUNCT-215, TYPE3. Test `igs-input.sh`.
 
 ## For part two: the IGS course
 

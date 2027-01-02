@@ -25,7 +25,10 @@ Plan and reasons: `PLANS/RETRO-LAYERS.md`. RIP and teletext layers are code laye
 - Playing is state of the screen only (`IGSL.id`, `.at`, `.playing`): **`IGSL_rest` puts the finished picture back before a
   save, an export or a command on pixels** (`IGSL_needs_rest%` goes by the command's group; `DRW_save_binary`, `EXPD_open`,
   `FILE_QB64_export`, `MODEM_load%` call it too). A new way out of DRAW needs it as well.
-- Panel `GUI/IGS-PROPS` (`IGSP_`), form `ASSETS/UI/igs.html`. Dump `IGSL slot res bytes commands at playing starts track-ms` (at -1 = finished).
+- **Input** (`IGSL.asks`: -1 none, 0 key, 1 line, 2 click): `igs_live` mode stops the script at `<`, `igs_key` / `igs_click` answer it; loopback
+  zones too. While it asks `IGSL_typing%` keeps every key from DRAW: **a handler that reads `_KEYDOWN` itself must check it**
+  (KEYBOARD.BM's hold-E eraser did not). The palette strip follows the moment (dump `IGSC follows color0 color1`). QA `igs-input.sh`.
+- Panel `GUI/IGS-PROPS` (`IGSP_`), form `ASSETS/UI/igs.html`. Dump `IGSL slot res bytes commands at playing starts track-ms asks` (at -1 = finished).
 - Sound: `native/igs_sound.h` renders the whole track from `State::sounds` (`IGSL_snd_play` keeps it until file or speed change);
   the effects' records are `native/igs_effects.h` (Mears' source: credit him). cfg `IGS_SOUND`, volume `ANIM_SOUND_VOLUME`.
 - MODEM PREVIEW: kind 8; its bytes are 1/1000 s there (`MODEM_IG`), always go through `MODEM_end&` / `MODEM_through&`.

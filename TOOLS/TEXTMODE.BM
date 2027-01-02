@@ -819,6 +819,12 @@ FUNCTION TM_rich% (slot AS INTEGER)
     TM_rich% = (TM(slot).kind = TM_KIND_ANSI _ANDALSO TM(slot).palN > TM_PAL_N)
 END FUNCTION
 
+''
+' The layer's color for a pixel a drawing tool laid.
+FUNCTION TM_paint_color% (slot AS INTEGER, rgb AS _UNSIGNED LONG)
+    IF TM_atari%(TM(slot).kind) THEN TM_paint_color% = TM_color%(slot, rgb) ELSE TM_paint_color% = TM_nearest%(slot, rgb)
+END FUNCTION
+
 FUNCTION TM_near% (slot AS INTEGER, rgb AS _UNSIGNED LONG)
     DIM i AS INTEGER, best AS INTEGER, d AS LONG, bestD AS LONG, n AS INTEGER
     n = TM(slot).palN: IF n < 1 _ORELSE n > _IIF(TM_any_color%(slot), TM_PAL_MAX, TM_PAL_N) THEN n = TM_PAL_N
@@ -854,7 +860,10 @@ END FUNCTION
 ' next free place, the first 16 stay), else - or with 256 in use - the nearest.
 FUNCTION TM_color% (slot AS INTEGER, rgb AS _UNSIGNED LONG)
     DIM i AS INTEGER, n AS INTEGER
-    i = TM_near%(slot, rgb): TM_color% = i
+    i = TM_near%(slot, rgb)
+    ' two colors, and one is the screen's: any other color is the letters', or what is drawn could be nothing (Rick 2027-01-02)
+    IF TM(slot).palN = 2 _ANDALSO TM_atari%(TM(slot).kind) _ANDALSO i = 0 THEN IF (TM_PAL(slot, 0) XOR rgb) AND &HFFFFFF~& THEN i = 1
+    TM_color% = i
     IF TM_any_color%(slot) = FALSE THEN EXIT FUNCTION
     IF ((TM_PAL(slot, i) XOR rgb) AND &HFFFFFF~&) = 0 THEN EXIT FUNCTION
     n = TM_color_new%(slot): IF n < 0 THEN EXIT FUNCTION
@@ -1275,7 +1284,9 @@ END SUB
 ''
 ' TM_hb_put's cell, for halves up, dn of slot's grid.
 FUNCTION TM_hb_cell$ (slot AS INTEGER, up AS INTEGER, dn AS INTEGER)
-    IF up < 0 _ANDALSO dn < 0 THEN
+    IF TM(slot).kind = TM_KIND_ATASCII _ANDALSO (up < 1 _ORELSE dn < 1) THEN ' (color 0 = the screen: nothing is clear)
+        TM_hb_cell$ = TM_make_cell$(_IIF(up > 0, TM_HB_G(slot, TM_HB_UP), _IIF(dn > 0, TM_HB_G(slot, TM_HB_DN), 32)), 1, 0, 0)
+    ELSEIF up < 0 _ANDALSO dn < 0 THEN
         TM_hb_cell$ = TM_blank_cell$
     ELSEIF TM(slot).kind = TM_KIND_VT52 THEN ' (a colored space)
         TM_hb_cell$ = TM_make_cell$(32, TM(slot).palN - 1, _IIF(up < 0, dn, up), 0)

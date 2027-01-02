@@ -168,16 +168,18 @@ SUB MARQUEE_update (mouseX AS INTEGER, mouseY AS INTEGER)
     IF NOT MARQUEE.INITIALIZED% THEN MARQUEE_init
     
     IF MARQUEE.DRAGGING% THEN
-        IF SNP_grid% AND GRID.gridWidth% > 0 THEN
+        IF MARQUEE_cells% THEN
             ' Grid-snapped marquee: align start/end to full cell boundaries
-            DIM gw AS INTEGER, gh AS INTEGER
-            gw% = GRID.gridWidth%
-            gh% = GRID.gridHeight%
+            DIM gw AS INTEGER, gh AS INTEGER, gox AS INTEGER, goy AS INTEGER, onChars AS INTEGER
+            onChars = (SNP_char% <> 0 _ANDALSO CHARMAP.charGridW% > 0 _ANDALSO CHARMAP.charGridH% > 0) ' (before the grid, as everywhere)
+            gw% = _IIF(onChars, CHARMAP.charGridW%, GRID.gridWidth%)
+            gh% = _IIF(onChars, CHARMAP.charGridH%, GRID.gridHeight%)
             IF gh% < 1 THEN gh% = gw%
+            gox = _IIF(onChars, 0, GRID.xPos%): goy = _IIF(onChars, 0, GRID.yPos%)
 
             ' Compute half-grid offset for center alignment mode
             DIM halfGX AS INTEGER, halfGY AS INTEGER
-            IF GRID.ALIGN_MODE% = GRID_ALIGN_CENTER THEN
+            IF GRID.ALIGN_MODE% = GRID_ALIGN_CENTER _ANDALSO onChars = 0 THEN
                 halfGX% = gw% \ 2
                 halfGY% = gh% \ 2
             ELSE
@@ -195,10 +197,10 @@ SUB MARQUEE_update (mouseX AS INTEGER, mouseY AS INTEGER)
             DIM gsx AS INTEGER, gsy AS INTEGER
             gsx% = MARQUEE_UNSNAPPED_START_X%: gsy% = MARQUEE_UNSNAPPED_START_Y%
             IF SEL_from_center% THEN gsx% = 2 * gsx% - MOUSE.UNSNAPPED_X%: gsy% = 2 * gsy% - MOUSE.UNSNAPPED_Y%
-            startCellX% = INT((gsx% - GRID.xPos% + halfGX%) / gw%)
-            startCellY% = INT((gsy% - GRID.yPos% + halfGY%) / gh%)
-            endCellX%   = INT((MOUSE.UNSNAPPED_X% - GRID.xPos% + halfGX%) / gw%)
-            endCellY%   = INT((MOUSE.UNSNAPPED_Y% - GRID.yPos% + halfGY%) / gh%)
+            startCellX% = INT((gsx% - gox + halfGX%) / gw%)
+            startCellY% = INT((gsy% - goy + halfGY%) / gh%)
+            endCellX%   = INT((MOUSE.UNSNAPPED_X% - gox + halfGX%) / gw%)
+            endCellY%   = INT((MOUSE.UNSNAPPED_Y% - goy + halfGY%) / gh%)
 
             ' Compute outer edges of the cell range (exclusive end convention)
             DIM minCellX AS INTEGER, maxCellX AS INTEGER
@@ -214,13 +216,14 @@ SUB MARQUEE_update (mouseX AS INTEGER, mouseY AS INTEGER)
                 minCellY% = endCellY%: maxCellY% = startCellY%
             END IF
 
-            ' Set DRAG_START to top-left cell edge, DRAG_END to bottom-right cell
-            ' edge (exclusive). Add the grid offset back so edges land on the
+            ' Set DRAG_START to top-left cell edge, DRAG_END to the last pixel of
+            ' the bottom-right cell (the box is END - START + 1: one more took a pixel of the
+            ' next cell, and a text layer's cell counts as painted then - Rick 2027-01-02). Add the grid offset back so edges land on the
             ' rendered grid lines.
-            MARQUEE.DRAG_START_X% = minCellX% * gw% - halfGX% + GRID.xPos%
-            MARQUEE.DRAG_START_Y% = minCellY% * gh% - halfGY% + GRID.yPos%
-            MARQUEE.DRAG_END_X%   = (maxCellX% + 1) * gw% - halfGX% + GRID.xPos%
-            MARQUEE.DRAG_END_Y%   = (maxCellY% + 1) * gh% - halfGY% + GRID.yPos%
+            MARQUEE.DRAG_START_X% = minCellX% * gw% - halfGX% + gox
+            MARQUEE.DRAG_START_Y% = minCellY% * gh% - halfGY% + goy
+            MARQUEE.DRAG_END_X%   = (maxCellX% + 1) * gw% - halfGX% + gox - 1
+            MARQUEE.DRAG_END_Y%   = (maxCellY% + 1) * gh% - halfGY% + goy - 1
         ELSE
             ' Normal (un-snapped) mode. Ctrl: from center (the press point), the
             ' start corner mirroring the mouse; let go of Ctrl -> corner again
@@ -243,6 +246,12 @@ SUB MARQUEE_update (mouseX AS INTEGER, mouseY AS INTEGER)
     ' Note: Resize is handled manually (no external BBX update needed)
 END SUB
 
+
+''
+' TRUE: the marquee takes whole cells, of the grid or of the character grid.
+FUNCTION MARQUEE_cells%
+    MARQUEE_cells% = ((SNP_grid% <> 0 _ANDALSO GRID.gridWidth% > 0) _ORELSE (SNP_char% <> 0 _ANDALSO CHARMAP.charGridW% > 0 _ANDALSO CHARMAP.charGridH% > 0))
+END FUNCTION
 
 ''
 ' Draw the marquee selection
@@ -523,7 +532,7 @@ SUB MARQUEE_finish_drag ()
     ' In grid-snap mode, use unsnapped movement to detect clicks since
     ' cell-aligned coords may produce a full cell even for a single click
     DIM clickDeltaX AS INTEGER, clickDeltaY AS INTEGER
-    IF SNP_grid% AND GRID.gridWidth% > 0 THEN
+    IF MARQUEE_cells% THEN
         clickDeltaX% = ABS(MOUSE.UNSNAPPED_X% - MARQUEE_UNSNAPPED_START_X%)
         clickDeltaY% = ABS(MOUSE.UNSNAPPED_Y% - MARQUEE_UNSNAPPED_START_Y%)
     ELSE

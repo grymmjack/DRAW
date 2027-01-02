@@ -24,3 +24,7 @@ TM_VTSCR_TIP = "SCREEN OF THE ATARI ST" + CHR$(10) + "LOW: 40 X 25 IN 16 COLORS"
 DIM SHARED TMA_KT AS TM_OBJ, TMA_KC AS STRING, TMA_KF AS STRING, TMA_KS AS INTEGER
 DIM SHARED TMA_KP(0 TO 255) AS _UNSIGNED LONG
 DIM SHARED TMA_SHOW AS INTEGER ' TRUE: ANSMX_frames$ gathers the frames of a VT-52 layer (for a .vt52)
+
+' the palette strip with an Atari layer's colors (TMA_strip): how many were put there (0 = it is somebody else's), and which
+DIM SHARED TMA_STRIP_N AS INTEGER
+DIM SHARED TMA_STRIP_C(0 TO 15) AS _UNSIGNED LONG

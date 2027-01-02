@@ -322,6 +322,8 @@ IGS, **Instant Graphics and Sound**, is what bulletin boards sent to callers wit
 The **IGS** panel (where LAYER PROPERTIES is) plays it:
 
 - **PLAY** shows it as a caller saw it, with its pauses and its sound. At the end the finished picture stays.
+- **It waits for you** where the file waits for its caller, and the panel says for what: **PRESS A KEY**, **TYPE, THEN ENTER**, or a click on one of its zones. While it waits, the keys go to the picture and not to DRAW's shortcuts. A key also ends a long pause. `Esc` stops there, and PLAY goes on from that point. There is no board to read the answer, so the picture is the same whatever you press.
+- The **palette** has the colors of that moment while it plays, and the finished picture's at the end. Once you change the palette yourself, it is left alone.
 - **<** and **>** go one command back or on, the slider anywhere, **ALL** to the finished picture. The list shows what each command does; click one to see the picture after it.
 - **SPEED** is the modem's. It is the one MODEM PREVIEW uses too. Pauses keep their own time.
 - **SCREEN** is the Atari's: LOW has 320 x 200 dots and 16 colors, MEDIUM 640 x 200 and 4, HIGH 640 x 400 in black and white. A file seldom says which, so DRAW guesses from its coordinates. If it looks wrong, try another. The canvas shows the pixels as tall as the ST's monitor did; the **PX** box in the status bar makes them square ([Ch. 11](11-canvas-view.md)).

@@ -15,7 +15,7 @@ Composited back-to-front onto `SCRN.CANVAS&`, then GPU-scaled to window via `_PU
    - Partial composite cache: layers below current layer cached in `COMPOSITE_BELOW_CACHE&`
    - Opacity adjustment: cached per-layer in `opacityCacheImg&` (invalidated by `contentDirty%`)
 3. Reference image (`REFIMG_render`), then the **CRT effect** (`CRT_render`, when `CFG.CRT_ENABLED%`): on the art only, so grids, symmetry, borders, previews and GUI are not darkened by scanlines / mask / vignette. Its window: `DIALOG_CRT_open` (`GUI/CANVAS-WINDOW`, action 951)
-4. Grids (`RENDER_grids`: before the layers when `CFG.GRID_ON_TOP%` is off, here when on)
+4. Grids (`RENDER_grids`: before the layers when `CFG.GRID_ON_TOP%` is off, here when on). Every straight grid is drawn by `GRID_lines` at screen pixels, 1 px thick: never stretch a picture of lines, it gives uneven ones
 5. Symmetry guides, canvas border
 6. Overlays of one tool or layer kind, each behind its own test: image import, crop, transform, fill adjust, vector / shader / 3D / teletext / RIP handles, retouch, warp, slice, guides + rulers. **A new layer kind's handles go in this list**
 7. **Tool previews** (`RENDER_tool_previews`)

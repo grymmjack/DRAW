@@ -24,7 +24,11 @@ CONST TM_HB_AREA_DIV = 2
 DIM SHARED TM_HB_LIVE_LI AS INTEGER
 DIM SHARED TM_HB_LIVE_ID AS LONG
 DIM SHARED TM_HB_LIVE_IMG AS LONG ' (the tool's snapshot: the same stroke)
+DIM SHARED TM_HB_LIVE_N AS INTEGER ' (a polygon's points then)
 DIM SHARED TM_HB_LIVE_BEFORE AS STRING
+DIM SHARED TM_HB_LIVE_CELLS AS STRING ' (the same as plain cells: a stroke that becomes a gradient starts from them)
+' a byte a cell: TM_hb_convert% only marks here what the stroke covers and changes no cell ("" = it converts)
+DIM SHARED TM_HB_MARK AS STRING
 
 ' A stroke is found by the pixels it changed, so paint the colour a cell already
 ' shows changed nothing there: white over a white block, a character brush

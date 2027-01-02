@@ -68,7 +68,6 @@ SUB CHARMAP_init ()
     ' Character grid overlay defaults
     CHARMAP.charGridShow% = FALSE
     CHARMAP.charGridSnap% = FALSE
-    CHARMAP.charGridImg&  = 0
     ' Character grid cell size from config (0 = auto-detect from font)
     CHARMAP.charGridW% = CFG.CHAR_GRID_WIDTH%
     CHARMAP.charGridH% = CFG.CHAR_GRID_HEIGHT%
@@ -2355,66 +2354,15 @@ FUNCTION CHAR_GRID_opacity_now% ()
 END FUNCTION
 
 ''
-' Draw the on-canvas character grid overlay into its image handle.
-' Similar to GRID_draw but uses character cell dimensions.
-'
-SUB CHARMAP_char_grid_draw ()
-    IF CHARMAP.charGridW% < 1 OR CHARMAP.charGridH% < 1 THEN
-        CHARMAP_char_grid_update_size
-    END IF
-
-    ' Free previous image if exists
-    IF CHARMAP.charGridImg& < -1 THEN SAFE_FREEIMAGE CHARMAP.charGridImg&
-
-    DIM cw AS INTEGER, ch AS INTEGER
-    cw% = SCRN.canvasW&
-    ch% = SCRN.canvasH&
-    IF cw% < 1 OR ch% < 1 THEN EXIT SUB
-
-    CHARMAP.charGridImg& = _NEWIMAGE(cw%, ch%, 32)
-    IF CHARMAP.charGridImg& >= -1 THEN CHARMAP.charGridImg& = 0: EXIT SUB
-
-    DIM oldDest AS LONG
-    oldDest& = _DEST
-    _DEST CHARMAP.charGridImg&
-    CLS , _RGBA32(0, 0, 0, 0)
-
-    ' Resolve color and opacity
-    DIM gridColor   AS _UNSIGNED LONG
-    DIM gridOpacity AS INTEGER
-    IF CFG.CHAR_GRID_COLOR_FG~& <> 0 THEN
-        gridColor~& = CFG.CHAR_GRID_COLOR_FG~& ' (Settings > FONTS & TEXT > GRID COLOR; was never read before 2026-12-20)
-    ELSEIF THEME.CHAR_GRID_COLOR_FG~& <> 0 THEN
-        gridColor~& = THEME.CHAR_GRID_COLOR_FG~&
-    ELSE
-        gridColor~& = _RGB32(100, 180, 255) ' Default: light blue
-    END IF
-    gridOpacity% = CHAR_GRID_opacity_now%
-
-    DIM lineColor AS _UNSIGNED LONG
-    lineColor~& = _RGBA32(_RED32(gridColor~&), _GREEN32(gridColor~&), _BLUE32(gridColor~&), gridOpacity%)
-
-    ' Draw grid lines using _DONTBLEND so crossing intersections are not
-    ' double-blended brighter. Lines are drawn fully opaque first, then
-    ' the opacity is already baked into lineColor via _RGBA32.
-    _DONTBLEND CHARMAP.charGridImg&
-
-    ' Draw vertical lines (starting at 0 = top-left aligned)
-    DIM x AS INTEGER
-    FOR x% = 0 TO cw% - 1 STEP CHARMAP.charGridW%
-        LINE (x%, 0)-(x%, ch% - 1), lineColor~&
-    NEXT x%
-
-    ' Draw horizontal lines (starting at 0 = top-left aligned)
-    DIM y AS INTEGER
-    FOR y% = 0 TO ch% - 1 STEP CHARMAP.charGridH%
-        LINE (0, y%)-(cw% - 1, y%), lineColor~&
-    NEXT y%
-
-    _BLEND CHARMAP.charGridImg&
-    _DEST oldDest&
-END SUB
-
+' The character grid's color with its opacity: Settings > FONTS & TEXT > GRID COLOR, else the theme's.
+' RENDER_grids (OUTPUT/SCREEN) draws it.
+FUNCTION CHAR_GRID_color~& ()
+    DIM c AS _UNSIGNED LONG
+    c = CFG.CHAR_GRID_COLOR_FG~&
+    IF c = 0 THEN c = THEME.CHAR_GRID_COLOR_FG~&
+    IF c = 0 THEN c = _RGB32(100, 180, 255)
+    CHAR_GRID_color~& = _RGBA32(_RED32(c), _GREEN32(c), _BLUE32(c), CHAR_GRID_opacity_now%)
+END FUNCTION
 
 ''
 ' The current layer is a TEXTMODE layer whose cells are not the character
@@ -2436,7 +2384,6 @@ SUB CHARMAP_char_grid_follow
     ow = CHARMAP.charGridW%: oh = CHARMAP.charGridH%
     CHARMAP_char_grid_update_size
     IF CHARMAP.charGridW% = ow _ANDALSO CHARMAP.charGridH% = oh THEN EXIT SUB
-    CHARMAP_char_grid_draw
     SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
 END SUB
 
@@ -2447,7 +2394,6 @@ SUB CHARMAP_char_grid_toggle ()
     CHARMAP.charGridShow% = NOT CHARMAP.charGridShow%
     IF CHARMAP.charGridShow% THEN
         CHARMAP_char_grid_update_size
-        CHARMAP_char_grid_draw
     END IF
     SCENE_DIRTY% = TRUE
     FRAME_IDLE%  = FALSE

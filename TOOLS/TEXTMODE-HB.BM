@@ -63,7 +63,7 @@ FUNCTION TM_hb_convert% (li AS INTEGER, beforeImg AS LONG, cl AS INTEGER, ct AS 
     DIM rowDiff AS STRING, rb AS STRING, ra AS STRING, k AS LONG, anyRow AS INTEGER, hit AS INTEGER
     DIM pb AS _UNSIGNED LONG, pa AS _UNSIGNED LONG, col AS _UNSIGNED LONG, got AS INTEGER, area AS LONG, nChg AS LONG
     DIM idx AS INTEGER, baseImg AS LONG, nH AS INTEGER, aDiv AS INTEGER, setIt AS INTEGER
-    DIM pm AS INTEGER, lockA AS INTEGER
+    DIM pm AS INTEGER, lockA AS INTEGER, hasSel AS INTEGER
 
     cl = 32767: ct = 32767: cr = -1: cb = -1
     s = TM_hb_slot%(li)
@@ -85,7 +85,7 @@ FUNCTION TM_hb_convert% (li AS INTEGER, beforeImg AS LONG, cl AS INTEGER, ct AS 
     ' cells, COLOR and the half-blocks at halves
     pm = TM_paint_mode%(li): lockA = (LAYERS(li).opacityLock% <> 0)
     IF pm = 4 _ANDALSO TM(s).kind = TM_KIND_PETSCII _ANDALSO TM_bg_mode%(s) <> TM_BG_FREE THEN STATUS_flash "PETSCII BG " + TM_bgmode_label$(TM_bg_mode%(s)) + ": THE BG IS THE SCREEN COLOR"
-    nH = 2: aDiv = TM_HB_AREA_DIV
+    nH = 2: aDiv = TM_HB_AREA_DIV: hasSel = SELECTION_has_active%
     IF TM_CHAR_BRUSH >= 0 _ORELSE pm <> 2 THEN nH = 1: hh(0) = chh: aDiv = TM_CB_AREA_DIV
 
     ' Compared against the snapshot with the cells as they are now drawn over it
@@ -101,7 +101,7 @@ FUNCTION TM_hb_convert% (li AS INTEGER, beforeImg AS LONG, cl AS INTEGER, ct AS 
     baseImg = _COPYIMAGE(beforeImg, 32)
     IF baseImg >= -1 THEN GOTO tmHbDone
     IF CURRENT_TOOL% <> TOOL_MYPAINT THEN TM_render s, baseImg, LAYERS(li).apronW%, LAYERS(li).apronH%
-    IF pm = 2 _ANDALSO TMU_paints%(s) THEN TM_hb_convert% = TMU_stroke%(s, baseImg, after, ox, oy, lockA, cl, ct, cr, cb): GOTO tmHbDone ' (parts of cells: TOOLS/TEXTMODE-UNI)
+    IF pm = 2 _ANDALSO LEN(TM_HB_MARK) = 0 _ANDALSO TMU_paints%(s) THEN TM_hb_convert% = TMU_stroke%(s, baseImg, after, ox, oy, lockA, cl, ct, cr, cb): GOTO tmHbDone ' (parts of cells: TOOLS/TEXTMODE-UNI)
 
     ' which pixel rows changed at all (most of a stroke's rows do not)
     mb = _MEMIMAGE(baseImg): ma = _MEMIMAGE(after)
@@ -161,9 +161,16 @@ FUNCTION TM_hb_convert% (li AS INTEGER, beforeImg AS LONG, cl AS INTEGER, ct AS 
                                 NEXT y
                                 got = (nChg * aDiv >= area)
                             END IF
+                            ' (a selection that only touches the half: the stroke is not in it)
+                            IF got _ANDALSO hasSel THEN got = SELECTION_touches%(x0 - LAYERS(li).apronW% + cw \ 2, y0 - LAYERS(li).apronH% + hh(h) \ 2)
                             IF got THEN
-                                IF _ALPHA32(col) < 128 THEN idx = TM_HB_CLEAR ELSE idx = TM_nearest%(s, col)
-                                setIt = TM_paint_put%(s, c, r, h, nH, idx, pm, lockA)
+                                IF _ALPHA32(col) < 128 THEN idx = TM_HB_CLEAR ELSE idx = TM_paint_color%(s, col)
+                                IF LEN(TM_HB_MARK) THEN
+                                    setIt = (lockA = 0 _ORELSE (ASC(TM_cell$(s, c, r), 4) AND TM_F_EMPTY) = 0)
+                                    IF setIt THEN ASC(TM_HB_MARK, CLNG(r) * TM(s).cols + c + 1) = 1
+                                ELSE
+                                    setIt = TM_paint_put%(s, c, r, h, nH, idx, pm, lockA)
+                                END IF
                                 IF setIt THEN
                                     cl = _MIN(cl, c): cr = _MAX(cr, c): ct = _MIN(ct, r): cb = _MAX(cb, r)
                                 END IF
@@ -191,9 +198,16 @@ FUNCTION TM_hb_commit% (li AS INTEGER, beforeImg AS LONG, label AS STRING)
     s = TM_hb_slot%(li)
     IF s = 0 THEN TM_hb_commit% = TTXL_commit%(li, beforeImg, label): EXIT FUNCTION ' (a teletext layer: sixels - TOOLS/TELETEXT-LAYER)
     TM_hb_commit% = TRUE
-    IF TM_HB_LIVE_LI = li _ANDALSO TM_HB_LIVE_ID = LAYERS(li).historyId& _ANDALSO TM_HB_LIVE_IMG = beforeImg THEN before = TM_HB_LIVE_BEFORE ELSE before = TM_content$(s)
-    TM_HB_LIVE_LI = 0: TM_HB_LIVE_BEFORE = ""
-    IF TM_hb_convert%(li, beforeImg, cl, ct, cr, cb) THEN TM_changed s, cl, ct, cr, cb, FALSE
+    IF TM_HB_LIVE_LI = li _ANDALSO TM_HB_LIVE_ID = LAYERS(li).historyId& _ANDALSO TM_HB_LIVE_IMG = beforeImg THEN
+        before = TM_HB_LIVE_BEFORE
+        IF TGRX_paints% _ANDALSO LEN(TM_HB_LIVE_CELLS) = LEN(TM_CELLS(s)) THEN TM_CELLS(s) = TM_HB_LIVE_CELLS: TM_changed s, 0, 0, 0, 0, TRUE
+    ELSE
+        before = TM_content$(s)
+    END IF
+    TM_HB_LIVE_LI = 0: TM_HB_LIVE_BEFORE = "": TM_HB_LIVE_CELLS = ""
+    IF TGRX_stroke%(s, li, beforeImg) = 0 THEN ' (GRADIENT ON: its cells get the gradient - TOOLS/TM-GRAD-RUN)
+        IF TM_hb_convert%(li, beforeImg, cl, ct, cr, cb) THEN TM_changed s, cl, ct, cr, cb, FALSE
+    END IF
     afterSt = TM_content$(s)
     IF LEN(before) _ANDALSO afterSt <> before _ANDALSO HISTORY_IN_PROGRESS% = 0 THEN
         HISTORY_record_textmode LAYERS(li).historyId&, li, before, afterSt, label
@@ -216,14 +230,23 @@ SUB TM_hb_live (li AS INTEGER, beforeImg AS LONG)
     IF s = 0 THEN IF TTXL_is%(li) THEN TTXL_live li, beforeImg: EXIT SUB
     IF s = 0 _ORELSE beforeImg >= -1 THEN EXIT SUB
     IF TM_HB_LIVE_LI <> li _ORELSE TM_HB_LIVE_ID <> LAYERS(li).historyId& _ORELSE TM_HB_LIVE_IMG <> beforeImg THEN
-        TM_HB_LIVE_LI = li: TM_HB_LIVE_ID = LAYERS(li).historyId&: TM_HB_LIVE_IMG = beforeImg: TM_HB_LIVE_BEFORE = TM_content$(s)
+        TM_HB_LIVE_LI = li: TM_HB_LIVE_ID = LAYERS(li).historyId&: TM_HB_LIVE_IMG = beforeImg: TM_HB_LIVE_BEFORE = TM_content$(s): TM_HB_LIVE_CELLS = TM_CELLS(s)
     END IF
-    IF TM_hb_convert%(li, beforeImg, cl, ct, cr, cb) THEN
-        TM_changed s, cl, ct, cr, cb, FALSE
+    IF TM_hb_convert%(li, beforeImg, cl, ct, cr, cb) THEN TM_changed s, cl, ct, cr, cb, FALSE: cr = 32767
+    IF cr = 32767 _ORELSE CURRENT_TOOL% <> TOOL_MYPAINT THEN ' (what filled no cell is gone at once: no pixel of the stroke stays to be seen)
         TEXT_LAYER_DATA(s).dirty = TRUE
         LAYERS(li).contentDirty% = TRUE
         SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
     END IF
+END SUB
+
+''
+' A stroke that shows live is given up (Esc on a polygon, on its fill): the cells as they were before it.
+SUB TM_hb_live_back (li AS INTEGER, beforeImg AS LONG)
+    DIM st AS STRING
+    IF TM_HB_LIVE_LI <> li _ORELSE beforeImg >= -1 _ORELSE TM_HB_LIVE_IMG <> beforeImg _ORELSE LEN(TM_HB_LIVE_BEFORE) = 0 THEN EXIT SUB
+    st = TM_HB_LIVE_BEFORE: TM_HB_LIVE_LI = 0: TM_HB_LIVE_BEFORE = ""
+    IF TM_hb_slot%(li) > 0 _ANDALSO TM_HB_LIVE_ID = LAYERS(li).historyId& THEN TM_history_apply TM_HB_LIVE_ID, st
 END SUB
 
 ''
@@ -276,9 +299,16 @@ END SUB
 ' and lines draw their preview apart from the layer; they turn on release.
 SUB TM_hb_live_tick ()
     DIM b AS LONG, li AS INTEGER
-    IF MOUSE.B1% _ANDALSO MOUSE.OLD_B1% = 0 THEN TM_HB_LIVE_LI = 0: TM_HB_LIVE_BEFORE = "" ' (a new stroke)
+    IF (MOUSE.B1% _ANDALSO MOUSE.OLD_B1% = 0) _ORELSE (MOUSE.B2% _ANDALSO MOUSE.OLD_B2% = 0) THEN TGRX.px = MOUSE.X%: TGRX.py = MOUSE.Y%
+    ' (a new stroke; a polygon is one from its first click to FINISH, its fill being adjusted too)
+    IF MOUSE.B1% _ANDALSO MOUSE.OLD_B1% = 0 _ANDALSO FILL_ADJ.ACTIVE% = 0 _ANDALSO POLY_LINE.POINT_COUNT < 2 THEN TM_HB_LIVE_LI = 0: TM_HB_LIVE_BEFORE = ""
     li = CURRENT_LAYER%
     SELECT CASE CURRENT_TOOL%
+        CASE TOOL_POLYGON, TOOL_POLYGON_FILLED ' (a side is placed click by click: Rick 2027-01-02, "it's drawing pixels")
+            IF POLY_LINE.HAS_LAST = 0 _ORELSE TM_hb_slot%(li) = 0 THEN EXIT SUB
+            b = POLY_LINE.HISTORY_BEFORE_IMG
+            IF TM_HB_LIVE_IMG = b _ANDALSO TM_HB_LIVE_N = POLY_LINE.POINT_COUNT THEN EXIT SUB ' (only a new side is work)
+            TM_HB_LIVE_N = POLY_LINE.POINT_COUNT
         CASE TOOL_BRUSH, TOOL_ERASER
             b = BRUSH_HISTORY_BEFORE_IMG: li = BRUSH_HISTORY_LAYER%
         CASE TOOL_DOT
@@ -345,6 +375,7 @@ FUNCTION TM_hb_dump$
     d = "TMHG" + DOCK_n$(s) + DOCK_n$(TM(s).cols) + DOCK_n$(TM(s).rows) + DOCK_n$(TM(s).cellW) + DOCK_n$(TM(s).cellH)
     d = d + DOCK_n$(TEXT_LAYER_DATA(s).startX) + DOCK_n$(TEXT_LAYER_DATA(s).startY)
     d = d + DOCK_n$(TM_HB_G(s, TM_HB_UP)) + DOCK_n$(TM_HB_G(s, TM_HB_DN)) + DOCK_n$(TM_HB_G(s, TM_HB_FULL)) + lf
+    d = d + "TMAS" + DOCK_n$(PAL_COLOR_COUNT%) + DOCK_n$(-TMA_strip_mine%) + " " + HEX$(PAL(0).value AND &HFFFFFF~&) + " " + HEX$(PAL(1).value AND &HFFFFFF~&) + lf ' (the strip: TMA_strip)
     ' (a big sheet took 0.4 s to write out: only when its cells changed)
     STATIC keptHead AS STRING, keptCells AS STRING, kept AS STRING
     IF d = keptHead _ANDALSO TM_CELLS(s) = keptCells THEN TM_hb_dump$ = kept: EXIT FUNCTION
@@ -502,7 +533,7 @@ SUB TM_hb_quantize (img AS LONG, li AS INTEGER, rawCol AS INTEGER)
                             NEXT y
                             got = (nPx * aDiv >= area)
                         END IF
-                        IF got _ANDALSO rawCol = 0 THEN hIdx(h) = TM_ink%(s, TM_nearest%(s, col)): col = TM_PAL(s, hIdx(h)) OR &HFF000000~&
+                        IF got _ANDALSO rawCol = 0 THEN hIdx(h) = TM_ink%(s, TM_paint_color%(s, col)): col = TM_PAL(s, hIdx(h)) OR &HFF000000~&
                         hGot(h) = got _ANDALSO _ALPHA32(col) > 0: hCol(h) = col
                     NEXT h
                     ' drawn as the cell will draw: one colour = the whole cell; else the
@@ -518,6 +549,8 @@ SUB TM_hb_quantize (img AS LONG, li AS INTEGER, rawCol AS INTEGER)
                         IF hGot(0) THEN
                             IF rawCol THEN LINE (x0, cy0)-(x0 + cw - 1, cy0 + chh - 1), hCol(0), BF ELSE TM_cb_glyph s, x0, cy0, hCol(0)
                         END IF
+                    ELSEIF TM(s).kind = TM_KIND_VT52 THEN ' (no half blocks: a half is the cell, as TM_hb_put has it)
+                        IF hGot(0) _ORELSE hGot(1) THEN LINE (x0, cy0)-(x0 + cw - 1, cy0 + chh - 1), _IIF(hGot(0), hCol(0), hCol(1)), BF
                     ELSEIF hGot(0) _ANDALSO hGot(1) _ANDALSO hCol(0) = hCol(1) THEN
                         LINE (x0, cy0)-(x0 + cw - 1, cy0 + chh - 1), hCol(0), BF
                     ELSEIF hGot(0) _ANDALSO hGot(1) THEN
@@ -926,6 +959,7 @@ FUNCTION TM_fill% (li AS INTEGER, x AS INTEGER, y AS INTEGER, col AS _UNSIGNED L
         IF TMU_fill%(s, x - TEXT_LAYER_DATA(s).startX, y - TEXT_LAYER_DATA(s).startY, idx, hasSel) THEN EXIT FUNCTION
     END IF
     cellMode = (TM_CHAR_BRUSH >= 0) _ORELSE (putMode = 0) _ORELSE TM_fill_is_hb%(s, c0, r0, ink()) = FALSE
+    IF TM(s).kind = TM_KIND_VT52 THEN cellMode = TRUE ' (no half blocks: a half painted is the whole cell, and the other half would stop the flood)
     before = TM_content$(s)
     IF cellMode THEN
         nU = CLNG(cols) * rows

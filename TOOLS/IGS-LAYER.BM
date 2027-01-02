@@ -153,7 +153,51 @@ SUB IGSL_put (slot AS INTEGER)
     CLAY_put_image slot, CLAY_of%(slot), img, 0
     CANVAS_DIRTY% = dirty
     _FREEIMAGE img
+    IF IGSL.id THEN IF IGSL.id = LAYERS(slot).historyId& THEN IGSL_strip_follow
     SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' Is the palette the one of slot's finished picture? Then it follows the picture from here on. (It runs the model.)
+SUB IGSL_strip_take (slot AS INTEGER)
+    DIM n AS INTEGER, i AS INTEGER, a AS INTEGER, b AS INTEGER
+    IGSL.strip = 0: n = VAL(VEC_word$("16 4 2", IGSL_res%(slot)))
+    IF PAL_COLOR_COUNT% <> n THEN EXIT SUB
+    IGSL.ran = 0: igs_play_begin IGSL_res%(slot), 0: igs_still
+    a = n: b = _IIF(n = 2, -n, 0)
+    FOR i = 0 TO n - 1
+        IF ((PAL(i).value XOR igs_color~&(i)) AND &HFFFFFF~&) THEN a = 0
+        IF ((PAL(i).value XOR igs_color~&(n - 1 - i)) AND &HFFFFFF~&) THEN b = 0
+    NEXT i
+    IGSL.strip = _IIF(a, a, b) ' (1BIT has black first)
+    FOR i = 0 TO n - 1: IGSL_PAL_END(i) = PAL(i).value: IGSL_PAL_NOW(i) = PAL(i).value: NEXT i
+END SUB
+
+SUB IGSL_strip_follow ' the colors the model's screen has now
+    DIM i AS INTEGER, n AS INTEGER, c(0 TO 15) AS _UNSIGNED LONG
+    n = ABS(IGSL.strip)
+    FOR i = 0 TO n - 1: c(i) = igs_color~&(_IIF(IGSL.strip < 0, n - 1 - i, i)) OR &HFF000000~&: NEXT i
+    IGSL_strip_set c()
+END SUB
+
+SUB IGSL_strip_back ' the finished picture's again
+    IGSL_strip_set IGSL_PAL_END()
+    IGSL.strip = 0
+END SUB
+
+''
+' The palette to c(). One that somebody changed meanwhile is theirs: it stays from then on. The drawing colors stay too.
+SUB IGSL_strip_set (c() AS _UNSIGNED LONG)
+    DIM i AS INTEGER, n AS INTEGER, new AS INTEGER
+    n = ABS(IGSL.strip): IF n = 0 THEN EXIT SUB
+    IF PAL_COLOR_COUNT% <> n THEN IGSL.strip = 0: EXIT SUB
+    FOR i = 0 TO n - 1
+        IF PAL(i).value <> IGSL_PAL_NOW(i) THEN IGSL.strip = 0: EXIT SUB
+        IF c(i) <> IGSL_PAL_NOW(i) THEN new = -1
+    NEXT i
+    IF new = 0 THEN EXIT SUB
+    FOR i = 0 TO n - 1: PAL(i).value = c(i): IGSL_PAL_NOW(i) = c(i): NEXT i
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
 END SUB
 
 SUB IGSL_render (slot AS INTEGER)
@@ -161,7 +205,7 @@ SUB IGSL_render (slot AS INTEGER)
     k = CLAY_of%(slot): IF k = 0 THEN EXIT SUB
     CLAY(k).queued = 0: CLAY(k).force = 0
     IF IGSL_use%(slot) = 0 THEN EXIT SUB
-    IF IGSL.id = LAYERS(slot).historyId& THEN IGSL.id = 0: IGSL.at = IGSL_DONE: IGSL.playing = 0
+    IF IGSL.id = LAYERS(slot).historyId& THEN IGSL_strip_back: IGSL.id = 0: IGSL.at = IGSL_DONE: IGSL.playing = 0: IGSL.asks = -1
     IGSL.ran = 0: igs_play_begin IGSL_res%(slot), 0: igs_still
     IGSL_put slot
     CLAY(k).state = CLAY_ST_OK: CLAY(k).ctime = CLAY_unix_now~&: CLAY_ERR(k) = ""
@@ -389,7 +433,8 @@ SUB IGSL_rest
     DIM s AS INTEGER
     IF IGSL.id = 0 THEN EXIT SUB
     IF IGSL.playing THEN IGSL_snd_stop
-    s = IGSL_slot%: IGSL.id = 0: IGSL.playing = 0: IGSL.at = IGSL_DONE
+    IGSL_strip_back
+    s = IGSL_slot%: IGSL.id = 0: IGSL.playing = 0: IGSL.at = IGSL_DONE: IGSL.asks = -1
     IF s THEN IGSL_render s
 END SUB
 
@@ -402,6 +447,7 @@ FUNCTION IGSL_needs_rest% (act AS INTEGER)
         IF CMD_LIST(i).action_id = act THEN
             SELECT CASE CMD_LIST(i).category
                 CASE CMD_CAT_FILE, CMD_CAT_EDIT, CMD_CAT_LAYER, CMD_CAT_CANVAS, CMD_CAT_SELECT, CMD_CAT_IMAGE: IGSL_needs_rest% = -1
+                CASE CMD_CAT_COLOR: IGSL_needs_rest% = (IGSL.strip <> 0) ' (the palette is the one of a moment)
             END SELECT
             EXIT FUNCTION
         END IF
@@ -414,7 +460,7 @@ FUNCTION IGSL_take% (slot AS INTEGER)
     IF IGSL.id THEN IF IGSL_slot% <> slot THEN IGSL_rest
     IF IGSL_use%(slot) = 0 THEN EXIT FUNCTION
     IF IGSL.n = 0 THEN EXIT FUNCTION
-    IF IGSL.id = 0 THEN IGSL.at = IGSL_DONE
+    IF IGSL.id = 0 THEN IGSL.at = IGSL_DONE: IGSL_strip_take slot
     IGSL.id = LAYERS(slot).historyId&: IGSL_take% = -1
 END FUNCTION
 
@@ -423,7 +469,7 @@ END FUNCTION
 SUB IGSL_goto (slot AS INTEGER, n AS LONG)
     DIM r AS LONG
     IF IGSL_take%(slot) = 0 THEN EXIT SUB
-    IGSL_snd_stop: IGSL.playing = 0
+    IGSL_snd_stop: IGSL.playing = 0: IGSL.asks = -1
     IF n > IGSL.n _ORELSE n < 0 THEN IGSL_rest: GUI_NEEDS_REDRAW% = TRUE: EXIT SUB
     igs_play_begin IGSL_res%(slot), IGSL_baud&
     IF n > 0 THEN r = igs_play_items&(IGSL_IX(n) + 1)
@@ -434,7 +480,7 @@ END SUB
 ''
 ' Plays slot, from where it is; the finished picture: from the start. Again: a pause.
 SUB IGSL_play (slot AS INTEGER)
-    IF IGSL.playing _ANDALSO IGSL_slot% = slot THEN IGSL_snd_stop: IGSL.playing = 0: GUI_NEEDS_REDRAW% = TRUE: EXIT SUB
+    IF IGSL.playing _ANDALSO IGSL_slot% = slot THEN IGSL_snd_stop: IGSL.playing = 0: IGSL.asks = -1: GUI_NEEDS_REDRAW% = TRUE: EXIT SUB
     IF IGSL_take%(slot) = 0 THEN EXIT SUB
     IF IGSL.at = IGSL_DONE THEN IGSL_goto slot, 0
     IGSL_snd_play IGSL_res%(slot), IGSL_baud&, IGSL.clk
@@ -444,13 +490,18 @@ END SUB
 SUB IGSL_tick
     DIM s AS INTEGER, r AS LONG, t AS DOUBLE
     IF IGSL.id = 0 THEN EXIT SUB
-    s = IGSL_slot%: IF s = 0 THEN IGSL.id = 0: IGSL.playing = 0: IGSL.at = IGSL_DONE: EXIT SUB
+    s = IGSL_slot%: IF s = 0 THEN IGSL_strip_back: IGSL.id = 0: IGSL.playing = 0: IGSL.at = IGSL_DONE: IGSL.asks = -1: EXIT SUB
     IF IGSL.playing = 0 THEN EXIT SUB
     t = TIMER(.001): IF t < IGSL.was THEN IGSL.was = IGSL.was - 86400
-    IGSL.clk = IGSL.clk + _MIN(.5, t - IGSL.was): IGSL.was = t ' (a window was open: it waited)
+    IF IGSL.asks < 0 THEN IGSL.clk = IGSL.clk + _MIN(.5, t - IGSL.was) ' (a window was open: it waited)
+    IGSL.was = t
     IF IGSL_use%(s) = 0 THEN EXIT SUB
-    IF IGSL.ran = 0 THEN igs_play_begin IGSL_res%(s), IGSL_baud&: IGSL.ran = -1 ' (the model was used for something else)
-    r = igs_play_to&(IGSL.clk)
+    IF IGSL.ran = 0 THEN ' (the model was used for something else. By its commands: what was answered is not asked again)
+        igs_play_begin IGSL_res%(s), IGSL_baud&: IGSL.ran = -1: IGSL.asks = -1
+        IF IGSL.at > 0 THEN r = igs_play_items&(IGSL_IX(IGSL.at) + 1)
+    END IF
+    IF IGSL.asks >= 0 THEN EXIT SUB
+    igs_live: r = igs_play_to&(IGSL.clk)
     IF r AND 2 THEN IGSL.playing = 0: IGSL_rest: EXIT SUB ' (its end: the finished picture; a sound rings out)
     IF r THEN
         DO WHILE IGSL.at < IGSL.n
@@ -459,7 +510,68 @@ SUB IGSL_tick
         LOOP
         IGSL_put s
     END IF
+    IF r AND 4 THEN
+        IGSL.asks = igs_asks&: IGSL.clk = igs_clock#: IGSL_snd_stop: GUI_NEEDS_REDRAW% = TRUE
+        STATUS_flash "THE FILE WAITS: " + IGSL_asks_for$
+    END IF
     FRAME_IDLE% = FALSE
+END SUB
+
+FUNCTION IGSL_asks_for$
+    SELECT CASE IGSL.asks
+        CASE IS < 0
+        CASE 0: IGSL_asks_for$ = "PRESS A KEY"
+        CASE 1: IGSL_asks_for$ = "TYPE, THEN ENTER"
+        CASE ELSE: IGSL_asks_for$ = "CLICK IN THE PICTURE"
+    END SELECT
+END FUNCTION
+
+SUB IGSL_answered ' it goes on from there, its sound too
+    DIM s AS INTEGER
+    s = IGSL_slot%: IF s = 0 THEN EXIT SUB
+    IGSL.asks = -1: IGSL.was = TIMER(.001): IGSL_put s
+    IGSL_snd_play IGSL_res%(s), IGSL_baud&, IGSL.clk
+    GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+''
+' While a file plays, what is typed (without Ctrl or Alt) is its caller's, not DRAW's shortcuts.
+FUNCTION IGSL_typing%
+    IF IGSL.held THEN IF _KEYDOWN(IGSL.held) THEN IGSL_typing% = -1: EXIT FUNCTION ELSE IGSL.held = 0
+    IF IGSL.playing = 0 THEN EXIT FUNCTION
+    IF MODIFIERS.ctrl% _ORELSE MODIFIERS.alt% _ORELSE MODIFIERS.cmd% _ORELSE CMD_PALETTE.visible THEN EXIT FUNCTION
+    IGSL_typing% = (POPUP_any_open% = 0)
+END FUNCTION
+
+''
+' A key from the main loop (a _KEYHIT value), TRUE = it was the playing file's: its answer, the end of a pause.
+' Esc: PLAY stops there.
+FUNCTION IGSL_key% (k AS LONG)
+    DIM p AS DOUBLE
+    IF k < 8 _ORELSE k > 255 _ORELSE (k < 32 _ANDALSO k <> 8 _ANDALSO k <> 13 _ANDALSO k <> 27) THEN EXIT FUNCTION
+    IF IGSL_typing% = 0 THEN EXIT FUNCTION
+    IGSL_key% = -1
+    DO WHILE LEN(INKEY$): LOOP ' (the same press waits there too)
+    IF IGSL.playing = 0 THEN EXIT FUNCTION ' (a repeat of the one that ended it)
+    IGSL.held = k
+    IF k = 27 THEN IGSL_play IGSL_slot%: EXIT FUNCTION
+    IF IGSL.ran = 0 THEN EXIT FUNCTION
+    IF IGSL.asks >= 0 THEN
+        IF igs_key&(k) THEN IGSL_answered ELSE IF IGSL.asks = 1 THEN IGSL_put IGSL_slot%
+    ELSE
+        p = igs_pause#(IGSL.clk): IF p > IGSL.clk THEN IGSL.clk = p: IGSL_answered
+    END IF
+END FUNCTION
+
+FUNCTION IGSL_wants% ' it waits for a click
+    IF IGSL.press THEN IF MOUSE.B1% = 0 _ANDALSO MOUSE.OLD_B1% = 0 THEN IGSL.press = 0
+    IGSL_wants% = (IGSL.press <> 0 _ORELSE (IGSL.playing <> 0 _ANDALSO IGSL.asks > 1))
+END FUNCTION
+
+SUB IGSL_mouse
+    IF MOUSE.B1% = 0 _ORELSE MOUSE.OLD_B1% <> 0 _ORELSE IGSL.ran = 0 _ORELSE IGSL.asks < 2 THEN EXIT SUB
+    IGSL.press = -1
+    IF igs_click&(MOUSE.UNSNAPPED_X%, MOUSE.UNSNAPPED_Y%) THEN IGSL_answered ELSE STATUS_flash "NOTHING TO CLICK THERE. ENTER GOES ON WITHOUT A CLICK"
 END SUB
 
 ''
@@ -558,7 +670,8 @@ FUNCTION IGSL_dump$
     s = CURRENT_LAYER%: IF IGSL_is%(s) = 0 THEN EXIT FUNCTION
     IF IGSL_use%(s) = 0 THEN EXIT FUNCTION
     mine = (IGSL.id = LAYERS(s).historyId&)
-    IGSL_dump$ = "IGSL" + STR$(s) + STR$(IGSL_res%(s)) + STR$(LEN(IGSL_src$(s))) + STR$(IGSL.n) + " " + _TOSTR$(_IIF(mine, IGSL.at, IGSL_DONE)) + STR$(ABS(mine _ANDALSO IGSL.playing <> 0)) + STR$(IGSL.starts) + " " + _TOSTR$(INT(IGSL.sndLen * 1000)) + CHR$(10)
+    IGSL_dump$ = "IGSL" + STR$(s) + STR$(IGSL_res%(s)) + STR$(LEN(IGSL_src$(s))) + STR$(IGSL.n) + " " + _TOSTR$(_IIF(mine, IGSL.at, IGSL_DONE)) + STR$(ABS(mine _ANDALSO IGSL.playing <> 0)) + STR$(IGSL.starts) + " " + _TOSTR$(INT(IGSL.sndLen * 1000)) + " " + _TOSTR$(_IIF(mine, IGSL.asks, -1)) + CHR$(10) _
+        + "IGSC" + DOCK_n$(IGSL.strip) + " " + RIGHT$("0000000" + HEX$(PAL(0).value), 6) + " " + RIGHT$("0000000" + HEX$(PAL(1).value), 6) + CHR$(10) ' IGSC follows color0 color1 (the palette)
 END FUNCTION
 
 ''

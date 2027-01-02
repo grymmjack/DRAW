@@ -68,7 +68,7 @@ END TYPE
 DIM SHARED TGRXS AS TGRX_SET
 
 TYPE TGRX_OBJ
-    armed  AS INTEGER ' the next drag on the grid lays a gradient
+    armed  AS INTEGER ' GRADIENT ON: the Text tool's drag lays one, what the drawing tools lay gets one
     drag   AS INTEGER ' a drag going on
     moved  AS INTEGER ' it left the press point
     slot   AS INTEGER ' the layer it lays on (text slot)
@@ -87,6 +87,8 @@ TYPE TGRX_OBJ
     fill   AS INTEGER ' the drag is the Fill tool's (GRADIENT style): over TGRX_MASK, one main undo step
     steps  AS INTEGER ' the step table's size last laid (QA)
     laid   AS LONG    ' gradients laid (QA)
+    px     AS LONG    ' where the button went down on the canvas (a shape's direction: TGRX_stroke%)
+    py     AS LONG
     seenRd AS STRING  ' CFG.TEXTMODE_GRADIENT as TGRXS last read it
 END TYPE
 DIM SHARED TGRX AS TGRX_OBJ

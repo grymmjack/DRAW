@@ -62,6 +62,8 @@ CONST TXPK_NUM = 14   ' a number box (code = the value's name: TXP_num_*)
 CONST TXPK_PIC = 15   ' a button that is a picture (lbl: which)
 CONST TXPK_SQUARE = 16 ' a square of the USER dither's pattern (arg: its place)
 CONST TXPK_PAINTS = 17 ' the character the tools paint
+CONST TXP_SHADE_NUM = 48 ' (the width of the number box beside blocks of color)
+CONST TXPK_SHADE = 18  ' ATASCII: a hue or a brightness as its color (arg: TMA_num%'s k * 100 + the value)
 
 ' what a click does besides an action
 CONST TXPO_NONE = 0
@@ -92,6 +94,7 @@ CONST TXPO_EDGE = 24  ' arg: the dither's reach in cells, 0 = everywhere
 CONST TXPO_SQUARE = 25 ' arg: the square
 CONST TXPO_STDPAL = 27 ' the colors the layer's kind starts with
 CONST TXPO_BIGTWO = 28 ' arg: big letters in one color (0) or two (1)
+CONST TXPO_SHADE = 29 ' arg: as TXPK_SHADE's
 CONST TXPO_ADDMAT = 26 ' + MATRIX: the marked block, without one a copy to change
 
 ' the lists

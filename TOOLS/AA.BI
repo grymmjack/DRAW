@@ -19,6 +19,9 @@ $INCLUDEONCE
 
 CONST AA_ACT_PALETTE = 2146 ' PALETTE ONLY
 
+DIM SHARED AA_DRAW AS INTEGER      ' TRUE: what is drawn now gets soft edges. Ask this one, not CFG.ANTIALIAS: a cell of a TEXTMODE or teletext layer has no half pixels
+AA_DRAW = (CFG.ANTIALIAS% <> 0)
+DIM SHARED AA_CELLS AS INTEGER     ' TRUE: the current layer is made of cells (TEXTMODE, teletext): no soft edges at all, no AA and no SOFT offered
 DIM SHARED AA_PAL AS INTEGER       ' TRUE: anti-aliasing is on and keeps to the palette
 DIM SHARED AA_PALQ AS INTEGER      ' TRUE: PALETTE ONLY is on, the AA button or not: what has an ANTI-ALIAS of its own asks this one
 DIM SHARED AA_MENU_NEXT AS INTEGER ' set before DOCK_menu_open: the AA button's menu

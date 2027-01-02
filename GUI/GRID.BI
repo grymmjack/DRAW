@@ -35,19 +35,9 @@ TYPE DRAW_GRID
     ALIGN_MODE     AS INTEGER        ' Alignment mode : GRID_ALIGN_CORNER or GRID_ALIGN_CENTER
     GRID_MODE      AS INTEGER        ' Geometry mode  : GRID_MODE_SQUARE/DIAGONAL/ISOMETRIC/HEX
     CELL_FILL      AS INTEGER        ' Cell fill mode : fill tool fills grid cells instead of flood fill
-    ' Screen-space cache for axis-aligned square grid at zoom < 1.0 (avoids
-    ' per-frame LINE loop in RENDER_grids; rebuilt only when zoom / dimensions
-    ' / step / offset / color / opacity change).
-    ssCacheImg     AS LONG           ' Screen-space grid cache image handle
-    ssCacheW       AS INTEGER        ' Cache width (= zw at build time)
-    ssCacheH       AS INTEGER        ' Cache height (= zh at build time)
-    ssCacheZoom    AS SINGLE         ' Zoom at last cache build
-    ssCacheColor   AS _UNSIGNED LONG ' Color (with alpha) at last cache build
-    ssCacheStepX   AS INTEGER        ' Grid step X (canvas pixels) at last build
-    ssCacheStepY   AS INTEGER        ' Grid step Y (canvas pixels) at last build
-    ssCacheOffsetX AS INTEGER        ' Grid offset X (canvas pixels) at last build
-    ssCacheOffsetY AS INTEGER        ' Grid offset Y (canvas pixels) at last build
 END TYPE
+' The lines of the grid (1) and the character grid (2) as the screen shows them (GRID_lines)
+DIM SHARED GRID_LINES_IMG(1 TO 2) AS LONG, GRID_LINES_KEY(1 TO 2) AS STRING
 
 ' Pixel grid (checkerboard) for high zoom levels
 TYPE DRAW_PIXEL_GRID

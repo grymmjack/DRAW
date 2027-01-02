@@ -269,7 +269,7 @@ The BBSes of the Atari ST sent VT-52: the ST's own text screen, with colors. Sta
 
 The 8-bit Ataris have their own 128 characters, with lines, triangles, quarter blocks, card suits and a ball, and each one inverse. Start from **File → New → SYSTEMS → ATARI ATASCII**, with `DRAW --textmode atascii`, or pick **ATASCII** as the KIND: 40 × 24 characters in the Atari's letters.
 
-The machine has one screen color, and its letters are a lighter or darker shade of the same hue. **COLORS** on the DRAW tab sets them: **HUE** 0 to 15, **SCREEN** and **LETTERS** 0 to 7 for how bright each is. The color window picks any of the 128 too, and the other color follows its hue.
+The machine has one screen color, and its letters are a lighter or darker shade of the same hue. **COLORS** on the DRAW tab sets them: click a block of color or type its number. **HUE** is 0 (gray) to 15, **SCREEN** and **LETTERS** are how bright each is, 0 to 7. The color window picks any of the 128 too, and the other color follows its hue. They are the whole screen's: this machine has no color for each character, only its inverse. The palette strip shows just these two.
 
 - To draw inverse, take the letters' color as BG and the screen's as FG, or pick one of the lower 128 in the Character Map.
 - The twelve F-key sets have the Atari's own characters while you work on such a layer.
@@ -343,11 +343,13 @@ ANSI artists shade by hand: a space, ░, ▒, ▓ and █ step one colour into 
 
 1. Edit a TEXTMODE layer. Mark a block to work in part of it, or leave everything unmarked for the whole grid.
 2. Tick **GRADIENT ON** (`Alt+G`, or `G` while a block is marked).
-3. Drag on the grid from where the FG colour should be to where the BG should be. The gradient follows the pointer; letting go keeps it. A click, or **ACROSS**, lays it over the whole region. `Esc` cancels a drag, and pressed again turns GRADIENT off.
+3. Drag on the grid with the **Text** tool from where the FG colour should be to where the BG should be. The gradient follows the pointer; letting go keeps it. A click, or **ACROSS**, lays it over the whole region. `Esc` cancels a drag, and pressed again turns GRADIENT off.
 
 Hold `Shift` while you drag to keep the gradient level or upright, or `Ctrl+Shift` to snap it to the angles lines snap to (the ANGLE SNAP setting).
 
-One `Ctrl+Z` takes a gradient back.
+**With a drawing tool** GRADIENT ON fills what you draw: a filled rectangle, an ellipse, a smart shape, a thick line or a brush stroke becomes cells of the gradient when you let go. LINEAR runs the way you dragged, level or upright. A polygon and a curve get it from left to right. The **Fill** tool lays it over the area you click.
+
+One `Ctrl+Z` takes a gradient back. A selection limits it, as it limits everything else you draw.
 
 - **SHAPE:** LINEAR, RADIAL, CONICAL or DIAMOND. Radials are round even though the cells are not square.
 - **BOUNDS:** CLAMP keeps the end colours past the ends, REPEAT starts again, MIRROR runs back. **REVERSE** swaps the ends.
@@ -389,6 +391,8 @@ The other drawing tools (brush, dot, line, rectangle, ellipse, polygon, spray, t
 - **COLOR**: only the colours — the character never changes. Every cell you paint takes your **FG** and **BG** colours (on a PETSCII layer in BG ONE or ECM mode only the FG: the screen colour is the background). An empty cell becomes a blank; the eraser (or a transparent BG) clears the background.
 - **COLOR: FG**: every cell you paint takes the **FG** colour as its FG; its character and BG stay. Empty cells are left alone.
 - **COLOR: BG**: every cell you paint takes the **BG** colour (the BG swatch) as its background; its character and FG stay. An empty cell becomes a blank in the BG colour; the eraser (or a transparent BG) clears the background. Not on a PETSCII layer in BG ONE or ECM mode.
+
+Cells have no soft edges, so **ANTI-ALIASING** is off on a TEXTMODE layer and its button is not shown; your setting is back on any other layer. The eraser makes cells clear. A VT-52 or ATASCII page has no clear cells, so there it leaves the screen's color.
 
 With the layer's **alpha lock** on, painting is always COLOR (or COLOR: FG / COLOR: BG when one is picked), and nothing clear is filled or cleared.
 

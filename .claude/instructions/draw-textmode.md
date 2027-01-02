@@ -609,7 +609,17 @@ unit cases in `textmode-unit.bas`.
 - **Live look (R4-32d).** The stroke shows as half-blocks while the button is down:
   - **Freehand tools (brush, eraser, dot, spray, MyPaint):** `TM_hb_live_tick` runs after `MOUSE_dispatch_tool_hold` on every frame B1 is held. It hands the tool's own press snapshot (`BRUSH_HISTORY_BEFORE_IMG` with `BRUSH_HISTORY_LAYER%`, `DOT.` / `SPRAY.HISTORY_BEFORE_IMG`, MyPaint's `MYPAINT.beforeImg` + `layerSlot` while `MYPAINT.active`; R4-32f) to `TM_hb_live`. That runs the same diff as the commit, `TM_hb_convert%` (the commit's diff, split out), writes the cells, and marks the layer dirty, so the frame shows the grid instead of the pixels. The tool keeps painting onto the redrawn grid, and later frames convert the same halves to the same cells. The cells as the stroke began are kept in `TM_HB_LIVE_BEFORE`, keyed by layer slot, history id and snapshot handle, and reset on the press frame. `TM_hb_commit%` uses them as the undo step's "before", so a live stroke is still one step.
   - **Shapes, lines, polygons, bezier and smart shapes:** these draw their preview into `SCREEN_render`'s canvas-sized `shpImg`. `TM_hb_quantize` (called before `TRANSPARENCY_paint_marked`, not for Move Brush) redraws that overlay as the cells will draw. It uses the same half rule, the layer's nearest palette colour, whole cells for one colour, and the font's own ▀ / ▄ ink rows (`TM_hb_ink_rows%`), because a VGA font's half blocks are not exactly half the cell. Nothing off the grid stays. The held preview and the landed shape are pixel-identical (QA).
-  - **Not live:** fill (one click).
+  - **Not live:** fill (one click); a gradient (GRADIENT ON) comes at the release, the drag shows the plain color.
+  - **A polygon's placed sides** go through `TM_hb_live` too, when a side was added (`TM_HB_LIVE_N`); Esc = `TM_hb_live_back`.
+- **No AA here:** writers ask `AA_DRAW`, which is off on cell layers (`draw-antialiasing.md`).
+- **A half is painted only when the selection covers its middle** (`hasSel` in `TM_hb_convert%`). Marquees on a grid end at the
+  cell's last pixel, on the character grid they take whole cells (`MARQUEE_cells%`).
+- **Atari layers have no clear cells:** `TMA_close` at the top of `TM_changed` makes a hole the screen's color. Any color that is not
+  exactly the screen's is the letters' on a 2-color layer (`TM_color%`, `TM_paint_color%`).
+- **VT-52 has no half blocks:** a half painted is the whole cell (`TM_hb_put`). So `TM_fill%` floods by cells there and `TM_hb_quantize`
+  draws whole cells; anything new that walks halves needs the same. ATASCII's HUE / SCREEN / LETTERS: `TXP_shades`.
+- **The palette strip follows an Atari layer** (`TMA_strip`, every frame) as long as it is the one put there (`TMA_strip_mine%`).
+  Dump `TMAS colors mine color0 color1`. QA of all this: `textmode-aa-tools.sh`.
 
 ## The char map's PETSCII view, PETSCII F-keys, the character brush (Rick 2026-12-13)
 
@@ -800,7 +810,8 @@ Scale), docks in a column or a top / bottom row, floats and resizes, workspace k
 - **Glue** `TOOLS/TM-GRAD-RUN` (`TGRX_`): settings string `CFG.TEXTMODE_GRADIENT` read into `TGRXS`
   (`TGRX_settings_read`), `TGRX_setup%` (a layer's ramp / colours / legality) and `TGRX_shape_setup` (shape,
   repeat, curve, rule: no layer - BANDS uses it too), the armed drag (`Alt+G`, key slot 69), the Fill
-  tool's GRADIENT / PATTERN (`TGRX_flood$`, `TGRX_fill_press%`), modes RECOLOR / SHADE. Actions 3420-3489.
+  tool's GRADIENT / PATTERN (`TGRX_flood$`, `TGRX_fill_press%`), a drawing tool's stroke or shape while armed (`TGRX_stroke%`, called
+  by `TM_hb_commit%` with the cells the stroke touched; kept inside the selection by `TGRX_region`), modes RECOLOR / SHADE. Actions 3420-3489.
 - **Bins** `TOOLS/TM-GRAD-BINS` (`TGRB_`), **patterns** `TOOLS/TM-GRAD-PAT` (`TGRP_`): files in
   `<data>/TEXTMODE-GRADIENTS/`; their right-click menu shares `DOCK_UI.menuTmbk`.
 - **BANDS** `TOOLS/BAND-FILL` (`BNDF_`): the same core on a picture layer, a colour per step. It owns the
