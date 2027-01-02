@@ -134,3 +134,8 @@ Mockup: https://claude.ai/artifact/MDJcoBEqSZZpHigzz6s6vR . Rick asked for, in t
 5. X-sheet rows **IGS MUSIC** and **IGS SOUND**, the sounds with little icons (Rick draws them: TO-DRAW.md; a number until then).
 6. **Piano roll**: three voices, the 20 instruments, a PLAY string both ways. Later the same one for ANSI MUSIC on ANSI layers.
 7. **COMPILED...**: any picture as an .ig.
+8. **The rest** (2027-01-02): a box that moves over the picture, click zones and waiting for a key / line / click (ASK tab), video and
+   GIF of a file playing, a picture that appears at once.
+
+All eight are built (branch `theme-course`). Open: ANSI MUSIC in the piano roll, the sound icons, a moving box with a mask
+(see-through corners), a look on a real ST.
