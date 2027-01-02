@@ -207,7 +207,7 @@ SUB TM_img_ensure (slot AS INTEGER)
     DIM fi AS INTEGER, a AS INTEGER, w AS LONG, h AS LONG
     fi = TM_font_idx%(slot)
     a = TM_atlas%(fi)
-    IF TM(slot).kind = TM_KIND_PETSCII THEN TM(slot).nineCol = FALSE ' (VGA's 9th column: a C=64 has none, and its blocks came apart - also in files saved with it)
+    IF TM_nine_ok%(TM(slot).kind) = 0 THEN TM(slot).nineCol = FALSE ' (VGA's 9th column: a C=64 has none, and its blocks came apart - also in files saved with it)
     IF a THEN
         IF TM(slot).cellW <> TM_ATLAS_W(a) - (TM(slot).nineCol <> 0) _ORELSE TM(slot).cellH <> TM_ATLAS_H(a) THEN
             TM(slot).cellW = TM_ATLAS_W(a) - (TM(slot).nineCol <> 0): TM(slot).cellH = TM_ATLAS_H(a)
@@ -280,7 +280,7 @@ SUB TM_draw_cells (slot AS INTEGER, img AS LONG, ox AS LONG, oy AS LONG, c1 AS I
             cell = TM_look_cell$(slot, TM_legal_cell$(slot, cell)) ' (legal: as saved; PETSCII ONE / ECM: the screen colours)
             ch = ASC(cell, 1): fl = ASC(cell, 4): pg = fl \ 8
             fgi = ASC(cell, 2) AND cMask: fgC = TM_PAL(slot, fgi)
-            bgi = ASC(cell, 3) AND cMask: IF TM(slot).ice = FALSE _ANDALSO TM(slot).kind <> TM_KIND_PETSCII _ANDALSO bgi < TM_PAL_N THEN bgi = bgi AND 7
+            bgi = ASC(cell, 3) AND cMask: IF TM_any_bg%(slot) = 0 _ANDALSO bgi < TM_PAL_N THEN bgi = bgi AND 7
             bgC = TM_PAL(slot, bgi)
             IF fl AND (TM_F_CLEARBG OR TM_F_EMPTY) THEN bgC = 0
             two = 0
@@ -382,8 +382,8 @@ FUNCTION TM_cur_on%
     TM_cur_on% = (TM_edit_slot% > 0) _ORELSE (TMS.want <> 0)
 END FUNCTION
 
-FUNCTION TM_no_tdf% ' PETSCII takes no TheDraw fonts: they are made of CP437 cells (Rick 2026-12-24)
-    TM_no_tdf% = (TMS.want <> 0 _ANDALSO TM_cur_kind% = TM_KIND_PETSCII)
+FUNCTION TM_no_tdf% ' TheDraw fonts are made of CP437 cells, blocks most of them: none where there are no such cells (PETSCII: Rick 2026-12-24)
+    TM_no_tdf% = (TMS.want <> 0 _ANDALSO (TM_own_codes%(TM_cur_kind%) _ORELSE TM_cur_kind% = TM_KIND_VT52))
 END FUNCTION
 
 FUNCTION TM_cur_kind%
@@ -468,6 +468,8 @@ FUNCTION TM_slot_fontsel% (s AS INTEGER)
     r = -1
     IF LEFT$(nm, 8) = "PETSCII " THEN
         r = TM_FONTSEL_PETSCII
+    ELSEIF LEFT$(nm, 8) = "ATASCII " THEN
+        r = TM_FONTSEL_ATASCII
     ELSE
         FOR i = TM_FONTSEL_16 TO TM_FONTSEL_8
             IF nm = UCASE$(TM_fontsel_name$(i)) THEN r = i
@@ -489,6 +491,8 @@ FUNCTION TM_kind_label$ (k AS INTEGER)
         CASE TM_KIND_ASCII: TM_kind_label$ = "ASCII"
         CASE TM_KIND_PETSCII: TM_kind_label$ = "PETSCII"
         CASE TM_KIND_UNICODE: TM_kind_label$ = "UNICODE"
+        CASE TM_KIND_VT52: TM_kind_label$ = "VT-52"
+        CASE TM_KIND_ATASCII: TM_kind_label$ = "ATASCII"
         CASE ELSE: TM_kind_label$ = "ANSI"
     END SELECT
 END FUNCTION
@@ -513,6 +517,7 @@ FUNCTION TM_fontsel_name$ (f AS INTEGER)
     SELECT CASE f
         CASE TM_FONTSEL_8: TM_fontsel_name$ = "QB64 8x8"
         CASE TM_FONTSEL_PETSCII: TM_fontsel_name$ = TM_petscii_font$
+        CASE TM_FONTSEL_ATASCII: TM_fontsel_name$ = "ATASCII 8x8"
         CASE TM_FONTSEL_OTHER
             IF LEN(TMS_FONT) THEN TM_fontsel_name$ = TMS_FONT ELSE TM_fontsel_name$ = "QB64 8x16"
         CASE ELSE: TM_fontsel_name$ = "QB64 8x16"
@@ -520,10 +525,12 @@ FUNCTION TM_fontsel_name$ (f AS INTEGER)
 END FUNCTION
 
 ''
-' The font a CANVAS choice brings: PETSCII its own font; ANSI / ASCII 80 x 50
+' The font a CANVAS choice brings: PETSCII and ATASCII their own; VT-52 its screen's; ANSI / ASCII 80 x 50
 ' _FONT 8, else _FONT 16.
 FUNCTION TM_canvas_fontsel% (c AS INTEGER)
     IF TMS.kind = TM_KIND_PETSCII THEN TM_canvas_fontsel% = TM_FONTSEL_PETSCII: EXIT FUNCTION
+    IF TMS.kind = TM_KIND_ATASCII THEN TM_canvas_fontsel% = TM_FONTSEL_ATASCII: EXIT FUNCTION
+    IF TMS.kind = TM_KIND_VT52 THEN TM_canvas_fontsel% = _IIF(TM_VT_N = 2, TM_FONTSEL_16, TM_FONTSEL_8): EXIT FUNCTION
     IF c = TM_CANVAS_80X50 THEN TM_canvas_fontsel% = TM_FONTSEL_8 ELSE TM_canvas_fontsel% = TM_FONTSEL_16
 END FUNCTION
 
@@ -557,6 +564,7 @@ SUB TM_font_picked (fi AS INTEGER)
     nm = RTRIM$(FONT_LIST(fi).displayName)
     f = TM_FONTSEL_OTHER
     IF UCASE$(LEFT$(nm, 8)) = "PETSCII " THEN f = TM_FONTSEL_PETSCII
+    IF UCASE$(LEFT$(nm, 8)) = "ATASCII " THEN f = TM_FONTSEL_ATASCII
     IF UCASE$(nm) = UCASE$(TM_fontsel_name$(TM_FONTSEL_16)) THEN f = TM_FONTSEL_16
     IF UCASE$(nm) = UCASE$(TM_fontsel_name$(TM_FONTSEL_8)) THEN f = TM_FONTSEL_8
     TMS.fontSel = f
@@ -679,8 +687,15 @@ FUNCTION TM_cp_code% (cp AS LONG)
         EXIT FUNCTION
     END IF
     FOR i = 0 TO 255
-        IF CHARMAP_cp437_to_unicode&(i) = cp THEN TM_cp_code% = i: EXIT FUNCTION
+        IF CHARMAP_cp437_to_unicode&(i) = cp THEN TM_cp_code% = TM_own_code%(s, i): EXIT FUNCTION
     NEXT i
+END FUNCTION
+
+''
+' CP437's character ch as slot s's kind numbers it (ATASCII: none like it = its ?).
+FUNCTION TM_own_code% (s AS INTEGER, ch AS INTEGER)
+    TM_own_code% = ch
+    IF TM(s).kind = TM_KIND_ATASCII THEN TM_own_code% = atx_code&(ch)
 END FUNCTION
 
 ''
@@ -699,6 +714,7 @@ FUNCTION TM_fontsel_label$ (f AS INTEGER)
     SELECT CASE f
         CASE TM_FONTSEL_8: TM_fontsel_label$ = "_FONT 8"
         CASE TM_FONTSEL_PETSCII: TM_fontsel_label$ = "PETSCII"
+        CASE TM_FONTSEL_ATASCII: TM_fontsel_label$ = "ATASCII"
         CASE ELSE: TM_fontsel_label$ = "_FONT 16"
     END SELECT
 END FUNCTION
@@ -722,10 +738,13 @@ SUB TM_action (id AS INTEGER)
         CASE TM_ACT_CANVAS TO TM_ACT_CANVAS + 2
             ' 80 X 25 _FONT 16, 80 X 50 _FONT 8, PETSCII its font (TM_canvas_fontsel%)
             IF s = 0 THEN s = TM_open_target% ' (the layer there is, not only the next one)
-            TMS.canvas = id - TM_ACT_CANVAS: TMS.fontSel = TM_canvas_fontsel%(TMS.canvas): regrid = 2
+            TMS.canvas = id - TM_ACT_CANVAS
+            IF TMS.kind = TM_KIND_VT52 THEN ' (80 columns have 4 colors or 2, 40 have 16)
+                IF TM_canvas_cols%(TMS.canvas) = 40 THEN TM_VT_N = 16 ELSE IF TM_VT_N = 16 THEN TM_VT_N = 4
+            END IF
+            TMS.fontSel = TM_canvas_fontsel%(TMS.canvas): regrid = 2
         CASE TM_ACT_FONT TO TM_ACT_FONT + 2
-            IF s = 0 THEN s = TM_open_target%
-            TMS.fontSel = id - TM_ACT_FONT: regrid = 1
+            TM_font_set id - TM_ACT_FONT: EXIT SUB
         CASE TM_ACT_ICE
             IF s = 0 THEN s = TM_open_target% ' (the layer there is, not only the next one)
             IF s THEN TM_ice_set s, (TM(s).ice = 0) ELSE TMS.ice = NOT TMS.ice
@@ -788,9 +807,21 @@ SUB TM_action (id AS INTEGER)
 END SUB
 
 ''
+' The font (TM_FONTSEL_*): of the TEXTMODE layer there is, and of the next one.
+SUB TM_font_set (f AS INTEGER)
+    DIM s AS INTEGER
+    s = TM_edit_slot%: IF s = 0 THEN s = TM_open_target%
+    TMS.fontSel = f
+    IF s THEN TM_apply_grid s, 1
+    TM_bar_font_sync
+    TEXT_BAR.needsRedraw% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
 ' The kind: of the TEXTMODE layer being edited, and of the next one.
 SUB TM_kind_set (v AS INTEGER)
     DIM s AS INTEGER, regrid AS INTEGER
+    IF TM_atari%(v) _ORELSE TM_atari%(TMS.kind) THEN TMA_kind v: EXIT SUB
     s = TM_edit_slot%
     ' PETSCII is 40 x 25 cells of 8 x 8; leaving it goes back to 80 x 25 of 8 x 16
     IF v = TM_KIND_PETSCII _ANDALSO TMS.kind <> TM_KIND_PETSCII THEN TMS.canvas = TM_CANVAS_40X25: TMS.fontSel = TM_FONTSEL_PETSCII: regrid = 2
@@ -812,7 +843,7 @@ END SUB
 ' PAGES, the character grid + snap, 9 px cells for ASCII / ANSI.
 SUB TM_on_defaults
     ' (the shown things are only turned ON: an unticked box leaves them as they are)
-    TMS.nineCol = (CFG.TEXTMODE_9PX <> 0 _ANDALSO TMS.kind <> TM_KIND_PETSCII) ' (before the grid: it sizes by it)
+    TMS.nineCol = (CFG.TEXTMODE_9PX <> 0 _ANDALSO TM_nine_ok%(TMS.kind) <> 0) ' (before the grid: it sizes by it)
     IF CFG.TEXTMODE_SHOW_CHARMAP <> 0 _ANDALSO SCRN.showCharMap% = 0 THEN CHARMAP_toggle
     IF CFG.TEXTMODE_CHARMAP_PAGES <> 0 _ANDALSO CFG.CHARMAP_SHOW_PAGES = 0 THEN CHARMAP_toggle_pages
     IF CFG.TEXTMODE_CHAR_GRID <> 0 _ANDALSO CHARMAP.charGridShow% = 0 THEN CHARMAP_char_grid_toggle
@@ -826,6 +857,7 @@ END SUB
 ' FG / BG to the kind's default colours (-1: left as they are).
 SUB TM_new_defaults (s AS INTEGER)
     DIM f AS INTEGER, b AS INTEGER
+    IF TM_atari%(TM(s).kind) THEN TMA_fill s: TMA_pens s: EXIT SUB ' (their files have no SAUCE)
     IF LEN(CFG.TEXTMODE_SAUCE_AUTHOR) THEN TM_sauce_set s, "AUTHOR", CFG.TEXTMODE_SAUCE_AUTHOR
     IF LEN(CFG.TEXTMODE_SAUCE_GROUP) THEN TM_sauce_set s, "GROUP", CFG.TEXTMODE_SAUCE_GROUP
     IF TM(s).kind = TM_KIND_PETSCII THEN
@@ -853,6 +885,7 @@ END FUNCTION
 ''
 ' A palette colour's name: the C=64's sixteen, else its number.
 FUNCTION TM_color_name$ (s AS INTEGER, i AS INTEGER)
+    IF TM_atari%(TM(s).kind) THEN TM_color_name$ = TMA_color_name$(s, i): EXIT FUNCTION
     IF TM(s).palN = 16 _ANDALSO TM(s).kind = TM_KIND_PETSCII _ANDALSO TPL_own%(s, i) = 0 THEN
         SELECT CASE i
             CASE 0: TM_color_name$ = "BLACK"
@@ -1034,11 +1067,14 @@ SUB TM_apply_grid (s AS INTEGER, mode AS INTEGER)
     TEXT_UNDO_push
     TM_sel_clear
     IF mode = 2 THEN TM(s).nineCol = TMS.nineCol
-    IF mode = 2 THEN IF TM(s).kind = TM_KIND_UNICODE _ORELSE TMS.kind = TM_KIND_UNICODE _ORELSE TM_rich%(s) THEN TMU_switch s, TMS.kind ELSE TM(s).kind = TMS.kind
+    IF mode = 2 THEN TMU_switch s, TMS.kind
     IF mode = 2 _ORELSE mode = 4 THEN TM_resize s, TM_canvas_cols%(TMS.canvas), TM_canvas_rows%(TMS.canvas) ' (from the top left: cells past a new edge go, new ones are blank)
+    IF mode = 2 _ORELSE mode = 4 THEN TMA_fill s
     IF mode = 1 _ORELSE mode = 2 THEN TM_FONT(s) = TM_fontsel_name$(TMS.fontSel): TM(s).fontIdx = -1
     TM_pal_switch s ' (PETSCII: the C=64 / PET colours; ASCII / ANSI: EGA)
-    IF was = TM_KIND_PETSCII _ANDALSO TM(s).kind = TM_KIND_ANSI THEN ' (its FG / BG were C=64 colours: as the 16 have them, not two more of its own)
+    IF was <> TM(s).kind _ANDALSO TM_atari%(TM(s).kind) THEN
+        TMA_pens s
+    ELSEIF TM(s).kind = TM_KIND_ANSI _ANDALSO (was = TM_KIND_PETSCII _ORELSE TM_atari%(was)) THEN ' (its FG / BG were C=64 colours: as the 16 have them, not two more of its own)
         TM_set_color s, TM_near16%(s, PAINT_COLOR~&), FALSE: TM_set_color s, TM_near16%(s, PAINT_BG_COLOR~&), TRUE
     END IF
     TM_changed s, 0, 0, 0, 0, TRUE
@@ -1417,7 +1453,7 @@ END SUB
 ' screen codes are not CP437: its glyphs map by its own font (TM_font_maps).
 SUB TM_block_xform (s AS INTEGER, op AS INTEGER)
     DIM cp AS INTEGER
-    cp = (TM(s).kind <> TM_KIND_PETSCII)
+    cp = (TM_own_codes%(TM(s).kind) = 0)
     IF TMFLT.active = 0 THEN
         IF TMSEL.state = TM_SEL_MARKING THEN TM_sel_fix
         IF TMSEL.state <> TM_SEL_MARKED THEN STATUS_flash "TEXTMODE: MARK A BLOCK FIRST (ALT+B)": EXIT SUB
@@ -1950,6 +1986,7 @@ SUB TM_adopt_settings (s AS INTEGER)
     IF TM_ok%(s) = FALSE THEN EXIT SUB
     TMS.kind = TM(s).kind: TMS.ice = TM(s).ice: TMS.nineCol = TM(s).nineCol
     IF TM(s).kind = TM_KIND_PETSCII THEN TMS.bgMode = TM(s).bgMode
+    IF TM(s).kind = TM_KIND_VT52 THEN TM_VT_N = TM(s).palN
     TMS.fontSel = TM_slot_fontsel%(s): IF TMS.fontSel = TM_FONTSEL_OTHER THEN TMS_FONT = TM_FONT(s)
     v = TM_slot_canvas%(s)
     IF v >= 0 THEN TMS.canvas = v ELSE TMS.canvas = TM_CANVAS_CUSTOM: ANTM_dims s, TMS.cols, TMS.rows
@@ -2934,7 +2971,7 @@ SUB TM_type (s AS INTEGER, ch AS INTEGER)
     IF TM_tdf_type%(s, ch) THEN EXIT SUB
     IF TBIG_type%(s, ch) THEN EXIT SUB
     IF TM(s).kind = TM_KIND_PETSCII THEN TM_put_char s, TM_ascii_sc%(ch, INSTR(UCASE$(TM_FONT(s)), "SHIFTED") > 0 _ANDALSO INSTR(UCASE$(TM_FONT(s)), "UNSHIFTED") = 0): EXIT SUB
-    TM_put_char s, ch
+    TM_put_char s, TM_own_code%(s, ch)
 END SUB
 
 ''
@@ -3253,16 +3290,22 @@ END SUB
 ' ---------------------------------------------------------------------------
 
 SUB TM_fkeys_init ()
-    TM_FKEYS_PET = FALSE
+    TM_FKEYS_TAB = 0
     TM_fkeys_defaults
     TM_fkeys_from CFG.TEXTMODE_FKEYS$
 END SUB
 
 ''
-' TM_FKEYS_DEF: the defaults of the table in use (TM_FKEYS_PET).
+' TM_FKEYS_DEF: the defaults of the table in use (TM_FKEYS_TAB).
 SUB TM_fkeys_defaults ()
     DIM t AS STRING, i AS INTEGER, k AS INTEGER
-    IF TM_FKEYS_PET THEN
+    IF TM_FKEYS_TAB = 2 THEN
+        ' ATASCII's codes the same way: 1-4 boxes, 5 crosses, 6 what it has of shades and blocks, then the
+        ' nearest of its graphics; 8 and 9 the wedges, 12 those reversed
+        t = "11051a03127c010418172020" + "11051a03127c010418172020" + "11051a03127c010418172020" + "11051a03127c010418172020"
+        t = t + "13131313140010607b142020" + "a0951519990c0b0f09142020" + "0060107b80e090fb14942020" + "1c1d1f1e0607080a888a2020"
+        t = t + "080a888a0607868713932020" + "0d0e1602128d8e9682192020" + "91859a8392fc818498972020" + "8c8b8f8995159919a0202020"
+    ELSEIF TM_FKEYS_TAB = 1 THEN
         ' PETSCII screen codes laid out like the ANSI sets above, key for key (Rick
         ' 2026-12-13, picked from a CP437 / PETSCII glyph match): the box sets 1-4 are
         ' all single-line (the C=64 has no double lines), 6 = shades + blocks, 5 and
@@ -3285,31 +3328,38 @@ SUB TM_fkeys_defaults ()
 END SUB
 
 ''
-' The F-key table for the layer worked on: a PETSCII layer's own sets (its screen
+' The F-key table for the layer worked on: a PETSCII or ATASCII layer's own sets (its
 ' codes), else the CP437 ones. Cheap when nothing changes - called wherever a set
 ' is read (TM_fkey_code%, TM_fkey_set, the FKEYS dialog, the bar's dump).
 SUB TM_fkeys_follow ()
-    DIM s AS INTEGER, pet AS INTEGER
-    s = TM_io_slot%
-    IF s THEN pet = (TM(s).kind = TM_KIND_PETSCII) ELSE pet = (TMS.want <> 0 _ANDALSO TMS.kind = TM_KIND_PETSCII)
-    IF pet = TM_FKEYS_PET THEN EXIT SUB
-    IF pet THEN
-        TM_FKEY_SET_OTHER = CFG.TEXTMODE_FKEY_SET%
-        CFG.TEXTMODE_FKEY_SET% = CFG.TEXTMODE_PETSCII_FKEY_SET%
-    ELSE
-        CFG.TEXTMODE_PETSCII_FKEY_SET% = CFG.TEXTMODE_FKEY_SET%
-        CFG.TEXTMODE_FKEY_SET% = TM_FKEY_SET_OTHER
-    END IF
-    TM_FKEYS_PET = pet
+    DIM s AS INTEGER, k AS INTEGER, t AS INTEGER
+    s = TM_io_slot%: k = TM_KIND_ANSI
+    IF s THEN k = TM(s).kind ELSE IF TMS.want THEN k = TMS.kind
+    t = _IIF(k = TM_KIND_PETSCII, 1, _IIF(k = TM_KIND_ATASCII, 2, 0))
+    IF t = TM_FKEYS_TAB THEN EXIT SUB
+    SELECT CASE TM_FKEYS_TAB
+        CASE 0: TM_FKEY_SET_OTHER = CFG.TEXTMODE_FKEY_SET%
+        CASE 1: CFG.TEXTMODE_PETSCII_FKEY_SET% = CFG.TEXTMODE_FKEY_SET%
+        CASE 2: CFG.TEXTMODE_ATASCII_FKEY_SET% = CFG.TEXTMODE_FKEY_SET%
+    END SELECT
+    TM_FKEYS_TAB = t
     TM_fkeys_defaults
-    TM_fkeys_from _IIF(pet, CFG.TEXTMODE_PETSCII_FKEYS$, CFG.TEXTMODE_FKEYS$)
+    SELECT CASE t
+        CASE 0: CFG.TEXTMODE_FKEY_SET% = TM_FKEY_SET_OTHER: TM_fkeys_from CFG.TEXTMODE_FKEYS$
+        CASE 1: CFG.TEXTMODE_FKEY_SET% = CFG.TEXTMODE_PETSCII_FKEY_SET%: TM_fkeys_from CFG.TEXTMODE_PETSCII_FKEYS$
+        CASE 2: CFG.TEXTMODE_FKEY_SET% = CFG.TEXTMODE_ATASCII_FKEY_SET%: TM_fkeys_from CFG.TEXTMODE_ATASCII_FKEYS$
+    END SELECT
     CHARMAP_NEEDS_REDRAW% = TRUE: GUI_NEEDS_REDRAW% = TRUE
 END SUB
 
 ''
 ' The sets in use into their cfg key (the FKEYS dialog's OK).
 SUB TM_fkeys_store ()
-    IF TM_FKEYS_PET THEN CFG.TEXTMODE_PETSCII_FKEYS$ = TM_fkeys_str$ ELSE CFG.TEXTMODE_FKEYS$ = TM_fkeys_str$
+    SELECT CASE TM_FKEYS_TAB
+        CASE 0: CFG.TEXTMODE_FKEYS$ = TM_fkeys_str$
+        CASE 1: CFG.TEXTMODE_PETSCII_FKEYS$ = TM_fkeys_str$
+        CASE 2: CFG.TEXTMODE_ATASCII_FKEYS$ = TM_fkeys_str$
+    END SELECT
 END SUB
 
 ''
@@ -3412,7 +3462,7 @@ FUNCTION TM_fkey_legend$ ()
     DIM k AS INTEGER, c AS INTEGER, t AS STRING
     FOR k = 1 TO 12
         c = TM_fkey_code%(k)
-        IF TM_FKEYS_PET THEN ' (screen codes: 1-26 are the letters, 33-63 as ASCII)
+        IF TM_FKEYS_TAB = 1 THEN ' (screen codes: 1-26 are the letters, 33-63 as ASCII)
             IF c >= 1 _ANDALSO c <= 26 THEN t = t + " F" + _TRIM$(STR$(k)) + "=" + CHR$(c + 64)
             IF c > 32 _ANDALSO c < 64 THEN t = t + " F" + _TRIM$(STR$(k)) + "=" + CHR$(c)
         ELSEIF c > 32 _ANDALSO c < 127 THEN

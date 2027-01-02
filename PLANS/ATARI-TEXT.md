@@ -1,8 +1,10 @@
 # ATARI TEXT ART: VT-52 (ST) and ATASCII (400, 800, XL, XE)
 
+**BUILT 2027-01-01** (Rick took all six picks) except CONVERT TO with VT-52 / ATASCII as its own kinds. ATASCII starts as hue 9, screen 2, letters 5 (`134EA0`, `79B4FF`). How it works: `.claude/instructions/draw-textmode.md`.
+
 Rick, 2027-01-01: "let's also add VT-52 support as an ST themed support release ;)", "again this is already in syncterm";
 "ATASCII would be a good fit too. so VT-52, with ST GEM extensions, IGS, and ATASCII :)".
-Status: **plan, nothing built**; Rick's answers to the questions at the end come first. Mockup:
+Mockup:
 https://claude.ai/artifact/P4oS54kJ9YayL9MaVMXjhQ
 
 Sources: `https://freemint.github.io/tos.hyp/en/VT_52_terminal.html` (TOS), `https://en.wikipedia.org/wiki/VT52`,

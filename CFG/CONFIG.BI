@@ -702,6 +702,8 @@ TYPE DRAW_CONFIG
     TEXTMODE_FKEYS                  AS STRING         ' the 12 F-key sets: 12 x 24 hex, comma split ("" = the defaults; FKEYS dialog)
     TEXTMODE_PETSCII_FKEY_SET       AS INTEGER        ' ...a PETSCII layer's: its set (screen codes, TM_fkeys_follow)
     TEXTMODE_PETSCII_FKEYS          AS STRING         ' ...and its 12 sets ("" = the defaults)
+    TEXTMODE_ATASCII_FKEY_SET       AS INTEGER        ' ...an ATASCII layer's: its set
+    TEXTMODE_ATASCII_FKEYS          AS STRING         ' ...and its 12 sets ("" = the defaults)
     TEXTMODE_FKEY_ROW               AS INTEGER        ' the char map row set's first character (0-255)
     TEXTMODE_EDITORS                AS STRING         ' external editors for [EDITOR...]: NAME|PATH[|ARGS|ENV];... (TOOLS/TEXTMODE-IO)
     TEXTMODE_SAUCE_AUTHOR           AS STRING         ' a new TEXTMODE layer's SAUCE author (Settings > TEXTMODE)

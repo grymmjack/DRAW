@@ -1,0 +1,454 @@
+''
+' DRAW - TOOLS/TEXTMODE-ATARI.BM
+' =============================================================================
+' VT-52 and ATASCII as TEXTMODE kinds (TOOLS/TEXTMODE-ATARI.BI).
+' =============================================================================
+$INCLUDEONCE
+
+SUB TMA_action (id AS INTEGER)
+    SELECT CASE id
+        CASE TMA_ACT_VT52: TM_kind_set TM_KIND_VT52
+        CASE TMA_ACT_ATASCII: TM_kind_set TM_KIND_ATASCII
+        CASE TMA_ACT_SCREEN TO TMA_ACT_SCREEN + 2: TMA_screen id - TMA_ACT_SCREEN
+        CASE TMA_ACT_FONT: TM_font_set TM_FONTSEL_ATASCII
+    END SELECT
+END SUB
+
+''
+' TM_kind_set, one of the two kinds being an Atari's. A layer with something on it keeps its
+' columns and rows, an empty one gets the machine's screen.
+SUB TMA_kind (v AS INTEGER)
+    DIM s AS INTEGER, c AS INTEGER, r AS INTEGER, art AS INTEGER
+    s = TM_edit_slot%
+    IF TMS.kind = v THEN IF s = 0 THEN EXIT SUB ELSE IF TM(s).kind = v THEN EXIT SUB
+    IF s THEN art = TMA_art%(s): ANTM_dims s, c, r
+    TMS.nineCol = (CFG.TEXTMODE_9PX <> 0 _ANDALSO TM_nine_ok%(v) <> 0)
+    TMS.kind = v: TMS.canvas = TM_CANVAS_CUSTOM
+    SELECT CASE v
+        CASE TM_KIND_VT52
+            TM_VT_N = _IIF(art <> 0 _ANDALSO c > 40, 4, 16): TMS.fontSel = TM_FONTSEL_8
+            IF art = 0 THEN TMS.canvas = TM_CANVAS_40X25
+        CASE TM_KIND_ATASCII
+            TMS.fontSel = TM_FONTSEL_ATASCII
+            IF art = 0 THEN c = 40: r = 24
+        CASE TM_KIND_PETSCII: TMS.fontSel = TM_FONTSEL_PETSCII: TMS.canvas = TM_CANVAS_40X25
+        CASE ELSE
+            TMS.fontSel = TM_FONTSEL_16
+            IF art = 0 THEN TMS.canvas = TM_CANVAS_80X25
+    END SELECT
+    IF TMS.canvas = TM_CANVAS_CUSTOM THEN TMS.cols = c: TMS.rows = r
+    IF s THEN TM_apply_grid s, 2
+    TM_bar_font_sync
+    TEXT_BAR.needsRedraw% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' TRUE: slot s has more than blanks on it.
+FUNCTION TMA_art% (s AS INTEGER)
+    DIM p AS LONG
+    FOR p = 1 TO LEN(TM_CELLS(s)) - 3 STEP TM_CELL_BYTES
+        IF TM_cell_blank%(MID$(TM_CELLS(s), p, TM_CELL_BYTES)) = 0 THEN TMA_art% = TRUE: EXIT FUNCTION
+    NEXT p
+END FUNCTION
+
+''
+' An Atari's screen has no holes: slot s's empty cells become spaces on color 0. (Other kinds: nothing.)
+SUB TMA_fill (s AS INTEGER)
+    DIM p AS LONG, b AS STRING, hit AS INTEGER
+    IF TM_atari%(TM(s).kind) = 0 THEN EXIT SUB
+    b = TM_make_cell$(32, TM(s).palN - 1, 0, 0)
+    FOR p = 1 TO LEN(TM_CELLS(s)) - 3 STEP TM_CELL_BYTES
+        IF ASC(TM_CELLS(s), p + 3) AND TM_F_EMPTY THEN MID$(TM_CELLS(s), p, TM_CELL_BYTES) = b: hit = TRUE
+    NEXT p
+    IF hit THEN TM_changed s, 0, 0, 0, 0, TRUE
+END SUB
+
+''
+' The action that picks a kind, a font of the FONT list.
+FUNCTION TM_kind_action% (k AS INTEGER)
+    SELECT CASE k
+        CASE TM_KIND_UNICODE: TM_kind_action% = TMU_ACT_KIND
+        CASE TM_KIND_VT52: TM_kind_action% = TMA_ACT_VT52
+        CASE TM_KIND_ATASCII: TM_kind_action% = TMA_ACT_ATASCII
+        CASE ELSE: TM_kind_action% = TM_ACT_KIND + k
+    END SELECT
+END FUNCTION
+
+FUNCTION TM_font_action% (f AS INTEGER)
+    TM_font_action% = _IIF(f = TM_FONTSEL_ATASCII, TMA_ACT_FONT, TM_ACT_FONT + f)
+END FUNCTION
+
+' =============================================================================
+' VT-52's screens
+' =============================================================================
+
+''
+' The screen shown: 0 LOW, 1 MEDIUM, 2 HIGH (the layer's colors say it).
+FUNCTION TMA_cur_screen% ()
+    DIM s AS INTEGER
+    s = TM_edit_slot%
+    IF s THEN IF TM(s).kind = TM_KIND_VT52 THEN TMA_cur_screen% = TMA_screen_of%(s): EXIT FUNCTION
+    TMA_cur_screen% = _IIF(TM_VT_N > 4, 0, _IIF(TM_VT_N > 2, 1, 2))
+END FUNCTION
+
+FUNCTION TMA_screen_of% (s AS INTEGER)
+    TMA_screen_of% = _IIF(TM(s).palN > 4, 0, _IIF(TM(s).palN > 2, 1, 2))
+END FUNCTION
+
+FUNCTION TMA_screen_label$ (k AS INTEGER)
+    TMA_screen_label$ = VEC_word$("LOW MEDIUM HIGH", k)
+END FUNCTION
+
+FUNCTION TMA_screen_desc$ (k AS INTEGER)
+    SELECT CASE k
+        CASE 0: TMA_screen_desc$ = "40 X 25 IN 16 COLORS"
+        CASE 1: TMA_screen_desc$ = "80 X 25 IN 4 COLORS: WHITE, RED, GREEN, BLACK"
+        CASE ELSE: TMA_screen_desc$ = "80 X 25 IN BLACK AND WHITE, LETTERS TWICE AS HIGH (THE MONOCHROME MONITOR)"
+    END SELECT
+END FUNCTION
+
+''
+' Screen k for the layer being edited (else the one there is) and the next one: its colors, its
+' columns, its letters. A picture longer than 25 lines keeps its lines.
+SUB TMA_screen (k AS INTEGER)
+    DIM s AS INTEGER, c AS INTEGER, r AS INTEGER
+    s = TM_edit_slot%: IF s = 0 THEN s = TM_open_target%
+    TMS.kind = TM_KIND_VT52: TMS.nineCol = FALSE
+    TM_VT_N = _IIF(k = 0, 16, _IIF(k = 1, 4, 2))
+    TMS.fontSel = _IIF(k = 2, TM_FONTSEL_16, TM_FONTSEL_8)
+    TMS.canvas = TM_CANVAS_CUSTOM: TMS.cols = _IIF(k = 0, 40, 80): TMS.rows = 25
+    IF s THEN ANTM_dims s, c, r: IF r > 25 THEN TMS.rows = r
+    IF TMS.rows = 25 THEN TMS.canvas = _IIF(k = 0, TM_CANVAS_40X25, TM_CANVAS_80X25)
+    IF s THEN TM_apply_grid s, 2
+    TM_bar_font_sync
+    STATUS_flash "VT-52 SCREEN " + TMA_screen_label$(k) + ": " + TMA_screen_desc$(k)
+    TEXT_BAR.needsRedraw% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+' =============================================================================
+' From and to other kinds
+' =============================================================================
+
+''
+' Slot s's 256 colors as bytes, for atx_turn.
+FUNCTION TMA_pal$ (s AS INTEGER)
+    DIM o AS STRING, i AS INTEGER
+    o = SPACE$(1024)
+    FOR i = 0 TO 255: MID$(o, i * 4 + 1, 4) = _MK$(_UNSIGNED LONG, TM_PAL(s, i) OR &HFF000000~&): NEXT i
+    TMA_pal$ = o
+END FUNCTION
+
+SUB TMA_pal_back (s AS INTEGER, pal AS STRING) ' ...and back
+    DIM i AS INTEGER
+    FOR i = 0 TO 255: TM_PAL(s, i) = _CV(_UNSIGNED LONG, MID$(pal, i * 4 + 1, 4)): NEXT i
+END SUB
+
+''
+' Cells of another kind, their colors pal, as ones of slot s (stamps, the clipboard).
+FUNCTION TMA_turn$ (cells AS STRING, from AS INTEGER, pal AS STRING, s AS INTEGER)
+    DIM o AS STRING, p AS LONG, i AS INTEGER, k AS INTEGER, v AS INTEGER, m(0 TO 255) AS INTEGER
+    o = cells: v = TM(s).kind
+    FOR p = 1 TO LEN(o) - 3 STEP TM_CELL_BYTES
+        IF ASC(o, p + 3) > 7 THEN ASC(o, p) = uc_classic&(TM_code%(MID$(o, p, 4))): ASC(o, p + 3) = ASC(o, p + 3) AND 7
+    NEXT p
+    IF from = TM_KIND_ATASCII _ANDALSO v = from THEN TMA_turn$ = o: EXIT FUNCTION
+    atx_turn o, LEN(o) \ TM_CELL_BYTES, from, v, pal, TMA_pal$(s), _IIF(TM(s).palN > 0, TM(s).palN, 2)
+    IF TM_atari%(v) = 0 THEN
+        FOR i = 0 TO 255: m(i) = -1: NEXT i
+        FOR p = 1 TO LEN(o) - 3 STEP TM_CELL_BYTES
+            FOR i = 1 TO 2
+                k = ASC(o, p + i)
+                IF m(k) < 0 THEN m(k) = TM_color%(s, _CV(_UNSIGNED LONG, MID$(pal, k * 4 + 1, 4)))
+                ASC(o, p + i) = m(k)
+            NEXT i
+        NEXT p
+    END IF
+    TMA_turn$ = o
+END FUNCTION
+
+''
+' Slot s becomes kind v, one of the two being an Atari's (TMU_switch). Its undo point is set.
+SUB TMA_switch (s AS INTEGER, v AS INTEGER)
+    DIM lost AS LONG, was AS INTEGER, pal AS STRING, cells AS STRING
+    was = TM(s).kind
+    IF was = v _ANDALSO (v = TM_KIND_ATASCII _ORELSE TM(s).palN = TM_VT_N) THEN EXIT SUB
+    IF TM_atari%(v) = 0 THEN TMA_leave s, v: TM_changed s, 0, 0, 0, 0, TRUE: EXIT SUB
+    cells = TM_CELLS(s)
+    IF was = TM_KIND_UNICODE _ORELSE TM_rich%(s) THEN cells = TMU_classic$(s, cells, lost, TRUE)
+    pal = TMA_pal$(s)
+    TM(s).kind = v: TM(s).ice = FALSE: TM(s).nineCol = FALSE: TM(s).bgMode = TM_BG_FREE
+    TM_pal_kind s: TM_hb_glyphs_std s
+    atx_turn cells, LEN(cells) \ TM_CELL_BYTES, was, v, pal, TMA_pal$(s), TM(s).palN
+    TM_CELLS(s) = cells: TMA_fill s
+    lost = lost + atx_lost&
+    IF lost THEN STATUS_flash _TOSTR$(lost) + " CHARACTERS HAVE NO LIKENESS IN " + TM_kind_label$(v) + ": ?"
+    TM_changed s, 0, 0, 0, 0, TRUE
+END SUB
+
+''
+' Slot s, VT-52 or ATASCII, as kind v: CP437 characters, v's colors (any color on UNICODE).
+SUB TMA_leave (s AS INTEGER, v AS INTEGER)
+    DIM old(0 TO 15) AS _UNSIGNED LONG, m(0 TO 15) AS INTEGER, i AS INTEGER, p AS LONG, cells AS STRING, pal AS STRING, bright AS INTEGER
+    FOR i = 0 TO 15: old(i) = TM_PAL(s, i): NEXT i
+    cells = TM_CELLS(s): pal = TMA_pal$(s)
+    atx_turn cells, LEN(cells) \ TM_CELL_BYTES, TM(s).kind, v, pal, pal, 2
+    TM(s).kind = v: TM(s).bgMode = TM_BG_FREE
+    TM_pal_ega s: TM_pal_kind s: TM_hb_glyphs_std s
+    FOR i = 0 TO 15: m(i) = _IIF(v = TM_KIND_UNICODE, TM_color%(s, old(i)), TM_near16%(s, old(i))): NEXT i
+    FOR p = 1 TO LEN(cells) - 3 STEP TM_CELL_BYTES
+        ASC(cells, p + 1) = m(ASC(cells, p + 1) AND 15): ASC(cells, p + 2) = m(ASC(cells, p + 2) AND 15)
+        IF ASC(cells, p + 2) > 7 THEN bright = TRUE
+    NEXT p
+    TM_CELLS(s) = cells
+    TM(s).ice = bright _ORELSE v = TM_KIND_UNICODE
+END SUB
+
+''
+' Slot s shown as an ANSI layer (a format that is not an Atari's is written from it), and back.
+SUB TMA_as_ansi (s AS INTEGER)
+    DIM i AS INTEGER
+    TMA_KS = s: TMA_KT = TM(s): TMA_KC = TM_CELLS(s): TMA_KF = TM_FONT(s)
+    IF TM(s).kind = TM_KIND_ATASCII THEN TM_FONT(s) = TM_fontsel_name$(TM_FONTSEL_8): TM(s).fontIdx = -1
+    FOR i = 0 TO 255: TMA_KP(i) = TM_PAL(s, i): NEXT i
+    TM_CELLS(s) = TM_legal_block$(s, TMA_KC)
+    TMA_leave s, TM_KIND_ANSI
+END SUB
+
+SUB TMA_restore ()
+    DIM i AS INTEGER
+    IF TMA_KS = 0 THEN EXIT SUB
+    TM(TMA_KS) = TMA_KT: TM_CELLS(TMA_KS) = TMA_KC: TM_FONT(TMA_KS) = TMA_KF: TMA_KC = ""
+    FOR i = 0 TO 255: TM_PAL(TMA_KS, i) = TMA_KP(i): NEXT i
+    TM_hb_glyphs_std TMA_KS
+    TMA_KS = 0
+END SUB
+
+' =============================================================================
+' Colors
+' =============================================================================
+
+FUNCTION TMA_color_name$ (s AS INTEGER, i AS INTEGER)
+    IF TM(s).kind = TM_KIND_ATASCII THEN TMA_color_name$ = _IIF(i, "LETTERS", "SCREEN"): EXIT FUNCTION
+    IF TPL_own%(s, i) THEN TMA_color_name$ = "COLOR " + _TOSTR$(i): EXIT FUNCTION
+    IF i = TM(s).palN - 1 THEN TMA_color_name$ = "BLACK": EXIT FUNCTION
+    TMA_color_name$ = EXPL_item$("WHITE|RED|GREEN|YELLOW|BLUE|MAGENTA|CYAN|LIGHT GREY|DARK GREY|LIGHT RED|LIGHT GREEN|LIGHT YELLOW|LIGHT BLUE|LIGHT MAGENTA|LIGHT CYAN|BLACK", i)
+END FUNCTION
+
+''
+' The machine's rule: both colors are of the 128, and of one hue - the one just changed's (i).
+SUB TMA_snap (s AS INTEGER, i AS INTEGER)
+    DIM a AS LONG, b AS LONG, o AS INTEGER
+    IF TM(s).kind <> TM_KIND_ATASCII THEN EXIT SUB
+    o = 1 - i: a = atx_near&(TM_PAL(s, i)): b = atx_near&(TM_PAL(s, o))
+    TM_PAL(s, i) = atx_rgb~&(a): TM_PAL(s, o) = atx_rgb~&((a \ 8) * 8 + (b AND 7))
+END SUB
+
+''
+' Color c as slot s can have it.
+FUNCTION TMA_color~& (s AS INTEGER, c AS _UNSIGNED LONG)
+    IF TM(s).kind = TM_KIND_ATASCII THEN TMA_color~& = atx_rgb~&(atx_near&(c)) ELSE TMA_color~& = c
+END FUNCTION
+
+''
+' ATASCII's three numbers: 0 the hue (0-15), 1 the screen's brightness, 2 the letters' (0-7).
+FUNCTION TMA_num% (s AS INTEGER, k AS INTEGER)
+    DIM n AS LONG
+    IF TM_ok%(s) = FALSE THEN EXIT FUNCTION
+    n = atx_near&(TM_PAL(s, _IIF(k = 2, 1, 0)))
+    TMA_num% = _IIF(k = 0, n \ 8, n AND 7)
+END FUNCTION
+
+SUB TMA_num_set (s AS INTEGER, k AS INTEGER, v AS INTEGER)
+    DIM h AS INTEGER, a AS INTEGER, b AS INTEGER, li AS INTEGER
+    IF TM_ok%(s) = FALSE THEN EXIT SUB
+    IF TM(s).kind <> TM_KIND_ATASCII _ORELSE TMA_num%(s, k) = v THEN EXIT SUB
+    h = TMA_num%(s, 0): a = TMA_num%(s, 1): b = TMA_num%(s, 2)
+    SELECT CASE k
+        CASE 0: h = TM_clamp%(v, 0, 15)
+        CASE 1: a = TM_clamp%(v, 0, 7)
+        CASE 2: b = TM_clamp%(v, 0, 7)
+    END SELECT
+    li = TM_slot_layer%(s)
+    TPL_step_begin li
+    TM_PAL(s, 0) = atx_rgb~&(h * 8 + a): TM_PAL(s, 1) = atx_rgb~&(h * 8 + b)
+    TPL_step_end li, "ATASCII Colors"
+END SUB
+
+''
+' FG / BG a layer that just became an Atari's is painted with: its letters on its screen.
+SUB TMA_pens (s AS INTEGER)
+    DIM keep AS INTEGER
+    keep = TM_NEW_LAYER: TM_NEW_LAYER = TRUE
+    TM_set_color s, TM(s).palN - 1, FALSE: TM_set_color s, 0, TRUE
+    TM_NEW_LAYER = keep
+END SUB
+
+' =============================================================================
+' Files
+' =============================================================================
+
+''
+' The kind file fn is of (0: neither): by its name, a .txt by what is in it (raw; "" = not looked).
+FUNCTION TMA_file_kind% (fn AS STRING, raw AS STRING)
+    DIM e AS STRING, i AS INTEGER
+    i = _INSTRREV(fn, "."): IF i THEN e = LCASE$(MID$(fn, i))
+    SELECT CASE e
+        CASE ".vt52", ".vt5", ".vt": TMA_file_kind% = TM_KIND_VT52
+        CASE ".ata", ".atascii": TMA_file_kind% = TM_KIND_ATASCII
+        CASE ".txt", ".asc"
+            IF LEN(raw) = 0 _ORELSE INSTR(raw, CHR$(27) + "[") > 0 THEN EXIT FUNCTION
+            IF atx_is&(raw, LEN(raw), TM_KIND_VT52) > 2 THEN
+                TMA_file_kind% = TM_KIND_VT52
+            ELSEIF atx_is&(raw, LEN(raw), TM_KIND_ATASCII) > 1 THEN
+                TMA_file_kind% = TM_KIND_ATASCII
+            END IF
+    END SELECT
+END FUNCTION
+
+FUNCTION TMA_is_ext% (fn AS STRING)
+    DIM none AS STRING
+    TMA_is_ext% = (TMA_file_kind%(fn, none) <> 0)
+END FUNCTION
+
+''
+' The page atx_read& has made, its cells.
+FUNCTION TMA_cells$ (f AS LONG, rows AS LONG)
+    DIM o AS STRING
+    o = SPACE$(atx_cols& * rows * TM_CELL_BYTES)
+    atx_cells f, o, LEN(o)
+    TMA_cells$ = o
+END FUNCTION
+
+''
+' Open fn as a document: its page, or - a stream that clears its screen again and again - frames.
+' TRUE = open (or the question was answered with CANCEL: cancelled).
+FUNCTION TMA_open% (fn AS STRING, raw AS STRING, kind AS INTEGER, cancelled AS INTEGER)
+    DIM n AS LONG, k AS INTEGER, rows AS LONG
+    IF atx_read&(raw, LEN(raw), kind, 0, 0) = 0 THEN EXIT FUNCTION
+    n = atx_frames&
+    IF n > 1 _ANDALSO ANSMI_ONE_PAGE = 0 THEN
+        IF DRAW_mb_batch%("OPEN", "An animation: opened as one page.", 0) = 0 THEN
+            POINTER_hide_for_dialog
+            k = DRAW_message_box_ex%("THIS IS AN ANIMATION", "It clears its screen and draws again, " + _TOSTR$(n) + " times. Open it as an animation, a frame for each, or as one page, the last screen with something on it?", MB_BTN_YES_NO_CANCEL, MB_ICON_QUESTION, "FRAMES|ONE PAGE|CANCEL")
+            POINTER_show_after_dialog
+            MOUSE_cleanup_after_dialog TRUE
+            IF k = MB_RESULT_1 THEN IF TMA_frames%(fn, kind) THEN TMA_open% = TRUE: EXIT FUNCTION
+            IF k <> MB_RESULT_2 _ANDALSO k <> MB_RESULT_1 THEN cancelled = TRUE: EXIT FUNCTION
+        END IF
+    END IF
+    rows = _MIN(atx_rows&, _MIN(TM_MAX_ROWS, TM_CANVAS_MAX_PX \ 8))
+    DRW_create_canvas_at_size CINT(atx_cols& * 8), CINT(rows * 8)
+    TMA_open% = (TMA_import%(fn, raw, kind) > 0)
+END FUNCTION
+
+''
+' The frames atx_read& has found, as a sheet (TOOLS/ANSIMATE-IO), 5 a second.
+FUNCTION TMA_frames% (fn AS STRING, kind AS INTEGER)
+    DIM n AS LONG, i AS LONG, rows AS LONG, cols AS LONG, cap AS LONG, c AS STRING, r AS LONG
+    n = atx_frames&: cols = atx_cols&: rows = _IIF(kind = TM_KIND_ATASCII, 24, 25)
+    FOR i = 0 TO n - 1: rows = _MAX(rows, _MIN(50, atx_frame_rows&(i))): NEXT i
+    cap = _MIN((_MIN(TM_MAX_COLS, ANSMI_SHEET_MAX \ 8) \ cols) * (_MIN(TM_MAX_ROWS, ANSMI_SHEET_MAX \ 8) \ rows), ANIM_MAX_FRAMES)
+    IF n > cap THEN n = cap
+    IF ANSM_begin%(CINT(cols), CINT(rows), CINT(n)) = FALSE THEN EXIT FUNCTION
+    FOR i = 1 TO n
+        r = atx_frame_rows&(i - 1): c = TMA_cells$(i - 1, r)
+        IF r > rows THEN c = RIGHT$(c, rows * cols * TM_CELL_BYTES)
+        IF r < rows THEN c = c + TM_fill_cells$(TM_make_cell$(32, _IIF(kind = TM_KIND_VT52, atx_colors& - 1, 1), 0, 0), (rows - r) * cols)
+        ANSM_F(i) = c: ANSM_HOLD(i) = 1
+    NEXT i
+    TM_VT_N = atx_colors&
+    IF ANSMI_sheet%(n, CINT(cols), CINT(rows), 8, 5, MID$(fn, _MAX(_INSTRREV(fn, "/"), _INSTRREV(fn, "\")) + 1), FALSE, kind, FALSE, _IIF(kind = TM_KIND_ATASCII, TM_fontsel_name$(TM_FONTSEL_ATASCII), ""), "") = FALSE THEN EXIT FUNCTION
+    TMA_frames% = TRUE
+    i = 0: IF CURRENT_LAYER% >= 1 THEN i = LAYERS(CURRENT_LAYER%).textDataIdx%
+    IF i >= 1 THEN IF TM_ok%(CINT(i)) THEN TM_adopt_settings CINT(i): TMA_pens CINT(i) ' (the panel and the bar show its kind)
+END FUNCTION
+
+''
+' fn as a new layer, being edited (TM_import_file%). 0 = nothing in it.
+FUNCTION TMA_import% (fn AS STRING, raw AS STRING, kind AS INTEGER)
+    DIM li AS INTEGER, s AS INTEGER, rows AS LONG, lost AS LONG
+    IF atx_read&(raw, LEN(raw), kind, 0, 0) = 0 THEN _LOGWARN "TMA_import: nothing printable in " + fn: EXIT FUNCTION
+    lost = atx_lost&
+    rows = _MIN(atx_rows&, _MIN(TM_MAX_ROWS, TM_CANVAS_MAX_PX \ 8))
+    IF TEXT.ACTIVE THEN TEXT_commit
+    li = LAYERS_new_text%(0, 0)
+    IF li < 1 THEN _LOGWARN "TMA_import: no layer": EXIT FUNCTION
+    s = LAYERS(li).textDataIdx%
+    LAYERS(li).label = MID$(fn, _MAX(_INSTRREV(fn, "/"), _INSTRREV(fn, "\")) + 1)
+    IF kind = TM_KIND_VT52 THEN TM_VT_N = atx_colors&
+    TM_on s, CINT(atx_cols&), CINT(rows), 8, 8, kind
+    TM_FONT(s) = TM_fontsel_name$(_IIF(kind = TM_KIND_VT52, TM_FONTSEL_8, TM_FONTSEL_ATASCII)): TM(s).fontIdx = -1
+    TM_CELLS(s) = TMA_cells$(-1, rows)
+    TM_changed s, 0, 0, 0, 0, TRUE
+    TM_img_ensure s
+    TM_fit_canvas s
+    TM_begin_edit li
+    TMA_pens s
+    TMA_import% = li
+    IF lost THEN STATUS_flash _TOSTR$(lost) + " CHARACTERS OF THE ST ARE SHOWN BY THE NEAREST LETTER"
+    _LOGINFO "TMA_import: " + TM_kind_label$(kind) + " " + fn + " ->" + STR$(TM(s).cols) + " x" + STR$(TM(s).rows) + ", layer" + STR$(li)
+    IF rows < atx_rows& THEN
+        POINTER_hide_for_dialog
+        DRAW_alert "IMPORT TEXTMODE", "This file is" + STR$(atx_rows&) + " rows long; the first" + STR$(rows) + " came in."
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog TRUE
+    END IF
+END FUNCTION
+
+''
+' fn's page as cells of slot s, for a stamp. "" = nothing in it.
+FUNCTION TMA_file_cells$ (s AS INTEGER, raw AS STRING, kind AS INTEGER, cols AS INTEGER, rows AS INTEGER)
+    DIM n AS LONG
+    IF atx_read&(raw, LEN(raw), kind, 0, 0) = 0 THEN EXIT FUNCTION
+    n = _MIN(atx_rows&, TM_MAX_ROWS): cols = atx_cols&: rows = n
+    TMA_file_cells$ = TMA_turn$(TMA_cells$(-1, n), kind, TMA_start_pal$(kind, atx_colors&), s)
+END FUNCTION
+
+''
+' The colors a file of kind starts with, 256 entries.
+FUNCTION TMA_start_pal$ (kind AS INTEGER, n AS INTEGER)
+    DIM o AS STRING, i AS INTEGER, h AS STRING
+    o = STRING$(1024, 0)
+    h = _IIF(kind = TM_KIND_ATASCII, TM_HEX_ATA, _IIF(n = 16, TM_HEX_ST, _IIF(n = 4, TM_HEX_ST4, TM_HEX_ST2)))
+    FOR i = 0 TO (LEN(h) + 1) \ 7 - 1: MID$(o, i * 4 + 1, 4) = _MK$(_UNSIGNED LONG, TM_hex_rgb~&(h, i)): NEXT i
+    TMA_start_pal$ = o
+END FUNCTION
+
+''
+' Slot s as the bytes of a .vt52 / .ata: n pages of cells (TM(s)'s grid each), what is not drawn that
+' way in TM_EXPORT_NOTE. 40 or 80 columns; at 80 an ST has 4 colors.
+FUNCTION TMA_stream$ (s AS INTEGER, kind AS INTEGER, pages AS STRING, n AS INTEGER)
+    DIM c AS STRING, o AS STRING, lost AS LONG, want AS LONG, rows AS LONG, nc AS INTEGER, k AS LONG, z AS LONG
+    c = TM_legal_block$(s, pages): rows = CLNG(TM(s).rows) * n
+    IF TM(s).kind = TM_KIND_UNICODE _ORELSE TM_rich%(s) THEN c = TMU_classic$(s, c, lost, TRUE)
+    want = _IIF(TM(s).cols > 40, 80, 40)
+    nc = 2: IF kind = TM_KIND_VT52 THEN nc = _IIF(want = 40, 16, _IIF(TM(s).kind = kind _ANDALSO TM(s).palN = 2, 2, 4))
+    IF TM(s).kind <> kind _ORELSE TM(s).palN <> nc THEN
+        atx_turn c, LEN(c) \ TM_CELL_BYTES, TM(s).kind, kind, TMA_pal$(s), TMA_start_pal$(kind, nc), nc
+        lost = lost + atx_lost&
+    END IF
+    IF TM(s).cols <> want THEN
+        c = ANTM_get$(c, TM(s).cols, CINT(rows), z, z, want, rows)
+        IF TM(s).cols > want THEN TM_EXPORT_NOTE = TM_EXPORT_NOTE + _IIF(LEN(TM_EXPORT_NOTE), "; ", "") + "cut at 80 columns"
+    END IF
+    k = atx_write&(c, want, rows \ n, n, kind, nc)
+    IF k < 1 THEN EXIT FUNCTION
+    o = SPACE$(k): atx_made o
+    lost = lost + atx_lost&
+    IF lost THEN TM_EXPORT_NOTE = TM_EXPORT_NOTE + _IIF(LEN(TM_EXPORT_NOTE), "; ", "") + _TOSTR$(lost) + " characters " + TM_kind_label$(kind) + " does not have"
+    TMA_stream$ = o
+END FUNCTION
+
+''
+' ANIM's frames of slot s as one .vt52: the first whole, then what changes. "" = done, else why not.
+FUNCTION TMA_export_frames$ (s AS INTEGER, fn AS STRING)
+    DIM why AS STRING, k AS INTEGER, h AS INTEGER, pages AS STRING, keep AS TM_OBJ, b AS STRING, n AS INTEGER
+    TMA_SHOW = TRUE: why = ANSMX_frames$(s): TMA_SHOW = FALSE
+    IF LEN(why) THEN TMA_export_frames$ = why: EXIT FUNCTION
+    FOR k = 1 TO ANSM.n: pages = pages + ANSM_F(k): NEXT k
+    keep = TM(s): TM(s).cols = ANSM.cols: TM(s).rows = ANSM.rows: n = ANSM.n: h = ANSM.rows
+    IF h > 25 THEN why = "An ST's screen has 25 lines, a frame has" + STR$(h) + "." ELSE b = TMA_stream$(s, TM_KIND_VT52, pages, n)
+    TM(s) = keep
+    IF LEN(why) = 0 _ANDALSO ANIM_write_text%(fn, b) = FALSE THEN why = "Could not write " + fn
+    TMA_export_frames$ = why
+END FUNCTION

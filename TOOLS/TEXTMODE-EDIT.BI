@@ -46,6 +46,7 @@ CONST TM_CANVAS_CUSTOM = 3 ' [CANVAS...]: any COLUMNS X ROWS (TMS.cols / .rows) 
 CONST TM_FONTSEL_16 = 0      ' QB64's _FONT 16 (8x16)
 CONST TM_FONTSEL_8 = 1       ' QB64's _FONT 8 (8x8)
 CONST TM_FONTSEL_PETSCII = 2 ' PETSCII unshifted 8x8 (the PET's own with the PET palette)
+CONST TM_FONTSEL_ATASCII = 3 ' the 8-bit Ataris' own
 CONST TM_FONTSEL_OTHER = -1  ' another fixed-cell font, picked off the Text bar's font list (TMS_FONT)
 
 ' actions (GUI/COMMAND.BM: CASE 2800 TO 2829 -> TM_action)
@@ -202,9 +203,9 @@ DIM SHARED TM_CLIP_TEXT AS STRING ' ...and the text put on the OS clipboard with
 DIM SHARED TM_FKEYS(0 TO TM_FKEY_SETS - 1, 1 TO 12) AS INTEGER     ' the sets in use
 DIM SHARED TM_FKEYS_DEF(0 TO TM_FKEY_SETS - 1, 1 TO 12) AS INTEGER ' ...and the defaults (RESET)
 ' A PETSCII layer types screen codes, so it has sets of its own (Rick 2026-12-13):
-' TRUE while TM_FKEYS / TM_FKEYS_DEF / CFG.TEXTMODE_FKEY_SET hold the PETSCII ones
-' (TM_fkeys_follow swaps them); TM_FKEY_SET_OTHER keeps the other table's set.
-DIM SHARED TM_FKEYS_PET AS INTEGER
+' Whose sets TM_FKEYS / TM_FKEYS_DEF / CFG.TEXTMODE_FKEY_SET hold: 0 CP437's, 1 PETSCII's, 2 ATASCII's
+' (TM_fkeys_follow swaps them); TM_FKEY_SET_OTHER keeps CP437's set meanwhile.
+DIM SHARED TM_FKEYS_TAB AS INTEGER
 DIM SHARED TM_FKEY_SET_OTHER AS INTEGER
 DIM SHARED TM_SESSION_BEFORE AS STRING
 

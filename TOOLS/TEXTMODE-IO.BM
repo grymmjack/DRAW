@@ -19,7 +19,7 @@ SUB TM_import_dialog
         startDir = LAST_DIRECTORY$ + "/"
     END IF
     POINTER_hide_for_dialog
-    fn = DRAW_open_file$("IMPORT TEXTMODE", startDir, "ANSI Art|*.ans|*.utf8ans|*.asc|*.nfo|*.diz|*.bin|*.xb|*.xbin|*.tnd|*.adf|*.idf|*.pcb|*.ice|*.cia|*.lit|*.seq|*.petmate|PETSCII|*.seq|*.petmate|All Files|*.*", 0)
+    fn = DRAW_open_file$("IMPORT TEXTMODE", startDir, "ANSI Art|*.ans|*.utf8ans|*.asc|*.nfo|*.diz|*.bin|*.xb|*.xbin|*.tnd|*.adf|*.idf|*.pcb|*.ice|*.cia|*.lit|*.seq|*.petmate|*.vt52|*.ata|PETSCII|*.seq|*.petmate|Atari|*.vt52|*.ata|All Files|*.*", 0)
     POINTER_show_after_dialog
     MOUSE_cleanup_after_dialog TRUE
     IF fn = "" THEN EXIT SUB
@@ -47,6 +47,7 @@ FUNCTION TM_is_text_art% (fn AS STRING)
     IF LCASE$(RIGHT$(fn, 4)) = ".txt" THEN TM_is_text_art% = TRUE
     ' PETSCII: a .seq and a petmate workspace (R4-62)
     IF LCASE$(RIGHT$(fn, 4)) = ".seq" _ORELSE LCASE$(RIGHT$(fn, 8)) = ".petmate" THEN TM_is_text_art% = TRUE
+    IF TMA_is_ext%(fn) THEN TM_is_text_art% = TRUE
 END FUNCTION
 
 ''
@@ -58,7 +59,14 @@ END FUNCTION
 FUNCTION TM_open_document% (fn AS STRING)
     DIM raw AS STRING, w AS LONG, h AS LONG, cellH AS INTEGER
     DIM grid AS STRING, body AS STRING, cols AS INTEGER, rows AS INTEGER, bg AS INTEGER, oneBg AS INTEGER, shifted AS INTEGER, cutRows AS INTEGER
+    DIM k AS INTEGER, cancelled AS INTEGER
     raw = ANS_read_file$(fn)
+    k = TMA_file_kind%(fn, raw)
+    IF k THEN
+        IF TMA_open%(fn, raw, k, cancelled) THEN TM_open_document% = TRUE: WS_DOC_OPENED = TRUE: CANVAS_DIRTY% = FALSE: EXIT FUNCTION
+        IF cancelled THEN EXIT FUNCTION
+        raw = ""
+    END IF
     IF LEN(raw) > 0 _ANDALSO INSTR(raw, CHR$(27) + "[") > 0 THEN
         SELECT CASE ANSMI_offer%(fn)
             CASE -1: TM_open_document% = TRUE: WS_DOC_OPENED = TRUE: EXIT FUNCTION
@@ -115,6 +123,7 @@ FUNCTION TM_import_file% (fn AS STRING)
     DIM sf AS STRING, fnt AS STRING
     raw = ANS_read_file$(fn)
     IF LEN(raw) = 0 THEN _LOGWARN "TM_import_file: empty / unreadable " + fn: EXIT FUNCTION
+    i = TMA_file_kind%(fn, raw): IF i THEN TM_import_file% = TMA_import%(fn, raw, i): EXIT FUNCTION
     IF LCASE$(RIGHT$(fn, 4)) = ".seq" THEN TM_import_file% = TM_import_seq%(fn, raw): EXIT FUNCTION
     IF LCASE$(RIGHT$(fn, 8)) = ".petmate" THEN TM_import_file% = TM_import_petmate%(fn, raw): EXIT FUNCTION
     IF TM_parse_art%(raw, fn) = 0 THEN _LOGWARN "TM_import_file: not ANSI art " + fn: EXIT FUNCTION
@@ -338,7 +347,7 @@ END FUNCTION
 ' extension picks which - with a SAUCE record from the layer's fields.
 SUB TM_export_dialog
     DIM s AS INTEGER, fn AS STRING, startDir AS STRING, baseName AS STRING, i AS INTEGER, ext AS STRING
-    DIM flt AS INTEGER, defExt AS STRING
+    DIM flt AS INTEGER, defExt AS STRING, why AS STRING
     s = TM_io_slot%
     IF s = 0 THEN
         POINTER_hide_for_dialog
@@ -358,7 +367,9 @@ SUB TM_export_dialog
     POINTER_hide_for_dialog
     flt = 0: defExt = ".ans"
     IF TM(s).kind = TM_KIND_PETSCII THEN flt = 4: defExt = ".seq"
-    fn = DRAW_save_file$("EXPORT TEXTMODE", startDir, "ANSI (*.ans)|*.ans|ANSI for terminals, UTF-8 (*.utf8ans)|*.utf8ans|ASCII text (*.asc)|*.asc|Binary text (*.bin)|*.bin|PETSCII (*.seq)|*.seq|petmate (*.petmate)|*.petmate|QB64 program (*.bas)|*.bas", flt, baseName, defExt)
+    IF TM(s).kind = TM_KIND_VT52 THEN flt = 6: defExt = ".vt52"
+    IF TM(s).kind = TM_KIND_ATASCII THEN flt = 7: defExt = ".ata"
+    fn = DRAW_save_file$("EXPORT TEXTMODE", startDir, "ANSI (*.ans)|*.ans|ANSI for terminals, UTF-8 (*.utf8ans)|*.utf8ans|ASCII text (*.asc)|*.asc|Binary text (*.bin)|*.bin|PETSCII (*.seq)|*.seq|petmate (*.petmate)|*.petmate|Atari ST, VT-52 (*.vt52)|*.vt52|Atari 8-bit, ATASCII (*.ata)|*.ata|QB64 program (*.bas)|*.bas", flt, baseName, defExt)
     POINTER_show_after_dialog
     MOUSE_cleanup_after_dialog TRUE
     IF fn = "" THEN EXIT SUB
@@ -368,9 +379,23 @@ SUB TM_export_dialog
     CONFIG_save
     i = _INSTRREV(fn, "."): IF i > 0 THEN ext = LCASE$(MID$(fn, i))
     SELECT CASE ext
-        CASE ".ans", ".utf8ans", ".asc", ".bin", ".seq", ".petmate", ".bas"
+        CASE ".ans", ".utf8ans", ".asc", ".bin", ".seq", ".petmate", ".vt52", ".ata", ".bas"
         CASE ELSE: fn = fn + defExt
     END SELECT
+    IF LCASE$(RIGHT$(fn, 5)) = ".vt52" _ANDALSO ANTM_on%(s) <> 0 THEN ' (frames: one file that draws them one after the other)
+        IF SAVE_target_writable%(fn) = 0 THEN EXIT SUB
+        TM_EXPORT_NOTE = "": why = TMA_export_frames$(s, fn)
+        IF LEN(why) THEN
+            POINTER_hide_for_dialog
+            DRAW_alert "EXPORT TEXTMODE", why
+            POINTER_show_after_dialog
+            MOUSE_cleanup_after_dialog TRUE
+        ELSE
+            TM_LAST_EXPORT(s) = fn
+            STATUS_flash "EXPORTED " + RECENT_extract_filename$(fn) + ", EVERY FRAME" + _IIF(LEN(TM_EXPORT_NOTE), " (" + TM_EXPORT_NOTE + ")", "")
+        END IF
+        EXIT SUB
+    END IF
     IF ANTM_ask%(s) = FALSE THEN EXIT SUB ' (frames: which page)
     IF SAVE_target_writable%(fn) = 0 THEN EXIT SUB
     IF TM_export_file%(s, fn) THEN
@@ -414,7 +439,7 @@ FUNCTION TM_is_text_save_ext% (fn AS STRING)
     i = _INSTRREV(fn, ".")
     IF i = 0 THEN EXIT FUNCTION
     SELECT CASE LCASE$(MID$(fn, i))
-        CASE ".ans", ".utf8ans", ".asc", ".bin", ".xb", ".xbin", ".seq", ".petmate", ".txt", ".nfo", ".diz": TM_is_text_save_ext% = TRUE
+        CASE ".ans", ".utf8ans", ".asc", ".bin", ".xb", ".xbin", ".seq", ".petmate", ".vt52", ".ata", ".txt", ".nfo", ".diz": TM_is_text_save_ext% = TRUE
     END SELECT
 END FUNCTION
 
@@ -494,7 +519,14 @@ FUNCTION TM_export_slot% (s AS INTEGER, fn AS STRING)
     IF TM_ok%(s) = FALSE THEN EXIT FUNCTION
     i = _INSTRREV(fn, "."): IF i > 0 THEN ext = LCASE$(MID$(fn, i))
     DIM keepC AS STRING, lost AS LONG, keep16 AS STRING
-    IF TM(s).kind = TM_KIND_UNICODE THEN ' UTF-8 has it all; an .ans the nearest CP437 characters in every colour; the others of the 16 too
+    IF ext = ".vt52" _ORELSE ext = ".ata" THEN
+        body = TMA_stream$(s, _IIF(ext = ".ata", TM_KIND_ATASCII, TM_KIND_VT52), TM_CELLS(s), 1): ext = "-": dataType = -1
+        IF LEN(body) = 0 THEN EXIT FUNCTION
+    ELSEIF TM_atari%(TM(s).kind) _ANDALSO ext <> ".bas" THEN ' (any other file: as the ANSI layer nearest to it, put back below)
+        TMA_as_ansi s
+    END IF
+    IF ext = "-" THEN ' (made)
+    ELSEIF TM(s).kind = TM_KIND_UNICODE THEN ' UTF-8 has it all; an .ans the nearest CP437 characters in every colour; the others of the 16 too
         SELECT CASE ext
             CASE ".utf8ans", ".utf8": body = TMU_stream$(s, TRUE): ext = "-": dataType = -1
             CASE ".txt": body = TMU_stream$(s, FALSE): ext = "-": dataType = -1
@@ -534,6 +566,7 @@ FUNCTION TM_export_slot% (s AS INTEGER, fn AS STRING)
         CASE ".bas": body = TM_bas_stream$(s, TM_slot_layer%(s)): dataType = -1
         CASE ELSE: body = TM_ans_stream$(s): dataType = 1: fileType = 1
     END SELECT
+    TMA_restore
     IF LEN(keep16) THEN TM_CELLS(s) = keep16: STATUS_flash "THE NEAREST OF THE 16 COLORS (AN .ANS KEEPS THEM ALL)"
     IF LEN(keepC) THEN TM_CELLS(s) = keepC: TM(s).kind = TM_KIND_UNICODE: STATUS_flash "THE NEAREST ANSI " + _IIF(i, "CHARACTERS, ITS COLORS KEPT", "CELLS") + _IIF(lost, ": " + _TOSTR$(lost) + " CHARACTERS BECAME ?", "")
     IF dataType >= 0 THEN body = body + CHR$(26) + TM_sauce_build$(s, LEN(body), dataType, fileType)
@@ -961,6 +994,12 @@ FUNCTION TM_file_block$ (s AS INTEGER, fn AS STRING)
     IF TM_ok%(s) = FALSE THEN EXIT FUNCTION
     raw = ANS_read_file$(fn)
     IF LEN(raw) = 0 THEN EXIT FUNCTION
+    i = TMA_file_kind%(fn, raw)
+    IF i THEN
+        blk = TMA_file_cells$(s, raw, i, cols, rows)
+        IF LEN(blk) THEN TM_file_block$ = MKI$(cols) + MKI$(rows) + blk
+        EXIT FUNCTION
+    END IF
     IF LCASE$(RIGHT$(fn, 4)) = ".seq" _ORELSE LCASE$(RIGHT$(fn, 8)) = ".petmate" THEN
         IF LCASE$(RIGHT$(fn, 4)) = ".seq" THEN
             grid = TM_seq_grid$(raw, body, rows, shifted, cutRows): cols = TM_SEQ_COLS
@@ -989,6 +1028,7 @@ FUNCTION TM_file_block$ (s AS INTEGER, fn AS STRING)
             NEXT c
         NEXT r
     END IF
+    IF TM_atari%(TM(s).kind) THEN blk = LEFT$(blk, 4) + TMA_turn$(MID$(blk, 5), _IIF(LEN(grid), TM_KIND_PETSCII, TM_KIND_ANSI), TMA_pal$(s), s)
     TM_file_block$ = blk
 END FUNCTION
 
@@ -1349,24 +1389,27 @@ FUNCTION TM_jkv$ (k AS STRING, v AS STRING)
 END FUNCTION
 
 ''
-' A .seq / .petmate drawn as a picture (the Browser's thumbnails + preview):
+' A .seq / .petmate / .vt52 / .ata drawn as a picture (the Browser's thumbnails + preview):
 ' the top `maxRows` rows of its cells in its PETSCII font and the C=64 palette.
 ' -1 = not readable.
 FUNCTION TM_petscii_file_image& (fn AS STRING, maxRows AS INTEGER)
     DIM raw AS STRING, grid AS STRING, cols AS INTEGER, rows AS INTEGER, bg AS INTEGER, oneBg AS INTEGER, shifted AS INTEGER
     DIM body AS STRING, cutRows AS INTEGER, fi AS INTEGER, a AS INTEGER, img AS LONG, i AS LONG, n AS LONG
-    DIM mg AS _MEM, mp AS _MEM
+    DIM mg AS _MEM, mp AS _MEM, k AS INTEGER, pals AS STRING
     TM_petscii_file_image& = -1
     raw = ANS_read_file$(fn)
     IF LEN(raw) = 0 THEN EXIT FUNCTION
-    IF LCASE$(RIGHT$(fn, 8)) = ".petmate" THEN
+    k = TMA_file_kind%(fn, raw)
+    IF k THEN
+        IF atx_read&(raw, LEN(raw), k, 0, 0) THEN rows = _MIN(atx_rows&, TM_MAX_ROWS): cols = atx_cols&: grid = TMA_cells$(-1, rows): pals = TMA_start_pal$(k, atx_colors&)
+    ELSEIF LCASE$(RIGHT$(fn, 8)) = ".petmate" THEN
         grid = TM_petmate_grid$(raw, cols, rows, bg, oneBg, shifted)
     ELSE
         grid = TM_seq_grid$(raw, body, rows, shifted, cutRows): cols = TM_SEQ_COLS
     END IF
     IF LEN(grid) = 0 _ORELSE cols < 1 _ORELSE rows < 1 THEN EXIT FUNCTION
     IF maxRows > 0 _ANDALSO rows > maxRows THEN rows = maxRows
-    fi = FONT_LIST_find_by_name%(_IIF(shifted, "PETSCII shifted 8x8", "PETSCII unshifted 8x8"))
+    fi = FONT_LIST_find_by_name%(_IIF(k = TM_KIND_VT52, "QB64 8x8", _IIF(k, "ATASCII 8x8", _IIF(shifted, "PETSCII shifted 8x8", "PETSCII unshifted 8x8"))))
     IF fi < 0 THEN EXIT FUNCTION
     a = TM_atlas%(fi)
     IF a = 0 THEN EXIT FUNCTION
@@ -1375,7 +1418,9 @@ FUNCTION TM_petscii_file_image& (fn AS STRING, maxRows AS INTEGER)
     FOR i = 0 TO n - 1
         cl(i) = ASC(grid, i * TM_CELL_BYTES + 1) OR _SHL(ASC(grid, i * TM_CELL_BYTES + 2) AND 15, 8) OR _SHL(ASC(grid, i * TM_CELL_BYTES + 3) AND 15, 16)
     NEXT i
-    FOR i = 0 TO 15: pal(i) = TM_hex_rgb~&(TM_HEX_C64, i): NEXT i
+    FOR i = 0 TO 15
+        IF k THEN pal(i) = _CV(_UNSIGNED LONG, MID$(pals, i * 4 + 1, 4)) ELSE pal(i) = TM_hex_rgb~&(TM_HEX_C64, i)
+    NEXT i
     img = _NEWIMAGE(cols * TM_ATLAS_W(a), rows * TM_ATLAS_H(a), 32)
     IF img >= -1 THEN EXIT FUNCTION
     mg = _MEMNEW(LEN(TM_ATLAS_BITS(a)))

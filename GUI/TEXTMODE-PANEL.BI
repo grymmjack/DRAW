@@ -204,6 +204,7 @@ TYPE TXP_OBJ
     ffOver   AS INTEGER
     ffBusy   AS INTEGER ' ...frames it is still looked at
     numHeld  AS INTEGER ' the mouse was pressed on a number box
+    endKey    AS LONG    ' the Enter / Esc that ended a field, until it is up (TXP_key_held%)
     numBusy  AS INTEGER ' ...frames the form is still looked at
     frameNo  AS INTEGER ' the frame DRAW FRAME draws
     selWas   AS INTEGER ' TMSEL.state last frame: a block just marked shows the BLOCK tab

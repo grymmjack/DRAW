@@ -86,8 +86,15 @@ SUB TM_on (slot AS INTEGER, cols AS INTEGER, rows AS INTEGER, cellW AS INTEGER, 
     TM_FONT(slot) = ""
     TM_SAUCE(slot) = "": TM_LAST_EXPORT(slot) = ""
     TM_pal_ega slot: TM_pal_kind slot ' (a UNICODE layer's first 16; the rest as they are used)
-    TM_HB_G(slot, TM_HB_UP) = 223: TM_HB_G(slot, TM_HB_DN) = 220: TM_HB_G(slot, TM_HB_FULL) = 219
+    TM_hb_glyphs_std slot
     TM_CELLS(slot) = TM_fill_cells$(TM_blank_cell$, CLNG(TM(slot).cols) * TM(slot).rows)
+END SUB
+
+''
+' The half blocks of a kind of set codes (a PETSCII font's: TM_hb_glyphs).
+SUB TM_hb_glyphs_std (slot AS INTEGER)
+    TM_HB_G(slot, TM_HB_UP) = 223: TM_HB_G(slot, TM_HB_DN) = 220: TM_HB_G(slot, TM_HB_FULL) = 219
+    IF TM(slot).kind = TM_KIND_ATASCII THEN TM_HB_G(slot, TM_HB_UP) = 149: TM_HB_G(slot, TM_HB_DN) = 21: TM_HB_G(slot, TM_HB_FULL) = 160
 END SUB
 
 ''
@@ -101,6 +108,23 @@ SUB TM_take_clear (slot AS INTEGER)
     TAKE(slot) = blank
     TAKE_START(slot) = "": TAKE_EV(slot) = "": TAKE_SHADOW(slot) = ""
 END SUB
+
+' What a kind is like. (Ask these, not for a kind by name.)
+FUNCTION TM_atari% (kind AS INTEGER)
+    TM_atari% = (kind = TM_KIND_VT52 _ORELSE kind = TM_KIND_ATASCII)
+END FUNCTION
+
+FUNCTION TM_own_codes% (kind AS INTEGER) ' its characters are numbered its own way, not CP437's
+    TM_own_codes% = (kind = TM_KIND_PETSCII _ORELSE kind = TM_KIND_ATASCII)
+END FUNCTION
+
+FUNCTION TM_any_bg% (slot AS INTEGER) ' every color can be a BG: no blink bit
+    TM_any_bg% = (TM(slot).ice <> 0 _ORELSE TM(slot).kind = TM_KIND_PETSCII _ORELSE TM_atari%(TM(slot).kind))
+END FUNCTION
+
+FUNCTION TM_nine_ok% (kind AS INTEGER) ' it can have VGA's 9 px wide cells
+    TM_nine_ok% = (kind <> TM_KIND_PETSCII _ANDALSO TM_atari%(kind) = 0)
+END FUNCTION
 
 ''
 ' The slot is a plain text layer again (or free).
@@ -526,7 +550,7 @@ END SUB
 ' black, attribute 8 of the DOS libraries. "" = the palette has none (the PET's two).
 FUNCTION TM_shadow_cell$ (slot AS INTEGER)
     IF TM(slot).palN < 16 THEN EXIT FUNCTION
-    TM_shadow_cell$ = TM_make_cell$(32, _IIF(TM(slot).kind = TM_KIND_PETSCII, 11, 8), 0, TM_F_SHADE)
+    TM_shadow_cell$ = TM_make_cell$(32, _IIF(TM(slot).kind = TM_KIND_PETSCII, 11, 8), _IIF(TM(slot).kind = TM_KIND_VT52, 15, 0), TM_F_SHADE)
 END FUNCTION
 
 ''
@@ -576,6 +600,7 @@ END SUB
 ''
 ' How many frame styles a kind has.
 FUNCTION TM_frame_count% (kind AS INTEGER)
+    IF TM_atari%(kind) THEN TM_frame_count% = 2: EXIT FUNCTION
     TM_frame_count% = _IIF(kind = TM_KIND_PETSCII, 3, _IIF(kind = TM_KIND_ASCII, 1, TM_FRAMES))
 END FUNCTION
 
@@ -584,6 +609,8 @@ FUNCTION TM_frame_name$ (kind AS INTEGER, style AS INTEGER)
         TM_frame_name$ = _TRIM$(MID$("SINGLE ROUND  SOLID  ", (style - 1) * 7 + 1, 7))
     ELSEIF kind = TM_KIND_ASCII THEN
         TM_frame_name$ = "+ - |"
+    ELSEIF TM_atari%(kind) THEN
+        TM_frame_name$ = _IIF(style = 2, "SOLID", _IIF(kind = TM_KIND_VT52, "+ - |", "SINGLE"))
     ELSE
         TM_frame_name$ = _TRIM$(MID$("SINGLE  DOUBLE  DBL TOP DBL SIDESOLID   + - |   ", (style - 1) * 8 + 1, 8))
     END IF
@@ -601,7 +628,11 @@ FUNCTION TM_frame_glyphs$ (kind AS INTEGER, style AS INTEGER)
         END SELECT
         EXIT FUNCTION
     END IF
-    SELECT CASE _IIF(kind = TM_KIND_ASCII, 6, style)
+    IF kind = TM_KIND_ATASCII THEN
+        IF style = 2 THEN TM_frame_glyphs$ = STRING$(6, 160) ELSE TM_frame_glyphs$ = CHR$(17) + CHR$(5) + CHR$(26) + CHR$(3) + CHR$(18) + CHR$(124)
+        EXIT FUNCTION
+    END IF
+    SELECT CASE _IIF(kind = TM_KIND_ASCII, 6, _IIF(kind = TM_KIND_VT52, _IIF(style = 2, 5, 6), style))
         CASE 2: TM_frame_glyphs$ = CHR$(201) + CHR$(187) + CHR$(200) + CHR$(188) + CHR$(205) + CHR$(186)
         CASE 3: TM_frame_glyphs$ = CHR$(213) + CHR$(184) + CHR$(212) + CHR$(190) + CHR$(205) + CHR$(179)
         CASE 4: TM_frame_glyphs$ = CHR$(214) + CHR$(183) + CHR$(211) + CHR$(189) + CHR$(196) + CHR$(186)
@@ -736,7 +767,11 @@ END SUB
 ' PET's 2 with a PET font -, ASCII / ANSI EGA.
 SUB TM_pal_kind (slot AS INTEGER)
     IF TM(slot).kind = TM_KIND_UNICODE THEN EXIT SUB ' (its colours are its own)
-    IF TM(slot).kind <> TM_KIND_PETSCII THEN TM_pal_ega slot: EXIT SUB
+    SELECT CASE TM(slot).kind
+        CASE TM_KIND_VT52: TM_pal_hex slot, _IIF(TM_VT_N = 16, TM_HEX_ST, _IIF(TM_VT_N = 4, TM_HEX_ST4, TM_HEX_ST2)): EXIT SUB
+        CASE TM_KIND_ATASCII: TM_pal_hex slot, TM_HEX_ATA: EXIT SUB
+        CASE TM_KIND_ASCII, TM_KIND_ANSI: TM_pal_ega slot: EXIT SUB
+    END SELECT
     IF INSTR(UCASE$(TM_FONT(slot)), "PET 8") THEN TM_pal_pet slot ELSE TM_pal_c64 slot
 END SUB
 
@@ -747,6 +782,7 @@ SUB TM_pal_switch (slot AS INTEGER)
     DIM old(0 TO TM_PAL_N - 1) AS _UNSIGNED LONG, map(0 TO TM_PAL_N - 1) AS INTEGER
     DIM i AS INTEGER, k AS LONG, n AS LONG, p AS LONG, same AS INTEGER
     IF TM_ok%(slot) = FALSE _ORELSE TM(slot).kind = TM_KIND_UNICODE _ORELSE TM_rich%(slot) THEN EXIT SUB
+    IF TM_atari%(TM(slot).kind) THEN EXIT SUB ' (TMA_switch gave it its colors; its own stay)
     FOR i = 0 TO TM_PAL_N - 1: old(i) = TM_PAL(slot, i): NEXT i
     n = TM(slot).palN
     TM_pal_kind slot
@@ -1189,9 +1225,9 @@ END SUB
 ' ---------------------------------------------------------------------------
 
 ''
-' A BG cell colour i can be: 0-7, or any with iCE colours / PETSCII.
+' A BG cell colour i can be: 0-7, or any where no bit of it blinks.
 FUNCTION TM_hb_bg_ok% (slot AS INTEGER, i AS INTEGER)
-    TM_hb_bg_ok% = (i >= 0 _ANDALSO i < 8) _ORELSE i >= TM_PAL_N _ORELSE TM(slot).ice _ORELSE TM(slot).kind = TM_KIND_PETSCII
+    TM_hb_bg_ok% = (i >= 0 _ANDALSO i < 8) _ORELSE i >= TM_PAL_N _ORELSE TM_any_bg%(slot)
 END FUNCTION
 
 ''
@@ -1228,6 +1264,11 @@ END SUB
 SUB TM_hb_put (slot AS INTEGER, c AS INTEGER, r AS INTEGER, up AS INTEGER, dn AS INTEGER)
     IF TM_in%(slot, c, r) = FALSE THEN EXIT SUB
     TM_part slot, c, r
+    IF TM(slot).kind = TM_KIND_VT52 _ANDALSO up <> dn THEN ' (no half blocks on an ST: the half just painted is the cell)
+        DIM wasUp AS INTEGER, wasDn AS INTEGER
+        TM_hb_halves slot, TM_cell$(slot, c, r), wasUp, wasDn
+        IF up <> wasUp THEN dn = up ELSE up = dn
+    END IF
     TM_put_cell slot, c, r, TM_hb_cell$(slot, up, dn)
 END SUB
 
@@ -1236,6 +1277,8 @@ END SUB
 FUNCTION TM_hb_cell$ (slot AS INTEGER, up AS INTEGER, dn AS INTEGER)
     IF up < 0 _ANDALSO dn < 0 THEN
         TM_hb_cell$ = TM_blank_cell$
+    ELSEIF TM(slot).kind = TM_KIND_VT52 THEN ' (a colored space)
+        TM_hb_cell$ = TM_make_cell$(32, TM(slot).palN - 1, _IIF(up < 0, dn, up), 0)
     ELSEIF up = dn THEN
         TM_hb_cell$ = TM_make_cell$(TM_HB_G(slot, TM_HB_FULL), up, 0, 0)
     ELSEIF up < 0 THEN
@@ -1263,8 +1306,13 @@ END FUNCTION
 ' is seen is what is saved. iCE, PETSCII, empty and clear-BG cells: as they are.
 FUNCTION TM_legal_cell$ (s AS INTEGER, cell AS STRING)
     DIM ch AS INTEGER, fg AS INTEGER, bg AS INTEGER, fl AS INTEGER, blinks AS INTEGER
+    DIM atr AS STRING, same AS LONG
     TM_legal_cell$ = cell
-    IF LEN(cell) <> TM_CELL_BYTES _ORELSE TM(s).ice _ORELSE TM(s).kind = TM_KIND_PETSCII THEN EXIT FUNCTION
+    IF LEN(cell) <> TM_CELL_BYTES THEN EXIT FUNCTION
+    IF TM_atari%(TM(s).kind) THEN ' (the ST has no blocks and lines, an ATASCII cell is one code: native/atari_text.h)
+        atr = cell: same = atx_legal&(atr, TM(s).kind, TM(s).palN): TM_legal_cell$ = atr: EXIT FUNCTION
+    END IF
+    IF TM_any_bg%(s) THEN EXIT FUNCTION
     fl = ASC(cell, 4)
     IF fl AND (TM_F_EMPTY OR TM_F_CLEARBG) THEN EXIT FUNCTION
     bg = ASC(cell, 3)
@@ -1297,7 +1345,9 @@ END FUNCTION
 FUNCTION TM_legal_block$ (s AS INTEGER, cells AS STRING)
     DIM o AS STRING, p AS LONG
     o = cells
-    IF TM(s).ice = FALSE _ANDALSO TM(s).kind <> TM_KIND_PETSCII THEN
+    IF TM_atari%(TM(s).kind) THEN
+        FOR p = 1 TO LEN(o) - TM_CELL_BYTES + 1 STEP TM_CELL_BYTES: MID$(o, p, TM_CELL_BYTES) = TM_legal_cell$(s, MID$(o, p, TM_CELL_BYTES)): NEXT p
+    ELSEIF TM_any_bg%(s) = 0 THEN
         FOR p = 1 TO LEN(o) - TM_CELL_BYTES + 1 STEP TM_CELL_BYTES
             IF (ASC(o, p + 2) AND 15) >= 8 THEN MID$(o, p, TM_CELL_BYTES) = TM_legal_cell$(s, MID$(o, p, TM_CELL_BYTES))
         NEXT p

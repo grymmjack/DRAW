@@ -87,8 +87,9 @@ SUB NIO_init ()
     NIO_add "TEXT_SHADOW_X", NIO_NUM, -10, 10, "", "THE SHADOW'S OFFSET X, -10 - 10 PX"
     NIO_add "TEXT_SHADOW_Y", NIO_NUM, -10, 10, "", "THE SHADOW'S OFFSET Y, -10 - 10 PX"
     NIO_add "TEXTMODE", NIO_BOOL, 0, 1, "", "TEXTMODE: THE TEXT TOOL MAKES CELL-GRID TEXT LAYERS (ANSI / PETSCII ART)"
-    NIO_add "TEXTMODE_KIND", NIO_CHOICE, 0, 0, "ASCII|ANSI|PETSCII|UNICODE|TELETEXT", "THE LAYER THE PICTURE STARTS WITH: ASCII, ANSI (16 COLORS), PETSCII, UNICODE (256 COLORS), OR A TELETEXT PAGE (480 X 500)"
+    NIO_add "TEXTMODE_KIND", NIO_CHOICE, 0, 0, "ASCII|ANSI|PETSCII|UNICODE|VT-52|ATASCII|TELETEXT", "THE LAYER THE PICTURE STARTS WITH: ASCII, ANSI (16 COLORS), PETSCII, UNICODE (256 COLORS), VT-52 (ATARI ST), ATASCII (ATARI 8-BIT, 40 X 24), OR A TELETEXT PAGE (480 X 500)"
     NIO_add "TEXTMODE_CANVAS", NIO_CHOICE, 0, 0, "80X25|80X50|40X25", "A TEXTMODE LAYER'S CELLS: COLUMNS X ROWS"
+    NIO_add "TEXTMODE_SCREEN", NIO_CHOICE, 0, 0, "LOW|MEDIUM|HIGH", "VT-52'S SCREEN: LOW (40 X 25, 16 COLORS), MEDIUM (80 X 25, 4 COLORS), HIGH (80 X 25, BLACK AND WHITE)"
     NIO_add "TEXTMODE_9PX", NIO_BOOL, 0, 1, "", "9PX: A TEXTMODE LAYER'S CELLS ARE 9 PIXELS WIDE (VGA TEXT: 80 COLUMNS = 720 PX)"
     NIO_add "TEXTMODE_BG", NIO_CHOICE, 0, 0, "FREE|ONE|ECM", "PETSCII BG: FREE (ANY BG PER CELL), ONE (ONE SCREEN COLOR, $D021) OR ECM (4 SCREEN COLORS, 64 CHARACTERS)"
     ' VIEW (DRAW.cfg)
@@ -774,7 +775,7 @@ SUB NIO_apply_text (s AS NEWIMG_SPEC)
     ' TEXTMODE (after the font: on PETSCII the bar keeps a PET font, else shows C64 Pro)
     DIM tmSet AS INTEGER, i AS INTEGER
     IF NIO_is_set%(s, "TEXTMODE_KIND") THEN
-        FOR i = TM_KIND_ASCII TO TM_KIND_UNICODE
+        FOR i = TM_KIND_ASCII TO TM_KIND_ATASCII
             IF UCASE$(NIO_get$(s, "TEXTMODE_KIND")) = NIO_tm_kind$(i) THEN TMS.kind = i: tmSet = TRUE
         NEXT i
     END IF
@@ -782,6 +783,12 @@ SUB NIO_apply_text (s AS NEWIMG_SPEC)
         FOR i = TM_CANVAS_80X25 TO TM_CANVAS_40X25
             IF UCASE$(NIO_get$(s, "TEXTMODE_CANVAS")) = NIO_tm_canvas$(i) THEN TMS.canvas = i: tmSet = TRUE
         NEXT i
+    END IF
+    IF TMS.kind = TM_KIND_ATASCII _ANDALSO tmSet <> 0 THEN TMS.canvas = TM_CANVAS_CUSTOM: TMS.cols = 40: TMS.rows = 24
+    IF TMS.kind = TM_KIND_VT52 _ANDALSO tmSet <> 0 THEN
+        i = _IIF(TMS.canvas = TM_CANVAS_40X25, 1, 2)
+        IF NIO_is_set%(s, "TEXTMODE_SCREEN") THEN i = (INSTR("LOW   MEDIUMHIGH  ", UCASE$(_TRIM$(NIO_get$(s, "TEXTMODE_SCREEN")))) + 5) \ 6
+        TM_VT_N = _IIF(i = 2, 4, _IIF(i = 3, 2, 16)): TMS.canvas = _IIF(TM_VT_N = 16, TM_CANVAS_40X25, TM_CANVAS_80X25): TMS.nineCol = FALSE
     END IF
     IF tmSet THEN TMS.fontSel = TM_canvas_fontsel%(TMS.canvas)
     IF NIO_is_set%(s, "TEXTMODE_9PX") THEN TMS.nineCol = (NIO_get_num%(s, "TEXTMODE_9PX") <> 0): tmSet = TRUE
@@ -806,7 +813,7 @@ END FUNCTION
 ''
 ' TEXTMODE kind / canvas as the New Image option's choice text.
 FUNCTION NIO_tm_kind$ (k AS INTEGER)
-    NIO_tm_kind$ = _TRIM$(MID$("ASCII  ANSI   PETSCIIUNICODE", _MAX(0, _MIN(3, k)) * 7 + 1, 7))
+    NIO_tm_kind$ = _TRIM$(MID$("ASCII  ANSI   PETSCIIUNICODEVT-52  ATASCII", _MAX(0, _MIN(TM_KIND_ATASCII, k)) * 7 + 1, 7))
 END FUNCTION
 
 FUNCTION NIO_tm_canvas$ (c AS INTEGER)
@@ -1374,8 +1381,8 @@ SUB NIC_take (s AS NEWIMG_SPEC, i AS INTEGER, v AS STRING)
                 IF isOn _ANDALSO k = "PIXEL_PERFECT" THEN NIO_set s, "ANTIALIAS", "0"
             CASE NIO_CHOICE
                 NIO_set s, k, EXPL_item$(NIO_ITEMS(o), n)
-                IF k = "TEXTMODE_KIND" _ANDALSO n >= 4 THEN NIO_set s, "TEXTMODE", "1" ' (UNICODE, TELETEXT: a layer of that kind)
-                IF k = "TEXTMODE_KIND" _ANDALSO n = 5 THEN ' a teletext page: its size, its cells, its 8 colours
+                IF k = "TEXTMODE_KIND" _ANDALSO n >= 4 THEN NIO_set s, "TEXTMODE", "1" ' (UNICODE and after it: a layer of that kind)
+                IF k = "TEXTMODE_KIND" _ANDALSO n = 7 THEN ' a teletext page: its size, its cells, its 8 colours
                     s.w = 480: s.h = 500: s.nFrames = 1: s.gridW = 12: s.gridH = 20: s.palName = "TELETEXT (8)"
                 END IF
             CASE ELSE: NIO_set s, k, _TOSTR$(n)

@@ -461,7 +461,7 @@ END SUB
 FUNCTION INSP_tm_codes_name$ (slot AS INTEGER)
     DIM s AS INTEGER
     s = LAYERS(slot).textDataIdx%
-    IF TM_ok%(s) THEN INSP_tm_codes_name$ = _TRIM$(MID$("ASCII TEXT  ANSI CODES  PETSCII     UTF-8       ", TM(s).kind * 12 + 1, 12))
+    IF TM_ok%(s) THEN INSP_tm_codes_name$ = _TRIM$(MID$("ASCII TEXT  ANSI CODES  PETSCII     UTF-8       VT-52 CODES ATASCII     ", TM(s).kind * 12 + 1, 12))
 END FUNCTION
 
 ''
@@ -484,7 +484,8 @@ SUB INSP_view_textmode (slot AS INTEGER)
     s = LAYERS(slot).textDataIdx%: IF TM_ok%(s) = 0 THEN EXIT SUB
     hit = INSP_tm_block%(s, slot, c1, r1, c2, r2)
     IF INSP_tab$ = "CELLS" THEN INSP_tm_cells s, hit, c1, r1, c2, r2 ELSE INSP_tm_codes s, hit, c1, r1, c2, r2
-    INSP_fact "KIND", _TRIM$(MID$("ASCII  ANSI   PETSCIIUNICODE", TM(s).kind * 7 + 1, 7))
+    INSP_fact "KIND", TM_kind_label$(TM(s).kind)
+    IF TM(s).kind = TM_KIND_VT52 THEN INSP_fact "SCREEN", TMA_screen_label$(TMA_screen_of%(s)) + ", " + _TOSTR$(TM(s).palN) + " COLORS"
     INSP_fact "GRID", _TOSTR$(TM(s).cols) + " X " + _TOSTR$(TM(s).rows): INSP_fact "CELL SIZE", _TOSTR$(TM(s).cellW) + " X " + _TOSTR$(TM(s).cellH): INSP_fact "FONT", TM_FONT(s)
     IF TM(s).kind = TM_KIND_ANSI THEN INSP_fact "COLORS", VEC_word$("16 256 24-BIT", _IIF(TM_depth%(s) = 24, 2, _IIF(TM_depth%(s) = 256, 1, 0)))
     IF TM(s).kind = TM_KIND_ANSI THEN INSP_fact "ICE COLORS", _IIF(TM(s).ice, "ON", "OFF")
@@ -531,6 +532,7 @@ SUB INSP_tm_cells (s AS INTEGER, hit AS INTEGER, bc1 AS INTEGER, br1 AS INTEGER,
             ELSEIF rich THEN
                 x = CHR$(_IIF(ASC(cell, 1) = 0, 32, ASC(cell, 1))) + RIGHT$("0" + HEX$(ASC(cell, 2)), 2) + _IIF(ASC(cell, 4) AND TM_F_CLEARBG, "--", RIGHT$("0" + HEX$(ASC(cell, 3)), 2))
             ELSE
+                IF TM(s).kind = TM_KIND_ATASCII THEN MID$(cell, 1, 1) = CHR$(atx_cp&(ASC(cell, 1)) AND 255) ' (its codes as this font shows them)
                 x = CHR$(_IIF(ASC(cell, 1) = 0, 32, ASC(cell, 1))) + HEX$(ASC(cell, 2) AND 15) + _IIF(ASC(cell, 4) AND TM_F_CLEARBG, "-", HEX$(ASC(cell, 3) AND 15))
             END IF
             MID$(t, 7 + (c - c1) * w, w) = x
@@ -546,6 +548,7 @@ END SUB
 ' The file's codes, a row of the grid a row here (^[ is the escape byte): the block's part lit.
 SUB INSP_tm_codes (s AS INTEGER, hit AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER)
     DIM o AS STRING, p AS LONG, L AS LONG, r AS INTEGER, c AS INTEGER, t AS STRING, b AS INTEGER, a1 AS INTEGER, b1 AS INTEGER, codeAt AS INTEGER, was AS INTEGER, pt AS INTEGER, n AS INTEGER
+    IF TM_atari%(TM(s).kind) THEN INSP_atari_codes s, hit, c1, r1, c2, r2: EXIT SUB
     INSP_start INSP_L_CODES, -1
     pt = (TM(s).kind = TM_KIND_PETSCII)
     SELECT CASE TM(s).kind
@@ -599,6 +602,61 @@ SUB INSP_tm_codes (s AS INTEGER, hit AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c
     IF a1 THEN INSP_light a1, b1
     IF a1 = 0 _ANDALSO hit <> 0 _ANDALSO r = r1 THEN INSP_light 1, _MAX(1, LEN(t))
     t = "": c = 0: r = r + 1: a1 = 0: b1 = 0: was = 0
+    RETURN
+END SUB
+
+''
+' VT-52 and ATASCII: the same, each code in words (native/atari_text.h).
+SUB INSP_atari_codes (s AS INTEGER, hit AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER)
+    DIM o AS STRING, p AS LONG, L AS LONG, n AS LONG, k AS LONG, t AS STRING, w AS STRING, row AS INTEGER, col AS INTEGER, was AS INTEGER, b AS INTEGER, vt AS INTEGER, a1 AS INTEGER, b1 AS INTEGER, keepNote AS STRING
+    INSP_start INSP_L_CODES, -1
+    vt = (TM(s).kind = TM_KIND_VT52): keepNote = TM_EXPORT_NOTE
+    o = TMA_stream$(s, TM(s).kind, TM_CELLS(s), 1): TM_EXPORT_NOTE = keepNote
+    INSP_COPY = o: L = LEN(o)
+    DO WHILE p < L
+        n = atx_word&(o, L, p, TM(s).kind)
+        IF n > 0 THEN
+            w = SPACE$(atx_words&): IF LEN(w) THEN atx_words_get w
+            b = ASC(o, p + 1): was = row
+            IF vt <> 0 _ANDALSO b = 27 _ANDALSO n = 4 THEN
+                row = ASC(o, p + 3) - 32: col = ASC(o, p + 4) - 32: IF row <> was THEN GOSUB Done
+            ELSEIF vt = 0 _ANDALSO b = 27 _ANDALSO n = 2 THEN
+                GOSUB Cell
+            END IF
+            t = t + "[" + w + "]"
+            IF vt THEN
+                IF b = 13 THEN col = 0
+                IF b = 10 THEN row = row + 1: GOSUB Done
+            ELSEIF b = 155 THEN
+                row = row + 1: col = 0: GOSUB Done
+            END IF
+        ELSE
+            n = -n
+            FOR k = 1 TO n
+                b = ASC(o, p + k): GOSUB Cell
+                IF vt = 0 THEN b = b AND 127
+                t = t + CHR$(_IIF(b < 32, 46, b))
+                IF vt = 0 _ANDALSO col = TM(s).cols THEN was = row: row = row + 1: col = 0: GOSUB Done
+            NEXT k
+        END IF
+        IF n < 1 _ORELSE INSP.full THEN EXIT DO
+        p = p + n
+    LOOP
+    IF LEN(t) THEN was = row: GOSUB Done
+    EXIT SUB
+    Cell: ' (a character: is it one of the block's)
+    IF hit <> 0 _ANDALSO row >= r1 _ANDALSO row <= r2 _ANDALSO col >= c1 _ANDALSO col <= c2 THEN
+        IF a1 = 0 THEN a1 = LEN(t) + 1
+        b1 = LEN(t) + 1
+    END IF
+    col = col + 1
+    RETURN
+    Done:
+    IF LEN(t) THEN
+        INSP_row t, INSP_place%(TEXT_LAYER_DATA(s).startX, TEXT_LAYER_DATA(s).startY + CLNG(was) * TM(s).cellH, TEXT_LAYER_DATA(s).startX + CLNG(TM(s).cols) * TM(s).cellW - 1, TEXT_LAYER_DATA(s).startY + (was + 1) * CLNG(TM(s).cellH) - 1, INSP_DO_NONE, 0, "ROW" + STR$(was + 1), ""), 0
+        IF a1 THEN INSP_light a1, b1
+    END IF
+    t = "": a1 = 0: b1 = 0: was = row
     RETURN
 END SUB
 

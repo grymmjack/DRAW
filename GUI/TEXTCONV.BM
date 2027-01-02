@@ -815,6 +815,9 @@ SUB TC_run
             prm(13) = TC.uUp: prm(14) = TC.uDn: prm(15) = TC.uLt: prm(16) = TC.uRt
             prm(17) = -(TC.sqOn <> 0): prm(18) = -(TC.hbUp <> 0): prm(19) = -(TC.hbDn <> 0): prm(20) = -(TC.hbLt <> 0): prm(21) = -(TC.hbRt <> 0)
             prm(22) = -(TC.swap <> 0)
+            IF TC_STAMP THEN ' (VT-52: the ST has no blocks and no shades, any color may be behind)
+                IF TM(TC_STAMP).kind = TM_KIND_VT52 THEN prm(3) = 1: prm(4) = 0: prm(5) = 0: prm(6) = 0: prm(7) = 0: prm(17) = 0
+            END IF
             gj_tc_ansi ms.OFFSET, _WIDTH(src), _HEIGHT(src), TC_COLS, TC_ROWS, TC_GW, TC_GH, mg.OFFSET, _OFFSET(TC_PAL(0)), TC_PALN, _OFFSET(prm(0)), alP, _OFFSET(TC_OUT(0))
         CASE TC_PETSCII
             bgOut = 0
@@ -2680,7 +2683,7 @@ END FUNCTION
 SUB TC_stamp_fix
     IF TC_STAMP = 0 THEN EXIT SUB
     TC.ice = TM(TC_STAMP).ice
-    IF TC_stamp_one_bg% THEN TC.bgAuto = FALSE: TC.bg = ASC(TM(TC_STAMP).scrBg, 1) AND 15
+    IF TC_stamp_one_bg% THEN TC.bgAuto = FALSE: TC.bg = TC_stamp_bg%
 END SUB
 
 ''
@@ -2749,7 +2752,11 @@ END SUB
 ' layer's (not picked, not changed).
 FUNCTION TC_stamp_one_bg%
     IF TC_STAMP = 0 THEN EXIT FUNCTION
-    TC_stamp_one_bg% = (TM(TC_STAMP).kind = TM_KIND_PETSCII _ANDALSO TM(TC_STAMP).bgMode = TM_BG_ONE)
+    TC_stamp_one_bg% = ((TM(TC_STAMP).kind = TM_KIND_PETSCII _ANDALSO TM(TC_STAMP).bgMode = TM_BG_ONE) _ORELSE TM(TC_STAMP).kind = TM_KIND_ATASCII)
+END FUNCTION
+
+FUNCTION TC_stamp_bg%
+    IF TM(TC_STAMP).kind = TM_KIND_PETSCII THEN TC_stamp_bg% = ASC(TM(TC_STAMP).scrBg, 1) AND 15 ' (ATASCII: color 0)
 END FUNCTION
 
 ''
@@ -2771,14 +2778,14 @@ FUNCTION TC_stamp_picture% (s AS INTEGER, fn AS STRING)
     TC_STAMP = s
     TC_STAMP_NAME = MID$(fn, _MAX(_INSTRREV(fn, "/"), _INSTRREV(fn, "\")) + 1)
     SELECT CASE TM(s).kind
-        CASE TM_KIND_PETSCII: TC.kind = TC_PETSCII
+        CASE TM_KIND_PETSCII, TM_KIND_ATASCII: TC.kind = TC_PETSCII ' (one screen color, the font's own shapes)
         CASE TM_KIND_ASCII: TC.kind = TC_ASCII
         CASE TM_KIND_UNICODE: TC.kind = TC_UNICODE
         CASE ELSE: TC.kind = TC_ANSI
     END SELECT
     TC.cols = 0: TC.rows = 0
     TC.ice = TM(s).ice
-    IF TC_stamp_one_bg% THEN TC.bgAuto = FALSE: TC.bg = ASC(TM(s).scrBg, 1) AND 15
+    IF TC_stamp_one_bg% THEN TC.bgAuto = FALSE: TC.bg = TC_stamp_bg%
     IF TC_SRC < -1 THEN _FREEIMAGE TC_SRC
     TC_SRC = img
     ok = TC_dialog%(0) ' (frees TC_SRC)

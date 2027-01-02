@@ -15,7 +15,11 @@ END FUNCTION
 ''
 ' Color i of the 16 slot s's kind starts with (the PET: 2).
 FUNCTION TPL_std~& (s AS INTEGER, i AS INTEGER)
-    IF TM(s).kind <> TM_KIND_PETSCII THEN
+    IF TM(s).kind = TM_KIND_VT52 THEN
+        TPL_std~& = TM_hex_rgb~&(_IIF(TM(s).palN = 2, TM_HEX_ST2, _IIF(TM(s).palN = 4, TM_HEX_ST4, TM_HEX_ST)), i)
+    ELSEIF TM(s).kind = TM_KIND_ATASCII THEN
+        TPL_std~& = TM_hex_rgb~&(TM_HEX_ATA, i)
+    ELSEIF TM(s).kind <> TM_KIND_PETSCII THEN
         TPL_std~& = TM_hex_rgb~&(TM_HEX_EGA, i)
     ELSEIF TM(s).palN = 2 THEN
         TPL_std~& = _IIF(i, _RGB32(65, 255, 0), _RGB32(0, 0, 0))
@@ -81,6 +85,7 @@ END SUB
 ' Number i of slot s is color c now; the layer is drawn again.
 SUB TPL_put (s AS INTEGER, i AS INTEGER, c AS _UNSIGNED LONG)
     TM_PAL(s, i) = TM_pal_keep~&(s, i, c)
+    TMA_snap s, i
     TPL_drawn s
 END SUB
 
@@ -100,17 +105,17 @@ END SUB
 ' The color window for number i of slot s: the canvas shows each color as it is tried, CANCEL
 ' puts the old one back. One undo step.
 SUB TPL_edit (s AS INTEGER, i AS INTEGER)
-    DIM old AS _UNSIGNED LONG, c AS _UNSIGNED LONG, ok AS INTEGER, before AS STRING
+    DIM old AS _UNSIGNED LONG, c AS _UNSIGNED LONG, ok AS INTEGER, before AS STRING, olds AS STRING
     IF TM_ok%(s) = FALSE _ORELSE i < 0 _ORELSE i >= TM(s).palN THEN EXIT SUB
     old = TM_PAL(s, i) OR &HFF000000~&: c = old
-    before = TM_content$(s)
+    before = TM_content$(s): olds = TMA_pal$(s)
     POINTER_hide_for_dialog
     TPL_LIVE_S = s: TPL_LIVE_I = i
     ok = CLW_run%("CHANGE " + TM_color_name$(s, i) + " EVERYWHERE", old, c)
     TPL_LIVE_S = 0
     POINTER_show_after_dialog
     MOUSE_cleanup_after_dialog FALSE
-    TPL_put s, i, old
+    TMA_pal_back s, olds: TPL_drawn s ' (ATASCII: its other color went along)
     IF ok = 0 _ORELSE c = old THEN EXIT SUB
     TEXT_UNDO_push ' (edited: its own undo; else a step of the document's below)
     TPL_put s, i, c
@@ -184,6 +189,7 @@ END SUB
 SUB TPL_step_end (li AS INTEGER, label AS STRING)
     DIM s AS INTEGER
     s = TPL_slot%(li)
+    TMA_snap s, 0
     IF LEN(TPL_BEFORE) THEN TM_undo_step s, TPL_BEFORE, label: TPL_BEFORE = ""
     TPL_drawn s
 END SUB

@@ -14,8 +14,11 @@ SyncTERM starts with a list of its own (yours is not touched), one line for each
     port 2326  IGS      .ig .igs .ig0                        Atari ST, 40 columns
     port 2327  PETSCII  .seq                                 C=64
     port 2328  IGS 80   .ig .igs .ig1                        Atari ST, 80 columns (medium resolution)
+    port 2329  VT52     .vt52 .vt                            Atari ST, 40 columns, 16 colors
+    port 2330  VT52 80  .vt52 .vt                            Atari ST, 80 columns, 4 colors
+    port 2331  ATASCII  .ata .atascii                        Atari 400 / 800
 
-IGS and the UTF-8 line need a SyncTERM of 2027 or later (the 1.10a of September 2026 has neither). Its
+IGS, VT52 and the UTF-8 line need a SyncTERM of 2027 or later (the 1.10a of September 2026 has neither). Its
 builds: https://github.com/RealDeuce/SyncTERM, README; saved as ~/.local/bin/syncterm-dev it is used first.
 
 On the board: a number shows a file, W shows it again each time DRAW exports it, R reads the folder
@@ -31,6 +34,9 @@ KINDS = [  # name, endings, what SyncTERM's list entry says
     ("IGS", (".ig", ".igs", ".ig0"), {"ScreenMode": "AtariST40x25", "Graphics": "IGS (2.21)"}),
     ("PETSCII", (".seq",), {"ScreenMode": "C64"}),
     ("IGS 80", (".ig", ".igs", ".ig1"), {"ScreenMode": "AtariST80x25", "Graphics": "IGS (2.21)"}),
+    ("VT52", (".vt52", ".vt"), {"ScreenMode": "AtariST40x25"}),
+    ("VT52 80", (".vt52", ".vt"), {"ScreenMode": "AtariST80x25"}),
+    ("ATASCII", (".ata", ".atascii"), {"ScreenMode": "Atari"}),
 ]
 SPEEDS = [0, 300, 1200, 2400, 9600, 14400, 28800, 57600]
 IAC, DONT, DO, WONT, WILL, SB, SE = 255, 254, 253, 252, 251, 250, 240
@@ -127,12 +133,17 @@ class Call:
         text = text.replace("\n", "\r\n")
         if self.name == "PETSCII":  # upper / lower case change places there, and CR is the line's end
             text = text.replace("\r\n", "\r").swapcase()
+        elif self.name == "ATASCII":  # its line end is 155
+            self.raw(text.encode("ascii", "replace").replace(b"\r\n", b"\x9b"))
+            return
         self.raw(text.encode("utf-8" if self.name == "UTF-8" else "cp437", "replace"))
 
     def clear(self):
         if self.name == "PETSCII":
             self.raw(b"\x0e\x93\x05")
-        elif self.name.startswith("IGS"):  # VT52: the cursor home and the screen empty
+        elif self.name == "ATASCII":
+            self.raw(b"\x7d")
+        elif self.name.startswith(("IGS", "VT52")):  # VT52: the cursor home and the screen empty
             self.raw(b"\x1bE")
         elif self.name == "RIP":  # its own reset, then the text screen
             self.raw(b"\r\n!|*\r\n\x1b[0m\x1b[2J\x1b[H")
@@ -160,7 +171,7 @@ class Call:
                 cut = comment
             if cut >= 0:
                 data = data[:cut]
-        if b"\r" not in data and self.name not in ("IGS", "IGS 80", "PETSCII"):
+        if b"\r" not in data and self.name not in ("IGS", "IGS 80", "VT52", "VT52 80", "PETSCII", "ATASCII"):
             data = data.replace(b"\n", b"\r\n")
         self.clear()
         self.send(data, stoppable=True)
@@ -186,9 +197,9 @@ class Call:
         self.raw(first)
         while int(t) * 10 <= limit:
             k = self.key()
-            if k in (b"\r", b"\n"):
+            if k in (b"\r", b"\n", b"\x9b"):
                 break
-            if k in (b"\x08", b"\x7f", b"\x14"):
+            if k in (b"\x08", b"\x7f", b"\x14", b"\x7e"):
                 return 0
             if k.isdigit():
                 t += k
@@ -200,7 +211,7 @@ class Call:
         last = ""
         while True:
             files = self.files()
-            wide = 40 if self.name in ("PETSCII", "IGS") else 80
+            wide = 40 if self.name in ("PETSCII", "IGS", "VT52", "ATASCII") else 80
             self.clear()
             self.say("DRAW TEST BOARD - %s\n" % self.name)
             self.say("%s%s\n\n" % ("SPEED " + (str(self.baud) if self.baud else "FULL"), "" if not self.size else "   YOUR SCREEN %d X %d" % self.size))
@@ -227,7 +238,7 @@ class Call:
                 if not 1 <= n <= min(len(files), 18):
                     continue
                 last = files[n - 1]
-            elif k not in (b"\r", b"\n") or not last:
+            elif k not in (b"\r", b"\n", b"\x9b") or not last:
                 continue
             if watching:
                 self.watch(last)

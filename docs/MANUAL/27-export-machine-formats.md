@@ -17,7 +17,7 @@
 - **COMMON**: PNG, GIF, JPEG, APNG, PPM and its family, SVG, PDF and the rest.
 - **SYSTEMS**: the machines of the NEW IMAGE dialog, with the same pictures. Pick one and its formats are listed. Every machine has at least one.
 - **QB**: a tile for each QuickBASIC SCREEN; BSAVE, PUT arrays, palettes, programs.
-- **TEXT**: ANSI, XBIN, PETSCII, sixel, RIPscrip, teletext.
+- **TEXT**: ANSI, XBIN, PETSCII, VT-52, ATASCII, sixel, RIPscrip, teletext.
 - **USER**: your presets.
 
 A picture you made from a SYSTEMS preset remembers its machine, so EXPORT opens on it.

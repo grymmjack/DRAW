@@ -9,7 +9,7 @@ picture: until it exists DRAW shows a word, a name or what it shows today.
 | Retouch tools, DARK theme | 8 | 11 x 11 |
 | Reselect (optional) | 1 | 16 x 16 |
 | Panel buttons, placeholders to draw over | 13 | 16 x 16 and 11 x 11 |
-| IGS (Atari ST) layers | 2 | as RIP's |
+| The Atari release (3.6): machines, a layer kind, buttons | 2 + 1 + 15 | see below |
 
 ## Retouch tools, DARK theme (2026-12-27)
 
@@ -18,10 +18,45 @@ bevel. Draw over any of them. Their places: 11 x 11 in
 `ASSETS/THEMES/DARK/IMAGES/TOOLBOX/`: `clone.png`, `heal.png`, `dodge.png`, `burn.png`,
 `sharpen.png`, `blur.png`, `pixelate.png`, `scramble.png`.
 
-## IGS layers (2027-01-01)
+## The Atari release, 3.6 (2027-01-01)
 
-Until they exist DRAW draws a note on the layer's row and letters on the button. The layer kind: `ASSETS/THEMES/DEFAULT/IMAGES/LAYERS/layer-type-igs.png`, the
-size of `layer-type-rip.png` beside it. The button IGS PANEL: `view-igs-panel-show-hide.png`, in the four places below.
+Nothing waits for these: until they exist the two machines show the Atari ST and the Atari 800, the
+layer's row a note, the buttons letters.
+
+**1. Machines for File > NEW > SYSTEMS** (`ASSETS/THEMES/DEFAULT/IMAGES/NEW-IMAGE/SYSTEMS/`, any size up
+to 32 x 28; `C=64 PETSCII.png` is 32 x 28, `Atari ST.png` 27 x 17):
+
+| File | For | Shows now |
+|---|---|---|
+| `Atari ST VT-52.png` | ATARI ST VT-52, a text screen of the ST | `Atari ST.png` |
+| `ATASCII.png` | ATARI ATASCII, the text screen of the 400 / 800 | `Atari 800.png` |
+
+When one is in: its `ICON=` line in `ASSETS/PRESETS/NEW-IMAGE/SYSTEMS/13A-ATARI-ST-VT52.nip` /
+`08B-ATARI-ATASCII.nip` gets the new name.
+
+**2. The layer kind IGS**: `ASSETS/THEMES/DEFAULT/IMAGES/LAYERS/layer-type-igs.png`, 9 x 9 (as
+`layer-type-rip.png`). VT-52 and ATASCII layers are TEXTMODE layers and keep its mark.
+
+**3. Buttons**, each in the four places of the next section (16 x 16 and 11 x 11, DEFAULT and DARK). The
+first four are the ones most seen:
+
+| Button | File |
+|---|---|
+| IGS PANEL | `view-igs-panel-show-hide.png` |
+| Blink | `textmode-blink-what-you-type-and-paint-blinks.png` |
+| Kind VT-52 | `textmode-kind-vt-52-atari-st.png` |
+| Kind ATASCII | `textmode-kind-atascii-atari-8-bit.png` |
+| Blinking Text (view) | `blinking-text-show-it-blinking.png` |
+| Font ATASCII | `textmode-font-atascii.png` |
+| VT-52 screen LOW | `textmode-vt-52-screen-low-40x25-16-colors.png` |
+| VT-52 screen MEDIUM | `textmode-vt-52-screen-medium-80x25-4-colors.png` |
+| VT-52 screen HIGH | `textmode-vt-52-screen-high-80x25-black-and-white.png` |
+| New IGS Layer from File | `layer-new-igs-layer-from-file-ig-instant-graphics-and-sound-atari-st.png` |
+| Export IGS | `export-igs.png` |
+| IGS Play / Pause | `igs-play-pause.png` |
+| IGS Step | `igs-step.png` |
+| IGS Step Back | `igs-step-back.png` |
+| IGS Show All | `igs-show-all-the-finished-picture.png` |
 
 ## Panel buttons (2026-12-30)
 

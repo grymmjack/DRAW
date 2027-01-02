@@ -44,6 +44,20 @@ A code layer of its own kind, as RIP and teletext are (`draw-code-layers.md`): `
 6. Tools, panel, workspace, selecting and editing items.
 7. Music editor (three voices), mouse zones, compiler.
 
+## For part two: the IGS course
+
+Rick's course on IGS (2027-01-01, on Rick's machine: `~/git/learning/igs`, chapters in `kb/`) collects the sources in one place. What
+part two takes from it:
+
+- `examples/01` - `15` are small scripts, one subject each (pens, fills, loops, sprites, XOR, cycling, a tune): test pieces
+  for the drawing tools and the compiler. `tools/igs-dump.py FILE` lists a script as a terminal reads it.
+- `kb/15-disagreements.md`: where the programs differ (`U`'s flag, `z` and the draw-to point, `X 8` pens or registers,
+  partial grabs, LF-only files). To settle with Hatari and the original accessory, not by another reading.
+- Notes: a wait is in 1/200 s, so a quarter note = 200 x 60 / tempo; the notes of a chord wait 0 but the last; the 20
+  effects are the instruments; `N` holds 1666 notes, a wait of at most 255. Long tunes: one loop with all notes in it.
+- What artists used (18 files, 18541 commands): `P L C S B O f` are most of it, `U J K Q Y N g` not once. Tools in that order.
+- Files are written with CR LF, every command chained with `>`, colors set after the resolution.
+
 ## Rights
 
 - Credit in ABOUT and the manual: Larry G. Mears' Instant Graphics! (the terms of his 2.17 source ask for it, also for ideas).
@@ -62,3 +76,34 @@ A code layer of its own kind, as RIP and teletext are (`draw-code-layers.md`): `
 3. Version written: 2.19+ with polylines (pick, smaller files) - or only what 1.01 knows.
 4. Sound: off until PLAY, follows DRAW's sound volume (pick).
 5. Sample art: Rick asks Josh Renaud (breakintochat.com) if DRAW may ship some (pick) - or only our own.
+
+## For part two: JoshDraw, an editor that writes IGS
+
+https://breakintochat.com/atari/igs.js/ (Josh Renaud; Rick 2027-01-01: "this is helpful too"). A paint program
+in the browser that keeps what you draw as IGS commands and exports `.ig`, PNG and JSON. Look at how it
+works, not at its code, unless its license says we may. What its window has, and what ours wants as well:
+
+- Colors: the 16 registers with their numbers; a double-click gives one another color (IGS `S`).
+- Fill patterns as a list with their pictures: HOLLOW, SOLID, INTENSITY LEVEL 2, 4 ... and BORDER AROUND FILLED SHAPES (IGS `A`).
+- Drawing mode (IGS `M`), TRANSPARENT named as "good for patterns".
+- Text with the ST's own sizes, said in pixels ("20 pt system (16x32)").
+- Blits are a tool: mark a rectangle, then place it. SHIFT snaps lines and moved blits to 45 degrees, makes squares and circles.
+- A right-click ends a polyline and closes a polygon.
+- A loupe, a pixel grid, X / Y of the pointer; undo takes back a command.
+
+To try for the mockup: one drawing made there, its `.ig` opened in DRAW - the two pictures must be the same.
+
+## For part two: how an artist worked ([TURN] in IGS-REFERENCE.md)
+
+- **A command ends up on one line with `>`**: each chained one saves four bytes. Our writer should chain, up to a line's length.
+- **`L` then `D`, `D`, `D`** for a run of lines: half the bytes, much faster. The author says `D` loses its start at a line's end,
+  so every line we write starts again with an `L` (DRAW reads both ways).
+- **Settings before the shape** they are for; write one only when it changes.
+- **Drawn unseen, then shown**: set the colors to the screen's, draw, set them right again. A picture that should appear at
+  once could be exported that way (an EXPORT choice).
+- **`F` (flood fill) is very slow on an ST**: prefer filled shapes, and say so in the panel when a picture has many.
+- **Moving something**: grab it with enough empty screen around it that the next place covers the last (`G>1,3` then `G>2,3`);
+  replace for moving, transparent for things that stay. This is what a MOVE ALONG tool of ours should write.
+- **Start and end clean**: `I>0:s>0:` first, and last when the colors were changed, or the board's text stays in them.
+- **The calling card**: a box `B>50,30,590,150,1`, under 3000 bytes and a minute, with a name, a place and how to reach you. A
+  good NEW IMAGE preset, a walkthrough, and something to ask people for when 3.6 is out.

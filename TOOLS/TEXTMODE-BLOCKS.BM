@@ -12,8 +12,14 @@ FUNCTION TMBK_kind_name$ (kind AS INTEGER)
         CASE TM_KIND_ASCII: TMBK_kind_name$ = "ASCII"
         CASE TM_KIND_PETSCII: TMBK_kind_name$ = "PETSCII"
         CASE TM_KIND_UNICODE: TMBK_kind_name$ = "UNICODE"
+        CASE TM_KIND_VT52: TMBK_kind_name$ = "VT-52"
+        CASE TM_KIND_ATASCII: TMBK_kind_name$ = "ATASCII"
         CASE ELSE: TMBK_kind_name$ = "ANSI"
     END SELECT
+END FUNCTION
+
+FUNCTION TMBK_kind_ok% (kind AS INTEGER) ' it has sets of its own (UNICODE uses ANSI's)
+    TMBK_kind_ok% = (kind >= 0 _ANDALSO kind <= TM_KIND_ATASCII _ANDALSO kind <> TM_KIND_UNICODE)
 END FUNCTION
 
 ''
@@ -36,10 +42,10 @@ END FUNCTION
 ' names copied): a deleted one stays deleted, ones a later DRAW adds still arrive.
 ' Once a session per kind.
 SUB TMBK_seed (kind AS INTEGER)
-    STATIC done(0 TO 2) AS INTEGER
+    STATIC done(0 TO TM_KIND_ATASCII) AS INTEGER
     DIM src AS STRING, d AS STRING, mk AS STRING, seen AS STRING, added AS STRING, entry AS STRING, nm AS STRING
     DIM fh AS INTEGER, ln AS STRING, lf AS STRING, p AS LONG, q AS LONG
-    IF kind < 0 _ORELSE kind > 2 THEN EXIT SUB
+    IF TMBK_kind_ok%(kind) = 0 THEN EXIT SUB
     IF done(kind) THEN EXIT SUB
     done(kind) = TRUE
     src = TMBK_EXAMPLES_DIR + TMBK_kind_name$(kind) + "/"
@@ -145,7 +151,7 @@ FUNCTION TMBK_parse% (raw AS STRING, kind AS INTEGER, blks() AS STRING)
     IF LEFT$(raw, 4) <> TMBK_MAGIC _ORELSE LEN(raw) < 10 THEN TMBK_parse% = -1: EXIT FUNCTION
     IF CVI(MID$(raw, 5, 2)) < 1 _ORELSE CVI(MID$(raw, 5, 2)) > TMBK_VERSION THEN TMBK_parse% = -1: EXIT FUNCTION
     kind = CVI(MID$(raw, 7, 2))
-    IF kind < 0 _ORELSE kind > 2 THEN kind = -1: TMBK_parse% = -1: EXIT FUNCTION
+    IF TMBK_kind_ok%(kind) = 0 THEN kind = -1: TMBK_parse% = -1: EXIT FUNCTION
     n = CVI(MID$(raw, 9, 2))
     p = 11
     FOR i = 1 TO n
@@ -220,7 +226,7 @@ END SUB
 ' its first (A-Z), else none yet ("MY BLOCKS" once + ADD makes it).
 SUB TMBK_ensure (kind AS INTEGER)
     DIM nm AS STRING, f AS STRING, fh AS INTEGER, n AS INTEGER, i AS INTEGER, ok AS INTEGER
-    IF kind < 0 _ORELSE kind > 2 THEN EXIT SUB
+    IF TMBK_kind_ok%(kind) = 0 THEN EXIT SUB
     IF kind = TMBK.kind THEN EXIT SUB
     REDIM names(0 TO 0) AS STRING
     n = TMBK_list%(kind, names())
@@ -404,7 +410,7 @@ SUB TMBK_add_file ()
         startDir = LAST_DIRECTORY$ + "/"
     END IF
     POINTER_hide_for_dialog
-    fn = DRAW_open_file$("ADD A FILE TO THE BLOCKS", startDir, "Text Art|*.ans|*.asc|*.nfo|*.diz|*.bin|*.xb|*.xbin|*.tnd|*.adf|*.idf|*.pcb|*.ice|*.cia|*.lit|*.seq|*.petmate|All Files|*.*", 0)
+    fn = DRAW_open_file$("ADD A FILE TO THE BLOCKS", startDir, "Text Art|*.ans|*.asc|*.nfo|*.diz|*.bin|*.xb|*.xbin|*.tnd|*.adf|*.idf|*.pcb|*.ice|*.cia|*.lit|*.seq|*.petmate|*.vt52|*.ata|All Files|*.*", 0)
     POINTER_show_after_dialog
     MOUSE_cleanup_after_dialog TRUE
     IF fn = "" THEN EXIT SUB
@@ -607,7 +613,7 @@ SUB TMBK_draw_block (s AS INTEGER, b AS STRING, img AS LONG)
             cell = TM_look_cell$(s, TM_legal_cell$(s, TM_block_cell$(b, c, r)))
             ch = TM_code%(cell): fl = ASC(cell, 4)
             fgC = TM_PAL(s, ASC(cell, 2)) OR &HFF000000~&
-            bgi = ASC(cell, 3): IF TM(s).ice = FALSE _ANDALSO TM(s).kind <> TM_KIND_PETSCII _ANDALSO bgi < TM_PAL_N THEN bgi = bgi AND 7
+            bgi = ASC(cell, 3): IF TM_any_bg%(s) = 0 _ANDALSO bgi < TM_PAL_N THEN bgi = bgi AND 7
             bgC = TM_PAL(s, bgi) OR &HFF000000~&
             IF fl AND (TM_F_CLEARBG OR TM_F_EMPTY) THEN bgC = 0
             two = 0

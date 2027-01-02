@@ -179,13 +179,13 @@ Character Mode treats the canvas *like* a grid of cells. A **TEXTMODE layer** re
 ### Starting one
 
 1. Pick the Text tool (`T`) and click **`[TEXTMODE]`** on the Text bar. The rest of the TEXTMODE controls appear.
-2. Choose the kind: **ASCII**, **ANSI** (16 colours) or **PETSCII** (C=64 / PET, 40 × 25 of 8 × 8).
+2. Choose the kind: **ASCII**, **ANSI** (16 colours), **PETSCII** (C=64 / PET, 40 × 25 of 8 × 8), **UNICODE**, **VT-52** (Atari ST) or **ATASCII** (Atari 400 / 800).
 3. Choose **CANVAS** (80X25, 80X50, 40X25). Each canvas brings its font: 80X25 gets _FONT 16, 80X50 gets _FONT 8, and PETSCII uses its own font. **FONT** (_FONT 16, _FONT 8, PETSCII) changes the font afterwards. Any fixed-cell (bitmap) font picked from the Text bar's font list works as well. The font list and the TEXTMODE font always match, so the Character Map shows the characters you are typing: opening a file, converting a picture, undoing or moving to another TEXTMODE layer sets the font list too. TrueType fonts can't draw cells, so picking one puts the list back to the TEXTMODE font, and the mouse wheel on the font list skips them while TEXTMODE is on.
 4. Click the canvas. A TEXTMODE layer is made at the top left, and the canvas is sized to the grid. DRAW asks first if that would cut pixels off your picture layers.
 
 Click a TEXTMODE layer later to edit it again. `Esc` finishes; the whole editing session is then one undo step.
 
-The text systems in **File → New → SYSTEMS** (ANSI 80X25 / 80X50, C=64 and PET PETSCII) skip these steps: the new picture is a background layer with a TEXTMODE layer over it, already being edited, so you can start typing.
+The text systems in **File → New → SYSTEMS** (ANSI 80X25 / 80X50, C=64 and PET PETSCII, ATARI ST VT-52, ATARI ATASCII) skip these steps: the new picture is a background layer with a TEXTMODE layer over it, already being edited, so you can start typing.
 
 ### More than one TEXTMODE layer
 
@@ -247,13 +247,45 @@ On a PETSCII layer the **Character Map** looks like Petmate's: the layer's colou
 
 **Big letters.** **BIG LETTERS** on the TEXTMODE panel's DRAW tab makes the letters you type 4 cells wide and 4 high, out of PETSCII's quarter blocks, so the file still works on a C=64. **LETTERS** picks any 8 × 8 bitmap font. **COLORS**: **FG** makes the whole letter one color, **FG + BG** gives the top half FG and the bottom half BG. `Backspace` takes back a whole letter, `Enter` starts the next line of big ones.
 
+### VT-52: text of the Atari ST
+
+The BBSes of the Atari ST sent VT-52: the ST's own text screen, with colors. Start from **File → New → SYSTEMS → ATARI ST VT-52**, from the command line with `DRAW --textmode vt52`, or pick **VT-52** as the KIND.
+
+**SCREEN** on the TEXTMODE panel's DRAW tab is the ST's resolution:
+
+| SCREEN | Characters | Colors |
+| --- | --- | --- |
+| **LOW** | 40 × 25 | 16 |
+| **MEDIUM** | 80 × 25 | 4: white, red, green, black |
+| **HIGH** | 80 × 25, twice as high | 2, for the monochrome monitor |
+
+- Any color can be behind a letter, also the bright ones. There is no blinking.
+- The ST has no blocks, shades or box lines. A full block becomes a space on that color, a shade or a half block the color it has most of, and lines become `-`, `|` and `+`. So you draw with colored spaces: pick the full block and paint.
+- Accents, Greek and the other letters the ST shares with DOS go out as the ST's own codes. A few it has alone (the Hebrew letters, for one) are shown by the nearest letter.
+- DRAW shows its own 8 × 8 and 8 × 16 letters. The ST's font belongs to Atari.
+- **Files:** `.vt52` opens and saves; a `.txt` with VT-52 codes in it is recognized. A file that clears its screen and draws again is an animation: DRAW asks whether you want a frame for each screen or one page, and frames export as one `.vt52` again. A file does not say whether it was made for MEDIUM or HIGH; DRAW opens it as MEDIUM, and **SCREEN** changes it.
+
+### ATASCII: text of the Atari 400 and 800
+
+The 8-bit Ataris have their own 128 characters, with lines, triangles, quarter blocks, card suits and a ball, and each one inverse. Start from **File → New → SYSTEMS → ATARI ATASCII**, with `DRAW --textmode atascii`, or pick **ATASCII** as the KIND: 40 × 24 characters in the Atari's letters.
+
+The machine has one screen color, and its letters are a lighter or darker shade of the same hue. **COLORS** on the DRAW tab sets them: **HUE** 0 to 15, **SCREEN** and **LETTERS** 0 to 7 for how bright each is. The color window picks any of the 128 too, and the other color follows its hue.
+
+- To draw inverse, take the letters' color as BG and the screen's as FG, or pick one of the lower 128 in the Character Map.
+- The twelve F-key sets have the Atari's own characters while you work on such a layer.
+- **Files:** `.ata` (and `.atascii`) opens and saves. The file holds the characters, not the colors; a `.draw` keeps both.
+
+Changing **KIND** on a layer with something on it keeps the picture as well as the new kind can show it, and one Ctrl+Z goes back. That is also the way from a photo to ATASCII: **CONVERT TO → PETSCII**, then KIND **ATASCII**.
+
+**SYSTEMS → ATARI ST VT-52** and **ATARI ATASCII** in the EXPORT window save them; MODEM PREVIEW shows them arrive at a modem's speed.
+
 ### UNICODE layers: art for terminals of today
 
 <!-- films: 6.08 -->
 <a href="https://youtu.be/FGtl0Y1P1Rc" title="Unicode art for your terminal"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[Unicode art for your terminal](https://youtu.be/FGtl0Y1P1Rc)
 <!-- /films -->
 
-The fourth **KIND**, UNICODE, has two things the others lack: any color (each layer up to 256 of them, each any RGB), and thousands of characters more. Old systems cannot show it; a terminal of today can.
+The **KIND** UNICODE has two things the others lack: any color (each layer up to 256 of them, each any RGB), and thousands of characters more. Old systems cannot show it; a terminal of today can.
 
 **DRAW BY** on the TEXTMODE panel's DRAW tab says which parts of a cell the drawing tools paint:
 
@@ -371,12 +403,14 @@ The **Magic Wand** gets **SELECT BY** on a TEXTMODE layer: it selects whole cell
 - **`[IMPORT]`** opens text art as a new editable TEXTMODE layer:
   - ANSI `.ans`, ASCII `.asc .nfo .diz`, Binary Text `.bin`;
   - XBIN `.xb .xbin`, TundraDraw `.tnd`, ArtWorx `.adf`, iCEDraw `.idf`, PCBoard `.pcb` (its `@X` colour codes), and `.ice .cia .lit` (ANSI by another name);
-  - a C=64 `.seq`.
+  - a C=64 `.seq`;
+  - Atari `.vt52` and `.ata`.
 
   The file's SAUCE record (title, author, group, date, comments, iCE, 9-pixel letters, font) is kept with the layer, and it sets the layer up: iCE colours, 9-pixel cells (for an IBM font) and the font. SAUCE's *IBM VGA* gives QB64 8x16, *IBM VGA50* / *EGA43* 8x8, *IBM EGA* 8x14, and the Amiga fonts (Topaz, P0T-NOoDLE, MicroKnight, mO'sOul) and C64 PETSCII their own. A file that carries its own font and palette (XBIN, ArtWorx, iCEDraw) brings them with it: the font is saved into your fonts (the *ANSI Imports* folder of DRAW's data folder, `DRAW --dir-data`) and becomes the layer's font, and the palette becomes the layer's. A 512-character XBIN font keeps its first 256 characters.
 - **`[EXPORT]`** writes the layer as:
   - **ANSI** `.ans`, **ASCII** `.asc` or **Binary Text** `.bin`, each with SAUCE;
   - a PETSCII **`.seq`** a C=64 can print;
+  - **`.vt52`** for an Atari ST, **`.ata`** for an Atari 400 / 800;
   - a **QB64 `.bas`** program that draws the screen again when you run it with QB64-PE.
 
   **What you see is what you save.** With more than one TEXTMODE layer, `[EXPORT]` (and Save / Save As to a text-art name, Export Selection, `[EDITOR...]`) writes every *visible* TEXTMODE layer stacked as the canvas shows it: an empty cell shows the layer below, a letter with no background takes the background under it, stacked half-blocks combine half by half. There are no blend modes, so a cell is either there or not. Hidden layers are left out, and so are pixel layers and TEXTMODE layers on another grid (another font size, kind or place); the status line says how many. The palette, font and SAUCE come from the current layer. To write only the current layer, untick **Settings → TEXTMODE → Export All Visible Layers**.

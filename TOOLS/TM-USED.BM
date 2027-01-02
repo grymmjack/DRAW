@@ -15,7 +15,7 @@ SUB TXU_cell (s AS INTEGER, c AS INTEGER, r AS INTEGER, code AS INTEGER, fg AS I
     IF fl AND TM_F_EMPTY THEN EXIT SUB
     IF (fl AND TM_F_CLEARBG) = 0 THEN bg = ASC(cell, 3)
     code = TM_code%(cell)
-    blank = (code = 32): IF TM(s).kind <> TM_KIND_PETSCII THEN blank = blank _ORELSE code = 0 _ORELSE code = 255
+    blank = (code = 32): IF TM_own_codes%(TM(s).kind) = 0 THEN blank = blank _ORELSE code = 0 _ORELSE code = 255
     IF blank THEN
         code = 32: IF TM_tail%(s, c, r) THEN code = -1
     ELSE
@@ -125,6 +125,11 @@ END FUNCTION
 ' A character's name on slot s. PETSCII has none of its own: the letter or sign of the screen code.
 FUNCTION TXU_char_name$ (s AS INTEGER, code AS INTEGER)
     DIM t AS STRING, c AS INTEGER
+    IF TM(s).kind = TM_KIND_ATASCII THEN ' (as the CP437 character it is like)
+        IF code = 32 THEN TXU_char_name$ = "BLANK": EXIT FUNCTION
+        c = atx_cp&(code): t = TXU_uni_name$(TMU_cp&(c AND 255)): IF LEN(t) = 0 THEN t = "CHARACTER " + _TOSTR$(code)
+        TXU_char_name$ = _IIF(c > 255, "INVERSE " + t, t): EXIT FUNCTION
+    END IF
     IF code = 32 THEN TXU_char_name$ = "BLANK": EXIT FUNCTION
     IF TM(s).kind <> TM_KIND_PETSCII THEN
         t = TXU_uni_name$(TMU_cp&(code)): TXU_char_name$ = _IIF(LEN(t), t, "CHARACTER " + _TOSTR$(code)): EXIT FUNCTION
@@ -149,7 +154,7 @@ FUNCTION TXU_color_name$ (s AS INTEGER, i AS INTEGER)
     DIM t AS STRING, k AS INTEGER, p AS INTEGER
     IF i < 0 THEN TXU_color_name$ = "CLEAR": EXIT FUNCTION
     t = "000000BLACK|0000AABLUE|00AA00GREEN|00AAAACYAN|AA0000RED|AA00AAMAGENTA|AA5500BROWN|AAAAAALIGHT GRAY|555555DARK GRAY|5555FFLIGHT BLUE|55FF55LIGHT GREEN|55FFFFLIGHT CYAN|FF5555LIGHT RED|FF55FFLIGHT MAGENTA|FFFF55YELLOW|FFFFFFWHITE|"
-    IF TM(s).kind <> TM_KIND_PETSCII THEN
+    IF TM(s).kind <> TM_KIND_PETSCII _ANDALSO TM_atari%(TM(s).kind) = 0 THEN
         p = INSTR("|" + t, "|" + TXU_rgb$(s, i))
         IF p THEN k = INSTR(p, t, "|"): t = MID$(t, p + 6, k - p - 6) ELSE t = "COLOR " + _TOSTR$(TM_base%(s, i))
         TXU_color_name$ = t + _IIF(TM_is_blink%(s, i), ", BLINKING", "")
@@ -205,7 +210,7 @@ END FUNCTION
 ' 4 pairs + 8 names; head = the text's first line. The rows of the last part stay in TXU_R.
 FUNCTION TXU_file$ (s AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER, parts AS INTEGER, most AS INTEGER, csv AS INTEGER, head AS STRING)
     DIM o AS STRING, lf AS STRING, i AS LONG, tabNo AS INTEGER, nm AS INTEGER, k AS LONG, u AS STRING, g AS STRING, nmT AS STRING, uni AS INTEGER, w AS INTEGER
-    lf = CHR$(10): nm = (parts AND TXU_F_NAMES) <> 0: uni = (TM(s).kind <> TM_KIND_PETSCII)
+    lf = CHR$(10): nm = (parts AND TXU_F_NAMES) <> 0: uni = (TM_own_codes%(TM(s).kind) = 0)
     TXU_count s, c1, r1, c2, r2
     IF csv THEN
         o = "kind,code,unicode,shown," + _IIF(nm, "name,", "") + "count,percent,fg_count,bg_count" + lf
@@ -255,6 +260,8 @@ FUNCTION TXU_kind$ (s AS INTEGER)
         CASE TM_KIND_ASCII: TXU_kind$ = "ASCII"
         CASE TM_KIND_ANSI: TXU_kind$ = "ANSI"
         CASE TM_KIND_PETSCII: TXU_kind$ = "PETSCII"
+        CASE TM_KIND_VT52: TXU_kind$ = "VT-52"
+        CASE TM_KIND_ATASCII: TXU_kind$ = "ATASCII"
         CASE ELSE: TXU_kind$ = "UNICODE"
     END SELECT
 END FUNCTION

@@ -40,6 +40,8 @@ CONST TM_KIND_ASCII = 0
 CONST TM_KIND_ANSI = 1
 CONST TM_KIND_PETSCII = 2
 CONST TM_KIND_UNICODE = 3 ' (TOOLS/TEXTMODE-UNI)
+CONST TM_KIND_VT52 = 4    ' the Atari ST's console (TOOLS/TEXTMODE-ATARI): CP437 characters, shown as the ST can
+CONST TM_KIND_ATASCII = 5 ' the 8-bit Ataris' screen: its own codes, letters and screen in one hue, FG on BG the other way round = inverse
 ' PETSCII background modes (TM_OBJ.bgMode; Rick 2026-12-07) - how a cell's BG shows:
 CONST TM_BG_FREE = 0 ' any BG per cell ("illegal" on a real C=64: the stored BG)
 CONST TM_BG_ONE = 1  ' one screen colour behind everything ($D021 = scrBg 0)
@@ -47,6 +49,14 @@ CONST TM_BG_ECM = 2  ' Extended Background Colour: the cell's BG is one of scrBg
 ' The palettes as RRGGBB lists (TM_pal_hex; Settings > TEXTMODE's colour rows, TM_hex_rgb~&)
 CONST TM_HEX_EGA = "000000 0000AA 00AA00 00AAAA AA0000 AA00AA AA5500 AAAAAA 555555 5555FF 55FF55 55FFFF FF5555 FF55FF FFFF55 FFFFFF"
 CONST TM_HEX_C64 = "000000 FFFFFF 813338 75CEC8 8E3C97 56AC4D 2E2C9B EDF171 8E5029 553800 C46C71 4A4A4A 7B7B7B A9FF9F 706DEB B2B2B2"
+
+' The ST's start colors by register: LOW (16), MEDIUM (4), HIGH (2); the 8-bit machines' screen and letters
+CONST TM_HEX_ST = "FFFFFF FF0000 00FF00 FFFF00 0000FF FF00FF 00FFFF B6B6B6 6D6D6D FF6D6D 6DFF6D FFFF6D 6D6DFF FF6DFF 6DFFFF 000000"
+CONST TM_HEX_ST4 = "FFFFFF FF0000 00FF00 000000"
+CONST TM_HEX_ST2 = "FFFFFF 000000"
+CONST TM_HEX_ATA = "134EA0 79B4FF"
+DIM SHARED TM_VT_N AS INTEGER ' the next VT-52 grid's colors: 16 LOW, 4 MEDIUM, 2 HIGH
+TM_VT_N = 16
 
 ' how a block lands (T / O / U)
 CONST TM_BLEND_OVER = 0        ' every block cell replaces the one under it
@@ -72,6 +82,29 @@ DECLARE LIBRARY "../native/uni_cell"
     FUNCTION uc_hit_rgb~& (BYVAL i AS LONG, BYVAL k AS LONG)
     FUNCTION uc_sub& (cell AS STRING, BYVAL res AS LONG, BYVAL k AS LONG)
     FUNCTION uc_paint& (cell AS STRING, BYVAL res AS LONG, BYVAL mask AS LONG, idx AS STRING)
+END DECLARE
+
+DECLARE LIBRARY "../native/atari_text"
+    FUNCTION atx_is& (t AS STRING, BYVAL n AS LONG, BYVAL kind AS LONG)
+    FUNCTION atx_read& (t AS STRING, BYVAL n AS LONG, BYVAL kind AS LONG, BYVAL cols AS LONG, BYVAL colors AS LONG)
+    FUNCTION atx_cols& ()
+    FUNCTION atx_rows& ()
+    FUNCTION atx_colors& ()
+    FUNCTION atx_frames& ()
+    FUNCTION atx_frame_rows& (BYVAL f AS LONG)
+    SUB atx_cells (BYVAL f AS LONG, o AS STRING, BYVAL n AS LONG)
+    FUNCTION atx_write& (cells AS STRING, BYVAL cols AS LONG, BYVAL rows AS LONG, BYVAL frames AS LONG, BYVAL kind AS LONG, BYVAL colors AS LONG)
+    SUB atx_made (o AS STRING)
+    FUNCTION atx_lost& ()
+    FUNCTION atx_legal& (cell AS STRING, BYVAL kind AS LONG, BYVAL colors AS LONG)
+    FUNCTION atx_word& (t AS STRING, BYVAL n AS LONG, BYVAL p AS LONG, BYVAL kind AS LONG)
+    FUNCTION atx_words& ()
+    SUB atx_words_get (o AS STRING)
+    FUNCTION atx_code& (BYVAL cp437 AS LONG)
+    FUNCTION atx_cp& (BYVAL code AS LONG)
+    FUNCTION atx_rgb~& (BYVAL i AS LONG)
+    FUNCTION atx_near& (BYVAL c AS _UNSIGNED LONG)
+    SUB atx_turn (cells AS STRING, BYVAL n AS LONG, BYVAL from AS LONG, BYVAL into AS LONG, pal AS STRING, want AS STRING, BYVAL colors AS LONG)
 END DECLARE
 
 TYPE TM_OBJ

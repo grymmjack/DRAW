@@ -9,6 +9,7 @@ statement comes from reading code or documents only, it has not been checked on 
 |---|---|---|
 | [DOC] | Larry Mears' manuals, versions 1.01 and 2.10-2.21: `https://breakintochat.com/files/graphics/igs/textfiles/` (`IG.DOC`, `IG210.TXT` ... `IG221.TXT`; there is no 2.13 file) | The author's specification |
 | [SRC217] | `IG217.C`, source of 2.17 in `https://breakintochat.com/files/graphics/igs/IG217SRC.ZIP` | What the program really did in 1992. Parts of the serial half are garbled in the file; the script-file half is whole |
+| [TURN] | S. Turnbull ('Mr. Rodgers'), *Instant Graphics Made Simple!*, IG 2.13's time; given by Rick 2027-01-01, kept in `~/.cache/igs-ref/turnbull/` (not ours to ship) | How an artist used it: which commands, which order, what was slow. Its two scripts, `FLY.IG` (blits) and `CARD.IG` (a calling card), come out right in DRAW (2027-01-01) |
 | [SYNC] | SyncTERM, local `(SyncTERM source, 2027-01-01)/` (`docs/IGS.adoc`, `docs/VT52.adoc`, `src/terminal/igs/`, `src/audio/atari_st/`); manual also at `https://syncterm.net/IGS.html` | States as its target the 2.21 accessory with TOS 1.04. The most exact description of 2.21 behaviour |
 | [ICY] | icy_tools, local `(icy_tools)` (commit `ed19563b`), `https://github.com/mkrueger/icy_tools` | Second implementation, the only modern full editor, test pictures |
 | [WIKI] | `https://breakintochat.com/wiki/Instant_Graphics_and_Sound_(IGS)` | History, downloads |

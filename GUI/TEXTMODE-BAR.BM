@@ -9,7 +9,7 @@ $INCLUDEONCE
 ''
 ' What the controls' widths depend on (TEXT_BAR_lines_for%'s cache key).
 FUNCTION TMB_key$
-    TMB_key$ = STR$(TM_cur_on%) + STR$(TM_cur_kind%) + TM_cur_canvas_label$ + TM_cur_font_label$ + STR$(TM_cur_bgmode%) + STR$(TXP_slims_bar%)
+    TMB_key$ = STR$(TM_cur_on%) + STR$(TM_cur_kind%) + TM_cur_canvas_label$ + TM_cur_font_label$ + STR$(TM_cur_bgmode%) + STR$(TXP_slims_bar%) + STR$(TMA_cur_screen%)
 END FUNCTION
 
 ''
@@ -32,12 +32,14 @@ SUB TMB_render (cx AS INTEGER, ly AS INTEGER, bh AS INTEGER)
     TMB_button TMB_EDITOR, "EDITOR...", FALSE, cx, ly, bh
     IF TM_cur_kind% = TM_KIND_ANSI THEN TMB_button TMB_ICE, "ICE COLOR", TM_cur_ice%, cx, ly, bh
     IF TM_cur_kind% = TM_KIND_ANSI _ORELSE TM_cur_kind% = TM_KIND_UNICODE THEN TMB_button TMB_BLINK, "BLINK", TMS.blink, cx, ly, bh
-    IF TM_cur_kind% <> TM_KIND_PETSCII THEN TMB_button TMB_NINE, "9PX", TM_cur_nine%, cx, ly, bh
+    IF TM_nine_ok%(TM_cur_kind%) THEN TMB_button TMB_NINE, "9PX", TM_cur_nine%, cx, ly, bh
     IF TM_cur_kind% = TM_KIND_PETSCII THEN
         TMB_dropdown TMB_BGMODE, "BG:", TM_bgmode_label$(TM_cur_bgmode%), cx, ly, bh
         IF TM_cur_bgmode% <> TM_BG_FREE THEN TMB_button TMB_SCREEN, "SCREEN...", FALSE, cx, ly, bh
     END IF
-    TMB_button TMB_SAUCE, "EDIT SAUCE", FALSE, cx, ly, bh
+    IF TM_cur_kind% = TM_KIND_VT52 THEN TMB_dropdown TMB_BGMODE, "SCREEN:", TMA_screen_label$(TMA_cur_screen%), cx, ly, bh
+    IF TM_cur_kind% = TM_KIND_ATASCII _ANDALSO TM_io_slot% > 0 THEN TMB_button TMB_SCREEN, "COLORS...", FALSE, cx, ly, bh
+    IF TM_atari%(TM_cur_kind%) = 0 THEN TMB_button TMB_SAUCE, "EDIT SAUCE", FALSE, cx, ly, bh
     TMB_button TMB_FKEYS, "FKEYS...", FALSE, cx, ly, bh
     TMB_button TMB_REC, "REC TAKE", TAKE_recording%, cx, ly, bh
     TMB_button TMB_NEWLAYER, "+ LAYER", FALSE, cx, ly, bh
@@ -93,7 +95,7 @@ END FUNCTION
 ' ---------------------------------------------------------------------------
 
 FUNCTION TMB_dd_count%
-    IF TMB.dd THEN TMB_dd_count% = _IIF(TMB.dd = TMB_KIND, 4, 3)
+    IF TMB.dd THEN TMB_dd_count% = _IIF(TMB.dd = TMB_KIND, 6, _IIF(TMB.dd = TMB_FONT, 4, 3))
 END FUNCTION
 
 FUNCTION TMB_dd_item$ (row AS INTEGER)
@@ -101,7 +103,7 @@ FUNCTION TMB_dd_item$ (row AS INTEGER)
         CASE TMB_KIND: TMB_dd_item$ = TM_kind_label$(row)
         CASE TMB_CANVAS: TMB_dd_item$ = TM_canvas_label$(row)
         CASE TMB_FONT: TMB_dd_item$ = TM_fontsel_label$(row)
-        CASE TMB_BGMODE: TMB_dd_item$ = TM_bgmode_label$(row)
+        CASE TMB_BGMODE: TMB_dd_item$ = _IIF(TM_cur_kind% = TM_KIND_VT52, TMA_screen_label$(row), TM_bgmode_label$(row))
     END SELECT
 END FUNCTION
 
@@ -110,16 +112,16 @@ FUNCTION TMB_dd_selected%
         CASE TMB_KIND: TMB_dd_selected% = TM_cur_kind%
         CASE TMB_CANVAS: TMB_dd_selected% = TM_cur_canvas%
         CASE TMB_FONT: TMB_dd_selected% = TM_cur_fontsel%
-        CASE TMB_BGMODE: TMB_dd_selected% = TM_cur_bgmode%
+        CASE TMB_BGMODE: TMB_dd_selected% = _IIF(TM_cur_kind% = TM_KIND_VT52, TMA_cur_screen%, TM_cur_bgmode%)
     END SELECT
 END FUNCTION
 
 FUNCTION TMB_dd_action% (row AS INTEGER)
     SELECT CASE TMB.dd
-        CASE TMB_KIND: TMB_dd_action% = _IIF(row = TM_KIND_UNICODE, TMU_ACT_KIND, TM_ACT_KIND + row)
+        CASE TMB_KIND: TMB_dd_action% = TM_kind_action%(row)
         CASE TMB_CANVAS: TMB_dd_action% = TM_ACT_CANVAS + row
-        CASE TMB_FONT: TMB_dd_action% = TM_ACT_FONT + row
-        CASE TMB_BGMODE: TMB_dd_action% = TM_ACT_BGMODE + row
+        CASE TMB_FONT: TMB_dd_action% = TM_font_action%(row)
+        CASE TMB_BGMODE: TMB_dd_action% = _IIF(TM_cur_kind% = TM_KIND_VT52, TMA_ACT_SCREEN, TM_ACT_BGMODE) + row
     END SELECT
 END FUNCTION
 
@@ -261,12 +263,14 @@ FUNCTION TMB_tip_at% (inX AS INTEGER, inY AS INTEGER, txt AS STRING)
     IF id = 0 THEN EXIT FUNCTION
     SELECT CASE id
         CASE TMB_TOGGLE: txt = "TEXTMODE" + CHR$(10) + "TYPE ON A GRID OF CHARACTER CELLS: ARROWS GO ANYWHERE, TYPING OVERWRITES"
-        CASE TMB_KIND: txt = "KIND" + CHR$(10) + "ASCII, ANSI (16 COLOURS) OR PETSCII (C=64 / PET)"
+        CASE TMB_KIND: txt = "KIND" + CHR$(10) + TM_KIND_TIP
         CASE TMB_CANVAS: txt = "CANVAS" + CHR$(10) + "COLUMNS X ROWS - THE CANVAS IS SIZED TO FIT THEM"
         CASE TMB_CSIZE: txt = "CANVAS..." + CHR$(10) + "ANY COLUMNS X ROWS (XBIN, 132 COLUMNS, A LONG SCROLL ...)" + CHR$(10) + "RESIZED FROM THE TOP LEFT: CELLS PAST A NEW EDGE GO, NEW ONES ARE BLANK"
-        CASE TMB_BGMODE: txt = "PETSCII BG" + CHR$(10) + "FREE: ANY BG PER CELL (ILLEGAL ON A C=64)" + CHR$(10) + "ONE: ONE SCREEN COLOR BEHIND EVERYTHING ($D021)" + CHR$(10) + "ECM: 4 SCREEN COLORS ($D021-$D024), 64 CHARACTERS" + CHR$(10) + "THE CELLS KEEP THEIR OWN BG: BACK TO FREE LOSES NOTHING"
-        CASE TMB_SCREEN: txt = "SCREEN..." + CHR$(10) + "THE SCREEN COLORS: BG 0 (ONE), BG 0-3 (ECM)" + CHR$(10) + "ONE: PICKING A BG COLOR SETS THE SCREEN'S TOO"
-        CASE TMB_FONT: txt = "FONT" + CHR$(10) + "THE CHARACTER SET: QB64'S 8X16 / 8X8, PETSCII, OR A BITMAP FONT FROM THE FONT LIST"
+        CASE TMB_BGMODE
+            IF TM_cur_kind% = TM_KIND_VT52 THEN txt = TM_VTSCR_TIP ELSE txt = "PETSCII BG" + CHR$(10) + "FREE: ANY BG PER CELL (ILLEGAL ON A C=64)" + CHR$(10) + "ONE: ONE SCREEN COLOR BEHIND EVERYTHING ($D021)" + CHR$(10) + "ECM: 4 SCREEN COLORS ($D021-$D024), 64 CHARACTERS" + CHR$(10) + "THE CELLS KEEP THEIR OWN BG: BACK TO FREE LOSES NOTHING"
+        CASE TMB_SCREEN
+            IF TM_cur_kind% = TM_KIND_ATASCII THEN txt = "COLORS..." + CHR$(10) + "THE SCREEN AND THE LETTERS: TWO OF THE ATARI'S 128 COLORS, BOTH OF ONE HUE" ELSE txt = "SCREEN..." + CHR$(10) + "THE SCREEN COLORS: BG 0 (ONE), BG 0-3 (ECM)" + CHR$(10) + "ONE: PICKING A BG COLOR SETS THE SCREEN'S TOO"
+        CASE TMB_FONT: txt = "FONT" + CHR$(10) + "THE CHARACTER SET: QB64'S 8X16 / 8X8, PETSCII, ATASCII, OR A BITMAP FONT FROM THE FONT LIST"
         CASE TMB_IMPORT: txt = "IMPORT" + CHR$(10) + "OPEN AN .ANS / .ASC / .BIN / .XB / .SEQ AS AN EDITABLE TEXTMODE LAYER"
         CASE TMB_EXPORT: txt = "EXPORT" + CHR$(10) + "SAVE THIS TEXTMODE LAYER AS .ANS / .ASC / .BIN / .SEQ / .BAS"
         CASE TMB_EDITOR: txt = "EDITOR..." + CHR$(10) + "OPEN THIS LAYER IN AN EXTERNAL EDITOR (MOEBIUS, PABLODRAW ...)" + CHR$(10) + "RIGHT-CLICK: THE EDITORS, ADD / EDIT / DELETE ONE"

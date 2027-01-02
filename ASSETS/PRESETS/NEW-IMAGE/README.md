@@ -191,8 +191,9 @@ Slot numbers are counted in the bins as they are loaded, so they depend on what 
 | Key | Values | What it does |
 |-----|--------|--------------|
 | `TEXTMODE` | `1` / `0` | The Text tool makes TEXTMODE layers |
-| `TEXTMODE_KIND` | `ASCII` / `ANSI` / `PETSCII` / `UNICODE` / `TELETEXT` | The layer the picture starts with. `TELETEXT` makes the picture 480 x 500 |
+| `TEXTMODE_KIND` | `ASCII` / `ANSI` / `PETSCII` / `UNICODE` / `VT-52` / `ATASCII` / `TELETEXT` | The layer the picture starts with. `ATASCII` is 40 x 24 cells. `TELETEXT` makes the picture 480 x 500 |
 | `TEXTMODE_CANVAS` | `80X25` / `80X50` / `40X25` | Columns x rows |
+| `TEXTMODE_SCREEN` | `LOW` / `MEDIUM` / `HIGH` | VT-52's screen: 40 x 25 in 16 colours, 80 x 25 in 4, 80 x 25 in black and white |
 | `TEXTMODE_9PX` | `1` / `0` | 9-pixel-wide cells (VGA text: 80 columns = 720 px) |
 | `TEXTMODE_BG` | `FREE` / `ONE` / `ECM` | PETSCII background: FREE = any per cell, ONE = one screen colour, ECM = 4 screen colours with 64 characters |
 

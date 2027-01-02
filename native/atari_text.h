@@ -26,7 +26,7 @@ inline int &lost() { static int n = 0; return n; }
 
 // ------------------------------------------------------------------ the ST's characters
 
-// Code 176 - 255 of the ST as CP437; 0 = CP437 has none (the nearest letter is in near()).
+// Code 176 - 255 of the ST as CP437; 0 = CP437 has none (the nearest letter is in nearby()).
 inline int st_in(int c) {
     static const unsigned char hi[80] = {
         0, 0, 0, 237, 0, 0, 0, 0, 0, 0, '\'', 197, 0, 0, 0, 0,             // B0: a~ o~ O/ o/ oe OE A` A~ O~ " ' + par (c) (r) tm
@@ -44,7 +44,7 @@ inline int st_out(int c) {
     return t[c & 255];
 }
 // The letter that stands for an ST character CP437 does not have.
-inline int near(int c) {
+inline int nearby(int c) {
     if (c >= 176 && c < 194) { static const char n[19] = "aoOooOAAO\"\'+PCRTyY"; return n[c - 176]; }
     return c == 236 ? 'o' : c == 255 ? '-' : '?';
 }
@@ -116,15 +116,15 @@ inline Page page_of(const Term &t) {
 
 // The file's columns (40 or 80) and colors (16 or 4): 40 unless something stands past them.
 inline int vt_cols(const std::string &s) {
-    int x = 0, far = 0;
+    int x = 0, dist = 0;
     for (size_t i = 0; i < s.size(); i++) {
         int c = (unsigned char)s[i];
         if (c == 27 && i + 1 < s.size()) {
-            int e = s[++i]; if (e == 'Y' && i + 2 < s.size()) { x = (unsigned char)s[i + 2] - 32; i += 2; far = std::max(far, x + 1); } else if (e == 'b' || e == 'c') i++; else if (e == 'E' || e == 'H' || e == 'l') x = 0; else if (e == 'C') x++; else if (e == 'D' && x) x--;
+            int e = s[++i]; if (e == 'Y' && i + 2 < s.size()) { x = (unsigned char)s[i + 2] - 32; i += 2; dist = std::max(dist, x + 1); } else if (e == 'b' || e == 'c') i++; else if (e == 'E' || e == 'H' || e == 'l') x = 0; else if (e == 'C') x++; else if (e == 'D' && x) x--;
         } else if (c == 13) x = 0; else if (c == 9) x = (x / 8 + 1) * 8; else if (c == 8) x -= x > 0; else if (c >= 32) x++;
-        far = std::max(far, x);
+        dist = std::max(dist, x);
     }
-    return far > 40 ? 80 : 40;
+    return dist > 40 ? 80 : 40;
 }
 
 inline void keep_frame(Read &r, const Term &t) {
@@ -169,7 +169,7 @@ inline bool vt_read(const std::string &s, int cols, int colors) {
         if (c == 8) { t.cx = std::max(0, t.cx - 1); continue; }
         if (c == 9) { t.cx = std::min(C, (t.cx / 8 + 1) * 8); continue; }
         if (c < 32) continue;
-        int p = st_in(c); if (!p) { p = near(c); lost()++; }
+        int p = st_in(c); if (!p) { p = nearby(c); lost()++; }
         t.at(t.cx, t.cy) = Cell{(unsigned char)p, (unsigned char)t.fg, (unsigned char)t.bg, 0}; drew = true; r.ok = true;
         if (t.cx < C) t.cx++; else if (t.wrap) { t.cx = 0; t.down(); }
     }
@@ -301,6 +301,74 @@ inline std::string at_write(const Cell *cells, int cols, int rows) {
     return o;
 }
 
+// ------------------------------------------------------------------ other kinds' characters and colors
+
+// A CP437 code as ATASCII; 0 = it has no such character. inv: the inverse one.
+inline int at_from(int c) {
+    static const unsigned char g[][2] = {{219, 160}, {178, 160}, {177, 160}, {220, 21}, {223, 149}, {221, 25}, {222, 153}, {254, 20}, {7, 20}, {249, 46}, {250, 46}, {3, 0}, {4, 96}, {5, 16}, {6, 123}, {24, 28}, {25, 29}, {26, 31}, {27, 30},
+        {30, 28}, {31, 29}, {16, 31}, {17, 30}, {96, 39}, {123, 40}, {125, 41}, {126, 45}, {196, 18}, {205, 18}, {179, 124}, {186, 124}, {197, 19}, {206, 19}, {215, 19}, {216, 19}};
+    static const char *box = "\xDA\xC9\xD5\xD6\x11\xBF\xBB\xB8\xB7\x05\xC0\xC8\xD4\xD3\x1A\xD9\xBC\xBE\xBD\x03\xC3\xCC\xC6\xC7\x01\xB4\xB9\xB5\xB6\x04\xC2\xCB\xD1\xD2\x17\xC1\xCA\xCF\xD0\x18"; // four of a shape, then its code
+    for (auto &k : g) if (k[0] == c) return k[1];
+    for (int i = 0; i < 40; i += 5) for (int j = 0; j < 4; j++) if ((unsigned char)box[i + j] == c) return (unsigned char)box[i + 4];
+    if (c == 0 || c == 255 || c == 176) return 32;
+    return c >= 32 && c < 127 ? c : 0;
+}
+// An ATASCII code as CP437's nearest; inv: with FG and BG the other way round.
+inline int at_to(int c, bool &inv) {
+    static const unsigned char lo[32] = {3, 195, 222, 217, 180, 191, '/', '\\', 220, 220, 220, 223, 223, 196, '_', 220, 5, 218, 196, 197, 7, 220, 221, 194, 193, 221, 192, 27, 24, 25, 27, 26};
+    inv = false; if (c == 160) return 219; if (c == 149) return 223; if (c == 153) return 222; if (c == 130) return 221;
+    inv = c > 127; c &= 127; if (c == 32) inv = false;
+    return c < 32 ? lo[c] : c == 96 ? 4 : c == 123 ? 6 : c == 124 ? 179 : c == 125 ? 24 : c == 126 ? 17 : c == 127 ? 16 : c;
+}
+// A C=64 / PET screen code as ATASCII (128 and up: inverse on both).
+inline int at_pet(int c) {
+    static const unsigned char g[][2] = {{64, 18}, {67, 18}, {91, 19}, {93, 124}, {66, 124}, {107, 1}, {115, 4}, {114, 23}, {113, 24}, {112, 17}, {110, 5}, {109, 26}, {125, 3}, {81, 20}, {87, 20}, {98, 21}, {97, 25}, {83, 0}, {90, 96}, {88, 16}, {65, 123}, {77, 7}, {78, 6}, {30, 28}, {31, 30}};
+    int v = c & 127, r = 32; if (v == 32) return c; if (v < 32) r = v + 64; else if (v < 64) r = v; for (auto &k : g) if (k[0] == v) r = k[1];
+    return r | (c & 128);
+}
+inline int lum(uint32_t c) { return (int)((c >> 16 & 255) * 299 + (c >> 8 & 255) * 587 + (c & 255) * 114) / 1000; }
+inline int far_of(uint32_t a, uint32_t b) { int r = (int)(a >> 16 & 255) - (int)(b >> 16 & 255), g = (int)(a >> 8 & 255) - (int)(b >> 8 & 255), l = (int)(a & 255) - (int)(b & 255); return r * r * 2 + g * g * 4 + l * l * 3; }
+
+// The cells of a layer of another kind as this one's (to 4 VT-52, 5 ATASCII; from 2 PETSCII, 5 ATASCII, else CP437), pal
+// their colors, want the new ones. On two colors a letter stays readable: the brighter of its two is the letters'.
+inline void turn(Cell *c, size_t n, int from, int to, const uint32_t *pal, const uint32_t *want, int colors) {
+    unsigned char m[256] = {0}; if (to == 4) for (int i = 0; i < 256; i++) { int d = 1 << 30; for (int k = 0; k < colors; k++) { int f = far_of(pal[i], want[k]); if (f < d) { d = f; m[i] = (unsigned char)k; } } }
+    for (size_t i = 0; i < n; i++) {
+        Cell &k = c[i]; if (k.fl & EMPTY) { if (to == 5) k.fg = 1, k.bg = 0; continue; }
+        k.fl &= CLEAR; bool inv = false;
+        if (from == 5 && to != 5) { int v = at_to(at_code(k), inv); k.ch = (unsigned char)v; k.fg = inv ? 0 : 1; k.bg = inv ? 1 : 0; }
+        if (to == 4) { int f = m[k.fg], b = m[k.bg]; if (f == b && k.fg != k.bg && k.ch != 32 && k.ch != 219) f = lum(want[b]) > 127 ? colors - 1 : 0; k.fg = (unsigned char)f; k.bg = (unsigned char)b; }
+        else if (to == 5) {
+            bool light = !(k.fl & CLEAR) && lum(pal[k.bg]) > lum(pal[k.fg]); if (k.ch == 32 || !k.ch) light = !(k.fl & CLEAR) && lum(pal[k.bg]) > 127;
+            int v = from == 2 ? at_pet(k.ch) : at_from(k.ch); if (!v && k.ch != 3) { v = '?'; lost()++; }
+            k.ch = (unsigned char)v; k.fg = light ? 0 : 1; k.bg = light ? 1 : 0;
+        }
+    }
+}
+
+// The 8-bit machines' 128 colors: hue x 8 + brightness (the picture chip's, as DRAW's ATARI-8BIT palette has them).
+inline uint32_t gtia(int i) {
+    static const uint32_t t[128] = {
+        0x000000, 0x222222, 0x444444, 0x666666, 0x888888, 0xAAAAAA, 0xCCCCCC, 0xEEEEEE,
+        0x190700, 0x3B2900, 0x5D4B00, 0x7F6D00, 0xA18F1A, 0xC3B13C, 0xE5D35E, 0xFFF582,
+        0x310000, 0x531700, 0x753900, 0x975B0A, 0xB97D2C, 0xDB9F4E, 0xFDC170, 0xFFE39C,
+        0x420404, 0x600800, 0x822A0D, 0xA44C2F, 0xC66E51, 0xE89073, 0xFFB298, 0xFFD4C4,
+        0x410103, 0x61001B, 0x83203C, 0xA5425E, 0xC76480, 0xE986A2, 0xFFA8C8, 0xFFCAEF,
+        0x330035, 0x55004C, 0x771D6D, 0x993F8F, 0xBB61B1, 0xDD83D3, 0xFFA5E4, 0xFFC7EE,
+        0x1D005C, 0x400074, 0x622195, 0x8443B7, 0xA665D9, 0xC887EB, 0xE9A9EC, 0xFFCBEF,
+        0x020071, 0x240B8C, 0x462DAE, 0x684FD0, 0x8A71F2, 0xAC93F7, 0xCEB5F7, 0xF0D7F7,
+        0x000068, 0x081B90, 0x2A3DB2, 0x4C5FD4, 0x6E81F6, 0x90A3FF, 0xB2C5FF, 0xD4E7FF,
+        0x000A4D, 0x002C79, 0x134EA0, 0x3570C2, 0x5792E4, 0x79B4FF, 0x9BD6FF, 0xBDF8FF,
+        0x001A26, 0x003C52, 0x065E7C, 0x28809E, 0x4AA2C0, 0x6CC4E2, 0x8EE6FF, 0xB0FFFF,
+        0x01250A, 0x004622, 0x05684D, 0x278A6F, 0x49AC91, 0x6BCEB3, 0x8DF0D5, 0xAFFFF1,
+        0x04260D, 0x054713, 0x106B1B, 0x328D3D, 0x54AF5F, 0x76D181, 0x98F3A3, 0xBAFFBF,
+        0x00230A, 0x044613, 0x266713, 0x488914, 0x6AAB36, 0x8CCD58, 0xAEEF7A, 0xD0FF97,
+        0x001707, 0x1F3908, 0x415B08, 0x637D08, 0x859F1E, 0xA7C140, 0xC9E362, 0xEBFF82,
+        0x1B0701, 0x3C2900, 0x5F4C00, 0x816F00, 0xA4921A, 0xC7B43D, 0xEAD760, 0xFFFA84};
+    return t[i & 127];
+}
+inline int gtia_near(uint32_t c) { int b = 0, d = 1 << 30; for (int i = 0; i < 128; i++) { int f = far_of(gtia(i), c); if (f < d) { d = f; b = i; } } return b; }
+
 // ------------------------------------------------------------------ the codes in words (the INSPECTOR)
 
 // The code at byte p of t (kind 4 VT-52, 5 ATASCII): how long it is and what it does; 0 = letters up to the next one.
@@ -348,3 +416,10 @@ inline int32_t atx_legal(char *cell, int32_t kind, int32_t colors) { // in place
 inline int32_t atx_word(const char *t, int32_t n, int32_t p, int32_t kind) { if (p < 0 || p >= n) return 0; return atx::word(std::string(t, (size_t)n), (size_t)p, kind, atx::words()); }
 inline int32_t atx_words() { return (int32_t)atx::words().size(); }
 inline void atx_words_get(char *o) { memcpy(o, atx::words().data(), atx::words().size()); }
+inline int32_t atx_code(int32_t cp437) { int c = atx::at_from(cp437 & 255); return c || cp437 == 3 ? c : 63; }
+inline int32_t atx_cp(int32_t code) { bool inv; int c = atx::at_to(code & 255, inv); return inv ? c | 256 : c; }
+inline uint32_t atx_rgb(int32_t i) { return 0xFF000000u | atx::gtia(i); }
+inline int32_t atx_near(uint32_t c) { return atx::gtia_near(c); }
+inline void atx_turn(char *cells, int32_t n, int32_t from, int32_t to, const char *pal, const char *want, int32_t colors) { // pal: 256 x 4 bytes, want: colors x 4
+    std::vector<uint32_t> p(256), w(std::max(1, colors)); memcpy(p.data(), pal, 1024); memcpy(w.data(), want, (size_t)colors * 4); atx::lost() = 0; atx::turn((atx::Cell *)cells, (size_t)n, from, to, p.data(), w.data(), colors);
+}

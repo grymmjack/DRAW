@@ -17,7 +17,7 @@ built in. ANSI / ASCII / BIN / PETSCII files come in and go out, with SAUCE.
   slot as TEXTMODE.
 - `TM(slot)` (`TOOLS/TEXTMODE.BI`) holds:
   - the grid size: `cols`, `rows`, `cellW`, `cellH`
-  - `nineCol` (9 px cells; never on PETSCII: `TM_img_ensure` clears it), `kind` (`TM_KIND_ASCII` / `_ANSI` / `_PETSCII` / `_UNICODE`), `ice`
+  - `nineCol` (9 px cells; never on PETSCII: `TM_img_ensure` clears it), `kind` (`TM_KIND_ASCII` / `_ANSI` / `_PETSCII` / `_UNICODE` / `_VT52` / `_ATASCII`), `ice`
   - `palN`, `fontIdx`, and the cursor `curCol` / `curRow`
 - Per-slot strings sit next to it:
   - `TM_FONT(slot)`: the FONT_LIST display name, e.g. `QB64 8x16`, `PETSCII unshifted 8x8`.
@@ -41,6 +41,21 @@ built in. ANSI / ASCII / BIN / PETSCII files come in and go out, with SAUCE.
 - `TOOLS/TEXTMODE.BI/BM` is **pure**: it reads nothing of DRAW's but `TEXT_LAYER_POOL_SIZE`, so
   the unit test runs it headless. Run unit binaries with `env -u DISPLAY -u WAYLAND_DISPLAY`: a
   runtime error otherwise opens a dialog on the desktop.
+
+## The Ataris: VT-52 and ATASCII
+
+`TOOLS/TEXTMODE-ATARI.BI/BM` (`TMA_`), the pure part `native/atari_text.h` (`atx_`, tested by
+`DEV/vector/unit.cpp`), plan `PLANS/ATARI-TEXT.md`, QA `textmode-atari.sh`. `TM_atari%(kind)` = one of the two.
+
+- **VT-52** cells are CP437; the ST's codes are looked up on the way in and out. `palN` says the screen: 16 LOW,
+  4 MEDIUM, 2 HIGH (`TMA_screen_of%`; `TM_VT_N` for the next layer). FG starts as the last color, BG 0 (white).
+  No blocks, shades or lines exist there: `TM_legal_cell$` -> `atx_legal&` makes every written cell one it has.
+- **ATASCII** cells hold the byte itself (128 and up = inverse), always FG 1 on BG 0; `TM_own_code%` turns CP437 into it
+  (`TM_own_codes%(kind)` = PETSCII or ATASCII). Its two colors share a hue (`TMA_snap`, `TMA_num_set`).
+- An Atari screen has no holes: `TMA_fill` makes empty cells spaces. A kind change goes through `TMA_kind`
+  (grid, font) and `TMA_switch` / `atx_turn` (characters and colors).
+- Other exports (ANSI, pictures in modems) take the layer as ANSI: `TMA_as_ansi` ... `TMA_restore`, always both.
+- A new place that asks for a kind: `git grep TM_KIND_PETSCII` and decide for both.
 
 ## Files
 

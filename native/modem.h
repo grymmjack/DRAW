@@ -9,9 +9,10 @@
 #include "rip_words.h"
 #include "sixel.h"
 #include "ansi_play.h"
+#include "atari_text.h"
 
 namespace mdm {
-enum { ANSI = 1, UTF8 = 2, PETSCII = 3, TELETEXT = 4, RIP = 5, ASCII = 6, SIXEL = 7 };
+enum { ANSI = 1, UTF8 = 2, PETSCII = 3, TELETEXT = 4, RIP = 5, ASCII = 6, SIXEL = 7, VT52 = 9, ATASCII = 10 }; // (8: IGS, igs_script.h)
 struct Step { int32_t to; std::string code, says; char lv; std::string cmd; size_t at; };
 struct Show {
     int kind = 0, cols = 80, rows = 25;
@@ -106,6 +107,28 @@ inline void text(Show &s) {
     x.cut(n);
 }
 
+inline void atari(Show &s) { // VT-52, ATASCII: the codes as atari_text.h reads them
+    Text x(s); const std::string &t = s.t; const int32_t n = (int32_t)t.size(); const bool vt = s.kind == VT52; x.wait = vt; s.cell.assign(1, 0); std::string w;
+    for (int32_t p = 0; p < n;) {
+        int k = atx::word(t, (size_t)p, vt ? 4 : 5, w), b = (unsigned char)t[p]; if (!k) break;
+        if (k < 0 || (!vt && b == 27 && k == 2)) { // letters
+            for (int32_t q = p, e = p + (k < 0 ? -k : 1); q < e; q++) { x.is_char(q); int c = (unsigned char)t[k < 0 ? q : p + 1] & (vt ? 255 : 127); x.code += c < 32 || c > 126 ? '.' : (char)c; x.put(q + (k < 0 ? 1 : 2)); }
+            p += k < 0 ? -k : 2; continue;
+        }
+        if (vt ? b == 10 || b == 13 : b == 155) { if (b == 13) { x.col = 0; x.code += "^M"; } else { x.is_line(); x.code += vt ? "^J" : "[LINE END]"; } }
+        else {
+            x.is_code(p); if (x.ink.size()) x.ink += ", "; x.ink += w; int e = vt && p + 1 < n ? t[p + 1] : 0;
+            if (vt) { x.code += "^["; x.code += t.substr((size_t)p + 1, (size_t)k - 1); } else x.code += "[" + w + "]";
+            if (e == 'Y' && p + 3 < n) { x.row = std::max(0, (unsigned char)t[p + 2] - 32); x.col = std::max(0, (unsigned char)t[p + 3] - 32); }
+            else if (e == 'E' || e == 'H' || (!vt && b == 125)) x.row = x.col = 0;
+            else if (e == 'C') x.col = std::min(s.cols - 1, x.col + 1); else if (e == 'B') x.row++; else if (!vt && b == 30) x.col = std::max(0, x.col - 1);
+            if (e == 'K') { int c = x.col; x.col = s.cols; x.put(p + k); x.col = c; }
+        }
+        x.put(p + k); p += k;
+    }
+    x.cut(n);
+}
+
 inline int unham(int b) { static const unsigned char h[17] = {0x15, 0x02, 0x49, 0x5E, 0x64, 0x73, 0x38, 0x2F, 0xD0, 0xC7, 0x8C, 0x9B, 0xA1, 0xB6, 0xFD, 0xEA}; for (int k = 0; k < 16; k++) if (h[k] == (b & 255)) return k; return 0; }
 inline void packets(Show &s) { // 42 bytes a packet: two say which row it is
     int top = 0; s.cell.assign(1, 0);
@@ -177,7 +200,7 @@ inline Part &part() { static Part p; return p; }
 // Takes a file of one of the kinds; cols x rows is the text page. How many steps it has.
 inline int32_t mdm_load(const char *t, int32_t len, int32_t kind, int32_t cols, int32_t rows) {
     using namespace mdm; Show &s = show(); s.kind = kind; s.cols = std::max(1, cols); s.rows = std::max(1, rows); s.t.assign(t, len); s.step.clear(); s.cell.clear(); s.done = -1;
-    if (kind == RIP) commands(s); else if (kind == TELETEXT) packets(s); else if (kind == SIXEL) sixels(s); else text(s);
+    if (kind == RIP) commands(s); else if (kind == TELETEXT) packets(s); else if (kind == SIXEL) sixels(s); else if (kind == VT52 || kind == ATASCII) atari(s); else text(s);
     return (int32_t)s.step.size();
 }
 inline void mdm_free() { apl_free(); mdm::show() = mdm::Show(); mdm::part() = mdm::Part(); }
