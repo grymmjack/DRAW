@@ -46,7 +46,7 @@ SUB EXPD_formats ()
         EXPD_add "SYSTEMS", RFMT_get$(i, "SYS"), RFMT_get$(i, "ID"), "RFM", RFMT_get$(i, "EXT"), RFMT_get$(i, "NAME"), RFMT_get$(i, "SIZE"), RFMT_get$(i, "OPTS"), RFMT_get$(i, "NOTE")
     NEXT i
     rip = "COMPILE=CHECK:0:COMPILE THE PICTURE;FIT=CHECK:1:FIT INTO 640 X 350;"
-    six = "COLORS=NUM:256:COLORS:2:256;SIXDITHER=NUM:0:DITHER %:0:100;SCALE=NUM:1:SCALE:1:8;TRANSPARENT=CHECK:1:SEE-THROUGH;"
+    six = "COLORS=NUM:256:COLORS:2:256;SIXDITHER=NUM:0:DITHER %:0:100;TRANSPARENT=CHECK:1:SEE-THROUGH;SIXFIT=SIXEL:OFF;"
     bsv = "SCREEN=LIST::SCREEN:~FROM THE PICTURE,1,2,7,8,9,10,11,12,13;LOADER=CHECK:1:A PROGRAM THAT LOADS IT;"
     arr = "SCREEN=LIST::SCREEN:~FROM THE PICTURE,1,2,7,8,9,10,11,12,13;MASK=LIST::MASKS:~WHEN SEE-THROUGH,1~ALWAYS,0~NEVER;"
     FOR k = 1 TO 3
@@ -294,12 +294,97 @@ FUNCTION EXPD_opts_html$ (f AS INTEGER)
         SELECT CASE EXPD_part$(r, ":", 1)
             CASE "PEN": h = h + EXPD_row$(lb, "THE MACHINE COLOR IT USES" + _IIF(dv = "AUTO", ". AUTO: THE ONE THAT LOSES LEAST", ""), EXPD_select$(k, _IIF(dv = "AUTO", "AUTO,", "") + pens))
             CASE "LIST": h = h + EXPD_row$(lb, lb, EXPD_select$(k, ch))
+            CASE "SIXEL": h = h + EXPD_six_html$
             CASE "CHECK": h = h + EXPD_check$(k, lb, lb)
             CASE "NUM": h = h + EXPD_row$(lb, lb, "<input type='number' name='" + k + "' min='" + ch + "' max='" + EXPD_part$(r, ":", 5) + "' value='" + EXPD_v$(k) + "'>")
         END SELECT
     LOOP
     EXPD_opts_html$ = h
 END FUNCTION
+
+' Joined buttons for the values of lst, the settings' one down.
+FUNCTION EXPD_pills$ (k AS STRING, lst AS STRING, enableIf AS STRING)
+    DIM h AS STRING, i AS INTEGER, v AS STRING
+    h = "<div role='segmented' name='" + k + "'" + enableIf + ">"
+    DO
+        i = i + 1: v = EXPD_part$(lst, ",", i): IF LEN(v) = 0 THEN EXIT DO
+        h = h + "<button id='" + k + "_" + v + "' value='" + v + "'" + _IIF(EXPD_v$(k) = v, " checked", "") + _IIF(LEN(EXPD_part$(lst, ",", 5)), "", " style='flex-basis: 45%;'") + enableIf + ">" + v + "</button>"
+    LOOP
+    EXPD_pills$ = h + "</div>"
+END FUNCTION
+
+' Sixel: how large, by the caller's screen or by SCALE.
+FUNCTION EXPD_six_html$ ()
+    DIM h AS STRING, q AS STRING, onIf AS STRING
+    q = CHR$(34): onIf = " enable-if=" + q + "SIXFIT <> 'OFF'" + q
+    EXPD_six_defaults "OFF 8X16 1 0 100 30"
+    IF LEN(EXPD_v$("SCALE")) = 0 THEN EXPD_put "SCALE", "1"
+    h = "<p class='head'>SIZE</p>" + EXPD_row$("FIT TO", "THE SCREEN IT IS FOR, IN LETTERS: THE PICTURE IS MADE AS LARGE AS FITS, ITS SHAPE KEPT. OFF: SCALE SAYS HOW LARGE", EXPD_pills$("SIXFIT", "OFF,80X24,80X25,80X50,132X24,OWN", ""))
+    h = h + "<div class='row' show-if=" + q + "SIXFIT = 'OWN'" + q + " title='HOW MANY LETTERS THE SCREEN HAS, ACROSS AND DOWN'><label class='lbl'>LETTERS</label><input type='number' name='SIXCOLS' min='20' max='255' value='" + EXPD_v$("SIXCOLS") + "'><input type='number' name='SIXROWS' min='5' max='100' value='" + EXPD_v$("SIXROWS") + "'></div>"
+    h = h + EXPD_row$("LETTER", "HOW MANY PIXELS A LETTER HAS THERE. 8X16 IS USUAL, 8X8 IS AN 80X50 SCREEN, 10X20 A REAL VT340", EXPD_pills$("SIXCELL", "8X8,8X16,9X16,10X20", onIf))
+    h = h + EXPD_swap$(EXPD_check$("SIXPROMPT", "A ROW FOR THE PROMPT", "THE LAST ROW STAYS FREE, SO THE SCREEN DOES NOT SCROLL AND CUT OFF THE TOP"), "type='checkbox'", "type='checkbox'" + onIf)
+    h = h + EXPD_swap$(EXPD_check$("SIXEVEN", "EVEN PIXELS", "MADE LARGER ONLY 2, 3 ... TIMES, SO EVERY PIXEL IS AS LARGE AS THE NEXT. THE PICTURE CAN COME OUT SMALLER THAN THE SCREEN"), "type='checkbox'", "type='checkbox'" + onIf)
+    EXPD_six_html$ = h + EXPD_row$("SCALE", "EACH PIXEL SO MANY TIMES AS LARGE", "<input type='number' name='SCALE' min='1' max='8' value='" + EXPD_v$("SCALE") + "' enable-if=" + q + "SIXFIT = 'OFF'" + q + ">")
+END FUNCTION
+
+' The sixel sizes that are not set yet: from s, as SIXEL_FIT in the config has them.
+SUB EXPD_six_defaults (s AS STRING)
+    DIM i AS INTEGER, k AS STRING, v AS STRING
+    FOR i = 1 TO 6
+        k = EXPD_part$("SIXFIT,SIXCELL,SIXPROMPT,SIXEVEN,SIXCOLS,SIXROWS", ",", i): v = EXPD_part$(s, " ", i)
+        IF LEN(v) _ANDALSO LEN(EXPD_v$(k)) = 0 THEN EXPD_put k, v
+    NEXT i
+END SUB
+
+' They are remembered for the next time DRAW starts.
+SUB EXPD_six_keep ()
+    DIM s AS STRING
+    IF LEN(EXPD_v$("SIXFIT")) = 0 _ORELSE LEN(EXPD_v$("SIXROWS")) = 0 THEN EXIT SUB
+    s = EXPD_v$("SIXFIT") + " " + EXPD_v$("SIXCELL") + STR$(ABS(VAL(EXPD_v$("SIXPROMPT")) <> 0)) + STR$(ABS(VAL(EXPD_v$("SIXEVEN")) <> 0)) + STR$(VAL(EXPD_v$("SIXCOLS"))) + STR$(VAL(EXPD_v$("SIXROWS")))
+    IF s <> CFG.SIXEL_FIT$ THEN CFG.SIXEL_FIT$ = s: CONFIG_save
+END SUB
+
+' Sixel, FIT TO: img made to fit that screen (EXPD.grid). FALSE = FIT TO is off, or another format.
+FUNCTION EXPD_fit% (img AS LONG)
+    DIM s AS STRING
+    EXPD.fitted = 0
+    IF img >= -1 _ORELSE EXPD_F_ID(EXPD.fmt) <> "SIXEL" THEN EXIT FUNCTION
+    s = EXPD_v$("SIXFIT"): IF s = "OWN" THEN s = EXPD_v$("SIXCOLS") + "X" + EXPD_v$("SIXROWS")
+    EXPD.fitted = SXL_fit%(_WIDTH(img), _HEIGHT(img), s, EXPD_v$("SIXCELL"), EXPD_num%("SIXPROMPT", 1), EXPD_num%("SIXEVEN", 0), EXPD.grid)
+    IF EXPD.fitted THEN SXL_resize img, EXPD.grid.w, EXPD.grid.h
+    EXPD_fit% = EXPD.fitted
+END FUNCTION
+
+' Its size in words.
+FUNCTION EXPD_fit_words$ ()
+    DIM s AS STRING
+    IF EXPD.fitted = 0 THEN EXIT FUNCTION
+    s = _TOSTR$(CLNG(EXPD.grid.k * 100) / 100): IF LEFT$(s, 1) = "." THEN s = "0" + s
+    EXPD_fit_words$ = ", " + _TOSTR$((EXPD.grid.w + EXPD.grid.cw - 1) \ EXPD.grid.cw) + " X " + _TOSTR$((EXPD.grid.h + EXPD.grid.ch - 1) \ EXPD.grid.ch) + " LETTERS, " + s + " TIMES"
+END FUNCTION
+
+' The preview as the caller's screen: the picture (w x h of it; two = BEFORE and AFTER side by side) at the top left,
+' the prompt under it.
+SUB EXPD_on_screen (w AS LONG, h AS LONG, two AS INTEGER)
+    DIM n AS LONG, sw AS LONG, sh AS LONG, i AS INTEGER, j AS INTEGER, x AS LONG, y AS LONG, t AS STRING, oldD AS LONG
+    sw = EXPD.grid.cols * EXPD.grid.cw: sh = EXPD.grid.rows * EXPD.grid.ch
+    n = _NEWIMAGE(_IIF(two, sw * 2 + 2, sw), sh, 32): IF n >= -1 THEN EXIT SUB
+    oldD = _DEST: _DEST n
+    CLS , _RGB32(110, 110, 110)
+    _FONT _IIF(EXPD.grid.ch >= 16, 16, 8): _PRINTMODE _KEEPBACKGROUND: COLOR _RGB32(170, 170, 170)
+    t = "COMMAND: " + CHR$(219)
+    FOR i = 0 TO ABS(two <> 0)
+        x = i * (sw + 2)
+        LINE (x, 0)-(x + sw - 1, sh - 1), _RGB32(0, 0, 0), BF
+        _PUTIMAGE (x, 0), EXPD.pv, n, (i * (w + 2), 0)-(i * (w + 2) + w - 1, h - 1)
+        y = (h + EXPD.grid.ch - 1) \ EXPD.grid.ch
+        IF y < EXPD.grid.rows THEN
+            FOR j = 1 TO LEN(t): _PRINTSTRING (x + (j - 1) * EXPD.grid.cw + (EXPD.grid.cw - 8) \ 2, y * EXPD.grid.ch + (EXPD.grid.ch - _FONTHEIGHT) \ 2), MID$(t, j, 1): NEXT j
+        END IF
+    NEXT i
+    _DEST oldD
+    _FREEIMAGE EXPD.pv: EXPD.pv = n
+END SUB
 
 ' TRUE: a word of s is wider than a tile in the 8 px font (it would break inside the word).
 FUNCTION EXPD_long_word% (s AS STRING)
@@ -324,7 +409,7 @@ FUNCTION EXPD_html$ ()
         " .on, .on:hover { background-color: var(--ux-accent); color: var(--ux-accent-fg, #ffffff); }" + _
         " .left .ux-list { flex: 1 1 0; height: auto; min-height: 40px; } .note { flex: 0 0 auto; margin-top: 4px; min-height: 32px; }" + _
         " .mid { width: 236px; flex: 0 0 auto; margin: 0 6px; overflow-y: auto; min-height: 0; } .row { display: flex; flex-direction: row; align-items: center; margin: 2px 0; }" + _
-        " .row > .lbl { flex: 0 0 78px; overflow: hidden; white-space: nowrap; } .row > select { flex: 1 1 0; width: 1px; min-width: 2em; } .row > .ux-number { flex: 1 1 0; width: 1px; min-width: 2em; margin-right: 2px; }" + _
+        " .row > .lbl { flex: 0 0 78px; overflow: hidden; white-space: nowrap; } .row > select { flex: 1 1 0; width: 1px; min-width: 2em; } .mid .ux-segmented { display: flex; flex-wrap: wrap; flex: 1 1 0; width: 1px; } .mid .ux-segmented > button { flex: 1 1 30%; padding: 1px 0; margin-top: -1px; text-align: center; } .row > .ux-number { flex: 1 1 0; width: 1px; min-width: 2em; margin-right: 2px; }" + _
         " .row > input[type=range] { flex: 1 1 0; width: 1px; } .row > input[type=text] { flex: 1 1 0; width: 1px; } .row > input[type=color] { flex: 1 1 0; width: 1px; }" + _
         " .head { margin: 6px 0 2px 0; border-top: 1px solid #808080; padding-top: 3px; } .head1 { margin: 0 0 2px 0; }" + _
         " .view { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; min-height: 0; } .view .ux-canvas { flex: 1 1 0; min-height: 0; } .view .row { flex: 0 0 auto; margin-top: 4px; } .view .row label { margin-left: 6px; } .view .row button { margin-left: 6px; padding: 1px 6px; }" + _
@@ -569,7 +654,7 @@ SUB EXPD_convert ()
     END IF
     EXPD_marks 1
     EXPD.shaped = 0: IF k = "RFM" _ORELSE k = "IMG" THEN EXPD.shaped = EXPD_shape%(was)
-    IF k = "IMG" THEN EXPD_shrink was
+    EXPD.fitted = 0: IF k = "IMG" THEN IF EXPD_fit%(was) = 0 THEN EXPD_shrink was
     EXPD.src = was
     IF NPM_kind_of%(EXPD_F_EXT(EXPD.fmt)) >= 0 THEN EXPD.res = EXPD_netpbm&(EXPD_F_EXT(EXPD.fmt), was)
     IF EXPD_F_ID(EXPD.fmt) = "SIXEL" THEN EXPD.res = EXPD_sixel&(was)
@@ -582,7 +667,7 @@ SUB EXPD_convert ()
         IF EXPD.ok _ANDALSO EXPD.clash > 0 _ANDALSO EXPD_v$("CLASH") = "STOP" THEN EXPD.ok = 0: EXPD.said = _TOSTR$(EXPD.clash) + " PLACES BREAK ITS COLOR RULES: FIX THEM FIRST, OR CLASHES = FIX"
     ELSE
         EXPD.ok = TRUE
-        IF k = "IMG" THEN EXPD.said = _TOSTR$(_WIDTH(EXPD.src) * EXPD_six_scale%) + " X " + _TOSTR$(_HEIGHT(EXPD.src) * EXPD_six_scale%) + _IIF(EXPD.res < -1, ", " + RFMT_commas$(EXPD.bytes) + " BYTES", "") + _IIF(EXPD_F_EXT(EXPD.fmt) = ".jpg", ". NO TRANSPARENCY, NOT EXACT", "")
+        IF k = "IMG" THEN EXPD.said = _TOSTR$(_WIDTH(EXPD.src) * EXPD_six_scale%) + " X " + _TOSTR$(_HEIGHT(EXPD.src) * EXPD_six_scale%) + EXPD_fit_words$ + _IIF(EXPD.res < -1, ", " + RFMT_commas$(EXPD.bytes) + " BYTES", "") + _IIF(EXPD_F_EXT(EXPD.fmt) = ".jpg", ". NO TRANSPARENCY, NOT EXACT", "")
     END IF
     EXPD_say: EXPD_show
 END SUB
@@ -657,6 +742,7 @@ SUB EXPD_show ()
         END IF
     END IF
     _DEST oldD
+    IF EXPD.fitted _ANDALSO EXPD.src < -1 THEN EXPD_on_screen w, h, a
     keep = UX_CUR: UX_use EXPD.frm: UX_canvas "PREVIEW", EXPD.pv: IF keep > 0 THEN UX_use keep
 END SUB
 
@@ -795,7 +881,7 @@ FUNCTION EXPD_write_all$ (path0 AS STRING)
                     IF vw < -1 THEN _FREEIMAGE vw
                 END IF
             ELSE
-                EXPD_shrink img
+                IF EXPD_fit%(img) = 0 THEN EXPD_shrink img
                 IF _FILEEXISTS(path) THEN KILL path
                 IF NPM_kind_of%(ext) >= 0 _ORELSE ext = ".six" THEN ' (what it can hold of the picture is what goes out)
                     IF ext = ".six" THEN vw = EXPD_sixel&(img) ELSE vw = EXPD_netpbm&(ext, img)
@@ -861,7 +947,7 @@ FUNCTION EXPD_sixel& (img AS LONG)
     EXPD_BYTES = "": EXPD.bytes = 0
     IF img >= -1 THEN EXIT FUNCTION
     FOR round = 1 TO 2 ' (first as it is, for the look; then at its scale)
-        sc = _IIF(round = 1, 1, _MAX(1, _MIN(8, EXPD_num%("SCALE", 1))))
+        sc = _IIF(round = 1, 1, EXPD_six_scale%)
         IF round = 1 _ORELSE sc > 1 THEN
             m = _MEMIMAGE(img): n = sxl_encode&(m.OFFSET, _WIDTH(img), _HEIGHT(img), EXPD_num%("COLORS", 256), _MAX(0, _MIN(100, EXPD_num%("SIXDITHER", 0))), ABS(EXPD_num%("TRANSPARENT", 1) <> 0), _RGB32(0, 0, 0), sc): _MEMFREE m
             IF n < 1 THEN EXIT FOR
@@ -883,10 +969,10 @@ FUNCTION EXPD_num% (k AS STRING, d AS INTEGER)
     v = EXPD_v$(k): EXPD_num% = _IIF(LEN(v), VAL(v), d)
 END FUNCTION
 
-' How many dots a pixel is in the file: a sixel picture's SCALE, else 1.
+' How many dots a pixel is in the file: a sixel picture's SCALE (FIT TO is off), else 1.
 FUNCTION EXPD_six_scale% ()
     EXPD_six_scale% = 1
-    IF EXPD.fmt THEN IF EXPD_F_ID(EXPD.fmt) = "SIXEL" THEN EXPD_six_scale% = _MAX(1, _MIN(8, EXPD_num%("SCALE", 1)))
+    IF EXPD.fmt THEN IF EXPD_F_ID(EXPD.fmt) = "SIXEL" _ANDALSO EXPD.fitted = 0 THEN EXPD_six_scale% = _MAX(1, _MIN(8, EXPD_num%("SCALE", 1)))
 END FUNCTION
 
 ' Picture img written as a file of extension ext and read back: what a format that loses colors makes of it
@@ -993,6 +1079,7 @@ SUB EXPD_open ()
     STATIC docWas AS STRING
     EXPD_formats: EXPD_pr_scan
     IF LEN(EXPD_VALS) = 0 THEN EXPD_VALS = EXPD_factory$
+    EXPD_six_defaults CFG.SIXEL_FIT$
     EXPD.frm = 0: EXPD.src = 0: EXPD.res = 0: EXPD.pv = 0: EXPD.done = 0: EXPD.oldB = 0: EXPD.qaWas = "": EXPD.prCur = "": EXPD.said = ""
     f = 0
     IF docWas = SYSD_name$ + "|" + CURRENT_DRW_FILENAME$ THEN f = EXPD_find%(EXPD_v$("SYSTEM"), EXPD_v$("FORMAT")) ' the same picture again: where it was left
@@ -1055,7 +1142,7 @@ SUB EXPD_open ()
         IF LEN(DOCK_DUMP_PATH) THEN EXPD_qa ctx, th
         DIALOG_blit_over ctx, 0, 0, 0
     LOOP UNTIL ctx.done
-    EXPD_read
+    EXPD_read: EXPD_six_keep
     IF EXPD.frm > 0 THEN UX_use EXPD.frm: UX_free
     EXPD.frm = 0: EXPD_drop
     IF EXPD.pv < -1 THEN _FREEIMAGE EXPD.pv
@@ -1091,6 +1178,11 @@ SUB EXPD_poll (ctx AS DIALOG_CTX)
                     CASE "USER": EXPD_to "USER", EXPD.sys, EXPD.fmt
                     CASE ELSE: EXPD_to MID$(tg, 5), "", EXPD_first%(MID$(tg, 5), "")
                 END SELECT
+            ELSEIF LEFT$(tg, 7) = "SIXFIT_" THEN ' (joined buttons tell of a click; an 80 x 50 screen has low letters, the others don't)
+                v = MID$(tg, 8): ch = TRUE
+                IF v = "80X50" THEN UX_set "SIXCELL", "8X8" ELSE IF v <> "OFF" _ANDALSO EXPD_v$("SIXFIT") = "80X50" THEN UX_set "SIXCELL", "8X16"
+            ELSEIF LEFT$(tg, 8) = "SIXCELL_" THEN
+                ch = TRUE
             ELSEIF LEFT$(tg, 4) = "SYS_" THEN
                 EXPD_read: i = VAL(MID$(tg, 5))
                 IF i >= 1 _ANDALSO i <= EXPD_S_N THEN
@@ -1183,7 +1275,7 @@ SUB EXPD_qa (ctx AS DIALOG_CTX, th AS INTEGER)
     IF EXPD.frm > 0 THEN
         UX_use EXPD.frm
         DO
-            i = i + 1: id = CODEL_tok$("TAB_COMMON TAB_SYSTEMS TAB_QB TAB_TEXT TAB_USER OK CANCEL SAVE DEL RESET CLASHES FMT PICK PRESET SOURCE FRAMES LAYERS_AS MATCH DITHER SIZE SHRINK SHAPE SQUARE CLASH NAME INTO VERIFY VIEW MARKS PREVIEW BORDER BG SCREEN LOADER PLAIN UNDER BW BW_LEVEL COLORS SIXDITHER SCALE TRANSPARENT UX_GB UX_GW UX_GT", i)
+            i = i + 1: id = CODEL_tok$("TAB_COMMON TAB_SYSTEMS TAB_QB TAB_TEXT TAB_USER OK CANCEL SAVE DEL RESET CLASHES FMT PICK PRESET SOURCE FRAMES LAYERS_AS MATCH DITHER SIZE SHRINK SHAPE SQUARE CLASH NAME INTO VERIFY VIEW MARKS PREVIEW SIXFIT_OFF SIXFIT_80X24 SIXFIT_80X25 SIXFIT_80X50 SIXFIT_132X24 SIXFIT_OWN SIXCELL_8X8 SIXCELL_8X16 SIXCELL_9X16 SIXCELL_10X20 SIXCOLS SIXROWS SIXPROMPT SIXEVEN BORDER BG SCREEN LOADER PLAIN UNDER BW BW_LEVEL COLORS SIXDITHER SCALE TRANSPARENT UX_GB UX_GW UX_GT", i)
             IF LEN(id) = 0 THEN EXIT DO
             t = t + EXPD_swap$(CFX_qa_box$(ctx, id, 1, th), "CFXB", "EXPDB") + nl
         LOOP

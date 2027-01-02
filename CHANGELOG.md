@@ -4,6 +4,10 @@ What changed in each DRAW release, newest first. A walkthrough of a major releas
 screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html) ·
 [1.0.0](docs/VERSION-1.0.0.html). Downloads: [Releases](https://github.com/grymmjack/DRAW/releases).
 
+## Unreleased
+
+- **SIXEL that fits the caller's screen**: FIT TO in the EXPORT window makes the picture as large as an 80X24, 80X25, 80X50 or 132X24 terminal (or your own size) shows, with a row left free for the prompt; the preview is that screen. `--export-set FIT=80X24` on the command line (manual Ch. 10). Asked for by nolageek on r/bbs.
+
 ## 3.5.1
 
 Made for 3.5.0, a few hours too late for it: trackpads on a Mac, small laptop screens, and sixel with a preview. Who downloads

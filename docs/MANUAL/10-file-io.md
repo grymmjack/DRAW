@@ -605,10 +605,16 @@ The menu entry opens the **EXPORT** window (Ch. 27) with SIXEL picked; it is on 
 | --- | --- |
 | **COLORS** | 2 – 256; a VT340 has 16. Fewer make a smaller file |
 | **DITHER %** | 0 – 100: how much it mixes its colors where the picture has more |
-| **SCALE** | Each pixel 1 – 8 times as large, for screens with small pixels |
 | **SEE-THROUGH** | See-through pixels stay the terminal's background |
+| **FIT TO** | The caller's screen in letters: 80X24, 80X25, 80X50, 132X24, or OWN with your own numbers. The picture is made as large as fits, its shape kept. OFF: **SCALE** says how large |
+| **LETTER** | How many pixels a letter has on that screen. 8X16 is usual, 8X8 is an 80X50 screen, 10X20 a real VT340 |
+| **A ROW FOR THE PROMPT** | The last row stays free, so the screen doesn't scroll and cut off the top of the picture |
+| **EVEN PIXELS** | Made larger only 2, 3 … times, so every pixel is the same size. The picture can come out smaller than the screen |
+| **SCALE** | With FIT TO off: each pixel 1 – 8 times as large |
 
-Sixel files (`.six`, `.sixel`) open like any picture (**View → MODEM PREVIEW** then plays them as they came in), also when they sit in the middle of other terminal output. From the command line: `DRAW art.png --export art.six --export-set COLORS=16 --export-set DITHER=60 --export-set SCALE=2`.
+With FIT TO on, the preview is the caller's whole screen with the picture and the prompt on it, and the line below says how many letters the picture covers. DRAW remembers the last choice.
+
+Sixel files (`.six`, `.sixel`) open like any picture (**View → MODEM PREVIEW** then plays them as they came in), also when they sit in the middle of other terminal output. From the command line: `DRAW art.png --export art.six --export-set COLORS=16 --export-set DITHER=60 --export-set SCALE=2`, or for a terminal `--export-set FIT=80X24` (with `LETTER=8X16`, `PROMPT=0` for no free row, `EVEN=1`).
 
 > 💡 **Round-trip tip:** `1PX = 1 CELL` keeps every pixel but renders ~8× larger in a terminal/viewer; `1 CELL = 8PX` maps 8×16-pixel blocks to one cell, so exported terminal art re-imports at its original size.
 

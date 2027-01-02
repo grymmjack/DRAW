@@ -5,6 +5,8 @@
 ' out (File > EXPORT SIXEL..., --export): what terminals that show pictures are sent. native/sixel.h
 ' has the format. The options are QBGX_OPTS, as the QuickBASIC exports':
 '   COLORS=2..256 (256)  DITHER=0..100 (0)  SCALE=1..8 (1)  TRANSPARENT=0|1 (1)  SOURCE=DOCUMENT|LAYER|SELECTION
+'   FIT=80X24 (letters across x down; then SCALE doesn't count)  LETTER=8X16 (pixels)  PROMPT=0|1 (1: a row stays free)
+'   EVEN=0|1 (0; 1: made larger only 2, 3 ... times)
 ' QA: sixel.sh; DEV/vector/unit.cpp.
 '
 ' @author Rick Christy <grymmjack@gmail.com>
@@ -21,6 +23,16 @@ DECLARE LIBRARY "../native/sixel"
     FUNCTION sxl_h& ()
     SUB sxl_image (BYVAL dst AS _OFFSET)
 END DECLARE
+
+TYPE SXL_GRID ' the terminal a picture is made to fit (SXL_fit%)
+    cols AS LONG ' its screen in letters
+    rows AS LONG
+    cw   AS LONG ' a letter in pixels
+    ch   AS LONG
+    w    AS LONG ' the picture's new size
+    h    AS LONG
+    k    AS DOUBLE ' how many times as large
+END TYPE
 
 DIM SHARED SXL_DOC AS INTEGER ' the open document was a sixel file (the modem preview sends it as one)
 DIM SHARED SXL_INFO AS STRING, SXL_ERR AS STRING

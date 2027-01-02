@@ -38,6 +38,8 @@ TYPE EXPD_OBJ
     ok      AS INTEGER ' the conversion made a file
     clash   AS LONG
     shaped  AS INTEGER ' src was stretched for the machine's pixels (its places are not the canvas's)
+    fitted  AS INTEGER ' (sixel, FIT TO) the picture was made to fit the screen grid says
+    grid    AS SXL_GRID
     bytes   AS LONG    ' a Netpbm file's length (EXPD_netpbm&)
     dirty   AS INTEGER
     dirtyT  AS DOUBLE

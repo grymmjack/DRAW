@@ -29,7 +29,7 @@ Plan and reasons: `PLANS/RETRO-LAYERS.md`. RIP and teletext layers are code laye
 
 ## Sixel and UTF-8 ANSI
 
-- `TOOLS/SIXEL` + `native/sixel.h`: .six in and out. 3840 = the EXPORT window with SIXEL picked (`EXPD_open_at`); there it is an IMG format that `EXPD_sixel&` makes (the look at scale 1, the bytes at SCALE). Its dither is `SIXDITHER`: DITHER is the machines' own. `--export-set` keeps DITHER. QA `sixel.sh`, `sixel-export-window.sh`.
+- `TOOLS/SIXEL` + `native/sixel.h`: .six in and out. 3840 = the EXPORT window with SIXEL picked (`EXPD_open_at`); there it is an IMG format that `EXPD_sixel&` makes (the look at scale 1, the bytes at SCALE). Its dither is `SIXDITHER`: DITHER is the machines' own. `--export-set` keeps DITHER. FIT TO (2027-01-01, asked for on r/bbs): `SXL_fit%` (pure: screen in letters x letter in pixels, less the prompt's row) + `SXL_resize` before the encoder; in the window `SIXFIT SIXCELL SIXPROMPT SIXEVEN SIXCOLS SIXROWS` (FIT is RIP's), `EXPD_fit%`, `EXPD_on_screen` = the preview as the caller's screen, cfg `SIXEL_FIT`; on the command line FIT LETTER PROMPT EVEN. QA `sixel.sh`, `sixel-export-window.sh`.
 - UTF-8 ANSI in and out: `INPUT/ANS-PARSE`, `OUTPUT/FILE-ANS`. QA `utf8-ansi.sh`.
 
 ## Unicode layers (`TOOLS/TEXTMODE-UNI` `TMU_`, `TM_KIND_UNICODE` 3, 3841-3859)

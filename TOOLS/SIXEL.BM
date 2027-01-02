@@ -33,8 +33,38 @@ FUNCTION SXL_picture& (t AS STRING)
     SXL_picture& = img
 END FUNCTION
 
+''
+' A picture of w x h on a terminal of fit ("80X24") letters of cell ("8X16"; "" = the usual one) pixels: g gets the
+' largest size that fits, its shape kept. FALSE = no such screen ("OFF", ""). Pure.
+FUNCTION SXL_fit% (w AS LONG, h AS LONG, fit AS STRING, cell AS STRING, prompt AS INTEGER, even AS INTEGER, g AS SXL_GRID)
+    DIM p AS LONG, c AS STRING
+    g.cols = 0: g.rows = 0: g.k = 1: g.w = w: g.h = h
+    p = INSTR(UCASE$(fit), "X"): IF p < 2 _ORELSE w < 1 _ORELSE h < 1 THEN EXIT FUNCTION
+    g.cols = VAL(LEFT$(fit, p - 1)): g.rows = VAL(MID$(fit, p + 1))
+    IF g.cols < 1 _ORELSE g.rows < 1 THEN EXIT FUNCTION
+    g.cols = _MAX(20, _MIN(255, g.cols)): g.rows = _MAX(5, _MIN(100, g.rows))
+    c = UCASE$(cell): p = INSTR(c, "X"): IF p < 2 THEN c = _IIF(g.rows >= 43, "8X8", "8X16"): p = 2
+    g.cw = _MAX(4, _MIN(32, VAL(LEFT$(c, p - 1)))): g.ch = _MAX(4, _MIN(64, VAL(MID$(c, p + 1))))
+    g.k = _MIN(g.cols * g.cw / w, (g.rows - ABS(prompt <> 0)) * g.ch / h)
+    IF even _ANDALSO g.k >= 1 THEN g.k = INT(g.k + .000001)
+    g.w = _MAX(1, _MIN(g.cols * g.cw, CLNG(w * g.k))): g.h = _MAX(1, _MIN(g.rows * g.ch, CLNG(h * g.k)))
+    SXL_fit% = TRUE
+END FUNCTION
+
+' Picture img becomes w x h: larger in its own colors, smaller smoothly.
+SUB SXL_resize (img AS LONG, w AS LONG, h AS LONG)
+    DIM n AS LONG
+    IF img >= -1 _ORELSE (_WIDTH(img) = w _ANDALSO _HEIGHT(img) = h) THEN EXIT SUB
+    IF w >= _WIDTH(img) _ANDALSO h >= _HEIGHT(img) THEN
+        n = PXS_stretch&(img, w, h)
+    ELSE
+        n = _NEWIMAGE(w, h, 32): IF n < -1 THEN IMG_scale_smooth img, n
+    END IF
+    IF n < -1 THEN _FREEIMAGE img: img = n
+END SUB
+
 FUNCTION SXL_export% (f AS STRING)
-    DIM img AS LONG, m AS _MEM, n AS LONG, t AS STRING, src AS INTEGER, k AS INTEGER, sc AS INTEGER, dith AS INTEGER, bg AS _UNSIGNED LONG
+    DIM img AS LONG, m AS _MEM, n AS LONG, t AS STRING, src AS INTEGER, k AS INTEGER, sc AS INTEGER, dith AS INTEGER, bg AS _UNSIGNED LONG, g AS SXL_GRID
     SXL_ERR = "": SXL_INFO = ""
     SELECT CASE UCASE$(QBGX_opt$("SOURCE"))
         CASE "LAYER": src = ANS_SRC_LAYER
@@ -45,6 +75,7 @@ FUNCTION SXL_export% (f AS STRING)
     IF img >= -1 THEN SXL_ERR = "nothing to export": EXIT FUNCTION
     k = VAL(QBGX_opt$("COLORS")): IF k = 0 THEN k = 256
     sc = _MAX(1, _MIN(8, VAL(QBGX_opt$("SCALE")))): dith = _MAX(0, _MIN(100, VAL(QBGX_opt$("DITHER")))): bg = _RGB32(0, 0, 0)
+    IF SXL_fit%(_WIDTH(img), _HEIGHT(img), QBGX_opt$("FIT"), QBGX_opt$("LETTER"), QBGX_opt$("PROMPT") <> "0", VAL(QBGX_opt$("EVEN")), g) THEN SXL_resize img, g.w, g.h: sc = 1
     m = _MEMIMAGE(img): n = sxl_encode&(m.OFFSET, _WIDTH(img), _HEIGHT(img), k, dith, ABS(QBGX_opt$("TRANSPARENT") <> "0"), bg, sc): _MEMFREE m
     SXL_INFO = _TOSTR$(_WIDTH(img) * sc) + " x " + _TOSTR$(_HEIGHT(img) * sc) + ", " + _TOSTR$(n) + " bytes"
     _FREEIMAGE img
