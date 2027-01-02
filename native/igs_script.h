@@ -157,15 +157,21 @@ inline void parse(const std::string &t, std::vector<Item> &v) {
 
 // Low (0), medium (1) or high (2): what the script says, or what its coordinates need.
 inline int guess(const std::vector<Item> &v) {
-    int x = 0, y = 0;
+    int x = 0, low = 0, all = 0;
+    auto see = [&](bool down, int n) { if (down) { all++; low += n > 210; } else x = std::max(x, n); };
     for (const Item &i : v) {
         if (i.kind != 'C') continue;
         if (i.cmd == 'R') return i.a[0] == 1 ? 1 : 0;
+        if (i.cmd == '&' && i.a.size() > 4) { // a loop: the points in its groups of numbers
+            size_t g = i.s == "J" ? 6 : i.s == "L" || i.s == "Z" ? 4 : i.s == "P" || i.s == "D" ? 2 : 0, c = g == 6 ? 2 : g;
+            for (size_t k = 4; g && k < i.a.size(); k++) if ((k - 4) % g < c && i.a[k] < 700) see((k - 4) % g & 1, i.a[k]);
+            continue;
+        }
         size_t from = 0, n = 0;
         if (strchr("PDFWOQKJVY", i.cmd)) n = 2; else if (strchr("LZBU", i.cmd)) n = 4; else if (i.cmd == 'z' || i.cmd == 'f') { from = 1; n = i.a.size() - 1; } else if (i.cmd == 'G') { from = 2; n = i.a.size() - 2; }
-        for (size_t k = 0; k < n && from + k < i.a.size(); k++) if (i.a[from + k] < 700) { int &m = k & 1 ? y : x; m = std::max(m, i.a[from + k]); }
+        for (size_t k = 0; k < n && from + k < i.a.size(); k++) if (i.a[from + k] < 700) see(k & 1, i.a[from + k]);
     }
-    return y > 210 ? 2 : x > 335 ? 1 : 0;
+    return low * 8 > all ? 2 : x > 335 ? 1 : 0; // (some shapes of a 200 line picture hang out below)
 }
 
 // ------------------------------------------------------------------ the screen
@@ -747,6 +753,26 @@ inline void arrive() { Run &r = ru(); if (r.per > 0 && !r.in && r.redo.empty() &
 inline bool draws(const Item &i) { return (i.kind == 'C' && (strchr("PLDzfBUOQKJVYFWG", i.cmd) || (i.cmd == 'Z') || (i.cmd == 'X' && (i.a[0] == 0 || i.a[0] == 11 || i.a[0] == 15)) || (i.cmd == '&' && i.s.find_first_of("PLDzfBZUOQKJVYFWG") != std::string::npos))) || (i.kind == 'T' && i.s.find_first_not_of(" \r\n\t\x1a") != std::string::npos && i.s.find('\x1b') == std::string::npos && i.s.size() > 3); }
 inline int shades() { State &s = st(); int n = 0; bool use[16] = {false}; for (unsigned char c : s.px) use[c & 15] = true; for (int i = 0; i < 16; i++) if (use[i]) { bool had = false; for (int k = 0; k < i; k++) if (use[k] && s.reg[k] == s.reg[i]) had = true; n += !had; } return n; }
 
+// How much is on the screen: the pixels that don't have its commonest colour.
+inline int content() {
+    State &s = st(); int n[16] = {0}, best = 0; for (unsigned char c : s.px) n[c & 15]++;
+    for (int i = 0; i < 16; i++) { int k = 0; for (int j = 0; j < 16; j++) if (s.reg[j] == s.reg[i]) k += n[j]; best = std::max(best, k); }
+    return (int)s.px.size() - best;
+}
+
+// A show that ends with an empty screen: once more, to the last moment that had much on it (600 looks at most).
+inline void fullest() {
+    Run &r = ru(); int all = (int)st().px.size(), res = st().res, most = 0, every = (int)(r.units / 600) + 1;
+    if (content() * 200 > all) return;
+    State end = st(), best; size_t stop = r.stop, at = stop; rewind(res);
+    while (!r.over && r.stack[0].i < stop) {
+        r.clock += unit(); if (r.units % every) continue;
+        int k = content(); if (k * 50 > all && k * 10 >= most * 7) { best = st(); at = r.stack.empty() ? stop : r.stack[0].i; }
+        most = std::max(most, k);
+    }
+    if (most * 50 > all) { st() = best; r.stop = at; } else st() = end;
+}
+
 // To the finished picture: what comes after the last thing drawn may still set colours, but a screen wiped or
 // faded out at the end is not the picture.
 inline void still() {
@@ -756,6 +782,7 @@ inline void still() {
     State keep = st(); int had = shades();
     while (!r.over && top() < r.items.size()) { const Item &i = r.items[top()]; if (i.kind == 'C' && (i.cmd == 's' || i.cmd == 'I' || i.cmd == 'R')) break; if (i.kind == 'T') break; r.clock += unit(); while (r.in) r.clock += unit(); }
     r.stop = top(); if (shades() * 2 < had) st() = keep;
+    fullest();
 }
 
 // ------------------------------------------------------------------ in words

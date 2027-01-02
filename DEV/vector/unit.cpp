@@ -8,6 +8,7 @@
 #include "../../native/rip_edit.h"
 #include "../../native/igs_script.h"
 #include "../../native/igs_sound.h"
+#include "../../native/atari_text.h"
 #include "../../native/modem.h"
 #include "../../native/sixel.h"
 #include "../../native/uni_cell.h"
@@ -72,10 +73,14 @@ int main() {
     check("igs pens are registers", igsp("G#C>2,1:Z>0,0,1,0:C>2,6:Z>2,0,3,0:C>2,15:Z>4,0,5,0:"), "FF33DD....../............/............/............/............/............");
     check("igs xor twice", igsp("G#M>3:Z>0,0,5,2:Z>0,0,2,2:"), "...FFF....../...FFF....../...FFF....../............/............/............");
     check("igs pattern, see-through", igsp("G#M>2:C>2,1:A>2,4,0:Z>0,0,11,1:"), "F.F.F.F.F.F./.F.F.F.F.F.F/............/............/............/............");
+    { const char *t = "G#&>400,0,5,0,J,12,0,399,x,y,0,90:639,399,x,y,90,180:"; igs_load(t, (int)strlen(t), -1); int h = igs::st().res; t = "G#&>9,0,1,0,J,6,20,99,x,y,0,360:"; igs_load(t, (int)strlen(t), -1);
+      check("igs the screen by a loop's points", std::to_string(h) + std::to_string(igs::st().res), "20"); }
     check("igs loop draws", igsp("G#C>1,1:&>0,9,3,0,P,2,x,1:"), "............/F..F..F..F../............/............/............/............");
     check("igs grab and put", igsp("G#Z>0,0,1,1:G>1,3,0,0,2,2:G>2,3,6,3:"), "FF........../FF........../............/......FF..../......FF..../............");
     check("igs flood stops at a line", igsp("G#L>4,0,4,5:L>0,5,4,5:C>2,2:F>1,1:"), "1111F......./1111F......./1111F......./1111F......./1111F......./FFFFF.......");
     check("igs the picture before the last wipe", igsp("G#Z>0,0,1,0:t>5:s>4:I>0:"), "FF........../............/............/............/............/............");
+    { std::string t = "G#Z>0,0,99,99:t>5:C>2,0:Z>0,0,319,199:t>1:Z>5,5,6,6:"; igs_load(t.data(), (int)t.size(), 0); igs_still(); // (ends with an empty screen)
+      check("igs a show that ends empty", std::to_string(igs::st().px[50 * 320 + 50]) + " " + std::to_string(igs::st().px[150 * 320 + 250]), "15 0"); }
     { const char *t = "G#C>1,4:L>0,0,9,9:n>4,0,12,60,30,1:t>2:P>3,4:"; igs_load(t, (int)strlen(t), 0); std::string o; for (int i = 0; i < 5; i++) { std::string w(igs_words(i), ' '); igs_text(&w[0]); o += w + ";"; }
       check("igs in words", o, "COLOR 4 FOR LINES;LINE 0,0 TO 9,9;NOTE C4, VOICE 1, 30 / 200 S;WAIT 2 S;POINT 3,4;"); igs_play_begin(0, 0); igs_play_items(2); int a = igs_at(), b = igs::st().px[0]; double c = igs_clock(); igs_play_items(5);
       check("igs step by step", std::to_string(a) + std::to_string(b) + std::to_string(c > 0) + std::to_string(igs_at()) + std::to_string(igs_clock() > 2), "24051"); check("igs has sound, time", std::to_string(igs_has()), "3"); }
@@ -403,6 +408,27 @@ int main() {
       wp_dab_at(0, 45, 20, 55, 20, 10, 0, 12, 1); snprintf(b, sizeof b, "%s", wp_x() > 50 && wp_x() < 55.1 && wp_y() == 20 ? "along" : "off"); check("warp: a place pushed", b, "along");
       wp_dab_at(1, 50, 20, 45, 20, 0, 0, 1e6, M_PI / 2); snprintf(b, sizeof b, "%.2f %.2f", wp_x(), wp_y()); check("warp: a place turned", b, "45.00 25.00");
       wp_open(0, 0, 0); wp_dab(0, 1, 1, 1, 1, 5, 1); wp_draw(D, 1); wp_mesh_draw(D, 1); wp_open(S, 60, 40); wp_dab(0, -50, 900, 1e5, -1e5, 30, 1); wp_mesh(0, 99, 5, 5, 0, 0); wp_mesh_draw(D, 0); wp_close(); check("warp: odd input", "alive", "alive"); }
+    // native/atari_text.h
+    { auto show = [](int f) { int c = atx_cols(), r = f < 0 ? atx_rows() : atx_frame_rows(f); std::string z((size_t)c * r * 4, 0), o; atx_cells(f, &z[0], (int)z.size()); while (r && z.substr((size_t)(r - 1) * c * 4, c * 4) == z.substr((size_t)(r - 1) * c * 4, 4) + z.substr((size_t)(r - 1) * c * 4, c * 4 - 4) && z[(size_t)(r - 1) * c * 4] == 32) r--;
+        for (int y = 0; y < r; y++) { int e = c; while (e && z[(size_t)(y * c + e - 1) * 4] == 32 && z[(size_t)(y * c + e - 1) * 4 + 2] == z[2 + 4 * (size_t)(c - 1)]) e--; for (int x = 0; x < e; x++) { const char *k = &z[(size_t)(y * c + x) * 4]; o += k[0] == 32 ? (char)("0123456789ABCDEF"[k[2] & 15]) : k[0]; } o += '/'; } return o; };
+      auto rd = [&](const std::string &t, int kind, int cols) { return atx_read(t.data(), (int)t.size(), kind, cols, 0) ? show(-1) : std::string("none"); };
+      check("vt52: colors, address, wrap off", rd("\33E\33c2  \33c0A\33Y\"$B\33C\33CC\33Y! " + std::string(45, 'x') + "y", 4, 40), "22A/" + std::string(39, 'x') + "y/0000B00C/");
+      check("vt52: erase and lines", rd("abc\r\ndef\r\nghi\33Y!!\33K\33Y  \33L", 4, 40), "/abc/d/ghi/");
+      check("vt52: reverse", rd("\33b1\33c3\33pA \33qB ", 4, 40), "A1B3/"); check("vt52: it is one", std::to_string(atx_is("\33Y  \33b1", 7, 4) > 0) + std::to_string(atx_is("\33[1m\33Y  ", 8, 4)) + std::to_string(atx_is("G#\33Y  ", 6, 4)), "100");
+      check("vt52: columns", std::to_string(atx::vt_cols("\33Y H")) + " " + std::to_string(atx::vt_cols("\33Y F")), "80 40");
+      uint32_t rnd = 11; auto any = [&](int n) { rnd = rnd * 1103515245u + 12345u; return (int)((rnd >> 16) % n); };
+      auto trip = [&](int kind, int cols, int rows, int colors, int fill) { int bad = 0; for (int k = 0; k < 60; k++) { atx::Grid g((size_t)cols * rows); for (auto &c : g) { bool on = any(100) < fill; c = atx::Cell{(unsigned char)(on ? kind == 5 ? any(256) : 33 + any(94) : 32), (unsigned char)any(colors), (unsigned char)(any(6) ? 0 : any(colors)), 0}; if (kind == 5) { c.fg = 1; c.bg = 0; if (c.ch == 155) c.ch = 1; } }
+          atx_write((const char *)g.data(), cols, rows, 1, kind, colors); std::string t = atx::made(); atx_read(t.data(), (int)t.size(), kind, cols, colors); const atx::Page &p = atx::rd().page; bool same = true;
+          for (size_t i = 0; i < g.size() && same; i++) { atx::Cell w = i < p.g.size() ? p.g[i] : atx::Cell{32, 0, 0, 0}; same = w.ch == g[i].ch && (kind == 5 || (w.bg == g[i].bg && (w.ch == 32 || w.fg == g[i].fg))); } bad += !same; } return std::to_string(bad); };
+      check("vt52: written, read again", trip(4, 40, 25, 16, 30) + trip(4, 40, 25, 16, 95) + trip(4, 80, 25, 4, 60) + trip(4, 80, 25, 2, 10) + trip(4, 40, 12, 16, 5) + trip(4, 40, 60, 16, 40), "000000");
+      check("atascii: written, read again", trip(5, 40, 24, 2, 30) + trip(5, 40, 24, 2, 100) + trip(5, 80, 25, 2, 90) + trip(5, 40, 70, 2, 100) + trip(5, 40, 10, 2, 50), "00000");
+      { const int N = 5; atx::Grid g(1000 * N); for (size_t i = 0; i < g.size(); i++) g[i] = i >= 1000 && any(9) ? g[i - 1000] : atx::Cell{(unsigned char)(any(3) ? 32 : 65 + any(26)), (unsigned char)any(16), (unsigned char)any(16), 0}; atx_write((const char *)g.data(), 40, 25, N, 4, 16); std::string t = atx::made(); atx_read(t.data(), (int)t.size(), 4, 40, 16);
+        int bad = 0; for (int f = 0; f < atx_frames() && f < N; f++) for (int i = 0; i < 1000; i++) { const atx::Cell &a = atx::rd().frames[f].g[i], &b = g[f * 1000 + i]; bad += a.ch != b.ch || a.bg != b.bg || (a.ch != 32 && a.fg != b.fg); } check("vt52: frames", std::to_string(atx_frames()) + " " + std::to_string(bad), "5 0"); }
+      auto at = [&](const std::string &t) { return rd(t, 5, 40); };
+      check("atascii: codes", at("}AB\x9b" "CD\x1e\x1eX\x1c\x1fY\x9b\x9b\x1b}") + at("AB~C\x1e\xff" "D") + at("ABC\x1e\x1e\x1e\xfe"), "ABY/XD/}/ADC/BC/");
+      { std::string l; for (int c : {219, 176, 220, 196, 201, 65, 1, 20}) { atx::Cell k = {(unsigned char)c, 4, 2, 0}; int ok = atx_legal((char *)&k, 4, 16); l += std::to_string(k.ch) + ":" + std::to_string(k.bg) + (ok ? " " : "- "); } check("vt52: what the ST can show", l, "32:4 32:2- 32:4- 45:2- 43:2- 65:2 111:2- 20:2 "); }
+      { std::string t = "\33Y! \33c2AB\r\n", o; for (int p = 0; p < (int)t.size();) { int n = atx_word(t.data(), (int)t.size(), p, 4); o += (n > 0 ? atx::words() : std::to_string(-n)) + "|"; p += n > 0 ? n : -n; } check("vt52: in words", o, "CURSOR TO COLUMN 1, ROW 2|BACKGROUND 2|2|LINE START|NEXT LINE|"); }
+      for (int k = 0; k < 400; k++) { std::string t; for (int i = 0; i < 300; i++) t += (char)(any(4) ? any(256) : 27); atx_read(t.data(), (int)t.size(), 4 + (k & 1), k & 2 ? 80 : 40, 0); atx_is(t.data(), (int)t.size(), 4); for (int p = 0; p < (int)t.size();) p += std::max(1, abs(atx_word(t.data(), (int)t.size(), p, 4 + (k & 1)))); } check("atari text: junk", "ok", "ok"); }
     // native/modem.h
     auto sent = [](const std::string &t, int kind, int c, int r) { std::string o; int n = mdm_load(t.data(), (int)t.size(), kind, c, r); for (int i = 1; i <= n; i++) { std::string a(mdm_len(i, 0), 0), b(mdm_len(i, 1), 0); if (a.size()) mdm_text(i, 0, &a[0]); if (b.size()) mdm_text(i, 1, &b[0]); o += std::to_string(mdm_end(i)) + " " + std::to_string(mdm_cells(mdm_end(i))) + " " + a + " = " + b + "\n"; } return o; };
     check("modem: ansi steps", sent("\x1b[0m\x1b[0;1;34;41mAB\x1b[0m\r\n\r\nC\x1aSAUCE00", mdm::ANSI, 4, 3),

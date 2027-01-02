@@ -21,6 +21,8 @@ SHADERS/CHECKERS.frag     A first shader to change: open it, drag its center, pr
 OLD FORMATS
 RIP/MENU.RIP              A BBS menu with four buttons (RIPscrip 1.54). Open it: a RIP layer.
                           The RIP PROPERTIES panel lists its commands.
+IGS/HELLO.IG              Atari ST BBS graphics with sound: an IGS layer, PLAY is in its panel.
+                          IGS/README.md says how to get 64 more.
 TELETEXT/HELLO.tti        A teletext page: colors, a double height title, blocks, a hidden
                           answer (REVEAL). Any .tti editor or viewer reads it.
 SIXEL/SHIP.six            A picture for terminals with sixel graphics: cat SHIP.six
@@ -43,4 +45,5 @@ COLOR-TEST/PHOTOS/        Free photos and screenshots, one of each type (CREDITS
 
 Where to find more (other people's art: see each place for its terms, none is
 included here): 16colo.rs (ANSI, ASCII, RIP, PETSCII packs), csdb.dk (PETSCII),
-teletextart.co.uk and zxnet.co.uk (teletext pages).
+teletextart.co.uk and zxnet.co.uk (teletext pages),
+breakintochat.com (IGS).

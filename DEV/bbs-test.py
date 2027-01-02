@@ -11,8 +11,9 @@ SyncTERM starts with a list of its own (yours is not touched), one line for each
     port 2323  ANSI     .ans .asc .nfo .diz .txt .six        80x25, CP437
     port 2324  UTF-8    .utf8ans .utf8 .txt .six             also a terminal of today: telnet localhost 2324
     port 2325  RIP      .rip                                 EGA 80x25, RIPscrip on
-    port 2326  IGS      .ig .igs                             Atari ST, 40 columns
+    port 2326  IGS      .ig .igs .ig0                        Atari ST, 40 columns
     port 2327  PETSCII  .seq                                 C=64
+    port 2328  IGS 80   .ig .igs .ig1                        Atari ST, 80 columns (medium resolution)
 
 IGS and the UTF-8 line need a SyncTERM of 2027 or later (the 1.10a of September 2026 has neither). Its
 builds: https://github.com/RealDeuce/SyncTERM, README; saved as ~/.local/bin/syncterm-dev it is used first.
@@ -27,8 +28,9 @@ KINDS = [  # name, endings, what SyncTERM's list entry says
     ("ANSI", (".ans", ".asc", ".nfo", ".diz", ".txt", ".ice", ".cia", ".six"), {"ScreenMode": "80x25"}),
     ("UTF-8", (".utf8ans", ".utf8", ".txt", ".six"), {"ScreenMode": "80x25", "Encoding": "UTF-8"}),
     ("RIP", (".rip",), {"ScreenMode": "EGA80x25", "RIP": "RIPv1", "Graphics": "RIPv1"}),
-    ("IGS", (".ig", ".igs"), {"ScreenMode": "AtariST40x25", "Graphics": "IGS (2.21)"}),
+    ("IGS", (".ig", ".igs", ".ig0"), {"ScreenMode": "AtariST40x25", "Graphics": "IGS (2.21)"}),
     ("PETSCII", (".seq",), {"ScreenMode": "C64"}),
+    ("IGS 80", (".ig", ".igs", ".ig1"), {"ScreenMode": "AtariST80x25", "Graphics": "IGS (2.21)"}),
 ]
 SPEEDS = [0, 300, 1200, 2400, 9600, 14400, 28800, 57600]
 IAC, DONT, DO, WONT, WILL, SB, SE = 255, 254, 253, 252, 251, 250, 240
@@ -130,7 +132,7 @@ class Call:
     def clear(self):
         if self.name == "PETSCII":
             self.raw(b"\x0e\x93\x05")
-        elif self.name == "IGS":  # VT52: the cursor home and the screen empty
+        elif self.name.startswith("IGS"):  # VT52: the cursor home and the screen empty
             self.raw(b"\x1bE")
         elif self.name == "RIP":  # its own reset, then the text screen
             self.raw(b"\r\n!|*\r\n\x1b[0m\x1b[2J\x1b[H")
@@ -158,7 +160,7 @@ class Call:
                 cut = comment
             if cut >= 0:
                 data = data[:cut]
-        if b"\r" not in data and self.name not in ("IGS", "PETSCII"):
+        if b"\r" not in data and self.name not in ("IGS", "IGS 80", "PETSCII"):
             data = data.replace(b"\n", b"\r\n")
         self.clear()
         self.send(data, stoppable=True)
@@ -258,7 +260,7 @@ def serve(port, kind, folders, baud):
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("folders", nargs="*", default=["."])
-    a.add_argument("--port", type=int, default=2323, help="the first of the five ports")
+    a.add_argument("--port", type=int, default=2323, help="the first of the ports, one a kind")
     a.add_argument("--baud", type=int, default=0, help="0 = full speed")
     a.add_argument("--term", help="this SyncTERM (default: syncterm-dev, else syncterm)")
     a.add_argument("--no-term", action="store_true", help="do not start SyncTERM")
