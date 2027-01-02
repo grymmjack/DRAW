@@ -58,6 +58,11 @@ DECLARE LIBRARY "../native/igs_edit"
     FUNCTION igs_ob_pen& (BYVAL a AS LONG, BYVAL b AS LONG, BYVAL pen AS LONG)
     SUB igs_ob_cut (BYVAL a AS LONG, BYVAL b AS LONG, BYVAL plain AS LONG)
     FUNCTION igs_ob_order& (BYVAL a AS LONG, BYVAL b AS LONG, BYVAL to1 AS LONG)
+    FUNCTION igs_ed_along& (BYVAL x0 AS LONG, BYVAL y0 AS LONG, BYVAL x1 AS LONG, BYVAL y1 AS LONG, BYVAL tx AS LONG, BYVAL ty AS LONG, BYVAL step1 AS LONG, BYVAL wait1 AS LONG, BYVAL stays AS LONG)
+    FUNCTION igs_zones& (BYVAL upto AS LONG)
+    FUNCTION igs_zone& (BYVAL i AS LONG, BYVAL what AS LONG)
+    FUNCTION igs_zone_free& ()
+    FUNCTION igs_fill_row& (BYVAL fill AS LONG, BYVAL y AS LONG)
     FUNCTION igs_ob_loop& (BYVAL a AS LONG, BYVAL b AS LONG, BYVAL times AS LONG, BYVAL dx AS LONG, BYVAL dy AS LONG, BYVAL wait1 AS LONG)
 END DECLARE
 
@@ -92,7 +97,8 @@ TYPE IGSD_OBJ
     dx      AS LONG    ' ... so far
     dy      AS LONG
     slow    AS INTEGER ' ... a long file: only its box goes along
-    stamp   AS INTEGER ' a click places a copy: 1 of the box x0 ... of the screen, 2 of what is in memory
+    zone    AS INTEGER ' what is picked is a click zone
+    stamp   AS INTEGER ' a click places a copy: 1 of the box x0 ... of the screen, 2 of what is in memory; 3 the box goes there step by step
     sx0     AS LONG
     sy0     AS LONG
     sx1     AS LONG
@@ -114,6 +120,22 @@ TYPE IGSD_ADD_OBJ
     dy    AS INTEGER
     wait1 AS SINGLE ' ... after so many seconds
     snd   AS INTEGER ' SOUND, 0 - 19
+    step1 AS INTEGER ' MOVE: so many pixels a step ...
+    wait2 AS SINGLE ' ... after so many seconds
+    stays AS INTEGER ' ... its place keeps a copy
+    tells AS INTEGER ' WAIT FOR: the answer goes to the BBS
+    enter1 AS INTEGER ' a zone sends ENTER after its text
+    send1 AS STRING ' ... its text
 END TYPE
 DIM SHARED IGSD_ADD AS IGSD_ADD_OBJ
-IGSD_ADD.secs = 1: IGSD_ADD.times = 5: IGSD_ADD.dx = 8: IGSD_ADD.wait1 = .1
+IGSD_ADD.secs = 1: IGSD_ADD.times = 5: IGSD_ADD.dx = 8: IGSD_ADD.wait1 = .1: IGSD_ADD.step1 = 4: IGSD_ADD.wait2 = .05: IGSD_ADD.tells = -1
+TYPE IGSD_ZONE_OBJ
+    id   AS INTEGER ' its number, 0 - 47: where zones overlap the lowest one counts
+    x0   AS INTEGER
+    y0   AS INTEGER
+    x1   AS INTEGER
+    y1   AS INTEGER
+    item AS LONG ' the item of the file that made it
+    says AS STRING ' what it sends
+END TYPE
+DIM SHARED IGSD_ZS(1 TO 48) AS IGSD_ZONE_OBJ, IGSD_ZN AS INTEGER, IGSD_ZKEY AS STRING ' the click zones there are at what shows, and of what they were read

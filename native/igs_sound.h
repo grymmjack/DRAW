@@ -98,7 +98,7 @@ struct Chip {
             if (o.r[1] >= 0 && ++o.count >= std::max(1, o.tone)) { o.count = 0; o.out ^= 1; }
             if ((o.r[1] < 0 || o.out) && (o.r[2] < 0 || nbit)) s += LEVELS[o.level & 15];
         }
-        return s;
+        return s * 1.35f / (1 + .35f * s); // (the chip's three voices share one output: all of them are twice as loud as one, not three times)
     }
     bool quiet() const { return !v[0].on && !v[1].on && !v[2].on; }
 };

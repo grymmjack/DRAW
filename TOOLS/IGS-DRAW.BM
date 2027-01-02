@@ -580,6 +580,8 @@ END FUNCTION
 ' layer changed.
 SUB IGSD_tick
     DIM s AS INTEGER, here AS LONG
+    STATIC tabWas AS STRING
+    IF tabWas <> IGSP_TAB THEN tabWas = IGSP_TAB: SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE ' (ASK shows the click zones)
     IF IGSD.tx = 0 _ANDALSO IGSD.on1 <> 1 _ANDALSO IGSD.a < 0 _ANDALSO IGSD.stamp = 0 THEN EXIT SUB
     here = LAYERS(CURRENT_LAYER%).historyId&
     IF IGSD.tx THEN
@@ -624,7 +626,7 @@ FUNCTION IGSD_picked% ' something of the current layer is picked, and it is stil
 END FUNCTION
 
 SUB IGSD_none
-    IGSD.a = -1: IGSD.drag = 0: IGSD.dx = 0: IGSD.dy = 0
+    IGSD.a = -1: IGSD.drag = 0: IGSD.dx = 0: IGSD.dy = 0: IGSD.zone = 0
     SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
 END SUB
 
@@ -641,12 +643,60 @@ END SUB
 ''
 ' The file igs_edit made (n bytes) is the layer's, and what was picked still is.
 SUB IGSD_changed (n AS LONG, label AS STRING)
-    DIM t AS STRING, a AS LONG, e AS LONG
+    DIM t AS STRING, a AS LONG, e AS LONG, i AS INTEGER, z AS INTEGER
     IF n < 1 THEN EXIT SUB
-    t = SPACE$(n): igs_ed_get t: e = igs_ed_at&
+    t = SPACE$(n): igs_ed_get t: e = igs_ed_at&: z = IGSD.zone
     IGSD_store CURRENT_LAYER%, t, -1, label
     IF IGSL_use%(CURRENT_LAYER%) = 0 THEN IGSD_none: EXIT SUB
+    IF z THEN
+        IGSD_none
+        FOR i = 1 TO IGSD_zones%: IF IGSD_ZS(i).item = e - 1 THEN IGSD_pick_zone i: EXIT FOR
+        NEXT i
+        EXIT SUB
+    END IF
     a = igs_ob_next&(e, -1): IF a >= 0 THEN IGSD_pick a ELSE IGSD_none
+END SUB
+
+' With Shift held a way goes across or down only, whichever is longer.
+SUB IGSD_straight (dx AS LONG, dy AS LONG)
+    IF MODIFIERS.shift% = 0 THEN EXIT SUB
+    IF ABS(dx) >= ABS(dy) THEN dy = 0 ELSE dx = 0
+END SUB
+
+''
+' The click zones of the current layer where it is shown, into IGSD_ZS: how many.
+FUNCTION IGSD_zones%
+    DIM i AS INTEGER, n AS INTEGER, k AS STRING, t AS STRING
+    IF IGSL_is%(CURRENT_LAYER%) = 0 _ORELSE IGSL.playing <> 0 THEN EXIT FUNCTION
+    k = STR$(LAYERS(CURRENT_LAYER%).historyId&) + STR$(IGSD_shown&(CURRENT_LAYER%)) + CLAY_VALS(CLAY_of%(CURRENT_LAYER%))
+    IF k <> IGSD_ZKEY THEN
+        IF IGSD_hold%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+        n = _MIN(48, igs_zones&(IGSD_item&(CURRENT_LAYER%))): IGSD_ZKEY = k: IGSD_ZN = n
+        FOR i = 1 TO n
+            IGSD_ZS(i).id = igs_zone&(i - 1, 0): IGSD_ZS(i).x0 = igs_zone&(i - 1, 1): IGSD_ZS(i).y0 = igs_zone&(i - 1, 2): IGSD_ZS(i).x1 = igs_zone&(i - 1, 3): IGSD_ZS(i).y1 = igs_zone&(i - 1, 4): IGSD_ZS(i).item = igs_zone&(i - 1, 5)
+            t = SPACE$(igs_zone&(i - 1, 6)): IF LEN(t) THEN igs_text t
+            IGSD_ZS(i).says = t
+        NEXT i
+    END IF
+    IGSD_zones% = IGSD_ZN
+END FUNCTION
+
+' The zone a click at x, y is in, 0 = none.
+FUNCTION IGSD_zone_at% (x AS LONG, y AS LONG)
+    DIM i AS INTEGER, r AS INTEGER
+    FOR i = 1 TO IGSD_zones%
+        IF x >= IGSD_ZS(i).x0 _ANDALSO x <= IGSD_ZS(i).x1 _ANDALSO y >= IGSD_ZS(i).y0 _ANDALSO y <= IGSD_ZS(i).y1 THEN IF r = 0 THEN r = i ELSE IF IGSD_ZS(i).id < IGSD_ZS(r).id THEN r = i
+    NEXT i
+    IGSD_zone_at% = r
+END FUNCTION
+
+SUB IGSD_pick_zone (i AS INTEGER)
+    IGSD_none
+    IF i < 1 _ORELSE i > IGSD_zones% THEN EXIT SUB
+    IF IGSD_ZS(i).item < 0 THEN EXIT SUB
+    IGSD.a = IGSD_ZS(i).item: IGSD.b = IGSD.a + 1: IGSD.zone = -1
+    IGSD.x0 = IGSD_ZS(i).x0: IGSD.y0 = IGSD_ZS(i).y0: IGSD.x1 = IGSD_ZS(i).x1: IGSD.y1 = IGSD_ZS(i).y1
+    IGSD.pickId = LAYERS(CURRENT_LAYER%).historyId&: IGSD.pickLen = LEN(CLAY_VALS(CLAY_of%(CURRENT_LAYER%))): IGSD.pickAt = IGSD_shown&(CURRENT_LAYER%)
 END SUB
 
 SUB IGSD_pick_mouse
@@ -655,6 +705,14 @@ SUB IGSD_pick_mouse
         IF REGION_hit_test%(MOUSE.RAW_X%, MOUSE.RAW_Y%) > REGION_CANVAS THEN EXIT SUB
         x = MOUSE.UNSNAPPED_X%: y = MOUSE.UNSNAPPED_Y%
         IF IGSD_hold%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+        IF IGSP_TAB = "ASK" THEN ' (that tab shows the zones: they are what is picked)
+            i = IGSD_zone_at%(x, y)
+            IF i THEN
+                IGSD_pick_zone i: IF IGSD.a < 0 THEN EXIT SUB
+                STATUS_flash "IGS: CLICK ZONE " + _TOSTR$(IGSD_ZS(i).id): IGSD.drag = 1: IGSD.px = MOUSE.X%: IGSD.py = MOUSE.Y%: IGSD.dx = 0: IGSD.dy = 0: IGSD.slow = -1: EXIT SUB
+            END IF
+            IF IGSD_hold%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+        END IF
         i = igs_who_by&(x, y, IGSD_item&(CURRENT_LAYER%))
         IF IGSD_picked% = 0 THEN IGSD_none
         n = 0: IF IGSD.a >= 0 THEN n = (i >= IGSD.a _ANDALSO i < IGSD.b) _ORELSE (i < 0 _ANDALSO x >= IGSD.x0 _ANDALSO x <= IGSD.x1 _ANDALSO y >= IGSD.y0 _ANDALSO y <= IGSD.y1)
@@ -668,7 +726,7 @@ SUB IGSD_pick_mouse
     END IF
     IF IGSD.drag = 0 THEN EXIT SUB
     IF MOUSE.B1% THEN
-        x = MOUSE.X% - IGSD.px: y = MOUSE.Y% - IGSD.py
+        x = MOUSE.X% - IGSD.px: y = MOUSE.Y% - IGSD.py: IGSD_straight x, y
         IF x = IGSD.dx _ANDALSO y = IGSD.dy THEN EXIT SUB
         IGSD.dx = x: IGSD.dy = y: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
         IF IGSD.slow THEN EXIT SUB
@@ -717,6 +775,7 @@ END SUB
 SUB IGSD_order (by1 AS INTEGER)
     DIM k AS LONG, p AS LONG
     IF IGSD_picked% = 0 THEN EXIT SUB
+    IF IGSD.zone THEN STATUS_flash "IGS: A CLICK ZONE IS NOT DRAWN: WHERE ZONES OVERLAP THE LOWEST NUMBER COUNTS": EXIT SUB
     IF IGSD_hold%(CURRENT_LAYER%) = 0 THEN EXIT SUB
     k = igs_ob_next&(_IIF(by1 < 0, IGSD.a, IGSD.b), by1)
     p = IGSD_item&(CURRENT_LAYER%): IF p >= 0 _ANDALSO k >= p THEN k = -1
@@ -781,7 +840,7 @@ SUB IGSD_repeat (times AS INTEGER, dx AS LONG, dy AS LONG, wait1 AS SINGLE, labe
     DIM a AS LONG, b AS LONG, n AS LONG
     IF IGSD.tx THEN IGSD_text_end
     IF IGSD_hold%(CURRENT_LAYER%) = 0 THEN EXIT SUB
-    IF IGSD_picked% THEN
+    IF IGSD_picked% <> 0 _ANDALSO IGSD.zone = 0 THEN
         a = IGSD.a: b = IGSD.b
     ELSE
         n = IGSD_item&(CURRENT_LAYER%): IF n < 0 THEN n = igs_ed_begin&(-1, -1)
@@ -790,7 +849,7 @@ SUB IGSD_repeat (times AS INTEGER, dx AS LONG, dy AS LONG, wait1 AS SINGLE, labe
     END IF
     n = igs_ob_loop&(a, b, times, dx, dy, INT(wait1 * 200 + .5))
     IF n = 0 THEN STATUS_flash "IGS: THIS ONE CANNOT BE REPEATED": EXIT SUB
-    a = (IGSD_picked% <> 0)
+    a = (IGSD_picked% <> 0 _ANDALSO IGSD.zone = 0)
     IF a THEN IGSD_changed igs_ed_done&, label ELSE IGSD_commit CURRENT_LAYER%, label
     STATUS_flash "IGS: " + _TOSTR$(times) + " TIMES, " + _IIF(n = 1, "A LOOP", "EACH WRITTEN OUT (A LOOP CANNOT DO THIS ONE)")
 END SUB
@@ -808,7 +867,7 @@ END FUNCTION
 ' COPY (what 1: the selected box), KEEP (0: it goes in the memory), PLACE (2: what is there): the next click places it.
 SUB IGSD_stamp (what AS INTEGER)
     IF IGSD.tx THEN IGSD_text_end
-    IF what < 2 THEN IF IGSD_box% = 0 THEN EXIT SUB
+    IF what <> 2 THEN IF IGSD_box% = 0 THEN EXIT SUB
     IF what = 0 THEN IGSD_add_cmd "G>1,3," + IGSD_n$(IGSD.sx0, IGSD.sy0) + "," + IGSD_n$(IGSD.sx1, IGSD.sy1) + ":", "Keep": STATUS_flash "IGS: KEPT IN THE ST'S MEMORY. PLACE PUTS IT DOWN": EXIT SUB
     IF what = 2 THEN
         IF IGSD_begin%(CURRENT_LAYER%) = 0 THEN EXIT SUB
@@ -817,20 +876,51 @@ SUB IGSD_stamp (what AS INTEGER)
     END IF
     MARQUEE_reset
     IGSD.stamp = what: IGSD.on1 = 0: IGSD.layerId = LAYERS(CURRENT_LAYER%).historyId&
-    STATUS_flash "IGS: CLICK WHERE ITS TOP LEFT CORNER GOES. ESC: NOWHERE": GUI_NEEDS_REDRAW% = TRUE
+    STATUS_flash _IIF(what = 3, "IGS: CLICK WHERE IT IS TO GO. SHIFT: STRAIGHT ACROSS OR DOWN. ESC: NOWHERE", "IGS: CLICK WHERE ITS TOP LEFT CORNER GOES. ESC: NOWHERE"): GUI_NEEDS_REDRAW% = TRUE
 END SUB
 
 SUB IGSD_stamp_off
     IGSD.stamp = 0: SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
 END SUB
 
+' Where the box's corner is now: at the pointer; one that is to move (3) is held at its middle.
+SUB IGSD_stamp_at (x AS LONG, y AS LONG)
+    x = MOUSE.X%: y = MOUSE.Y%: IF IGSD.stamp <> 3 THEN EXIT SUB
+    x = x - (IGSD.sx0 + IGSD.sx1) \ 2: y = y - (IGSD.sy0 + IGSD.sy1) \ 2: IGSD_straight x, y
+    x = _MAX(0, _MIN(SCRN.canvasW& - 1 - IGSD.sx1 + IGSD.sx0, IGSD.sx0 + x)): y = _MAX(0, _MIN(SCRN.canvasH& - 1 - IGSD.sy1 + IGSD.sy0, IGSD.sy0 + y))
+END SUB
+
+''
+' The box sx0 ... goes to x, y step by step, and what it goes over comes back (native/igs_edit.h igs_ed_along).
+SUB IGSD_along (x AS LONG, y AS LONG)
+    DIM n AS LONG
+    IF IGSD_begin%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+    n = igs_ed_along&(IGSD.sx0, IGSD.sy0, IGSD.sx1, IGSD.sy1, x, y, IGSD_ADD.step1, INT(IGSD_ADD.wait2 * 200 + .5), IGSD_ADD.stays)
+    IF n = 0 THEN STATUS_flash "IGS: IT IS THERE ALREADY": EXIT SUB
+    IGSD_commit CURRENT_LAYER%, "Move Along"
+    STATUS_flash "IGS: " + _TOSTR$(n) + " STEPS. PLAY SHOWS IT"
+END SUB
+
+''
+' The selected box is a click zone that sends t.
+SUB IGSD_add_zone (t AS STRING)
+    DIM n AS LONG, s AS STRING
+    IF IGSD_box% = 0 THEN EXIT SUB
+    s = LEFT$(t, _IIF(IGSD_ADD.enter1, 79, 80)) + _IIF(IGSD_ADD.enter1, CHR$(13), ""): IF LEN(s) = 0 THEN STATUS_flash "IGS: WHAT IS IT TO SEND? TYPE IT IN SENDS": EXIT SUB
+    n = IGSD_zones%: n = igs_zone_free&: IF n < 0 THEN STATUS_flash "IGS: THERE ARE 47 CLICK ZONES ALREADY: THE ST HAS NO MORE": EXIT SUB
+    IGSD_add_cmd "X>4," + _TOSTR$(n) + "," + IGSD_n$(IGSD.sx0, IGSD.sy0) + "," + IGSD_n$(IGSD.sx1, IGSD.sy1) + "," + _TOSTR$(LEN(s)) + "," + s + ":", "Click Zone"
+    MARQUEE_reset
+    STATUS_flash "IGS: CLICK ZONE " + _TOSTR$(n) + ". WAIT FOR: CLICK ASKS FOR ONE"
+END SUB
+
 SUB IGSD_stamp_mouse
-    DIM k AS INTEGER, t AS STRING
-    STATIC x AS INTEGER, y AS INTEGER
-    IF MOUSE.X% <> x _ORELSE MOUSE.Y% <> y THEN x = MOUSE.X%: y = MOUSE.Y%: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+    DIM k AS INTEGER, t AS STRING, u AS LONG, v AS LONG
+    STATIC x AS LONG, y AS LONG
+    IGSD_stamp_at u, v
+    IF u <> x _ORELSE v <> y THEN x = u: y = v: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
     IF MOUSE.B1% = 0 _ORELSE MOUSE.OLD_B1% <> 0 THEN EXIT SUB
     IF REGION_hit_test%(MOUSE.RAW_X%, MOUSE.RAW_Y%) > REGION_CANVAS THEN EXIT SUB
-    k = IGSD.stamp
+    k = IGSD.stamp: IF k = 3 THEN IGSD_stamp_off: IGSD.on1 = 2: IGSD_along x, y: EXIT SUB
     t = "G>" + _IIF(k = 1, "0", "2") + "," + _TOSTR$(CFG.IGS_COPY%)
     IF k = 1 THEN t = t + "," + IGSD_n$(IGSD.sx0, IGSD.sy0) + "," + IGSD_n$(IGSD.sx1, IGSD.sy1)
     IGSD_stamp_off: IGSD.on1 = 2
@@ -854,7 +944,16 @@ END SUB
 SUB IGSD_overlay (dx AS LONG, dy AS LONG)
     DIM w AS LONG, h AS LONG, x AS LONG, y AS LONG, k AS LONG
     IF IGSL_is%(CURRENT_LAYER%) = 0 THEN EXIT SUB
-    IF IGSD.stamp THEN IGSD_frame dx, dy, MOUSE.X%, MOUSE.Y%, MOUSE.X% + IGSD.sx1 - IGSD.sx0, MOUSE.Y% + IGSD.sy1 - IGSD.sy0, &HF0F0: EXIT SUB
+    IF IGSD.stamp THEN IGSD_stamp_at x, y: IGSD_frame dx, dy, x, y, x + IGSD.sx1 - IGSD.sx0, y + IGSD.sy1 - IGSD.sy0, &HF0F0: EXIT SUB
+    IF IGSP_TAB = "ASK" THEN
+        FOR k = 1 TO IGSD_zones% ' (47 is everywhere else)
+            IF IGSD_ZS(k).id < 47 THEN
+                IGSD_frame dx, dy, IGSD_ZS(k).x0, IGSD_ZS(k).y0, IGSD_ZS(k).x1, IGSD_ZS(k).y1, &HAAAA
+                COLOR _RGB32(255), _RGBA32(0, 0, 0, 180): _PRINTMODE _FILLBACKGROUND
+                _PRINTSTRING (dx + INT(IGSD_ZS(k).x0 * SCRN.zoom! * PXV_X!) + 1, dy + INT(IGSD_ZS(k).y0 * SCRN.zoom! * PXV_Y!) + 1), _TOSTR$(IGSD_ZS(k).id) + " " + IGSD_zone_says$(k)
+            END IF
+        NEXT k
+    END IF
     IF CURRENT_TOOL% = TOOL_MOVE THEN
         IF IGSD_picked% THEN IF IGSD.x1 >= IGSD.x0 THEN IGSD_frame dx, dy, IGSD.x0 + IGSD.dx, IGSD.y0 + IGSD.dy, IGSD.x1 + IGSD.dx, IGSD.y1 + IGSD.dy, &HFFFF
         EXIT SUB
@@ -869,18 +968,23 @@ SUB IGSD_overlay (dx AS LONG, dy AS LONG)
     END SELECT
 END SUB
 
-FUNCTION IGSD_over% ' there is something for IGSD_overlay
-    IF IGSD.stamp = 0 _ANDALSO IGSD.tx = 0 _ANDALSO IGSD.a < 0 THEN EXIT FUNCTION
-    IGSD_over% = IGSL_is%(CURRENT_LAYER%)
+FUNCTION IGSD_zone_says$ (i AS INTEGER) ' what it sends, to read: ENTER is a word
+    IGSD_zone_says$ = AI_replace$(IGSD_ZS(i).says, CHR$(13), " <ENTER>")
 END FUNCTION
 
-' IGSD stroke points text-typing length-of-it item-picked item-after box stamp, then the file's last 200 bytes
+FUNCTION IGSD_over% ' there is something for IGSD_overlay
+    IF IGSL_is%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    IF IGSD.stamp <> 0 _ORELSE IGSD.tx <> 0 _ORELSE IGSD.a >= 0 THEN IGSD_over% = -1: EXIT FUNCTION
+    IF IGSP_TAB = "ASK" THEN IGSD_over% = (IGSD_zones% > 0)
+END FUNCTION
+
+' IGSD stroke points text-typing length-of-it item-picked item-after box stamp, then the file's last 8000 bytes
 FUNCTION IGSD_dump$
     DIM t AS STRING, i AS LONG
     IF IGSL_is%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
-    t = RIGHT$(IGSL_src$(CURRENT_LAYER%), 200)
+    t = RIGHT$(IGSL_src$(CURRENT_LAYER%), 8000)
     FOR i = 1 TO LEN(t): IF ASC(t, i) < 32 THEN ASC(t, i) = 47
     NEXT i
-    IGSD_dump$ = "IGSD" + DOCK_n$(IGSD.on1) + DOCK_n$(IGSD.n) + DOCK_n$(IGSD.tx) + DOCK_n$(LEN(IGSD_TX)) + DOCK_n$(IGSD.a) + DOCK_n$(IGSD.b) + DOCK_n$(IGSD.x0) + DOCK_n$(IGSD.y0) + DOCK_n$(IGSD.x1) + DOCK_n$(IGSD.y1) + DOCK_n$(IGSD.stamp) + CHR$(10) _
+    IGSD_dump$ = "IGSD" + DOCK_n$(IGSD.on1) + DOCK_n$(IGSD.n) + DOCK_n$(IGSD.tx) + DOCK_n$(LEN(IGSD_TX)) + DOCK_n$(IGSD.a) + DOCK_n$(IGSD.b) + DOCK_n$(IGSD.x0) + DOCK_n$(IGSD.y0) + DOCK_n$(IGSD.x1) + DOCK_n$(IGSD.y1) + DOCK_n$(IGSD.stamp) + DOCK_n$(IGSD.zone) + DOCK_n$(IGSD_zones%) + CHR$(10) _
         + "IGST " + t + CHR$(10)
 END FUNCTION

@@ -34,7 +34,7 @@ inline std::string text_of(int v) { // a number as a file has it
 inline std::string cmd_of(int c, const std::vector<int> &a, const std::string &t = std::string()) {
     std::string s(1, (char)c); s += '>';
     for (size_t i = 0; i < a.size(); i++) s += (i ? "," : "") + text_of(a[i]);
-    return c == 'W' ? s + "," + t + "@" : s + ":";
+    return c == 'W' ? s + "," + t + "@" : c == 'X' && !t.empty() ? s + "," + t : s + ":"; // (X 4's text has its own end)
 }
 inline bool raw_end(const Item &i) { return i.cmd == 'N' || i.cmd == 'X' || i.cmd == '&'; }
 // Item i alone, in the chained form.
@@ -52,7 +52,7 @@ inline const char *places(int c) {
 }
 // The places in the numbers a of command c (from a[o] on), moved: put(v, down) says what becomes of each.
 template <class F> inline void each_place(int c, std::vector<int> &a, size_t o, size_t n, F put) {
-    const char *p = places(c);
+    const char *p = places(c); if (c == 'X') { if (n > 6 && a[o] == 4 && a[o + 1] < 48) for (size_t i = 2; i < 6; i++) put(a[o + i], (i & 1) != 0); return; } // (a click zone)
     if (*p == 'G') { size_t k = n > 0 && !(a[o] >> 20) ? (a[o] == 1 ? 0 : a[o] == 2 ? 2 : 6) : 0; if (k && k + 1 < n) { put(a[o + k], false); put(a[o + k + 1], true); } return; }
     for (size_t i = 0; *p && i < n; i++) { if (*p == '*') { for (size_t k = i; k < n; k++) put(a[o + k], ((k - i) & 1) != 0); return; } if (*p != '.') put(a[o + i], *p == '1'); p++; }
 }
@@ -289,7 +289,7 @@ inline int32_t igs_ob_move(int32_t a, int32_t b, int32_t dx, int32_t dy) {
             std::string s = "&>"; for (int q = 0; q < 4; q++) s += igs::text_of(i.a[q]) + ","; s += i.s.size() > 1 ? ">" + i.s + "@" : i.s; s += std::string(1, i.mode) + std::to_string(i.a.size() - 4); for (size_t q = 4; q < i.a.size(); q++) s += "," + igs::text_of(i.a[q]); igs::add(s + ":"); continue;
         }
         igs::each_place(i.cmd, i.a, 0, i.a.size(), put);
-        if (*igs::places(i.cmd)) igs::add(igs::cmd_of(i.cmd, i.a, i.s)); else igs::add(igs::bare(igs::ru().src, i));
+        if (*igs::places(i.cmd) || (i.cmd == 'X' && i.a[0] == 4 && i.a.size() > 6)) igs::add(igs::cmd_of(i.cmd, i.a, i.s)); else igs::add(igs::bare(igs::ru().src, i));
         if (strchr("PDL", i.cmd) && i.a.size() > 1) { e.now.dx = i.a[i.a.size() - 2]; e.now.dy = i.a[i.a.size() - 1]; }
     }
     for (int k = 0; k < igs::K_TO; k++) igs::take(e.now, e.want, k);
@@ -344,4 +344,70 @@ inline int32_t igs_ob_loop(int32_t a, int32_t b, int32_t times, int32_t dx, int3
     }
     igs::ed().now.dx = -1; return 2;
 }
+
+// --- a box that goes over the picture ---
+
+// The box x0 y0 - x1 y1 goes to tx, ty (its corner), step pixels at a time, wait 1/200 s after each, and what it goes
+// over comes back: igs_ed_begin was there, igs_ed_done follows. stays: its place keeps a copy, else that gets the
+// color most of the box's edge has. The steps, 0 = it is there already.
+//   the picture without the box goes into the ST's memory - whole screens, as the width of a memory row is the last
+//   grab's; the box itself is on the screen and is copied from step to step, and what it leaves comes out of the
+//   memory after that: nothing flickers. To get both, screen and memory change places by three XORs
+inline int32_t igs_ed_along(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t tx, int32_t ty, int32_t step, int32_t wait, int32_t stays) {
+    igs::Edit &e = igs::ed(); const igs::State &s = e.was; using igs::T_PLUS; using igs::T_FROM;
+    x0 = std::max(0, x0); y0 = std::max(0, y0); x1 = std::min(s.w - 1, x1); y1 = std::min(s.h - 1, y1); int w = x1 - x0 + 1, h = y1 - y0 + 1; if (w < 1 || h < 1) return 0;
+    tx = std::max(0, std::min(s.w - w, tx)); ty = std::max(0, std::min(s.h - h, ty)); int dx = tx - x0, dy = ty - y0, far1 = std::max(abs(dx), abs(dy)); if (!far1) return 0; step = std::max(1, std::min(step, far1));
+    auto G = [&](const std::vector<int> &a) { igs::add(igs::cmd_of('G', a)); };
+    // (it came there by such a move, and nothing was drawn since: the memory has the picture without it already)
+    const std::vector<unsigned char> &mem = s.mem[0]; bool goes_on = !stays && s.route == 0 && mem.size() == s.px.size() && !s.gx0[0] && !s.gy0[0] && s.gx1[0] == s.w - 1 && s.gy1[0] == s.h - 1, other = false;
+    for (int y = 0; y < s.h && goes_on; y++) for (int x = 0; x < s.w; x++) { size_t i = (size_t)y * s.w + x; if (mem[i] == s.px[i]) continue; if (x < x0 || x > x1 || y < y0 || y > y1) { goes_on = false; break; } other = true; }
+    goes_on = goes_on && other;
+    if (!goes_on) G({1, 3, 0, 0, s.w - 1, s.h - 1});
+    if (!stays && !goes_on) {
+        int n[16] = {0}, best = 0; auto see = [&](int x, int y) { n[s.px[(size_t)y * s.w + x] & 15]++; };
+        for (int x = x0; x <= x1; x++) { see(x, y0); see(x, y1); } for (int y = y0; y <= y1; y++) { see(x0, y); see(x1, y); }
+        for (int i = 1; i < 16; i++) if (n[i] > n[best]) best = i;
+        igs_ed_pen(2, igs::pen_of(best)); igs_ed_fill(1, 1, 1); igs_ed_mode(1, 1); igs::add(igs::cmd_of('Z', {x0, y0, x1, y1}));
+        G({1, 6, 0, 0, s.w - 1, s.h - 1}); G({3, 6, 0, 0, s.w - 1, s.h - 1, 0, 0}); G({1, 6, 0, 0, s.w - 1, s.h - 1});
+    }
+    auto moves = [&](int x, int y, int sx, int sy) { // one step from x, y: the box, then what it uncovers
+        std::vector<std::vector<int>> g; g.push_back({0, 3, x, y, x + w - 1, y + h - 1, x + sx, y + sy});
+        if (sx) { int q = std::min(w, abs(sx)), a = sx > 0 ? x : x + w - q; g.push_back({3, 3, a, y, a + q - 1, y + h - 1, a, y}); }
+        if (sy && abs(sx) < w) { int q = std::min(h, abs(sy)), a = sy > 0 ? y : y + h - q; g.push_back({3, 3, x, a, x + w - 1, a + q - 1, x, a}); }
+        return g;
+    };
+    int x = x0, y = y0, steps = 0;
+    if (!dx || !dy || abs(dx) == abs(dy)) { // a loop can do it
+        int n = far1 / step, ux = (dx > 0) - (dx < 0), uy = (dy > 0) - (dy < 0);
+        if (n > 1) {
+            std::vector<int> a; for (const std::vector<int> &g : moves(x, y, ux * step, uy * step)) for (size_t i = 0; i < g.size(); i++) { int u = i < 2 ? 0 : i & 1 ? uy : ux; a.push_back(u ? igs::tagged(u > 0 ? T_PLUS : T_FROM, g[i]) : g[i]); }
+            std::string t = "&>0," + std::to_string((n - 1) * step) + "," + std::to_string(step) + "," + std::to_string(wait) + ",G," + std::to_string(a.size()); for (int v : a) t += "," + igs::text_of(v);
+            igs::add(t + ":"); x += ux * step * n; y += uy * step * n; steps = n;
+        }
+    }
+    int fx = x, fy = y, rest = std::max(abs(tx - x), abs(ty - y)), n = (rest + step - 1) / step;
+    for (int i = 1; i <= n; i++) {
+        int qx = fx + (int)floor((double)(tx - fx) * i / n + .5), qy = fy + (int)floor((double)(ty - fy) * i / n + .5);
+        for (const std::vector<int> &g : moves(x, y, qx - x, qy - y)) G(g);
+        x = qx; y = qy; steps++; if (wait) igs::add(igs::cmd_of('q', {std::max(1, std::min(180, wait * 60 / 200 - 1))}));
+    }
+    return steps;
+}
+
+// --- click zones ---
+
+// The zones there are when upto items are done (-1: in the finished picture): how many. It runs the script.
+inline std::vector<std::pair<igs::Zone, int>> &igs_zones_of() { static std::vector<std::pair<igs::Zone, int>> z; return z; }
+inline int32_t igs_zones(int32_t upto) {
+    igs::Run &r = igs::ru(); int res = igs::st().res; igs::rewind(res); int end = upto; if (upto < 0) end = (int)igs::picture_end(); else igs::go_to(upto);
+    auto &o = igs_zones_of(); o.clear();
+    for (const igs::Zone &z : igs::st().zones) { int at = -1; for (int i = std::min(end, (int)r.items.size()) - 1; i >= 0 && at < 0; i--) { const igs::Item &c = r.items[i]; if (c.kind == 'C' && c.cmd == 'X' && c.a.size() > 6 && c.a[0] == 4 && c.a[1] == z.id) at = i; } o.push_back(std::make_pair(z, at)); }
+    return (int32_t)o.size();
+}
+inline int32_t igs_zone(int32_t i, int32_t what) { // 0 its number, 1 - 4 x1 y1 x2 y2, 5 its item, 6 how long what it sends is (igs_text has it then)
+    auto &o = igs_zones_of(); if (i < 0 || i >= (int32_t)o.size()) return -1; const igs::Zone &z = o[i].first;
+    switch (what) { case 0: return z.id; case 1: return z.x1; case 2: return z.y1; case 3: return z.x2; case 4: return z.y2; case 5: return o[i].second; } igs::said() = z.s; return (int32_t)z.s.size();
+}
+inline int32_t igs_zone_free() { for (int k = 0; k < 47; k++) { bool is = false; for (auto &z : igs_zones_of()) is = is || z.first.id == k; if (!is) return k; } return -1; } // the lowest number none has
+inline int32_t igs_fill_row(int32_t fill, int32_t y) { igs::Fill f = igs::pattern(fill / 100, fill % 100); return f.row[y & (f.high - 1)]; } // 16 dots of a pattern, the left one the highest bit
 #endif

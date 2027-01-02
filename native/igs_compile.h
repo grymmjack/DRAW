@@ -2,7 +2,11 @@
 //   the colors   the picture's commonest, each the nearest the ST has; the commonest of all is the empty screen
 //   the order    from the color with the most pixels to the one with the fewest: what comes later may be drawn over
 //   the shapes   from the top down: the box, the filled polygon or the line that puts the most new pixels on the screen for
-//                its bytes. Dithers: the ST's own patterns first, then up to seven of the picture's (X 7)
+//                its bytes. Dithers: up to seven patterns the file brings itself (X 7, Instant Graphics 2.18), none of
+//                the ST's by number: DRAW's may have other dots, and the picture must be the same there
+//   hidden       (if asked for) every pen has the first color while it is drawn, the real ones come last: it is there at once
+//   no ties      a side or a line that passes exactly between two pixels may be rounded either way (SyncTERM's went the other
+//                way in 14 pixels of a picture): such ones are not used
 //   at the end   the file is run and compared. Shorter as the ST's screen memory (X 11, 32000 bytes: IG 2.20 and later)?
 //                Then that.
 // Nothing here looks at another program's output. DEV/vector/unit.cpp tests it.
@@ -35,7 +39,11 @@ struct Compiler {
         for (int x = x0, y = y0; k >= 0; k--) { if (!f(x, y)) return false; e += a; if (dx >= dy) x++; else y += up; if (e >= 0) { e -= b; if (dx >= dy) y += up; else x++; } }
         return true;
     }
-    int worth(int x0, int y0, int x1, int y1) { int c = 0; if (x1 < 0 || y1 < 0 || x1 >= w || y1 >= h) return -1; work--; return walk(x0, y0, x1, y1, [&](int x, int y) { if (!may(x, y)) return false; c += need[(size_t)y * w + x]; return true; }) ? c : -1; }
+    static bool tied(int x0, int y0, int x1, int y1) { // a pixel of this line is as near as its neighbour
+        int a = abs(x1 - x0), b = abs(y1 - y0), g = a, t = b; while (t) { int q = g % t; g = t; t = q; }
+        return g && std::min(a, b) && std::max(a, b) / g % 2 == 0;
+    }
+    int worth(int x0, int y0, int x1, int y1) { int c = 0; if (x1 < 0 || y1 < 0 || x1 >= w || y1 >= h) return -1; work--; if (tied(x0, y0, x1, y1)) return -1; return walk(x0, y0, x1, y1, [&](int x, int y) { if (!may(x, y)) return false; c += need[(size_t)y * w + x]; return true; }) ? c : -1; }
 
     void runs() { for (int y = 0; y < h; y++) { int from = -1; for (int x = 0; x <= w; x++) { bool ok = x < w && may(x, y); if (ok && from < 0) from = x; if (!ok) { for (int k = from < 0 ? x : from; k < x; k++) { lx[(size_t)y * w + k] = from; rx[(size_t)y * w + k] = x - 1; } if (x < w) lx[(size_t)y * w + x] = rx[(size_t)y * w + x] = -1; from = -1; } } } }
     int fresh_in(int x0, int x1, int y) const { int c = 0; for (const unsigned char *q = &need[(size_t)y * w + x0], *e = q + (x1 - x0); q <= e; q++) c += *q; return c; }
@@ -56,9 +64,10 @@ struct Compiler {
     }
     // Where the side from a to b crosses row y, as polyfill() has it.
     static int cross(Pt a, Pt b, int y) { if (a.x > b.x) std::swap(a, b); int64_t d = abs(b.y - a.y), k = (int64_t)2 * (b.x - a.x) * abs(y - a.y) + d; return a.x + (int)(k / (2 * d)); }
+    static bool tie(Pt a, Pt b, int y) { if (a.x > b.x) std::swap(a, b); int64_t d = abs(b.y - a.y), k = (int64_t)2 * (b.x - a.x) * abs(y - a.y) + d; return k % (2 * d) == 0; }
     // One side of a shape: a corner line from row y0 - 1 to y1 + 1 that stays between lo and hi in each row from y0 to y1.
     std::vector<Pt> side(int y0, const std::vector<int> &lo, const std::vector<int> &hi) {
-        std::vector<Pt> o; int m = (int)lo.size(); auto ok = [&](Pt a, Pt b) { for (int y = std::max(a.y, y0); y < b.y && y < y0 + m; y++) { int c = cross(a, b, y); if (c < lo[y - y0] || c > hi[y - y0]) return false; } work -= .2; return true; };
+        std::vector<Pt> o; int m = (int)lo.size(); auto ok = [&](Pt a, Pt b) { for (int y = std::max(a.y, y0); y < b.y && y < y0 + m; y++) { int c = cross(a, b, y); if (c < lo[y - y0] || c > hi[y - y0] || tie(a, b, y)) return false; } work -= .2; return true; };
         auto reach = [&](Pt a, Pt &to) { // as far down as one line goes
             int got = -1, miss = 0;
             for (int y = a.y + 1; y <= y0 + m && miss < 12; y++) {
@@ -161,34 +170,37 @@ struct Compiler {
     void dithers() {
         for (int round = 0; round < 24 && harden() >= 24 && work > 0; round++) {
             int best = 12, kind = 0, index = 0; Fill f = pattern(1, 1), g;
-            auto say = [&](int k, int i) { return "A>" + n(k) + "," + n(i) + ",0:"; };
-            for (int k = 2; k < 4; k++) for (int i = 1; i <= (k == 2 ? 24 : 12); i++) { g = pattern(k, i); int v = weave(g, say(k, i), false); if (v > best) { best = v; kind = k; index = i; f = g; } }
-            for (int i = 0; i < own; i++) { int v = weave(mine[i], say(4, i + 1), false); if (v > best) { best = v; kind = 4; index = i + 1; f = mine[i]; } }
+            auto say = [&](int k) { return "A>4," + n(k) + ",0:"; };
+            auto define = [&](Fill &q) { for (int y = q.high; y < 16; y++) q.row[y] = q.row[y & (q.high - 1)]; q.high = 16; std::string s = "X>7," + n(own + 1) + ","; for (int y = 0; y < 16; y++) { for (int x = 0; x < 16; x++) s += q.row[y] >> (15 - x) & 1 ? 'X' : '-'; s += '@'; } return s; };
             std::string set;
+            for (int i = 0; i < own; i++) { int v = weave(mine[i], say(i + 1), false); if (v > best) { best = v; kind = 4; index = i + 1; f = mine[i]; } }
+            auto fresh1 = [&](Fill q) { std::string s = define(q); int v = weave(q, s + say(own + 1), false); if (v > best) { best = v; kind = 4; index = own + 1; f = q; set = s; } };
+            if (own < 7) for (int k = 2; k < 4; k++) for (int i = 1; i <= (k == 2 ? 24 : 12); i++) fresh1(pattern(k, i)); // (never by its number: the ST's may have other dots)
             if (own < 7) { // the tile that comes up most among what is left
                 std::map<uint64_t, int> c; for (int y = 0; y + 8 <= h; y += 8) for (int x = 0; x + 8 <= w; x += 8) { uint64_t v = 0; int q = 0; for (int i = 0; i < 64; i++) { size_t at = (size_t)(y + (i >> 3)) * w + x + (i & 7); bool on = rank[T[at]] == now; v = v << 1 | on; q += hard[at]; } if (q >= 6) c[v] += q; }
                 uint64_t top = 0; int m = 0; for (auto &e : c) if (e.second > m) { m = e.second; top = e.first; }
-                if (m * 6 > 300) { g.high = 16; for (int y = 0; y < 16; y++) { int b = (int)(top >> (8 * (7 - (y & 7))) & 255); g.row[y] = (unsigned short)(b << 8 | b); } std::string s = "X>7," + n(own + 1) + ","; for (int y = 0; y < 16; y++) { for (int x = 0; x < 16; x++) s += g.row[y] >> (15 - x) & 1 ? 'X' : '-'; s += '@'; } int v = weave(g, s + say(4, own + 1), false); if (v > best) { best = v; kind = 4; index = own + 1; f = g; set = s; } }
+                if (m * 6 > 300) { g.high = 16; for (int y = 0; y < 16; y++) { int b = (int)(top >> (8 * (7 - (y & 7))) & 255); g.row[y] = (unsigned short)(b << 8 | b); } fresh1(g); }
             }
             if (!kind) break;
             if (!set.empty()) { mine[own++] = f; end(); line = set; end(); }
-            weave(f, say(kind, index), true); last = kind;
+            weave(f, say(index), true); last = kind;
         }
         if (last != 1) { add("A>1,1,0:"); last = 1; }
     }
 };
-struct Compiled { std::string s; bool memory, nearest; int colors; };
+struct Compiled { std::string s; bool memory, nearest; int colors, own; };
 inline Compiled &cp() { static Compiled c; return c; }
 
-inline std::string compile(const uint32_t *p, int w, int h, int res) {
-    Compiled &o = cp(); o.s = ""; o.memory = o.nearest = false; fresh(res); State &s = st(); int pens = 1 << s.planes;
+inline std::string compile(const uint32_t *p, int w, int h, int res, bool hide) {
+    Compiled &o = cp(); o.s = ""; o.memory = o.nearest = false; o.own = 0; fresh(res); State &s = st(); int pens = 1 << s.planes;
     std::map<int, int> n; std::vector<int> v((size_t)w * h); auto q3 = [](int c) { return (c * 7 + 127) / 255; };
     std::map<uint32_t, int> know; for (size_t i = 0; i < v.size(); i++) { uint32_t c = p[i] >> 24 < 128 ? 0 : p[i] & 0xFFFFFF; auto k = know.find(c); if (k == know.end()) k = know.insert(std::make_pair(c, q3(c >> 16 & 255) << 8 | q3(c >> 8 & 255) << 4 | q3(c & 255))).first; v[i] = k->second; n[v[i]]++; if (!o.nearest && (rgb(v[i]) & 0xFFFFFF) != c) o.nearest = true; }
     std::vector<std::pair<int, int>> by; for (auto &e : n) by.push_back(std::make_pair(-e.second, e.first)); std::sort(by.begin(), by.end());
     if ((int)by.size() > pens) { by.resize(pens); o.nearest = true; } o.colors = (int)by.size();
     Compiler c; c.w = w; c.h = h; c.res = res; c.T.resize(v.size()); c.need.resize(v.size()); c.lx.resize(v.size()); c.rx.resize(v.size()); c.rank.assign(16, 0); c.work = 6e7; c.own = 0; c.last = 1; c.px = c.py = -1;
     std::map<int, int> at; std::vector<int> pen(by.size()); c.line = "I>0:"; if (res < 2) c.line += "R>" + std::to_string(res) + ",0:"; c.line += "s>0:M>2:";
-    for (size_t k = 0; k < by.size(); k++) { pen[k] = (int)k; int reg = reg_of((int)k), x = by[k].second; c.rank[reg] = (int)k; at[x] = reg; c.add("S>" + std::to_string(k) + "," + std::to_string(x >> 8) + "," + std::to_string(x >> 4 & 7) + "," + std::to_string(x & 7) + ":"); }
+    auto dye = [](size_t k, int x) { return "S>" + std::to_string(k) + "," + std::to_string(x >> 8) + "," + std::to_string(x >> 4 & 7) + "," + std::to_string(x & 7) + ":"; };
+    for (size_t k = 0; k < by.size(); k++) { pen[k] = (int)k; int reg = reg_of((int)k), x = by[k].second; c.rank[reg] = (int)k; at[x] = reg; c.add(dye(k, hide ? by[0].second : x)); }
     for (size_t i = 0; i < v.size(); i++) { auto k = at.find(v[i]); if (k == at.end()) { int best = 0, d = 1 << 30; for (auto &e : by) { int a = ((v[i] >> 8) - (e.second >> 8)), b = (v[i] >> 4 & 7) - (e.second >> 4 & 7), g = (v[i] & 7) - (e.second & 7), q = 3 * a * a + 6 * b * b + g * g; if (q < d) { d = q; best = at[e.second]; } } k = at.insert(std::make_pair(v[i], best)).first; } c.T[i] = (unsigned char)k->second; }
     std::string head = c.out + "G#" + c.line + "\r\n";
     for (size_t k = 1; k < by.size(); k++) {
@@ -196,12 +208,14 @@ inline std::string compile(const uint32_t *p, int w, int h, int res) {
         std::string pn = std::to_string(k); c.add("C>1," + pn + ":"); c.add("C>2," + pn + ":"); c.px = c.py = -1; c.runs(); c.dithers(); if (c.left) c.solids(10); if (c.left) c.lines();
     }
     if (by.size() == 1) c.add("C>2,0:Z>0,0,1,1:"); // (something is drawn: a reader that waits for that has it)
-    c.end(); o.s = c.out;
-    auto right = [&]() { Run &r = ru(); igs_load(o.s.data(), (int32_t)o.s.size(), res); while (!r.over) unit(); return st().res == res && st().px == c.T; };
+    c.end(); o.own = c.own; std::string tail;
+    if (hide && by.size() > 1) { c.out.swap(tail); for (size_t k = 1; k < by.size(); k++) c.add(dye(k, by[k].second)); c.end(); c.out.swap(tail); }
+    o.s = c.out + tail;
+    auto right = [&]() { Run &r = ru(); igs_load(o.s.data(), (int32_t)o.s.size(), res); while (!r.over) unit(); for (size_t k = 0; k < by.size(); k++) if (rgb(st().reg[reg_of((int)k)]) != rgb(by[k].second)) return false; return st().res == res && st().px == c.T; };
     if (o.s.size() > 32200) {
         std::string b(32000, 0); int pl = res == 2 ? 1 : res ? 2 : 4; // the screen as the ST's memory has it
         for (size_t i = 0; i < c.T.size(); i++) for (int k = 0; k < pl; k++) if (c.T[i] >> k & 1) { size_t word = (i / 16) * pl + k; b[word * 2 + (i % 16 > 7)] |= (char)(128 >> (i % 8)); }
-        std::string keep = o.s; o.s = head + "G#X>11,1,0," + b + "\r\n"; o.memory = true; if (right()) return o.s; o.s = keep; o.memory = false;
+        std::string keep = o.s; o.s = head + "G#X>11,1,0," + b + "\r\n" + tail; o.memory = true; if (right()) { o.own = 0; return o.s; } o.s = keep; o.memory = false;
     }
     return right() ? o.s : o.s = "";
 }
@@ -210,7 +224,7 @@ inline std::string compile(const uint32_t *p, int w, int h, int res) {
 // ------------------------------------------------------------------ for BASIC
 
 // The picture (32 bit, as wide and high as res has it) as an IGS file: how many bytes, 0 = it did not come back the same.
-inline int32_t igs_compile(uintptr_t px, int32_t res) { int w = res ? 640 : 320, h = res == 2 ? 400 : 200; return (int32_t)igs::compile((const uint32_t *)px, w, h, res).size(); }
+inline int32_t igs_compile(uintptr_t px, int32_t res, int32_t hide) { int w = res ? 640 : 320, h = res == 2 ? 400 : 200; return (int32_t)igs::compile((const uint32_t *)px, w, h, res, hide != 0).size(); }
 inline void igs_compile_get(char *d) { memcpy(d, igs::cp().s.data(), igs::cp().s.size()); }
-inline int32_t igs_compile_says(int32_t what) { return what == 0 ? igs::cp().colors : what == 1 ? igs::cp().nearest : igs::cp().memory; } // how many colors, some are only near, it is screen memory
+inline int32_t igs_compile_says(int32_t what) { return what == 0 ? igs::cp().colors : what == 1 ? igs::cp().nearest : what == 2 ? igs::cp().memory : igs::cp().own; } // how many colors, some are only near, it is screen memory, how many patterns of its own
 #endif

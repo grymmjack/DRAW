@@ -28,7 +28,7 @@ CONST WLV_BY_OS = 2
 CONST WLV_BY_DRAW = 3
 
 TYPE WLV_OBJ
-    src   AS INTEGER ' whose pictures: 0 a walkthrough's, 1 the canvas recording's (TOOLS/CANVAS-REC, CREC_video_*)
+    src   AS INTEGER ' whose pictures: 0 a walkthrough's, 1 the canvas recording's (TOOLS/CANVAS-REC, CREC_video_*), 2 an IGS layer's (TOOLS/IGS-LAYER, IGSL_video_pic)
     state AS INTEGER ' 0 nothing, 1 at work, 2 done, -1 it went wrong (bad = why)
     bad   AS STRING
     how   AS INTEGER ' WLV_BY_*

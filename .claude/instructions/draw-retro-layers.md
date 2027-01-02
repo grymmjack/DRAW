@@ -32,9 +32,15 @@ Plan and reasons: `PLANS/RETRO-LAYERS.md`. RIP and teletext layers are code laye
   `IGSD_show` (live) or `IGSD_commit` (undo step). A number in a file is never below 0: give points through `igs_ed_pt` + `igs_ed_poly`, they are
   cut there. Any use of the model in between is fine as long as the file is the layer's (`IGSL_use%`). A half-played layer stays at its command, also
   after undo (`IGSD_keep`, `IGSD_back&`). Changes of what is there: `igs_ob_*`, then `IGSD_changed`. Move picks (no tool of its own).
-  Shapes: `VECT_writes%` = RIP or IGS. QA `igs-draw.sh`, `igs-pick.sh`, `igs-add.sh` (`QA/igs-lib.sh`); dumps `IGSD`, `IGST` (the file's last 200 bytes).
+  Shapes: `VECT_writes%` = RIP or IGS. QA `igs-draw.sh`, `igs-pick.sh`, `igs-add.sh` (`QA/igs-lib.sh`); dumps `IGSD`, `IGST` (the file's last 8000 bytes).
 - **A picture as IGS** (`native/igs_compile.h`, `IGSL_compile$`): its own file goes through the model at the end (run and compared), so `IGSL_IN = ""` after it.
-  `.ig` export without an IGS layer, or `COMPILE=1`. QA `igs-compile.sh`.
+  `.ig` export without an IGS layer, or `COMPILE=1`; `ATONCE=1` draws unseen, the colors last. QA `igs-compile.sh`. It must be the same on a real ST and in
+  SyncTERM: patterns are its own (X 7), never the ST's by number, and **no side or line that passes exactly between two pixels** (`tied`, `tie`): programs
+  round those differently. 2027-01-02: 0 of 60800 pixels differ in SyncTERM.
+- **As it plays** (`IGSL_export_gif%`: `native/igs_film.h`; `IGSL_export_video%`: WALK-VIDEO with `WLV.src = 2`). QA `igs-film.sh`.
+- **Moving a box** (`igs_ed_along`): the picture without the box in the ST's memory, the box copied on the screen, then what it uncovers out of the memory.
+  Only whole-screen grabs (`G 1`): on an ST the width of a memory row is the last grab's. QA `igs-along.sh`.
+- **Zones** (`IGSD_zones%`, `IGSD_ZS`, `igs_zones&`): shown and picked only while the panel's tab is ASK (`IGSP_TAB`); `IGSD.zone` = what is picked is one. QA `igs-ask.sh`.
 - **Time and music** (`GUI/IGS-SHEET`, `IGSX_`, dock panel `DP_IGSX`): `native/igs_tune.h` runs the file (`igs_tn_scan`), finds clips (1 sound, 2 tune, 3 only
   shown) and writes them; then `IGSX_store`. The scan uses the model's run: `IGSL.ran = 0` after it. A note heard (`IGSD_hear`) leaves another file in the
   model: `IGSL_use%` before any call that reads items. A tune with no note is not in the file (`IGSX.clip = -1`). Presses are only noted by the mouse code,

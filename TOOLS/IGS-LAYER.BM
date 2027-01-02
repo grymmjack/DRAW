@@ -343,13 +343,17 @@ END FUNCTION
 
 FUNCTION IGSL_export% (f AS STRING)
     DIM s AS INTEGER, t AS STRING
-    IGSL_ERR = "": s = IGSL_pick%
-    IF UCASE$(RIGHT$(f, 4)) <> ".WAV" THEN
+    IGSL_ERR = "": s = IGSL_pick%: t = UCASE$(MID$(f, _INSTRREV(f, ".") + 1))
+    IF t = "MP4" _ORELSE t = "WEBM" _ORELSE t = "GIF" THEN
+        IF s = 0 THEN IGSL_ERR = "there is no visible IGS layer" ELSE IF t = "GIF" THEN IGSL_export% = IGSL_export_gif%(s, f) ELSE IGSL_export% = IGSL_export_video%(s, f, _IIF(t = "MP4", WLV_MP4, WLV_WEBM))
+        EXIT FUNCTION
+    END IF
+    IF t <> "WAV" THEN
         IF s = 0 _ORELSE QBGX_opt$("COMPILE") = "1" THEN IGSL_export% = IGSL_compile_to%(f): EXIT FUNCTION
     END IF
     IF s = 0 THEN IGSL_ERR = "there is no visible IGS layer": EXIT FUNCTION
+    IF t = "WAV" THEN IGSL_export% = IGSL_export_wav%(s, f): EXIT FUNCTION
     t = IGSL_src$(s)
-    IF UCASE$(RIGHT$(f, 4)) = ".WAV" THEN IGSL_export% = IGSL_export_wav%(s, f): EXIT FUNCTION
     IF CLAY_write_file%(f, t) = 0 THEN IGSL_ERR = "cannot write " + f: EXIT FUNCTION
     IF IGSL_use%(s) THEN VSV_INFO = _TOSTR$(igs_commands&) + " commands," + STR$(LEN(t)) + " bytes"
     IGSL_export% = -1
@@ -363,13 +367,14 @@ FUNCTION IGSL_compile$
     IGSL_ERR = ""
     IF IGSL_fits% = 0 THEN IGSL_ERR = "an Atari ST screen is 320 x 200, 640 x 200 or 640 x 400: this document is" + STR$(SCRN.canvasW&) + " x" + STR$(SCRN.canvasH&): EXIT FUNCTION
     src = LAYERS_flatten&: IF src >= -1 THEN IGSL_ERR = "no memory": EXIT FUNCTION
-    m = _MEMIMAGE(src): n = igs_compile&(m.OFFSET, IGSL_res_of%(SCRN.canvasW&, SCRN.canvasH&)): _MEMFREE m: _FREEIMAGE src
+    m = _MEMIMAGE(src): n = igs_compile&(m.OFFSET, IGSL_res_of%(SCRN.canvasW&, SCRN.canvasH&), VAL(QBGX_opt$("ATONCE"))): _MEMFREE m: _FREEIMAGE src
     IGSL_IN = "": IGSL.ran = 0 ' (the model has that file now)
     IF n = 0 THEN IGSL_ERR = "the commands did not draw the same picture": EXIT FUNCTION
     t = SPACE$(n): igs_compile_get t: IGSL_compile$ = t
     VSV_INFO = _TOSTR$(igs_compile_says&(0)) + " colors, " + _TOSTR$(n) + " bytes, " + IGSP_secs$(n / 1920) + " at 19200"
     IF igs_compile_says&(1) THEN VSV_INFO = VSV_INFO + "; some colors: the nearest the ST has"
     IF igs_compile_says&(2) THEN VSV_INFO = VSV_INFO + "; as screen memory (Instant Graphics 2.20 or later)"
+    IF igs_compile_says&(3) THEN VSV_INFO = VSV_INFO + "; with its own patterns (Instant Graphics 2.18 or later)"
 END FUNCTION
 
 FUNCTION IGSL_compile_to% (f AS STRING)
@@ -392,6 +397,59 @@ FUNCTION IGSL_export_wav% (slot AS INTEGER, f AS STRING)
     IF CLAY_write_file%(f, w) = 0 THEN IGSL_ERR = "cannot write " + f: EXIT FUNCTION
     VSV_INFO = IGSP_secs$(n / IGSL_WAV_RATE) + " of sound": IGSL_export_wav% = -1
 END FUNCTION
+
+''
+' slot's file as it plays at the modem's speed, as an animated GIF of 640 x 400 (native/igs_film.h), 25 pictures a second.
+FUNCTION IGSL_export_gif% (slot AS INTEGER, f AS STRING)
+    DIM n AS LONG, t AS STRING, r AS INTEGER
+    IF IGSL_use%(slot) = 0 THEN EXIT FUNCTION
+    r = IGSL_res%(slot): IGSL.ran = 0: n = igs_gif&(r, IGSL_baud&, 4, _IIF(r, 1, 2), _IIF(r = 2, 1, 2), IGSL_HOLD * 100)
+    IF n = 0 THEN IGSL_ERR = "it plays for more than ten minutes: a higher SPEED makes it shorter": EXIT FUNCTION
+    t = SPACE$(n): igs_gif_get t
+    IF CLAY_write_file%(f, t) = 0 THEN IGSL_ERR = "cannot write " + f: EXIT FUNCTION
+    VSV_INFO = _TOSTR$(igs_gif_frames&) + " frames, " + IGSP_secs$(IGSL_lasts#) + ", " + RIPL_size$(n): IGSL_export_gif% = -1
+END FUNCTION
+
+''
+' ... as a video with its sound, 30 pictures a second, the pixels as tall as on the ST's screen: TOOLS/WALK-VIDEO
+' makes it (ffmpeg or the system's encoder), IGSL_video_pic has its pictures.
+FUNCTION IGSL_export_video% (slot AS INTEGER, f AS STRING, fmt AS INTEGER)
+    DIM r AS INTEGER, t AS STRING, d AS DOUBLE
+    IF IGSL_use%(slot) = 0 THEN EXIT FUNCTION
+    IF WLV.state = 1 THEN IGSL_ERR = "another video is being made": EXIT FUNCTION
+    d = IGSL_lasts#: IF d > 600 THEN IGSL_ERR = "it plays for more than ten minutes: a higher SPEED makes it shorter": EXIT FUNCTION
+    WLV_free
+    WLV.trying = 0: WLV.bytes = 0: WLV.path = f: WLV.fmt = fmt: WLV.q = 2: WLV.enc = 0: WLV.bad = "": WLV.snd = ""
+    WLV.how = WLV_maker%(fmt): IF WLV.how = 0 THEN IGSL_ERR = "a video needs ffmpeg, which is not here. The GIF and the sound do not": EXIT FUNCTION
+    IF igs_has& AND 1 THEN
+        t = PATHS_cache$("igs-video.wav"): PATHS_ensure_dir PATHS_parent_dir$(t)
+        IF IGSL_export_wav%(slot, t) THEN WLV.snd = t: d = _MAX(d, WLV_bytes#(t) / 2 / 44100) ' (WLV_free takes it away)
+        IGSL_ERR = ""
+    END IF
+    r = IGSL_res%(slot)
+    WLV.w = VAL(VEC_word$("1600 1920 1920", r)): WLV.h = VAL(VEC_word$("1200 1400 1200", r)) ' (5 x 6, 3 x 7, 3 x 3: about 4 : 3, as its monitors)
+    WLV.fps = 30: WLV.n = INT((d + IGSL_HOLD) * WLV.fps) + 1: WLV.whole = WLV.n
+    WLV.img = _NEWIMAGE(WLV.w, WLV.h, 32): IF WLV.img >= -1 THEN WLV.img = 0: WLV_free: IGSL_ERR = "no memory": EXIT FUNCTION
+    WLV.part = LEFT$(f, LEN(f) - LEN(WLV_ext$(fmt)) - 1) + ".part." + WLV_ext$(fmt)
+    WLV.src = 2: IGSL.ran = 0: IGSL_VID_K = -1: igs_play_begin r, IGSL_baud&
+    IF WLV_begin% THEN
+        DO WHILE WLV.state = 1
+            WLV_step 60: _DELAY .002
+            IF CLI_no_window% = 0 THEN IMGADJ_progress_tick "Making the video", _MIN(.99, WLV.k / WLV.n)
+        LOOP
+    END IF
+    IF WLV.state = 2 THEN IGSL_export_video% = -1: VSV_INFO = _TOSTR$(WLV.w) + " x " + _TOSTR$(WLV.h) + ", " + IGSP_secs$(d) + _IIF(LEN(WLV.snd), ", with its sound", "") ELSE IGSL_ERR = WLV.bad
+    WLV_free: IGSL.ran = 0
+END FUNCTION
+
+' Picture k of the video into WLV.img.
+SUB IGSL_video_pic (k AS LONG)
+    DIM r AS LONG, im AS LONG
+    IF k < IGSL_VID_K THEN igs_play_begin igs_res&, IGSL_baud&: IGSL_VID_K = -1 ' (another encoder begins again)
+    r = igs_play_to&(k / WLV.fps): IF r = 0 _ANDALSO IGSL_VID_K >= 0 THEN IGSL_VID_K = k: EXIT SUB
+    IGSL_VID_K = k: im = IGSL_picture&: IF im = 0 THEN EXIT SUB
+    _DONTBLEND im: _PUTIMAGE (0, 0)-(WLV.w - 1, WLV.h - 1), im, WLV.img: _FREEIMAGE im
+END SUB
 
 ''
 ' slot's file is for resolution res: the document is that size then, one undo step.
@@ -645,7 +703,7 @@ SUB IGSL_action (act AS INTEGER)
             IF LEN(f) = 0 THEN STATUS_flash "IGS LAYER: " + UCASE$(IGSL_ERR): EXIT SUB
             SOUND_play SND_NEW_LAYER: STATUS_flash "IGS LAYER FROM THE PICTURE: " + UCASE$(dp)
         CASE IGSL_ACT_EXPORT
-            f = CYCX_save_dialog$("Export IGS", "IGS, Atari ST (*.ig)|*.ig|Its sound (*.wav)|*.wav", ".ig")
+            f = CYCX_save_dialog$("Export IGS", "IGS, Atari ST (*.ig)|*.ig|As it plays, with its sound (*.mp4)|*.mp4" + _IIF(WLV_maker%(WLV_WEBM), "|... (*.webm)|*.webm", "") + "|As it plays, animated GIF (*.gif)|*.gif|Its sound (*.wav)|*.wav", ".ig")
             IF f = "" THEN EXIT SUB
             IF IGSL_export%(f) THEN STATUS_flash "EXPORTED " + RECENT_extract_filename$(f) + ": " + UCASE$(VSV_INFO): SOUND_play SND_NEW_FILE ELSE STATUS_flash "NOT EXPORTED: " + UCASE$(IGSL_ERR)
         CASE IGSL_ACT_PLAY TO IGSL_ACT_ALL

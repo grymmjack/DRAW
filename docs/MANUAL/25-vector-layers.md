@@ -329,7 +329,7 @@ The **IGS** panel (where LAYER PROPERTIES is) plays it:
 - **SCREEN** is the Atari's: LOW has 320 x 200 dots and 16 colors, MEDIUM 640 x 200 and 4, HIGH 640 x 400 in black and white. A file seldom says which, so DRAW guesses from its coordinates. If it looks wrong, try another. The canvas shows the pixels as tall as the ST's monitor did; the **PX** box in the status bar makes them square ([Ch. 11](11-canvas-view.md)).
 - The list and the INSPECTOR name each sound: **SOUND 8 - LONG BELL**. A note names the sound it is played with.
 - **SOUND** is there when the file has any: the twenty effects and the notes of the Atari's sound chip. It is as loud as an animation's soundtrack. MIDI in a file is not played.
-- **EXPORT...** writes the file again, byte for byte. A name that ends in `.wav` gets its sound.
+- **EXPORT...** writes the file again, byte for byte. A name that ends in `.wav` gets its sound, `.gif` an animated GIF of it playing, and `.mp4` a video of it playing with its sound (`.webm` too when ffmpeg is there). GIF and video come in at SPEED, and hold the finished picture for two seconds.
 
 The INSPECTOR lists the commands too. Click the picture there and the one that drew that spot lights up.
 
@@ -346,8 +346,8 @@ The **PEN** tab has what an ST draws with:
 | Row | What it does |
 |---|---|
 | LINE, ENDS | Six line styles; plain ends, arrows or round ones. Lines wider than a pixel (the brush size) are always solid |
-| FILL, EDGE | Nothing, solid, 24 patterns, 12 kinds of lines; EDGE draws the outline of a patterned shape |
-| MODE | REPL: the gaps of a pattern are color 0. CLEAR: they are see-through. XOR: turns what is there, twice is gone. REV: draws the gaps |
+| FILL, EDGE | Nothing, solid, 24 patterns, 12 kinds of lines; below it you see the pattern, in the FG color. EDGE draws the outline of a patterned shape |
+| MODE | REPLACE: the gaps of a pattern are color 0. CLEAR: they are see-through. XOR: turns what is there, twice is gone. REVERSE: draws the gaps |
 | SIZE | The Text tool's letters: **8** is 6 x 6 pixels, **9** is 8 x 8, **10** is 8 x 16; **16**, **18** and **20** are the same twice as big |
 | TURN, BOLD ... | Four directions; bold, light, slanted, outlined, underlined, together if you like |
 
@@ -355,7 +355,7 @@ For text click where it starts and type. `Enter` goes on a line below, the arrow
 
 ### Changing what is there
 
-With the **Move tool** (`V`) click anything drawn: a frame shows it, and the panel says what it is. Drag it, or move it with the arrow keys (`Shift`: bigger steps). `Del` takes it out. **COLOR** draws it in the FG color, **EARLIER** and **LATER** change what covers what. Nothing else in the file changes.
+With the **Move tool** (`V`) click anything drawn: a frame shows it, and the panel says what it is. Drag it, or move it with the arrow keys (`Shift`: bigger steps). `Shift` while you drag keeps it straight across or down. `Del` takes it out. **COLOR** draws it in the FG color, **EARLIER** and **LATER** change what covers what. Nothing else in the file changes.
 
 ### Pauses, loops and copies
 
@@ -365,6 +365,17 @@ The **ADD** tab puts things between the commands that no tool draws:
 - **SOUND**: one of the twenty sounds IGS has. HEAR plays it first.
 - **REPEAT**: what is picked, or else the last thing drawn, again and again, each a step further and after a wait. Where the ST's own loop can do it, it is one short command.
 - **COPY**: select a box with the Marquee tool, COPY, and click where it goes. **KEEP** puts the box in the ST's memory and **PLACE** takes it out again, also after the screen was drawn over. MODE has the ST's sixteen ways of putting one picture over another.
+- **MOVE THE SELECTED BOX**: a car drives past, a cursor crosses the screen. Select a box with the Marquee tool, press **MOVE TO...** and click where it is to go; `Shift` keeps the way straight. It goes there STEP pixels at a time, with WAIT seconds after each, and the picture it went over comes back behind it. **BEHIND** is what stays where it started: EMPTY (the color at the box's edge) or A COPY. The box moves as it is, with its corners, so cut it close. Move it again from where it ended and it goes on, around a corner or back. This uses the ST's memory: what KEEP put there is gone after it.
+
+### Keys and clicks: what a file asks of its caller
+
+The **ASK** tab is for menus and for screens that wait:
+
+- **WAIT FOR** puts a stop in the file: **A KEY**, **A LINE** (typed, then `Enter`) or **A CLICK**. With **TELL THE BBS** the answer is sent to the board; without it only the picture waits.
+- **CLICK ZONE**: select a box with the Marquee tool, type in **SENDS** what a click there should send, as if the caller had typed it, and press **ADD**. **THEN ENTER** sends `Enter` after it. An ST has 47 zones. A zone is not seen, so draw a button there, and put A CLICK after the zones.
+- While the tab is open the zones are shown over the picture with their number and what they send. With the Move tool click one, drag it, or take it out with `Del`. Where two overlap, the lower number counts. **END ALL** forgets every zone from that command on.
+
+PLAY tries it: it stops, and goes on when you answer.
 
 ### Music and sounds: the IGS X-SHEET
 
@@ -386,7 +397,7 @@ With a tune picked the panel has a **piano roll**. Up is higher, each line of a 
 | Take it out | Click it, or right-click |
 | See more | The wheel for higher and lower, `Shift+wheel` for earlier and later, `Ctrl+wheel` to zoom |
 
-The ST plays three notes at once: **VOICE** 1, 2 and 3, each in its color. **STEP** is where notes begin and end, **SPEED** is beats a minute for the whole tune, **VOLUME** and **INSTRUMENT** are for the next notes. An instrument is one of the twenty sounds, played at the note's height. **HEAR** plays only this tune.
+The ST plays three notes at once: **VOICE** 1, 2 and 3, each in its color. **STEP** is where notes begin and end, **SPEED** is beats a minute for the whole tune, **VOLUME** and **INSTRUMENT** are for the next notes. An instrument is one of the twenty sounds, played at the note's height: 1 RED ALERT, 8 LONG BELL and 12 EERIE SOUND are the ones that hold a tune; 3, 11 and 16 slide, and the rest are noises, good for drums. **HEAR** plays only this tune.
 
 **PLAY STRING...** shows the tune as a QB64-PE `PLAY` string to copy, and takes one: paste yours, press `Enter`, and it is the tune. Notes with commas between them sound together.
 
@@ -394,7 +405,9 @@ What is drawn while a tune plays goes between its notes, as it did in the files 
 
 ### Any picture as IGS
 
-**File > EXPORT IGS PICTURE...** writes what you see, whatever layers it is made of, as Instant Graphics commands: boxes, polygons, lines and fill patterns that draw it again pixel for pixel. DRAW runs the file and compares it before it is saved. The document has to have an ST's size, 320 x 200 (16 colors), 640 x 200 (4) or 640 x 400 (2); colors the ST does not have become the nearest one. The message afterwards says how long the file is and how long a caller waits for it. Clean shapes and few colors make short files. A photo or noise gets long: then the picture goes out as the ST's screen memory, 32000 bytes, which needs Instant Graphics 2.20 or later.
+**File > EXPORT IGS PICTURE...** writes what you see, whatever layers it is made of, as Instant Graphics commands: boxes, polygons, lines and fill patterns that draw it again pixel for pixel. DRAW runs the file and compares it before it is saved. The document has to have an ST's size, 320 x 200 (16 colors), 640 x 200 (4) or 640 x 400 (2); colors the ST does not have become the nearest one. The message afterwards says how long the file is and how long a caller waits for it. Clean shapes and few colors make short files. A photo or noise gets long: then the picture goes out as the ST's screen memory, 32000 bytes, which needs Instant Graphics 2.20 or later. A dither is drawn with patterns the file brings along (Instant Graphics 2.18 or later), so it is the same on every ST.
+
+The caller sees it being drawn, color by color. If they should see it all at once, choose **SHOW IT ALL AT ONCE** in the EXPORT window (File > EXPORT, INSTANT GRAPHICS) or `--export-set ATONCE=1`: everything is drawn in one color, unseen, and the real colors come last.
 
 **Layer > NEW LAYER OF KIND > IGS LAYER FROM THE PICTURE** makes an IGS layer of it instead, to go on with: sounds, music, pauses, more drawing.
 
@@ -402,7 +415,7 @@ From the command line: `DRAW --export picture.ig picture.png`, and `--export-set
 
 Right-click an IGS layer > RASTERIZE makes paint of it. Its letters are the Atari's own, in all six sizes; the fill patterns are DRAW's, so they can differ a little.
 
-From the command line: `--igs FILE`, with `--export OUT.ig`, `OUT.png` or `OUT.wav`.
+From the command line: `--igs FILE`, with `--export OUT.ig`, `OUT.png`, `OUT.wav` or `OUT.mp4`, and `--export-anim OUT.gif` for it playing.
 
 Larry G. Mears' source of Instant Graphics! was used for this, and his program's sound effects, which are by Kevin Moody and Anthony Rau. How artists worked with IGS comes from Steve Turnbull's *Instant Graphics Made Simple!*. The Atari ST's fonts were gathered by Josh Renaud, whose [Break Into Chat](https://breakintochat.com) keeps the history of IGS and of the BBSes that used it.
 

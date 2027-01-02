@@ -18,6 +18,7 @@ c() { grep -m1 '^IGSC ' "$VX_DUMP" | tr -d '\r' | cut -d' ' -f"$1"; }
 b() { local X Y W H; read -r _ _ X Y W H <<< "$(grep -m1 "^LPPB $1 " "$VX_DUMP")"; [[ -n "$H" ]] || { fail "no $1 button"; return; }; click $((X + W / 2)) $((Y + H / 2)); wait_for 0.6 "$1"; vx_settle; }
 v() { sed -n "s/^LPPV $1=//p" "$VX_DUMP" | tr -d '\r' | head -1; }
 vx_tool() { grep -m1 "^VIEW " "$VX_DUMP" | tr -d "\r" | cut -d" " -f5; }
+to() { local i; for (( i = 0; i < 16; i++ )); do vx_settle; [[ "$(g $1)" == $2 ]] && return; wait_real 0.5 "not yet"; done; } # field $1 of the IGSL line to be $2 (beside another test it takes longer)
 k() { key "$1"; wait_for 0.5 "key $1"; vx_settle; }
 
 # pen 2 (the palette's second color) is red, then green after a key, blue after a line, yellow after the click, cyan after the pause of 30 seconds
@@ -29,18 +30,18 @@ key b; wait_for 0.4 "brush"; key ctrl+0; wait_for 0.6 "fit"; vx_settle
 is "$(c 4)" 00FFFF "the palette: the finished picture's"; T0="$(vx_tool)"
 
 info "--- a key ---"
-b PLAY; wait_real 1 "it plays"; vx_settle; is "$(g 7) $(g 10)" "1 0" "it waits for a key"; is "$(v HEAD)" "PRESS A KEY" "the panel says so"
+b PLAY; to 10 0; is "$(g 7) $(g 10)" "1 0" "it waits for a key"; is "$(v HEAD)" "PRESS A KEY" "the panel says so"
 is "$(c 2) $(c 4)" "16 FF0000" "the palette has the red of that moment"; screenshot "igs-input-key"
-k e; is "$(g 10)" 1 "E answered: it waits for a line"; is "$(vx_tool)" "$T0" "and is no shortcut"; is "$(c 4)" 00FF00 "green"
+k e; to 10 1; is "$(g 10)" 1 "E answered: it waits for a line"; is "$(vx_tool)" "$T0" "and is no shortcut"; is "$(c 4)" 00FF00 "green"
 info "--- a line ---"
 k h; k i; is "$(g 10)" 1 "typing goes on"; is "$(v HEAD)" "TYPE, THEN ENTER" "the panel says so"; screenshot "igs-input-line"
-k Return; is "$(g 7) $(g 10)" "1 2" "ENTER: it waits for a click"; is "$(c 4)" 0000FF "blue"
+k Return; to 10 2; is "$(g 7) $(g 10)" "1 2" "ENTER: it waits for a click"; is "$(c 4)" 0000FF "blue"
 info "--- a click ---"
 read -r X Y <<< "$(vx_xy 200 150)"; click "$X" "$Y"; wait_for 0.5 "beside"; vx_settle; is "$(g 10)" 2 "a click beside the zone is none"
-read -r X Y <<< "$(vx_xy 125 35)"; click "$X" "$Y"; wait_for 0.5 "in the zone"; vx_settle; is "$(g 7) $(g 10)" "1 -1" "one in it goes on"; is "$(c 4)" FFFF00 "yellow"
+read -r X Y <<< "$(vx_xy 125 35)"; click "$X" "$Y"; to 10 -1; is "$(g 7) $(g 10)" "1 -1" "one in it goes on"; is "$(c 4)" FFFF00 "yellow"
 info "--- a pause ---"
 k Escape; A="$(g 6)"; is "$(g 7)" 0 "Esc stops"; is "$(vx_tool)" "$T0" "and only that"; is "$(c 4)" FFFF00 "the palette stays at that moment"
-b PLAY; is "$(g 7)" 1 "on again"; k space; wait_real 0.6 "the end"; vx_settle
+b PLAY; to 7 1; is "$(g 7)" 1 "on again"; k space; to 7 0
 is "$(g 6) $(g 7)" "-1 0" "a key ended the 30 seconds: the finished picture"; is "$(c 4)" 00FFFF "its palette"
 k r; [[ "$(vx_tool)" != "$T0" ]] && pass "the keys are DRAW's again" || fail "R does nothing after PLAY"
 assert_no_crash; vx_done

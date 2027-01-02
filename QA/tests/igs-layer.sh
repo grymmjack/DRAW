@@ -53,7 +53,7 @@ info "--- 4. SCREEN ---"
 np() { grep -m1 '^NEWDOC ' "$VX_DUMP" | tr -d '\r' | sed -E 's/^NEWDOC ([^ ]+ ){5}([0-9]+) \|/\2 /'; }
 is "$(g 3) $(v RES)" "0 LOW" "low resolution"; is "$(np)" "16 " "the palette: the file's own 16 colors"
 read -r _ _ X Y W H <<< "$(grep -m1 '^LPPB RES ' "$VX_DUMP")"
-click $((X + W / 2)) $((Y + H / 2)); wait_for 0.5 "list"; click $((X + W / 2)) $((Y + H + H / 2 + H)); wait_for 0.8 "picked"; vx_settle; screenshot "igs-layer-medium"
+click $((X + W / 2)) $((Y + H / 2)); wait_for 0.8 "MEDIUM, the pill in the middle"; vx_settle; screenshot "igs-layer-medium"
 is "$(g 3) $(v RES)" "1 MEDIUM" "SCREEN: MEDIUM"; is "$(np)" "4 " "4 colors of its own"
 park_mouse; key ctrl+z; wait_for 0.8 "undo"; vx_settle; is "$(g 3) $(v RES)" "0 LOW" "one undo step back"; is "$(np)" "16 " "the palette too"
 b BACK; K=$(g 6); wait_real 1.6 "the once-a-second check of the document's size"; vx_settle; is "$(( K > 0 )) $(g 6)" "1 $K" "a step right after that stays where it is"

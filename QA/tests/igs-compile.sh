@@ -4,7 +4,8 @@
 #   1. a PNG exported as .ig: short, and it opens as the same picture; colors an ST does not have: the nearest
 #   2. a photo's noise: the ST's screen memory; the wrong size says what is needed
 #   3. a document with an IGS layer: its own file, or COMPILE=1 the picture
-#   4. Layer > IGS LAYER FROM THE PICTURE: a layer to go on with, one undo step
+#   4. ATONCE=1: nothing is seen until the last line has the colors; a dither brings its own pattern
+#   5. Layer > IGS LAYER FROM THE PICTURE: a layer to go on with, one undo step
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt VIEWPORT_ZOOM=1
 # QA-LAUNCH: self
 # =============================================================================
@@ -33,7 +34,12 @@ printf 'G#I>0:s>0:\r\nG#C>2,2:Z>20,20,79,59:t>1:\r\nG#C>2,4:Z>20,20,79,59:\r\n' 
 vx_run l "$VX/l.ig" --export "$VX/l1.ig"; cmp -s "$VX/l.ig" "$VX/l1.ig" && pass "its own file, every byte" || fail "another file"
 vx_run m "$VX/l.ig" --export "$VX/l2.ig" --export-set COMPILE=1; is "$(grep -o 'Z>' "$VX/l2.ig" | wc -l)" 1 "COMPILE=1: only what is seen"
 
-info "--- 4. as a layer ---"
+info "--- 4. at once, own patterns ---"
+vx_run h "$VX/a.png" --export "$VX/h.ig" --export-set ATONCE=1; vx_run h2 "$VX/h.ig" --export "$VX/h.png"; convert "$VX/h.png" -alpha off "PNG24:$VX/h2.png"; same "$VX/a.png" "$VX/h2.png" "ATONCE=1 is the same picture"
+head -n -1 "$VX/h.ig" > "$VX/i.ig"; vx_run i "$VX/i.ig" --export "$VX/i.png"; is "$(vx_colors "$VX/i.png")" "1" "without its last line nothing is seen"
+convert -size 320x200 pattern:gray50 -depth 8 "PNG24:$VX/d.png"; vx_run d "$VX/d.png" --export "$VX/d.ig"; is "$(grep -c 'X>7,1,' "$VX/d.ig") $(grep -c 'A>[23],' "$VX/d.ig")" "1 0" "a dither: a pattern of its own, none of the ST's"; is "$(vx_said d)" "*2.18 or later*" "it says what that needs"
+
+info "--- 5. as a layer ---"
 DRAW_EXTRA_ARGS="$VX/a.png"; draw_launch 15; DRAW_EXTRA_ARGS=""; wait_for 1.5 "launched"; vx_settle
 park_mouse; key question; wait_for 0.4 "palette"; type_text "igs layer from the picture"; wait_for 0.3 "filter"; key Return; wait_for 1 "made"; vx_settle; is "$(g 5)" "[1-9]*" "its commands"; is "$(src)" "*[0-9]:" "a file"; screenshot "igs-compile-layer"
 t ctrl+z; is "$(g 5)" "" "undone: no IGS layer"

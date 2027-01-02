@@ -66,10 +66,17 @@ DECLARE LIBRARY "../native/igs_script"
     FUNCTION igs_pause# (BYVAL t AS DOUBLE)
     FUNCTION igs_who& (BYVAL x AS LONG, BYVAL y AS LONG)
 END DECLARE
+CONST IGSL_HOLD = 2 ' an exported film shows the last picture this long (seconds)
+DIM SHARED IGSL_VID_K AS LONG ' the video's last picture
 DECLARE LIBRARY "../native/igs_compile"
-    FUNCTION igs_compile& (BYVAL px AS _OFFSET, BYVAL res AS LONG)
+    FUNCTION igs_compile& (BYVAL px AS _OFFSET, BYVAL res AS LONG, BYVAL hide AS LONG)
     SUB igs_compile_get (d AS STRING)
     FUNCTION igs_compile_says& (BYVAL what AS LONG)
+END DECLARE
+DECLARE LIBRARY "../native/igs_film"
+    FUNCTION igs_gif& (BYVAL res AS LONG, BYVAL baud AS LONG, BYVAL cs AS LONG, BYVAL sx AS LONG, BYVAL sy AS LONG, BYVAL hold AS LONG)
+    SUB igs_gif_get (d AS STRING)
+    FUNCTION igs_gif_frames& ()
 END DECLARE
 DECLARE LIBRARY "../native/igs_sound"
     FUNCTION igs_track& (BYVAL res AS LONG, BYVAL baud AS LONG, BYVAL rate AS LONG)
