@@ -9,6 +9,7 @@ picture: until it exists DRAW shows a word, a name or what it shows today.
 | Retouch tools, DARK theme | 8 | 11 x 11 |
 | Reselect (optional) | 1 | 16 x 16 |
 | Panel buttons, placeholders to draw over | 13 | 16 x 16 and 11 x 11 |
+| IGS (Atari ST) layers | 2 | as RIP's |
 
 ## Retouch tools, DARK theme (2026-12-27)
 
@@ -16,6 +17,11 @@ A first pass is in (2026-12-27): made from the DEFAULT ones with the colors of t
 bevel. Draw over any of them. Their places: 11 x 11 in
 `ASSETS/THEMES/DARK/IMAGES/TOOLBOX/`: `clone.png`, `heal.png`, `dodge.png`, `burn.png`,
 `sharpen.png`, `blur.png`, `pixelate.png`, `scramble.png`.
+
+## IGS layers (2027-01-01)
+
+Until they exist DRAW draws a note on the layer's row and letters on the button. The layer kind: `ASSETS/THEMES/DEFAULT/IMAGES/LAYERS/layer-type-igs.png`, the
+size of `layer-type-rip.png` beside it. The button IGS PANEL: `view-igs-panel-show-hide.png`, in the four places below.
 
 ## Panel buttons (2026-12-30)
 

@@ -1,7 +1,7 @@
 # IGS LAYERS - Instant Graphics and Sound (Atari ST)
 
 Rick, 2027-01-01: "let's also plan for IGS ... just need to deep dive on it and get it implemented - a new LAYER type i
-presume, with the spec fully implemented", "IGS also has sound and music! <3". Status: **plan, nothing built**; Rick's answers
+presume, with the spec fully implemented", "IGS also has sound and music! <3". Status: **steps 1 to 5 built (not: MIDI, sound in SAVE VIDEO, PLAY to IGS); next: 6, tools and editing**; Rick's answers
 to the questions at the end come first. The language itself: `PLANS/IGS-REFERENCE.md`.
 
 ## The layer

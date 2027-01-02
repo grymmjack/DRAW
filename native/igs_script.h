@@ -501,7 +501,7 @@ inline void letters(int x, int y, const std::string &t) { // x, y: the left end 
     }
     int base = f.base + ring;
     if (e & 8) for (int v = h - ring - k; v < h - ring; v++) for (int u = 0; u < w; u++) at(u, v) = 1;
-    if (ring) { std::vector<char> o = m; for (int v = 0; v < h; v++) for (int u = 0; u < w; u++) { bool near = false; for (int b = -1; b < 2; b++) for (int a = -1; a < 2; a++) if (u + a >= 0 && u + a < w && v + b >= 0 && v + b < h && o[(size_t)(v + b) * all + u + a]) near = true; at(u, v) = near && !o[(size_t)v * all + u]; } }
+    if (ring) { std::vector<char> o = m; for (int v = 0; v < h; v++) for (int u = 0; u < w; u++) { bool close_to = false; for (int b = -1; b < 2; b++) for (int a = -1; a < 2; a++) if (u + a >= 0 && u + a < w && v + b >= 0 && v + b < h && o[(size_t)(v + b) * all + u + a]) close_to = true; at(u, v) = close_to && !o[(size_t)v * all + u]; } }
     if (e & 2) for (int v = 0; v < h; v++) for (int u = 0; u < w; u++) if ((u + v) & 1) at(u, v) = 0;
     if (lean) for (int v = 0; v < h; v++) { int d = (h - 1 - v) / 2; for (int u = all - 1; u >= 0; u--) at(u, v) = u >= d && u - d < w ? at(u - d, v) : 0; }
     int off = lean ? (h - 1 - base) / 2 : 0;
@@ -741,6 +741,9 @@ inline double unit() {
 
 inline void rewind(int res) { Run &r = ru(); fresh(res); r.stack.clear(); Frame f = {&r.items, 0}; r.stack.push_back(f); r.in = false; r.item = 0; r.x = 0; r.redo.clear(); r.clock = 0; r.per = 0; r.over = false; r.units = 0; }
 
+// At a modem's speed a command of the file waits until it is in.
+inline void arrive() { Run &r = ru(); if (r.per > 0 && !r.in && r.redo.empty() && r.stack.size() == 1 && r.stack[0].i < r.items.size()) { const Item &i = r.items[r.stack[0].i]; r.clock = std::max(r.clock, (i.at + i.len) * r.per); } }
+
 inline bool draws(const Item &i) { return (i.kind == 'C' && (strchr("PLDzfBUOQKJVYFWG", i.cmd) || (i.cmd == 'Z') || (i.cmd == 'X' && (i.a[0] == 0 || i.a[0] == 11 || i.a[0] == 15)) || (i.cmd == '&' && i.s.find_first_of("PLDzfBZUOQKJVYFWG") != std::string::npos))) || (i.kind == 'T' && i.s.find_first_not_of(" \r\n\t\x1a") != std::string::npos && i.s.find('\x1b') == std::string::npos && i.s.size() > 3); }
 inline int shades() { State &s = st(); int n = 0; bool use[16] = {false}; for (unsigned char c : s.px) use[c & 15] = true; for (int i = 0; i < 16; i++) if (use[i]) { bool had = false; for (int k = 0; k < i; k++) if (use[k] && s.reg[k] == s.reg[i]) had = true; n += !had; } return n; }
 
@@ -753,6 +756,70 @@ inline void still() {
     State keep = st(); int had = shades();
     while (!r.over && top() < r.items.size()) { const Item &i = r.items[top()]; if (i.kind == 'C' && (i.cmd == 's' || i.cmd == 'I' || i.cmd == 'R')) break; if (i.kind == 'T') break; r.clock += unit(); while (r.in) r.clock += unit(); }
     r.stop = top(); if (shades() * 2 < had) st() = keep;
+}
+
+// ------------------------------------------------------------------ in words
+
+inline std::string &said() { static std::string s; return s; }
+inline std::string num(int v) { // a number, or what a loop or chance puts there
+    int n = v & 0xFFFF; std::string d = std::to_string(n);
+    switch (v >> 20) { case T_RAND1: return "RANDOM"; case T_RAND2: return "RANDOM 2"; case T_X: return "X"; case T_Y: return "Y"; case T_PLUS: return "X+" + d; case T_MINUS: return "X-" + d; case T_FROM: return d + "-X"; case T_MATH: return "WORD " + d; }
+    return std::to_string(v);
+}
+inline std::string pick(const char *list, int v, int from = 0) { // the v-th of "A|B|C"
+    std::string l = list; size_t p = 0; for (int k = from; k < v; k++) { p = l.find('|', p); if (p == std::string::npos) return num(v); p++; }
+    return v < from || v >> 20 ? num(v) : l.substr(p, l.find('|', p) - p);
+}
+inline std::string xy(const Item &i, size_t k) { return k + 1 < i.a.size() ? num(i.a[k]) + "," + num(i.a[k + 1]) : std::string(); }
+inline std::string what(int c) {
+    static const char *const n[] = {"AFILL STYLE", "BBOX", "CCOLOR", "DLINE ON", "ETEXT STYLE", "FFLOOD FILL", "GCOPY", "HHOLLOW", "ISTART AGAIN", "JARC", "KARC", "LLINE", "MMODE", "NMUSIC", "OCIRCLE", "PPOINT", "QELLIPSE",
+        "RRESOLUTION", "SCOLOR SET", "TPOINT, LINE STYLE", "UROUND BOX", "VPIE", "WTEXT", "XSPECIAL", "YPIE", "ZBAR", "bSOUND", "cTEXT COLOR", "dDELETE LINES", "fPOLYGON", "gSCALE", "iINSERT LINES", "kCURSOR", "lCLEAR LINE", "mCURSOR MOVE",
+        "nNOTE", "pCURSOR TO", "qWAIT", "rCURSOR KEPT", "sCLEAR", "tWAIT", "vREVERSE", "wWRAP", "zLINES", "&LOOP", "<ASKS THE CALLER", "?ASKS THE ATARI"};
+    for (const char *k : n) if (k[0] == (char)c) return k + 1;
+    return "NOT A COMMAND";
+}
+inline std::string words(const Item &i) {
+    if (i.kind == 'T') { int n = 0; for (unsigned char c : i.s) n += c > 32; return n ? "TEXT ON THE SCREEN" : "LINE END"; }
+    if (i.kind != 'C') return "NOT A COMMAND";
+    const std::vector<int> &a = i.a; std::string w = what(i.cmd); auto at = [&](size_t k) { return k < a.size() ? num(a[k]) : std::string("0"); };
+    int k = a.empty() ? 0 : a[0], k1 = a.size() > 1 ? a[1] : 0;
+    switch (i.cmd) {
+        case 'C': return w + " " + at(1) + " FOR " + pick("POINTS|LINES|FILLS|TEXT", k);
+        case 'S': return w + " " + at(0) + ": R " + at(1) + " G " + at(2) + " B " + at(3);
+        case 'L': return w + " " + xy(i, 0) + " TO " + xy(i, 2);
+        case 'B': return (a[4] ? "ROUND " : "") + w + " " + xy(i, 0) + " TO " + xy(i, 2);
+        case 'Z': case 'U': return w + " " + xy(i, 0) + " TO " + xy(i, 2);
+        case 'D': case 'P': case 'F': case 'p': return w + " " + xy(i, 0);
+        case 'O': return w + " " + xy(i, 0) + " RADIUS " + at(2);
+        case 'Q': return w + " " + xy(i, 0) + " RADII " + xy(i, 2);
+        case 'K': case 'V': return w + " " + xy(i, 0) + " RADIUS " + at(2) + ", " + at(3) + " TO " + at(4) + " DEGREES";
+        case 'J': case 'Y': return w + " " + xy(i, 0) + " RADII " + xy(i, 2) + ", " + at(4) + " TO " + at(5) + " DEGREES";
+        case 'z': case 'f': return w + " OF " + at(0) + " POINTS";
+        case 'W': return w + " " + xy(i, 0) + ": " + i.s;
+        case 'A': return w + " " + pick("HOLLOW|SOLID|PATTERN|HATCH|YOUR OWN", k) + (k > 1 ? " " + at(1) : "") + (a[2] ? ", OUTLINED" : "");
+        case 'M': return w + " " + pick("REPLACE|TRANSPARENT|XOR|REVERSE TRANSPARENT", k, 1);
+        case 'T': return k == 2 ? "LINE STYLE " + pick("SOLID|LONG DASH|DOTS|DASH DOT|DASH|DASH DOT DOT|YOUR OWN", k1, 1) + (a[2] > 0 && a[2] < 42 ? ", " + at(2) + " WIDE" : "") : "POINT STYLE " + pick("POINT|PLUS|STAR|SQUARE|CROSS|DIAMOND", k1, 1);
+        case 'E': return w + " " + at(1) + " HIGH" + (k & 1 ? ", BOLD" : "") + (k & 2 ? ", LIGHT" : "") + (k & 4 ? ", SLANTED" : "") + (k & 8 ? ", UNDERLINED" : "") + (k & 16 ? ", OUTLINED" : "") + (a[2] ? ", TURNED" : "");
+        case 'H': case 'v': case 'w': case 'g': return w + (k ? " ON" : " OFF");
+        case 'R': return w + " " + pick("LOW|MEDIUM", k);
+        case 'I': return w + ": " + pick("COLORS AND STYLES|COLORS|STYLES|IG COLORS|VDI COLORS|SCREEN", k);
+        case 's': return w + " " + pick("THE SCREEN|TO THE CURSOR|FROM THE CURSOR|THE SCREEN|THE SCREEN|THE SCREEN", k);
+        case 'G': return k == 1 ? "COPY SCREEN TO MEMORY" : k == 2 ? "COPY MEMORY TO SCREEN AT " + xy(i, 2) : k == 3 ? "COPY PART OF MEMORY TO " + xy(i, 6) : k == 4 ? "COPY IN MEMORY" : "COPY ON SCREEN TO " + xy(i, 6);
+        case 't': return w + " " + at(0) + " S";
+        case 'q': return k > 9000 ? std::string("COPIES TWICE") : w + " " + at(0) + " / 60 S";
+        case 'c': return w + " " + at(1) + (k ? " FOR LETTERS" : " BEHIND THEM");
+        case 'b': return k < 20 ? w + " " + at(0) : w + ": " + pick("CHANGED|STOP|RESET|HOW OFTEN", k, 20);
+        case 'n': return w + " " + (a[3] >> 20 ? num(a[3]) : !a[3] ? std::string("OFF") : pick("C|C#|D|D#|E|F|F#|G|G#|A|A#|B", a[3] % 12) + std::to_string(a[3] / 12 - 1)) + ", VOICE " + (k1 >> 20 ? num(k1) : std::to_string(k1 + 1)) + ", " + at(4) + " / 200 S";
+        case '&': return w + " " + i.s + " FROM " + at(0) + " TO " + at(1) + (a[2] > 1 || a[2] >> 20 ? " BY " + at(2) : "");
+        case 'X': switch (k) {
+            case 0: return a[3] || a[4] ? "SPRAY " + at(5) + " POINTS" : "COLORS TAKE TURNS";
+            case 1: case 12: return k == 1 ? "COLOR REGISTER " + at(1) : std::string("FOUR COLOR REGISTERS");
+            case 2: return "RANGE OF RANDOM NUMBERS"; case 3: case 6: return "MOUSE BUTTON"; case 4: return "MOUSE ZONE"; case 5: return "MODEM SETTING"; case 7: return "OWN PATTERN " + at(1);
+            case 8: return "TURN COLORS " + at(1) + " TO " + at(2); case 9: return pick("COMMANDS INTO MEMORY|RUN THE COMMANDS IN MEMORY|FORGET THE COMMANDS", k1);
+            case 10: return "LINES GO ON FROM " + xy(i, 1); case 11: return k1 ? "PICTURE LOADED" : "MEMORY CLEARED"; case 13: return "ARITHMETIC"; case 14: return "MEMORY SCREEN " + at(1); case 15: return "FAN OF LINES";
+        } return w;
+    }
+    return w;
 }
 
 } // namespace igs
@@ -773,12 +840,30 @@ inline void igs_play_begin(int32_t res, int32_t baud) { igs::rewind(res); igs::r
 inline int32_t igs_play_to(double t) {
     igs::Run &r = igs::ru(); int32_t did = 0;
     while (!r.over) {
-        if (r.per > 0 && !r.in && r.redo.empty() && r.stack.size() == 1 && r.stack[0].i < r.items.size()) { const igs::Item &i = r.items[r.stack[0].i]; r.clock = std::max(r.clock, (i.at + i.len) * r.per); }
+        igs::arrive();
         if (r.clock > t) break;
         r.clock += igs::unit(); did = 1;
     }
     return did | (r.over && r.clock <= t ? 2 : 0);
 }
+// On until n items are done, whatever time that takes (igs_clock says); 2 = that was the end.
+inline int32_t igs_play_items(int32_t n) {
+    igs::Run &r = igs::ru();
+    while (!r.over && (r.stack.empty() || r.stack[0].i < (size_t)std::max(0, n) || r.in || !r.redo.empty() || r.stack.size() > 1)) { igs::arrive(); r.clock += igs::unit(); }
+    return r.over ? 2 : 1;
+}
+// The item that gave the picture's pixel x, y what it has now, -1 = none. It runs the script.
+inline int32_t igs_who(int32_t x, int32_t y) {
+    igs::Run &r = igs::ru(); igs::State &s = igs::st(); int res = s.res; if (x < 0 || y < 0 || x >= s.w || y >= s.h) return -1;
+    igs::still(); size_t end = r.stop, at = (size_t)y * s.w + x; igs::rewind(res); int32_t who = -1; int was = s.px[at];
+    while (!r.over && (r.stack.empty() || r.stack[0].i < end || r.in || !r.redo.empty() || r.stack.size() > 1)) { igs::unit(); if (s.px[at] != was) { was = s.px[at]; who = r.stack.empty() ? -1 : (int32_t)r.stack[0].i - 1; } }
+    return who;
+}
+// What item i is and does, in words: how long, then igs_text has it.
+inline int32_t igs_words(int32_t i) { std::vector<igs::Item> &v = igs::ru().items; igs::said() = i < 0 || i >= (int32_t)v.size() ? "" : igs::words(v[i]); return (int32_t)igs::said().size(); }
+inline void igs_text(char *d) { memcpy(d, igs::said().data(), igs::said().size()); }
+// 1 = it has effects or notes in it, 2 = something in it takes time, 4 = it loops.
+inline int32_t igs_has() { int32_t f = 0; for (const igs::Item &i : igs::ru().items) if (i.kind == 'C') { if (strchr("bnN", i.cmd) || (i.cmd == '&' && i.s.find_first_of("bnN") != std::string::npos)) f |= 1; if (strchr("tqn", i.cmd) || (i.cmd == 'X' && (i.a[0] == 8 || i.a[0] == 15)) || (i.cmd == '&' && i.a[3] > 0)) f |= 2; if (i.cmd == '&') f |= 4; } return f; }
 inline double igs_clock() { return igs::ru().clock; }
 inline int32_t igs_at() { igs::Run &r = igs::ru(); return (int32_t)(r.stack.empty() ? r.items.size() : r.stack[0].i); }
 inline uint32_t igs_color(int32_t reg) { return igs::rgb(igs::st().reg[reg & 15]); }

@@ -19,8 +19,8 @@
 $INCLUDEONCE
 
 CONST INSP_K_PIXELS = 1, INSP_K_TEXT = 2, INSP_K_TEXTMODE = 3, INSP_K_VECTOR = 4, INSP_K_RIP = 5, INSP_K_TELETEXT = 6, INSP_K_3D = 7
-CONST INSP_K_SHADER = 8, INSP_K_CODE = 9, INSP_K_DRAW = 10, INSP_K_AI = 11, INSP_K_CLIP = 12, INSP_K_GROUP = 13, INSP_KN = 13
-CONST INSP_NAMES = "PIXELS|TEXT|TEXTMODE|VECTOR|RIP|TELETEXT|3D|SHADER|CODE|DRAW STRING|AI|CLIP|GROUP"
+CONST INSP_K_SHADER = 8, INSP_K_CODE = 9, INSP_K_DRAW = 10, INSP_K_AI = 11, INSP_K_CLIP = 12, INSP_K_GROUP = 13, INSP_K_IGS = 14, INSP_KN = 14
+CONST INSP_NAMES = "PIXELS|TEXT|TEXTMODE|VECTOR|RIP|TELETEXT|3D|SHADER|CODE|DRAW STRING|AI|CLIP|GROUP|IGS"
 
 CONST INSP_L_QB64 = 0, INSP_L_GLSL = 1, INSP_L_XML = 2, INSP_L_CSS = 3, INSP_L_RIP = 4, INSP_L_WORDS = 5, INSP_L_CODES = 6, INSP_L_DRAW = 7
 CONST INSP_GLSL_WORDS = " void float int bool vec2 vec3 vec4 mat2 mat3 mat4 ivec2 ivec3 ivec4 sampler2D uniform const in out inout if else for while do return break continue discard struct precision highp mediump lowp true false varying attribute layout flat #define #ifdef #ifndef #if #else #elif #endif #version "
@@ -35,7 +35,7 @@ CONST INSP_FOLD_W = 7      ' ... its thickness
 CONST INSP_WIDE = 340       ' a panel this wide (its units) has the facts beside the rows
 
 ' what a click on a place's row does
-CONST INSP_DO_NONE = 0, INSP_DO_EDIT = 1, INSP_DO_THING = 2, INSP_DO_EFFECT = 3, INSP_DO_LAYER = 4, INSP_DO_FRAME = 5
+CONST INSP_DO_NONE = 0, INSP_DO_EDIT = 1, INSP_DO_THING = 2, INSP_DO_EFFECT = 3, INSP_DO_LAYER = 4, INSP_DO_FRAME = 5, INSP_DO_IGS = 6
 TYPE INSP_PLACE_OBJ
     x1 AS INTEGER ' the box on the canvas (canvas px; x2 < x1: none)
     y1 AS INTEGER

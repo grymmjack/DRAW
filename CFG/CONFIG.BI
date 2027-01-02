@@ -801,6 +801,7 @@ TYPE DRAW_CONFIG
     MODEM_COMPRESSION               AS INTEGER        ' ... a compressing modem's, up to 4 times it
     MODEM_LOOP                      AS INTEGER        ' ... starts over at the end
     MODEM_CODE                      AS INTEGER        ' ... the code shows while it plays too
+    IGS_SOUND                       AS INTEGER        ' IGS layers: PLAY and the modem preview have the file's sound
     RIP_XOR                         AS INTEGER        ' ... TRUE = lines turn what is under them
     RIP_ONE_UNDO                    AS INTEGER        ' ... TRUE = one step back only
     RIP_FONT                        AS INTEGER        ' ... the Text tool's font: 0 the 8x8 one, 1 - 10 the BGI's stroke fonts

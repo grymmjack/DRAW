@@ -72,6 +72,7 @@ Both palettes show a title strip when docked (HISTORY / ACTIONS, with a fold tri
 |---|---|---|
 | TEXTMODE | **CELLS**: every cell as its character and two color digits. **ANSI CODES** (or PETSCII, UTF-8, ASCII TEXT): what the file will hold, `^` for the escape byte | A cell, or select a block: its codes light up |
 | Vector | **SVG**: the whole layer. **CSS STYLE**: each object's look as a CSS rule | A row selects its object. ONLY SELECTED lists just those |
+| IGS | **COMMANDS**: each command, and what it does in words. Click one to see the picture after it | The picture: the command that drew there lights up |
 | RIP | **COMMANDS**: each command, and what it does in words | The picture: the last command that drew there lights up |
 | Teletext | **CODES**: every row with its control codes in words. **.TTI FILE** | A cell of the page |
 | 3D | **SCENE**: the lights and objects, with faces, files and the camera in the facts | A row selects the object |

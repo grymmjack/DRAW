@@ -14,18 +14,24 @@ $INCLUDEONCE
 ''
 ' The current art as the bytes EXPORT writes, cut into steps. FALSE: MODEM_ERR says why not.
 FUNCTION MODEM_load%
-    DIM s AS INTEGER, li AS INTEGER, t AS STRING, f AS STRING, n AS INTEGER, sl(1 TO 256) AS INTEGER, k AS LONG
+    DIM s AS INTEGER, li AS INTEGER, t AS STRING, f AS STRING, n AS INTEGER, sl(1 TO 256) AS INTEGER, k AS LONG, ig AS INTEGER
+    IGSL_rest ' (an IGS layer half played: its finished picture)
     MODEM_free
     MODEM_ERR = "": MODEM.kind = 0: MODEM.slot = 0: MODEM.first = 0: MODEM.at = 0: MODEM.whole = 0: MODEM.asFile = 0
     MODEM.cols = 1: MODEM.rows = 1: MODEM.bg = _RGB32(0, 0, 0)
     s = TM_io_slot%
     IF TTXL_is%(CURRENT_LAYER%) THEN
         li = CURRENT_LAYER%
+    ELSEIF IGSL_is%(CURRENT_LAYER%) THEN
+        ig = CURRENT_LAYER%
     ELSEIF s = 0 THEN
         s = MODEM_text_slot%
-        IF s = 0 _ANDALSO MODEM_rip% = 0 _ANDALSO SXL_DOC = 0 THEN n = TTXL_pages%(sl()): IF n THEN li = sl(n)
+        IF s = 0 _ANDALSO MODEM_rip% = 0 _ANDALSO SXL_DOC = 0 THEN n = TTXL_pages%(sl()): IF n THEN li = sl(n) ELSE ig = IGSL_pick%
     END IF
-    IF li THEN
+    IF ig THEN
+        MODEM_igs ig
+        IF MODEM.steps < 1 THEN MODEM_ERR = "THERE IS NOTHING TO SEND": EXIT FUNCTION
+    ELSEIF li THEN
         MODEM_teletext li, t
     ELSEIF s THEN
         MODEM_textmode s, t
@@ -53,8 +59,14 @@ FUNCTION MODEM_load%
         MODEM_ERR = MODEM_ONLY
         EXIT FUNCTION
     END IF
-    MODEM.bytes = LEN(t)
-    IF MODEM.bytes THEN MODEM.steps = mdm_load&(t, LEN(t), MODEM.kind, MODEM.cols, MODEM.rows) ELSE MODEM.steps = 0
+    IF ig = 0 THEN MODEM.bytes = LEN(t)
+    IF ig THEN
+        ' (cut into steps already)
+    ELSEIF MODEM.bytes THEN
+        MODEM.steps = mdm_load&(t, LEN(t), MODEM.kind, MODEM.cols, MODEM.rows)
+    ELSE
+        MODEM.steps = 0
+    END IF
     IF MODEM.steps < 1 THEN MODEM_ERR = "THERE IS NOTHING TO SEND": EXIT FUNCTION
     k = MODEM.rows * CLNG(MODEM.ch)
     MODEM.pic = _NEWIMAGE(MODEM.cols * CLNG(MODEM.cw), k, 32)
@@ -76,11 +88,93 @@ END FUNCTION
 FUNCTION MODEM_can%
     DIM sl(1 TO 256) AS INTEGER
     MODEM_can% = -1
-    IF SXL_DOC <> 0 _ORELSE TTXL_is%(CURRENT_LAYER%) <> 0 THEN EXIT FUNCTION
+    IF SXL_DOC <> 0 _ORELSE TTXL_is%(CURRENT_LAYER%) <> 0 _ORELSE IGSL_pick% <> 0 THEN EXIT FUNCTION
     IF TM_io_slot% <> 0 _ORELSE MODEM_rip% <> 0 THEN EXIT FUNCTION
     IF MODEM_text_slot% <> 0 THEN EXIT FUNCTION
     MODEM_can% = (TTXL_pages%(sl()) <> 0)
 END FUNCTION
+
+''
+' How many steps are in at byte n; the byte step i ends with.
+FUNCTION MODEM_through& (n AS LONG)
+    DIM a AS LONG, b AS LONG, m AS LONG
+    IF MODEM.kind <> MODEM_K_IGS THEN MODEM_through& = mdm_through&(n): EXIT FUNCTION
+    a = 0: b = MODEM.steps
+    DO WHILE a < b
+        m = (a + b + 1) \ 2
+        IF MODEM_IG(m) <= n THEN a = m ELSE b = m - 1
+    LOOP
+    MODEM_through& = a
+END FUNCTION
+
+FUNCTION MODEM_end& (i AS LONG)
+    IF MODEM.kind <> MODEM_K_IGS THEN MODEM_end& = mdm_end&(i): EXIT FUNCTION
+    IF i > 0 THEN MODEM_end& = MODEM_IG(_MIN(i, MODEM.steps))
+END FUNCTION
+
+' =============================================================================
+' IGS
+' =============================================================================
+' It waits by itself (pauses, notes), whatever the modem does. So its "bytes" are thousandths of a
+' second here, and its steps end when they are drawn.
+
+SUB MODEM_igs (li AS INTEGER)
+    MODEM.steps = 0: MODEM.slot = li
+    IF IGSL_use%(li) = 0 THEN EXIT SUB
+    MODEM.kind = MODEM_K_IGS: MODEM.cw = igs_w&: MODEM.ch = igs_h&: MODEM.steps = IGSL.n: MODEM.igRes = IGSL_res%(li)
+    IF MODEM.steps THEN MODEM_igs_times
+END SUB
+
+''
+' When each command is done at the speed set.
+SUB MODEM_igs_times
+    DIM i AS LONG, r AS LONG
+    REDIM MODEM_IG(1 TO MODEM.steps) AS LONG
+    MODEM.igLine = MODEM_line#: MODEM.igT = -1: MODEM.igSnd = 0: IGSL.ran = 0
+    igs_play_begin MODEM.igRes, INT(MODEM.igLine * 10 + .5)
+    FOR i = 1 TO MODEM.steps
+        r = igs_play_items&(IGSL_IX(i) + 1): MODEM_IG(i) = INT(igs_clock# * MODEM_IGS_T + .5)
+    NEXT i
+    r = igs_play_to&(1E+9): MODEM.bytes = _MAX(1, INT(igs_clock# * MODEM_IGS_T + .5))
+END SUB
+
+''
+' Another speed: it goes on from the command it is at.
+SUB MODEM_igs_speed
+    DIM n AS LONG, all AS INTEGER
+    IF MODEM.igLine = MODEM_line# THEN EXIT SUB
+    n = MODEM_through&(INT(MODEM.at)): all = (MODEM.at >= MODEM.bytes)
+    MODEM_igs_times
+    IF all THEN MODEM.at = MODEM.bytes ELSE MODEM.at = MODEM_end&(n)
+END SUB
+
+''
+' MODEM.pic = the screen after t thousandths of a second; at the end the finished picture.
+SUB MODEM_igs_paint (t AS LONG)
+    DIM m AS _MEM, r AS LONG
+    IF t >= MODEM.bytes THEN
+        igs_play_begin MODEM.igRes, 0: igs_still: MODEM.igT = -1
+    ELSE
+        IF MODEM.igT < 0 _ORELSE t < MODEM.igT THEN igs_play_begin MODEM.igRes, INT(MODEM.igLine * 10 + .5)
+        r = igs_play_to&((t + .5) / MODEM_IGS_T): MODEM.igT = t
+    END IF
+    m = _MEMIMAGE(MODEM.pic): igs_image m.OFFSET: _MEMFREE m
+END SUB
+
+''
+' The sound beside the picture: it starts where the picture is, and again after a jump, another speed, a loop.
+' At the end it rings out.
+SUB MODEM_igs_sound
+    IF MODEM.playing <> 0 _ANDALSO MODEM.at < MODEM.bytes THEN
+        IF MODEM.igSnd = 0 _ORELSE ABS(MODEM.at - MODEM.igAt) > MODEM_IGS_T / 2 THEN
+            IGSL_snd_play MODEM.igRes, INT(MODEM.igLine * 10 + .5), MODEM.at / MODEM_IGS_T
+            MODEM.igSnd = -1: MODEM.igT = -1 ' (making it ran the model)
+        END IF
+        MODEM.igAt = MODEM.at
+    ELSEIF MODEM.igSnd THEN
+        MODEM.igSnd = 0: IF MODEM.at < MODEM.bytes THEN IGSL_snd_stop
+    END IF
+END SUB
 
 SUB MODEM_free
     SAFE_FREEIMAGE MODEM.src: MODEM.src = 0
@@ -166,7 +260,7 @@ END SUB
 ''
 ' Whether text art is too tall for a terminal's screen.
 FUNCTION MODEM_tall%
-    MODEM_tall% = (MODEM.kind <> MODEM_K_RIP _ANDALSO MODEM.kind <> MODEM_K_TELETEXT _ANDALSO MODEM.kind <> MODEM_K_SIXEL _ANDALSO MODEM.rows > MODEM_ROWS)
+    MODEM_tall% = (MODEM.kind <> MODEM_K_RIP _ANDALSO MODEM.kind <> MODEM_K_TELETEXT _ANDALSO MODEM.kind <> MODEM_K_SIXEL _ANDALSO MODEM.kind <> MODEM_K_IGS _ANDALSO MODEM.rows > MODEM_ROWS)
 END FUNCTION
 
 FUNCTION MODEM_pic_h& ' how much of MODEM.pic is the screen
@@ -178,10 +272,11 @@ END FUNCTION
 SUB MODEM_paint (byte AS LONG)
     DIM m AS _MEM, od AS LONG, k AS LONG, r AS INTEGER, c AS INTEGER, top AS INTEGER, w AS LONG
     IF MODEM.kind = MODEM_K_RIP THEN
-        k = mdm_draw&(mdm_through&(byte), VRP_W, VRP_H)
+        k = mdm_draw&(MODEM_through&(byte), VRP_W, VRP_H)
         m = _MEMIMAGE(MODEM.pic): mdm_image m.OFFSET: _MEMFREE m
         EXIT SUB
     END IF
+    IF MODEM.kind = MODEM_K_IGS THEN MODEM_igs_paint byte: EXIT SUB
     IF MODEM.kind = MODEM_K_SIXEL THEN
         m = _MEMIMAGE(MODEM.pic): mdm_sixel byte, m.OFFSET, MODEM.cw, MODEM.ch: _MEMFREE m
         EXIT SUB
@@ -229,9 +324,14 @@ END FUNCTION
 ''
 ' Characters a second (0 = all at once).
 FUNCTION MODEM_cps#
+    IF MODEM.kind = MODEM_K_IGS THEN MODEM_cps# = MODEM_IGS_T: EXIT FUNCTION ' (its bar is time, not bytes: MODEM_igs_times)
+    MODEM_cps# = MODEM_line#
+END FUNCTION
+
+FUNCTION MODEM_line# ' ... of the modem itself
     DIM b AS DOUBLE
     b = CFG.MODEM_BAUD&: IF b <= 0 THEN EXIT FUNCTION
-    MODEM_cps# = b / 10 * _IIF(CFG.MODEM_COMPRESSION%, _MAX(1, _MIN(4, b / 3600)), 1)
+    MODEM_line# = b / 10 * _IIF(CFG.MODEM_COMPRESSION%, _MAX(1, _MIN(4, b / 3600)), 1)
 END FUNCTION
 
 FUNCTION MODEM_secs$ (n AS DOUBLE)
@@ -272,6 +372,7 @@ FUNCTION MODEM_btn_label$ (b AS INTEGER)
         CASE MODEM_B_LOOP: MODEM_btn_label$ = "LOOP"
         CASE MODEM_B_WHOLE: IF MODEM_tall% THEN MODEM_btn_label$ = "WHOLE"
         CASE MODEM_B_CODE: MODEM_btn_label$ = "CODE"
+        CASE MODEM_B_SOUND: IF MODEM.kind = MODEM_K_IGS THEN IF igs_has& AND 1 THEN MODEM_btn_label$ = "SOUND"
         CASE MODEM_B_EDIT: IF MODEM.slot THEN MODEM_btn_label$ = "STOP HERE AND EDIT"
         CASE MODEM_B_EXPORT: MODEM_btn_label$ = "EXPORT"
         CASE MODEM_B_FRAMES: IF ANIM_has_frames% THEN MODEM_btn_label$ = "FRAMES"
@@ -285,6 +386,7 @@ FUNCTION MODEM_btn_on% (b AS INTEGER)
         CASE MODEM_B_LOOP: MODEM_btn_on% = CFG.MODEM_LOOP%
         CASE MODEM_B_WHOLE: MODEM_btn_on% = MODEM.whole
         CASE MODEM_B_CODE: MODEM_btn_on% = CFG.MODEM_CODE%
+        CASE MODEM_B_SOUND: MODEM_btn_on% = CFG.IGS_SOUND%
         CASE MODEM_B_SPEED, MODEM_B_EXPORT: MODEM_btn_on% = (MODEM.pop = b)
     END SELECT
 END FUNCTION
@@ -300,7 +402,7 @@ FUNCTION MODEM_layout% (w AS INTEGER, y AS INTEGER)
             bw = bw + _IIF(b = MODEM_B_SPEED _ORELSE b = MODEM_B_EXPORT, 18, 12)
             IF x + bw > w - 8 _ANDALSO x > 8 THEN x = 8: atY = atY + 19
             MODEM_BT(b).x = x: MODEM_BT(b).y = atY: MODEM_BT(b).w = bw
-            x = x + bw + _IIF(b = MODEM_B_END _ORELSE b = MODEM_B_CODE, 12, 4)
+            x = x + bw + _IIF(b = MODEM_B_END _ORELSE b = MODEM_B_SOUND _ORELSE (b = MODEM_B_CODE _ANDALSO LEN(MODEM_btn_label$(MODEM_B_SOUND)) = 0), 12, 4)
         END IF
     NEXT b
     MODEM_layout% = atY + 16
@@ -337,8 +439,13 @@ END SUB
 FUNCTION MODEM_step$ (i AS LONG, which AS INTEGER, n AS INTEGER)
     DIM t AS STRING, k AS LONG
     IF i < 1 _ORELSE i > MODEM.steps _ORELSE n < 1 THEN EXIT FUNCTION
-    k = mdm_len&(i, which): IF k < 1 THEN EXIT FUNCTION
-    t = SPACE$(k): mdm_text i, which, t
+    IF MODEM.kind = MODEM_K_IGS THEN
+        IF which THEN t = IGSL_words$(IGSL_IX(i)) ELSE t = IGSL_code$(IGSL_IX(i))
+        k = LEN(t)
+    ELSE
+        k = mdm_len&(i, which): IF k < 1 THEN EXIT FUNCTION
+        t = SPACE$(k): mdm_text i, which, t
+    END IF
     IF k > n THEN t = LEFT$(t, _MAX(0, n - 3)) + "..."
     MODEM_step$ = t
 END FUNCTION
@@ -347,7 +454,7 @@ SUB MODEM_dump_write (status AS STRING, zoom AS SINGLE, x AS LONG, y AS LONG, w 
     DIM d AS STRING, b AS INTEGER, i AS INTEGER, lf AS STRING
     IF LEN(DOCK_DUMP_PATH) = 0 THEN EXIT SUB
     lf = CHR$(10)
-    d = "MODEM" + DOCK_n$(MODEM.playing) + DOCK_n$(INT(MODEM.at)) + DOCK_n$(MODEM.bytes) + DOCK_n$(mdm_through&(INT(MODEM.at))) + DOCK_n$(MODEM.steps) + DOCK_n$(CFG.MODEM_BAUD&) _
+    d = "MODEM" + DOCK_n$(MODEM.playing) + DOCK_n$(INT(MODEM.at)) + DOCK_n$(MODEM.bytes) + DOCK_n$(MODEM_through&(INT(MODEM.at))) + DOCK_n$(MODEM.steps) + DOCK_n$(CFG.MODEM_BAUD&) _
       + DOCK_n$(CFG.MODEM_COMPRESSION%) + DOCK_n$(CFG.MODEM_LOOP%) + DOCK_n$(CFG.MODEM_CODE%) + DOCK_n$(codeShown) + DOCK_n$(MODEM.whole) + DOCK_n$(INT(zoom * 100 + .5)) _
       + DOCK_n$(x) + DOCK_n$(y) + DOCK_n$(w) + DOCK_n$(h) + DOCK_n$(MODEM.kind) + lf
     d = d + "MODEMB SEEK" + DOCK_n$(8) + DOCK_n$(hudY + 5) + DOCK_n$(_WIDTH(0) \ _MAX(1, SCRN.displayScale%) - 16) + DOCK_n$(8) + DOCK_n$(0) + lf
@@ -379,18 +486,21 @@ END SUB
 ' A press of button b. TRUE: the view closes.
 FUNCTION MODEM_press% (b AS INTEGER)
     DIM n AS LONG, was AS INTEGER
-    was = MODEM.pop: MODEM.pop = 0: n = mdm_through&(INT(MODEM.at))
+    was = MODEM.pop: MODEM.pop = 0: n = MODEM_through&(INT(MODEM.at))
     SELECT CASE b
         CASE MODEM_B_HOME: MODEM_seek 0
-        CASE MODEM_B_BACK: IF mdm_end&(n) = INT(MODEM.at) THEN MODEM_seek mdm_end&(n - 1) ELSE MODEM_seek mdm_end&(n)
+        CASE MODEM_B_BACK
+            DO WHILE n > 0 _ANDALSO MODEM_end&(n) >= INT(MODEM.at): n = n - 1: LOOP ' (IGS: several can end at once)
+            MODEM_seek MODEM_end&(n)
         CASE MODEM_B_PLAY: MODEM_play
-        CASE MODEM_B_NEXT: MODEM_seek mdm_end&(n + 1)
+        CASE MODEM_B_NEXT: MODEM_seek MODEM_end&(n + 1)
         CASE MODEM_B_END: MODEM_seek MODEM.bytes
         CASE MODEM_B_SPEED, MODEM_B_EXPORT: IF was <> b THEN MODEM.pop = b
         CASE MODEM_B_COMP: CFG.MODEM_COMPRESSION% = NOT CFG.MODEM_COMPRESSION%
         CASE MODEM_B_LOOP: CFG.MODEM_LOOP% = NOT CFG.MODEM_LOOP%
         CASE MODEM_B_WHOLE: IF MODEM_tall% THEN MODEM.whole = NOT MODEM.whole
         CASE MODEM_B_CODE: CFG.MODEM_CODE% = NOT CFG.MODEM_CODE%
+        CASE MODEM_B_SOUND: CFG.IGS_SOUND% = NOT CFG.IGS_SOUND%: MODEM.igSnd = 0: IF CFG.IGS_SOUND% = 0 THEN IGSL_snd_stop
         CASE MODEM_B_FRAMES: IF ANIM_has_frames% THEN MODEM.other = -1: MODEM_press% = -1
         CASE MODEM_B_CLOSE: MODEM_press% = -1
     END SELECT
@@ -508,6 +618,7 @@ SUB MODEM_show
                 CASE 76: b = MODEM_B_LOOP
                 CASE 87: b = MODEM_B_WHOLE
                 CASE 67: b = MODEM_B_CODE
+                CASE 83: IF LEN(MODEM_btn_label$(MODEM_B_SOUND)) THEN b = MODEM_B_SOUND
                 CASE 69: b = MODEM_B_EDIT
                 CASE 88: b = MODEM_B_EXPORT
                 CASE 77: b = MODEM_B_FRAMES
@@ -526,6 +637,7 @@ SUB MODEM_show
         ' -- time --
         nowT = TIMER(.001): dt = nowT - lastT: lastT = nowT
         IF dt < 0 _ORELSE dt > 1 THEN dt = 0
+        IF MODEM.kind = MODEM_K_IGS THEN MODEM_igs_speed
         IF MODEM.playing THEN
             IF MODEM.at >= MODEM.bytes THEN ' (LOOP: a moment on the finished picture)
                 held = held + dt
@@ -535,6 +647,7 @@ SUB MODEM_show
                 IF MODEM_cps# > 0 THEN MODEM.at = _MIN(MODEM.bytes, MODEM.at + dt * MODEM_cps#) ELSE MODEM.at = MODEM.bytes
             END IF
         END IF
+        IF MODEM.kind = MODEM_K_IGS THEN MODEM_igs_sound
         IF LEN(MODEM_NOTE) _ANDALSO (ABS(nowT - noteT) > 6 _ORELSE MODEM.playing) THEN MODEM_NOTE = "": changed = TRUE
         IF INT(MODEM.at) <> was THEN was = INT(MODEM.at): changed = TRUE
 
@@ -552,12 +665,12 @@ SUB MODEM_show
             LINE (8, 5)-(logW - 9, 12), THEME.ANIM_SEEK_border~&, B
             LINE (_MAX(8, 8 + k - 1), 3)-(_MAX(9, 8 + k), 14), THEME.ANIM_SEEK_thumb~&, BF
             MODEM_btns_draw hov, logW, hudH
-            n = mdm_through&(was)
-            IF was > mdm_end&(n) THEN n = n + 1 ' (the one coming in)
-            s = _IIF(MODEM.playing, "PLAYING", _IIF(was >= MODEM.bytes, "DONE   ", "PAUSED ")) + "  BYTE " + _TOSTR$(was) + " OF " + _TOSTR$(MODEM.bytes)
+            n = MODEM_through&(was)
+            IF was > MODEM_end&(n) THEN n = n + 1 ' (the one coming in)
+            s = _IIF(MODEM.playing, "PLAYING", _IIF(was >= MODEM.bytes, "DONE   ", "PAUSED ")) + _IIF(MODEM.kind = MODEM_K_IGS, "", "  BYTE " + _TOSTR$(was) + " OF " + _TOSTR$(MODEM.bytes))
             IF MODEM_cps# > 0 THEN s = s + "  " + MODEM_secs$(MODEM.at) + " OF " + MODEM_secs$(MODEM.bytes) + " S"
             s = s + "  COMMAND " + _TOSTR$(n) + " OF " + _TOSTR$(MODEM.steps) + "  "
-            IF MODEM_cps# > 0 THEN s = s + _TOSTR$(INT(MODEM_cps# + .5)) + " CHARACTERS A SECOND" ELSE s = s + "ALL AT ONCE"
+            IF MODEM_line# > 0 THEN s = s + _TOSTR$(INT(MODEM_line# + .5)) + " CHARACTERS A SECOND" ELSE s = s + "ALL AT ONCE"
             IF LEN(MODEM_NOTE) THEN s = MODEM_NOTE
             FPANEL_text 8, btnEnd + 5, s, THEME.PANEL_label_fg~&
             _FONT uiFont
@@ -589,12 +702,17 @@ SUB MODEM_show
 
     ' -- close --
     MODEM.isOpen = FALSE
+    IF MODEM.kind = MODEM_K_IGS THEN IGSL_snd_stop
     _DEST 0
     IF bgSnap < -1 THEN _PUTIMAGE (0, 0)-(_WIDTH(0) - 1, _HEIGHT(0) - 1), bgSnap
     SAFE_FREEIMAGE bgSnap: SAFE_FREEIMAGE hud: SAFE_FREEIMAGE strip
     _DEST oldDest: _SOURCE oldSrc
     POINTER_show_after_dialog
     MOUSE_cleanup_after_dialog FALSE
+    IF doEdit THEN ' (E is the Eraser's key too: the press is this window's until it is up)
+        noteT = TIMER(.001)
+        DO WHILE (_KEYDOWN(101) _ORELSE _KEYDOWN(69)) _ANDALSO ABS(TIMER(.001) - noteT) < 2: _LIMIT 60: LOOP
+    END IF
     DO WHILE _KEYHIT: LOOP
     DO WHILE LEN(INKEY$): LOOP
     NUMPAD_resync
@@ -607,7 +725,7 @@ SUB MODEM_show
 END SUB
 
 FUNCTION MODEM_switches%
-    MODEM_switches% = (CFG.MODEM_COMPRESSION% AND 1) OR (CFG.MODEM_LOOP% AND 2) OR (CFG.MODEM_CODE% AND 4)
+    MODEM_switches% = (CFG.MODEM_COMPRESSION% AND 1) OR (CFG.MODEM_LOOP% AND 2) OR (CFG.MODEM_CODE% AND 4) OR (CFG.IGS_SOUND% AND 8)
 END FUNCTION
 
 FUNCTION MODEM_btn_at% (x AS INTEGER, y AS INTEGER) ' (in the bar)
@@ -660,8 +778,13 @@ END SUB
 ' text cursor on its last character. Nothing is cut off.
 SUB MODEM_edit_here
     DIM n AS LONG, k AS LONG, c AS INTEGER, r AS INTEGER, i AS LONG
-    n = mdm_through&(INT(MODEM.at)): IF mdm_end&(n) < INT(MODEM.at) THEN n = n + 1
+    n = MODEM_through&(INT(MODEM.at)): IF MODEM_end&(n) < INT(MODEM.at) THEN n = n + 1
     IF CURRENT_LAYER% <> MODEM.slot THEN LAYERS_select MODEM.slot
+    IF MODEM.kind = MODEM_K_IGS THEN
+        IGSL_goto MODEM.slot, _MIN(n, MODEM.steps)
+        STATUS_flash "STOPPED AT COMMAND" + STR$(n) + " OF" + STR$(MODEM.steps) + ": THE IGS PANEL IS THERE"
+        EXIT SUB
+    END IF
     IF MODEM.kind = MODEM_K_RIP THEN
         CMD_execute_action RIPL_ACT_SELECT
         IF RIPS_read% = 0 THEN EXIT SUB
@@ -694,6 +817,7 @@ SUB MODEM_export (which AS INTEGER)
     DIM f AS STRING, n AS LONG, i AS LONG, cs AS LONG, wait1 AS LONG, prev AS LONG, od AS LONG, w AS LONG, h AS LONG, k AS LONG, ff AS INTEGER, t AS STRING, bits AS INTEGER
     DIM a AS _MEM, b AS _MEM, pal AS STRING, px AS STRING, x AS INTEGER, y AS INTEGER, pw AS INTEGER, ph AS INTEGER, shownT AS DOUBLE, img AS LONG, nFiles AS LONG, at AS DOUBLE, stopped AS INTEGER
     IF which = 1 THEN f = CYCX_save_dialog$("Export the Loading as an Animated GIF", "GIF (*.gif)|*.gif", ".gif") ELSE f = CYCX_save_dialog$("Export the Loading as PNG Frames (name_0001.png ...)", "PNG (*.png)|*.png", ".png")
+    IF MODEM.kind = MODEM_K_IGS THEN IGSL_snd_stop
     POINTER_hide_for_dialog
     IF LEN(f) = 0 THEN EXIT SUB
     w = _WIDTH(MODEM.pic): h = MODEM_pic_h&: at = MODEM.at

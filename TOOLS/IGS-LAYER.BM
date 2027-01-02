@@ -1,0 +1,520 @@
+''
+' DRAW - TOOLS/IGS-LAYER.BM
+' =============================================================================
+' IGS layers. See IGS-LAYER.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+FUNCTION IGSL_is% (slot AS INTEGER)
+    DIM k AS INTEGER
+    IF slot < 1 _ORELSE slot > MAX_LAYERS THEN EXIT FUNCTION
+    IF CLAY_is_code%(slot) = 0 THEN EXIT FUNCTION
+    k = CLAY_of%(slot): IF k THEN IGSL_is% = (CLAY(k).kind = CLAY_KIND_IGS)
+END FUNCTION
+
+''
+' The ST's resolution a document w x h is, -1 = none of them.
+FUNCTION IGSL_res_of% (w AS LONG, h AS LONG)
+    IGSL_res_of% = -1
+    IF w = 320 _ANDALSO h = 200 THEN IGSL_res_of% = 0
+    IF w = 640 _ANDALSO h = 200 THEN IGSL_res_of% = 1
+    IF w = 640 _ANDALSO h = 400 THEN IGSL_res_of% = 2
+END FUNCTION
+
+FUNCTION IGSL_fits%
+    IGSL_fits% = (IGSL_res_of%(SCRN.canvasW&, SCRN.canvasH&) >= 0)
+END FUNCTION
+
+' The shape of the ST's pixels in resolution res, for this document.
+SUB IGSL_shape (res AS INTEGER)
+    PXS_set _IIF(res = 2, 1, 5), _IIF(res = 0, 6, _IIF(res = 1, 12, 1))
+END SUB
+
+' =============================================================================
+' THE FILE
+' =============================================================================
+
+FUNCTION IGSL_src$ (slot AS INTEGER) ' its file's bytes
+    IF IGSL_is%(slot) THEN IGSL_src$ = MID$(CLAY_VALS(CLAY_of%(slot)), 6)
+END FUNCTION
+
+FUNCTION IGSL_res% (slot AS INTEGER)
+    IF IGSL_is%(slot) THEN IGSL_res% = VAL(MID$(CLAY_VALS(CLAY_of%(slot)), 5, 1))
+END FUNCTION
+
+''
+' The letters of the screen: QB64-PE's own 8 x 8 and 8 x 16 ones, a bit a pixel.
+SUB IGSL_font
+    DIM im AS LONG, od AS LONG, os AS LONG, c AS LONG, x AS LONG, y AS LONG, b AS INTEGER, g8 AS STRING, g16 AS STRING, h AS INTEGER
+    IF IGSL.font THEN EXIT SUB
+    IGSL.font = -1: g8 = STRING$(2048, 0): g16 = STRING$(4096, 0)
+    od = _DEST: os = _SOURCE
+    FOR h = 8 TO 16 STEP 8
+        im = _NEWIMAGE(8, h, 32)
+        _DEST im: _SOURCE im: _FONT h: COLOR _RGB32(255, 255, 255), _RGB32(0, 0, 0): _CONTROLCHR OFF
+        FOR c = 1 TO 255
+            _PRINTSTRING (0, 0), CHR$(c)
+            FOR y = 0 TO h - 1
+                b = 0
+                FOR x = 0 TO 7: b = b * 2 - (POINT(x, y) = _RGB32(255, 255, 255)): NEXT x
+                IF h = 8 THEN ASC(g8, c * 8 + y + 1) = b ELSE ASC(g16, c * 16 + y + 1) = b
+            NEXT y
+        NEXT c
+        _CONTROLCHR ON: _DEST od: _SOURCE os: _FREEIMAGE im
+    NEXT h
+    igs_font g8, g16
+END SUB
+
+''
+' File text t (not a layer's) in the model. How many items it has.
+FUNCTION IGSL_load& (t AS STRING, res AS INTEGER)
+    IGSL_font: IGSL_IN = "": IGSL.ran = 0
+    IGSL_load& = igs_load&(t, LEN(t), res)
+END FUNCTION
+
+''
+' slot's file in the model, its commands counted. FALSE = it is no IGS layer.
+FUNCTION IGSL_use% (slot AS INTEGER)
+    DIM s AS STRING, n AS LONG, i AS LONG, t AS STRING
+    IF IGSL_is%(slot) = 0 THEN EXIT FUNCTION
+    IGSL_use% = -1: s = CLAY_VALS(CLAY_of%(slot))
+    IF s = IGSL_IN THEN EXIT FUNCTION
+    t = MID$(s, 6): n = IGSL_load&(t, VAL(MID$(s, 5, 1))): IGSL_IN = s: IGSL.lastsB = -1
+    IF UBOUND(IGSL_IX) < n THEN REDIM IGSL_IX(1 TO n + 64) AS LONG
+    IGSL.n = 0
+    FOR i = 0 TO n - 1
+        IF igs_item&(i, 2) _ORELSE IGSL_words$(i) <> "LINE END" THEN IGSL.n = IGSL.n + 1: IGSL_IX(IGSL.n) = i
+    NEXT i
+END FUNCTION
+
+FUNCTION IGSL_words$ (i AS LONG) ' what the model's item i does
+    DIM s AS STRING
+    s = SPACE$(igs_words&(i)): IF LEN(s) THEN igs_text s
+    IGSL_words$ = s
+END FUNCTION
+
+' The model's item i as it is in the file, on one line.
+FUNCTION IGSL_code$ (i AS LONG)
+    DIM s AS STRING, k AS LONG
+    s = MID$(IGSL_IN, 6 + igs_item&(i, 0), _MIN(400, igs_item&(i, 1)))
+    FOR k = 1 TO LEN(s): IF ASC(s, k) < 32 THEN ASC(s, k) = 32
+    NEXT k
+    IGSL_code$ = _TRIM$(s)
+END FUNCTION
+
+''
+' How long the model's file plays at the modem's speed, in seconds. (It runs it.)
+FUNCTION IGSL_lasts#
+    DIM r AS LONG
+    IF IGSL.lastsB <> IGSL_baud& THEN
+        IGSL.ran = 0: IGSL.lastsB = IGSL_baud&
+        igs_play_begin VAL(MID$(IGSL_IN, 5, 1)), IGSL.lastsB
+        r = igs_play_to&(1E+9): IGSL.lasts = igs_clock#
+    END IF
+    IGSL_lasts# = IGSL.lasts
+END FUNCTION
+
+' =============================================================================
+' THE PICTURE
+' =============================================================================
+
+''
+' The model's screen as an image (the caller frees it), 0 = no.
+FUNCTION IGSL_picture&
+    DIM img AS LONG, m AS _MEM
+    img = _NEWIMAGE(igs_w&, igs_h&, 32): IF img >= -1 THEN EXIT FUNCTION
+    m = _MEMIMAGE(img): igs_image m.OFFSET: _MEMFREE m
+    IGSL_picture& = img
+END FUNCTION
+
+''
+' The model's screen on slot. It is the same document: nothing to save.
+SUB IGSL_put (slot AS INTEGER)
+    DIM img AS LONG, dirty AS INTEGER
+    img = IGSL_picture&: IF img >= -1 THEN EXIT SUB
+    dirty = CANVAS_DIRTY%
+    CLAY_put_image slot, CLAY_of%(slot), img, 0
+    CANVAS_DIRTY% = dirty
+    _FREEIMAGE img
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+SUB IGSL_render (slot AS INTEGER)
+    DIM k AS INTEGER
+    k = CLAY_of%(slot): IF k = 0 THEN EXIT SUB
+    CLAY(k).queued = 0: CLAY(k).force = 0
+    IF IGSL_use%(slot) = 0 THEN EXIT SUB
+    IF IGSL.id = LAYERS(slot).historyId& THEN IGSL.id = 0: IGSL.at = IGSL_DONE: IGSL.playing = 0
+    IGSL.ran = 0: igs_play_begin IGSL_res%(slot), 0: igs_still
+    IGSL_put slot
+    CLAY(k).state = CLAY_ST_OK: CLAY(k).ctime = CLAY_unix_now~&: CLAY_ERR(k) = ""
+    CLAY_RENDERS = CLAY_RENDERS + 1: CLAY_RENDER_NAME = RTRIM$(LAYERS(slot).label$)
+    LAYER_THUMB_GEN = LAYER_THUMB_GEN + 1
+    GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+''
+' Draws slot again (CLAY_tick: the document changed its size). Half played it stays at the command it is at:
+' that check is up to a second late, MODEM PREVIEW's STOP HERE AND EDIT can be in between.
+SUB IGSL_again (slot AS INTEGER)
+    DIM k AS INTEGER, p AS INTEGER
+    IF IGSL.id <> LAYERS(slot).historyId& _ORELSE IGSL.at = IGSL_DONE THEN IGSL_render slot: EXIT SUB
+    k = CLAY_of%(slot): IF k THEN CLAY(k).queued = 0: CLAY(k).force = 0
+    p = IGSL.playing: IGSL_goto slot, IGSL.at
+    IF p THEN IGSL_play slot
+END SUB
+
+''
+' A new IGS layer above the current one with the file src, one undo step. Its slot, 0 = no (IGSL_ERR).
+FUNCTION IGSL_add_layer% (src AS STRING, nm AS STRING)
+    DIM li AS INTEGER, k AS INTEGER, before AS STRING
+    IGSL_ERR = ""
+    IF IGSL_fits% = 0 THEN IGSL_ERR = "an Atari ST screen is 320 x 200, 640 x 200 or 640 x 400: this document is" + STR$(SCRN.canvasW&) + " x" + STR$(SCRN.canvasH&): EXIT FUNCTION
+    HISTORY_begin_group
+    li = LAYERS_new%
+    IF li < 1 THEN HISTORY_end_group: IGSL_ERR = "no room for another layer": EXIT FUNCTION
+    HISTORY_record_layer_rename LAYERS(li).historyId&, RTRIM$(LAYERS(li).label), _IIF(LEN(nm), LEFT$(nm, 40), "IGS"), "Layer Rename"
+    LAYERS(li).label = _IIF(LEN(nm), LEFT$(nm, 40), "IGS")
+    before = CLAY_state$(li)
+    k = CLAY_make%(li, "", "")
+    IF k = 0 THEN HISTORY_end_group: IGSL_ERR = "too many code layers (" + _TOSTR$(CLAY_MAX) + ")": EXIT FUNCTION
+    CLAY(k).kind = CLAY_KIND_IGS
+    CLAY_VALS(k) = "IGS=" + _TOSTR$(IGSL_res_of%(SCRN.canvasW&, SCRN.canvasH&)) + src
+    CLAY_record li, before, "New IGS Layer"
+    HISTORY_end_group
+    IGSL_render li
+    CANVAS_DIRTY% = TRUE
+    IGSL_add_layer% = li
+END FUNCTION
+
+''
+' Whether t is IGS: a G# with one of its letters, and a number or the chain sign after it.
+FUNCTION IGSL_is_text% (t AS STRING)
+    DIM p AS LONG
+    p = INSTR(t, "G#")
+    DO WHILE p > 0 _ANDALSO p + 3 <= LEN(t)
+        IF INSTR("ABCDEFGHIJKLMNOPQRSTUVWXYZbcdfgiklmnpqrstvwz&<?", MID$(t, p + 2, 1)) > 0 _ANDALSO INSTR(">0123456789 ,", MID$(t, p + 3, 1)) > 0 THEN IGSL_is_text% = -1: EXIT FUNCTION
+        p = INSTR(p + 2, t, "G#")
+    LOOP
+END FUNCTION
+
+FUNCTION IGSL_is_file% (f AS STRING)
+    DIM t AS STRING
+    IF INSTR(IGSL_FILTER + "|", "|*" + LCASE$(MID$(f, _INSTRREV(f, "."))) + "|") = 0 _ORELSE _FILEEXISTS(f) = 0 THEN EXIT FUNCTION
+    t = _READFILE$(f): IGSL_is_file% = IGSL_is_text%(t)
+END FUNCTION
+
+FUNCTION IGSL_file_layer% (f AS STRING)
+    DIM t AS STRING
+    IGSL_ERR = ""
+    IF _FILEEXISTS(f) = 0 THEN IGSL_ERR = "no such file": EXIT FUNCTION
+    t = _READFILE$(f)
+    IF IGSL_is_text%(t) = 0 THEN IGSL_ERR = "there is no IGS in it": EXIT FUNCTION
+    IGSL_file_layer% = IGSL_add_layer%(t, RECENT_extract_filename$(f))
+END FUNCTION
+
+''
+' Opens f as a document the size it is made for, as far as it says. FALSE (IGSL_ERR): the document stays.
+FUNCTION IGSL_open% (f AS STRING)
+    DIM t AS STRING, r AS INTEGER, n AS LONG
+    IF IGSL_is_file%(f) = 0 THEN IGSL_ERR = "there is no IGS in it": EXIT FUNCTION
+    t = _READFILE$(f): n = IGSL_load&(t, -1): r = igs_res&
+    DRW_create_canvas_at_size igs_w&, igs_h&
+    IGSL_shape r
+    r = IGSL_file_layer%(f)
+    HISTORY_clear: CANVAS_DIRTY% = FALSE
+    IF r THEN IF IGSL_use%(r) THEN STATUS_flash "IGS: " + _TOSTR$(igs_commands&) + " COMMANDS. PLAY IS IN THE IGS PANEL"
+    IGSL_open% = (r <> 0)
+END FUNCTION
+
+FUNCTION IGSL_thumb& (f AS STRING) ' a file's finished picture, 0 = it is none
+    DIM t AS STRING, n AS LONG
+    IF IGSL_is_file%(f) = 0 THEN EXIT FUNCTION
+    t = _READFILE$(f): n = IGSL_load&(t, -1): igs_still
+    IGSL_thumb& = IGSL_picture&
+END FUNCTION
+
+''
+' The IGS layer an export writes: the current one, else the topmost that shows. 0 = none.
+FUNCTION IGSL_pick%
+    DIM i AS INTEGER, z AS INTEGER
+    IF IGSL_is%(CURRENT_LAYER%) THEN IGSL_pick% = CURRENT_LAYER%: EXIT FUNCTION
+    FOR i = 1 TO MAX_LAYERS
+        IF IGSL_is%(i) THEN IF VSV_shows%(i) THEN IF LAYERS(i).zIndex% > z THEN z = LAYERS(i).zIndex%: IGSL_pick% = i
+    NEXT i
+END FUNCTION
+
+FUNCTION IGSL_export% (f AS STRING)
+    DIM s AS INTEGER, t AS STRING
+    IGSL_ERR = "": s = IGSL_pick%
+    IF s = 0 THEN IGSL_ERR = "there is no visible IGS layer": EXIT FUNCTION
+    t = IGSL_src$(s)
+    IF UCASE$(RIGHT$(f, 4)) = ".WAV" THEN IGSL_export% = IGSL_export_wav%(s, f): EXIT FUNCTION
+    IF CLAY_write_file%(f, t) = 0 THEN IGSL_ERR = "cannot write " + f: EXIT FUNCTION
+    IF IGSL_use%(s) THEN VSV_INFO = _TOSTR$(igs_commands&) + " commands," + STR$(LEN(t)) + " bytes"
+    IGSL_export% = -1
+END FUNCTION
+
+''
+' The sound of slot's file, from the start to the end at the modem's speed, as a WAV: 44100 Hz, 16 bit.
+FUNCTION IGSL_export_wav% (slot AS INTEGER, f AS STRING)
+    DIM n AS LONG, d AS STRING, w AS STRING
+    CONST IGSL_WAV_RATE = 44100
+    IF IGSL_use%(slot) = 0 THEN EXIT FUNCTION
+    IGSL.ran = 0: n = igs_track&(IGSL_res%(slot), IGSL_baud&, IGSL_WAV_RATE)
+    IF n < 1 THEN IGSL_ERR = "it has no sound": EXIT FUNCTION
+    d = SPACE$(n * 2): igs_track_pcm d: igs_track_free
+    w = "RIFF" + MKL$(36 + LEN(d)) + "WAVEfmt " + MKL$(16) + MKI$(1) + MKI$(1) + MKL$(IGSL_WAV_RATE) + MKL$(IGSL_WAV_RATE * 2) + MKI$(2) + MKI$(16) + "data" + MKL$(LEN(d)) + d
+    IF CLAY_write_file%(f, w) = 0 THEN IGSL_ERR = "cannot write " + f: EXIT FUNCTION
+    VSV_INFO = IGSP_secs$(n / IGSL_WAV_RATE) + " of sound": IGSL_export_wav% = -1
+END FUNCTION
+
+''
+' slot's file is for resolution res: the document is that size then, one undo step.
+SUB IGSL_set_res (slot AS INTEGER, res AS INTEGER)
+    DIM k AS INTEGER, before AS STRING, w AS INTEGER, h AS INTEGER
+    IF IGSL_is%(slot) = 0 _ORELSE res < 0 _ORELSE res > 2 THEN EXIT SUB
+    w = _IIF(res, 640, 320): h = _IIF(res = 2, 400, 200)
+    IF res = IGSL_res%(slot) _ANDALSO w = SCRN.canvasW& _ANDALSO h = SCRN.canvasH& THEN EXIT SUB
+    IGSL_rest
+    k = CLAY_of%(slot): before = CLAY_state$(slot)
+    HISTORY_begin_group
+    IF w <> SCRN.canvasW& _ORELSE h <> SCRN.canvasH& THEN CANVAS_resize w, h
+    CLAY_VALS(k) = "IGS=" + _TOSTR$(res) + MID$(CLAY_VALS(k), 6)
+    CLAY_record slot, before, "IGS Resolution"
+    HISTORY_end_group
+    HISTORY_saved_this_frame% = TRUE: CANVAS_DIRTY% = TRUE
+    IGSL_shape res
+    IGSL_render slot
+END SUB
+
+' =============================================================================
+' PLAY
+' =============================================================================
+
+FUNCTION IGSL_baud& ' bits a second, as the modem preview has them (a modem that compresses is faster)
+    IGSL_baud& = INT(MODEM_line# * 10 + .5)
+END FUNCTION
+
+''
+' The sound of the model's file, at that speed, from t seconds on. The track is made when it is not there yet
+' (a few hundredths of a second for a long one); that runs the model: IGSL.ran is 0 then.
+SUB IGSL_snd_play (res AS INTEGER, baud AS LONG, t AS DOUBLE)
+    DIM n AS LONG, m AS _MEM
+    IGSL_snd_stop
+    IF CFG.IGS_SOUND% = 0 THEN EXIT SUB
+    IF (igs_has& AND 1) = 0 THEN EXIT SUB
+    IF IGSL.snd = 0 _ORELSE IGSL.sndB <> baud _ORELSE IGSL_SND_IN <> IGSL_IN THEN
+        IF IGSL.snd > 0 THEN ANIM_SND_close IGSL.snd: ANIM_SND_let_go
+        IGSL.snd = 0: IGSL.sndLen = 0: IGSL.sndB = baud: IGSL_SND_IN = IGSL_IN
+        IGSL.ran = 0: n = igs_track&(res, baud, _SNDRATE): IF n < 1 THEN EXIT SUB
+        IGSL.snd = _SNDNEW(n, 2, 32): IF IGSL.snd < 1 THEN IGSL.snd = 0: EXIT SUB
+        m = _MEMSOUND(IGSL.snd, 0)
+        IF _MEMEXISTS(m) = 0 _ORELSE m.SIZE < n * 8 THEN ANIM_SND_close IGSL.snd: ANIM_SND_let_go: IGSL.snd = 0: EXIT SUB
+        igs_track_get m.OFFSET, n: _MEMFREE m: igs_track_free
+        IGSL.sndLen = n / _SNDRATE
+    END IF
+    IF t >= IGSL.sndLen THEN EXIT SUB
+    _SNDVOL IGSL.snd, CFG.ANIM_SOUND_VOLUME% / 100
+    _SNDSETPOS IGSL.snd, t: _SNDPLAY IGSL.snd: IGSL.starts = IGSL.starts + 1
+END SUB
+
+SUB IGSL_snd_stop
+    IF IGSL.snd > 0 THEN IF _SNDPLAYING(IGSL.snd) THEN _SNDSTOP IGSL.snd
+END SUB
+
+FUNCTION IGSL_slot% ' the layer being played or stepped through
+    DIM s AS INTEGER
+    IF IGSL.id = 0 THEN EXIT FUNCTION
+    s = HISTORY_find_layer_slot_by_id%(IGSL.id): IF s THEN IF IGSL_is%(s) THEN IGSL_slot% = s
+END FUNCTION
+
+''
+' Every IGS layer shows its finished picture again (before a save, an export ...).
+SUB IGSL_rest
+    DIM s AS INTEGER
+    IF IGSL.id = 0 THEN EXIT SUB
+    IF IGSL.playing THEN IGSL_snd_stop
+    s = IGSL_slot%: IGSL.id = 0: IGSL.playing = 0: IGSL.at = IGSL_DONE
+    IF s THEN IGSL_render s
+END SUB
+
+''
+' Does command act work with the layers' pixels (it gets the finished picture), by its group in the palette?
+FUNCTION IGSL_needs_rest% (act AS INTEGER)
+    DIM i AS INTEGER
+    IF act >= IGSL_ACT_FIRST _ANDALSO act <= IGSL_ACT_LAST THEN EXIT FUNCTION
+    FOR i = 1 TO CMD_COUNT
+        IF CMD_LIST(i).action_id = act THEN
+            SELECT CASE CMD_LIST(i).category
+                CASE CMD_CAT_FILE, CMD_CAT_EDIT, CMD_CAT_LAYER, CMD_CAT_CANVAS, CMD_CAT_SELECT, CMD_CAT_IMAGE: IGSL_needs_rest% = -1
+            END SELECT
+            EXIT FUNCTION
+        END IF
+    NEXT i
+END FUNCTION
+
+''
+' slot is the one that is played. FALSE: it is no IGS layer, or has nothing in it.
+FUNCTION IGSL_take% (slot AS INTEGER)
+    IF IGSL.id THEN IF IGSL_slot% <> slot THEN IGSL_rest
+    IF IGSL_use%(slot) = 0 THEN EXIT FUNCTION
+    IF IGSL.n = 0 THEN EXIT FUNCTION
+    IF IGSL.id = 0 THEN IGSL.at = IGSL_DONE
+    IGSL.id = LAYERS(slot).historyId&: IGSL_take% = -1
+END FUNCTION
+
+''
+' slot as it is when n of its commands are done (n past the last: the finished picture).
+SUB IGSL_goto (slot AS INTEGER, n AS LONG)
+    DIM r AS LONG
+    IF IGSL_take%(slot) = 0 THEN EXIT SUB
+    IGSL_snd_stop: IGSL.playing = 0
+    IF n > IGSL.n _ORELSE n < 0 THEN IGSL_rest: GUI_NEEDS_REDRAW% = TRUE: EXIT SUB
+    igs_play_begin IGSL_res%(slot), IGSL_baud&
+    IF n > 0 THEN r = igs_play_items&(IGSL_IX(n) + 1)
+    IGSL.ran = -1: IGSL.clk = igs_clock#: IGSL.at = n
+    IGSL_put slot: GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+''
+' Plays slot, from where it is; the finished picture: from the start. Again: a pause.
+SUB IGSL_play (slot AS INTEGER)
+    IF IGSL.playing _ANDALSO IGSL_slot% = slot THEN IGSL_snd_stop: IGSL.playing = 0: GUI_NEEDS_REDRAW% = TRUE: EXIT SUB
+    IF IGSL_take%(slot) = 0 THEN EXIT SUB
+    IF IGSL.at = IGSL_DONE THEN IGSL_goto slot, 0
+    IGSL_snd_play IGSL_res%(slot), IGSL_baud&, IGSL.clk
+    IGSL.playing = -1: IGSL.was = TIMER(.001): GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+SUB IGSL_tick
+    DIM s AS INTEGER, r AS LONG, t AS DOUBLE
+    IF IGSL.id = 0 THEN EXIT SUB
+    s = IGSL_slot%: IF s = 0 THEN IGSL.id = 0: IGSL.playing = 0: IGSL.at = IGSL_DONE: EXIT SUB
+    IF IGSL.playing = 0 THEN EXIT SUB
+    t = TIMER(.001): IF t < IGSL.was THEN IGSL.was = IGSL.was - 86400
+    IGSL.clk = IGSL.clk + _MIN(.5, t - IGSL.was): IGSL.was = t ' (a window was open: it waited)
+    IF IGSL_use%(s) = 0 THEN EXIT SUB
+    IF IGSL.ran = 0 THEN igs_play_begin IGSL_res%(s), IGSL_baud&: IGSL.ran = -1 ' (the model was used for something else)
+    r = igs_play_to&(IGSL.clk)
+    IF r AND 2 THEN IGSL.playing = 0: IGSL_rest: EXIT SUB ' (its end: the finished picture; a sound rings out)
+    IF r THEN
+        DO WHILE IGSL.at < IGSL.n
+            IF IGSL_IX(IGSL.at + 1) >= igs_at& THEN EXIT DO
+            IGSL.at = IGSL.at + 1
+        LOOP
+        IGSL_put s
+    END IF
+    FRAME_IDLE% = FALSE
+END SUB
+
+''
+' The modem's speed changed: what plays goes on from the command it is at.
+SUB IGSL_speed (b AS LONG)
+    DIM s AS INTEGER, p AS INTEGER
+    IF b = CFG.MODEM_BAUD& THEN EXIT SUB
+    CFG.MODEM_BAUD& = b: CONFIG_save
+    s = IGSL_slot%: IF s = 0 THEN EXIT SUB
+    p = IGSL.playing: IGSL_goto s, IGSL.at: IF p THEN IGSL_play s
+END SUB
+
+' =============================================================================
+' MENU, COMMAND LINE, DUMP
+' =============================================================================
+
+SUB IGSL_action (act AS INTEGER)
+    DIM f AS STRING, dp AS STRING
+    SELECT CASE act
+        CASE IGSL_ACT_FILE
+            IF IGSL_fits% = 0 THEN STATUS_flash "IGS LAYERS NEED A 320 X 200, 640 X 200 OR 640 X 400 DOCUMENT: THIS ONE IS" + STR$(SCRN.canvasW&) + " X" + STR$(SCRN.canvasH&) + ". FILE > OPEN MAKES ONE FOR THE FILE": EXIT SUB
+            IF CFG.LAST_DIR_OPEN$ <> "" THEN dp = CFG.LAST_DIR_OPEN$ + "/" ELSE IF LAST_DIRECTORY$ <> "" THEN dp = LAST_DIRECTORY$ + "/"
+            POINTER_hide_for_dialog
+            f = DRAW_open_file$("New IGS Layer from File", dp, "IGS (Atari ST)" + IGSL_FILTER + "|All Files|*.*", 0)
+            POINTER_show_after_dialog
+            MOUSE_cleanup_after_dialog TRUE
+            IF f = "" THEN EXIT SUB
+            CFG.LAST_DIR_OPEN$ = CONFIG_extract_dir$(f): LAST_DIRECTORY$ = CFG.LAST_DIR_OPEN$: CONFIG_save
+            IF IGSL_file_layer%(f) = 0 THEN STATUS_flash "NEW IGS LAYER: " + UCASE$(IGSL_ERR): EXIT SUB
+            SOUND_play SND_NEW_LAYER
+        CASE IGSL_ACT_EXPORT
+            f = CYCX_save_dialog$("Export IGS", "IGS, Atari ST (*.ig)|*.ig|Its sound (*.wav)|*.wav", ".ig")
+            IF f = "" THEN EXIT SUB
+            IF IGSL_export%(f) THEN STATUS_flash "EXPORTED " + RECENT_extract_filename$(f) + ": " + UCASE$(VSV_INFO): SOUND_play SND_NEW_FILE ELSE STATUS_flash "NOT EXPORTED: " + UCASE$(IGSL_ERR)
+        CASE IGSL_ACT_PLAY TO IGSL_ACT_ALL
+            IF IGSL_is%(CURRENT_LAYER%) = 0 THEN STATUS_flash "THIS IS NOT AN IGS LAYER": EXIT SUB
+            SELECT CASE act
+                CASE IGSL_ACT_PLAY: IGSL_play CURRENT_LAYER%
+                CASE IGSL_ACT_ALL: IGSL_goto CURRENT_LAYER%, -1
+                CASE ELSE
+                    IF IGSL_take%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+                    IF IGSL.at = IGSL_DONE THEN IGSL.at = IGSL.n + 1 ' (the finished picture is one more than the last command)
+                    IGSL_goto CURRENT_LAYER%, _MAX(0, IGSL.at + _IIF(act = IGSL_ACT_STEP, 1, -1))
+            END SELECT
+    END SELECT
+    GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+FUNCTION IGSL_enabled% (act AS INTEGER)
+    IF act = IGSL_ACT_FILE THEN IGSL_enabled% = IGSL_fits% ELSE IF act = IGSL_ACT_EXPORT THEN IGSL_enabled% = (IGSL_pick% <> 0) ELSE IGSL_enabled% = IGSL_is%(CURRENT_LAYER%)
+END FUNCTION
+
+FUNCTION IGSL_menu_label$ (act AS INTEGER)
+    SELECT CASE act
+        CASE IGSL_ACT_FILE: IGSL_menu_label$ = "NEW IGS LAYER FROM FILE..." + _IIF(IGSL_fits%, "", " (NEEDS 320 X 200 OR 640 X 200)")
+        CASE IGSL_ACT_EXPORT: IGSL_menu_label$ = "EXPORT IGS..."
+        CASE IGSL_ACT_PLAY: IGSL_menu_label$ = "PLAY / PAUSE"
+        CASE IGSL_ACT_STEP: IGSL_menu_label$ = "STEP"
+        CASE IGSL_ACT_BACK: IGSL_menu_label$ = "STEP BACK"
+        CASE IGSL_ACT_ALL: IGSL_menu_label$ = "SHOW ALL"
+    END SELECT
+END FUNCTION
+
+SUB IGSL_parse_args
+    DIM i AS INTEGER
+    FOR i = 1 TO _COMMANDCOUNT - 1
+        IF LCASE$(_TRIM$(COMMAND$(i))) = "--igs" THEN IGSL_CLI = IGSL_CLI + COMMAND$(i + 1) + CHR$(0)
+    NEXT i
+END SUB
+
+''
+' --igs: the first one is the document when the command line has none.
+SUB IGSL_cli_apply
+    DIM p AS LONG, f AS STRING, d AS LONG, r AS INTEGER, t AS STRING, n AS LONG
+    DO WHILE LEN(IGSL_CLI)
+        p = INSTR(IGSL_CLI, CHR$(0)): f = LEFT$(IGSL_CLI, p - 1): IGSL_CLI = MID$(IGSL_CLI, p + 1)
+        IF CLI_HAS_DOC = 0 _ANDALSO CANVAS_DIRTY% = 0 _ANDALSO LEN(CURRENT_DRW_FILENAME$) = 0 _ANDALSO _FILEEXISTS(f) THEN
+            t = _READFILE$(f): n = IGSL_load&(t, -1): r = igs_res&: DRW_create_canvas_at_size igs_w&, igs_h&: IGSL_shape r
+        END IF
+        r = IGSL_file_layer%(f)
+        IF r THEN
+            d = _DEST: CLI_begin: CLI_line CLI_c$("32") + "IGS layer " + CLI_reset$ + f: _DEST d
+        ELSE
+            BATCH_say FALSE, f, IGSL_ERR: BATCH_FAILED% = TRUE
+        END IF
+    LOOP
+END SUB
+
+FUNCTION IGSL_status$
+    IF IGSL_is%(CURRENT_LAYER%) THEN IGSL_status$ = " IGS: " + RIPL_size$(LEN(CLAY_VALS(CLAY_of%(CURRENT_LAYER%))) - 5)
+END FUNCTION
+
+FUNCTION IGSL_dump$
+    DIM s AS INTEGER, mine AS INTEGER
+    s = CURRENT_LAYER%: IF IGSL_is%(s) = 0 THEN EXIT FUNCTION
+    IF IGSL_use%(s) = 0 THEN EXIT FUNCTION
+    mine = (IGSL.id = LAYERS(s).historyId&)
+    IGSL_dump$ = "IGSL" + STR$(s) + STR$(IGSL_res%(s)) + STR$(LEN(IGSL_src$(s))) + STR$(IGSL.n) + " " + _TOSTR$(_IIF(mine, IGSL.at, IGSL_DONE)) + STR$(ABS(mine _ANDALSO IGSL.playing <> 0)) + STR$(IGSL.starts) + " " + _TOSTR$(INT(IGSL.sndLen * 1000)) + CHR$(10)
+END FUNCTION
+
+''
+' Its mark on its row: a note and a line. 8 x 9.
+SUB IGSL_draw_badge (dest AS LONG, x AS INTEGER, y AS INTEGER)
+    DIM d AS LONG, c AS _UNSIGNED LONG
+    d = _DEST: _DEST dest
+    c = THEME.LAYER_PANEL_row_fg~&
+    LINE (x + 3, y)-(x + 3, y + 6), c: LINE (x + 3, y)-(x + 7, y), c: LINE (x + 7, y)-(x + 7, y + 5), c: LINE (x + 3, y + 1)-(x + 7, y + 1), c
+    LINE (x + 1, y + 6)-(x + 3, y + 8), c, BF: LINE (x + 5, y + 5)-(x + 7, y + 7), c, BF
+    _DEST d
+END SUB

@@ -131,6 +131,8 @@ What it sends:
   cursor moves, saved cursors, erased lines, cleared screens, 256 and 24-bit colors. That is how to watch
   an ansimation somebody else made. After an edit, what plays is your page as DRAW exports it.
 - **RIP layers**: every RIPscrip command as it is drawn. An opened `.rip` is a RIP layer.
+- **IGS layers** (Atari ST): every command, with its pauses and its sound. Those keep their own time: a faster modem only shortens
+  the waiting for the next command. `S` turns the sound off.
 - **Sixel pictures**: a `.six` / `.sixel` file you opened, one color of a six-row band after another.
 
 The menu row is grey for anything else, and `Num .` shows the picture full screen. Turn a picture into one of these first: right-click its layer > CONVERT TO,

@@ -114,6 +114,7 @@ Some SYSTEMS presets (the ZX Spectrum, for one) also bring the machine's **rules
 | GrafX2 GIF with cycle ranges | `Ctrl+O` (the ranges come along automatically) |
 | QuickBASIC BSAVE files (`.bsv`, `.put`, or any name), and `.bas` files with GET / PUT arrays in `DATA` | `Ctrl+O` (see *QuickBASIC formats* below) |
 | Vector art: `.svg`, and BBS RIPscrip `.rip` | `Ctrl+O` (an `.svg`'s shapes stay editable on a vector layer, a `.rip` is a RIP layer with its own commands; see [Ch. 25](25-vector-layers.md)). File → Export SVG / PDF / RIPscrip writes them (EPS: MORE EXPORTS) |
+| Atari ST BBS art: IGS `.ig`, `.igs` | `Ctrl+O` (an IGS layer with its own commands, which can be played; see [Ch. 25](25-vector-layers.md#igs-layers)). File → EXPORT with IGS, or the panel's EXPORT, writes it |
 | Files of old computers and consoles: screens, tapes, cartridges, programs (Apple, C=64, Spectrum, Atari, MSX, Amiga and more) | `Ctrl+O` (the picture keeps that machine's rules; the list is in [Ch. 27](27-export-machine-formats.md)) |
 | Import Image (oversized, interactive placement) | File → Import Image (on a TEXTMODE layer: a stamp of cells — see *TEXTMODE art* in chapter 7) |
 | Drag a file onto the window | See *Drag and drop* below |

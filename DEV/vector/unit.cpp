@@ -7,6 +7,7 @@
 #include "../../native/rip_words.h"
 #include "../../native/rip_edit.h"
 #include "../../native/igs_script.h"
+#include "../../native/igs_sound.h"
 #include "../../native/modem.h"
 #include "../../native/sixel.h"
 #include "../../native/uni_cell.h"
@@ -75,6 +76,20 @@ int main() {
     check("igs grab and put", igsp("G#Z>0,0,1,1:G>1,3,0,0,2,2:G>2,3,6,3:"), "FF........../FF........../............/......FF..../......FF..../............");
     check("igs flood stops at a line", igsp("G#L>4,0,4,5:L>0,5,4,5:C>2,2:F>1,1:"), "1111F......./1111F......./1111F......./1111F......./1111F......./FFFFF.......");
     check("igs the picture before the last wipe", igsp("G#Z>0,0,1,0:t>5:s>4:I>0:"), "FF........../............/............/............/............/............");
+    { const char *t = "G#C>1,4:L>0,0,9,9:n>4,0,12,60,30,1:t>2:P>3,4:"; igs_load(t, (int)strlen(t), 0); std::string o; for (int i = 0; i < 5; i++) { std::string w(igs_words(i), ' '); igs_text(&w[0]); o += w + ";"; }
+      check("igs in words", o, "COLOR 4 FOR LINES;LINE 0,0 TO 9,9;NOTE C4, VOICE 1, 30 / 200 S;WAIT 2 S;POINT 3,4;"); igs_play_begin(0, 0); igs_play_items(2); int a = igs_at(), b = igs::st().px[0]; double c = igs_clock(); igs_play_items(5);
+      check("igs step by step", std::to_string(a) + std::to_string(b) + std::to_string(c > 0) + std::to_string(igs_at()) + std::to_string(igs_clock() > 2), "24051"); check("igs has sound, time", std::to_string(igs_has()), "3"); }
+    { // IGS: the sound
+        auto run = [](const char *t) { igs_load(t, (int)strlen(t), 0); return igs_track(0, 0, 48000); };
+        auto crossings = [](size_t from, size_t to) { const std::vector<float> &k = igs::track(); int n = 0; for (size_t i = from + 1; i < to && i < k.size(); i++) n += k[i - 1] < 0 && k[i] >= 0; return n; };
+        int n = run("G#n>1,0,15,69,200,2:"); int hz = crossings(4800, 43200);
+        check("igs note: A is 440 Hz", hz > 345 && hz < 359 ? "yes" : std::to_string(hz), "yes");
+        check("igs note: cut after its second", n > 47000 && n <= 48100 ? "yes" : std::to_string(n), "yes");
+        check("igs no sound, no track", std::to_string(run("G#Z>0,0,1,0:t>2:")) + std::to_string(run("G#n>1,0,15,0,200,2:")), "00");
+        int all = 0; for (int i = 0; i < 20; i++) { std::string t = "G#b>" + std::to_string(i) + ":"; int len = run(t.c_str()); float top = 0; for (float x : igs::track()) top = std::max(top, fabsf(x)); all += len > 20000 && len < 48000 * 13 && top > .1f && top <= 1; }
+        check("igs all twenty effects sound and end", std::to_string(all), "20");
+        int a = run("G#b>12:t>5:"), b = run("G#b>12:q>6:b>21:t>5:"); check("igs b 21 stops all", a > 48000 && b < 12000 ? "yes" : std::to_string(a) + " " + std::to_string(b), "yes");
+    }
     check("igs resolution", std::to_string((igsi("G#L>0,0,600,100:"), igs_res())) + std::to_string((igsi("G#L>0,0,300,100:"), igs_res())) + std::to_string((igsi("G#R>1,2:"), igs_res())), "101");
     { const char *t = "G#Z>0,0,1,0:t>2:Z>3,0,4,0:"; igs_load(t, (int)strlen(t), 0); igs_play_begin(0, 0); int a = igs_play_to(1), b = igs::st().px[3]; int c = igs_play_to(1.5), d = igs_play_to(2.1);
       check("igs the clock", std::to_string(a) + std::to_string(b) + std::to_string(c) + std::to_string(d) + std::to_string(igs::st().px[3]), "100315"); igs_play_begin(0, 1200); igs_play_to(.05); a = igs::st().px[0]; igs_play_to(.11); check("igs comes in at the modem's speed", std::to_string(a) + std::to_string(igs::st().px[0]), "015"); }

@@ -40,7 +40,8 @@ CONST LMK_P_FX       = 14
 CONST LMK_P_SAME     = 15
 CONST LMK_P_REF      = 16
 CONST LMK_P_FX_OFF   = 17 ' (made from the fx one)
-CONST LMK_P_MAX      = 17
+CONST LMK_P_IGS      = 18
+CONST LMK_P_MAX      = 18
 
 TYPE LMK_MARK
     what AS INTEGER

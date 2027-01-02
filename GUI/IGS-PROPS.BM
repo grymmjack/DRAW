@@ -1,0 +1,84 @@
+''
+' DRAW - GUI/IGS-PROPS.BM
+' =============================================================================
+' The IGS panel. See IGS-PROPS.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+FUNCTION IGSP_on%
+    IGSP_on% = IGSL_is%(CURRENT_LAYER%)
+END FUNCTION
+
+FUNCTION IGSP_key$ ' (the slider goes as far as the layer has commands: a form of its own)
+    IF IGSL_use%(CURRENT_LAYER%) THEN IGSP_key$ = "IGSP" + STR$(IGSL.n) + STR$(gj_file_stamp&&(IGSP_FILE + CHR$(0)))
+END FUNCTION
+
+FUNCTION IGSP_form$
+    IGSP_form$ = AI_replace$(SETUX_read$(IGSP_FILE), "@LAST@", _TOSTR$(IGSL.n + 1))
+END FUNCTION
+
+' How many of its commands are done: one more than there are = the finished picture.
+FUNCTION IGSP_at&
+    IF IGSL.id = LAYERS(CURRENT_LAYER%).historyId& _ANDALSO IGSL.at <> IGSL_DONE THEN IGSP_at& = IGSL.at ELSE IGSP_at& = IGSL.n + 1
+END FUNCTION
+
+FUNCTION IGSP_secs$ (t AS DOUBLE)
+    DIM k AS LONG
+    k = INT(t * 10 + .5)
+    IF k >= 1200 THEN IGSP_secs$ = _TOSTR$(k \ 600) + ":" + RIGHT$("0" + _TOSTR$((k MOD 600) \ 10), 2) + " MIN" ELSE IGSP_secs$ = _TOSTR$(k \ 10) + "." + _TOSTR$(k MOD 10) + " S"
+END FUNCTION
+
+FUNCTION IGSP_vals$
+    DIM lf AS STRING, s AS STRING, i AS INTEGER, n AS LONG, at AS LONG, k AS LONG, a AS STRING, w AS STRING, playing AS INTEGER
+    lf = CHR$(10)
+    playing = (IGSL.playing <> 0 _ANDALSO IGSL.id = LAYERS(CURRENT_LAYER%).historyId&)
+    IF playing _ANDALSO LEN(IGSP_LAST) > 0 _ANDALSO ABS(TIMER(.001) - IGSP_T) < .1 THEN IGSP_vals$ = IGSP_LAST: EXIT FUNCTION
+    IF IGSL_use%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    at = IGSP_at&: n = LEN(IGSL_IN) - 5
+    s = "SIZE=" + _TOSTR$(igs_commands&) + " COMMANDS, " + RIPL_size$(n) + lf + "TIME=" + IGSP_secs$(IGSL_lasts#) + lf _
+        + "RES=" + VEC_word$(IGSL_SIZES, IGSL_res%(CURRENT_LAYER%)) + lf + "SPEED=" + _TOSTR$(CFG.MODEM_BAUD&) + lf + "PLAYING=" + _IIF(playing, "1", "0") + lf + "NOISY=" + _IIF(igs_has& AND 1, "1", "0") + lf + "SOUND=" + _IIF(CFG.IGS_SOUND%, "1", "0") + lf _
+        + "AT=" + _TOSTR$(at) + lf + "HEAD=" + _IIF(at > IGSL.n, "FINISHED PICTURE", _TOSTR$(at) + " OF " + _TOSTR$(IGSL.n)) + lf
+    FOR i = 1 TO IGSP_ROWS
+        k = at + i - (IGSP_ROWS + 1) \ 2: a = "": w = ""
+        IF k >= 1 _ANDALSO k <= IGSL.n THEN a = IGSL_code$(IGSL_IX(k)): w = IGSL_words$(IGSL_IX(k))
+        IF k = IGSL.n + 1 THEN w = "FINISHED PICTURE"
+        IF k = 0 THEN w = "EMPTY SCREEN"
+        s = s + "C" + _TOSTR$(i) + "=" + UX_value_esc$(LEFT$(a, 60)) + lf + "W" + _TOSTR$(i) + "=" + UX_value_esc$(LEFT$(w, 60)) + lf
+    NEXT i
+    IGSP_LAST = s: IGSP_T = TIMER(.001): IGSP_vals$ = s
+END FUNCTION
+
+''
+' The form's values v; was: what they were. Only what was changed in the form counts: the layer may have
+' gone on by itself (MODEM PREVIEW's STOP HERE AND EDIT) since the form had its values.
+SUB IGSP_take (v AS STRING, was AS STRING)
+    DIM f AS INTEGER, r AS INTEGER, n AS LONG
+    IGSP_LAST = ""
+    IF LEN(CLAY_val_of$(was, "AT", f)) = 0 THEN EXIT SUB ' (a form just made: what it says is its own start values)
+    r = VEC_word_of%(IGSL_SIZES, CLAY_val_of$(v, "RES", f))
+    IF r >= 0 _ANDALSO CLAY_val_of$(v, "RES", f) <> CLAY_val_of$(was, "RES", f) _ANDALSO r <> IGSL_res%(CURRENT_LAYER%) THEN IGSL_set_res CURRENT_LAYER%, r: EXIT SUB
+    n = VAL(CLAY_val_of$(v, "SPEED", f)): IF n <> VAL(CLAY_val_of$(was, "SPEED", f)) THEN IGSL_speed n: EXIT SUB
+    IF CLAY_val_of$(v, "SOUND", f) <> CLAY_val_of$(was, "SOUND", f) THEN
+        CFG.IGS_SOUND% = (CLAY_val_of$(v, "SOUND", f) = "1"): CONFIG_save
+        IF IGSL.playing THEN IF CFG.IGS_SOUND% THEN IGSL_snd_play IGSL_res%(CURRENT_LAYER%), IGSL_baud&, IGSL.clk ELSE IGSL_snd_stop
+        EXIT SUB
+    END IF
+    n = VAL(CLAY_val_of$(v, "AT", f)): IF n <> VAL(CLAY_val_of$(was, "AT", f)) THEN IF n <> IGSP_at& THEN IGSL_goto CURRENT_LAYER%, n
+END SUB
+
+SUB IGSP_button (b AS STRING)
+    DIM k AS LONG
+    IGSP_LAST = ""
+    SELECT CASE b
+        CASE "PLAY", "PAUSE": IGSL_action IGSL_ACT_PLAY
+        CASE "BACK": IGSL_action IGSL_ACT_BACK
+        CASE "STEP": IGSL_action IGSL_ACT_STEP
+        CASE "ALL": IGSL_action IGSL_ACT_ALL
+        CASE "EXPORT": IGSL_action IGSL_ACT_EXPORT
+        CASE "ROW1", "ROW2", "ROW3", "ROW4", "ROW5", "ROW6", "ROW7", "ROW8", "ROW9"
+            k = IGSP_at& + VAL(MID$(b, 4)) - (IGSP_ROWS + 1) \ 2
+            IF k >= 0 _ANDALSO k <= IGSL.n + 1 THEN IGSL_goto CURRENT_LAYER%, k
+    END SELECT
+END SUB

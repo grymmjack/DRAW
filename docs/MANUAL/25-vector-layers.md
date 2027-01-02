@@ -24,6 +24,7 @@ This chapter also covers three tools that work on ordinary picture layers too:
 - [Animation](#animation)
 - [Files: SVG, PDF, EPS, RIPscrip, QB64](#files-svg-pdf-eps-ripscrip-qb64)
 - [RIP layers](#rip-layers)
+- [IGS layers](#igs-layers)
 - [Teletext layers](#teletext-layers)
 - [3D layers](#3d-layers)
 - [Transparency](#transparency)
@@ -311,6 +312,29 @@ FLASH turns the colors while the mouse button is down, and CLEAR SCREEN wipes th
 - **COMPILED...** throws the recording away and writes new commands for the finished picture: filled shapes, lines, floods and text that draw it again, pixel for pixel. After a lot of drawing over it is often shorter. What a caller sees while it loads is in another order.
 - **Several layers**: with more than one layer showing, File > EXPORT RIPSCRIP compiles what you see, and buttons and regions stay clickable. This works for picture layers too, in a 640 x 350 document. DRAW replays the file and compares it before it is saved. Shaded and dithered pictures make long files.
 - From the command line: `--rip FILE` (or `--rip new`), with `--export OUT.rip` or `OUT.png`. `--export-set COMPILE=1` compiles.
+
+## IGS layers
+
+IGS, **Instant Graphics and Sound**, is what bulletin boards sent to callers with an Atari ST: lines, boxes, circles, fills and text, and also loops, pauses and color changes, so a screen can move. Larry G. Mears wrote it in 1988. An **IGS layer** keeps such a file as it is and shows the picture it ends with.
+
+**File > OPEN** takes a `.ig` / `.igs` and makes a document of the right size. **Layer > NEW LAYER OF KIND > NEW IGS LAYER FROM FILE...** adds one to a document of 320 x 200, 640 x 200 or 640 x 400.
+
+The **IGS** panel (where LAYER PROPERTIES is) plays it:
+
+- **PLAY** shows it as a caller saw it, with its pauses and its sound. At the end the finished picture stays.
+- **<** and **>** go one command back or on, the slider anywhere, **ALL** to the finished picture. The list shows what each command does; click one to see the picture after it.
+- **SPEED** is the modem's. It is the one MODEM PREVIEW uses too. Pauses keep their own time.
+- **SCREEN** is the Atari's: LOW has 320 x 200 dots and 16 colors, MEDIUM 640 x 200 and 4, HIGH 640 x 400 in black and white. A file seldom says which, so DRAW guesses from its coordinates. If it looks wrong, try another.
+- **SOUND** is there when the file has any: the twenty effects and the notes of the Atari's sound chip. It is as loud as an animation's soundtrack. MIDI in a file is not played.
+- **EXPORT...** writes the file again, byte for byte. A name that ends in `.wav` gets its sound.
+
+The INSPECTOR lists the commands too. Click the picture there and the one that drew that spot lights up.
+
+An IGS layer can't be drawn on. Right-click it > RASTERIZE makes paint of it. Letters and fill patterns are DRAW's own, so they differ a little from an Atari's.
+
+From the command line: `--igs FILE`, with `--export OUT.ig`, `OUT.png` or `OUT.wav`.
+
+Larry G. Mears' source of Instant Graphics! was used for this, and his program's sound effects, which are by Kevin Moody and Anthony Rau.
 
 ## Teletext layers
 

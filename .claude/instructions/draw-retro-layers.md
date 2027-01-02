@@ -17,6 +17,20 @@ Plan and reasons: `PLANS/RETRO-LAYERS.md`. RIP and teletext layers are code laye
 - Dumps `RIPL` / `RIPT` / `RIPH`, `RIPE` / `RIPEB`. QA `rip-layer.sh`, `rip-buttons.sh`, `rip-select.sh`,
   `rip-compile.sh`.
 
+## IGS layers (`CLAY_KIND_IGS`, `TOOLS/IGS-LAYER` `IGSL_`, 4050-4079)
+
+- Atari ST: 320 x 200, 640 x 200 or 640 x 400. Plan `PLANS/IGS-LAYERS.md`, the language `PLANS/IGS-REFERENCE.md`.
+- CLAY_VALS = "IGS=", the resolution's digit, the file's bytes as they are. `native/igs_script.h` (`igs_`) holds **one** script:
+  `IGSL_use%(slot)` loads it, anything that runs it again (`igs_who`, `IGSL_lasts#`) sets `IGSL.ran = 0`.
+- Playing is state of the screen only (`IGSL.id`, `.at`, `.playing`): **`IGSL_rest` puts the finished picture back before a
+  save, an export or a command on pixels** (`IGSL_needs_rest%` goes by the command's group; `DRW_save_binary`, `EXPD_open`,
+  `FILE_QB64_export`, `MODEM_load%` call it too). A new way out of DRAW needs it as well.
+- Panel `GUI/IGS-PROPS` (`IGSP_`), form `ASSETS/UI/igs.html`. Dump `IGSL slot res bytes commands at playing starts track-ms` (at -1 = finished).
+- Sound: `native/igs_sound.h` renders the whole track from `State::sounds` (`IGSL_snd_play` keeps it until file or speed change);
+  the effects' records are `native/igs_effects.h` (Mears' source: credit him). cfg `IGS_SOUND`, volume `ANIM_SOUND_VOLUME`.
+- MODEM PREVIEW: kind 8; its bytes are 1/1000 s there (`MODEM_IG`), always go through `MODEM_end&` / `MODEM_through&`.
+- Unit tests in `DEV/vector/unit.cpp`; `DEV/igs/compare.cpp` against other readers' pictures. QA `igs-layer.sh`.
+
 ## Teletext layers (`CLAY_KIND_TELETEXT`, 480 x 500, `TOOLS/TELETEXT-LAYER` `TTXL_`, 3800-3839)
 
 - `native/teletext.h` (`ttx_`): decoder, glyphs, the solver that places the serial codes, clashes, level 2.5 X/26

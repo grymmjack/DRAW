@@ -9,6 +9,7 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **BLINKING TEXT** on ANSI and UNICODE layers: a BLINK button beside ICE COLOR, on the canvas (VIEW > BLINKING), in `.ans`, `.utf8ans`, `.xb`, `.bin` and as a GIF that blinks. ICE COLOR turns blinking into bright backgrounds and back (manual Ch. 7).
 - Changed: a text art file without SAUCE, or one that says no iCE colors, opens blinking as DOS shows it. ICE COLOR makes it bright backgrounds.
 - Fixed: a blinking file opened and saved again had lost its blinking.
+- **IGS LAYERS**: opens `.ig` files, the Atari ST's BBS graphics (Instant Graphics and Sound), as a layer that keeps every byte. PLAY shows and sounds it as a caller had it, step by step or at a modem's speed, and so does MODEM PREVIEW; the INSPECTOR says what each command does. `--igs` on the command line. `--export OUT.wav` is its sound. No editing yet (manual Ch. 25).
 - **SIXEL that fits the caller's screen**: FIT TO in the EXPORT window makes the picture as large as an 80X24, 80X25, 80X50 or 132X24 terminal (or your own size) shows, with a row left free for the prompt; the preview is that screen. `--export-set FIT=80X24` on the command line (manual Ch. 10). Asked for by nolageek on r/bbs.
 
 ## 3.5.1
