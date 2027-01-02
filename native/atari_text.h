@@ -7,6 +7,7 @@
 // character is the byte itself (128 and up: inverse), FG 1 on BG 0.
 // Pure: DEV/vector/unit.cpp tests it.
 #include <algorithm>
+#include <cmath>
 #include <set>
 #include <stdint.h>
 #include <string.h>
@@ -367,6 +368,28 @@ inline uint32_t gtia(int i) {
         0x1B0701, 0x3C2900, 0x5F4C00, 0x816F00, 0xA4921A, 0xC7B43D, 0xEAD760, 0xFFFA84};
     return t[i & 127];
 }
+// A picture's commonest hue, 1-15, each pixel counted by how colorful it is; 0 = it has no color.
+inline int hue_of(const uint32_t *px, size_t n) {
+    auto turn = [](uint32_t c, double &a, double &b) { double r = c >> 16 & 255, g = c >> 8 & 255, l = c & 255; a = r - (g + l) / 2; b = (g - l) * 0.866; };
+    double ha[16], hb[16], sum[16] = {0}, all = 0, seen = 0;
+    for (int h = 1; h < 16; h++) { double a, b; turn(gtia(h * 8 + 3), a, b); double d = std::sqrt(a * a + b * b); ha[h] = a / d; hb[h] = b / d; }
+    for (size_t i = 0, step = n / 60000 + 1; i < n; i += step) {
+        if ((px[i] >> 24) < 128) continue;
+        double a, b; turn(px[i], a, b); double d = std::sqrt(a * a + b * b); seen++; if (d < 8) continue;
+        int k = 1; for (int h = 2; h < 16; h++) if (a * ha[h] + b * hb[h] > a * ha[k] + b * hb[k]) k = h;
+        sum[k] += d; all += d;
+    }
+    return seen == 0 || all / seen < 4 ? 0 : (int)(std::max_element(sum + 1, sum + 16) - sum);
+}
+// px in grays, black to white over what ref (the picture before any change to it) has.
+inline void gray(uint32_t *px, size_t n, const uint32_t *ref, size_t rn) {
+    size_t cnt[256] = {0}, all = 0; for (size_t i = 0; i < rn; i++) if ((ref[i] >> 24) >= 128) { cnt[std::min(255, lum(ref[i]))]++; all++; }
+    int lo = 0, hi = 255; size_t k = 0, cut = all / 200; // (half a percent at each end does not count)
+    while (lo < 255 && (k += cnt[lo]) <= cut) lo++;
+    k = 0; while (hi > 0 && (k += cnt[hi]) <= cut) hi--;
+    if (hi - lo < 16) lo = 0, hi = 255; // (one flat tone stays that tone)
+    for (size_t i = 0; i < n; i++) { uint32_t v = (uint32_t)std::min(255, std::max(0, (lum(px[i]) - lo) * 255 / (hi - lo))); px[i] = (px[i] & 0xFF000000u) | v << 16 | v << 8 | v; }
+}
 inline int gtia_near(uint32_t c) { int b = 0, d = 1 << 30; for (int i = 0; i < 128; i++) { int f = far_of(gtia(i), c); if (f < d) { d = f; b = i; } } return b; }
 
 // ------------------------------------------------------------------ the codes in words (the INSPECTOR)
@@ -420,6 +443,9 @@ inline int32_t atx_code(int32_t cp437) { int c = atx::at_from(cp437 & 255); retu
 inline int32_t atx_cp(int32_t code) { bool inv; int c = atx::at_to(code & 255, inv); return inv ? c | 256 : c; }
 inline uint32_t atx_rgb(int32_t i) { return 0xFF000000u | atx::gtia(i); }
 inline int32_t atx_near(uint32_t c) { return atx::gtia_near(c); }
+inline int32_t atx_lum(uint32_t c) { return atx::lum(c); }
+inline int32_t atx_hue_of(intptr_t img, int32_t w, int32_t h) { return img && w > 0 && h > 0 ? atx::hue_of((const uint32_t *)img, (size_t)w * h) : 0; }
+inline void atx_gray(intptr_t img, int32_t w, int32_t h, intptr_t ref, int32_t rw, int32_t rh) { if (img && ref && w > 0 && h > 0 && rw > 0 && rh > 0) atx::gray((uint32_t *)img, (size_t)w * h, (const uint32_t *)ref, (size_t)rw * rh); }
 inline void atx_turn(char *cells, int32_t n, int32_t from, int32_t to, const char *pal, const char *want, int32_t colors) { // pal: 256 x 4 bytes, want: colors x 4
     std::vector<uint32_t> p(256), w(std::max(1, colors)); memcpy(p.data(), pal, 1024); memcpy(w.data(), want, (size_t)colors * 4); atx::lost() = 0; atx::turn((atx::Cell *)cells, (size_t)n, from, to, p.data(), w.data(), colors);
 }

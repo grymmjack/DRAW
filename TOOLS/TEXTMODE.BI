@@ -104,6 +104,9 @@ DECLARE LIBRARY "../native/atari_text"
     FUNCTION atx_cp& (BYVAL code AS LONG)
     FUNCTION atx_rgb~& (BYVAL i AS LONG)
     FUNCTION atx_near& (BYVAL c AS _UNSIGNED LONG)
+    FUNCTION atx_lum& (BYVAL c AS _UNSIGNED LONG)
+    FUNCTION atx_hue_of& (BYVAL img AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG)
+    SUB atx_gray (BYVAL img AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG, BYVAL ref AS _OFFSET, BYVAL rw AS LONG, BYVAL rh AS LONG)
     SUB atx_turn (cells AS STRING, BYVAL n AS LONG, BYVAL from AS LONG, BYVAL into AS LONG, pal AS STRING, want AS STRING, BYVAL colors AS LONG)
 END DECLARE
 

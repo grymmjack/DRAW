@@ -266,7 +266,7 @@ SHORTCUTS.md "TEXTMODE ART". Rules:
     other than the screen colour goes out reversed: code XOR 128, FG = its BG) - Save / Ctrl+S /
     EXPORT. Browser thumbnails: `TM_petscii_file_image&` (via `gj_tc_render`). QA
     `textmode-open.sh` (`k-petscii.seq`, `l-work.petmate` two screens + write-back).
-- **CONVERT TO > ANSI / ASCII / PETSCII / UNICODE** (actions 2830-2832, 2834; the layer right-click menu,
+- **CONVERT TO > ANSI / ASCII / PETSCII / UNICODE / VT-52 / ATASCII** (actions 2830-2832, 2834, 1015, 1016 = `TC_act%(kind)`; the layer right-click menu,
   Image menu, Layer > CONVERT TO, command palette): `GUI/TEXTCONV.BI/BM` (`TC_`) + the matchers in
   `native/textconv.h` (-O3) and `native/unicode_conv.h`. `TC_can_convert%`: pixels, not a group / symbol
   child / TEXTMODE layer.
@@ -341,6 +341,10 @@ SHORTCUTS.md "TEXTMODE ART". Rules:
     when a bright bg, PETSCII `TM_BG_ONE` + scrBg 0 (and `TC_PAL` into `TM_PAL` when the palette is not
     Colodore), `TM_fit_canvas` only when the grid is bigger than the canvas, `HISTORY_record_layer_add` (one
     undo), `TM_begin_edit`.
+  - **The Ataris** (`TC_atari%`). Only characters the kind has (`TC_has%`) get into the mask, by any way in. VT-52 is
+    the ANSI matcher on the screen's palette (`vscr`). ATASCII (`TC_run_atascii`) is matched on a gray copy with
+    two grays (`atx_gray`), turned round when the letters are darker than the screen, so hue never changes a
+    character; every cell is FG 1 / BG 0. Unit tests in `DEV/vector/unit.cpp`, GUI `textmode-convert-atari.sh`.
   - QA dump `<dump>.tconv`: the lines are listed above `TC_qa_lines$`. Unit `DEV/textconv/unit.cpp`,
     `DEV/textconv/unicode.cpp` (g++ from the repo root); tests `textmode-convert*.sh` (presets: a scratch
     `XDG_DATA_HOME`), helpers `QA/convert-lib.sh`.

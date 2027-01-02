@@ -141,7 +141,7 @@ key Tab; wait_for 0.6 "Tab"
 [[ "$(tcd | cut -d' ' -f3)" == 1 ]] && pass "Tab: the next kind (ASCII)" || fail "tab: TCD [$(tcd)]"
 key Tab; key Tab; wait_for 0.6 "Tab Tab"
 [[ "$(tcd | cut -d' ' -f3)" == 3 ]] && pass "Tab: PETSCII, then UNICODE" || fail "tab to UNICODE: TCD [$(tcd)]"
-key Tab; wait_for 0.6 "Tab (ANSI)"
+key Tab; key Tab; key Tab; wait_for 0.6 "VT-52, ATASCII, ANSI again"
 tck() { awk -v k="$1" '$1=="TCK" && $2==k {print $3; exit}' "$TC_F"; } # KEY: its value x 100
 read -r mx my <<< "$(tc_mid V:COLUMNS)"; shift_scroll_up "$mx" "$my"; wait_for 0.8 "Shift+wheel COLUMNS"
 [[ "$(tcd | cut -d' ' -f4-5)" == "50 15" ]] && pass "Shift+wheel on COLUMNS: +10, 50 x 15 (the rows keep the shape)" || fail "shift+wheel cols: TCD [$(tcd)]"
@@ -169,7 +169,7 @@ TCVW=$(grep -m1 '^TCV ' "$TC_F" | cut -d' ' -f8)
 [[ "$(tcn)|$(tcd | cut -d' ' -f4-5)|$TCVW" == "1 9|35 12|315" ]] && pass "9PX on: 9 px cells, FIT 35 x 12, the preview 315 px wide" || fail "9px on: TCN [$(tcn)] TCD [$(tcd)] preview w $TCVW"
 key Tab; key Tab; wait_for 0.6 "Tab Tab (PETSCII)"
 [[ "$(tcd | cut -d' ' -f3)|$(tcn)" == "2|0 8" ]] && pass "PETSCII: no 9 px cells" || fail "petscii 9px: TCD [$(tcd)] TCN [$(tcn)]"
-key Tab; key Tab; wait_for 0.6 "Tab Tab (ANSI)"
+key Tab; key Tab; key Tab; key Tab; wait_for 0.6 "UNICODE, VT-52, ATASCII, ANSI"
 [[ "$(tcd | cut -d' ' -f3)|$(tcn)" == "0|1 9" ]] && pass "back on ANSI: 9PX still on" || fail "ansi 9px kept: TCD [$(tcd)] TCN [$(tcn)]"
 screenshot "textmode-convert-9px"
 tc_click CONVERT; wait_for 1.0 "converted"; dk_park; dk_settle; tg_read

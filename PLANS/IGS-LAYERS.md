@@ -93,6 +93,15 @@ works, not at its code, unless its license says we may. What its window has, and
 
 To try for the mockup: one drawing made there, its `.ig` opened in DRAW - the two pictures must be the same.
 
+## From Josh Renaud (2027-01-01, to Rick)
+
+- IGS's `E` knows six text sizes, 8 9 10 16 18 20; the last three are the first three doubled. Whether TOS / VDI has others: not sure.
+- **The ST's fonts**: GEM `.fnt` files Josh gathered (6x6, 8x8, 8x16, 256 characters each) and a converter; "you can find them in
+  various places, such as EmuTOS or MIST cores". Credit Josh if the script is used (Rick said yes). EmuTOS is GPL. On Rick's
+  machine only: `~/.cache/igs-ref/josh-atari-st-zip`. Shipping them: Rick decides.
+- **Build around the original art of the time, not only IGNITE.** Josh's board guardian.synchro.net has it: text files > IGS
+  GALLERY 1-3 (1990s), 4 (2020s), VT-52, ATASCII. SyncTERM's Alt+C captures a session raw.
+
 ## For part two: how an artist worked ([TURN] in IGS-REFERENCE.md)
 
 - **A command ends up on one line with `>`**: each chained one saves four bytes. Our writer should chain, up to a line's length.

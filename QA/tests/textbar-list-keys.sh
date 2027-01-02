@@ -46,6 +46,16 @@ key Escape; wait_for 0.4 "a font warning, if there was one"; dk_settle
 fonts; k Down; k Right; [[ "$NAME" == "$F" ]] && pass "opened again it starts there: $(say)" || fail "not '$F': $(say)"
 k Escape; k Escape
 
+# the machines' own text fonts have a row in the list itself, not only in BITMAP (Rick 2027-01-01)
+font_is() { dk_settle; grep -m1 '^TBFONT ' "$DK_DUMP" | cut -d' ' -f5-; }
+to_font() { local i; for i in $(seq 1 "$ROWS"); do k "$1"; [[ "$NAME" == "$2" ]] && return; done; fail "no row '$2' in the list: $(say)"; }
+fonts; to_font p "PETSCII PET 8x8"; to_font p "PETSCII shifted 8x8"; to_font p "PETSCII unshifted 8x8"; to_font a "ATASCII 8x8"
+[[ "$SUB" == 0 ]] && pass "in the list itself: $(say)" || fail "ATASCII: $(say)"; screenshot "text-list-native"
+k Return; key Escape; wait_for 0.4 "a font warning, if there was one"; [[ "$(font_is)" == "ATASCII 8x8" ]] && pass "Enter uses it" || fail "font [$(font_is)]"
+fonts; k Down; [[ "$SUB" == 0 && "$NAME" == "ATASCII 8x8" ]] && pass "opened again it starts on that row" || fail "starts on $(say)"; k Escape
+SEEN=""; for i in 1 2 3 4 5 6; do scroll_up $(( T_FX + T_FW / 2 )) $(( T_FY + 6 )); wait_for 0.3 "wheel"; SEEN+="$(font_is)"$'\n'; done; dk_park
+[[ "$(sort -u <<< "${SEEN%$'\n'}" | wc -l)" == 6 ]] && pass "the wheel walks on, six other fonts" || fail "the wheel goes round: $SEEN"
+
 # the text did not get any of it
 key Escape; key Escape; dk_settle; click "$CX" $(( CY + 40 )); wait_for 0.5 "a text"; type_text "XY"; wait_for 0.4 "typed"; dk_settle
 snap_region "$CR_X" "$CR_Y" "$CR_W" $(( CR_H / 2 + 30 )) "before"; B="$SNAP_RESULT"
@@ -63,7 +73,7 @@ key Escape; key Escape; dk_settle
 read -r _ _ x y w _ <<< "$(grep -m1 '^TMBC 1 ' "$DK_DUMP")"; click $(( x + w / 2 )) $(( y + 6 )); wait_for 0.6 "TEXTMODE on"; dk_settle
 KD="$(grep -m1 '^TMB ' "$DK_DUMP" | cut -d' ' -f3)"
 read -r _ _ x y w _ <<< "$(grep -m1 '^TMBC 2 ' "$DK_DUMP")"; click $(( x + w / 2 )) $(( y + 6 )); wait_for 0.5 "KIND"; rd
-[[ "$ON" == 1 && "$ROWS" == 4 ]] && pass "KIND: $(say)" || fail "KIND did not open: on=$ON $(say)"
+[[ "$ON" == 1 && "$ROWS" == 6 ]] && pass "KIND: $(say)" || fail "KIND did not open: on=$ON $(say)"
 k p; P="$NAME"; [[ "$P" == P* ]] && pass "P: PETSCII" || fail "P: $(say)"
 k Return; K2="$(grep -m1 '^TMB ' "$DK_DUMP" | cut -d' ' -f3)"
 [[ "$ON" == 0 && "$K2" != "$KD" ]] && pass "Enter: the kind is $P ($KD -> $K2)" || fail "Enter: on=$ON kind $KD -> $K2"

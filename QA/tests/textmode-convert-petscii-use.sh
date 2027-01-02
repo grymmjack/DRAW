@@ -34,7 +34,7 @@ vx_cmd "Convert to PETSCII"; for i in $(seq 1 30); do [[ "$(tcd)" == 1* ]] && br
 info "--- the size line ---"
 is "$(info2)" "320 X 192 PX (AREA 61,440 PX)" "PETSCII"
 key Tab; wait_for 0.8 "UNICODE"; is "$(tcd | cut -d' ' -f3) $(info2)" "3 320 X 192 PX (AREA 61,440 PX)" "UNICODE"
-key Tab; wait_for 0.8 "ANSI"; tc_click G:80X25; is "$(tcd | cut -d' ' -f3) $(info2)" "0 640 X 400 PX (AREA 256,000 PX)" "ANSI, 80 X 25"
+key Tab; key Tab; key Tab; wait_for 0.8 "ANSI, past VT-52 and ATASCII"; tc_click G:80X25; is "$(tcd | cut -d' ' -f3) $(info2)" "0 640 X 400 PX (AREA 256,000 PX)" "ANSI, 80 X 25"
 tc_click NINE; is "$(info2)" "720 X 400 PX (AREA 288,000 PX)" "9PX"; tc_click NINE
 key Tab; wait_for 0.8 "ASCII"; is "$(tcd | cut -d' ' -f3) $(info2)" "1 *PX (AREA *PX)" "ASCII"; key Tab; wait_for 0.8 "PETSCII"
 

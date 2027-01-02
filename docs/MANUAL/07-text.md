@@ -55,7 +55,7 @@ DRAW ships with **620 color bitmap fonts** in the DPaint-style `.bmp` spriteshee
 
 When the text tool is active (or a text layer is being edited), a property bar appears with the font dropdown, size, and the standard formatting toggles (bold, italic, underline, strikethrough). With any other tool it is hidden, and the space it took goes back to the canvas.
 
-Its lists take the keys too: `Up` / `Down` start at what is in use, `Enter` uses the row, `Esc` closes, and a letter goes to the next row that starts with it. In the font list `Right` goes into a folder and `Left` comes back.
+Its lists take the keys too: `Up` / `Down` start at what is in use, `Enter` uses the row, `Esc` closes, and a letter goes to the next row that starts with it. In the font list `Right` goes into a folder and `Left` comes back. The old machines' own fonts are rows of the list itself: **QB64 8x8 / 8x14 / 8x16**, **PETSCII** (unshifted, shifted and PET) and **ATASCII 8x8**.
 
 The bar is a dock panel like the others. By default it is a row of its own along the top, under the menu bar. Drag the small grip on its top edge to move it:
 
@@ -275,7 +275,7 @@ The machine has one screen color, and its letters are a lighter or darker shade 
 - The twelve F-key sets have the Atari's own characters while you work on such a layer.
 - **Files:** `.ata` (and `.atascii`) opens and saves. The file holds the characters, not the colors; a `.draw` keeps both.
 
-Changing **KIND** on a layer with something on it keeps the picture as well as the new kind can show it, and one Ctrl+Z goes back. That is also the way from a photo to ATASCII: **CONVERT TO → PETSCII**, then KIND **ATASCII**.
+Changing **KIND** on a layer with something on it keeps the picture as well as the new kind can show it, and one Ctrl+Z goes back. To make one from a picture use [CONVERT TO → ATASCII](#converting-a-picture-to-text-art).
 
 **SYSTEMS → ATARI ST VT-52** and **ATARI ATASCII** in the EXPORT window save them; MODEM PREVIEW shows them arrive at a modem's speed.
 
@@ -494,19 +494,21 @@ From the command line: `DRAW art.draw --export-take art.ans` (or `.cast` / `.bas
 <a href="https://youtu.be/ZVDSA2VNQGg" title="A picture becomes text art"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[A picture becomes text art](https://youtu.be/ZVDSA2VNQGg)
 <!-- /films -->
 
-Any picture layer (an image, an AI layer, a pasted photo) can become text art: right-click it in the Layers panel and pick **ANSI...**, **ASCII...**, **PETSCII...** or **UNICODE...** under **TURN IT INTO** (also **Layer → CONVERT TO**, the bottom of the **Image** menu, or the command palette; they are greyed on a layer that is already TEXTMODE). It is the other way from **RASTERIZE TEXT**: the picture stays, and a new TEXTMODE layer is made above it, ready to edit. One Ctrl+Z takes it away again.
+Any picture layer (an image, an AI layer, a pasted photo) can become text art: right-click it in the Layers panel and pick **ANSI...**, **ASCII...**, **PETSCII...**, **UNICODE...**, **VT-52 (ATARI ST)...** or **ATASCII (ATARI 8-BIT)...** under **TURN IT INTO** (also **Layer → CONVERT TO**, the bottom of the **Image** menu, or the command palette; they are greyed on a layer that is already TEXTMODE). It is the other way from **RASTERIZE TEXT**: the picture stays, and a new TEXTMODE layer is made above it, ready to edit. One Ctrl+Z takes it away again.
 
 The window has the options in one column on the left (it scrolls) and a live preview on the right, redrawn after every change. It grows with DRAW's window.
 
 Every number is a **slider with a number box beside it**: drag the slider, roll the **wheel** over it for one step (**Shift+wheel** for ten), or type in the box (sums such as `80*2` work). **Middle-click** it, or **double-click its name**, for its default. **RESET** at the bottom left puts everything back.
 
-- **ANSI / ASCII / PETSCII / UNICODE** (or Tab) picks the kind:
+- **ANSI / ASCII / PETSCII / UNICODE / VT-52 / ATASCII** (or Tab) picks the kind:
   - **ANSI** matches each cell with a foreground, a background and a shade (░ ▒ ▓ █) or a half block (▀ ▄ ▌ ▐), in the 16 DOS colours. Every character's real shape is tried against the cell, and colours are compared the way the eye sees them, so dark browns stay brown rather than turning grey;
   - **ASCII** picks each cell's character by how much ink it has, so bright parts of the picture get dense characters and dark parts sparse ones. The picture's own range of light and dark is stretched to fit, so the subject stands out from a dull background;
   - **PETSCII** picks one screen colour for the whole picture, then the best C=64 character and colour for each 8 × 8 cell;
-  - **UNICODE** cuts each cell into up to eight pieces and gives it two colors of its own, any colors. It is the sharpest of the four, and makes a UNICODE layer for the terminals of today.
+  - **UNICODE** cuts each cell into up to eight pieces and gives it two colors of its own, any colors. It is the sharpest of them all, and makes a UNICODE layer for the terminals of today;
+  - **VT-52** draws with the Atari ST's letters and signs in the colors of its **LOW**, **MEDIUM** or **HIGH** screen;
+  - **ATASCII** draws with the Atari 400 / 800's characters, in two shades of one hue.
 - **COLUMNS** sets how fine the text is. **FIT** (the start) gives as many columns as fit the canvas at the font's size, so the text covers the picture exactly. With more columns the rows follow the picture's shape, and the canvas grows to fit (DRAW asks first).
-- **ROWS** sets the rows yourself. With ROWS alone the columns follow the picture's shape; with COLUMNS and ROWS both set, you get exactly that grid. **MAINTAIN ASPECT** (on at the start) then keeps the picture's shape: it is centered in the grid as big as it fits, and the cells around it are see-through. Untick it to stretch the picture over the whole grid. The size buttons under them (**40X25**, **50X15**, **60X20**, **80X25**, **80X50**, **132X50**, **160X80**; PETSCII has **40X25**, a C=64 screen) set both at once, as kaleidotron's *Fit to chars* does. **FIT** puts both back. With **AUTO HEIGHT** ticked (the start), FIT keeps the columns you chose and only the rows follow the picture's shape (80X25 then FIT gives 80 columns, as many rows as the picture needs); press FIT again for the canvas fit.
+- **ROWS** sets the rows yourself. With ROWS alone the columns follow the picture's shape; with COLUMNS and ROWS both set, you get exactly that grid. **MAINTAIN ASPECT** (on at the start) then keeps the picture's shape: it is centered in the grid as big as it fits, and the cells around it are see-through. Untick it to stretch the picture over the whole grid. The size buttons under them (**40X25**, **50X15**, **60X20**, **80X25**, **80X50**, **132X50**, **160X80**; PETSCII has **40X25**, a C=64 screen; VT-52 and ATASCII start at one screen of theirs) set both at once, as kaleidotron's *Fit to chars* does. **FIT** puts both back. With **AUTO HEIGHT** ticked (the start), FIT keeps the columns you chose and only the rows follow the picture's shape (80X25 then FIT gives 80 columns, as many rows as the picture needs); press FIT again for the canvas fit.
 - **FONT** is 8 × 16 or 8 × 8 for ANSI / ASCII, and upper case or lower case for PETSCII.
 - Further down the column are three tabs: **ADJUST**, **BLOCKS** (ANSI, PETSCII and UNICODE) and **CHARACTERS**. The **RESET** beside them puts the tab you are looking at back.
 - **ADJUST** changes the picture before it is matched, as kaleidotron's adjustments do (they are the same maths): **BRIGHTNESS**, **CONTRAST**, **GAMMA**, **SHADOWS**, **HIGHLIGHTS**, **POSTERIZE**, **HUE**, **SATURATION**, **VIBRANCE**, **BLUR**, **SHARPEN** and **INVERT**. **BLUR** softens the picture first of all, by a radius in pixels of the text art, so a preset does the same to a big picture and a small one: it takes noise and fine texture out, and the characters come out calmer. **BOX** is the plain mean of the pixels around each one, flat and blocky; **GAUSSIAN** counts the near ones most, smooth. All of them start at "as it is" (0, or 1 for gamma); **RESET** puts them all back. Muted or dark pictures (a lot of AI art) come out grey as they are: raise **SATURATION** or **VIBRANCE** to reach the 16 colours.
@@ -529,6 +531,8 @@ Every number is a **slider with a number box beside it**: drag the slider, roll 
   - For LETTERS, the list under the grid says which pages are in use, as in the TEXTMODE panel: Latin and box drawing at the start. Symbols two cells wide are used too, over two cells, where they fit the picture better.
   - **BEHIND LETTERS** is what LETTERS stand on. **COLOR** (the start) is the color of the cell's dark parts, so the picture shows between the letters. **BLACK** makes bright places out of the characters with the most ink.
   - Save the layer as `.utf8ans` (with colors) or `.txt`.
+- **VT-52:** **SCREEN** is LOW (40 columns, 16 colors), MEDIUM (80 columns, 4 colors) or HIGH (80 columns, black and white). **SHAPES** says what makes the picture: **LETTERS** (the start), or **COLORS ONLY**, where every cell is a plain block of color. The ST has no block characters and DRAW uses none, so the file is right on a real one. MEDIUM's pixels are twice as high as wide on an ST; **MAINTAIN ASPECT** goes by the pixels you see in DRAW.
+- **ATASCII:** **HUE**, **SCREEN** and **LETTERS** are the machine's colors, as on the TEXTMODE panel. **STANDARD COLORS** is the blue an Atari starts with, **HUE FROM THE PICTURE** takes the one there is most of. The picture is matched by light and dark, so another hue changes no character; letters darker than the screen turn it round.
 - **ASCII:**
   - **DITHER** works as for ANSI (0 at the start). **DETAIL** higher makes the characters follow edges by their shape; lower picks them by how much ink they have, and at 0 by ink alone.
   - **COLOUR** gives each character the picture's colour there, brightened, and **INVERT** gives inverse video.

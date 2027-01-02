@@ -11,7 +11,9 @@ $INCLUDEONCE
 SUB TC_defaults
     TC_sl_setup
     TC.kind = TC_ANSI: TC.cols = 0: TC.rows = 0: TC.font8 = FALSE: TC.shifted = FALSE
+    TC_kind_defaults TC_VT52: TC_kind_defaults TC_ATASCII ' (first: they set COLUMNS and ROWS)
     TC_kind_defaults TC_ANSI: TC_kind_defaults TC_ASCII: TC_kind_defaults TC_PETSCII: TC_kind_defaults TC_UNICODE
+    TC.cols = 0: TC.rows = 0
     TC_adjust_reset
     TC_ZOOM = TC_Z_FIT: TC_AA = TRUE
     TC.nine = (CFG.TEXTMODE_9PX <> 0) ' (as a new TEXTMODE layer: Settings > TEXTMODE)
@@ -39,14 +41,50 @@ SUB TC_kind_defaults (kind AS INTEGER)
             TC.purity = 1: TC.bgAuto = TRUE: TC.bg = 0: TC.c64pal = TC_PAL_C64
         CASE TC_UNICODE
             TC.uway = 3: TC.ucol = 0: TC.upages = TC_PAGES_START: TC.ubehind = 1 ' (OCTANT, 24-BIT: Rick 2026-12-25)
+        CASE TC_VT52 ' (one screen to start)
+            TC.vscr = 0: TC.vshape = 1: TC.dither = 0.3: TC.smooth = 0.5: TC.detail = 1
+            TC.cols = TC_def_cols%(kind): TC.rows = TC_def_rows%(kind)
+        CASE TC_ATASCII
+            TC.atHue = 9: TC.atScr = 2: TC.atLet = 5 ' (the machine's blue at power on)
+            TC.cols = TC_def_cols%(kind): TC.rows = TC_def_rows%(kind)
     END SELECT
     TC_mask_set kind, 1
     IF kind = TC_PETSCII _ORELSE kind = TC_UNICODE THEN TC_pu_reset kind: TC_PU_NEW = TRUE
-    IF kind = TC_ASCII THEN ' (printable ASCII only: 128-255 brings CP437's blocks)
+    IF kind = TC_ASCII _ORELSE kind = TC_VT52 THEN ' (printable ASCII only: 128-255 brings CP437's blocks, or accents)
         DIM i AS INTEGER
         FOR i = 0 TO 255: TC_MASK(i, kind) = -(i >= 32 _ANDALSO i <= 126): NEXT i
     END IF
 END SUB
+
+''
+' The grid a kind starts with: 0 = FIT, an Atari's screen (a stamp: always FIT).
+FUNCTION TC_def_cols% (kind AS INTEGER)
+    IF TC_STAMP THEN EXIT FUNCTION
+    IF kind = TC_ATASCII THEN TC_def_cols% = 40
+    IF kind = TC_VT52 THEN TC_def_cols% = _IIF(TC.vscr, 80, 40)
+END FUNCTION
+
+FUNCTION TC_def_rows% (kind AS INTEGER)
+    IF TC_STAMP THEN EXIT FUNCTION
+    IF kind = TC_ATASCII THEN TC_def_rows% = 24
+    IF kind = TC_VT52 THEN TC_def_rows% = 25
+END FUNCTION
+
+FUNCTION TC_atari% (kind AS INTEGER)
+    TC_atari% = (kind = TC_VT52 _ORELSE kind = TC_ATASCII)
+END FUNCTION
+
+''
+' Has the kind the character c at all? (The ST has no blocks, shades and lines; 155 ends ATASCII's line. 219 is legal only as a space on its color.)
+FUNCTION TC_has% (c AS INTEGER, kind AS INTEGER)
+    DIM cell AS STRING
+    TC_has% = TRUE
+    IF kind = TC_ATASCII THEN TC_has% = (c <> 155)
+    IF kind = TC_VT52 THEN
+        cell = CHR$(c) + CHR$(1) + CHR$(0) + CHR$(0)
+        TC_has% = (c >= 32 _ANDALSO c <> 219 _ANDALSO c <> 255 _ANDALSO atx_legal&(cell, TM_KIND_VT52, 16) <> 0)
+    END IF
+END FUNCTION
 
 ''
 ' ASCII's switches (BLOCKS, BOX, UPPER, CONTROL) put a set of characters in or out of the
@@ -168,7 +206,7 @@ END SUB
 ''
 ' The CHARACTERS grid's character i of the kind: 1 = used, 0 = left out.
 SUB TC_pick_put (i AS INTEGER, kind AS INTEGER, b AS INTEGER)
-    IF kind = TC_UNICODE THEN TC_in_set TC_pu_base% + i, b ELSE TC_MASK(i, kind) = b
+    IF kind = TC_UNICODE THEN TC_in_set TC_pu_base% + i, b ELSE TC_MASK(i, kind) = -(b <> 0 _ANDALSO TC_has%(i, kind) <> 0)
 END SUB
 
 ''
@@ -264,7 +302,7 @@ END FUNCTION
 ' CHARACTERS (R4-64): every glyph of the kind allowed (v 1) or none (v 0).
 SUB TC_mask_set (kind AS INTEGER, v AS INTEGER)
     DIM i AS INTEGER
-    IF kind < 0 _ORELSE kind > TC_UNICODE THEN EXIT SUB
+    IF kind < 0 _ORELSE kind >= TC_KINDS THEN EXIT SUB
     IF kind = TC_UNICODE THEN ' (the grid's: a way's patterns, or a page of LETTERS)
         FOR i = 0 TO 255: TC_UM(TC_pu_base% + i) = -(v <> 0 _ORELSE TC.uway = TC_WAY_LETTERS): NEXT i
         IF TC.uway = TC_WAY_LETTERS THEN
@@ -273,7 +311,7 @@ SUB TC_mask_set (kind AS INTEGER, v AS INTEGER)
         TC_LET_NEW = TRUE
         EXIT SUB
     END IF
-    FOR i = 0 TO 255: TC_MASK(i, kind) = v: NEXT i
+    FOR i = 0 TO 255: TC_MASK(i, kind) = -(v <> 0 _ANDALSO TC_has%(i, kind) <> 0): NEXT i
 END SUB
 
 ''
@@ -337,13 +375,16 @@ SUB TC_sl_setup
     ' --- the kind's options (column 1) ---
     TC_sl_add "COLUMNS", "COLUMNS", 4, TM_MAX_COLS, 1, 0, TC_F_INT, TC_K_ALL, 1
     TC_sl_add "ROWS", "ROWS", 2, TM_MAX_ROWS, 1, 0, TC_F_INT, TC_K_ALL, 1
-    TC_sl_add "DITHER", "DITHER", 0, 1, 0.05, 0.3, TC_F_NUM, TC_K_ANSI, 1
+    TC_sl_add "DITHER", "DITHER", 0, 1, 0.05, 0.3, TC_F_NUM, TC_K_ANSI OR TC_K_VT52, 1
     TC_sl_add "DITHER", "DITHER", 0, 1, 0.05, 0, TC_F_NUM, TC_K_ASCII, 1
-    TC_sl_add "SMOOTH", "SMOOTH", 0, 3, 0.05, 0.5, TC_F_NUM, TC_K_ANSI, 1
-    TC_sl_add "DETAIL", "DETAIL", 0, 5, 0.1, 1, TC_F_NUM, TC_K_ANSI OR TC_K_ASCII, 1
+    TC_sl_add "SMOOTH", "SMOOTH", 0, 3, 0.05, 0.5, TC_F_NUM, TC_K_ANSI OR TC_K_VT52, 1
+    TC_sl_add "DETAIL", "DETAIL", 0, 5, 0.1, 1, TC_F_NUM, TC_K_ANSI OR TC_K_ASCII OR TC_K_VT52, 1
     TC_sl_add "GLYPHS", "ALL GLYPHS", 0, 1, 0.05, 0, TC_F_PCT, TC_K_ANSI, 1
     TC_sl_add "GLYPHS", "ALL GLYPHS", 0, 1, 0.05, 1, TC_F_PCT, TC_K_PETSCII, 1
     TC_sl_add "SCREEN", "SCREEN COLOUR", 0, 15, 1, 0, TC_F_INT, TC_K_PETSCII, 1
+    TC_sl_add "ATHUE", "HUE", 0, 15, 1, 9, TC_F_INT, TC_K_ATASCII, 1
+    TC_sl_add "ATSCREEN", "SCREEN", 0, 7, 1, 2, TC_F_INT, TC_K_ATASCII, 1
+    TC_sl_add "ATLETTERS", "LETTERS", 0, 7, 1, 5, TC_F_INT, TC_K_ATASCII, 1
     ' --- ADJUST (column 2): kaleidotron's adjustments, every kind ---
     TC_sl_add "BRIGHTNESS", "BRIGHTNESS", -1, 1, 0.01, 0, TC_F_NUM, TC_K_ALL, 2
     TC_sl_add "CONTRAST", "CONTRAST", -1, 1, 0.01, 0, TC_F_NUM, TC_K_ALL, 2
@@ -407,6 +448,8 @@ FUNCTION TC_kmask% (kind AS INTEGER)
         CASE TC_ASCII: TC_kmask% = TC_K_ASCII
         CASE TC_PETSCII: TC_kmask% = TC_K_PETSCII
         CASE TC_UNICODE: TC_kmask% = TC_K_UNICODE
+        CASE TC_VT52: TC_kmask% = TC_K_VT52
+        CASE TC_ATASCII: TC_kmask% = TC_K_ATASCII
         CASE ELSE: TC_kmask% = TC_K_ANSI
     END SELECT
 END FUNCTION
@@ -477,6 +520,11 @@ FUNCTION TC_get! (k AS STRING)
         CASE "WAY": r = TC.uway
         CASE "COLORS": r = TC.ucol
         CASE "BEHIND": r = TC.ubehind
+        CASE "VTSCREEN": r = TC.vscr
+        CASE "SHAPES": r = TC.vshape
+        CASE "ATHUE": r = TC.atHue
+        CASE "ATSCREEN": r = TC.atScr
+        CASE "ATLETTERS": r = TC.atLet
     END SELECT
     TC_get! = r
 END FUNCTION
@@ -514,6 +562,11 @@ SUB TC_put (k AS STRING, v AS SINGLE)
         CASE "WAY": TC.uway = TM_clamp%(CINT(v), 0, TC_WAY_LETTERS)
         CASE "COLORS": TC.ucol = TM_clamp%(CINT(v), 0, 2)
         CASE "BEHIND": TC.ubehind = TM_clamp%(CINT(v), 0, 1)
+        CASE "VTSCREEN": TC.vscr = TM_clamp%(CINT(v), 0, 2)
+        CASE "SHAPES": TC.vshape = -b
+        CASE "ATHUE": TC.atHue = TM_clamp%(CINT(v), 0, 15)
+        CASE "ATSCREEN": TC.atScr = TM_clamp%(CINT(v), 0, 7)
+        CASE "ATLETTERS": TC.atLet = TM_clamp%(CINT(v), 0, 7)
         CASE "PALETTE": TC.c64pal = TM_clamp%(CINT(v), TC_PAL_C64, TC_PAL_VICE)
         CASE "DITHER": IF TC.kind = TC_ASCII THEN TC.adither = v ELSE TC.dither = v
         CASE "SMOOTH": TC.smooth = v
@@ -619,6 +672,8 @@ FUNCTION TC_font_name$
     IF TC_STAMP THEN TC_font_name$ = TM_FONT(TC_STAMP): EXIT FUNCTION ' (the layer's)
     SELECT CASE TC.kind
         CASE TC_PETSCII: TC_font_name$ = _IIF(TC.shifted, "PETSCII shifted 8x8", "PETSCII unshifted 8x8")
+        CASE TC_VT52: TC_font_name$ = TM_fontsel_name$(_IIF(TC.vscr = 2, TM_FONTSEL_16, TM_FONTSEL_8))
+        CASE TC_ATASCII: TC_font_name$ = TM_fontsel_name$(TM_FONTSEL_ATASCII)
         CASE ELSE: TC_font_name$ = _IIF(TC.font8, "QB64 8x8", "QB64 8x16")
     END SELECT
 END FUNCTION
@@ -638,7 +693,7 @@ END FUNCTION
 ''
 ' 9 px cells (Rick 2026-12-08): ANSI / ASCII with 9PX on - a stamp, the layer's.
 FUNCTION TC_nine_on%
-    IF TC.kind = TC_PETSCII _ORELSE TC.kind = TC_UNICODE THEN EXIT FUNCTION ' (halves and quarters need even cells)
+    IF TC.kind >= TC_PETSCII THEN EXIT FUNCTION ' (halves and quarters need even cells)
     IF TC_STAMP THEN TC_nine_on% = (TM(TC_STAMP).nineCol <> 0) ELSE TC_nine_on% = (TC.nine <> 0)
 END FUNCTION
 
@@ -688,7 +743,17 @@ SUB TC_palette
         FOR i = 0 TO 15: TC_PAL(i) = TM_PAL(TC_STAMP, i): NEXT i
         EXIT SUB
     END IF
+    IF TC.kind = TC_ATASCII THEN
+        TC_PALN = 2: TC_PAL(0) = atx_rgb~&(TC.atHue * 8 + TC.atScr): TC_PAL(1) = atx_rgb~&(TC.atHue * 8 + TC.atLet)
+        EXIT SUB
+    END IF
     hx = TM_HEX_EGA
+    IF TC.kind = TC_VT52 THEN
+        TC_PALN = _IIF(TC.vscr = 0, 16, _IIF(TC.vscr = 1, 4, 2))
+        hx = _IIF(TC.vscr = 0, TM_HEX_ST, _IIF(TC.vscr = 1, TM_HEX_ST4, TM_HEX_ST2))
+        FOR i = 0 TO TC_PALN - 1: TC_PAL(i) = TM_hex_rgb~&(hx, i): NEXT i
+        EXIT SUB
+    END IF
     IF TC.kind = TC_PETSCII THEN
         SELECT CASE TC.c64pal ' (PALETTE: kaleidotron's C=64 palettes, VIC-II order)
             CASE TC_PAL_PEPTO: hx = TC_HEX_PEPTO
@@ -804,6 +869,7 @@ SUB TC_run
     ' CHARACTERS: the kind's glyphs (all = none passed: exactly as before; ASCII's always)
     IF TC.kind = TC_ASCII _ORELSE TC_mask_n%(TC.kind) < 256 THEN
         FOR i = 0 TO 255: al(i) = TC_MASK(i, TC.kind): NEXT i
+        IF TC.kind = TC_VT52 _ANDALSO TC.vshape = 0 THEN FOR i = 0 TO 255: al(i) = 0: NEXT i
         alP = _OFFSET(al(0))
     END IF
     SELECT CASE TC.kind
@@ -815,9 +881,6 @@ SUB TC_run
             prm(13) = TC.uUp: prm(14) = TC.uDn: prm(15) = TC.uLt: prm(16) = TC.uRt
             prm(17) = -(TC.sqOn <> 0): prm(18) = -(TC.hbUp <> 0): prm(19) = -(TC.hbDn <> 0): prm(20) = -(TC.hbLt <> 0): prm(21) = -(TC.hbRt <> 0)
             prm(22) = -(TC.swap <> 0)
-            IF TC_STAMP THEN ' (VT-52: the ST has no blocks and no shades, any color may be behind)
-                IF TM(TC_STAMP).kind = TM_KIND_VT52 THEN prm(3) = 1: prm(4) = 0: prm(5) = 0: prm(6) = 0: prm(7) = 0: prm(17) = 0
-            END IF
             gj_tc_ansi ms.OFFSET, _WIDTH(src), _HEIGHT(src), TC_COLS, TC_ROWS, TC_GW, TC_GH, mg.OFFSET, _OFFSET(TC_PAL(0)), TC_PALN, _OFFSET(prm(0)), alP, _OFFSET(TC_OUT(0))
         CASE TC_PETSCII
             bgOut = 0
@@ -827,6 +890,12 @@ SUB TC_run
             END IF
             gj_tc_petscii ms.OFFSET, _WIDTH(src), _HEIGHT(src), TC_COLS, TC_ROWS, TC_GW, TC_GH, mg.OFFSET, _OFFSET(TC_PAL(0)), TC_PALN, TC.purity, _IIF(TC.bgAuto, -1, TC.bg), alP, usP, _OFFSET(TC_OUT(0)), _OFFSET(bgOut)
             TC_BG = bgOut
+        CASE TC_VT52 ' (no blocks and no shades, any color may be behind)
+            prm(0) = TC.dither: prm(1) = TC.smooth: prm(2) = TC.detail: prm(3) = 1: prm(8) = TC.vshape
+            FOR i = 9 TO 16: prm(i) = 0.5: NEXT i
+            gj_tc_ansi ms.OFFSET, _WIDTH(src), _HEIGHT(src), TC_COLS, TC_ROWS, TC_GW, TC_GH, mg.OFFSET, _OFFSET(TC_PAL(0)), TC_PALN, _OFFSET(prm(0)), alP, _OFFSET(TC_OUT(0))
+        CASE TC_ATASCII
+            TC_run_atascii src, a, alP
         CASE TC_UNICODE
             IF TMU_ready% THEN
                 IF TC.uway = TC_WAY_LETTERS THEN
@@ -873,6 +942,27 @@ SUB TC_run
         TC_FULL = -1
     END IF
     _MEMFREE mg
+END SUB
+
+''
+' ATASCII: the picture's light and dark on two grays, so the colors chosen change nothing in the match -
+' but for dark letters on a light screen, which are the other way round.
+SUB TC_run_atascii (src AS LONG, atlas AS INTEGER, alP AS _OFFSET)
+    DIM g AS LONG, m AS _MEM, r AS _MEM, mg AS _MEM, two(0 TO 1) AS _UNSIGNED LONG, bgOut AS LONG, i AS LONG, flip AS INTEGER
+    g = _COPYIMAGE(src, 32)
+    IF g >= -1 THEN EXIT SUB
+    m = _MEMIMAGE(g): r = _MEMIMAGE(TC_SRC) ' (levelled by the picture as it came: BRIGHTNESS still counts)
+    atx_gray m.OFFSET, _WIDTH(g), _HEIGHT(g), r.OFFSET, _WIDTH(TC_SRC), _HEIGHT(TC_SRC)
+    _MEMFREE r
+    flip = (atx_lum&(TC_PAL(0)) > atx_lum&(TC_PAL(1)))
+    two(0) = _IIF(flip, _RGB32(192, 192, 192), _RGB32(64, 64, 64)): two(1) = _IIF(flip, _RGB32(64, 64, 64), _RGB32(192, 192, 192))
+    mg = _MEMNEW(LEN(TM_ATLAS_BITS(atlas))): _MEMPUT mg, mg.OFFSET, TM_ATLAS_BITS(atlas)
+    gj_tc_petscii m.OFFSET, _WIDTH(g), _HEIGHT(g), TC_COLS, TC_ROWS, TC_GW, TC_GH, mg.OFFSET, _OFFSET(two(0)), 2, 1, 0, alP, 0, _OFFSET(TC_OUT(0)), _OFFSET(bgOut)
+    _MEMFREE mg: _MEMFREE m
+    _FREEIMAGE g
+    FOR i = 0 TO CLNG(TC_COLS) * TC_ROWS - 1 ' (every cell is letters on the screen; ink in the screen's color: a blank)
+        IF (TC_OUT(i) AND TC_CELL_CLEAR) = 0 THEN TC_OUT(i) = _IIF((TC_OUT(i) AND 65280) = 0, 32, TC_OUT(i) AND 255) OR 256
+    NEXT i
 END SUB
 
 ' -----------------------------------------------------------------------------
@@ -1183,7 +1273,7 @@ END FUNCTION
 ' name, ever (the names copied go in TCP_SEEDED there): a deleted one stays
 ' deleted, ones a later DRAW adds still arrive. Once a session per kind.
 SUB TCP_seed (kind AS INTEGER)
-    STATIC done(0 TO 3) AS INTEGER
+    STATIC done(0 TO TC_KINDS - 1) AS INTEGER
     DIM src AS STRING, d AS STRING, mk AS STRING, seen AS STRING, added AS STRING, entry AS STRING, nm AS STRING
     DIM fh AS INTEGER, ln AS STRING, lf AS STRING, p AS LONG, q AS LONG
     IF kind < 0 _ORELSE kind >= TC_KINDS THEN EXIT SUB
@@ -1305,6 +1395,8 @@ FUNCTION TCP_keys$ (kind AS INTEGER)
         CASE TC_ASCII: r = "COLUMNS ROWS FONT8 DITHER DETAIL COLOUR INVERTCH UPPER BLOCKS BOX CONTROL"
         CASE TC_PETSCII: r = "COLUMNS ROWS LOWER GLYPHS AUTOSCREEN SCREEN PALETTE"
         CASE TC_UNICODE: r = "COLUMNS ROWS FONT8 WAY COLORS BEHIND"
+        CASE TC_VT52: r = "VTSCREEN COLUMNS ROWS SHAPES DITHER SMOOTH DETAIL"
+        CASE TC_ATASCII: r = "COLUMNS ROWS ATHUE ATSCREEN ATLETTERS"
         CASE ELSE
             r = "COLUMNS ROWS FONT8 DITHER SMOOTH DETAIL GLYPHS LIGHT MEDIUM DARK HALVES ICE SWAP"
             r = r + " SQUARE HB_UP HB_DN HB_LT HB_RT USE_LIGHT USE_MEDIUM USE_DARK USE_SQUARE USE_UP USE_DN USE_LT USE_RT"
@@ -1347,7 +1439,7 @@ FUNCTION TCP_text$
         END IF
         IF LEN(TC_pu_text$) THEN r = r + "USES=" + TC_pu_text$ + lf
     ELSEIF TC.kind <> TC_ASCII THEN
-        IF TC_mask_n%(TC.kind) < 256 THEN
+        IF TC_mask_n%(TC.kind) < TC_can_n% THEN
             r = r + "CHARS=" + TC_mask_hex$(TC.kind) + lf
             IF TC.kind = TC_PETSCII THEN IF LEN(TC_pu_text$) THEN r = r + "USES=" + TC_pu_text$ + lf
         END IF
@@ -1586,7 +1678,7 @@ END FUNCTION
 FUNCTION TC_html$ ()
     DIM h AS STRING, q AS STRING, i AS INTEGER, n AS INTEGER, t AS STRING, v AS STRING, st AS STRING
     REDIM names(0 TO 0) AS STRING
-    q = CHR$(34): st = _IIF(TC_STAMP, "1111", "")
+    q = CHR$(34): st = _IIF(TC_STAMP, "111111", "")
     h = "<style>" + UXW_css$ + " form { padding: 0; } .top { display: flex; flex-direction: row; align-items: center; padding: 6px 10px; flex: 0 0 auto; border-bottom: 1px solid var(--theme-dialog-divider); } .top select { flex: 0 1 200px; min-width: 60px; margin: 0 4px; } .top > button { margin-left: 4px; padding: 1px 8px; } .top .ps { margin-left: 16px; }" + _
         " #OPTS { flex: 0 0 " + _TOSTR$(TC_COL_W) + "px; overflow-y: auto; padding: 4px 6px 4px 10px; } .x { flex: 1 1 0; } .row { margin: 0; min-height: 21px; } .nm { flex: 0 0 96px; white-space: nowrap; }" + _
         " .row > input[type=range] { flex: 1 1 0; min-width: 0; margin-right: 6px; } .row > input[type=number], .row > .ux-number { flex: 0 0 60px; width: 60px; } .unit { flex: 0 0 9px; margin-left: 2px; color: var(--theme-dialog-toggle-fg); } .row > button { margin: 0 4px 0 0; }" + _
@@ -1600,7 +1692,7 @@ FUNCTION TC_html$ ()
     ' --- the kind, the presets ---
     n = TCP_list%(names())
     FOR i = 1 TO n: t = t + "<option value='" + UX_html_text$(names(i)) + "'>" + UX_html_text$(names(i)) + "</option>": NEXT i ' (a preset name keeps its case)
-    h = h + "<form id='CONVERT_TO'><div class='top'>" + TC_seg$("KIND", "K:", "0|1|2|3", "ANSI|ASCII|PETSCII|UNICODE", "ANSI|ASCII|PETSCII|UNICODE", st)
+    h = h + "<form id='CONVERT_TO'><div class='top'>" + TC_seg$("KIND", "K:", "0|1|2|3|4|5", "ANSI|ASCII|PETSCII|UNICODE|VT52|ATASCII", "ANSI|ASCII|PETSCII|UNICODE|VT-52|ATASCII", st)
     h = h + "<span class='ps' style=" + q + "color: {IIF(STAR = '1', '#ffff80', '" + LEFT$(UX_css_color$(THEME.DIALOG_label_fg~&), 7) + "')}" + q + ">PRESET{IIF(STAR = '1', ' *', '')}</span><select name='PRESETS'" + TC_at$("P:LIST") + "><option value=''>(CHANGED)</option><option value='*DEFAULT'>DEFAULT</option>"
     IF _FILEEXISTS(TCP_file$(TC.kind, TCP_LAST)) THEN h = h + "<option value='*LAST'>LAST USED</option>"
     h = h + t + "</select>" + TC_btn$("P:PREV", "&lt;", "") + TC_btn$("P:NEXT", "&gt;", "")
@@ -1612,6 +1704,8 @@ FUNCTION TC_html$ ()
     IF TC.kind = TC_UNICODE THEN h = h + TC_ways$
     h = h + TC_line$("", TC_btn$("FIT", "FIT THE PICTURE", "NCOLUMNS <> '1' OR NROWS <> '1'") + TC_chk$("AUTOH", "AUTOH", "AUTO HEIGHT", "") + TC_chk$("ASPECT", "ASPECT", "MAINTAIN ASPECT", ""))
     t = _IIF(TC.kind = TC_PETSCII, "40X25", "40X25|50X15|60X20|80X25|80X50|132X50|160X80"): i = 0
+    IF TC.kind = TC_VT52 THEN t = "40X25|40X50|80X25|80X50"
+    IF TC.kind = TC_ATASCII THEN t = "40X24|40X48"
     h = h + "<div class='wrap'>"
     DO
         i = i + 1: v = EXPL_item$(t, i)
@@ -1624,7 +1718,7 @@ FUNCTION TC_html$ ()
         h = h + TC_line$("FONT", "<span class='say2'>" + UX_html_text$(TC_font_name$) + "</span>") ' (the layer's: a font name keeps its case)
     ELSEIF TC.kind = TC_PETSCII THEN
         h = h + TC_line$("FONT", TC_seg$("LOWER", "F:", "0|1", "UP|LO", "UPPER CASE|LOWER CASE", ""))
-    ELSE
+    ELSEIF TC_atari%(TC.kind) = 0 THEN
         h = h + TC_line$("FONT", TC_seg$("FONT8", "F:", "0|1", "16|8", "8 X 16|8 X 8", ""))
     END IF
     SELECT CASE TC.kind
@@ -1634,13 +1728,22 @@ FUNCTION TC_html$ ()
             h = h + TC_line$("PALETTE", TC_seg$("PALETTE", "PL:", "0|1|2|3", "0|1|2|3", "COLODORE|PEPTO|PETMATE|VICE", st))
             v = _IIF(TC_stamp_one_bg%, "0", "")
             h = h + TC_line$("", TC_chk$("BGAUTO", "AUTOSCREEN", "PICK THE SCREEN COLOUR", v) + "<span class='sw' style='width: 24px; height: 13px; border: 1px solid var(--theme-dialog-swatch-border); background-color: {SCRCOL};'></span>") + TC_row$("SCREEN", v)
+        CASE TC_VT52
+            h = h + TC_line$("SCREEN", TC_seg$("VTSCREEN", "VS:", "0|1|2", "0|1|2", "LOW|MEDIUM|HIGH", st))
+            h = h + TC_line$("SHAPES", TC_seg$("SHAPES", "SH:", "1|0", "1|0", "LETTERS|COLORS ONLY", ""))
+        CASE TC_ATASCII
+            v = _IIF(TC_STAMP, "0", "")
+            h = h + TC_row$("ATHUE", v) + TC_row$("ATSCREEN", v) + TC_row$("ATLETTERS", v)
+            t = "<span class='sw' style='width: 48px; height: 15px; border: 1px solid var(--theme-dialog-swatch-border); background-color: {"
+            h = h + TC_line$("COLORS", t + "ATC0};'></span>" + t + "ATC1};'></span>")
+            h = h + TC_line$("", TC_btn$("ATSTD", "STANDARD COLORS", v) + TC_btn$("ATPIC", "HUE FROM THE PICTURE", v))
         CASE TC_UNICODE
         CASE ELSE
             h = h + TC_line$("", TC_chk$("A:COLOUR", "COLOUR", "COLOUR", "") + TC_chk$("A:INVERT", "INVERTCH", "INVERT CHARACTERS", ""))
     END SELECT
 
     ' --- ADJUST | BLOCKS | CHARACTERS ---
-    h = h + "<div class='row tabs'>" + TC_seg$("TAB", "W:", "0|1|2", "0|1|2", "ADJUST|BLOCKS|CHARACTERS", _IIF(TC.kind = TC_ASCII, "010", "")) + "<span class='x'></span>"
+    h = h + "<div class='row tabs'>" + TC_seg$("TAB", "W:", "0|1|2", "0|1|2", "ADJUST|BLOCKS|CHARACTERS", _IIF(TC_blocks_tab%, "", "010")) + "<span class='x'></span>"
     h = h + "<button" + TC_at$("ARESET") + " show-if=" + q + "TAB = '0'" + q + " enable-if=" + q + "ADJN = '0'" + q + ">RESET</button><button" + TC_at$("BRESET") + " show-if=" + q + "TAB = '1'" + q + " enable-if=" + q + "BLKN = '0'" + q + ">RESET</button></div>"
     h = h + "<div show-if=" + q + "TAB = '0'" + q + ">"
     FOR i = 1 TO TC_SLN
@@ -1694,9 +1797,9 @@ FUNCTION TC_html$ ()
     h = h + "<div class='foot'>" + TC_btn$("RESET", "RESET", "") + "<span class='say'>{IIF(FLASH <> '', FLASH, IIF(HINT <> '', HINT, IDLE))}</span>" + TC_btn$("CONVERT", _IIF(TC_STAMP, "STAMP", "CONVERT"), "") + TC_btn$("CANCEL", "CANCEL", "") + "</div>"
     i = 0
     DO
-        v = VEC_word$("WAYTXT HINT FLASH IDLE INFO INFO2 STAR GRIDTXT PGNAME GNOTE LOCKTXT NLOCK ADJN BLKN NCOLUMNS NROWS SCRCOL LK0 LK1 LK2 LK3 LK4 LK5 LK6 LK7 LK8", i): i = i + 1
+        v = VEC_word$("WAYTXT HINT FLASH IDLE INFO INFO2 STAR GRIDTXT PGNAME GNOTE LOCKTXT NLOCK ADJN BLKN NCOLUMNS NROWS SCRCOL ATC0 ATC1 LK0 LK1 LK2 LK3 LK4 LK5 LK6 LK7 LK8", i): i = i + 1
         IF LEN(v) = 0 THEN EXIT DO
-        h = h + "<input type='hidden' name='" + v + "' value='" + _IIF(v = "SCRCOL", "#000000", "") + "'>"
+        h = h + "<input type='hidden' name='" + v + "' value='" + _IIF(v = "SCRCOL" _ORELSE LEFT$(v, 3) = "ATC", "#000000", "") + "'>"
     LOOP
     TC_html$ = h + "</form>"
 END FUNCTION
@@ -1710,7 +1813,7 @@ SUB TC_form_new ()
     TC_ONLY_WAS = CHR$(0): TC_PR_WAS = CHR$(0): TC_GRID_SIG = "": TC_PAINT_SIG = "": TC_PU_SIG = ""
     FOR i = 0 TO TC_PU_MAX: TC_PU_WAS(i) = -1: NEXT i
     FOR i = 1 TO TC_SLN
-        IF TC_sl_find%(TC_SLK(i)) = i THEN UX_set_default TC_SLK(i), _IIF(TC_SLK(i) = "COLUMNS" _ORELSE TC_SLK(i) = "ROWS", "0", TC_fv$(i, TC_SLDEF(i)))
+        IF TC_sl_find%(TC_SLK(i)) = i THEN UX_set_default TC_SLK(i), _IIF(TC_SLK(i) = "COLUMNS", _TOSTR$(TC_def_cols%(TC.kind)), _IIF(TC_SLK(i) = "ROWS", _TOSTR$(TC_def_rows%(TC.kind)), TC_fv$(i, TC_SLDEF(i))))
     NEXT i
     UX_set "IDLE", _IIF(TC_STAMP, CHR$(34) + TC_STAMP_NAME + CHR$(34) + " AS A STAMP: ITS LAYER'S FONT AND COLOURS", "")
     IF TC_STAMP = 0 THEN UX_set "IDLE", "LAYER " + CHR$(34) + RTRIM$(LAYERS(TC_SRC_LAYER).label) + CHR$(34) + " BECOMES TEXT ART: A NEW TEXTMODE LAYER ABOVE IT"
@@ -1771,12 +1874,16 @@ SUB TC_push ()
         IF LEN(UX_get$(k)) THEN TC_var k, _IIF(TC_switch%(k), "-1", "0")
     LOOP
     TC_var "KIND", _TOSTR$(TC.kind): TC_var "TAB", _TOSTR$(TC_PICK): TC_var "ZOOM", _TOSTR$(TC_ZOOM): TC_var "VIEW", _TOSTR$(TC_VIEW)
-    IF TC_STAMP = 0 THEN
+    IF TC_STAMP = 0 _ANDALSO TC_atari%(TC.kind) = 0 THEN
         IF TC.kind = TC_PETSCII THEN TC_var "LOWER", _IIF(TC.shifted, "1", "0") ELSE TC_var "FONT8", _IIF(TC.font8, "1", "0")
     END IF
     IF TC.kind = TC_PETSCII THEN
         TC_var "PALETTE", _TOSTR$(TC.c64pal)
         TC_var "SCRCOL", LEFT$(UX_css_color$(TC_PAL(_IIF(TC.bgAuto, TC_BG, TC.bg) AND 15)), 7)
+    END IF
+    IF TC.kind = TC_VT52 THEN TC_var "VTSCREEN", _TOSTR$(TC_vt_screen%): TC_var "SHAPES", _TOSTR$(TC.vshape)
+    IF TC.kind = TC_ATASCII THEN
+        FOR i = 0 TO 1: TC_var "ATC" + _TOSTR$(i), LEFT$(UX_css_color$(TC_PAL(i)), 7): NEXT i
     END IF
     IF TC.kind = TC_UNICODE THEN
         TC_var "WAYTXT", TC_way_hint$(TC.uway): TC_var "WAY", _TOSTR$(TC.uway): TC_var "COLORS", _TOSTR$(TC.ucol): TC_var "BEHIND", _TOSTR$(TC.ubehind)
@@ -1818,7 +1925,10 @@ END SUB
 ' How many characters the grid has (UNICODE: a way's patterns, a page's characters).
 FUNCTION TC_can_n% ()
     DIM i AS INTEGER, n AS INTEGER
-    IF TC.kind <> TC_UNICODE THEN TC_can_n% = 256: EXIT FUNCTION
+    IF TC.kind <> TC_UNICODE THEN
+        FOR i = 0 TO 255: n = n - (TC_has%(i, TC.kind) <> 0): NEXT i
+        TC_can_n% = n: EXIT FUNCTION
+    END IF
     FOR i = 0 TO 255: n = n - (TC_pu_code%(TC_pu_base% + i) >= 0): NEXT i
     TC_can_n% = n
 END FUNCTION
@@ -1895,6 +2005,7 @@ END FUNCTION
 ''
 ' Over the CHARACTERS grid: why letters picked in it are not used, "" = they are.
 FUNCTION TC_grid_note$ ()
+    IF TC.kind = TC_VT52 _ANDALSO TC.vshape = 0 THEN TC_grid_note$ = "SHAPES IS COLORS ONLY: NO CHARACTERS ARE USED"
     IF TC_get!("GLYPHS") > 0 THEN EXIT FUNCTION
     IF TC.kind = TC_ANSI THEN TC_grid_note$ = "ALL GLYPHS IS 0%: ONLY BLOCKS AND SHADES ARE USED"
     IF TC.kind = TC_PETSCII THEN TC_grid_note$ = "ALL GLYPHS IS 0%: ONLY BLOCK CHARACTERS ARE USED"
@@ -1951,7 +2062,7 @@ FUNCTION TC_pull% ()
         IF TC_VIEW = TC_V_BOTH THEN TC_SPLIT = 0.5
         TC_pan_clamp
     END IF
-    IF TC_STAMP = 0 THEN
+    IF TC_STAMP = 0 _ANDALSO TC_atari%(TC.kind) = 0 THEN
         k = _IIF(TC.kind = TC_PETSCII, "LOWER", "FONT8"): v = UX_get$(k)
         IF VAL(v) <> ABS(TC_get!(k)) THEN TC_put k, VAL(v): r = TRUE: TC_mod
     END IF
@@ -1959,6 +2070,14 @@ FUNCTION TC_pull% ()
     IF TC.kind = TC_PETSCII THEN
         v = UX_get$("PALETTE")
         IF VAL(v) <> TC.c64pal THEN TC_put "PALETTE", VAL(v): r = TRUE: TC_mod
+    ELSEIF TC.kind = TC_VT52 THEN
+        v = UX_get$("VTSCREEN")
+        IF VAL(v) <> TC.vscr _ANDALSO TC_STAMP = 0 THEN ' (the other screen's columns, unless they were not this one's)
+            b = (TC.cols = TC_def_cols%(TC_VT52))
+            TC_put "VTSCREEN", VAL(v): r = TRUE: TC_mod
+            IF b THEN TC.cols = TC_def_cols%(TC_VT52)
+        END IF
+        v = UX_get$("SHAPES"): IF VAL(v) <> TC.vshape THEN TC_put "SHAPES", VAL(v): r = TRUE: TC_mod
     ELSEIF TC.kind = TC_UNICODE THEN
         v = UX_get$("WAY"): IF VAL(v) <> TC.uway THEN TC.uway = VAL(v): r = TRUE: TC_mod: TC_PU_NEW = TRUE
         v = UX_get$("COLORS"): IF VAL(v) <> TC.ucol THEN TC.ucol = VAL(v): r = TRUE: TC_mod
@@ -2075,6 +2194,7 @@ FUNCTION TC_mouse% (ctx AS DIALOG_CTX, spot AS STRING)
         CASE TC_DR_CHARS
             i = TC_pick_at%(ctx.mx, ctx.my)
             IF i >= 0 _ANDALSO TC.kind = TC_UNICODE THEN IF TC_pu_code%(TC_pu_base% + i) < 0 THEN i = -1
+            IF i >= 0 THEN IF TC_has%(i, TC.kind) = 0 THEN i = -1
             IF i >= 0 THEN IF TC_may%(i, TC.kind) <> TC_PICK_PAINT THEN TC_pick_put i, TC.kind, TC_PICK_PAINT: r = TRUE: TC_mod
         CASE TC_DR_SPLIT
             TC_SPLIT = 1 - _MAX(0, _MIN(1, (ctx.mx - TC_PVX) / TC_PVW))
@@ -2115,7 +2235,7 @@ FUNCTION TC_dialog% (li AS INTEGER)
     IF TC_ADJ < -1 THEN _FREEIMAGE TC_ADJ
     TC_ADJ = -1
     IF TC_STAMP THEN TC_stamp_fix
-    IF TC_PICK = 1 _ANDALSO TC.kind = TC_ASCII THEN TC_PICK = 0
+    IF TC_PICK = 1 _ANDALSO TC_blocks_tab% = 0 THEN TC_PICK = 0
     TC_run
     TC_PANX = 0: TC_PANY = 0: TC_DRAG = 0: TC_FLASH = "": TC_PICK_HOT = -1
     TC_LAST_RESULT = 0
@@ -2179,7 +2299,7 @@ FUNCTION TC_dialog% (li AS INTEGER)
                 IF UXW.tab THEN k = (TC.kind + 1) MOD TC_KINDS ELSE k = VAL(UX_get$("KIND"))
                 IF k <> TC.kind THEN TC_kind_to k: dirty = TRUE: again = TRUE ' (its own options and preset)
             END IF
-            IF TC_PICK = 1 _ANDALSO TC.kind = TC_ASCII THEN TC_PICK = 0
+            IF TC_PICK = 1 _ANDALSO TC_blocks_tab% = 0 THEN TC_PICK = 0
         END IF
         IF dirty THEN TC_run
         IF (TC.kind = TC_PETSCII _ORELSE TC.kind = TC_UNICODE) _ANDALSO again = 0 THEN
@@ -2352,14 +2472,36 @@ FUNCTION TC_kind_name$ (kind AS INTEGER)
         CASE TC_ASCII: TC_kind_name$ = "ASCII"
         CASE TC_PETSCII: TC_kind_name$ = "PETSCII"
         CASE TC_UNICODE: TC_kind_name$ = "UNICODE"
+        CASE TC_VT52: TC_kind_name$ = "VT-52"
+        CASE TC_ATASCII: TC_kind_name$ = "ATASCII"
         CASE ELSE: TC_kind_name$ = "ANSI"
     END SELECT
 END FUNCTION
 
 ''
+' The action that converts to the kind.
+FUNCTION TC_act% (kind AS INTEGER)
+    TC_act% = TC_ACT_ANSI + kind
+    IF kind = TC_UNICODE THEN TC_act% = TC_ACT_UNICODE
+    IF TC_atari%(kind) THEN TC_act% = TC_ACT_VT52 + kind - TC_VT52
+END FUNCTION
+
+''
+' Has the kind a BLOCKS tab?
+FUNCTION TC_blocks_tab% ()
+    TC_blocks_tab% = (TC.kind = TC_ANSI _ORELSE TC.kind = TC_PETSCII _ORELSE TC.kind = TC_UNICODE)
+END FUNCTION
+
+''
+' VT-52's screen: a stamp's is its layer's.
+FUNCTION TC_vt_screen% ()
+    IF TC_STAMP THEN TC_vt_screen% = TMA_screen_of%(TC_STAMP) ELSE TC_vt_screen% = TC.vscr
+END FUNCTION
+
+''
 ' A click on the button with id nm: TRUE when the options changed (convert again).
 FUNCTION TC_click% (nm AS STRING)
-    DIM r AS INTEGER, i AS INTEGER, p AS INTEGER, k AS STRING
+    DIM r AS INTEGER, i AS INTEGER, p AS INTEGER, k AS STRING, m AS _MEM
     r = TRUE
     IF LEFT$(nm, 2) = "G_" THEN ' (a grid size: W X H)
         p = INSTR(nm, "X")
@@ -2393,6 +2535,10 @@ FUNCTION TC_click% (nm AS STRING)
                     r = (TC.cols <> 0 _ORELSE TC.rows <> 0): TC.cols = 0: TC.rows = 0
                 END IF
             CASE "ARESET": TC_adjust_reset
+            CASE "ATSTD": r = (TC.atHue <> 9 _ORELSE TC.atScr <> 2 _ORELSE TC.atLet <> 5): TC.atHue = 9: TC.atScr = 2: TC.atLet = 5
+            CASE "ATPIC"
+                m = _MEMIMAGE(TC_SRC): i = atx_hue_of&(m.OFFSET, _WIDTH(TC_SRC), _HEIGHT(TC_SRC)): _MEMFREE m
+                r = (i <> TC.atHue): TC.atHue = i
             CASE "BRESET" ' (BLOCKS: every block on but the small square, every USE 50%)
                 IF TC.kind = TC_PETSCII _ORELSE TC.kind = TC_UNICODE THEN
                     FOR i = 1 TO LEN(TC_PU_LIST) \ 2: TC_in_set TC_pu_key%(i), 1: TC_PU(TC_pu_key%(i)) = 50: NEXT i
@@ -2574,6 +2720,9 @@ FUNCTION TC_hint$ (nm AS STRING)
             CASE "DETAIL": r = _IIF(TC.kind = TC_ASCII, "HIGHER: CHARACTERS FOLLOW EDGES BY THEIR SHAPE. 0: BY HOW MUCH INK THEY HAVE, NOTHING ELSE", "HIGHER: GLYPHS FOLLOW EDGES PIXEL FOR PIXEL (SHARPER, FEWER SHADES)")
             CASE "GLYPHS": r = _IIF(TC.kind = TC_PETSCII, "0%: BLOCK GLYPHS ONLY; 100%: THE WHOLE SET ON EQUAL TERMS", "0%: BLOCKS AND SHADES ONLY; HIGHER: THE WHOLE FONT TOO (LETTERS, LINES) ON EDGES")
             CASE "SCREEN": r = "THE SCREEN COLOUR (C=64 ORDER)"
+            CASE "ATHUE": r = "THE ONE HUE OF SCREEN AND LETTERS: 0 GREY, 1-15 AROUND THE COLOR WHEEL"
+            CASE "ATSCREEN": r = "HOW BRIGHT THE SCREEN IS, 0-7. BRIGHTER THAN THE LETTERS: DARK LETTERS ON A LIGHT SCREEN"
+            CASE "ATLETTERS": r = "HOW BRIGHT THE LETTERS ARE, 0-7"
             CASE "BRIGHTNESS", "CONTRAST", "SHADOWS", "HIGHLIGHTS": r = LCASE$(k) + " before matching (0 = as it is)"
             CASE "GAMMA": r = "GAMMA BEFORE MATCHING: HIGHER LIGHTENS THE MIDDLE TONES (1 = AS IT IS)"
             CASE "POSTERIZE": r = "FEWER TONES BEFORE MATCHING: LEVELS A CHANNEL (0 = OFF)"
@@ -2604,6 +2753,13 @@ FUNCTION TC_hint$ (nm AS STRING)
         CASE "K:ANSI": r = "ANSI: SHADES AND HALF BLOCKS IN 16 COLOURS, A FOREGROUND AND BACKGROUND A CELL (TAB: NEXT KIND)"
         CASE "K:ASCII": r = "ASCII: CHARACTERS BY HOW MUCH INK THEY HAVE, IN THE PICTURE'S HUES (TAB: NEXT KIND)"
         CASE "K:UNICODE": r = "UNICODE: UP TO EIGHT PIECES A CELL, BRAILLE OR LETTERS, IN ANY COLOR (TAB: NEXT KIND)"
+        CASE "K:VT52": r = "VT-52: ATARI ST, ITS LETTERS AND SPACES ON ANY OF ITS COLORS, NO BLOCKS (TAB: NEXT KIND)"
+        CASE "K:ATASCII": r = "ATASCII: ATARI 400 / 800 / XL / XE CHARACTERS, ONE HUE, BY LIGHT AND DARK (TAB: NEXT KIND)"
+        CASE "VS:0", "VS:1", "VS:2": r = TMA_screen_desc$(VAL(MID$(nm, 4)))
+        CASE "SH:1": r = "THE LETTER WHOSE SHAPE FITS BEST, IN THE TWO BEST COLORS"
+        CASE "SH:0": r = "SPACES ON THE NEAREST COLOR: LARGE PLAIN SQUARES"
+        CASE "ATSTD": r = "HUE 9, SCREEN 2, LETTERS 5: THE BLUE OF AN ATARI JUST SWITCHED ON"
+        CASE "ATPIC": r = "THE HUE THE PICTURE HAS MOST OF"
         CASE "U:0", "U:1", "U:2", "U:3", "U:4", "U:5": r = TC_way_hint$(VAL(k))
         CASE "C:0": r = "ANY COLOR, THE BEST ONES IF THERE ARE TOO MANY (A LAYER HAS ROOM FOR 256)"
         CASE "C:1": r = "THE 256 COLORS OLDER TERMINALS HAVE"
@@ -2690,7 +2846,7 @@ END SUB
 ' The new TEXTMODE layer from TC_OUT, above the source (one undo).
 SUB TC_make_layer
     DIM li AS INTEGER, s AS INTEGER, cells AS STRING, i AS LONG, n AS LONG, c AS LONG, p AS LONG
-    DIM bright AS INTEGER, fl AS INTEGER, kind AS INTEGER, bgc AS INTEGER, nm AS STRING
+    DIM bright AS INTEGER, fl AS INTEGER, kind AS INTEGER, bgc AS INTEGER, nm AS STRING, vt AS INTEGER
     n = CLNG(TC_COLS) * TC_ROWS
     IF n < 1 _ORELSE UBOUND(TC_OUT) < n - 1 THEN EXIT SUB
     IF TC_SRC_LAYER >= 1 _ANDALSO TC_SRC_LAYER <= MAX_LAYERS THEN CURRENT_LAYER% = TC_SRC_LAYER ' (a new layer goes above the current one)
@@ -2701,16 +2857,21 @@ SUB TC_make_layer
         CASE TC_PETSCII: kind = TM_KIND_PETSCII
         CASE TC_ASCII: kind = TM_KIND_ASCII
         CASE TC_UNICODE: kind = TM_KIND_UNICODE
+        CASE TC_VT52: kind = TM_KIND_VT52
+        CASE TC_ATASCII: kind = TM_KIND_ATASCII
         CASE ELSE: kind = TM_KIND_ANSI
     END SELECT
     nm = RTRIM$(LAYERS(TC_SRC_LAYER).label) + " " + TC_kind_name$(TC.kind)
     LAYERS(li).label = LEFT$(nm, 64)
+    vt = TM_VT_N: IF kind = TM_KIND_VT52 THEN TM_VT_N = TC_PALN ' (TM_pal_kind takes the screen's colors by it)
     TM_on s, TC_COLS, TC_ROWS, TC_GW, TC_GH, kind
     TM_FONT(s) = TC_font_name$: TM(s).fontIdx = -1
     TM_pal_kind s
     IF kind = TM_KIND_PETSCII _ANDALSO TC.c64pal <> TC_PAL_C64 THEN ' (PALETTE: the one it was matched in)
         FOR i = 0 TO 15: TM_PAL(s, i) = TC_PAL(i): NEXT i
     END IF
+    TM_VT_N = vt
+    IF kind = TM_KIND_ATASCII THEN TM_PAL(s, 0) = TC_PAL(0): TM_PAL(s, 1) = TC_PAL(1)
     IF kind = TM_KIND_UNICODE THEN
         TM(s).palN = TC_PALN: TM(s).bgMode = TM_BG_FREE
         FOR i = 0 TO TC_PALN - 1: TM_PAL(s, i) = TC_PAL(i) OR &HFF000000~&: NEXT i
@@ -2732,6 +2893,7 @@ SUB TC_make_layer
         TM(s).bgMode = TM_BG_ONE
         MID$(TM(s).scrBg, 1, 1) = CHR$(TC_BG)
     END IF
+    IF TC_atari%(TC.kind) THEN TMA_fill s ' (its screen has no holes)
     TM_changed s, 0, 0, 0, 0, TRUE
     TM_img_ensure s
     ' a grid bigger than the canvas: the canvas grows to it (asked first)
@@ -2741,6 +2903,7 @@ SUB TC_make_layer
     LAYERS(li).contentDirty% = TRUE
     TEXT_LAYER_DATA(s).dirty = TRUE
     TM_begin_edit li ' (as an opened text-art file: ready to touch up)
+    IF TC_atari%(TC.kind) THEN TMA_pens s
     INVALIDATE_scene
     SOUND_play SND_LAYER_OP
     STATUS_flash "CONVERTED TO " + TC_kind_name$(TC.kind) + ":" + STR$(TC_COLS) + " X" + STR$(TC_ROWS) + " CELLS"
@@ -2752,11 +2915,11 @@ END SUB
 ' layer's (not picked, not changed).
 FUNCTION TC_stamp_one_bg%
     IF TC_STAMP = 0 THEN EXIT FUNCTION
-    TC_stamp_one_bg% = ((TM(TC_STAMP).kind = TM_KIND_PETSCII _ANDALSO TM(TC_STAMP).bgMode = TM_BG_ONE) _ORELSE TM(TC_STAMP).kind = TM_KIND_ATASCII)
+    TC_stamp_one_bg% = (TM(TC_STAMP).kind = TM_KIND_PETSCII _ANDALSO TM(TC_STAMP).bgMode = TM_BG_ONE)
 END FUNCTION
 
 FUNCTION TC_stamp_bg%
-    IF TM(TC_STAMP).kind = TM_KIND_PETSCII THEN TC_stamp_bg% = ASC(TM(TC_STAMP).scrBg, 1) AND 15 ' (ATASCII: color 0)
+    IF TM(TC_STAMP).kind = TM_KIND_PETSCII THEN TC_stamp_bg% = ASC(TM(TC_STAMP).scrBg, 1) AND 15
 END FUNCTION
 
 ''
@@ -2778,7 +2941,9 @@ FUNCTION TC_stamp_picture% (s AS INTEGER, fn AS STRING)
     TC_STAMP = s
     TC_STAMP_NAME = MID$(fn, _MAX(_INSTRREV(fn, "/"), _INSTRREV(fn, "\")) + 1)
     SELECT CASE TM(s).kind
-        CASE TM_KIND_PETSCII, TM_KIND_ATASCII: TC.kind = TC_PETSCII ' (one screen color, the font's own shapes)
+        CASE TM_KIND_PETSCII: TC.kind = TC_PETSCII
+        CASE TM_KIND_VT52: TC.kind = TC_VT52
+        CASE TM_KIND_ATASCII: TC.kind = TC_ATASCII
         CASE TM_KIND_ASCII: TC.kind = TC_ASCII
         CASE TM_KIND_UNICODE: TC.kind = TC_UNICODE
         CASE ELSE: TC.kind = TC_ANSI
@@ -2935,9 +3100,10 @@ FUNCTION TC_qa_name$ (i AS LONG)
     DIM n AS STRING
     n = VEC_word$("K:ANSI K:ASCII K:PETSCII K:UNICODE P:LIST P:PREV P:NEXT P:SAVE P:SAVEAS P:DELETE FIT AUTOH G:40X25 G:50X15 G:60X20 G:80X25 G:80X50 G:132X50 G:160X80 F:16 F:8 F:UP F:LO PL:0 PL:1 PL:2 PL:3 ICE SWAP BGAUTO " + _
         "A:COLOUR A:INVERT A:UPPER A:BLOCKS A:BOX A:CONTROL ONLY ONLYX W:0 W:1 W:2 ARESET BRESET PK:GRID PK:ALL PK:NONE PK:INV BK:LIGHT BK:MEDIUM BK:DARK BK:SQUARE BK:HALVES BK:HB_UP BK:HB_DN BK:HB_LT BK:HB_RT " + _
-        "LK:0 LK:1 LK:2 LK:3 LK:4 LK:5 LK:6 LK:7 LK:8 LK:NONE VW:0 VW:1 VW:2 VW:3 Z:FIT Z:50 Z:100 Z:200 AA NINE RESET CONVERT CANCEL U:0 U:1 U:2 U:3 U:4 U:5 C:0 C:1 C:2 PG:START PG:1 PG:2 PG:13 PG:16 ASPECT BH:0 BH:1 PG:12 PGV:PREV PGV:NEXT PGS:1 PGS:13 BM:0 BM:1", i)
+        "LK:0 LK:1 LK:2 LK:3 LK:4 LK:5 LK:6 LK:7 LK:8 LK:NONE VW:0 VW:1 VW:2 VW:3 Z:FIT Z:50 Z:100 Z:200 AA NINE RESET CONVERT CANCEL U:0 U:1 U:2 U:3 U:4 U:5 C:0 C:1 C:2 PG:START PG:1 PG:2 PG:13 PG:16 ASPECT BH:0 BH:1 PG:12 PGV:PREV PGV:NEXT PGS:1 PGS:13 BM:0 BM:1 " + _
+        "K:VT52 K:ATASCII VS:0 VS:1 VS:2 SH:0 SH:1 ATSTD ATPIC G:40X24 G:40X48 G:40X50", i)
     IF LEN(n) = 0 THEN
-        i = i - 103
+        i = i - 115
         IF i \ 3 + 1 > TC_SLN THEN
             i = i - TC_SLN * 3
             IF i \ 4 + 1 > LEN(TC_PU_LIST) \ 2 THEN EXIT FUNCTION
@@ -2946,7 +3112,7 @@ FUNCTION TC_qa_name$ (i AS LONG)
         ELSE
             n = MID$("L:S:V:", (i MOD 3) * 2 + 1, 2) + TC_SLK(i \ 3 + 1)
         END IF
-        i = i + 103
+        i = i + 115
     END IF
     TC_qa_name$ = n
 END FUNCTION

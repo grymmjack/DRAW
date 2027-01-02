@@ -1,7 +1,7 @@
 ''
 ' DRAW - GUI/TEXTCONV.BI
 ' =============================================================================
-' CONVERT TO > ANSI... / ASCII... / PETSCII... (R4-49, Rick 2026-12-08: "a ANSI
+' CONVERT TO > ANSI... / ASCII... / PETSCII... / UNICODE... / VT-52... / ATASCII... (R4-49, Rick 2026-12-08: "a ANSI
 ' converter, ASCII converter and PETSCII converter for DRAW though like
 ' ~/git/kaleidotron has - so then I could generate AI art, right click on the AI
 ' layer, convert to > ASCII, ANSI, PETSCII"): a picture layer becomes a new
@@ -40,7 +40,10 @@ CONST TC_ANSI = 0
 CONST TC_ASCII = 1
 CONST TC_PETSCII = 2
 CONST TC_UNICODE = 3        ' TC_OUT is the layer's own cells then (native/unicode_conv.h), TC_PAL its colours
-CONST TC_KINDS = 4
+CONST TC_VT52 = 4          ' Atari ST: its 16 / 4 / 2 colors, no blocks and shades
+CONST TC_ATASCII = 5       ' the 8-bit Ataris: letters and screen in one hue, matched by light and dark (atx_gray)
+CONST TC_KINDS = 6
+CONST TC_ACT_VT52 = 1015   ' ...and 1016: ATASCII
 CONST TC_ACT_UNICODE = 2834
 CONST TC_WAY_LETTERS = 5    ' uway: HALF QUADRANT SEXTANT OCTANT BRAILLE LETTERS
 CONST TC_PAGES_START = 4097 ' upages: LATIN (1) and BOX DRAWING + BLOCKS (13)
@@ -113,13 +116,18 @@ TYPE TC_OPTS
     uway    AS INTEGER ' UNICODE: what a cell is drawn with, 0-5
     ucol    AS INTEGER ' UNICODE: 0 any colour (24-BIT), 1 xterm's 256, 2 the palette strip's
     upages  AS LONG    ' UNICODE, LETTERS: the pages used, bit 0 = page 1 (TMU_NAMES)
+    vscr    AS INTEGER ' VT-52: the screen, 0 LOW 1 MEDIUM 2 HIGH
+    vshape  AS INTEGER ' VT-52: 1 = its letters, 0 = COLORS ONLY
+    atHue    AS INTEGER ' ATASCII: the hue 0-15, the screen's brightness and the letters' 0-7
+    atScr    AS INTEGER
+    atLet    AS INTEGER
     ubehind AS INTEGER ' UNICODE, LETTERS: 1 = on the color of the cell's dark parts, 0 = on black
 END TYPE
 DIM SHARED TC AS TC_OPTS
 DIM SHARED TC_ONLY AS STRING ' ASCII: USE ONLY these characters ("" = the grid's) - kaleidotron's "Use only chars"
 ' CHARACTERS (R4-64): which glyphs each kind may use, 1 = allowed (kaleidotron's glyph picker);
 ' TC_MASK(code, kind) - every one allowed = as before
-DIM SHARED TC_MASK(0 TO 255, 0 TO 3) AS _UNSIGNED _BYTE
+DIM SHARED TC_MASK(0 TO 255, 0 TO TC_KINDS - 1) AS _UNSIGNED _BYTE
 DIM SHARED TC_PICK AS INTEGER     ' column B's view: 0 ADJUST, 1 BLOCKS (ANSI: each block on + its USE; PETSCII, UNICODE: the characters picked), 2 CHARS (the grid)
 DIM SHARED TC_PICK_HOT AS INTEGER ' the code under the pointer on the grid last frame (-1 = none)
 ' BLOCKS locks (Rick 2026-12-08): a locked block keeps its on / off and USE when a
@@ -163,10 +171,10 @@ DIM SHARED TC_INITED AS INTEGER
 ' Each kind keeps its own options and preset (Rick 2026-12-08: "it should use the last used preset
 ' or the default for each type, never a ASCII preset for ANSI"): TC_kind_to saves the kind left
 ' and brings back the one switched to (its defaults the first time)
-DIM SHARED TC_KOPT(0 TO 3) AS TC_OPTS
-DIM SHARED TC_KPRESET(0 TO 3) AS STRING
-DIM SHARED TC_KMOD(0 TO 3) AS INTEGER
-DIM SHARED TC_KSEEN(0 TO 3) AS INTEGER
+DIM SHARED TC_KOPT(0 TO TC_KINDS - 1) AS TC_OPTS
+DIM SHARED TC_KPRESET(0 TO TC_KINDS - 1) AS STRING
+DIM SHARED TC_KMOD(0 TO TC_KINDS - 1) AS INTEGER
+DIM SHARED TC_KSEEN(0 TO TC_KINDS - 1) AS INTEGER
 
 DIM SHARED TC_LET(0 TO 7999) AS INTEGER, TC_LETN AS LONG ' UNICODE: the characters LETTERS may use (TC_letters)
 DIM SHARED TC_IS_OPEN AS INTEGER     ' TRUE while the dialog is up
@@ -238,12 +246,14 @@ DIM SHARED TC_DRAG_PY AS LONG
 
 ' The sliders (R4-54): one row per key AND kind (DITHER is ANSI's and ASCII's, each its own
 ' value and default).
-CONST TC_SL_MAX = 40
+CONST TC_SL_MAX = 48
 CONST TC_K_ANSI = 1                  ' kinds masks
 CONST TC_K_ASCII = 2
 CONST TC_K_PETSCII = 4
 CONST TC_K_UNICODE = 8
-CONST TC_K_ALL = 15
+CONST TC_K_VT52 = 16
+CONST TC_K_ATASCII = 32
+CONST TC_K_ALL = 63
 CONST TC_F_NUM = 0                   ' how a value shows: 0.25
 CONST TC_F_PCT = 1                   ' 25%
 CONST TC_F_INT = 2                   ' 25
