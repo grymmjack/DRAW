@@ -1,3 +1,23 @@
+## 2027-01-02 (night) - IGS: drawing, music, any picture
+**Status:** ⚠️ built and tested on Linux, on branch `theme-course` (1d7fc98f), not released; you have not seen it yet
+**What changed:**
+- DRAW's tools draw on an IGS layer: lines, boxes, curves, fills with the ST's patterns, and text in all six sizes, turned and styled. The commands go in after the one shown, each shape is one undo step
+- The Move tool picks and moves what is there; the panel recolors, removes, puts it earlier or later
+- ADD tab: pauses, sounds, loops, copies of a part of the screen (the sixteen blit modes, through memory too)
+- IGS X-SHEET (`Num 8`): PICTURE, IGS MUSIC and IGS SOUND rows in seconds; the ST's twenty sounds by name; a piano roll with three voices, twenty instruments and PLAY strings
+- Any picture of an ST's size as IGS: FILE > EXPORT IGS PICTURE, or LAYER > NEW LAYER OF KIND > IGS LAYER FROM THE PICTURE. The file is run and compared before it is saved
+- NEW: preset ATARI ST IGS, workspace IGS. Fixed: SOUND in the IGS panel stayed off once it was unticked
+
+**How to see it:** `./DRAW.run --workspace igs`, then FILE > NEW > SYSTEMS > ATARI ST IGS, and `Num 8`
+**Verified:** the seven IGS drawing and sheet tests, igs-layer, igs-input and ten neighbors (docking, workspaces, NEW IMAGE, RIP, X-sheet, panel scale) pass; 344 unit checks pass; windows looked at on a hidden screen. igs-input failed once beside another test and passed alone. No full run. Sound was not heard by anyone: tests run muted. A compiled picture was compared in DRAW, not on a real ST or in another terminal. Windows / macOS / Linux builds: all three succeed (run 53269740044); Windows and macOS are built, not played by hand
+**Decisions for you:**
+1. Is the X-SHEET panel the way you want it? I built it from the mockup without your answer. IGS pictures have no frames, so the rows got a panel of their own. My pick: play with it first
+2. Release 3.6, the Atari release, after your test? My pick: yes
+3. Icons: twenty sounds (9 x 9) and a button for the panel are in `DEV/new-image-icons/TO-DRAW.md`. Numbers and letters stand there until then
+
+**Next:** Rick tests. Then the release, then a mockup of the same piano roll for ANSI MUSIC
+**Briefing:** docs/briefings/2027-01-02-igs-drawing-music.html, also https://claude.ai/artifact/7baiVwqdzoGn1qsircy4Wx
+
 ## 2027-01-01 (night) - the Atari work for 3.6
 **Status:** ⚠️ built and tested on Linux, on branch `theme-course`, not released; Rick tests it first
 **What changed:**
