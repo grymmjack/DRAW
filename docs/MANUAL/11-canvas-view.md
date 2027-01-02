@@ -39,6 +39,8 @@ Above 100%, zoom goes in whole hundreds up to 3200%. Below it, the wheel stops a
 <a href="https://youtu.be/RluSrwDDbeU" title="True pixels and an old screen"><img src="images/youtube.png" alt="Video" height="14"></a>&nbsp;[True pixels and an old screen](https://youtu.be/RluSrwDDbeU)
 <!-- /films -->
 
+**View → BLINKING** shows blinking text blinking, and a teletext page's flashing letters too. Off, they stand still; the files keep them either way ([Ch. 7](07-text.md)).
+
 On many old machines a pixel is not square. **View → TRUE PIXEL SHAPE** shows your document the way that machine's screen does: a C=128 80-column picture twice as tall, an NES picture a little wider.
 
 - When a document's pixels are not square, the status bar has a box with their shape, for example **PX 15:32** (15 wide, 32 tall). Click it to switch the view. It is filled while the view is on.

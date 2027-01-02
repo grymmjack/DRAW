@@ -203,6 +203,9 @@ END SUB
 SUB TM_put_cell (slot AS INTEGER, c AS INTEGER, r AS INTEGER, cell AS STRING)
     IF TM_in%(slot, c, r) = FALSE _ORELSE LEN(cell) <> TM_CELL_BYTES THEN EXIT SUB
     MID$(TM_CELLS(slot), TM_ofs&(slot, c, r), TM_CELL_BYTES) = cell
+    IF ASC(cell, 3) >= TM_PAL_N THEN ' (a blinking color as the BG, a half block's other half: the cell blinks)
+        IF TM_is_blink%(slot, ASC(cell, 3)) THEN MID$(TM_CELLS(slot), TM_ofs&(slot, c, r) + 1, 2) = CHR$(TM_twin%(slot, ASC(cell, 2))) + CHR$(TM_base%(slot, ASC(cell, 3)))
+    END IF
 END SUB
 
 ''
@@ -785,6 +788,7 @@ FUNCTION TM_near% (slot AS INTEGER, rgb AS _UNSIGNED LONG)
     n = TM(slot).palN: IF n < 1 _ORELSE n > _IIF(TM_any_color%(slot), TM_PAL_MAX, TM_PAL_N) THEN n = TM_PAL_N
     bestD = &H7FFFFFFF
     FOR i = 0 TO n - 1
+        IF i >= TM_PAL_N THEN IF TM_PAL(slot, i) < &HFF000000~& _ANDALSO TM_PAL(slot, i) >= &HE0000000~& THEN _CONTINUE ' (a blinking twin: TM_twin% only)
         d = (_RED32(rgb) - _RED32(TM_PAL(slot, i))) ^ 2 + (_GREEN32(rgb) - _GREEN32(TM_PAL(slot, i))) ^ 2 + (_BLUE32(rgb) - _BLUE32(TM_PAL(slot, i))) ^ 2
         IF d < bestD THEN bestD = d: best = i
         IF d = 0 THEN EXIT FOR
@@ -804,18 +808,29 @@ END FUNCTION
 ''
 ' Colour i of slot as one of its first 16 (what holds only those).
 FUNCTION TM_16% (slot AS INTEGER, i AS INTEGER)
-    IF i < TM_PAL_N THEN TM_16% = i ELSE TM_16% = TM_near16%(slot, TM_PAL(slot, i))
+    DIM b AS INTEGER
+    b = TM_base%(slot, i)
+    IF b < TM_PAL_N THEN TM_16% = b ELSE TM_16% = TM_near16%(slot, TM_PAL(slot, b))
 END FUNCTION
 
 ''
 ' An RGB as slot's colour: itself where the layer can have any (UNICODE, ANSI: a new one takes the
 ' next free place, the first 16 stay), else - or with 256 in use - the nearest.
 FUNCTION TM_color% (slot AS INTEGER, rgb AS _UNSIGNED LONG)
-    STATIC lastFree AS INTEGER
-    DIM i AS INTEGER, k AS INTEGER, n AS INTEGER, used AS STRING
+    DIM i AS INTEGER, n AS INTEGER
     i = TM_near%(slot, rgb): TM_color% = i
     IF TM_any_color%(slot) = FALSE THEN EXIT FUNCTION
     IF ((TM_PAL(slot, i) XOR rgb) AND &HFFFFFF~&) = 0 THEN EXIT FUNCTION
+    n = TM_color_new%(slot): IF n < 0 THEN EXIT FUNCTION
+    TM_PAL(slot, n) = rgb OR &HFF000000~&: TM_color% = n
+END FUNCTION
+
+''
+' The next free place for a color past the 16, -1 = all 256 are in use.
+FUNCTION TM_color_new% (slot AS INTEGER)
+    STATIC lastFree AS INTEGER
+    DIM i AS INTEGER, k AS INTEGER, n AS INTEGER, used AS STRING
+    TM_color_new% = -1
     n = _MAX(TM_PAL_N, TM(slot).palN)
     IF n >= TM_PAL_MAX THEN ' (full: one no cell uses - not the one just given out, its cell may be on its way)
         used = TM_colors_used$(slot): n = TM_PAL_MAX
@@ -828,7 +843,105 @@ FUNCTION TM_color% (slot AS INTEGER, rgb AS _UNSIGNED LONG)
         TM(slot).palN = n + 1
     END IF
     lastFree = n - TM_PAL_N
-    TM_PAL(slot, n) = rgb OR &HFF000000~&: TM_color% = n
+    TM_color_new% = n
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' Blinking colours (TEXTMODE.BI: TM_BLINK_A)
+' ---------------------------------------------------------------------------
+
+''
+' TRUE: color i of slot is a blinking twin.
+FUNCTION TM_is_blink% (slot AS INTEGER, i AS INTEGER)
+    IF i >= TM_PAL_N THEN TM_is_blink% = (TM_PAL(slot, i) < &HFF000000~& _ANDALSO TM_PAL(slot, i) >= &HE0000000~&)
+END FUNCTION
+
+''
+' Color i's blinking twin, made when there is none yet. (ASCII, PETSCII, all 256 in use: i itself.)
+FUNCTION TM_twin% (slot AS INTEGER, i AS INTEGER)
+    DIM k AS INTEGER, want AS _UNSIGNED LONG
+    TM_twin% = i
+    IF i < 0 _ORELSE TM_any_color%(slot) = FALSE THEN EXIT FUNCTION
+    IF TM_is_blink%(slot, i) THEN EXIT FUNCTION
+    want = (TM_PAL(slot, i) AND &HFFFFFF~&) OR _SHL(_IIF(i < TM_PAL_N, TM_BLINK_A + i, TM_BLINK_OWN), 24)
+    FOR k = TM_PAL_N TO TM(slot).palN - 1
+        IF i < TM_PAL_N THEN
+            IF (TM_PAL(slot, k) AND &HFF000000~&) = (want AND &HFF000000~&) THEN TM_PAL(slot, k) = want: TM_twin% = k: EXIT FUNCTION
+        ELSEIF TM_PAL(slot, k) = want THEN
+            TM_twin% = k: EXIT FUNCTION
+        END IF
+    NEXT k
+    k = TM_color_new%(slot): IF k < 0 THEN EXIT FUNCTION
+    TM_PAL(slot, k) = want: TM_twin% = k
+END FUNCTION
+
+''
+' The color a blinking twin is the twin of (any other color: itself).
+FUNCTION TM_base% (slot AS INTEGER, i AS INTEGER)
+    DIM a AS INTEGER
+    TM_base% = i
+    IF TM_is_blink%(slot, i) = 0 THEN EXIT FUNCTION
+    a = _ALPHA32(TM_PAL(slot, i))
+    IF a < TM_BLINK_A + TM_PAL_N THEN TM_base% = a - TM_BLINK_A ELSE TM_base% = TM_color%(slot, TM_PAL(slot, i))
+END FUNCTION
+
+''
+' Another layer's color c (its TM_PAL value) as slot's: a blinking one stays blinking.
+FUNCTION TM_like% (slot AS INTEGER, c AS _UNSIGNED LONG)
+    DIM i AS INTEGER
+    i = TM_color%(slot, c)
+    IF c < &HFF000000~& _ANDALSO c >= &HE0000000~& THEN TM_like% = TM_twin%(slot, i) ELSE TM_like% = i
+END FUNCTION
+
+''
+' The twins take the RGB of the 16 they belong to (one of those was changed).
+SUB TM_blink_sync (slot AS INTEGER)
+    DIM k AS INTEGER, a AS INTEGER
+    FOR k = TM_PAL_N TO TM(slot).palN - 1
+        a = _ALPHA32(TM_PAL(slot, k))
+        IF a >= TM_BLINK_A _ANDALSO a < TM_BLINK_A + TM_PAL_N THEN TM_PAL(slot, k) = (TM_PAL(slot, a - TM_BLINK_A) AND &HFFFFFF~&) OR _SHL(a + 0~&, 24)
+    NEXT k
+END SUB
+
+''
+' RGB c for color i's place: a blinking twin stays one.
+FUNCTION TM_pal_keep~& (slot AS INTEGER, i AS INTEGER, c AS _UNSIGNED LONG)
+    IF TM_is_blink%(slot, i) THEN TM_pal_keep~& = (c AND &HFFFFFF~&) OR (TM_PAL(slot, i) AND &HFF000000~&) ELSE TM_pal_keep~& = c OR &HFF000000~&
+END FUNCTION
+
+''
+' iCE colours on / off: the same bit of a cell's attribute, so its blinking cells get bright
+' backgrounds, or the bright backgrounds blink. (A cell that blinks on a bright BG, a 256 / 24-bit
+' BG or a clear one: as it is.) TRUE: a cell changed.
+FUNCTION TM_ice_cells% (slot AS INTEGER, isOn AS INTEGER)
+    DIM p AS LONG, fg AS INTEGER, bg AS INTEGER, fl AS INTEGER
+    IF TM(slot).kind <> TM_KIND_ANSI THEN EXIT FUNCTION
+    FOR p = 1 TO LEN(TM_CELLS(slot)) - TM_CELL_BYTES + 1 STEP TM_CELL_BYTES
+        fg = ASC(TM_CELLS(slot), p + 1): bg = ASC(TM_CELLS(slot), p + 2): fl = ASC(TM_CELLS(slot), p + 3)
+        IF bg >= TM_PAL_N _ORELSE (fl AND (TM_F_EMPTY OR TM_F_CLEARBG)) <> 0 THEN _CONTINUE
+        IF isOn THEN
+            IF bg > 7 _ORELSE TM_is_blink%(slot, fg) = 0 THEN _CONTINUE
+            ASC(TM_CELLS(slot), p + 1) = TM_base%(slot, fg): ASC(TM_CELLS(slot), p + 2) = bg + 8
+        ELSE
+            IF bg < 8 THEN _CONTINUE
+            ASC(TM_CELLS(slot), p + 1) = TM_twin%(slot, fg): ASC(TM_CELLS(slot), p + 2) = bg - 8
+        END IF
+        TM_ice_cells% = TRUE
+    NEXT p
+END FUNCTION
+
+''
+' What slot's cells hold: bit 0 = blinking ones, bit 1 = bright backgrounds of the 16.
+FUNCTION TM_blink_mix% (slot AS INTEGER)
+    DIM p AS LONG, m AS INTEGER, bl(0 TO 255) AS INTEGER, i AS INTEGER, bg AS INTEGER
+    IF TM(slot).palN > TM_PAL_N THEN FOR i = TM_PAL_N TO TM(slot).palN - 1: bl(i) = (TM_is_blink%(slot, i) AND 1): NEXT i
+    FOR p = 1 TO LEN(TM_CELLS(slot)) - TM_CELL_BYTES + 1 STEP TM_CELL_BYTES
+        IF ASC(TM_CELLS(slot), p + 3) AND TM_F_EMPTY THEN _CONTINUE
+        m = m OR bl(ASC(TM_CELLS(slot), p + 1)): bg = ASC(TM_CELLS(slot), p + 2)
+        IF bg > 7 _ANDALSO bg < TM_PAL_N _ANDALSO TM(slot).ice <> 0 _ANDALSO (ASC(TM_CELLS(slot), p + 3) AND TM_F_CLEARBG) = 0 THEN m = m OR 2
+        IF m = 3 THEN EXIT FOR
+    NEXT p
+    TM_blink_mix% = m
 END FUNCTION
 
 ''
@@ -1149,7 +1262,7 @@ END FUNCTION
 ' screen (TM_draw_cells) and every writer (TM_io_cell) go through it, so what
 ' is seen is what is saved. iCE, PETSCII, empty and clear-BG cells: as they are.
 FUNCTION TM_legal_cell$ (s AS INTEGER, cell AS STRING)
-    DIM ch AS INTEGER, fg AS INTEGER, bg AS INTEGER, fl AS INTEGER
+    DIM ch AS INTEGER, fg AS INTEGER, bg AS INTEGER, fl AS INTEGER, blinks AS INTEGER
     TM_legal_cell$ = cell
     IF LEN(cell) <> TM_CELL_BYTES _ORELSE TM(s).ice _ORELSE TM(s).kind = TM_KIND_PETSCII THEN EXIT FUNCTION
     fl = ASC(cell, 4)
@@ -1157,6 +1270,7 @@ FUNCTION TM_legal_cell$ (s AS INTEGER, cell AS STRING)
     bg = ASC(cell, 3)
     IF bg < 8 _ORELSE bg >= TM_PAL_N THEN EXIT FUNCTION ' (a 256 / 24-bit BG has no blink bit)
     ch = ASC(cell, 1): fg = ASC(cell, 2)
+    IF TM_is_blink%(s, fg) THEN blinks = TRUE: fg = TM_base%(s, fg)
     SELECT CASE ch
         CASE 0, 32, 255
             ch = TM_HB_G(s, TM_HB_FULL): fg = bg: bg = 0
@@ -1174,6 +1288,7 @@ FUNCTION TM_legal_cell$ (s AS INTEGER, cell AS STRING)
         CASE ELSE
             IF fg = bg THEN ch = TM_HB_G(s, TM_HB_FULL): bg = 0 ELSE bg = bg AND 7 ' (a glyph in its BG colour is a solid cell)
     END SELECT
+    IF blinks THEN fg = TM_twin%(s, fg)
     TM_legal_cell$ = TM_make_cell$(ch, fg, bg, fl)
 END FUNCTION
 
@@ -1266,9 +1381,9 @@ FUNCTION TM_comp_cells$ (s AS INTEGER, order AS STRING, stk AS STRING)
         sl = CVI(MID$(order, k * 2 - 1, 2))
         cell = MID$(stk, (k - 1) * TM_CELL_BYTES + 1, TM_CELL_BYTES)
         IF TM(sl).kind = TM_KIND_UNICODE _ANDALSO TM(s).kind <> TM_KIND_UNICODE _ANDALSO LEN(cell) = TM_CELL_BYTES THEN
-            cell = TM_make_cell$(uc_classic&(TM_code%(cell)), TM_color%(s, TM_PAL(sl, ASC(cell, 2))), TM_color%(s, TM_PAL(sl, ASC(cell, 3))), ASC(cell, 4) AND 7)
+            cell = TM_make_cell$(uc_classic&(TM_code%(cell)), TM_like%(s, TM_PAL(sl, ASC(cell, 2))), TM_color%(s, TM_PAL(sl, ASC(cell, 3))), ASC(cell, 4) AND 7)
         ELSEIF sl <> s _ANDALSO LEN(cell) = TM_CELL_BYTES THEN ' (a colour of that layer's own: this one's number for it)
-            IF ASC(cell, 2) >= TM_PAL_N THEN ASC(cell, 2) = TM_color%(s, TM_PAL(sl, ASC(cell, 2)))
+            IF ASC(cell, 2) >= TM_PAL_N THEN ASC(cell, 2) = TM_like%(s, TM_PAL(sl, ASC(cell, 2)))
             IF ASC(cell, 3) >= TM_PAL_N THEN ASC(cell, 3) = TM_color%(s, TM_PAL(sl, ASC(cell, 3)))
         END IF
         ch = TM_code%(cell): fl = ASC(cell, 4)

@@ -269,6 +269,7 @@ FUNCTION GIF_export% (path AS STRING, anim AS INTEGER)
     IF flat& >= -1 THEN CYCX_LAST_ERROR$ = "could not flatten the document" : EXIT FUNCTION
     w& = _WIDTH(flat&) : h& = _HEIGHT(flat&)
     IF w& > 65535 OR h& > 65535 THEN SAFE_FREEIMAGE flat& : CYCX_LAST_ERROR$ = "image too large for GIF" : EXIT FUNCTION
+    IF PCYC.COUNT% = 0 _ANDALSO TMBL_doc% THEN GIF_export% = GIF_blink%(path$, flat&, GIF_blink_flat&): SAFE_FREEIMAGE flat&: EXIT FUNCTION
 
     transIdx% = -1
     IF IDX_has_transparency%(flat&) THEN
@@ -307,6 +308,71 @@ FUNCTION GIF_export% (path AS STRING, anim AS INTEGER)
     GIF_export% = TRUE
 END FUNCTION
 
+
+''
+' The document as LAYERS_flatten& gives it, its blinking text away (TOOLS/TM-BLINK).
+FUNCTION GIF_blink_flat&
+    TMBL.flat = TRUE: GIF_blink_flat& = LAYERS_flatten&: TMBL.flat = FALSE
+END FUNCTION
+
+''
+' Blinking text as a GIF that blinks: a with it, b without (freed here), each TMBL_CS/100 s, for
+' ever. Their own colors when they are 256 or fewer, else the document palette's nearest.
+FUNCTION GIF_blink% (path AS STRING, a AS LONG, b AS LONG)
+    DIM k AS INTEGER, i AS LONG, n AS LONG, img AS LONG, m AS _MEM, v AS _UNSIGNED LONG, hasT AS INTEGER, exact AS INTEGER, e AS INTEGER
+    DIM transIdx AS INTEGER, nCol AS INTEGER, bits AS INTEGER, pix AS STRING, g AS STRING, gct AS STRING, dummy(0 TO 255) AS INTEGER
+    CYCX_LAST_ERROR$ = ""
+    IF a >= -1 _ORELSE b >= -1 THEN CYCX_LAST_ERROR$ = "could not flatten the document": SAFE_FREEIMAGE b: EXIT FUNCTION
+    IF _WIDTH(a) <> _WIDTH(b) _ORELSE _HEIGHT(a) <> _HEIGHT(b) THEN CYCX_LAST_ERROR$ = "the two pictures differ in size": SAFE_FREEIMAGE b: EXIT FUNCTION
+    n = CLNG(_WIDTH(a)) * _HEIGHT(a): exact = TRUE: transIdx = -1
+    ANIM_GH_clear
+    FOR k = 1 TO 2
+        m = _MEMIMAGE(_IIF(k = 1, a, b))
+        FOR i = 0 TO n - 1
+            v = _MEMGET(m, m.OFFSET + i * 4, _UNSIGNED LONG)
+            IF v < &H80000000~& THEN hasT = TRUE ELSE IF ANIM_GH_index%(v AND &HFFFFFF~&, TRUE) < 0 THEN exact = FALSE: EXIT FOR
+        NEXT i
+        _MEMFREE m
+    NEXT k
+    IF hasT _ANDALSO ANIM_GH_N >= 256 THEN exact = FALSE
+    IF exact THEN
+        nCol = ANIM_GH_N: IF hasT THEN transIdx = nCol: nCol = nCol + 1
+        bits = GIF_color_bits%(nCol): gct = STRING$((2 ^ bits) * 3, 0)
+        FOR e = 1 TO ANIM_GH_N: MID$(gct, e * 3 - 2, 3) = CHR$(_RED32(ANIM_GH_RGB(e))) + CHR$(_GREEN32(ANIM_GH_RGB(e))) + CHR$(_BLUE32(ANIM_GH_RGB(e))): NEXT e
+    ELSE
+        IF IDX_has_transparency%(a) _ORELSE IDX_has_transparency%(b) THEN transIdx = IDX_transparent_slot%
+        nCol = PAL_COLOR_COUNT%: IF transIdx >= 0 THEN nCol = nCol + 1
+        bits = GIF_color_bits%(nCol): gct = GIF_color_table$(bits, dummy(), FALSE)
+    END IF
+    g = "GIF89a" + GIF_le16$(_WIDTH(a)) + GIF_le16$(_HEIGHT(a)) + CHR$(&H80 OR &H70 OR (bits - 1)) + CHR$(_IIF(transIdx >= 0, transIdx, 0)) + CHR$(0) + gct
+    g = g + CHR$(&H21) + CHR$(&HFF) + CHR$(11) + "NETSCAPE2.0" + CHR$(3) + CHR$(1) + GIF_le16$(0) + CHR$(0)
+    FOR k = 1 TO 2
+        img = _IIF(k = 1, a, b)
+        IF exact THEN
+            pix = STRING$(n, 0): m = _MEMIMAGE(img)
+            FOR i = 0 TO n - 1
+                v = _MEMGET(m, m.OFFSET + i * 4, _UNSIGNED LONG)
+                IF v < &H80000000~& THEN ASC(pix, i + 1) = transIdx ELSE ASC(pix, i + 1) = ANIM_GH_index%(v AND &HFFFFFF~&, FALSE)
+            NEXT i
+            _MEMFREE m
+        ELSE
+            pix = IDX_index_image$(img, transIdx)
+        END IF
+        g = g + GIF_gce$(TMBL_CS, transIdx, _IIF(transIdx >= 0, 2, 1)) + GIF_frame$(0, 0, _WIDTH(a), _HEIGHT(a), pix, bits, "")
+    NEXT k
+    SAFE_FREEIMAGE b
+    GIF_LAST_INFO$ = "2 frames, blinking"
+    IF CLAY_write_file%(path, g + CHR$(&H3B)) THEN GIF_blink% = TRUE ELSE CYCX_LAST_ERROR$ = "could not write " + path
+END FUNCTION
+
+''
+' Save the flattened document flat as f: a .gif of blinking text blinks, the rest is NPM_save's.
+SUB GIF_save_flat (f AS STRING, flat AS LONG)
+    IF LCASE$(RIGHT$(f, 4)) = ".gif" _ANDALSO flat < -1 _ANDALSO TMBL_doc% THEN
+        IF GIF_blink%(f, flat, GIF_blink_flat&) THEN EXIT SUB
+    END IF
+    NPM_save f, flat
+END SUB
 
 ''
 ' Greatest common divisor / least common multiple (LONG, capped).

@@ -316,6 +316,35 @@ TM_on 3, 2, 1, 8, 8, TM_KIND_PETSCII
 check "legal: PETSCII: colours 8-15 are its own", TM_legal_cell$(3, TM_make_cell$(65, 15, 12, 0)), TM_make_cell$(65, 15, 12, 0)
 TM_off 3
 
+' --- blinking colours: a twin past the 16 (TM_BLINK_A), only ever an FG ---
+DIM tw AS INTEGER
+TM_on 3, 4, 1, 8, 16, TM_KIND_ANSI
+tw = TM_twin%(3, 12)
+check "blink: a twin is a colour past the 16", STR$(tw >= 16), STR$(TRUE)
+check "blink: ... the same one again", STR$(TM_twin%(3, 12)) + STR$(TM_twin%(3, tw)), STR$(tw) + STR$(tw)
+check "blink: ... its colour", STR$(TM_base%(3, tw)) + STR$(TM_16%(3, tw)), STR$(12) + STR$(12)
+check "blink: ... looks the same", HEX$(TM_PAL(3, tw) AND &HFFFFFF), HEX$(TM_PAL(3, 12) AND &HFFFFFF)
+check "blink: a colour looked up is never a twin", STR$(TM_color%(3, TM_PAL(3, 12))), STR$(12)
+TM_PAL(3, 12) = &HFF102030~&: TM_blink_sync 3
+check "blink: it follows its colour", HEX$(TM_PAL(3, tw) AND &HFFFFFF), "102030"
+check "blink: an own colour has one too", STR$(TM_base%(3, TM_twin%(3, TM_color%(3, &HFF123456~&)))), STR$(TM_color%(3, &HFF123456~&))
+check "blink: another layer's blinking colour blinks", STR$(TM_is_blink%(3, TM_like%(3, TM_PAL(3, tw)))), STR$(TRUE)
+TM_put 3, 0, 0, 223, 2, tw, 0
+check "blink: a twin as the BG: the cell blinks", TM_cell$(3, 0, 0), TM_make_cell$(223, TM_twin%(3, 2), 12, 0)
+TM_put 3, 0, 0, 65, tw, 1, 0: TM_put 3, 1, 0, 66, 7, 4, 0: TM_put 3, 2, 0, 67, tw, 9, 0
+check "blink: legal keeps it", TM_legal_cell$(3, TM_cell$(3, 0, 0)), TM_make_cell$(65, tw, 1, 0)
+TM(3).ice = TRUE
+check "blink: what the cells hold", STR$(TM_blink_mix%(3)), STR$(3)
+check "blink: iCE on", STR$(TM_ice_cells%(3, TRUE)), STR$(TRUE)
+check "blink: ... a blinking cell has a bright BG", TM_cell$(3, 0, 0), TM_make_cell$(65, 12, 9, 0)
+check "blink: ... on a bright BG it still blinks", TM_cell$(3, 2, 0), TM_make_cell$(67, tw, 9, 0)
+check "blink: iCE off", STR$(TM_ice_cells%(3, FALSE)), STR$(TRUE)
+check "blink: ... it blinks again", TM_cell$(3, 0, 0), TM_make_cell$(65, tw, 1, 0)
+check "blink: ... a plain cell as it was", TM_cell$(3, 1, 0), TM_make_cell$(66, 7, 4, 0)
+TM_on 3, 2, 1, 8, 8, TM_KIND_PETSCII
+check "blink: none on PETSCII", STR$(TM_twin%(3, 12)), STR$(12)
+TM_off 3
+
 ' --- the text UI kit: shadow cells, drop shadows, frames ---
 DIM i AS INTEGER, k AS INTEGER, n AS INTEGER, okAll AS INTEGER, prevN AS INTEGER, sh AS STRING, u AS STRING, w AS STRING, f AS STRING
 TM_on 1, 10, 6, 8, 16, TM_KIND_ANSI: TM_on 2, 10, 6, 8, 16, TM_KIND_ANSI

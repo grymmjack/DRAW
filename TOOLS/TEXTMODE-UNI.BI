@@ -42,4 +42,5 @@ TMU_COLS = 16
 DIM SHARED TMU_ROWS AS INTEGER, TMU_TOP AS INTEGER, TMU_TOP_PAGE AS INTEGER ' the rows of it that show, the first character that shows and its page
 TMU_ROWS = 16
 TMU_RES = TMU_OCT: TMU_PAGE = 13
+CONST TMU_KEEP_BLINK = 2 ' TMU_classic$: the first 16 colours, blinking ones still blinking
 DIM SHARED TMU_CLIP_PAL AS STRING, TMU_CLIP_KIND AS INTEGER, TMU_CLIP_RICH AS INTEGER ' the copied block's colours (TMU_clip$)

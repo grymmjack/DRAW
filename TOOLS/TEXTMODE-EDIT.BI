@@ -66,6 +66,8 @@ CONST TM_ACT_SCREEN = 2821 ' [SCREEN...]: the PETSCII screen colours ($D021-$D02
 CONST TM_ACT_FKEYS = 2822 ' [FKEYS...]: the F-key character sets (GUI/TEXTMODE-FKEYS)
 CONST TM_ACT_ORDER = 2825 ' 2825-2826: the PETSCII colours' order C64 / EGA (CFG.TEXTMODE_PETSCII_ORDER, TM_ord_*; 2825-2826 checked free 2026-12-13)
 CONST TM_ACT_NEW_LAYER = 2823 ' Layer > NEW TEXTMODE LAYER: an empty one on the same grid, above the current layer (TM_add_layer%)
+CONST TM_ACT_BLINK = 2827 ' [BLINK]
+CONST TM_ACT_BLINKING = 2828 ' View > BLINKING (TOOLS/TM-BLINK)
 
 TYPE TM_SET_OBJ
     want    AS INTEGER ' TEXTMODE is on: the Text tool makes / edits TEXTMODE layers
@@ -76,6 +78,7 @@ TYPE TM_SET_OBJ
     fontSel AS INTEGER ' TM_FONTSEL_*
     ice     AS INTEGER
     nineCol AS INTEGER
+    blink   AS INTEGER ' BLINK is down: what is typed and painted blinks (ANSI, UNICODE)
     bgMode  AS INTEGER ' a new PETSCII layer's TM_BG_* (CFG.TEXTMODE_PETSCII_BG_MODE)
 END TYPE
 DIM SHARED TMS AS TM_SET_OBJ

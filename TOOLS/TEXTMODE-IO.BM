@@ -76,7 +76,7 @@ FUNCTION TM_open_document% (fn AS STRING)
             DRW_create_canvas_at_size CINT(_MIN(CLNG(cols) * 8, TM_CANVAS_MAX_PX)), CINT(_MIN(CLNG(rows) * 8, TM_CANVAS_MAX_PX))
             IF TM_import_file%(fn) THEN TM_open_document% = TRUE: WS_DOC_OPENED = TRUE: CANVAS_DIRTY% = FALSE: EXIT FUNCTION
         END IF
-    ELSEIF LEN(raw) _ANDALSO ANS_parse_raw%(raw, fn) _ANDALSO ANS_GRID_COLS > 0 _ANDALSO ANS_GRID_ROWS > 0 THEN
+    ELSEIF LEN(raw) _ANDALSO TM_parse_art%(raw, fn) _ANDALSO ANS_GRID_COLS > 0 _ANDALSO ANS_GRID_ROWS > 0 THEN
         cellH = 16: IF ANS_IMPORT_FONT8X8 THEN cellH = 8
         w = CLNG(_MIN(ANS_GRID_COLS, TM_MAX_COLS)) * 8
         h = CLNG(_MIN(ANS_GRID_ROWS, _MIN(TM_MAX_ROWS, TM_CANVAS_MAX_PX \ cellH))) * cellH
@@ -90,6 +90,15 @@ FUNCTION TM_open_document% (fn AS STRING)
     DRAW_alert "OPEN", "Could not read this file as text art:" + CHR$(10) + fn
     POINTER_show_after_dialog
     MOUSE_cleanup_after_dialog TRUE
+END FUNCTION
+
+''
+' Text art for a TEXTMODE layer: a file without SAUCE blinks, as DOS shows it (a picture of one has
+' bright backgrounds).
+FUNCTION TM_parse_art% (raw AS STRING, fn AS STRING)
+    ANS_NO_SAUCE_ICE = 0
+    TM_parse_art% = ANS_parse_raw%(raw, fn)
+    ANS_NO_SAUCE_ICE = -1
 END FUNCTION
 
 ''
@@ -108,7 +117,7 @@ FUNCTION TM_import_file% (fn AS STRING)
     IF LEN(raw) = 0 THEN _LOGWARN "TM_import_file: empty / unreadable " + fn: EXIT FUNCTION
     IF LCASE$(RIGHT$(fn, 4)) = ".seq" THEN TM_import_file% = TM_import_seq%(fn, raw): EXIT FUNCTION
     IF LCASE$(RIGHT$(fn, 8)) = ".petmate" THEN TM_import_file% = TM_import_petmate%(fn, raw): EXIT FUNCTION
-    IF ANS_parse_raw%(raw, fn) = 0 THEN _LOGWARN "TM_import_file: not ANSI art " + fn: EXIT FUNCTION
+    IF TM_parse_art%(raw, fn) = 0 THEN _LOGWARN "TM_import_file: not ANSI art " + fn: EXIT FUNCTION
     IF ANS_GRID_COLS < 1 _ORELSE ANS_GRID_ROWS < 1 THEN EXIT FUNCTION
     cellH = 16: IF ANS_IMPORT_FONT8X8 THEN cellH = 8
     cols = _MIN(ANS_GRID_COLS, TM_MAX_COLS)
@@ -154,6 +163,7 @@ FUNCTION TM_import_file% (fn AS STRING)
             IF kind = TM_KIND_UNICODE THEN MID$(cells, p, TM_CELL_BYTES) = TMU_ans_cell$(s, c, r): p = p + TM_CELL_BYTES: _CONTINUE
             fg = TM_color%(s, ANS_CELLS(c, r).fg) ' (ANSI: a 256 / 24-bit colour stays one)
             bg = TM_color%(s, ANS_CELLS(c, r).bg)
+            IF ANS_CELLS(c, r).blink THEN fg = TM_twin%(s, fg)
             IF bg >= 8 _ANDALSO bg < TM_PAL_N THEN bright = TRUE
             MID$(cells, p, TM_CELL_BYTES) = TM_make_cell$(ANS_CELLS(c, r).ch AND 255, fg, bg, 0)
             p = p + TM_CELL_BYTES
@@ -493,7 +503,7 @@ FUNCTION TM_export_slot% (s AS INTEGER, fn AS STRING)
                     CASE ".asc", ".nfo", ".diz", ".bin", ".xb", ".xbin", ".bas", ".bsv", ".seq", ".petmate": i = FALSE
                     CASE ELSE: i = TRUE
                 END SELECT
-                keepC = TM_CELLS(s): TM_CELLS(s) = TMU_classic$(s, keepC, lost, i): TM(s).kind = TM_KIND_ANSI
+                keepC = TM_CELLS(s): TM_CELLS(s) = TMU_classic$(s, keepC, lost, _IIF(i, i, TMU_KEEP_BLINK)): TM(s).kind = TM_KIND_ANSI
                 IF lost THEN TM_EXPORT_NOTE = _TOSTR$(lost) + " characters have no CP437 likeness: ?"
         END SELECT
     ELSEIF TM_rich%(s) THEN ' (an .ans, a .utf8ans say any colour; the rest hold 16)
@@ -506,6 +516,7 @@ FUNCTION TM_export_slot% (s AS INTEGER, fn AS STRING)
             END SELECT
         END IF
     END IF
+    TM_io_begin s, (ext <> ".bin" _ANDALSO ext <> ".xb" _ANDALSO ext <> ".xbin" _ANDALSO ext <> ".bsv")
     SELECT CASE ext
         CASE "-"
         CASE ".asc": body = TM_asc_stream$(s): dataType = 1: fileType = 0
@@ -515,8 +526,8 @@ FUNCTION TM_export_slot% (s AS INTEGER, fn AS STRING)
         CASE ".bin": body = TM_bin_stream$(s): dataType = 5: fileType = (TM(s).cols \ 2) AND 255
         CASE ".xb", ".xbin": body = TM_xbin_stream$(s): dataType = 6: fileType = 0
         CASE ".utf8ans" ' for a terminal of today: UTF-8, bright colours, no SAUCE
-            ANS_RAW_ON = -1: body = TM_ans_stream$(s): ANS_RAW_ON = 0
-            body = ANS_to_utf8$(body, TM(s).cols): dataType = -1
+            ANS_RAW_ON = -1: body = TM_ans_stream$(s): ANS_RAW_ON = 0: ANS_SGR5_BLINKS = (TM_IO_ICE = 0)
+            body = ANS_to_utf8$(body, TM(s).cols): dataType = -1: ANS_SGR5_BLINKS = 0
         CASE ".seq": body = TM_seq_stream$(s): dataType = -1 ' (a C=64 would print a SAUCE record)
         CASE ".petmate": body = TM_petmate_stream$(s): dataType = -1 ' (JSON: no SAUCE)
         CASE ".bsv": body = QBGX_page_stream$(s): dataType = -1 ' (a QuickBASIC text page: TOOLS/QB-GFX-IO)
@@ -562,15 +573,31 @@ FUNCTION TM_export_cells% (s AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INT
 END FUNCTION
 
 ''
+' Before a file's cells are written: TM_IO_ICE = its blink bit means a bright background. Blinking
+' cells need it for themselves: an ANSI stream then says its bright backgrounds another way (48;5;n,
+' anyBg), a .bin / XBIN with both keeps the backgrounds.
+SUB TM_io_begin (s AS INTEGER, anyBg AS INTEGER)
+    DIM m AS INTEGER
+    m = TM_blink_mix%(s)
+    TM_IO_ICE = (TM(s).ice <> 0)
+    IF m AND 1 THEN
+        TM_IO_ICE = (anyBg = 0 _ANDALSO (m AND 2) <> 0)
+        IF TM_IO_ICE <> 0 _ANDALSO INSTR(TM_EXPORT_NOTE, "share a bit") = 0 THEN TM_EXPORT_NOTE = TM_EXPORT_NOTE + _IIF(LEN(TM_EXPORT_NOTE), "; ", "") + "bright backgrounds and blinking share a bit there: nothing blinks in the file"
+    END IF
+END SUB
+
+''
 ' A cell as what a file stores: character, FG, BG (an empty cell = a space on
 ' black; a clear BG = black), legal for the layer (TM_legal_cell$: no bright
 ' BG without iCE - the file shows what the screen does). An ANSI layer's own colours: 16 and up.
+' TM_IO_BLINK: it blinks (fg is the plain colour).
 SUB TM_io_cell (s AS INTEGER, c AS INTEGER, r AS INTEGER, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER)
     DIM cell AS STRING, fl AS INTEGER
     cell = TM_legal_cell$(s, TM_cell$(s, c, r))
     fl = ASC(cell, 4)
     ch = ASC(cell, 1): fg = ASC(cell, 2): bg = ASC(cell, 3)
-    IF TM_any_color%(s) = FALSE THEN fg = fg AND 15: bg = bg AND 15
+    TM_IO_BLINK = FALSE
+    IF TM_any_color%(s) = FALSE THEN fg = fg AND 15: bg = bg AND 15 ELSE IF TM_is_blink%(s, fg) THEN TM_IO_BLINK = ((fl AND TM_F_EMPTY) = 0): fg = TM_base%(s, fg)
     IF fl AND TM_F_EMPTY THEN ch = 32: fg = 7: bg = 0
     IF fl AND TM_F_CLEARBG THEN bg = 0
 END SUB
@@ -598,21 +625,27 @@ FUNCTION TM_ans_stream$ (s AS INTEGER)
     FOR i = 0 TO TM_PAL_MAX - 1
         IF i >= TM_PAL_N THEN own(i) = TRUE ELSE IF TM(s).kind = TM_KIND_ANSI THEN own(i) = TPL_own%(s, i)
     NEXT i
+    DIM bl AS INTEGER, curBl AS INTEGER
+    TM_io_begin s, TRUE
     vga2sgr = "04261537"
     o = CHR$(27) + "[0m"
     FOR r = 0 TO TM(s).rows - 1
         last = TM_io_row_end%(s, r)
         curFg = -1: curBg = -1
         FOR c = 0 TO last
-            TM_io_cell s, c, r, ch, fg, bg
-            IF fg <> curFg _ORELSE bg <> curBg THEN
+            TM_io_cell s, c, r, ch, fg, bg: bl = (TM_IO_BLINK <> 0 _ANDALSO TM_IO_ICE = 0)
+            IF fg <> curFg _ORELSE bg <> curBg _ORELSE bl <> curBl THEN
                 sgr = CHR$(27) + "[0"
                 IF fg >= 8 _ANDALSO own(fg) = 0 THEN sgr = sgr + ";1"
-                IF bg >= 8 _ANDALSO own(bg) = 0 THEN sgr = sgr + ";5"
+                IF bl _ORELSE (TM_IO_ICE <> 0 _ANDALSO bg >= 8 _ANDALSO own(bg) = 0) THEN sgr = sgr + ";5"
                 IF own(fg) = 0 THEN sgr = sgr + ";3" + MID$(vga2sgr, (fg AND 7) + 1, 1) ELSE sgr = sgr + ";38;" + TM_sgr_color$(TM_PAL(s, fg))
-                IF own(bg) = 0 THEN sgr = sgr + ";4" + MID$(vga2sgr, (bg AND 7) + 1, 1) ELSE sgr = sgr + ";48;" + TM_sgr_color$(TM_PAL(s, bg))
+                IF own(bg) = 0 _ANDALSO bg >= 8 _ANDALSO TM_IO_ICE = 0 THEN
+                    sgr = sgr + ";48;5;" + _TOSTR$(8 + VAL(MID$(vga2sgr, (bg AND 7) + 1, 1)))
+                ELSE
+                    IF own(bg) = 0 THEN sgr = sgr + ";4" + MID$(vga2sgr, (bg AND 7) + 1, 1) ELSE sgr = sgr + ";48;" + TM_sgr_color$(TM_PAL(s, bg))
+                END IF
                 o = o + sgr + "m"
-                curFg = fg: curBg = bg
+                curFg = fg: curBg = bg: curBl = bl
             END IF
             SELECT CASE ch
                 CASE 1 TO 31: IF ANS_RAW_ON THEN o = o + CHR$(ANS_RAW): ch = ch + 64 ELSE IF ch = 7 _ORELSE ch = 8 _ORELSE ch = 9 _ORELSE ch = 10 _ORELSE ch = 13 _ORELSE ch = 26 _ORELSE ch = 27 THEN ch = 32
@@ -657,10 +690,11 @@ END FUNCTION
 FUNCTION TM_bin_stream$ (s AS INTEGER)
     DIM o AS STRING, c AS INTEGER, r AS INTEGER, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER, p AS LONG
     o = SPACE$(CLNG(TM(s).cols) * TM(s).rows * 2)
-    p = 1
+    p = 1: TM_io_begin s, FALSE
     FOR r = 0 TO TM(s).rows - 1
         FOR c = 0 TO TM(s).cols - 1
             TM_io_cell s, c, r, ch, fg, bg
+            IF TM_IO_BLINK <> 0 _ANDALSO TM_IO_ICE = 0 THEN bg = bg OR 8
             MID$(o, p, 2) = CHR$(ch) + CHR$(fg + bg * 16)
             p = p + 2
         NEXT c
@@ -704,7 +738,8 @@ FUNCTION TM_xbin_stream$ (s AS INTEGER)
             NEXT ch
         END IF
     END IF
-    IF TM(s).ice THEN fl = fl OR 8
+    TM_io_begin s, FALSE
+    IF TM_IO_ICE THEN fl = fl OR 8
     o = "XBIN" + CHR$(26) + MKI$(TM(s).cols) + MKI$(TM(s).rows) + CHR$(gh) + CHR$(fl)
     TM_xbin_stream$ = o + pal + fnt + TM_bin_stream$(s)
 END FUNCTION
@@ -725,7 +760,7 @@ FUNCTION TM_sauce_build$ (s AS INTEGER, bodyLen AS LONG, dataType AS INTEGER, fi
     dt = TM_sauce_get$(s, "DATE")
     IF LEN(dt) <> 8 THEN dt = MID$(DATE$, 7, 4) + LEFT$(DATE$, 2) + MID$(DATE$, 4, 2)
     tf = VAL(TM_sauce_get$(s, "TFLAGS")) AND &H18 ' keep the aspect bits
-    IF TM(s).ice THEN tf = tf OR 1
+    IF TM_IO_ICE THEN tf = tf OR 1
     IF TM(s).nineCol THEN tf = tf OR 4 ELSE tf = tf OR 2
     fnt = TM_sauce_get$(s, "FONT")
     IF fnt = "" THEN
@@ -943,7 +978,7 @@ FUNCTION TM_file_block$ (s AS INTEGER, fn AS STRING)
             MID$(blk, q + 4, TM_CELL_BYTES) = TM_make_cell$(ASC(grid, q), map(ASC(grid, q + 1) AND 15), map(ASC(grid, q + 2) AND 15), ASC(grid, q + 3))
         NEXT q
     ELSE
-        IF ANS_parse_raw%(raw, fn) = 0 _ORELSE ANS_GRID_COLS < 1 _ORELSE ANS_GRID_ROWS < 1 THEN EXIT FUNCTION
+        IF TM_parse_art%(raw, fn) = 0 _ORELSE ANS_GRID_COLS < 1 _ORELSE ANS_GRID_ROWS < 1 THEN EXIT FUNCTION
         cols = _MIN(ANS_GRID_COLS, TM_MAX_COLS): rows = _MIN(ANS_GRID_ROWS, TM_MAX_ROWS)
         blk = MKI$(cols) + MKI$(rows) + SPACE$(CLNG(cols) * rows * TM_CELL_BYTES)
         p = 5: TMU_ans_colors s, cols, rows

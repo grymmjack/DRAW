@@ -1,0 +1,122 @@
+''
+' DRAW - TOOLS/TM-BLINK.BM
+' =============================================================================
+' Blinking text on the canvas: when it is there and when away (TMBL_tick, once a frame), and a
+' layer's picture without it (TMBL_pic&).
+'
+$INCLUDEONCE
+
+''
+' TRUE: cells of slot s blink. Looked at again after a change only.
+FUNCTION TMBL_own% (s AS INTEGER)
+    DIM p AS LONG, hit AS INTEGER
+    IF TM_ok%(s) = 0 THEN EXIT FUNCTION
+    IF TMBL_HGEN(s) <> TM_GEN(s) THEN
+        TMBL_HGEN(s) = TM_GEN(s)
+        IF TM(s).palN > TM_PAL_N _ANDALSO TM_any_color%(s) <> 0 THEN
+            FOR p = 1 TO LEN(TM_CELLS(s)) - TM_CELL_BYTES + 1 STEP TM_CELL_BYTES
+                IF ASC(TM_CELLS(s), p + 1) >= TM_PAL_N THEN IF TM_is_blink%(s, ASC(TM_CELLS(s), p + 1)) THEN hit = TRUE: EXIT FOR
+            NEXT p
+        END IF
+        TMBL_HAS(s) = hit
+    END IF
+    TMBL_own% = TMBL_HAS(s)
+END FUNCTION
+
+''
+' TRUE: slot s blinks - its own cells, or those under its clear ones (TM_BELOW).
+FUNCTION TMBL_blinks% (s AS INTEGER)
+    DIM i AS INTEGER
+    IF TM_ok%(s) = 0 THEN EXIT FUNCTION
+    IF TMBL_own%(s) THEN TMBL_blinks% = TRUE: EXIT FUNCTION
+    FOR i = 1 TO LEN(TM_BELOW(s)) - 1 STEP 2
+        IF TMBL_own%(CVI(MID$(TM_BELOW(s), i, 2))) THEN TMBL_blinks% = TRUE: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+''
+' Layer i's slot when it is shown and blinks, else 0.
+FUNCTION TMBL_slot% (i AS INTEGER)
+    DIM s AS INTEGER
+    IF LAYERS(i).imgHandle& >= -1 _ORELSE LAYERS(i).layerType% <> LAYER_TYPE_TEXT _ORELSE LAYERS(i).visible% = 0 THEN EXIT FUNCTION
+    s = LAYERS(i).textDataIdx%
+    IF TMBL_blinks%(s) THEN IF LAYERS_groups_shown%(i) THEN TMBL_slot% = s
+END FUNCTION
+
+''
+' TRUE: a shown layer of the document blinks (whatever View > BLINKING says).
+FUNCTION TMBL_doc%
+    DIM i AS INTEGER
+    FOR i = 1 TO MAX_LAYERS
+        IF TMBL_slot%(i) THEN TMBL_doc% = TRUE: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+''
+' Once a frame, before it is drawn: blinking characters come and go. They stay while a mouse button
+' is down: what is drawn on and picked from is all there.
+SUB TMBL_tick
+    DIM i AS INTEGER, away AS INTEGER
+    IF CFG.TEXT_BLINKING% <> 0 _ANDALSO MOUSE.B1% = 0 _ANDALSO MOUSE.B2% = 0 THEN
+        IF (TIMER(.001) * 1000) MOD (TMBL_MS * 2) >= TMBL_MS THEN away = TMBL_doc%
+    END IF
+    IF away = TMBL.away THEN EXIT SUB
+    TMBL.away = away
+    FOR i = 1 TO MAX_LAYERS ' (what was made from a layer's picture: its opacity, its part on the canvas)
+        IF LAYERS(i).imgHandle& < -1 _ANDALSO LAYERS(i).layerType% = LAYER_TYPE_TEXT THEN LAYERS(i).apronCacheValid% = FALSE: LAYERS(i).opacityCacheVal% = -1
+    NEXT i
+    BLEND_invalidate_cache
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' Layer i's picture with its blinking characters away (one that has none: its own).
+FUNCTION TMBL_pic& (i AS INTEGER)
+    DIM s AS INTEGER, src AS LONG, r AS INTEGER, c AS INTEGER, c1 AS INTEGER, c2 AS INTEGER, p AS LONG
+    src = LAYERS(i).imgHandle&: TMBL_pic& = src
+    s = TMBL_slot%(i): IF s = 0 THEN EXIT FUNCTION
+    IF TMBL_IMG(s) < -1 THEN
+        IF _WIDTH(TMBL_IMG(s)) <> _WIDTH(src) _ORELSE _HEIGHT(TMBL_IMG(s)) <> _HEIGHT(src) THEN
+            IF CANVAS_CONTENT_SRC& = TMBL_IMG(s) THEN CANVAS_CONTENT_SRC& = src
+            SAFE_FREEIMAGE TMBL_IMG(s): TMBL_IMG(s) = 0
+        END IF
+    END IF
+    IF TMBL_IMG(s) >= -1 THEN
+        TMBL_IMG(s) = _NEWIMAGE(_WIDTH(src), _HEIGHT(src), 32): TMBL_IGEN(s) = -1
+        IF TMBL_IMG(s) >= -1 THEN EXIT FUNCTION
+    END IF
+    TMBL_pic& = TMBL_IMG(s)
+    ' (a layer over others draws their cells too: made again each time, their changes are not its own)
+    IF TMBL_IGEN(s) = TM_GEN(s) _ANDALSO LEN(TM_BELOW(s)) = 0 THEN EXIT FUNCTION
+    TMBL_IGEN(s) = TM_GEN(s)
+    _DONTBLEND TMBL_IMG(s): _PUTIMAGE (0, 0), src, TMBL_IMG(s): _BLEND TMBL_IMG(s)
+    TM_BLINK_HIDE = TRUE
+    FOR r = 0 TO TM(s).rows - 1
+        c1 = 0: c2 = TM(s).cols - 1
+        IF LEN(TM_BELOW(s)) = 0 THEN ' (only from the first to the last one that blinks)
+            p = TM_ofs&(s, 0, r) + 1: c1 = -1
+            FOR c = 0 TO TM(s).cols - 1
+                IF ASC(TM_CELLS(s), p) >= TM_PAL_N THEN IF TM_is_blink%(s, ASC(TM_CELLS(s), p)) THEN c2 = c: IF c1 < 0 THEN c1 = c
+                p = p + TM_CELL_BYTES
+            NEXT c
+            IF c1 < 0 THEN _CONTINUE
+        END IF
+        TM_draw_cells s, TMBL_IMG(s), TEXT_LAYER_DATA(s).startX + LAYERS(i).apronW%, TEXT_LAYER_DATA(s).startY + LAYERS(i).apronH%, c1, r, c2, r
+    NEXT r
+    TM_BLINK_HIDE = FALSE
+END FUNCTION
+
+''
+' View > BLINKING.
+SUB TMBL_toggle
+    CFG.TEXT_BLINKING% = (CFG.TEXT_BLINKING% = 0)
+    CONFIG_save
+    STATUS_flash "BLINKING " + _IIF(CFG.TEXT_BLINKING%, "ON: BLINKING TEXT BLINKS", "OFF: BLINKING TEXT STANDS STILL (FILES KEEP IT)")
+    SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' QA dump: TMBL button some-layer-blinks away-now view
+FUNCTION TMBL_dump$
+    TMBL_dump$ = "TMBL" + TMB_num$(TMS.blink <> 0) + TMB_num$(TMBL_doc%) + TMB_num$(TMBL.away) + TMB_num$(CFG.TEXT_BLINKING% <> 0) + CHR$(10)
+END FUNCTION

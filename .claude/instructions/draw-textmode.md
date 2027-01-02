@@ -105,6 +105,20 @@ re-renders the screen. `TM_draw_cells`:
 - shows BG 8-15 as 0-7 without iCE (blink), **except on PETSCII**, where 8-15 are colours of their
   own.
 
+**Blinking text (`TOOLS/TM-BLINK`, 2027-01-01).** The flag byte is full, so a blinking cell's FG is a *twin*: a palette entry
+past 16 whose alpha is a mark (`TM_BLINK_A + k` = color k's, following it; `TM_BLINK_OWN` = an own RGB). ANSI and UNICODE only.
+- `TM_twin%` (find or make), `TM_base%` (back), `TM_is_blink%`, `TM_like%` (another layer's color, still blinking). `TM_color%` never
+  returns a twin. **Code that writes an entry's RGB keeps the mark: `TM_pal_keep~&`.** A twin is never a BG (`TM_put_cell` turns it round).
+- What paints uses `TM_fg_ink%` / `TM_ink%` (BLINK down = the twin), not `TM_fg_index%`.
+- iCE is the same bit in a file: `TM_ice_set` converts the cells both ways (the button, SAUCE); `TM_ice_follow_bg` does not.
+- Files: `TM_io_begin` decides what the blink bit means for this file (`TM_IO_ICE`), `TM_io_cell` sets `TM_IO_BLINK`. Both in one
+  layer: `.ans` writes the bright BG as `48;5;n`, `.bin` / `.xb` keep the BG. Read: `ANS_CELLS().blink`; no SAUCE = blink for a
+  layer (`TM_parse_art%`), bright for a picture (`ANS_NO_SAUCE_ICE`).
+- Canvas: the layer's pixels never change. `TMBL_tick` flips `TMBL.away`; `RENDER_layers` then gets `TMBL_pic&` from `LL_own_src&`.
+  It keeps its copy by `TM_GEN(slot)` (up with every change). Exports see the letters; the GIF writer sets `TMBL.flat` for its second frame.
+  A layer with live effects or keyframe lanes stands still. Unsettled for QA while away; `QA/DRAW.qa.cfg` has `TEXT_BLINKING=FALSE`.
+- QA: `textmode-blink.sh`; dump `TMBL button any away view`.
+
 **iCE follows a bright BG (R4-35, Rick 2026-12-07).** On an ANSI layer, choosing a BG of 8-15 while
 iCE is off turns iCE on (`TM_ice_follow_bg`, called after `TM_color_keys` in `TM_keyboard%`; a status
 flash says so). It acts only when the BG *changes* to a bright one, so turning iCE off by hand with a

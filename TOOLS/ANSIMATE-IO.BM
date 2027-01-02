@@ -137,10 +137,11 @@ END SUB
 ' The file's body for fmt (ANS / CAST / BAS) from the loaded frames: .ans gets
 ' SAUCE from slot s's record (the frame's size, iCE when a bright BG is used).
 FUNCTION ANSMX_body$ (s AS INTEGER, fmt AS STRING, nm AS STRING)
-    DIM b AS STRING, keepT AS TM_OBJ, k AS LONG
+    DIM b AS STRING, keepT AS TM_OBJ, k AS LONG, blinks AS INTEGER
     ANSMX_options fmt
     IF TM_rich%(s) THEN ' (an ANSIMATION is the 16 colours)
         FOR k = 1 TO ANSM.n: ANSM_F(k) = TM_plain16$(s, ANSM_F(k)): NEXT k
+        blinks = ANSMX_blink%(s, fmt = "ANS")
     END IF
     SELECT CASE fmt
         CASE "CAST": b = ANSM_cast$(nm, 0)
@@ -150,11 +151,39 @@ FUNCTION ANSMX_body$ (s AS INTEGER, fmt AS STRING, nm AS STRING)
             keepT = TM(s)
             TM(s).cols = ANSM.cols: TM(s).rows = ANSM.rows
             IF ANSM.ice THEN TM(s).ice = TRUE
+            TM_IO_ICE = (TM(s).ice <> 0 _ANDALSO blinks = 0)
             b = b + CHR$(26) + TM_sauce_build$(s, LEN(b), 1, 1)
             TM(s) = keepT
     END SELECT
+    IF blinks THEN ANSMX_unblink s
     ANSMX_body$ = b
 END FUNCTION
+
+''
+' The frames' blinking cells as the encoder takes them: BG + 8, the attribute's blink bit, when no
+' frame has a bright background and canBlink (an .ans; the file then says no iCE). Else they stand
+' still. TRUE: they blink; ANSMX_unblink puts the frames back (the window shows them).
+FUNCTION ANSMX_blink% (s AS INTEGER, canBlink AS INTEGER)
+    DIM k AS LONG, p AS LONG, found AS INTEGER, bright AS INTEGER, fg AS INTEGER
+    FOR k = 1 TO ANSM.n: FOR p = 1 TO LEN(ANSM_F(k)) - TM_CELL_BYTES + 1 STEP TM_CELL_BYTES
+        IF TM_is_blink%(s, ASC(ANSM_F(k), p + 1)) THEN found = TRUE
+        IF ASC(ANSM_F(k), p + 2) > 7 THEN bright = TRUE
+    NEXT p, k
+    IF found = 0 THEN EXIT FUNCTION
+    bright = (bright <> 0 _ORELSE canBlink = 0)
+    FOR k = 1 TO ANSM.n: FOR p = 1 TO LEN(ANSM_F(k)) - TM_CELL_BYTES + 1 STEP TM_CELL_BYTES
+        fg = ASC(ANSM_F(k), p + 1)
+        IF TM_is_blink%(s, fg) THEN ASC(ANSM_F(k), p + 1) = TM_base%(s, fg): IF bright = 0 THEN ASC(ANSM_F(k), p + 2) = ASC(ANSM_F(k), p + 2) + 8
+    NEXT p, k
+    ANSMX_blink% = (bright = 0)
+END FUNCTION
+
+SUB ANSMX_unblink (s AS INTEGER)
+    DIM k AS LONG, p AS LONG
+    FOR k = 1 TO ANSM.n: FOR p = 1 TO LEN(ANSM_F(k)) - TM_CELL_BYTES + 1 STEP TM_CELL_BYTES
+        IF ASC(ANSM_F(k), p + 2) > 7 THEN ASC(ANSM_F(k), p + 2) = ASC(ANSM_F(k), p + 2) - 8: ASC(ANSM_F(k), p + 1) = TM_twin%(s, ASC(ANSM_F(k), p + 1))
+    NEXT p, k
+END SUB
 
 ''
 ' The frames (ANSMX_frames$ already run) written to fn as fmt. TRUE when written;
@@ -296,7 +325,7 @@ FUNCTION ANSMI_load% (fn AS STRING)
     DIM raw AS STRING, content AS STRING, w AS INTEGER, ice AS INTEGER, f8 AS INTEGER, rec AS STRING
     raw = ANS_read_file$(fn)
     IF LEN(raw) = 0 THEN EXIT FUNCTION
-    ANS_read_sauce raw, content, w, ice, f8
+    ANS_NO_SAUCE_ICE = 0: ANS_read_sauce raw, content, w, ice, f8: ANS_NO_SAUCE_ICE = -1 ' (no SAUCE: it blinks)
     ANSMI.path = fn: ANSMI.content = content
     ANSMI.ice = (ice <> 0): ANSMI.cellH = _IIF(f8, 8, 16)
     ANSMI.sCols = 0: ANSMI.sRows = 0
@@ -384,7 +413,7 @@ END FUNCTION
 FUNCTION ANSMI_sheet% (n AS LONG, fc AS INTEGER, fr AS INTEGER, cellH AS INTEGER, fps AS INTEGER, nm AS STRING, fromSnap AS INTEGER, kind AS INTEGER, ice AS INTEGER, fontName AS STRING, sauce AS STRING)
     DIM fw AS LONG, fh AS LONG, sc AS LONG, sr AS LONG, k AS LONG, li AS INTEGER, s AS INTEGER, cells AS STRING, sn AS STRING
     DIM c AS INTEGER, r AS INTEGER, p AS LONG, q AS LONG, gc AS LONG, gr AS LONG, fg AS _UNSIGNED LONG, bg AS _UNSIGNED LONG
-    DIM bgI AS INTEGER, bright AS INTEGER, rowB AS LONG
+    DIM bgI AS INTEGER, fgI AS INTEGER, bright AS INTEGER, rowB AS LONG
     IF n < 1 _ORELSE fc < 1 _ORELSE fr < 1 THEN EXIT FUNCTION
     fw = CLNG(fc) * 8: fh = CLNG(fr) * cellH
     IF ANSM_sheet_grid%(n, _MIN(TM_MAX_COLS \ fc, ANSMI_SHEET_MAX \ fw), _MIN(TM_MAX_ROWS \ fr, ANSMI_SHEET_MAX \ fh), sc, sr) = FALSE THEN EXIT FUNCTION ' (the caller's cap kept n inside)
@@ -422,7 +451,8 @@ FUNCTION ANSMI_sheet% (n AS LONG, fc AS INTEGER, fr AS INTEGER, cellH AS INTEGER
                 FOR c = 0 TO fc - 1
                     fg = _CV(_UNSIGNED LONG, MID$(sn, q + 1, 4)): bg = _CV(_UNSIGNED LONG, MID$(sn, q + 5, 4))
                     bgI = ANSMI_color%(s, bg): IF bgI >= 8 _ANDALSO bgI < TM_PAL_N THEN bright = TRUE
-                    MID$(cells, p, TM_CELL_BYTES) = TM_make_cell$(ASC(sn, q), ANSMI_color%(s, fg), bgI, 0)
+                    fgI = ANSMI_color%(s, fg OR &HFF000000~&): IF fg < &HFF000000~& _ANDALSO fg >= &HE0000000~& THEN fgI = TM_twin%(s, fgI)
+                    MID$(cells, p, TM_CELL_BYTES) = TM_make_cell$(ASC(sn, q), fgI, bgI, 0)
                     p = p + TM_CELL_BYTES: q = q + ANS_SNAP_CELL
                 NEXT c
             ELSE

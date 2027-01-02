@@ -21,6 +21,8 @@ $INCLUDEONCE
 ' The last export's layer note (TM_export_file%): "" = the one layer, else
 ' "3 TEXTMODE LAYERS AS SEEN" (+ "; 2 OTHER LAYERS LEFT OUT") - for the status line
 DIM SHARED TM_EXPORT_NOTE AS STRING
+DIM SHARED TM_IO_BLINK AS INTEGER ' TM_io_cell's cell blinks
+DIM SHARED TM_IO_ICE AS INTEGER ' the file's blink bit is a bright background (TM_io_begin)
 DIM SHARED TM_EXPORT_NLAYERS AS INTEGER ' (how many TEXTMODE layers it wrote; QA)
 
 CONST TM_CANVAS_MAX_PX = 16384 ' the tallest / widest canvas a TEXTMODE grid sizes it to

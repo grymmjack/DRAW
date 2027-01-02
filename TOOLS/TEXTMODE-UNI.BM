@@ -123,7 +123,7 @@ FUNCTION TMU_stroke% (s AS INTEGER, beforeImg AS LONG, nowImg AS LONG, ox AS LON
                 IF lockA THEN IF uc_sub&(cell, TMU_RES, k) = -1 THEN mk = mk XOR _SHL(1, k): _CONTINUE
                 col = uc_hit_rgb~&(i, k)
                 IF v = -2 _ORELSE col <> lastCol THEN
-                    IF _ALPHA32(col) < 128 THEN v = TM_HB_CLEAR ELSE v = TM_nearest%(s, col)
+                    IF _ALPHA32(col) < 128 THEN v = TM_HB_CLEAR ELSE v = TM_ink%(s, TM_nearest%(s, col))
                     lastCol = col
                 END IF
                 IF v < 0 _ANDALSO lockA THEN mk = mk XOR _SHL(1, k) ELSE MID$(idx, k * 2 + 1, 2) = MKI$(v)
@@ -239,17 +239,18 @@ END FUNCTION
 
 ''
 ' UNICODE cells as ANSI ones: the nearest CP437 characters and of the first 16 colours. lost = the
-' characters that became "?".
+' characters that became "?". keepCol: TRUE = every color stays, TMU_KEEP_BLINK = blinking ones blink.
 FUNCTION TMU_classic$ (s AS INTEGER, cells AS STRING, lost AS LONG, keepCol AS INTEGER)
     DIM o AS STRING, p AS LONG, m(0 TO 255) AS INTEGER, i AS INTEGER, k AS INTEGER, code AS INTEGER, d AS LONG, best AS LONG
     o = cells: lost = 0
     FOR i = 0 TO 255
-        m(i) = i: IF i < 16 _ORELSE keepCol <> 0 THEN _CONTINUE
+        m(i) = i: IF i < 16 _ORELSE keepCol = -1 THEN _CONTINUE
         best = &H7FFFFFFF
         FOR k = 0 TO 15
             d = (_RED32(TM_PAL(s, i)) - _RED32(TM_PAL(s, k))) ^ 2 + (_GREEN32(TM_PAL(s, i)) - _GREEN32(TM_PAL(s, k))) ^ 2 + (_BLUE32(TM_PAL(s, i)) - _BLUE32(TM_PAL(s, k))) ^ 2
             IF d < best THEN best = d: m(i) = k
         NEXT k
+        IF TM_is_blink%(s, i) THEN m(i) = TM_16%(s, i): IF keepCol = TMU_KEEP_BLINK THEN m(i) = TM_twin%(s, m(i))
     NEXT i
     FOR p = 1 TO LEN(o) - TM_CELL_BYTES + 1 STEP TM_CELL_BYTES
         code = TM_code%(MID$(o, p, TM_CELL_BYTES))
@@ -274,7 +275,7 @@ END FUNCTION
 ' Slot s's cells in the first 16 colours: what a .bin, an XBIN, an ANSIMATION can hold.
 FUNCTION TM_plain16$ (s AS INTEGER, cells AS STRING)
     DIM lost AS LONG
-    IF TM_rich%(s) THEN TM_plain16$ = TMU_classic$(s, cells, lost, FALSE) ELSE TM_plain16$ = cells
+    IF TM_rich%(s) THEN TM_plain16$ = TMU_classic$(s, cells, lost, TMU_KEEP_BLINK) ELSE TM_plain16$ = cells
 END FUNCTION
 
 ''
@@ -308,7 +309,7 @@ FUNCTION TMU_clip$ (s AS INTEGER)
     FOR p = 5 TO LEN(b) - TM_CELL_BYTES + 1 STEP TM_CELL_BYTES
         FOR i = 1 TO 2
             code = ASC(b, p + i)
-            IF m(code) < 0 THEN m(code) = TM_color%(s, _CV(_UNSIGNED LONG, MID$(TMU_CLIP_PAL, code * 4 + 1, 4)))
+            IF m(code) < 0 THEN m(code) = TM_like%(s, _CV(_UNSIGNED LONG, MID$(TMU_CLIP_PAL, code * 4 + 1, 4)))
             ASC(b, p + i) = m(code)
         NEXT i
         IF TM(s).kind <> TM_KIND_UNICODE _ANDALSO ASC(b, p + 3) > 7 THEN ASC(b, p) = uc_classic&(TM_code%(MID$(b, p, 4))): ASC(b, p + 3) = ASC(b, p + 3) AND 7
@@ -320,14 +321,14 @@ END FUNCTION
 ' Slot s as UTF-8: withColour 24-bit colours for a terminal, a reset at every line's end; else text.
 FUNCTION TMU_stream$ (s AS INTEGER, withColour AS INTEGER)
     DIM o AS STRING, n AS LONG, c AS INTEGER, r AS INTEGER, last AS INTEGER, cell AS STRING, fl AS INTEGER, code AS INTEGER, t AS STRING
-    DIM fg AS INTEGER, bg AS INTEGER, curFg AS INTEGER, curBg AS INTEGER, e AS STRING
+    DIM fg AS INTEGER, bg AS INTEGER, curFg AS INTEGER, curBg AS INTEGER, e AS STRING, bl AS INTEGER, curBl AS INTEGER
     e = CHR$(27) + "[": o = SPACE$(65536)
     FOR r = 0 TO TM(s).rows - 1
         FOR last = TM(s).cols - 1 TO 0 STEP -1
             cell = TM_cell$(s, last, r): code = TM_code%(cell): fl = ASC(cell, 4) AND 3
             IF (fl AND TM_F_EMPTY) = 0 THEN IF (code <> 32 _ANDALSO code <> 0 _ANDALSO code <> 255) _ORELSE (withColour <> 0 _ANDALSO fl = 0 _ANDALSO ASC(cell, 3) <> 0) THEN EXIT FOR
         NEXT last
-        curFg = -1: curBg = -1: t = ""
+        curFg = -1: curBg = -1: curBl = 0: t = ""
         FOR c = 0 TO last
             cell = TM_cell$(s, c, r): code = TM_code%(cell): fl = ASC(cell, 4): fg = ASC(cell, 2): bg = ASC(cell, 3)
             IF fl AND TM_F_EMPTY THEN code = 32: fg = curFg
@@ -336,6 +337,8 @@ FUNCTION TMU_stream$ (s AS INTEGER, withColour AS INTEGER)
                 IF bg < 0 _ANDALSO curBg >= 0 THEN t = t + e + "49m"
                 IF bg <> curBg _ANDALSO bg >= 0 THEN t = t + e + "48;2;" + TMU_rgb$(TM_PAL(s, bg)) + "m"
                 IF fg <> curFg _ANDALSO fg >= 0 THEN t = t + e + "38;2;" + TMU_rgb$(TM_PAL(s, fg)) + "m"
+                bl = 0: IF fg >= 0 THEN bl = TM_is_blink%(s, fg)
+                IF bl <> curBl THEN t = t + e + _IIF(bl, "5m", "25m"): curBl = bl
                 curFg = fg: curBg = bg
             END IF
             t = t + ANS_utf8$(_IIF(code = 0 _ORELSE code = 255, 32, TMU_cp&(code)))
@@ -373,15 +376,18 @@ SUB TMU_ans_colors (s AS INTEGER, cols AS INTEGER, rows AS INTEGER) ' more colou
     DIM px(0 TO _MAX(1, CLNG(cols) * rows * 2)) AS _UNSIGNED LONG, n AS LONG, c AS INTEGER, r AS INTEGER, k AS LONG
     IF TM(s).kind <> TM_KIND_UNICODE _ANDALSO TM(s).kind <> TM_KIND_ANSI THEN EXIT SUB
     FOR r = 0 TO rows - 1: FOR c = 0 TO cols - 1: px(n) = ANS_CELLS(c, r).fg: px(n + 1) = ANS_CELLS(c, r).bg: n = n + 2: NEXT c, r
-    k = uc_reduce&(_OFFSET(px(0)), n, TM_PAL_MAX - _MAX(TM_PAL_N, _MIN(TM(s).palN, TM_PAL_MAX - 1))): n = 0
+    FOR r = 0 TO rows - 1: FOR c = 0 TO cols - 1: IF ANS_CELLS(c, r).blink THEN k = 24 ' (room for the blinking ones' twins)
+    NEXT c, r
+    k = uc_reduce&(_OFFSET(px(0)), n, TM_PAL_MAX - k - _MAX(TM_PAL_N, _MIN(TM(s).palN, TM_PAL_MAX - 1))): n = 0
     FOR r = 0 TO rows - 1: FOR c = 0 TO cols - 1: ANS_CELLS(c, r).fg = px(n): ANS_CELLS(c, r).bg = px(n + 1): n = n + 2: NEXT c, r
 END SUB
 
 FUNCTION TMU_ans_cell$ (s AS INTEGER, c AS INTEGER, r AS INTEGER)
-    DIM code AS INTEGER
+    DIM code AS INTEGER, fg AS INTEGER
     code = ANS_CELLS(c, r).ch AND 255
     IF TM(s).kind = TM_KIND_UNICODE _ANDALSO ANS_CELLS(c, r).cp > 127 THEN code = TMU_code%(ANS_CELLS(c, r).cp): IF code < 0 THEN code = 63
-    TMU_ans_cell$ = TM_make_cell$(code, TM_nearest%(s, ANS_CELLS(c, r).fg), TM_nearest%(s, ANS_CELLS(c, r).bg), 0)
+    fg = TM_nearest%(s, ANS_CELLS(c, r).fg): IF ANS_CELLS(c, r).blink THEN fg = TM_twin%(s, fg)
+    TMU_ans_cell$ = TM_make_cell$(code, fg, TM_nearest%(s, ANS_CELLS(c, r).bg), 0)
 END FUNCTION
 
 ' ---------------------------------------------------------------------------

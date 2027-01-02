@@ -31,6 +31,7 @@ TYPE ANS_CELL
     bg    AS _UNSIGNED LONG ' background RGB (bottom half)
     fgIdx AS INTEGER        ' nearest ANS_PAL index for fg (16/iCE modes)
     bgIdx AS INTEGER        ' nearest ANS_PAL index for bg
+    blink AS INTEGER        ' it blinks (SGR 5 / the attribute's high bit, no iCE)
     cp    AS LONG           ' UTF-8 art: the character as it was (0: ch is it)
 END TYPE
 REDIM SHARED ANS_CELLS(0, 0) AS ANS_CELL
@@ -41,6 +42,11 @@ DIM SHARED ANS_PARSE_ROW_CAP  AS INTEGER ' > 0: parsers stop after this many row
 ' ansimation and for a file that is opened (ANS_parse_raw%: its last screen, not every
 ' screen over the last - 2026-12-27), off when nothing would be left of it.
 DIM SHARED ANS_PARSE_CLEAR    AS INTEGER
+' A file without SAUCE does not say what the blink bit is: TRUE = bright backgrounds (a picture of
+' it), 0 = it blinks, as DOS shows it (a TEXTMODE layer, an ansimation; Rick 2027-01-01).
+DIM SHARED ANS_NO_SAUCE_ICE AS INTEGER: ANS_NO_SAUCE_ICE = -1
+' ANS_to_utf8$: the body's SGR 5 is blink, not a bright background.
+DIM SHARED ANS_SGR5_BLINKS AS INTEGER
 
 ' Snapshots (IMPORT ANSIMATION, TOOLS/ANSIMATE ANSM_decode%): with ANS_SNAP_N > 0
 ' the screen's top ANS_SNAP_W x ANS_SNAP_H cells are recorded once the stream
@@ -49,6 +55,7 @@ DIM SHARED ANS_PARSE_CLEAR    AS INTEGER
 ' when it differs from the last one kept: ANS_SNAP_OF(k) = cut k's screen in
 ' ANS_SNAP (0 = past ANS_SNAP_MAX). A screen is ANS_SNAP_CELL bytes a cell:
 ' the glyph (0 = never written), fg, bg (_MK$(_UNSIGNED LONG): RGB, as ANS_CELLS).
+' The fg's alpha: 254 = it blinks.
 CONST ANS_SNAP_CELL = 9
 REDIM SHARED ANS_SNAP_AT(1 TO 1) AS LONG
 REDIM SHARED ANS_SNAP_OF(1 TO 1) AS LONG

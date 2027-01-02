@@ -1026,7 +1026,7 @@ DO
             resizePending% _ORELSE (TOOLTIP.HOVER_BTN_IDX% >= 0 _ANDALSO (TOOLTIP.ACTIVE% = 0 _ORELSE TOOLTIP.NEEDS_REDRAW% <> 0)) _ORELSE _
             (HCARD.WANT% <> HCARD_NONE _ANDALSO HCARD.SHOWN% = HCARD_NONE) _ORELSE _
             (PREVIEW.floatTooltipHoverStart# > 0 _ANDALSO PREVIEW.floatTooltipActive% = 0) _ORELSE _
-            DROP_QA_WAITING <> 0 _ORELSE LEN(DROP_PENDING_FILE) > 0 _ORELSE DSP.playing <> 0 _ORELSE DOCK_grip_busy% _ORELSE _
+            DROP_QA_WAITING <> 0 _ORELSE LEN(DROP_PENDING_FILE) > 0 _ORELSE DSP.playing <> 0 _ORELSE TMBL.away <> 0 _ORELSE DOCK_grip_busy% _ORELSE _
             (CFG.CANVAS_RECORDING% <> 0 _ANDALSO CREC.pending <> 0 _ANDALSO CREC.paused = 0) ' a canvas-recording frame waits CREC_SETTLE (TOOLS/CANVAS-REC CREC_tick)
     END IF
     
@@ -1211,6 +1211,7 @@ SUB LOOP_start ()
     TM_font_follow
     ' stacked TEXTMODE layers: which lie under which (TM_BELOW - a clear cell draws the stack)
     TM_stack_follow
+    TMBL_tick ' blinking text comes and goes (TOOLS/TM-BLINK)
     ' a document opened on a TEXTMODE layer: the TEXTMODE workspace (GUI/WORKSPACE-APPLY)
     IF WS_DOC_OPENED THEN WS_after_open
     IF CHARMAP.charGridShow% THEN CHARMAP_char_grid_follow ' (the grid takes a TEXTMODE layer's cells: 9PX)

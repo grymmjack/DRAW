@@ -114,6 +114,7 @@ END FUNCTION
 ' rows / columns ...). Marks the text layer for re-compositing either way.
 SUB TM_changed (slot AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER, full AS INTEGER)
     IF TM_ok%(slot) = FALSE THEN EXIT SUB
+    TM_GEN(slot) = TM_GEN(slot) + 1
     IF full _ORELSE TM_IMG_OK(slot) = FALSE THEN
         TM_IMG_OK(slot) = FALSE
     ELSE
@@ -138,7 +139,7 @@ SUB TM_changed_above (slot AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEG
                     ELSE
                         TM_draw_cells u, TM_IMG(u), 0, 0, c1, r1, c2, r2
                     END IF
-                    TEXT_LAYER_DATA(u).dirty = TRUE
+                    TEXT_LAYER_DATA(u).dirty = TRUE: TM_GEN(u) = TM_GEN(u) + 1
                     EXIT FOR
                 END IF
             NEXT k
@@ -224,6 +225,7 @@ SUB TM_img_ensure (slot AS INTEGER)
         TM_IMG_OK(slot) = FALSE
     END IF
     IF TM_IMG_OK(slot) = FALSE THEN
+        TM_blink_sync slot
         TM_draw_cells slot, TM_IMG(slot), 0, 0, 0, 0, TM(slot).cols - 1, TM(slot).rows - 1
         TM_IMG_OK(slot) = TRUE
     END IF
@@ -237,6 +239,7 @@ SUB TM_render (slot AS INTEGER, destImg AS LONG, apOffX AS INTEGER, apOffY AS IN
     IF TM_IMG(slot) >= -1 _ORELSE destImg >= -1 THEN EXIT SUB
     _DONTBLEND destImg
     _PUTIMAGE (TEXT_LAYER_DATA(slot).startX + apOffX, TEXT_LAYER_DATA(slot).startY + apOffY), TM_IMG(slot), destImg
+    TM_GEN(slot) = TM_GEN(slot) + 1
     _BLEND destImg
 END SUB
 
@@ -253,7 +256,7 @@ SUB TM_draw_cells (slot AS INTEGER, img AS LONG, ox AS LONG, oy AS LONG, c1 AS I
     DIM px AS INTEGER, py AS INTEGER, cell AS STRING, ch AS INTEGER, fl AS INTEGER, bgi AS INTEGER
     DIM fgC AS _UNSIGNED LONG, bgC AS _UNSIGNED LONG, col AS _UNSIGNED LONG, gBase AS LONG, ink AS INTEGER
     DIM rowOff AS _OFFSET, stk AS STRING, keyed AS INTEGER, pg AS INTEGER, cMask AS INTEGER
-    DIM two AS INTEGER, wCode AS INTEGER, wCol AS INTEGER, uni AS INTEGER
+    DIM two AS INTEGER, wCode AS INTEGER, wCol AS INTEGER, uni AS INTEGER, fgi AS INTEGER
     cMask = _IIF(TM_any_color%(slot), 255, 15): uni = (TM(slot).kind = TM_KIND_UNICODE)
     IF img >= -1 THEN EXIT SUB
     IF TM_rect_clip%(slot, c1, r1, c2, r2, l, t, rr, b) = FALSE THEN EXIT SUB
@@ -276,7 +279,7 @@ SUB TM_draw_cells (slot AS INTEGER, img AS LONG, ox AS LONG, oy AS LONG, c1 AS I
             IF LEN(stk) > 2 _ANDALSO ((ASC(cell, 4) AND (TM_F_CLEARBG OR TM_F_EMPTY)) = TM_F_CLEARBG _ORELSE (ASC(cell, 4) AND TM_F_SHADE) <> 0) THEN cell = TM_comp_cell$(slot, stk, c, r)
             cell = TM_look_cell$(slot, TM_legal_cell$(slot, cell)) ' (legal: as saved; PETSCII ONE / ECM: the screen colours)
             ch = ASC(cell, 1): fl = ASC(cell, 4): pg = fl \ 8
-            fgC = TM_PAL(slot, ASC(cell, 2) AND cMask)
+            fgi = ASC(cell, 2) AND cMask: fgC = TM_PAL(slot, fgi)
             bgi = ASC(cell, 3) AND cMask: IF TM(slot).ice = FALSE _ANDALSO TM(slot).kind <> TM_KIND_PETSCII _ANDALSO bgi < TM_PAL_N THEN bgi = bgi AND 7
             bgC = TM_PAL(slot, bgi)
             IF fl AND (TM_F_CLEARBG OR TM_F_EMPTY) THEN bgC = 0
@@ -285,8 +288,12 @@ SUB TM_draw_cells (slot AS INTEGER, img AS LONG, ox AS LONG, oy AS LONG, c1 AS I
                 IF TM_wide%(slot, c, r) THEN
                     two = 1: wCode = TM_code%(TM_cell$(slot, c, r))
                 ELSEIF TM_tail%(slot, c, r) THEN
-                    two = 2: wCode = TM_code%(TM_cell$(slot, c - 1, r)): fgC = TM_PAL(slot, ASC(TM_cell$(slot, c - 1, r), 2))
+                    two = 2: wCode = TM_code%(TM_cell$(slot, c - 1, r)): fgi = ASC(TM_cell$(slot, c - 1, r), 2): fgC = TM_PAL(slot, fgi)
                 END IF
+            END IF
+            IF fgi >= TM_PAL_N THEN ' (a blinking character: its color's alpha is a mark, or it is away now)
+                IF TM_BLINK_HIDE THEN IF TM_is_blink%(slot, fgi) THEN fgC = bgC
+                IF fgC THEN fgC = fgC OR &HFF000000~&
             END IF
             IF pg THEN TMU_glyphs pg, gw, gh
             IF keyed THEN ' (a stroke is on: TM_stroke_key - TEXTMODE-HB.BI)
@@ -721,7 +728,12 @@ SUB TM_action (id AS INTEGER)
             TMS.fontSel = id - TM_ACT_FONT: regrid = 1
         CASE TM_ACT_ICE
             IF s = 0 THEN s = TM_open_target% ' (the layer there is, not only the next one)
-            IF s THEN TM(s).ice = NOT TM(s).ice: TMS.ice = TM(s).ice: TM_changed s, 0, 0, 0, 0, TRUE ELSE TMS.ice = NOT TMS.ice
+            IF s THEN TM_ice_set s, (TM(s).ice = 0) ELSE TMS.ice = NOT TMS.ice
+        CASE TM_ACT_BLINK
+            IF TM_cur_kind% <> TM_KIND_ANSI _ANDALSO TM_cur_kind% <> TM_KIND_UNICODE THEN STATUS_flash "BLINK: ONLY ANSI AND UNICODE LAYERS BLINK": EXIT SUB
+            TMS.blink = (TMS.blink = 0)
+            STATUS_flash "BLINK " + _IIF(TMS.blink, "ON: WHAT YOU TYPE AND PAINT BLINKS" + _IIF(CFG.TEXT_BLINKING%, "", " (VIEW > BLINKING IS OFF)"), "OFF")
+        CASE TM_ACT_BLINKING: TMBL_toggle
         CASE TM_ACT_NINE
             IF s = 0 THEN s = TM_open_target% ' (Rick: 9PX re-renders the layer there is)
             IF s THEN TM(s).nineCol = NOT TM(s).nineCol: TMS.nineCol = TM(s).nineCol: regrid = 3 ELSE TMS.nineCol = NOT TMS.nineCol
@@ -861,7 +873,7 @@ FUNCTION TM_color_name$ (s AS INTEGER, i AS INTEGER)
             CASE 15: TM_color_name$ = "LIGHT GREY"
         END SELECT
     ELSE
-        TM_color_name$ = "COLOR " + _TRIM$(STR$(i))
+        TM_color_name$ = "COLOR " + _TRIM$(STR$(TM_base%(s, i))) + _IIF(TM_is_blink%(s, i), ", BLINKING", "")
     END IF
 END FUNCTION
 
@@ -1328,7 +1340,7 @@ SUB TM_float_place (s AS INTEGER)
     TM_CELLS(s) = TMFLT_BASE
     TMFLT_TINT = TM_stamp_tint$(s)
     IF LEN(TMFLT_TINT) THEN ' SINGLE COLOR: the stamp in DRAW's FG / BG (the block keeps its own)
-        TM_paste_block s, TM_block_tint$(TMFLT_BLK, TM_fg_index%(s), TM_bg_index%(s), PAL_BG_IS_TRANSPARENT%), TMFLT.c, TMFLT.r, TMFLT.blend
+        TM_paste_block s, TM_block_tint$(TMFLT_BLK, TM_fg_ink%(s), TM_bg_index%(s), PAL_BG_IS_TRANSPARENT%), TMFLT.c, TMFLT.r, TMFLT.blend
     ELSE
         TM_paste_block s, TMFLT_BLK, TMFLT.c, TMFLT.r, TMFLT.blend
     END IF
@@ -1345,7 +1357,7 @@ END SUB
 ' transparent - TM_stamp_colors_watch places it again when these change.
 FUNCTION TM_stamp_tint$ (s AS INTEGER)
     IF TMFLT.stamp = 0 _ORELSE CFG.TEXTMODE_STAMP_SINGLE = 0 THEN EXIT FUNCTION
-    TM_stamp_tint$ = MKI$(TM_fg_index%(s)) + MKI$(TM_bg_index%(s)) + MKI$(PAL_BG_IS_TRANSPARENT%)
+    TM_stamp_tint$ = MKI$(TM_fg_ink%(s)) + MKI$(TM_bg_index%(s)) + MKI$(PAL_BG_IS_TRANSPARENT%)
 END FUNCTION
 
 ''
@@ -1768,9 +1780,9 @@ SUB TM_block_fill (s AS INTEGER)
     TM_float_drop
     TEXT_UNDO_push
     IF PAL_BG_IS_TRANSPARENT% THEN
-        TM_fill_rect s, c1, r1, c2, r2, 0, TM_fg_index%(s), 0, 2
+        TM_fill_rect s, c1, r1, c2, r2, 0, TM_fg_ink%(s), 0, 2
     ELSE
-        TM_fill_rect s, c1, r1, c2, r2, 0, TM_fg_index%(s), TM_bg_index%(s), 2 OR 4
+        TM_fill_rect s, c1, r1, c2, r2, 0, TM_fg_ink%(s), TM_bg_index%(s), 2 OR 4
     END IF
     TM_changed s, 0, 0, 0, 0, TRUE
     SOUND_play SND_FILL
@@ -1795,7 +1807,7 @@ SUB TM_block_ui (s AS INTEGER, op AS INTEGER)
     SELECT CASE op
         CASE TMM_SHADOW: TM_drop_shadow s, c1, r1, c2, r2
         CASE TMM_DIM: TM_dim_rect s, c1, r1, c2, r2
-        CASE ELSE: ok = TM_frame_rect%(s, c1, r1, c2, r2, op - TMM_FRAME + 1, TM_fg_index%(s), TM_cur_bg%(s), PAL_BG_IS_TRANSPARENT%)
+        CASE ELSE: ok = TM_frame_rect%(s, c1, r1, c2, r2, op - TMM_FRAME + 1, TM_fg_ink%(s), TM_cur_bg%(s), PAL_BG_IS_TRANSPARENT%)
     END SELECT
     IF ok THEN TM_changed s, 0, 0, 0, 0, TRUE
     SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
@@ -1842,7 +1854,7 @@ FUNCTION TM_text_block$ (s AS INTEGER, t AS STRING)
     FOR y = 1 TO n: w = _MAX(w, LEN(ln(y))): NEXT y
     w = _MIN(w, TM(s).cols)
     IF w < 1 THEN EXIT FUNCTION
-    fg = TM_fg_index%(s): bg = TM_bg_index%(s)
+    fg = TM_fg_ink%(s): bg = TM_bg_index%(s)
     IF PAL_BG_IS_TRANSPARENT% THEN fl = TM_F_CLEARBG
     FOR y = 1 TO n
         FOR x = 1 TO w
@@ -2626,6 +2638,30 @@ SUB TM_set_color (s AS INTEGER, idx AS INTEGER, bg AS INTEGER)
 END SUB
 
 ''
+' ICE COLOR for layer s: what blinks becomes bright backgrounds, and back (TM_ice_cells%). One undo step.
+SUB TM_ice_set (s AS INTEGER, isOn AS INTEGER)
+    DIM before AS STRING
+    before = TM_content$(s)
+    TEXT_UNDO_push ' (edited: its own undo; else a step of the document's below)
+    TM(s).ice = (isOn <> 0): TMS.ice = TM(s).ice
+    IF TM_ice_cells%(s, isOn) THEN STATUS_flash "ICE COLOR " + _IIF(isOn, "ON: WHAT BLINKED HAS BRIGHT BACKGROUNDS NOW", "OFF: THE BRIGHT BACKGROUNDS BLINK NOW")
+    TM_changed s, 0, 0, 0, 0, TRUE
+    TM_layer_dirty s
+    IF TM_edit_slot% <> s THEN TM_undo_step s, before, "TEXTMODE iCE Color"
+    SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' Color i as layer s is painted with: its blinking twin while BLINK is down.
+FUNCTION TM_ink% (s AS INTEGER, i AS INTEGER)
+    IF TMS.blink THEN TM_ink% = TM_twin%(s, i) ELSE TM_ink% = i
+END FUNCTION
+
+FUNCTION TM_fg_ink% (s AS INTEGER)
+    TM_fg_ink% = TM_ink%(s, TM_fg_index%(s))
+END FUNCTION
+
+''
 ' R4-35 (Rick 2026-12-07: "when i choose a high intensity background, and ice
 ' color is off, it should automatically be turned on"): on an ANSI layer, the
 ' BG becoming bright (8-15) - any way: Alt+0-7 twice, Ctrl+Left / Right, the
@@ -2661,7 +2697,7 @@ FUNCTION TM_depth% (s AS INTEGER)
     IF TM(s).palN > TM_PAL_N THEN
         used = TM_colors_used$(s)
         FOR i = TM_PAL_N TO TM(s).palN - 1
-            IF ASC(used, i + 1) THEN IF LEFT$(TM_sgr_color$(TM_PAL(s, i)), 1) = "2" THEN TM_depth% = 24: EXIT FUNCTION ELSE d = 256
+            IF ASC(used, i + 1) _ANDALSO TM_base%(s, i) >= TM_PAL_N THEN IF LEFT$(TM_sgr_color$(TM_PAL(s, i)), 1) = "2" THEN TM_depth% = 24: EXIT FUNCTION ELSE d = 256
         NEXT i
     END IF
     TM_depth% = d
@@ -2934,7 +2970,7 @@ SUB TM_put_char (s AS INTEGER, ch AS INTEGER)
     IF TM_INSERT_MODE THEN ' INSERT: the row moves right first
         ANTM_row_shift s, c, r, 1: IF n = 2 THEN ANTM_row_shift s, c, r, 1
     END IF
-    IF TM_put_wide%(s, c, r, TM_make_cell$(ch, TM_fg_index%(s), TM_bg_index%(s), fl)) = 0 THEN EXIT SUB
+    IF TM_put_wide%(s, c, r, TM_make_cell$(ch, TM_fg_ink%(s), TM_bg_index%(s), fl)) = 0 THEN EXIT SUB
     TM_changed s, c, r, _IIF(TM_INSERT_MODE, TM(s).cols - 1, c + n - 1), r, FALSE
     IF c <= b2 - n THEN
         TM_set_cursor s, c + n, r
@@ -2990,11 +3026,11 @@ FUNCTION TM_tdf_type% (s AS INTEGER, ch AS INTEGER)
                 IF TDF_GRID(gi).ink = 0 THEN gch = 32
                 fl = 0
                 IF isColor THEN
-                    fg = TM_nearest%(s, TDF_VGA(TDF_GRID(gi).fg))
+                    fg = TM_ink%(s, TM_nearest%(s, TDF_VGA(TDF_GRID(gi).fg)))
                     bg = TM_nearest%(s, TDF_VGA(TDF_GRID(gi).bg))
                     IF TDF_GRID(gi).bg = 0 _ANDALSO TDF_OPTS.blackIsClear THEN fl = TM_F_CLEARBG
                 ELSE
-                    fg = TM_fg_index%(s): bg = TM_bg_index%(s): fl = TM_F_CLEARBG
+                    fg = TM_fg_ink%(s): bg = TM_bg_index%(s): fl = TM_F_CLEARBG
                 END IF
                 IF TDF_GRID(gi).ink = 0 _ANDALSO (fl <> 0 _ORELSE isColor = 0) THEN
                     cells = cells + TM_blank_cell$ ' no ink, no BG: skipped

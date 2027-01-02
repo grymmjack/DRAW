@@ -97,6 +97,14 @@ DIM SHARED TM_FONT(1 TO TM_POOL) AS STRING   ' FONT_LIST display name ("QB64 8x1
 DIM SHARED TM_SAUCE(1 TO TM_POOL) AS STRING  ' the SAUCE record as fields (TM_sauce_get$ / _set)
 DIM SHARED TM_LAST_EXPORT(1 TO TM_POOL) AS STRING ' where [EXPORT] last wrote it: [EDITOR...] opens that file (TOOLS/TEXTMODE-IO)
 DIM SHARED TM_PAL(1 TO TM_POOL, 0 TO TM_PAL_MAX - 1) AS _UNSIGNED LONG
+' Blinking text (Rick 2027-01-01): a cell has no free flag bit (the UNICODE pages take them), so a
+' blinking cell's FG is a color of its own past the 16, its blinking twin. Its alpha says so:
+' TM_BLINK_A + k = color k's (0-15, it follows that color), TM_BLINK_OWN = one with its own RGB.
+' Copies, undo, takes and .draw files carry it like any color. Only an FG is ever a twin (TM_put_cell).
+CONST TM_BLINK_A = &HE0
+CONST TM_BLINK_OWN = &HFE
+DIM SHARED TM_BLINK_HIDE AS INTEGER ' TRUE: TM_draw_cells leaves the blinking characters out (TOOLS/TM-BLINK)
+DIM SHARED TM_GEN(1 TO TM_POOL) AS LONG ' goes up with every change of the slot's cells or look (TM_changed)
 ' RECORD TAKE (TOOLS/TAKE, PLANS/ANSIMATION.md part 3): the layer's edits logged
 ' with their times. Kept with the grid (TM_on / TM_off clear it). An event in
 ' TAKE_EV: MKL$ ms, MKI$ cursor col, MKI$ row, MKL$ cells changed, then each

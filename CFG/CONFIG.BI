@@ -907,6 +907,7 @@ TYPE DRAW_CONFIG
     ' Anti-aliasing (experimental) — coverage-weighted edge blending for drawing tools.
     ' Default OFF to protect the hard-edged pixel-art identity; per-document toggle.
     ANTIALIAS                       AS INTEGER        ' TRUE = soft (AA) edges on supported tools
+    TEXT_BLINKING                   AS INTEGER        ' View > BLINKING: blinking text and teletext's flash come and go (TOOLS/TM-BLINK)
     TRUE_PIXEL_SHAPE                AS INTEGER        ' TRUE = pixels that are not square are shown in their shape (OUTPUT/PIXEL-VIEW)
     AA_PALETTE                      AS INTEGER        ' ... TRUE = in-between colors come from the palette (TOOLS/AA)
     ' Selection tools (the Selection Bar, GUI/SEL-BAR)
