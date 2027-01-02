@@ -1,3 +1,14 @@
+## 2027-01-01 - DRAW 3.5.1: Mac trackpad, sixel preview
+**Status:** ✅ released (v3.5.1; the v3.5.0 page has the same files). Linux: 467 of 467 related tests pass. Rick tried it on the Mac: fine
+**What changed:**
+- Mac: two fingers scroll LAYERS, double-tap fits the view and goes back, a tick when a drag snaps
+- Small laptop screens: docked panels find room
+- SIXEL in the EXPORT window, with the picture as a terminal shows it
+**How to see it:** https://github.com/grymmjack/DRAW/releases/tag/v3.5.1
+**Verified:** the tests above, builds of Windows, macOS and Linux, Rick's hands on the Mac. Windows: built, not played by hand
+**Decisions for you:** none for the release. Issue #172 waits for michael-lazar's answer
+**Next:** sixel FIT TO (branch `theme-course`), then blinking text and IGS after Rick's answers
+
 ## 2027-01-01 - sliders: ticks, true defaults, colors for every piece
 **Status:** ✅ full test run on Linux: 1150 of 1151 passed; what it found is fixed and those tests pass. Windows / macOS / Linux builds pass; Windows and macOS are built, not played by hand
 **What changed:**
