@@ -47,7 +47,9 @@ built in. ANSI / ASCII / BIN / PETSCII files come in and go out, with SAUCE.
 `TOOLS/TEXTMODE-ATARI.BI/BM` (`TMA_`), the pure part `native/atari_text.h` (`atx_`, tested by
 `DEV/vector/unit.cpp`), plan `PLANS/ATARI-TEXT.md`, QA `textmode-atari.sh`. `TM_atari%(kind)` = one of the two.
 
-- **VT-52** cells are CP437; the ST's codes are looked up on the way in and out. `palN` says the screen: 16 LOW,
+- **VT-52** cells are CP437; the ST's codes are looked up on the way in and out. Its fonts (`TM_FONTSEL_ST8` / `_ST16`, `ASSETS/FONTS/ATARI`, made by
+  `DEV/fonts/atari-st.py`) are in the ST's order, but for four pairs that traded places so a CP437 code finds its glyph;
+  IGS reads the same files (`IGSL_font`) and trades them back (`st_at`). `palN` says the screen: 16 LOW,
   4 MEDIUM, 2 HIGH (`TMA_screen_of%`; `TM_VT_N` for the next layer). FG starts as the last color, BG 0 (white).
   No blocks, shades or lines exist there: `TM_legal_cell$` -> `atx_legal&` makes every written cell one it has.
 - **ATASCII** cells hold the byte itself (128 and up = inverse), always FG 1 on BG 0; `TM_own_code%` turns CP437 into it

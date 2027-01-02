@@ -62,7 +62,7 @@ part two takes from it:
 
 - Credit in ABOUT and the manual: Larry G. Mears' Instant Graphics! (the terms of his 2.17 source ask for it, also for ideas).
 - SyncTERM (GPL / AGPL parts, Atari ROM data) and icy_engine (no licence of its own, maybe EmuTOS code): behavior only, no code, tables or fonts.
-- Font: our own glyphs. Effects 0-19: the tables are in Mears' 2.17 source (free with credit; the GIST player isn't).
+- Font: the ST's system fonts, Atari's design, gathered by Josh Renaud (Rick's decision, 2027-01-01). Effects 0-19: the tables are in Mears' 2.17 source (free with credit; the GIST player isn't).
 - Sample art has no stated terms: local tests only. Shipped tests and SAMPLES are ours, unless the artists say yes.
 
 ## Not in a picture
@@ -98,7 +98,7 @@ To try for the mockup: one drawing made there, its `.ig` opened in DRAW - the tw
 - IGS's `E` knows six text sizes, 8 9 10 16 18 20; the last three are the first three doubled. Whether TOS / VDI has others: not sure.
 - **The ST's fonts**: GEM `.fnt` files Josh gathered (6x6, 8x8, 8x16, 256 characters each) and a converter; "you can find them in
   various places, such as EmuTOS or MIST cores". Credit Josh if the script is used (Rick said yes). EmuTOS is GPL. On Rick's
-  machine only: `~/.cache/igs-ref/josh-atari-st-zip`. Shipping them: Rick decides.
+  machine only: `~/.cache/igs-ref/josh-atari-st-zip`. Shipped since 2027-01-01 (Rick: yes), with credit: `ASSETS/FONTS/ATARI/README.txt`.
 - **Build around the original art of the time, not only IGNITE.** Josh's board guardian.synchro.net has it: text files > IGS
   GALLERY 1-3 (1990s), 4 (2020s), VT-52, ATASCII. SyncTERM's Alt+C captures a session raw.
   Josh may pack them into a ZIP: better, as Synchronet does not send some low bytes (0x01, 0x02 ...) that a few files use.

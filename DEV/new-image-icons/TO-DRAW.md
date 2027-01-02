@@ -10,7 +10,6 @@ picture: until it exists DRAW shows a word, a name or what it shows today.
 | Reselect (optional) | 1 | 16 x 16 |
 | Panel buttons, placeholders to draw over | 13 | 16 x 16 and 11 x 11 |
 | The Atari release (3.6): machines, a layer kind, buttons | 2 + 1 + 15 | see below |
-| Atari ST letters | 3 fonts | 6 x 6, 8 x 8, 8 x 16 |
 
 ## Retouch tools, DARK theme (2026-12-27)
 
@@ -58,20 +57,6 @@ first four are the ones most seen:
 | IGS Step | `igs-step.png` |
 | IGS Step Back | `igs-step-back.png` |
 | IGS Show All | `igs-show-all-the-finished-picture.png` |
-
-## Atari ST letters (2027-01-01)
-
-VT-52 text and IGS pictures show DRAW's own PC-style letters until these exist (the ST's own fonts belong to
-Atari). Three fonts give all six sizes of IGS: 16, 18 and 20 points are the first three, each dot doubled.
-
-| Font | Used by |
-|---|---|
-| 6 x 6 | IGS 8 and 16 points |
-| 8 x 8 | VT-52 LOW and MEDIUM; IGS 9 and 18 points |
-| 8 x 16 | VT-52 HIGH; IGS 10 and 20 points |
-
-Each is one picture of 16 x 16 characters, white on black, no gaps, in the ST's order (96 x 96, 128 x 128 and
-128 x 256 pixels). Codes 32-126 are the ones that matter most; the accents and signs after 128 can wait.
 
 ## Panel buttons (2026-12-30)
 

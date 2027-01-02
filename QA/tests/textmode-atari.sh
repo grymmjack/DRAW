@@ -9,6 +9,7 @@
 #      as ATASCII; KIND to VT-52 and back keeps the letters
 #   4. VT-52's SCREEN: LOW, MEDIUM, HIGH
 #   5. --textmode vt52
+#   6. the ST's own letters (ASSETS/FONTS/ATARI): on LOW and HIGH, in an exported .vt52 and .ig, in the FONT list
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TEXTMODE_9PX=FALSE TEXTMODE_SHOW_CHARMAP=FALSE
 # QA-LAUNCH: self
 # =============================================================================
@@ -66,4 +67,22 @@ info "--- 5. --textmode vt52 ---"
 draw_quit; draw_settle; DRAW_EXTRA_ARGS="--textmode vt52"; draw_launch 15; DRAW_EXTRA_ARGS=""; wait_for 1.5 "launched"; dk_park; dk_settle
 is "$(tmg)" "40 25 8 8 4" "--textmode vt52: the ST's low resolution"
 assert_no_crash
+
+info "--- 6. the ST's letters ---"
+font() { grep -m1 '^TMBF ' "$DK_DUMP" | cut -d'|' -f2 | tr -d '\r'; }
+fsel() { grep -m1 '^TMB ' "$DK_DUMP" | cut -d' ' -f5; }
+is "$(font) $(fsel)" "ATARI ST 09PT 8x8 4" "LOW has the ST's 8 x 8 letters"
+type_text "Ag@"; wait_for 0.6 "typed"; dk_settle; screenshot "textmode-vt52-st-font"
+txp_click VTSCR2; settle 0.8 "HIGH"; is "$(font) $(fsel)" "ATARI ST 10PT 8x16 5" "HIGH the 8 x 16 ones"
+txp_pick FONT 1; settle 0.8 "_FONT 8"; is "$(font)" "QB64 8x8" "FONT: another"
+txp_pick FONT 4; settle 0.8 "ATARI ST 8X8"; is "$(font) $(fsel)" "ATARI ST 09PT 8x8 4" "FONT: and back"
+assert_no_crash
+# a picture's letter, one row of dots each (# = not the paper's color), and the font file's
+rows() { magick "$1" -crop "$2" +repage -depth 8 RGB:- | od -An -v -w$(( ${2%%x*} * 3 )) -tx1 | awk -v n="${2%%x*}" '{ if (NR == 1) p = $1 $2 $3; s = ""; for (i = 0; i < n; i++) s = s ($(i*3+1) $(i*3+2) $(i*3+3) == p ? "." : "#"); printf "%s ", s }'; }
+glyph() { od -An -v -tu1 -w1 -j $(( 32 + $2 * $3 )) -N "$3" "$DRAW_ROOT/ASSETS/FONTS/ATARI/ATARI-ST-$1.psf" | awk -v w="$4" '{ s = ""; for (i = 0; i < w; i++) s = s (int($1 / 2 ^ (7 - i)) % 2 ? "#" : "."); printf "%s ", s }'; }
+printf '\033E\r\n A' > "$VX/f.vt52"; vx_run f "$VX/f.vt52" --export "$VX/f.png"
+is "$(rows "$VX/f.png" 8x8+8+8)" "$(glyph 09PT 65 8 8)" "an A of a .vt52 file, dot for dot"
+printf 'G#I>0:\r\nG#E>0,8,0:\r\nG#W>20,54,A@\r\nG#E>0,10,0:\r\nG#W>20,113,A@\r\n' > "$VX/f.ig"; vx_run g "$VX/f.ig" --export "$VX/g.png"
+is "$(rows "$VX/g.png" 6x6+20+50)" "$(glyph 08PT 65 6 6)" "IGS text of 8 points, dot for dot"
+is "$(rows "$VX/g.png" 8x16+20+100)" "$(glyph 10PT 65 16 8)" "... and of 10 points"
 vx_done

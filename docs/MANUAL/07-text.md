@@ -55,7 +55,7 @@ DRAW ships with **620 color bitmap fonts** in the DPaint-style `.bmp` spriteshee
 
 When the text tool is active (or a text layer is being edited), a property bar appears with the font dropdown, size, and the standard formatting toggles (bold, italic, underline, strikethrough). With any other tool it is hidden, and the space it took goes back to the canvas.
 
-Its lists take the keys too: `Up` / `Down` start at what is in use, `Enter` uses the row, `Esc` closes, and a letter goes to the next row that starts with it. In the font list `Right` goes into a folder and `Left` comes back. The old machines' own fonts are rows of the list itself: **QB64 8x8 / 8x14 / 8x16**, **PETSCII** (unshifted, shifted and PET) and **ATASCII 8x8**.
+Its lists take the keys too: `Up` / `Down` start at what is in use, `Enter` uses the row, `Esc` closes, and a letter goes to the next row that starts with it. In the font list `Right` goes into a folder and `Left` comes back. The old machines' own fonts are rows of the list itself: **QB64 8x8 / 8x14 / 8x16**, **PETSCII** (unshifted, shifted and PET) **ATASCII 8x8** and the **ATARI ST**'s 8x8 and 8x16. The folder **ATARI** has all six sizes of the ST, named by their points: 08PT (6x6), 09PT (8x8), 10PT (8x16), and the same with every dot doubled, 16PT, 18PT and 20PT.
 
 The bar is a dock panel like the others. By default it is a row of its own along the top, under the menu bar. Drag the small grip on its top edge to move it:
 
@@ -249,7 +249,7 @@ On a PETSCII layer the **Character Map** looks like Petmate's: the layer's colou
 
 ### VT-52: text of the Atari ST
 
-The BBSes of the Atari ST sent VT-52: the ST's own text screen, with colors. Start from **File → New → SYSTEMS → ATARI ST VT-52**, from the command line with `DRAW --textmode vt52`, or pick **VT-52** as the KIND.
+The BBSes of the Atari ST sent VT-52: the ST's own text screen, with colors. Start from **File → New → SYSTEMS → ATARI ST VT-52**, from the command line with `DRAW --textmode vt52`, or pick **VT-52** as the KIND. It has the ST's own letters: 8 × 8, and 8 × 16 on the HIGH screen.
 
 **SCREEN** on the TEXTMODE panel's DRAW tab is the ST's resolution:
 

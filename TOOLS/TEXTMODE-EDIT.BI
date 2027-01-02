@@ -47,6 +47,7 @@ CONST TM_FONTSEL_16 = 0      ' QB64's _FONT 16 (8x16)
 CONST TM_FONTSEL_8 = 1       ' QB64's _FONT 8 (8x8)
 CONST TM_FONTSEL_PETSCII = 2 ' PETSCII unshifted 8x8 (the PET's own with the PET palette)
 CONST TM_FONTSEL_ATASCII = 3 ' the 8-bit Ataris' own
+CONST TM_FONTSEL_ST8 = 4, TM_FONTSEL_ST16 = 5, TM_FONTSEL_N = 6 ' the Atari ST's 8x8 and 8x16 (VT-52)
 CONST TM_FONTSEL_OTHER = -1  ' another fixed-cell font, picked off the Text bar's font list (TMS_FONT)
 
 ' actions (GUI/COMMAND.BM: CASE 2800 TO 2829 -> TM_action)

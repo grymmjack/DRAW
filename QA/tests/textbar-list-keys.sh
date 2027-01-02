@@ -49,7 +49,7 @@ k Escape; k Escape
 # the machines' own text fonts have a row in the list itself, not only in BITMAP (Rick 2027-01-01)
 font_is() { dk_settle; grep -m1 '^TBFONT ' "$DK_DUMP" | cut -d' ' -f5-; }
 to_font() { local i; for i in $(seq 1 "$ROWS"); do k "$1"; [[ "$NAME" == "$2" ]] && return; done; fail "no row '$2' in the list: $(say)"; }
-fonts; to_font p "PETSCII PET 8x8"; to_font p "PETSCII shifted 8x8"; to_font p "PETSCII unshifted 8x8"; to_font a "ATASCII 8x8"
+fonts; to_font p "PETSCII PET 8x8"; to_font p "PETSCII shifted 8x8"; to_font p "PETSCII unshifted 8x8"; to_font a "ATARI ST 09PT 8x8"; to_font a "ATARI ST 10PT 8x16"; to_font a "ATASCII 8x8"
 [[ "$SUB" == 0 ]] && pass "in the list itself: $(say)" || fail "ATASCII: $(say)"; screenshot "text-list-native"
 k Return; key Escape; wait_for 0.4 "a font warning, if there was one"; [[ "$(font_is)" == "ATASCII 8x8" ]] && pass "Enter uses it" || fail "font [$(font_is)]"
 fonts; k Down; [[ "$SUB" == 0 && "$NAME" == "ATASCII 8x8" ]] && pass "opened again it starts on that row" || fail "starts on $(say)"; k Escape

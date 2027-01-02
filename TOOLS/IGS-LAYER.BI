@@ -33,6 +33,7 @@ CONST IGSL_DONE = -1 ' IGSL.at: the finished picture
 
 DECLARE LIBRARY "../native/igs_script"
     SUB igs_font (g8 AS STRING, g16 AS STRING)
+    SUB igs_font_st (g6 AS STRING, g8 AS STRING, g16 AS STRING)
     FUNCTION igs_load& (t AS STRING, BYVAL l AS LONG, BYVAL res AS LONG)
     FUNCTION igs_commands& ()
     FUNCTION igs_res& ()

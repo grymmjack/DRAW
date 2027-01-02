@@ -330,11 +330,11 @@ The **IGS** panel (where LAYER PROPERTIES is) plays it:
 
 The INSPECTOR lists the commands too. Click the picture there and the one that drew that spot lights up.
 
-An IGS layer can't be drawn on. Right-click it > RASTERIZE makes paint of it. Letters and fill patterns are DRAW's own, so they differ a little from an Atari's.
+An IGS layer can't be drawn on. Right-click it > RASTERIZE makes paint of it. Its letters are the Atari's own, in all six sizes; the fill patterns are DRAW's, so they can differ a little.
 
 From the command line: `--igs FILE`, with `--export OUT.ig`, `OUT.png` or `OUT.wav`.
 
-Larry G. Mears' source of Instant Graphics! was used for this, and his program's sound effects, which are by Kevin Moody and Anthony Rau.
+Larry G. Mears' source of Instant Graphics! was used for this, and his program's sound effects, which are by Kevin Moody and Anthony Rau. How artists worked with IGS comes from Steve Turnbull's *Instant Graphics Made Simple!*. The Atari ST's fonts were gathered by Josh Renaud, whose [Break Into Chat](https://breakintochat.com) keeps the history of IGS and of the BBSes that used it.
 
 ## Teletext layers
 

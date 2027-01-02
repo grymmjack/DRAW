@@ -11,7 +11,10 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - Fixed: a blinking file opened and saved again had lost its blinking.
 - **IGS LAYERS**: opens `.ig` files, the Atari ST's BBS graphics (Instant Graphics and Sound), as a layer that keeps every byte. PLAY shows and sounds it as a caller had it, step by step or at a modem's speed, and so does MODEM PREVIEW; the INSPECTOR says what each command does. `--igs` on the command line. `--export OUT.wav` is its sound. No editing yet (manual Ch. 25).
 - **VT-52 AND ATASCII**: two more kinds of text art, the Atari ST's (LOW, MEDIUM and HIGH screens) and the Atari 400 / 800's (its own characters, any hue). `.vt52` and `.ata` open, save and play in MODEM PREVIEW; two SYSTEMS in File > NEW; CONVERT TO makes both from a picture; `--textmode vt52` / `atascii` (manual Ch. 7).
-- The font list shows the PETSCII and ATASCII fonts beside QB64's, not only inside BITMAP.
+- **THE ATARI ST'S OWN LETTERS**: its three system fonts (6x6, 8x8, 8x16) and their doubled sizes, in the font list's ATARI folder; VT-52 and IGS use them. Gathered and shared by Josh Renaud of [Break Into Chat](https://breakintochat.com).
+- The font list shows the PETSCII, ATASCII and Atari ST fonts beside QB64's, not only inside their folders.
+- Fixed: a `.psf` font of version 2 showed the wrong characters.
+- HELP > CREDITS names the people behind the Atari work: Larry G. Mears, Steve Turnbull, Kevin Moody, Anthony Rau and Josh Renaud.
 - Fixed: ENTER held a moment too long in a number box or FIND of the TEXTMODE panel also moved the text cursor down.
 - **SIXEL that fits the caller's screen**: FIT TO in the EXPORT window makes the picture as large as an 80X24, 80X25, 80X50 or 132X24 terminal (or your own size) shows, with a row left free for the prompt; the preview is that screen. `--export-set FIT=80X24` on the command line (manual Ch. 10). Asked for by nolageek on r/bbs.
 

@@ -73,6 +73,10 @@ int main() {
     check("igs pens are registers", igsp("G#C>2,1:Z>0,0,1,0:C>2,6:Z>2,0,3,0:C>2,15:Z>4,0,5,0:"), "FF33DD....../............/............/............/............/............");
     check("igs xor twice", igsp("G#M>3:Z>0,0,5,2:Z>0,0,2,2:"), "...FFF....../...FFF....../...FFF....../............/............/............");
     check("igs pattern, see-through", igsp("G#M>2:C>2,1:A>2,4,0:Z>0,0,11,1:"), "F.F.F.F.F.F./.F.F.F.F.F.F/............/............/............/............");
+    { std::string g6(1536, 0), g8(2048, 0), g16(4096, 0); for (int y = 0; y < 6; y++) g6[65 * 6 + y] = (char)(y % 2 ? 0xA8 : 0x54), g6[188 * 6 + y] = (char)0xFC;
+      for (int y = 0; y < 8; y++) g8[65 * 8 + y] = (char)(0x80 >> y); igs_font_st(g6.data(), g8.data(), g16.data());
+      igs_load("A", 1, 0); std::string m; for (int y = 0; y < 3; y++) m += std::to_string(igs::tiny(65, y)) + " "; m += std::to_string(igs::tiny(20, 0)) + " " + std::to_string(igs::letter(65, 1, 8)) + " " + std::to_string(igs::letter(14, 1, 8));
+      check("igs: the ST's own letters, 20 where 188 is", m, "21 42 21 63 64 0"); std::string a(2048, 0), b(4096, 0); igs_font(a.data(), b.data()); check("igs: and the PC's again", std::to_string(igs::rom()) + std::to_string(igs::letter(14, 15, 16) != 0), "01"); }
     { const char *t = "G#&>400,0,5,0,J,12,0,399,x,y,0,90:639,399,x,y,90,180:"; igs_load(t, (int)strlen(t), -1); int h = igs::st().res; t = "G#&>9,0,1,0,J,6,20,99,x,y,0,360:"; igs_load(t, (int)strlen(t), -1);
       check("igs the screen by a loop's points", std::to_string(h) + std::to_string(igs::st().res), "20"); }
     check("igs loop draws", igsp("G#C>1,1:&>0,9,3,0,P,2,x,1:"), "............/F..F..F..F../............/............/............/............");

@@ -10,7 +10,7 @@ SUB TMA_action (id AS INTEGER)
         CASE TMA_ACT_VT52: TM_kind_set TM_KIND_VT52
         CASE TMA_ACT_ATASCII: TM_kind_set TM_KIND_ATASCII
         CASE TMA_ACT_SCREEN TO TMA_ACT_SCREEN + 2: TMA_screen id - TMA_ACT_SCREEN
-        CASE TMA_ACT_FONT: TM_font_set TM_FONTSEL_ATASCII
+        CASE TMA_ACT_FONT TO TMA_ACT_FONT + 2: TM_font_set id - TMA_ACT_FONT + TM_FONTSEL_ATASCII
     END SELECT
 END SUB
 
@@ -26,7 +26,7 @@ SUB TMA_kind (v AS INTEGER)
     TMS.kind = v: TMS.canvas = TM_CANVAS_CUSTOM
     SELECT CASE v
         CASE TM_KIND_VT52
-            TM_VT_N = _IIF(art <> 0 _ANDALSO c > 40, 4, 16): TMS.fontSel = TM_FONTSEL_8
+            TM_VT_N = _IIF(art <> 0 _ANDALSO c > 40, 4, 16): TMS.fontSel = TM_FONTSEL_ST8
             IF art = 0 THEN TMS.canvas = TM_CANVAS_40X25
         CASE TM_KIND_ATASCII
             TMS.fontSel = TM_FONTSEL_ATASCII
@@ -74,8 +74,18 @@ FUNCTION TM_kind_action% (k AS INTEGER)
     END SELECT
 END FUNCTION
 
+''
+' What character code becomes on the layer being edited: a block or a line has no place on an ST.
+FUNCTION TMA_shown% (code AS INTEGER)
+    DIM cell AS STRING, same AS LONG
+    TMA_shown% = code
+    IF TM_cur_kind% <> TM_KIND_VT52 _ORELSE code < 0 _ORELSE code > 255 THEN EXIT FUNCTION
+    cell = CHR$(code) + CHR$(1) + CHR$(0) + CHR$(0)
+    same = atx_legal&(cell, TM_KIND_VT52, 16): TMA_shown% = ASC(cell, 1)
+END FUNCTION
+
 FUNCTION TM_font_action% (f AS INTEGER)
-    TM_font_action% = _IIF(f = TM_FONTSEL_ATASCII, TMA_ACT_FONT, TM_ACT_FONT + f)
+    TM_font_action% = _IIF(f >= TM_FONTSEL_ATASCII, TMA_ACT_FONT + f - TM_FONTSEL_ATASCII, TM_ACT_FONT + f)
 END FUNCTION
 
 ' =============================================================================
@@ -115,7 +125,7 @@ SUB TMA_screen (k AS INTEGER)
     s = TM_edit_slot%: IF s = 0 THEN s = TM_open_target%
     TMS.kind = TM_KIND_VT52: TMS.nineCol = FALSE
     TM_VT_N = _IIF(k = 0, 16, _IIF(k = 1, 4, 2))
-    TMS.fontSel = _IIF(k = 2, TM_FONTSEL_16, TM_FONTSEL_8)
+    TMS.fontSel = _IIF(k = 2, TM_FONTSEL_ST16, TM_FONTSEL_ST8)
     TMS.canvas = TM_CANVAS_CUSTOM: TMS.cols = _IIF(k = 0, 40, 80): TMS.rows = 25
     IF s THEN ANTM_dims s, c, r: IF r > 25 THEN TMS.rows = r
     IF TMS.rows = 25 THEN TMS.canvas = _IIF(k = 0, TM_CANVAS_40X25, TM_CANVAS_80X25)
@@ -208,7 +218,10 @@ END SUB
 SUB TMA_as_ansi (s AS INTEGER)
     DIM i AS INTEGER
     TMA_KS = s: TMA_KT = TM(s): TMA_KC = TM_CELLS(s): TMA_KF = TM_FONT(s)
-    IF TM(s).kind = TM_KIND_ATASCII THEN TM_FONT(s) = TM_fontsel_name$(TM_FONTSEL_8): TM(s).fontIdx = -1
+    SELECT CASE TM_slot_fontsel%(s) ' (an Atari's letters are no PC's)
+        CASE TM_FONTSEL_ATASCII, TM_FONTSEL_ST8: TM_FONT(s) = TM_fontsel_name$(TM_FONTSEL_8): TM(s).fontIdx = -1
+        CASE TM_FONTSEL_ST16: TM_FONT(s) = TM_fontsel_name$(TM_FONTSEL_16): TM(s).fontIdx = -1
+    END SELECT
     FOR i = 0 TO 255: TMA_KP(i) = TM_PAL(s, i): NEXT i
     TM_CELLS(s) = TM_legal_block$(s, TMA_KC)
     TMA_leave s, TM_KIND_ANSI
@@ -357,7 +370,7 @@ FUNCTION TMA_frames% (fn AS STRING, kind AS INTEGER)
         ANSM_F(i) = c: ANSM_HOLD(i) = 1
     NEXT i
     TM_VT_N = atx_colors&
-    IF ANSMI_sheet%(n, CINT(cols), CINT(rows), 8, 5, MID$(fn, _MAX(_INSTRREV(fn, "/"), _INSTRREV(fn, "\")) + 1), FALSE, kind, FALSE, _IIF(kind = TM_KIND_ATASCII, TM_fontsel_name$(TM_FONTSEL_ATASCII), ""), "") = FALSE THEN EXIT FUNCTION
+    IF ANSMI_sheet%(n, CINT(cols), CINT(rows), 8, 5, MID$(fn, _MAX(_INSTRREV(fn, "/"), _INSTRREV(fn, "\")) + 1), FALSE, kind, FALSE, TM_fontsel_name$(_IIF(kind = TM_KIND_VT52, TM_FONTSEL_ST8, TM_FONTSEL_ATASCII)), "") = FALSE THEN EXIT FUNCTION
     TMA_frames% = TRUE
     i = 0: IF CURRENT_LAYER% >= 1 THEN i = LAYERS(CURRENT_LAYER%).textDataIdx%
     IF i >= 1 THEN IF TM_ok%(CINT(i)) THEN TM_adopt_settings CINT(i): TMA_pens CINT(i) ' (the panel and the bar show its kind)
@@ -377,7 +390,7 @@ FUNCTION TMA_import% (fn AS STRING, raw AS STRING, kind AS INTEGER)
     LAYERS(li).label = MID$(fn, _MAX(_INSTRREV(fn, "/"), _INSTRREV(fn, "\")) + 1)
     IF kind = TM_KIND_VT52 THEN TM_VT_N = atx_colors&
     TM_on s, CINT(atx_cols&), CINT(rows), 8, 8, kind
-    TM_FONT(s) = TM_fontsel_name$(_IIF(kind = TM_KIND_VT52, TM_FONTSEL_8, TM_FONTSEL_ATASCII)): TM(s).fontIdx = -1
+    TM_FONT(s) = TM_fontsel_name$(_IIF(kind = TM_KIND_VT52, TM_FONTSEL_ST8, TM_FONTSEL_ATASCII)): TM(s).fontIdx = -1
     TM_CELLS(s) = TMA_cells$(-1, rows)
     TM_changed s, 0, 0, 0, 0, TRUE
     TM_img_ensure s

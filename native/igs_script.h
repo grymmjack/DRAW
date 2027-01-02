@@ -426,8 +426,13 @@ inline void flood(int x, int y) {
 
 inline unsigned char *font8() { static unsigned char g[2048]; return g; }
 inline unsigned char *font16() { static unsigned char g[4096]; return g; }
+inline unsigned char *font6() { static unsigned char g[1536]; return g; }
+inline bool &rom() { static bool on = false; return on; } // the three are the ST's own (igs_font_st), not the PC's
+// Where DRAW's ATARI-ST fonts have the ST's character c: four pairs traded places (DEV/fonts/atari-st.py).
+inline int st_at(int c) { return c == 20 ? 188 : c == 188 ? 20 : c == 21 ? 221 : c == 221 ? 21 : c == 197 ? 187 : c == 187 ? 197 : c == 236 ? 223 : c == 223 ? 236 : c; }
 // The small letters, 5 x 6 in a cell of 6 x 6: 32 - 126, sixteen side by side.
 inline int tiny(int c, int y) {
+    if (rom()) return font6()[st_at(c & 255) * 6 + y] >> 2;
     static const char *const art[36] = {
         "......|..#...|.#.#..|.#.#..|..###.|##..#.|.#....|..#...|...#..|.#....|......|......|......|......|......|....#.",
         "......|..#...|.#.#..|#####.|.#....|...#..|#.#...|..#...|..#...|..#...|.#.#..|..#...|......|......|......|...#..",
@@ -494,7 +499,7 @@ inline int sign(int c, int y, int high) {
     int l = outer[high == 16 ? y : y * 2 + 1], r = 0; for (int i = 0; i < 8; i++) r |= ((l >> i) & 1) << (7 - i);
     return c == 14 ? l | 1 : r | 0x80;
 }
-inline int letter(int c, int y, int high) { return c == 14 || c == 15 ? sign(c, y, high) : high == 8 ? font8()[pc(c) * 8 + y] : font16()[pc(c) * 16 + y]; }
+inline int letter(int c, int y, int high) { if (rom()) return (high == 8 ? font8() : font16())[st_at(c & 255) * high + y]; return c == 14 || c == 15 ? sign(c, y, high) : high == 8 ? font8()[pc(c) * 8 + y] : font16()[pc(c) * 16 + y]; }
 inline int glyph(const Face &f, int c, int y) { return f.w == 6 ? tiny(c, y) : letter(c, y, f.h); }
 
 inline void letters(int x, int y, const std::string &t) { // x, y: the left end of the baseline
@@ -853,7 +858,8 @@ inline std::string words(const Item &i) {
 
 // ------------------------------------------------------------------ for BASIC
 
-inline void igs_font(const char *g8, const char *g16) { memcpy(igs::font8(), g8, 2048); memcpy(igs::font16(), g16, 4096); }
+inline void igs_font(const char *g8, const char *g16) { memcpy(igs::font8(), g8, 2048); memcpy(igs::font16(), g16, 4096); igs::rom() = false; }
+inline void igs_font_st(const char *g6, const char *g8, const char *g16) { memcpy(igs::font6(), g6, 1536); igs_font(g8, g16); igs::rom() = true; } // (a byte a row, the left dot its highest bit)
 // A script: how many items it has. res 0 low, 1 medium, 2 high, -1 = what it looks like.
 inline int32_t igs_load(const char *t, int32_t n, int32_t res) { igs::Run &r = igs::ru(); r.src.assign(t, n); igs::parse(r.src, r.items); igs::rewind(res < 0 ? igs::guess(r.items) : res); return (int32_t)r.items.size(); }
 inline int32_t igs_commands() { int32_t n = 0; for (const igs::Item &i : igs::ru().items) n += i.kind == 'C'; return n; }
