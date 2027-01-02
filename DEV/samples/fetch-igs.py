@@ -8,7 +8,7 @@ OUT = pathlib.Path(__file__).resolve().parents[2] / "SAMPLES/IGS"
 HERE = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
 B = "https://breakintochat.com/files/graphics/igs/"
 L = [("https://mistigris.org/packs/", "IGNITE01.ZIP", "IGNITE01")] + [(B, n, "CLASSIC") for n in (
-    "IG101.zip IG210.zip IG211.zip IG212.zip IG214.ARC IG215.ZIP IG216.ZIP IG217.ZIP IG218D11.ZIP IG219D12.ZIP IG221D14.ZIP IGS_PRO6.ZIP IGX2220.ZIP IGSED25.ZIP").split()]
+    "IG101.zip IG210.zip IG211.zip IG212.zip IG214.ARC IG215.ZIP IG216.ZIP IG217.ZIP IG218D11.ZIP IG219D12.ZIP IG220D13.ZIP IG221D14.ZIP IGS_PRO6.ZIP IGX2220.ZIP IGSED25.ZIP").split()]
 IG = re.compile(r"\.(igs?|ig[012])$", re.I); seen, n = set(), 0
 
 def members(name, b):
