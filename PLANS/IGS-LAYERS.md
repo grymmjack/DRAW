@@ -101,6 +101,9 @@ To try for the mockup: one drawing made there, its `.ig` opened in DRAW - the tw
   machine only: `~/.cache/igs-ref/josh-atari-st-zip`. Shipping them: Rick decides.
 - **Build around the original art of the time, not only IGNITE.** Josh's board guardian.synchro.net has it: text files > IGS
   GALLERY 1-3 (1990s), 4 (2020s), VT-52, ATASCII. SyncTERM's Alt+C captures a session raw.
+  Josh may pack them into a ZIP: better, as Synchronet does not send some low bytes (0x01, 0x02 ...) that a few files use.
+- **Larry Mears and Steve Turnbull can both be asked** about shipping their example art (Josh, 2027-01-01). Mears made a few new
+  pieces in recent years; Turnbull's mouse-driven IGS Blackjack, Wildcardz!, runs on Josh's board: a test for a live IGS session.
 
 ## For part two: how an artist worked ([TURN] in IGS-REFERENCE.md)
 
