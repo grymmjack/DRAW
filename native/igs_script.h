@@ -165,6 +165,10 @@ inline int guess(const std::vector<Item> &v) {
         if (i.cmd == '&' && i.a.size() > 4) { // a loop: the points in its groups of numbers
             size_t g = i.s == "J" ? 6 : i.s == "L" || i.s == "Z" ? 4 : i.s == "P" || i.s == "D" ? 2 : 0, c = g == 6 ? 2 : g;
             for (size_t k = 4; g && k < i.a.size(); k++) if ((k - 4) % g < c && i.a[k] < 700) see((k - 4) % g & 1, i.a[k]);
+            if (i.s == "W") for (size_t k = 4; k < i.a.size(); k += 2) if (int by = i.a[k] >> 20; by == 3 || by == 4) { // text at x (or y): from the loop's start to its last step
+                int last = i.a[0] + (i.a[1] < i.a[0] ? -1 : 1) * std::max(1, abs(i.a[2])) * (passes(i.a[0], i.a[1], i.a[2]) - 1);
+                for (int at : {i.a[0], last}) if (at < 700) see(false, at);
+            }
             continue;
         }
         size_t from = 0, n = 0;

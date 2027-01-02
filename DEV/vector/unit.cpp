@@ -65,6 +65,8 @@ int main() {
     check("igs W and what follows", igsi("G#W>20,50,HE:LLO@L 0,0,9,9:"), "W 20 50;L 0 0 9 9;");
     check("igs a number too many, a letter for a 0", igsi("G#Z>1,2,3,4,5:P>1,2:\r\nG#E>5,20,O:P>3,4:"), "Z 1 2 3 4!;P 1 2;E 5 20 0!;P 3 4;");
     check("igs a number missing", igsi("G#b>S>1,2,3,4:P>1,2:"), "b 0!;S 1 2 3 4;P 1 2;");
+    { auto g = [](const char *t) { igs_load(t, (int)strlen(t), -1); return std::to_string(igs::st().res); };
+      check("igs guess: text in a loop goes to x 340, or only to 300", g("G#&>60,340,280,0,W@2,x,130,A@B@") + g("G#&>340,60,280,0,W@2,x,130,A@B@") + g("G#&>20,300,280,0,W@2,x,130,A@B@") + g("G#&>0,400,100,0,W@2,10,130,A@B@C@D@E@"), "1100"); }
     check("igs loop", igsi("G#&>0,9,3,0,L,4,x,0,!9,+5:P>1,2:"), "& 0 9 3 0 x0 0 !9 +5;P 1 2;");
     check("igs raw bytes", igsi("G#N>3,6,G#L>1:P>1,2:"), "N 3 6;P 1 2;");
     check("igs blits", igsi("G#G>1,3,0,0,9,9:G>2,3,5,5:G>0,3,0,0,9,9,1,1:"), "G 1 3 0 0 9 9;G 2 3 5 5;G 0 3 0 0 9 9 1 1;");
